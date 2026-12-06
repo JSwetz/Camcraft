@@ -90,6 +90,7 @@ pub(super) fn assert_shell_layout(h: &H) {
     for t in ["New", "Open", "Save", "Post", "Stock", "Origin", "Undo", "Redo", "Simulate"] {
         assert!(at(&texts, t).y < tab_y, "shell: ribbon text {t:?} must sit above the dock tabs");
     }
+    super::mode_card::assert_shell_mode_card_layout(h, tab_y);
     let ver = crate::build_info::toolbar_version();
     let build = texts.iter().find(|(t, _)| t.starts_with(&ver)).map(|(_, p)| *p);
     assert!(build.is_some_and(|b| b.y < tab_y), "shell: the build identity sits on the ribbon");

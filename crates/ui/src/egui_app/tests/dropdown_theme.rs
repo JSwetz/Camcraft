@@ -206,7 +206,7 @@ fn all_dropdown_drawers_follow_theme_tokens() {
     // margin, and the menu bar (#4484) stands over the ribbon card.
     let top = 8.0 + panes::menu_bar_h(&pal);
     let panel = Rect::from_min_size(Pos2::new(8.0, top), Vec2::new(NARROW - 16.0, panes::ribbon_panel_h(&pal, 720.0)));
-    let strip = panes::card_rect(panel);
+    let strip = panes::card_rect_for(&h.ctx, panel, &h.state().state, &pal);
     use crate::ribbon_tabs::WorkTab;
     let (cells, _, _, _) = panes::ribbon_cells(strip, &pal, &panes::tab_plan(WorkTab::Setup, MachineKind::Mill, &[]));
     let (_, _, _, drops) =

@@ -16,17 +16,14 @@ use crate::egui_app::workspace::card_shadow;
 
 use super::cmd::{Cmd, text_of, tip_of};
 use super::gates::{enabled, follow_gate, icon_of, toggled};
+use super::mode_card;
 use super::mode_tabs::tab_row;
 use super::ribbon_layout::{ribbon_cells, view_rows_of};
 use super::run::{run_cmd, toggle_pin};
 use super::section_drop::section_drop;
 use super::workflow::{door_tab, tab_plan};
 
-/// The gap between the ribbon card and the window's side edges: the
-/// central panel's side margin, so the ribbon card and the cards under it
-/// line up (revD).
-const CARD_SIDE: f32 = 8.0;
-/// The gap above and below the ribbon card. revD shows 6 and 8; 2 keeps
+/// The gap above and below the ribbon cards. revD shows 6 and 8; 2 keeps
 /// the 1366 x 768 page laws (the Contour page's Boundary row above its
 /// footer), which had 5 points of room for the whole card.
 pub(in crate::egui_app) const RIBBON_GAP_Y: f32 = 2.0;
@@ -62,19 +59,23 @@ pub fn ribbon_panel_h_for(pal: &Tokens, window_h: f32, folded: bool) -> f32 {
     card + 2.0 * RIBBON_GAP_Y
 }
 
-/// The ribbon card inside the panel rect `panel`.
+/// The ribbon card inside the panel rect `panel` for `state` and `pal`.
 #[must_use]
-pub(in crate::egui_app) fn card_rect(panel: Rect) -> Rect {
-    Rect::from_min_max(
-        egui::Pos2::new(panel.left() + CARD_SIDE, panel.top() + RIBBON_GAP_Y),
-        egui::Pos2::new(panel.right() - CARD_SIDE, panel.bottom() - RIBBON_GAP_Y),
-    )
+pub(in crate::egui_app) fn card_rect_for(
+    ctx: &egui::Context,
+    panel: Rect,
+    state: &State,
+    pal: &Tokens,
+) -> Rect {
+    let mode = mode_card::card_rect(ctx, panel, pal, mode_card::mode_caption(state), state.ribbon_view.folded);
+    mode_card::ribbon_rect(panel, mode)
 }
 
-/// The ribbon: the ground of the panel, then one card with the shadow,
-/// the corner radius and the rim of the Browser and Properties cards
-/// (`workspace::cards`). In the card, the tab row and the active tab's
-/// cells, all from `ribbon_cells`'s geometry. Each cell carries its
+/// The ribbon: the ground of the panel, the machine-mode card at the left
+/// (#5501), and the ribbon card next to it with the shadow, the corner
+/// radius and the rim of the Browser and Properties cards
+/// (`workspace::cards`). In the ribbon card, the tab row and the active
+/// tab's cells, all from `ribbon_cells`'s geometry. Each cell carries its
 /// bundled glyph, or the painted fallback headless.
 pub fn ribbon(
     ui: &mut Ui,
@@ -83,13 +84,24 @@ pub fn ribbon(
     icons: Option<&IconSet>,
 ) {
     let panel = Rect::from_min_size(ui.cursor().min, ui.available_size());
-    let rect = card_rect(panel);
+    let mode_rect = mode_card::card_rect(
+        ui.ctx(),
+        panel,
+        pal,
+        mode_card::mode_caption(state),
+        state.ribbon_view.folded,
+    );
+    let rect = mode_card::ribbon_rect(panel, mode_rect);
     // The group names stand under the buttons when the panel holds their
     // row (`ribbon_panel_h`); the panel's own edge may take a point or two.
     let captioned = rect.height() + pal.ribbon_caption_row_h * 0.5 >= theme::ribbon_h(pal);
     {
         let p = ui.painter();
         p.rect_filled(panel, 0.0, pal.viewport);
+    }
+    mode_card::draw(ui, state, pal, icons, mode_rect);
+    {
+        let p = ui.painter();
         let r = egui::CornerRadius::same(pal.radius_window);
         p.add(egui::Shape::Rect(card_shadow(pal).as_shape(rect, r)));
         p.rect(rect, r, pal.ink, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);

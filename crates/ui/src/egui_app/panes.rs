@@ -35,6 +35,7 @@ mod app_bar_row;
 mod cmd;
 mod gates;
 mod menu_bar;
+mod mode_card;
 mod mode_tabs;
 mod ribbon_layout;
 mod ribbon_search;
@@ -86,11 +87,14 @@ pub(super) use run::toggle_pin;
 #[cfg(test)]
 pub(super) use workflow::tab_plan;
 #[cfg(test)]
-pub(super) use mode_tabs::{MODE_NAME, OVERFLOW_NAME, select as select_tab};
+#[cfg(test)]
+pub(super) use mode_card::{MACHINE_NAME, MODE_NAME};
+#[cfg(test)]
+pub(super) use mode_tabs::{OVERFLOW_NAME, select as select_tab};
 #[cfg(test)]
 pub(super) use ribbon_layout::BUTTON_MIN_W;
 #[cfg(test)]
-pub(super) use ribbon_strip::{RIBBON_GAP_Y, card_rect};
+pub(super) use ribbon_strip::{RIBBON_GAP_Y, card_rect_for};
 #[cfg(test)]
 pub(super) use cmd::MORE_DOOR;
 

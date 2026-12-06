@@ -48,7 +48,7 @@ fn first_op_row(h: &mut Harness<'static, ShellUi>) -> (Rect, Rect, f32) {
     // window folds its tail behind the "More" door.
     let top = 8.0 + panes::menu_bar_h(&pal);
     let panel = Rect::from_min_size(Pos2::new(8.0, top), Vec2::new(NARROW - 16.0, panes::ribbon_panel_h(&pal, 720.0)));
-    let strip = panes::card_rect(panel);
+    let strip = panes::card_rect_for(&h.ctx, panel, &h.state().state, &pal);
     let plan = panes::tab_plan(crate::ribbon_tabs::WorkTab::Ops(Section::Mill2D), camcraft_app::machine::Kind::Mill, &[]);
     let (_, _, _, drops) = panes::ribbon_cells(strip, &pal, &plan);
     let drop = drops.iter().find(|d| d.section == Section::Mill2D).expect("Mill2D drop");

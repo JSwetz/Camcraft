@@ -222,30 +222,30 @@ mod issue_2064_pins {
 
     #[test]
     fn ribbon_tabs_follow_theme_pad_and_gap() {
-        // #5500: the tab row is the machine-mode button, then the workflow
-        // tabs. The button's padding is `ribbon_tab_pad_x` (half on each
-        // side of its text, half again after its mark), and
-        // `ribbon_tab_gap` stands between the button and the first tab.
+        // #5500 / #5501: the ribbon card's tab row holds the workflow tabs;
+        // each tab pads its label by `ribbon_tab_pad_x` on each side and
+        // neighbours keep `ribbon_tab_gap` apart.
         let _g = super::super::snapshot_guard();
         let mut h = super::super::shell_harness();
         h.run_steps(3);
-        let base_mode = find_text_x(&h, "Milling");
         let base_setup = find_text_x(&h, "Setup");
+        let base_2d = find_text_x(&h, "2D");
         let _t2 = apply_geom(&mut h, "tab_metrics", r#""ribbon_tab_pad_x": 22.0, "ribbon_tab_gap": 10.0"#);
-        let pad_mode = find_text_x(&h, "Milling");
         let pad_setup = find_text_x(&h, "Setup");
+        let pad_2d = find_text_x(&h, "2D");
         let dt = crate::egui_app::theme::Tokens::DARK;
-        let want_mode = (22.0 - dt.ribbon_tab_pad_x) * 0.5;
+        let d_pad = 22.0 - dt.ribbon_tab_pad_x;
+        let d_gap = 10.0 - dt.ribbon_tab_gap;
         assert!(
-            (pad_mode - base_mode - want_mode).abs() <= 1.5,
-            "ribbon_tab_pad_x 22 must shift the mode text right by {want_mode}px (got {})",
-            pad_mode - base_mode
-        );
-        let want_setup = (22.0 - dt.ribbon_tab_pad_x) * 1.5 + (10.0 - dt.ribbon_tab_gap);
-        assert!(
-            (pad_setup - base_setup - want_setup).abs() <= 1.5,
-            "pad_x and gap must shift the first workflow tab right by {want_setup}px (got {})",
+            pad_setup - base_setup >= d_pad - 1.5,
+            "ribbon_tab_pad_x 22 must shift Setup text right by at least {d_pad}px (got {})",
             pad_setup - base_setup
+        );
+        let want_span_delta = 2.0 * d_pad + d_gap;
+        let got_span_delta = (pad_2d - pad_setup) - (base_2d - base_setup);
+        assert!(
+            (got_span_delta - want_span_delta).abs() <= 1.5,
+            "pad_x and gap must widen Setup-to-2D spacing by {want_span_delta}px (got {got_span_delta})"
         );
         theme_set(&h.state_mut().state.world, &ThemeRef::Dark);
         h.run_steps(2);

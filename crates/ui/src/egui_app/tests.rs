@@ -365,6 +365,7 @@ mod ribbon_accesskit;
 mod ribbon_fold;
 mod ribbon_search;
 mod ribbon_tabs;
+mod mode_card;
 // #4484: the one command table, the menu bar and its layout test.
 mod command_table;
 // #4498: the revD menu set, View > Panels and Theme, the overflow.
@@ -2569,8 +2570,8 @@ fn the_dropdown_reaches_a_folded_kind() {
     );
     let first_row = harness
         .query_all_by_role(Role::MenuItem)
-        .next()
-        .expect("the 2D door lists its kinds");
+        .find(|r| !r.accesskit_node().is_disabled())
+        .expect("the 2D door lists an enabled kind");
     let clicked_label = first_row
         .accesskit_node()
         .label()
