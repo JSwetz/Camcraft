@@ -169,17 +169,19 @@ fn card_and_ribbon_fit_at_1366_and_1024_in_dark_and_light() {
 
 #[test]
 fn every_mode_caption_fits_its_card_without_elision() {
-    let mut h = shell(1366.0, 768.0);
-    for (kind, caption, _) in MACHINE_MODES {
-        crate::machine_modes::set_machine_mode(&mut h.state_mut().state, kind);
-        h.run_steps(3);
-        let btn = h.get_by_role_and_label(Role::Button, &format!("{}: {caption}", panes::MODE_NAME)).rect();
-        let setup = h.get_by_role_and_label(Role::Tab, "Setup").rect();
-        assert!(btn.right() < setup.left(), "{caption}: card overlaps ribbon card");
-        let texts = super::structural::painted(&h);
-        assert!(
-            texts.iter().any(|(t, p)| t == caption && btn.contains(*p)),
-            "{caption}: painted mode label sits inside its card"
-        );
+    for (w, hgt) in [(1366.0, 768.0), (1024.0, 640.0)] {
+        let mut h = shell(w, hgt);
+        for (kind, caption, _) in MACHINE_MODES {
+            crate::machine_modes::set_machine_mode(&mut h.state_mut().state, kind);
+            h.run_steps(3);
+            let btn = h.get_by_role_and_label(Role::Button, &format!("{}: {caption}", panes::MODE_NAME)).rect();
+            let setup = h.get_by_role_and_label(Role::Tab, "Setup").rect();
+            assert!(btn.right() < setup.left(), "{w}x{hgt} {caption}: card overlaps ribbon card");
+            let texts = super::structural::painted(&h);
+            assert!(
+                texts.iter().any(|(t, p)| t == caption && btn.contains(*p)),
+                "{w}x{hgt} {caption}: painted mode label sits inside its card"
+            );
+        }
     }
 }

@@ -60,6 +60,7 @@ pub fn ribbon_panel_h_for(pal: &Tokens, window_h: f32, folded: bool) -> f32 {
 }
 
 /// The ribbon card inside the panel rect `panel` for `state` and `pal`.
+#[cfg(test)]
 #[must_use]
 pub(in crate::egui_app) fn card_rect_for(
     ctx: &egui::Context,

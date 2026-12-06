@@ -13,7 +13,7 @@ use std::path::Path;
 const DISABLED_SITES: [(&str, &str); 9] = [
     ("colorvision.rs", "the colour-vision copy of the token table"),
     ("layout/mod.rs", "a drop-down row that is not live"),
-    ("panes/mode_tabs.rs", "the current mode in the mode menu (no action)"),
+    ("panes/mode_card.rs", "the current mode in the mode menu (no action)"),
     ("panes/section_drop.rs", "a disabled section row"),
     ("recent_drop.rs", "a recent file that is gone"),
     ("ribbon_cell.rs", "a disabled ribbon cell"),
