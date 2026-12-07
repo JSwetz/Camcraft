@@ -242,7 +242,7 @@ fn lathe_groove_part_thread_taper_multipass_and_form_match_baked() {
             tolerance: 0.05, clearance_z: Height::fixed(44.0), top_z: Height::fixed(14.3), bottom_z: Height::fixed(7.7),
             pitch: 2.0, depth: 1.2, infeed: 0.4, feed: 120.0, plunge_feed: 40.0,
             infeed_plan: ThreadInfeed { method: InfeedMethod::Flank, schedule: DepthSchedule::ConstantArea, min_depth: 0.1, finish_allowance: 0.05, spring_passes: 1, flank_angle: 27.5, ..ThreadInfeed::default() },
-            hand: camcraft_app::cl::ThreadHand::Right, picks: Default::default(),
+            hand: camcraft_app::cl::ThreadHand::Right, thread_spec: None, picks: Default::default(),
         })],
         true,
     );

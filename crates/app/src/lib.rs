@@ -205,6 +205,8 @@ mod tool_reservations;
 pub use camcraft_tools::tools;
 // #894: the thread mills' form constants, sanity law and pitch door.
 pub use camcraft_tools::thread_mill;
+// #5564: clean-room ISO metric and ASME B1.1 unified screw-thread library.
+pub use camcraft_tools::thread_library;
 // #1444: the undercut cutters' record law and profile.
 pub use camcraft_tools::undercut;
 // #630: the lathe tool orientation code (LinuxCNC 1-9) and its control point.

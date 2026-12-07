@@ -1356,6 +1356,10 @@ pub enum ParamsDto {
         /// load as the right-hand thread they modeled.
         #[serde(default)]
         hand: ThreadHandDto,
+        /// #5564: selected library thread (ISO metric / ASME B1.1);
+        /// absent (and omitted when `None`) for manual entry.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        thread_spec: Option<ThreadSpecDto>,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
     },

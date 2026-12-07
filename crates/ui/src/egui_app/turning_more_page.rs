@@ -9,6 +9,12 @@
 
 use super::fields::*;
 
+#[path = "thread_library_page.rs"]
+mod thread_library_page;
+#[cfg(test)]
+#[path = "thread_library_tests.rs"]
+mod thread_library_tests;
+
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
     let _ = (u, tab, op_ctx);
@@ -30,7 +36,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             feed,
             plunge_feed,
             infeed_plan,
-            hand, picks: _,
+            hand,
+            thread_spec,
+            picks: _,
         } => {
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -55,10 +63,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             if tab == SEC_PASSES {
                 prop_row(ui, "Tolerance", |ui| num(ui, u, tolerance));
                 hint(ui, "the chord budget the helix settles at, and the play the verdict measures between insert and modeled flank");
-                prop_row(ui, "Pitch", |ui| num(ui, u, pitch));
-                hint(ui, "axis travel per turn - the thread's own number, and the lattice the passes walk along");
-                prop_row(ui, "Depth", |ui| num(ui, u, depth));
-                hint(ui, "radial depth of the groove, crest to root - the deepest rung stands this far under the turned skin");
+                thread_library_page::rows(ui, u, pitch, depth, thread_spec, cx.tool);
                 prop_row(ui, "Infeed", |ui| num(ui, u, infeed));
                 hint(ui, "radial growth per pass of the growing wave; the last pass reaches full depth and the turns between them are the spring pass");
                 super::thread_infeed_page::rows(ui, u, infeed_plan);

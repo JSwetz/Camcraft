@@ -181,7 +181,9 @@ impl OpParams {
                 feed,
                 plunge_feed,
                 infeed_plan,
-                hand, picks: _
+                hand,
+                thread_spec: _,
+                picks: _,
             } => {
                 w(h, *tolerance);
                 wh(h, *clearance_z);
@@ -230,6 +232,9 @@ impl OpParams {
                     crate::cl::ThreadHand::Right => 0xA1,
                     crate::cl::ThreadHand::Left => 0xA2,
                 });
+                // #5564: `thread_spec` is selection and reference-diameter
+                // metadata; `pitch` and `depth` above carry the path-moving
+                // numbers, so editing reference diameters does not stale the path.
             }
             // The contour rides (M5.2 stage E, tags 25-27): each
             // promise-number MOVES the verdict's window or the ride

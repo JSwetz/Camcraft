@@ -103,6 +103,7 @@ fn params(plan: ThreadInfeed) -> OpParams {
         plunge_feed: 40.0,
         infeed_plan: plan,
         hand: camcraft_app::cl::ThreadHand::Right,
+        thread_spec: None,
         picks: Default::default(),
     }
 }

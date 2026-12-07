@@ -240,3 +240,63 @@ impl From<ThreadPassesDto> for ThreadPasses {
         }
     }
 }
+
+/// External or internal thread side in the project file (#5564).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ThreadSideDto {
+    #[default]
+    External,
+    Internal,
+}
+
+impl From<crate::thread_library::ThreadSide> for ThreadSideDto {
+    fn from(s: crate::thread_library::ThreadSide) -> Self {
+        match s {
+            crate::thread_library::ThreadSide::External => ThreadSideDto::External,
+            crate::thread_library::ThreadSide::Internal => ThreadSideDto::Internal,
+        }
+    }
+}
+
+impl From<ThreadSideDto> for crate::thread_library::ThreadSide {
+    fn from(s: ThreadSideDto) -> Self {
+        match s {
+            ThreadSideDto::External => crate::thread_library::ThreadSide::External,
+            ThreadSideDto::Internal => crate::thread_library::ThreadSide::Internal,
+        }
+    }
+}
+
+/// Selected standard library thread in the project file (#5564).
+/// Absent (and omitted when `None`) for manual threading operations.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ThreadSpecDto {
+    pub designation: String,
+    #[serde(default)]
+    pub side: ThreadSideDto,
+    pub major_diameter: f64,
+    pub minor_diameter: f64,
+}
+
+impl From<&crate::thread_library::ThreadSpec> for ThreadSpecDto {
+    fn from(s: &crate::thread_library::ThreadSpec) -> Self {
+        Self {
+            designation: s.designation.clone(),
+            side: s.side.into(),
+            major_diameter: s.major_diameter,
+            minor_diameter: s.minor_diameter,
+        }
+    }
+}
+
+impl From<&ThreadSpecDto> for crate::thread_library::ThreadSpec {
+    fn from(d: &ThreadSpecDto) -> Self {
+        Self {
+            designation: d.designation.clone(),
+            side: d.side.into(),
+            major_diameter: d.major_diameter,
+            minor_diameter: d.minor_diameter,
+        }
+    }
+}
