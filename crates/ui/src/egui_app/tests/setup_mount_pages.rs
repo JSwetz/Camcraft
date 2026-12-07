@@ -37,6 +37,8 @@ pub(super) fn pick(h: &mut Harness<'static, ShellUi>, now: &str, to: &str) {
         .center();
     super::machines_pane::click(h, at);
     h.run_steps(10);
+    h.get_by_label(to).scroll_to_me();
+    h.run_steps(8);
     let at = h.get_by_label(to).rect().center();
     super::machines_pane::click(h, at);
     h.run_steps(3);
