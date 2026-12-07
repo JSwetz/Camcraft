@@ -389,6 +389,7 @@ pub(super) fn finding(op: &str, w: &Warning) -> Value {
         Warning::EntryStandIn { at, .. } => ("entry_stand_in", *at),
         Warning::PlungeIntoStock { at } => ("plunge_into_stock", *at),
         Warning::EngagementExceeded { at, .. } => ("engagement_exceeded", *at),
+        Warning::GrooveThreadPattern { at } => ("groove_thread_pattern", *at),
     };
     json!({
         "op": op,

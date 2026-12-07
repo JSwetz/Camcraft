@@ -3995,13 +3995,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             }
             (region, path)
         }
-        // M5.2 stage D: threading. The tool door names the V-form
-        // insert - the wave's profile IS the tool, so a grooving
-        // blade (rectangular footprint, no flanks) could no more
-        // cut a thread than an end mill could. The kernel's own
-        // doors read the pair against the pitch (fit, full-form
-        // reach) and refuse by name; the heights frame the window
-        // of turns the lattice fills.
+        // M5.2 stage D: threading (and #5566: helical oil grooves with a
+        // grooving blade). A threading insert cuts with its V form; a
+        // grooving blade cuts with its real width and corner form and emits
+        // one non-blocking advisory warning. The kernel's own doors read
+        // the pair against the pitch and refuse by name; the heights frame
+        // the window of turns the lattice fills.
         OpParams::Threading {
             pitch,
             depth,
@@ -4013,9 +4012,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             hand,
             ..
         } => {
-            if tool.kind != crate::tools::ToolKind::Thread {
+            if !matches!(tool.kind, crate::tools::ToolKind::Thread | crate::tools::ToolKind::Groove) {
                 return Err(GenError::Invalid(format!(
-                    "Threading needs a threading insert, '{}' is a {}",
+                    "Threading needs a threading insert or grooving blade, '{}' is a {}",
                     tool_name, tool.kind
                 )));
             }
@@ -4032,7 +4031,13 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 m_gen,
                 frame.as_ref(),
             )?;
-            let path = crate::turning::thread_planned_in(
+            let form = match tool.kind {
+                crate::tools::ToolKind::Groove => {
+                    crate::turning::ThreadToolForm::GrooveBlade { corner_r: tool.corner_r }
+                }
+                _ => crate::turning::ThreadToolForm::VInsert { form_angle: tool.tip_angle },
+            };
+            let path = crate::turning::thread_planned_with_form_in(
                 &material.facets,
                 &crate::turning::ThreadParams {
                     tolerance: *tolerance,
@@ -4048,6 +4053,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     form_angle: tool.tip_angle,
                     hand: *hand,
                 },
+                form,
                 infeed_plan,
                 turn_stock,
             )?;
@@ -4744,17 +4750,34 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // the turns. The insert's crest width and included
             // angle ride from the tool, the blade's law again.
             if let OpParams::Threading { tolerance, hand, .. } = &params {
-                warns.extend(crate::turning::thread_warnings_excess(
+                let form = match tool.kind {
+                    crate::tools::ToolKind::Groove => {
+                        crate::turning::ThreadToolForm::GrooveBlade { corner_r: tool.corner_r }
+                    }
+                    _ => crate::turning::ThreadToolForm::VInsert { form_angle: tool.tip_angle },
+                };
+                warns.extend(crate::turning::thread_warnings_with_form_excess(
                     &material.facets,
                     &path,
                     tool.width,
-                    tool.tip_angle,
+                    form,
                     *tolerance,
                     material.excess,
                 ));
                 // The hand verdict (#629): every half-turn winds the
                 // way the operation asked, or the post is refused.
                 warns.extend(crate::turning::thread_hand_warnings(&path, *hand));
+                // #5566: one advisory warning when a Groove tool runs a
+                // thread pattern (e.g. helical oil grooves); safety checks
+                // above still block on any gouge or collision.
+                if tool.kind == crate::tools::ToolKind::Groove {
+                    let at = path
+                        .moves
+                        .iter()
+                        .position(|m| m.kind != crate::cl::MoveKind::Rapid)
+                        .unwrap_or(0);
+                    warns.push(crate::verify::Warning::GrooveThreadPattern { at });
+                }
             }
             // The crown verdict (M5.2 E2): the same meridian scan the
             // blade and the wave ride, read with the CROWN floor - the

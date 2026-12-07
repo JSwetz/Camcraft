@@ -357,6 +357,8 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             Warning::PlungeIntoStock { .. } => (229, false),
             // #3849: trochoidal clean-up engagement above limit - advisory.
             Warning::EngagementExceeded { .. } => (230, false),
+            // #5566: Groove tool running a thread pattern - advisory.
+            Warning::GrooveThreadPattern { .. } => (232, false),
             // #5681: a plunge of a tool that is not centre-cutting into stock - holds the post.
             Warning::CenterCutPlunge { .. } => (231, false),
             // A lathe holder's rub (#369) splits part from stock too.
@@ -393,7 +395,8 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::EntryNotRecommended { at, .. }
             | Warning::EntryStandIn { at, .. }
             | Warning::PlungeIntoStock { at }
-            | Warning::EngagementExceeded { at, .. } => *at,
+            | Warning::EngagementExceeded { at, .. }
+            | Warning::GrooveThreadPattern { at } => *at,
         }
     }
     let mut lines: Vec<(String, Option<usize>)> = Vec::new();

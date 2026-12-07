@@ -179,7 +179,14 @@ impl ThreadInfeed {
                     self.flank_angle
                 ));
             }
-            if !(half.is_finite() && half > 0.0) || self.flank_angle > half + 1e-9 {
+            if !(half.is_finite() && half > 0.0) {
+                return Some(format!(
+                    "a flank infeed angle of {:.2} degrees does not fit a flat grooving blade \
+                     (vertical flanks, 0 degree half-angle) - use radial infeed",
+                    self.flank_angle
+                ));
+            }
+            if self.flank_angle > half + 1e-9 {
                 return Some(format!(
                     "a flank infeed angle of {:.2} degrees does not fit a {:.1} degree insert - past \
                      its {:.2} degree half-angle the trailing flank would cut the finished thread's \

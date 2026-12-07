@@ -82,6 +82,12 @@ pub use start_exit_blade::{with_blade_picks, BladePickLaw};
 pub use stock::StockEnv;
 pub use infeed::{DepthSchedule, InfeedMethod, ThreadInfeed};
 pub use thread_dips::{ThreadDips, MIN_DIP_HEIGHT};
-pub use thread::{helical_refusal, thread, thread_in, thread_planned_in, ThreadParams};
+pub use thread::{
+    helical_refusal, thread, thread_in, thread_planned_in, thread_planned_with_form_in,
+    ThreadParams, ThreadToolForm,
+};
 pub use thread_cycle::{cycle_infeed_band, part_band_clear};
-pub use thread_law::{thread_hand_warnings, thread_warnings, thread_warnings_excess};
+pub use thread_law::{
+    thread_hand_warnings, thread_warnings, thread_warnings_excess, thread_warnings_with_form,
+    thread_warnings_with_form_excess,
+};

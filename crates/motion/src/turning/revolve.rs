@@ -77,6 +77,9 @@ pub enum Floor {
     /// `R - sqrt(R^2 - d^2)` from the center - the wave clause's
     /// curved sibling, and its own limit as `R` grows.
     Crown(f64),
+    /// A corner-radiused grooving blade (#5566): flat across `+-flat_half`
+    /// from the center, then rising along corner arcs of radius `corner_r`.
+    BladeCorner { flat_half: f64, corner_r: f64 },
 }
 
 /// The blade moves the verdict reads: a station span (`a` and `b` -
@@ -120,6 +123,10 @@ fn floor_at(m: &BandMove, s: f64) -> f64 {
         Floor::Flat => 0.0,
         Floor::Wave(cot) => d * cot,
         Floor::Crown(r) => r - (r * r - (d.min(r) * d.min(r))).max(0.0).sqrt(),
+        Floor::BladeCorner { flat_half, corner_r } => {
+            let dx = (d - flat_half).max(0.0).min(corner_r);
+            corner_r - (corner_r * corner_r - dx * dx).max(0.0).sqrt()
+        }
     }
 }
 
@@ -213,6 +220,11 @@ pub fn lattice(pts: &[SR], moves: &[BandMove]) -> (Option<(f64, f64)>, Vec<f64>)
         lat.push(hi);
         lat.push(m.a.min(m.b));
         lat.push(m.a.max(m.b));
+        if let Floor::BladeCorner { flat_half, .. } = m.floor {
+            let c = (m.a + m.b) * 0.5;
+            lat.push(c - flat_half);
+            lat.push(c + flat_half);
+        }
         if m.tip > 0.0 && hi - lo > HAIR {
             window = match window {
                 None => Some((lo, hi)),
@@ -359,6 +371,33 @@ pub fn scan(
                 let (x, e, move_i) =
                     if floor_u - e_u >= floor_v - e_v { (u, e_u, at_u) } else { (v, e_v, at_v) };
                 keep(&mut rest, Alert { mm: r, at: (x, e), move_i });
+            }
+            // #5566: a circular blade corner is convex, so `E(s) - floor(s)`
+            // can peak strictly inside `(u, v)` even when both ends pass.
+            let slope = (e_v - e_u) / (v - u);
+            if slope.abs() > HAIR {
+                let cap = crest.unwrap_or(ref_top);
+                for &(_, mi) in &heap {
+                    let mv = &moves[mi];
+                    if let Floor::BladeCorner { flat_half, corner_r } = mv.floor
+                        && corner_r > HAIR
+                    {
+                        let c = (mv.a + mv.b) * 0.5;
+                        let dx = corner_r * slope.abs() / (1.0 + slope * slope).sqrt();
+                        let s_star = if slope > 0.0 { c + flat_half + dx } else { c - flat_half - dx };
+                        if s_star > u && s_star < v {
+                            let e_star = e_u + slope * (s_star - u);
+                            let mut f_star = floor_at(mv, s_star);
+                            if clip_shell {
+                                f_star = f_star.min(cap);
+                            }
+                            let g_star = e_star - f_star;
+                            if g_star > gouge_gate {
+                                keep(&mut gouge, Alert { mm: g_star, at: (s_star, e_star), move_i: mv.at });
+                            }
+                        }
+                    }
+                }
             }
         } else if window.is_some_and(|(w0, w1)| w0 < v && u < w1) {
             // A floor no band reached rests by the window shell -

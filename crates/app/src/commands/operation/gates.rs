@@ -435,8 +435,13 @@ pub(super) fn infeed_plan_gate(world: &World, params: &OpParams, tool: &str) -> 
     };
     let angle = model::find_by_name(world, tool)
         .and_then(|e| model::tool_of(world, &e))
-        .filter(|t| t.kind == crate::tools::ToolKind::Thread)
-        .map_or(180.0, |t| t.tip_angle);
+        .map_or(180.0, |t| match t.kind {
+            crate::tools::ToolKind::Thread => t.tip_angle,
+            // #5566: a grooving blade has vertical flanks (0 deg half-angle),
+            // so flank/alternating infeed would gouge the groove wall.
+            crate::tools::ToolKind::Groove => 0.0,
+            _ => 180.0,
+        });
     match infeed_plan.refusal(*depth, *infeed, angle) {
         Some(why) => Err(CommandError::Invalid(format!("threading: {why}"))),
         None => Ok(()),

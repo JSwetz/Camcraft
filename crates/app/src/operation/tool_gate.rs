@@ -79,6 +79,11 @@ pub fn fitting_tools(world: &World, info: &KindInfo) -> Vec<String> {
     if info.ty == super::OpType::Slot {
         fit.sort_by_key(|(_, k)| *k != ToolKind::BallNose);
     }
+    // #5566: a new Threading op prefers a threading insert over a grooving
+    // blade; quick-add mounts the last name here, so list Groove first.
+    if info.ty == super::OpType::Threading {
+        fit.sort_by_key(|(_, k)| *k != ToolKind::Groove);
+    }
     fit.into_iter().map(|(n, _)| n).collect()
 }
 

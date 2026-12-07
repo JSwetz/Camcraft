@@ -79,8 +79,8 @@ pub const INSERT: &[ToolKind] = &[ToolKind::Turning];
 /// footprint.
 pub const BLADE: &[ToolKind] = &[ToolKind::Groove];
 
-/// Threading: the V-form insert.
-pub const THREAD_INSERT: &[ToolKind] = &[ToolKind::Thread];
+/// Threading: the V-form insert, or a grooving blade for helical oil grooves (#5566).
+pub const THREAD_INSERT: &[ToolKind] = &[ToolKind::Thread, ToolKind::Groove];
 
 /// Form turning: the ground gauge.
 pub const FORM: &[ToolKind] = &[ToolKind::Form];

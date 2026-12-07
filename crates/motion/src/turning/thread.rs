@@ -67,9 +67,18 @@ use super::thread_dips;
 /// tilted case.
 const LEAN_MAX: f64 = 1e-6;
 
-/// Thread cutting: a V-form insert, a modeled thread's pitch and
-/// depth, and the infeed ladder that grows one groove from the
-/// blank.
+/// The cutting profile of the tool running a Threading pattern (#5566).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ThreadToolForm {
+    /// V-form threading insert with the flanks' included angle (degrees).
+    VInsert { form_angle: f64 },
+    /// Rectangular or corner-radiused grooving blade (vertical flanks).
+    GrooveBlade { corner_r: f64 },
+}
+
+/// Thread cutting: a V-form insert (or grooving blade, #5566), a modeled
+/// thread's pitch and depth, and the infeed ladder that grows one groove
+/// from the blank.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ThreadParams {
     pub tolerance: f64,
@@ -130,6 +139,24 @@ pub fn thread_planned_in(
     plan: &ThreadInfeed,
     stock: Option<StockEnv>,
 ) -> Result<Toolpath, GenError> {
+    thread_planned_with_form_in(
+        facets,
+        p,
+        ThreadToolForm::VInsert { form_angle: p.form_angle },
+        plan,
+        stock,
+    )
+}
+
+/// [`thread_planned_in`] with an explicit cutter form (#5566): a V-form
+/// threading insert or a grooving blade (for helical oil grooves).
+pub fn thread_planned_with_form_in(
+    facets: &[Triangle],
+    p: &ThreadParams,
+    form: ThreadToolForm,
+    plan: &ThreadInfeed,
+    stock: Option<StockEnv>,
+) -> Result<Toolpath, GenError> {
     if !(p.pitch.is_finite() && p.pitch > 0.0) {
         return Err(GenError::Invalid("threading needs a positive pitch".into()));
     }
@@ -149,14 +176,28 @@ pub fn thread_planned_in(
             p.depth, p.tolerance
         )));
     }
-    if !(0.0 < p.form_angle && p.form_angle < 180.0) {
-        return Err(GenError::Invalid(format!(
-            "a thread form of {:.1} degrees is not a V an insert can carry - threading \
-             wants the flanks' included angle, between 0 and 180",
-            p.form_angle
-        )));
-    }
-    if let Some(why) = plan.refusal(p.depth, p.infeed, p.form_angle) {
+    let (v_cot, plan_angle, tool_label) = match form {
+        ThreadToolForm::VInsert { form_angle } => {
+            if !(0.0 < form_angle && form_angle < 180.0) {
+                return Err(GenError::Invalid(format!(
+                    "a thread form of {:.1} degrees is not a V an insert can carry - threading \
+                     wants the flanks' included angle, between 0 and 180",
+                    form_angle
+                )));
+            }
+            (Some(1.0 / (form_angle * 0.5).to_radians().tan()), form_angle, "threading insert")
+        }
+        ThreadToolForm::GrooveBlade { corner_r } => {
+            if !(corner_r.is_finite() && corner_r >= 0.0 && corner_r <= p.insert_width * 0.5 + revolve::HAIR) {
+                return Err(GenError::Invalid(format!(
+                    "grooving blade corner radius {:.3} does not fit a {:.3} wide blade",
+                    corner_r, p.insert_width
+                )));
+            }
+            (None, 0.0, "grooving blade")
+        }
+    };
+    if let Some(why) = plan.refusal(p.depth, p.infeed, plan_angle) {
         return Err(GenError::Invalid(why));
     }
     if let Some(e) = helical_refusal(facets) {
@@ -170,7 +211,7 @@ pub fn thread_planned_in(
         p.insert_width,
         p.tolerance,
         "thread",
-        "threading insert",
+        tool_label,
         stock,
     )?;
     if f.lean() > LEAN_MAX {
@@ -185,7 +226,6 @@ pub fn thread_planned_in(
     }
     let (s_lo, s_hi) = win;
     let half = p.insert_width * 0.5;
-    let cot = 1.0 / (p.form_angle * 0.5).to_radians().tan();
     let ref_top = revolve::span_max(&sg, s_lo, s_hi);
     let root = ref_top - p.depth;
     if root <= 0.0 {
@@ -196,26 +236,26 @@ pub fn thread_planned_in(
             p.depth, ref_top
         )));
     }
-    // The V must FIT the pitch it cuts: flanks wider than the
-    // turn's own spacing would stand in the neighbouring groove's
-    // steel. Narrower, or a whirling head - not this kernel.
+    // The cutter must FIT the pitch it cuts: a blade wider than the
+    // turn's own spacing would stand in the neighbouring groove's steel.
     if p.insert_width >= p.pitch - 2.0 * p.tolerance {
         return Err(GenError::Invalid(format!(
-            "a {:.3} wide insert does not fit a {:.3} pitch - the V is wider than the \
-             groove it was asked to cut; its flanks would stand in the neighbouring \
+            "a {:.3} wide {tool_label} does not fit a {:.3} pitch - it is wider than the \
+             groove it was asked to cut; it would stand in the neighbouring \
              turn. Grind narrower steel for a single-point thread",
             p.insert_width, p.pitch
         )));
     }
-    // The full-form door: a wave whose flanks stop short of the
-    // crest leaves crests standing NO pass can touch - the verdict
-    // would spend the whole thread length reporting the same rest.
-    if half * cot + p.tolerance < p.depth {
+    // The full-form door (V-form inserts only; a grooving blade has
+    // vertical flanks and is not limited by a V-angle reach).
+    if let Some(cot) = v_cot
+        && half * cot + p.tolerance < p.depth
+    {
         return Err(GenError::Invalid(format!(
             "a {:.3} wide insert at {:.0} degrees reaches {:.3} of the {:.3} this thread \
              is deep - a full-form insert must stand at or above the crest, or the crests \
              never get cut; single-flank passes are not this kernel's to speak",
-            p.insert_width, p.form_angle, half * cot, p.depth
+            p.insert_width, plan_angle, half * cot, p.depth
         )));
     }
     // The phase the MODEL states - never the requested depth's.
