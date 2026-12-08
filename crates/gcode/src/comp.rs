@@ -7,7 +7,8 @@
 //! end of a block depends on the block after it. The `G40` block (or the first XY line after a
 //! `G40`) is the cancel and must be a `G0`/`G1` line. Then the held span is expanded to
 //! cutter-centre moves (`comp_offset`) and laid down, each move on its own NC line, with a
-//! `CompSpan` that keeps the programmed contour.
+//! `CompSpan` that keeps the programmed contour. When the program ends after `G40` without an XY
+//! cancel line, the cutter-centre moves are laid down and no `CompSpan` is recorded (#6205).
 
 use camcraft_cl::cl::{ArcPlane, CompSide, CompSpan, Move, MoveKind};
 use camcraft_geometry::geo2d::Point2;
@@ -314,6 +315,10 @@ impl<'a> Interpreter<'a> {
     }
 
     /// Expand the held span with its optional cancel line, lay down the centre moves and record the span.
+    ///
+    /// When `cancel` is `None` (program end after `G40` on a Z-only retract or bare `G40`, #6205), the
+    /// cutter centre remains at the offset XY and no XY cancel block exists. The centre moves are laid
+    /// down and no `CompSpan` is pushed, because `CompSpan` requires a chained linear cancel block.
     fn lay_down(&mut self, held: Held, cancel: Option<&Element>) -> Result<(), GcodeError> {
         let Held { cfg, engage, body, .. } = held;
         let centre = expand(cfg.side, cfg.radius, &engage, &body, cancel)?;
@@ -322,10 +327,13 @@ impl<'a> Interpreter<'a> {
             self.current.push_centre(m.line, m.kind, m.to, m.feed, m.arc);
         }
         let len = self.current.builder.moves_len();
-        if cfg.radius > 0.0 && len > first {
+        if let Some(cancel) = cancel
+            && cfg.radius > 0.0
+            && len > first
+        {
             let programmed = std::iter::once(&engage)
                 .chain(&body)
-                .chain(cancel)
+                .chain(std::iter::once(cancel))
                 .map(|e| {
                     let m = Move::new(e.kind, e.from, e.to, e.feed);
                     match e.arc {
