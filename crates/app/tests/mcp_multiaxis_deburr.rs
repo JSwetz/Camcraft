@@ -17,6 +17,9 @@ use camcraft_app::mcp::Server;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
+#[path = "mcp_multiaxis_deburr/kept_parts.rs"]
+mod kept_parts;
+
 struct Client {
     server: Server,
     next: i64,
@@ -167,14 +170,21 @@ fn generated_source(tag: &str) -> (Client, PathBuf) {
 }
 
 #[test]
-fn multiaxis_deburr_refuses_regeneration_with_a_separate_kept_part() {
+fn multiaxis_deburr_convicts_a_separate_kept_part_in_the_posed_cone() {
     let (mut c, dir) = generated_source("neighbour-generate");
     import_neighbour(&mut c, &dir);
-    let why = c.refused("generate", json!({ "name": "M1" }));
-    assert!(why.contains("Multi-Axis Deburr") && why.contains("other kept parts"), "{why}");
+    c.ok("generate", json!({ "name": "M1" }));
+    let v = c.ok("verify", json!({ "name": "M1" }));
+    assert_eq!(v["ok"], json!(false), "a part in the posed cone must fail verify: {v}");
+    let findings = v["findings"].as_array().expect("findings array");
+    assert!(
+        findings.iter().any(|f| f["blocks_post"] == json!(true)),
+        "verify must record a blocking finding: {v}"
+    );
     let out = dir.join("unsafe.nc");
-    c.refused("post", json!({ "output": out.display().to_string() }));
-    assert!(!out.exists(), "a refused generation must not post an NC file");
+    let why = c.refused("post", json!({ "output": out.display().to_string() }));
+    assert!(why.contains("M1"), "post refusal names M1: {why}");
+    assert!(!out.exists(), "a convicted generation must not post an NC file");
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -185,7 +195,7 @@ fn multiaxis_deburr_rechecks_a_separate_part_before_posting_the_cached_path() {
     // Do not regenerate: posting must read the newly imported part live.
     let out = dir.join("unsafe.nc");
     let why = c.refused("post", json!({ "output": out.display().to_string() }));
-    for want in ["M1", "Multi-Axis Deburr", "other"] {
+    for want in ["M1", "now cuts part 'other'"] {
         assert!(why.contains(want), "the live refusal names {want}: {why}");
     }
     assert!(!out.exists(), "the cached path must not write an NC file");
