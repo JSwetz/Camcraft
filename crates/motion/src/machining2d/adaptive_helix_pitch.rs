@@ -61,7 +61,8 @@ pub(super) fn capped(p: &PocketParams, strategy: PocketStrategy) -> Result<Optio
     };
     // A level transition uses its own stated pitch, else the same law.
     let transition = if p.links.helix_pitch > 0.0 { p.links.helix_pitch } else { 2.0 * p.helix_radius };
-    if entry <= cap && transition <= cap {
+    let (cap_entry, cap_transition) = (entry > cap, transition > cap);
+    if !cap_entry && !cap_transition {
         return Ok(None);
     }
     // The cap pitch must be postable: its turns over the whole descent.
@@ -71,13 +72,133 @@ pub(super) fn capped(p: &PocketParams, strategy: PocketStrategy) -> Result<Optio
         )));
     }
     let mut out = *p;
-    out.links.approach.helix_pitch = cap;
-    out.links.approach.helix_angle = 0.0;
-    out.links.helix_pitch = cap;
-    let note = format!(
-        "adaptive: helix pitch held at {cap:.3} mm (it was {:.3} mm for the entry, {:.3} mm for a level change) so that the lap after the helix stays inside the load cap",
-        entry,
-        transition
-    );
+    if cap_entry {
+        out.links.approach.helix_pitch = cap;
+        out.links.approach.helix_angle = 0.0;
+    }
+    if cap_transition {
+        out.links.helix_pitch = cap;
+    }
+    let note = if cap_entry && cap_transition {
+        format!(
+            "adaptive: helix pitch held at {cap:.3} mm (it was {entry:.3} mm for the entry, {transition:.3} mm for a level change) so that the lap after the helix stays inside the load cap"
+        )
+    } else if cap_entry {
+        format!(
+            "adaptive: entry helix pitch held at {cap:.3} mm (it was {entry:.3} mm) so that the lap after the helix stays inside the load cap"
+        )
+    } else {
+        format!(
+            "adaptive: level-change helix pitch held at {cap:.3} mm (it was {transition:.3} mm) so that the lap after the helix stays inside the load cap"
+        )
+    };
     Ok(Some((out, note)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::links::Links;
+
+    fn base_params() -> PocketParams {
+        // cap_pitch = OVERLOAD_CAP (2.0) * optimal_load (0.10) * depth (4.03) = 0.806 mm
+        PocketParams {
+            tool_diameter: 12.7,
+            stepover: 3.0,
+            stock_to_leave: 0.0,
+            clearance_z: 2.0,
+            retract_z: Some(1.0),
+            top_z: 0.0,
+            bottom_z: -4.03,
+            stepdown: 25.4,
+            feed: 1482.0,
+            plunge_feed: 300.0,
+            climb: true,
+            strategy: PocketStrategy::Adaptive,
+            entry: Entry3D::Helix,
+            helix_radius: 2.54,
+            optimal_load: 0.10,
+            blend_turns: false,
+            blend_radius: None,
+            links: Links::PLANAR,
+        }
+    }
+
+    const CAP: f64 = OVERLOAD_CAP * 0.10 * 4.03;
+
+    #[test]
+    fn typed_entry_pitch_below_cap_stays_when_transition_pitch_is_above_cap() {
+        let mut p = base_params();
+        p.links.approach.helix_pitch = 0.25;
+        p.links.helix_pitch = 3.0;
+        let (out, _note) = capped(&p, PocketStrategy::Adaptive)
+            .expect("capped")
+            .expect("transition pitch above cap must be held");
+        assert!((out.links.approach.helix_pitch - 0.25).abs() < 1e-12, "entry pitch must stay at 0.25, got {}", out.links.approach.helix_pitch);
+        assert_eq!(out.links.approach.helix_angle, 0.0);
+        assert!((out.links.helix_pitch - CAP).abs() < 1e-12, "transition pitch must be held at {CAP}, got {}", out.links.helix_pitch);
+    }
+
+    #[test]
+    fn typed_entry_angle_below_cap_stays_when_transition_pitch_is_above_cap() {
+        let mut p = base_params();
+        // 1 deg at r=2.54 mm gives pitch ~0.2785 mm, below CAP (0.806 mm).
+        p.links.approach.helix_angle = 1.0;
+        p.links.helix_pitch = 3.0;
+        let (out, _note) = capped(&p, PocketStrategy::Adaptive)
+            .expect("capped")
+            .expect("transition pitch above cap must be held");
+        assert!((out.links.approach.helix_angle - 1.0).abs() < 1e-12, "entry helix angle must stay at 1.0, got {}", out.links.approach.helix_angle);
+        assert_eq!(out.links.approach.helix_pitch, 0.0);
+        assert!((out.links.helix_pitch - CAP).abs() < 1e-12, "transition pitch must be held at {CAP}, got {}", out.links.helix_pitch);
+    }
+
+    #[test]
+    fn typed_transition_pitch_below_cap_stays_when_entry_pitch_is_above_cap() {
+        let mut p = base_params();
+        p.links.approach.helix_pitch = 3.0;
+        p.links.helix_pitch = 0.25;
+        let (out, _note) = capped(&p, PocketStrategy::Adaptive)
+            .expect("capped")
+            .expect("entry pitch above cap must be held");
+        assert!((out.links.approach.helix_pitch - CAP).abs() < 1e-12, "entry pitch must be held at {CAP}, got {}", out.links.approach.helix_pitch);
+        assert_eq!(out.links.approach.helix_angle, 0.0);
+        assert!((out.links.helix_pitch - 0.25).abs() < 1e-12, "transition pitch must stay at 0.25, got {}", out.links.helix_pitch);
+    }
+
+    #[test]
+    fn typed_transition_pitch_below_cap_stays_when_entry_angle_is_above_cap() {
+        let mut p = base_params();
+        // 15 deg at r=2.54 mm gives pitch ~4.28 mm, above CAP (0.806 mm).
+        p.links.approach.helix_angle = 15.0;
+        p.links.helix_pitch = 0.25;
+        let (out, _note) = capped(&p, PocketStrategy::Adaptive)
+            .expect("capped")
+            .expect("entry angle above cap must be held");
+        assert!((out.links.approach.helix_pitch - CAP).abs() < 1e-12, "entry pitch must be held at {CAP}, got {}", out.links.approach.helix_pitch);
+        assert_eq!(out.links.approach.helix_angle, 0.0, "entry helix angle above cap must be cleared");
+        assert!((out.links.helix_pitch - 0.25).abs() < 1e-12, "transition pitch must stay at 0.25, got {}", out.links.helix_pitch);
+    }
+
+    #[test]
+    fn both_pitches_above_cap_are_both_held() {
+        let mut p = base_params();
+        p.links.approach.helix_pitch = 3.0;
+        p.links.helix_pitch = 2.0;
+        let (out, note) = capped(&p, PocketStrategy::Adaptive)
+            .expect("capped")
+            .expect("both pitches above cap must be held");
+        assert!((out.links.approach.helix_pitch - CAP).abs() < 1e-12);
+        assert_eq!(out.links.approach.helix_angle, 0.0);
+        assert!((out.links.helix_pitch - CAP).abs() < 1e-12);
+        assert!(note.contains("for the entry") && note.contains("for a level change"), "note: {note}");
+    }
+
+    #[test]
+    fn neither_pitch_above_cap_leaves_both_unchanged() {
+        let mut p = base_params();
+        p.links.approach.helix_pitch = 0.25;
+        p.links.helix_pitch = 0.30;
+        assert!(capped(&p, PocketStrategy::Adaptive).expect("capped").is_none());
+    }
 }

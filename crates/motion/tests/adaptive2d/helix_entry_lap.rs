@@ -227,3 +227,44 @@ fn a_stated_helix_angle_above_the_cap_is_held_to_the_cap() {
     // takes the whole 4.03 mm level, against a cap pitch of 0.806 mm.
     assert_lap_held_with(0.10, FLOOR, 0.0, 25.4, 15.0);
 }
+
+#[test]
+fn a_typed_entry_pitch_below_the_cap_is_not_raised_when_transition_pitch_is_held() {
+    // #6193: cap is 0.806 mm. Entry pitch 0.25 mm is below the cap, while
+    // transition pitch 3.0 mm is above it. The entry helix must keep its
+    // 0.25 mm pitch instead of being raised to 0.806 mm.
+    let region = pocket_region();
+    let mut p = params(0.10, FLOOR, 0.25);
+    p.links.helix_pitch = 3.0;
+    let path = pocket(&region, &p).expect("pocket");
+    let (entry, _, _) = entry_of(&path);
+    let mut drop = 0.0;
+    let mut sweep = 0.0;
+    for m in &entry.moves {
+        if let Some(arc) = m.arc
+            && m.to.z < m.from.z
+        {
+            let c = arc.center;
+            let (a0, a1) = ((m.from.y - c.y).atan2(m.from.x - c.x), (m.to.y - c.y).atan2(m.to.x - c.x));
+            let mut s = a1 - a0;
+            if arc.ccw {
+                while s <= 1e-12 {
+                    s += std::f64::consts::TAU;
+                }
+            } else {
+                while s >= -1e-12 {
+                    s -= std::f64::consts::TAU;
+                }
+            }
+            drop += m.from.z - m.to.z;
+            sweep += s.abs();
+        }
+    }
+    let turns = sweep / std::f64::consts::TAU;
+    assert!(turns > 0.0, "expected a helix entry");
+    let actual_pitch = drop / turns;
+    assert!(
+        actual_pitch <= 0.25 + 1e-3,
+        "typed entry pitch 0.25 mm must not be raised to the 0.806 mm cap, got {actual_pitch:.4} mm"
+    );
+}
