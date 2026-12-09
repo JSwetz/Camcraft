@@ -335,7 +335,7 @@ pub(super) fn clearance_warning(env: &Env, key: &str, out: &mut Value) {
     }
 }
 
-/// The app's Detect holes button over MCP (#312) moved to `hole_groups.rs` (#6131).
+// The app's Detect holes button over MCP (#312) moved to `hole_groups.rs` (#6131).
 
 pub(super) fn delete_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let key = find_op(env, req_str(a, "name")?)?;

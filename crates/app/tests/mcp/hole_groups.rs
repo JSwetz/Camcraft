@@ -214,7 +214,7 @@ fn batch_creation_assigns_distinct_sequential_orders_and_undo_restores_sibling()
     ring(&circle_cw(50.0, 30.0, 5.5, 24), 6.0, 10.0);
     ring(&circle_cw(80.0, 30.0, 2.5, 24), 0.0, 10.0);
 
-    let world = camcraft_app::world();
+    let world = camcraft_app::world::new_world();
     let mut history = History::default();
     let mesh = Mesh { facets: tris.into(), solids: Default::default() };
     history.execute(&world, ImportModel::from_mesh("plate", mesh));
@@ -232,7 +232,7 @@ fn batch_creation_assigns_distinct_sequential_orders_and_undo_restores_sibling()
     .expect("existing op");
     history.execute(&world, existing);
     let existing_entity = model::find_by_name(&world, "Existing").expect("existing");
-    let before_order = model::operation_meta_of(&world, &existing_entity).and_then(|m| m.order);
+    let before_order = model::operation_meta_of(&world, &existing_entity).order;
 
     let src = SrcRef::Entity("plate".into());
     let groups = detect_hole_groups(&world, None, &src).expect("groups");
@@ -249,13 +249,13 @@ fn batch_creation_assigns_distinct_sequential_orders_and_undo_restores_sibling()
         .iter()
         .map(|p| {
             let e = model::find_by_name(&world, &p.name).expect("created op");
-            model::operation_meta_of(&world, &e).and_then(|m| m.order).expect("explicit order")
+            model::operation_meta_of(&world, &e).order.expect("explicit order")
         })
         .collect();
     orders.sort();
     orders.dedup();
     assert_eq!(orders.len(), 3, "all three created operations must have distinct OperationMeta::order values");
-    let after_existing = model::operation_meta_of(&world, &existing_entity).and_then(|m| m.order);
+    let after_existing = model::operation_meta_of(&world, &existing_entity).order;
     if let Some(ex_ord) = after_existing {
         assert!(!orders.contains(&ex_ord), "created orders {orders:?} must not collide with Existing ({ex_ord})");
     }
@@ -264,7 +264,7 @@ fn batch_creation_assigns_distinct_sequential_orders_and_undo_restores_sibling()
     for p in &plans {
         assert!(model::find_by_name(&world, &p.name).is_none(), "{} should be removed by undo", p.name);
     }
-    let restored_order = model::operation_meta_of(&world, &existing_entity).and_then(|m| m.order);
+    let restored_order = model::operation_meta_of(&world, &existing_entity).order;
     assert_eq!(restored_order, before_order, "undo restores prior sibling OperationMeta::order");
 }
 
