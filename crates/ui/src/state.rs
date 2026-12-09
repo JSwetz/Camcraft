@@ -129,6 +129,9 @@ pub(crate) mod guided_setup;
 #[path = "state_pockets.rs"]
 mod pockets;
 pub use pockets::PocketScan;
+#[path = "state_holes.rs"]
+mod holes;
+pub use holes::HoleScan;
 #[path = "state_setup_post_options.rs"]
 mod setup_post_options;
 #[path = "state_setup_workholding.rs"]
@@ -536,6 +539,8 @@ pub enum CommandKind {
         src: SrcRef,
         params: OpParams,
     },
+    /// One undoable batch of hole operations from grouped detection (#6131).
+    CreateHoleOperations(Vec<camcraft_app::operation::PlannedHoleOp>),
     ApplyCutRecipe { recipe: Box<CutRecipe>, src: SrcRef },
     PasteOperation { name: String, operation: OperationDef, needs_review: Vec<String> },
     /// The properties page's parameter draft.
@@ -2205,6 +2210,8 @@ pub struct State {
     pub repair_ui: RepairUi,
     /// The Model page's last Detect pockets / slots pass (#511).
     pub pocket_scan: PocketScan,
+    /// The Model page's last grouped Detect holes pass (#6131).
+    pub hole_scan: HoleScan,
     /// The setups-page context (setup binding) the next finished import
     /// gets tagged with - `Some` only between ImportFixtureDialog and the
     /// import's finish; discarded with the import itself.
@@ -2699,6 +2706,7 @@ impl State {
             model_ui: ModelUi::default(),
             repair_ui: RepairUi::default(),
             pocket_scan: PocketScan::default(),
+            hole_scan: HoleScan::default(),
             import_as_fixture: None,
             step_units_ask: None,
             step_units_waiting: std::collections::VecDeque::new(),
@@ -4004,6 +4012,7 @@ impl State {
                     );
                 }
             },
+            CommandKind::CreateHoleOperations(plans) => self.run_create_hole_operations(plans),
             CommandKind::ApplyCutRecipe { recipe, src } => self.apply_cut_recipe(&recipe, src),
             CommandKind::PasteOperation { name, operation, needs_review } => {
                 match PasteOperation::new(&self.world, &name, operation, needs_review) {
@@ -4897,6 +4906,7 @@ impl State {
         self.post_last_dir = None;
         self.post_last_name = None;
         self.rename_draft = None;
+        self.hole_scan = HoleScan::default();
         self.reset_model_group_view();
         self.browser = solidcraft_ui_kit::browser::BrowserState::default();
         // #3608: the old document's stamp and a held Save are dropped; a

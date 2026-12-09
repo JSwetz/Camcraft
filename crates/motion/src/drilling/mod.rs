@@ -38,6 +38,8 @@ mod cross;
 mod cross_travel;
 mod cycle;
 mod fine_bore;
+// #6131: hole classification and grouping by diameter and hole type.
+mod group;
 mod hole;
 mod chain;
 mod merge;
@@ -67,12 +69,15 @@ mod tests_ream;
 mod tests_auto_depth;
 #[cfg(test)]
 mod tests_guards;
+#[cfg(test)]
+mod tests_group;
 
 pub use axial::{axial_doors, axial_warnings, AXIAL_TOL};
 pub use boss::recognize_bosses;
 pub use cross::{cross_drill, cross_drill_with_mesh_entry, CrossParams};
 pub use cycle::drill;
 pub use fine_bore::FINE_BORE_MAX_SHIFT_UM;
+pub use group::{classify_hole, group_holes, HoleGroup, HoleType, DIAMETER_GROUP_TOL, TAP_MATCH_TOL};
 pub use hole::{
     auto_kind, drill_point_length, through_tip_run, BreakThroughFrom, CrossHole, CycleChoice,
     CycleParams, Hole, AUTO_TOL, CHIP_BREAK, DEFAULT_R_CLEARANCE, SPOT_DEPTH, THROUGH_CLEAR,

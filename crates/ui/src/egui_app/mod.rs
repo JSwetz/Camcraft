@@ -240,6 +240,9 @@ mod holes_page;
 mod pockets_page;
 #[cfg(test)]
 pub(crate) use pockets_page::row_text as pockets_row_text;
+mod model_holes_page;
+#[cfg(test)]
+pub(crate) use model_holes_page::row_text as model_holes_row_text;
 mod probe_page;
 // #670: the Plasma Profile's page.
 mod plasma_page;

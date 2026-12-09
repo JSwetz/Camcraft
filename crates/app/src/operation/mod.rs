@@ -105,6 +105,13 @@ mod drill_size;
 mod hole_pick;
 mod hole_pick_order;
 pub use hole_pick::{HolePick, HolePickAction, PickedHole, hole_pick_frame_problem, on_hole_wall, pick_hole};
+// #6131: group detected holes by diameter and type; plan one op per group.
+mod hole_groups;
+pub use hole_groups::{
+    create_hole_group_batch, detect_hole_groups, document_tap_diameters, matches_tap_diameter,
+    pick_tool_for_hole_group, plan_hole_group_operation, GroupOverride, HoleFilter, HoleOpKind,
+    PlannedHoleOp,
+};
 // #3525: a cut deeper than the flute length is named first.
 mod flute_law;
 // #3448: a mill names the radial holes it cannot reach.

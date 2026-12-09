@@ -60,10 +60,28 @@ pub fn detect_holes(
     setup: Option<&str>,
     src: &SrcRef,
 ) -> Result<DetectedHoles, String> {
+    detect_holes_filtered(world, name, params, setup, src, &super::HoleFilter::default())
+}
+
+/// Detect holes with an optional diameter/type filter (#6131).
+pub fn detect_holes_filtered(
+    world: &World,
+    name: &str,
+    params: &OpParams,
+    setup: Option<&str>,
+    src: &SrcRef,
+    filter: &super::HoleFilter,
+) -> Result<DetectedHoles, String> {
     let mut params = params.clone();
     // #985: an external Thread operation lists bosses, read the same way.
     if let OpParams::Thread { external: true, holes, .. } = &mut params {
-        let found = bosses_of(world, setup, src).map_err(|e| e.to_string())?;
+        if filter.hole_type.is_some() {
+            return Err("hole_type filter does not apply to external thread bosses".into());
+        }
+        let mut found = bosses_of(world, setup, src).map_err(|e| e.to_string())?;
+        if !filter.is_empty() {
+            found.retain(|h| filter.matches_diameter(2.0 * h.radius));
+        }
         if found.is_empty() {
             let (place, hint) = (super::detect_source::searched(src), super::detect_source::stock_hint(world, name, src));
             return Err(format!("no upright round bosses found in {place} - an external thread is milled on one{hint}"));
@@ -76,14 +94,21 @@ pub fn detect_holes(
         OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes,
         _ => return Err(format!("'{name}' is not a drilling operation")),
     };
-    let axial = holes_of(world, setup, src).map_err(|e| e.to_string())?;
+    let mut axial = holes_of(world, setup, src).map_err(|e| e.to_string())?;
+    if !filter.is_empty() {
+        let tap_dias = super::document_tap_diameters(world);
+        axial.retain(|h| filter.matches(h, &tap_dias));
+    }
     // #2601: directed mouths are read on every machine. #3448: a mill
     // has no turret, so each one is named in `skipped`, never stored.
-    let radial = if !is_drill {
+    let mut radial = if !is_drill {
         Vec::new()
     } else {
         cross_holes_of(world, setup, src).map_err(|e| e.to_string())?
     };
+    if !filter.is_empty() {
+        radial.retain(|h| filter.matches_cross(h));
+    }
     let (radial, side) = super::cross_reach::keep_reachable(world, setup, radial);
     if axial.is_empty() && radial.is_empty() {
         return Err(if !side.is_empty() {
