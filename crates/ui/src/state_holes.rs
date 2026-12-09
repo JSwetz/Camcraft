@@ -82,7 +82,10 @@ impl State {
         let ov = GroupOverride { op_kind: Some(op_kind), ..Default::default() };
         let mut reserved = Vec::new();
         match plan_hole_group_operation(&self.world, &src, &g, &ov, &mut reserved) {
-            Ok(plan) => self.pending.push_back(CommandKind::CreateHoleOperations(vec![plan])),
+            Ok(plan) => self.pending.push_back(CommandKind::CreateHoleOperations {
+                doc_version: self.doc_version,
+                plans: vec![plan],
+            }),
             Err(e) => self.refuse(ErrorScope::Operation, format!("operation not created: {e}")),
         }
     }
@@ -113,10 +116,20 @@ impl State {
                 }
             }
         }
-        self.pending.push_back(CommandKind::CreateHoleOperations(plans));
+        self.pending.push_back(CommandKind::CreateHoleOperations {
+            doc_version: self.doc_version,
+            plans,
+        });
     }
 
-    pub(super) fn run_create_hole_operations(&mut self, plans: Vec<PlannedHoleOp>) {
+    pub(super) fn run_create_hole_operations(&mut self, doc_version: u64, plans: Vec<PlannedHoleOp>) {
+        if self.doc_version != doc_version {
+            self.refuse(
+                ErrorScope::Operation,
+                String::from("operations not created: document changed after hole detection"),
+            );
+            return;
+        }
         let count = plans.len();
         let first = plans.first().map(|p| p.name.clone());
         match create_hole_group_batch(&self.world, &plans) {

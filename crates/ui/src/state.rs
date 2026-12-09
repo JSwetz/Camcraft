@@ -540,7 +540,10 @@ pub enum CommandKind {
         params: OpParams,
     },
     /// One undoable batch of hole operations from grouped detection (#6131).
-    CreateHoleOperations(Vec<camcraft_app::operation::PlannedHoleOp>),
+    CreateHoleOperations {
+        doc_version: u64,
+        plans: Vec<camcraft_app::operation::PlannedHoleOp>,
+    },
     ApplyCutRecipe { recipe: Box<CutRecipe>, src: SrcRef },
     PasteOperation { name: String, operation: OperationDef, needs_review: Vec<String> },
     /// The properties page's parameter draft.
@@ -4012,7 +4015,9 @@ impl State {
                     );
                 }
             },
-            CommandKind::CreateHoleOperations(plans) => self.run_create_hole_operations(plans),
+            CommandKind::CreateHoleOperations { doc_version, plans } => {
+                self.run_create_hole_operations(doc_version, plans)
+            }
             CommandKind::ApplyCutRecipe { recipe, src } => self.apply_cut_recipe(&recipe, src),
             CommandKind::PasteOperation { name, operation, needs_review } => {
                 match PasteOperation::new(&self.world, &name, operation, needs_review) {

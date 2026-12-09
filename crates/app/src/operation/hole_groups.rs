@@ -66,13 +66,18 @@ impl HoleOpKind {
             return Self::Drill;
         }
         let tools = document_tools(world);
-        let has_tap = tools.iter().any(|(_, t)| t.kind == ToolKind::Tap);
-        let has_thread_mill = tools
+        let has_matching_tap = tools
             .iter()
-            .any(|(_, t)| matches!(t.kind, ToolKind::ThreadMill | ToolKind::ThreadMillSingle));
-        if has_tap {
+            .any(|(_, t)| t.kind == ToolKind::Tap && tap_match_distance(t, group.diameter) <= TAP_MATCH_TOL);
+        let has_fitting_thread_mill = tools.iter().any(|(_, t)| {
+            matches!(t.kind, ToolKind::ThreadMill | ToolKind::ThreadMillSingle)
+                && t.diameter.is_finite()
+                && t.diameter > 0.0
+                && t.diameter < group.diameter
+        });
+        if has_matching_tap {
             Self::Tap
-        } else if has_thread_mill {
+        } else if has_fitting_thread_mill {
             Self::Thread
         } else {
             Self::Tap
@@ -94,49 +99,27 @@ impl HoleFilter {
         self.min_diameter.is_none() && self.max_diameter.is_none() && self.hole_type.is_none()
     }
 
-    /// True when `diameter` falls within the optional `[min_diameter, max_diameter]` bounds.
+    /// True when `diameter` falls within `[min_diameter, max_diameter]`.
     #[must_use]
     pub fn matches_diameter(&self, diameter: f64) -> bool {
-        if let Some(min_d) = self.min_diameter
-            && diameter + 1e-6 < min_d
-        {
-            return false;
-        }
-        if let Some(max_d) = self.max_diameter
-            && diameter - 1e-6 > max_d
-        {
-            return false;
-        }
-        true
+        self.min_diameter.is_none_or(|min_d| diameter + 1e-6 >= min_d)
+            && self.max_diameter.is_none_or(|max_d| diameter - 1e-6 <= max_d)
     }
 
-    /// Keep only radial cross holes matching the diameter range and optional [`HoleType`].
+    /// Keep only radial cross holes matching diameter and optional [`HoleType`].
     #[must_use]
     pub fn matches_cross(&self, hole: &crate::drilling::CrossHole) -> bool {
-        if !self.matches_diameter(2.0 * hole.radius) {
-            return false;
-        }
-        if let Some(want) = self.hole_type {
-            let kind = if hole.through { HoleType::Through } else { HoleType::Blind };
-            if kind != want {
-                return false;
-            }
-        }
-        true
+        self.matches_diameter(2.0 * hole.radius)
+            && self.hole_type.is_none_or(|want| {
+                want == if hole.through { HoleType::Through } else { HoleType::Blind }
+            })
     }
 
-    /// Keep only holes matching the diameter range and optional [`HoleType`].
+    /// Keep only axial holes matching diameter and optional [`HoleType`].
     #[must_use]
     pub fn matches(&self, hole: &Hole, tap_diameters: &[f64]) -> bool {
-        if !self.matches_diameter(2.0 * hole.radius) {
-            return false;
-        }
-        if let Some(want) = self.hole_type
-            && classify_hole(hole, tap_diameters) != want
-        {
-            return false;
-        }
-        true
+        self.matches_diameter(2.0 * hole.radius)
+            && self.hole_type.is_none_or(|want| classify_hole(hole, tap_diameters) == want)
     }
 }
 
@@ -168,13 +151,15 @@ fn document_tools(world: &World) -> Vec<(String, Tool)> {
         .collect()
 }
 
-/// Minor and nominal tap-drill diameters (mm) of every Tap and ThreadMill
-/// tool currently in the document.
+/// Minor and nominal tap-drill diameters (mm) of every Tap tool currently in
+/// the document. Thread mills are excluded because their cutting diameter is
+/// smaller than the hole they thread, so they do not identify a smaller plain
+/// bore as tapped.
 #[must_use]
 pub fn document_tap_diameters(world: &World) -> Vec<f64> {
     let mut out = Vec::new();
     for (_, t) in document_tools(world) {
-        if !matches!(t.kind, ToolKind::Tap | ToolKind::ThreadMill | ToolKind::ThreadMillSingle) {
+        if t.kind != ToolKind::Tap {
             continue;
         }
         if let Ok(r) = cutting_radius(&t) {
@@ -183,7 +168,7 @@ pub fn document_tap_diameters(world: &World) -> Vec<f64> {
                 out.push(minor);
             }
         }
-        if t.kind == ToolKind::Tap && t.diameter.is_finite() && t.pitch.is_finite() {
+        if t.diameter.is_finite() && t.pitch.is_finite() {
             let tap_drill = t.diameter - t.pitch;
             if tap_drill > 0.0 {
                 out.push(tap_drill);
@@ -232,45 +217,61 @@ pub fn pick_tool_for_hole_group(
     let tools = document_tools(world);
     match op_kind {
         HoleOpKind::Drill => {
+            let max_dia = group.diameter + crate::drilling::DIAMETER_GROUP_TOL;
             let mut drills: Vec<(&str, f64)> = tools
                 .iter()
-                .filter(|(_, t)| t.kind == ToolKind::Drill && t.diameter.is_finite())
+                .filter(|(_, t)| {
+                    t.kind == ToolKind::Drill
+                        && t.diameter.is_finite()
+                        && t.diameter > 0.0
+                        && t.diameter <= max_dia
+                })
                 .map(|(n, t)| (n.as_str(), (t.diameter - group.diameter).abs()))
                 .collect();
             drills.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(b.0)));
             if let Some((name, _)) = drills.first() {
                 return Some((*name).to_owned());
             }
-            KindInfo::ALL
-                .get(OpType::Drill as usize)
-                .and_then(|k| tool_gate::fitting_tools(world, k).last().cloned())
+            // Exclude ToolKind::Tap and oversized cutters from Drill fallback.
+            KindInfo::ALL.get(OpType::Drill as usize).and_then(|k| {
+                tool_gate::fitting_tools(world, k)
+                    .into_iter()
+                    .rev()
+                    .find(|name| {
+                        model::find_by_name(world, name)
+                            .and_then(|e| model::tool_of(world, &e))
+                            .is_some_and(|t| {
+                                t.kind != ToolKind::Tap
+                                    && t.diameter.is_finite()
+                                    && t.diameter > 0.0
+                                    && t.diameter <= max_dia
+                            })
+                    })
+            })
         }
         HoleOpKind::Tap => {
             let mut taps: Vec<(&str, f64)> = tools
                 .iter()
                 .filter(|(_, t)| t.kind == ToolKind::Tap)
                 .map(|(n, t)| (n.as_str(), tap_match_distance(t, group.diameter)))
+                .filter(|(_, dist)| *dist <= TAP_MATCH_TOL)
                 .collect();
             taps.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(b.0)));
-            if let Some((name, _)) = taps.first() {
-                return Some((*name).to_owned());
-            }
-            KindInfo::ALL
-                .get(OpType::Drill as usize)
-                .and_then(|k| tool_gate::fitting_tools(world, k).last().cloned())
+            taps.first().map(|(n, _)| (*n).to_owned())
         }
         HoleOpKind::Thread => {
-            let mut mills: Vec<(&str, bool, f64)> = tools
+            let mut mills: Vec<(&str, f64)> = tools
                 .iter()
-                .filter(|(_, t)| matches!(t.kind, ToolKind::ThreadMill | ToolKind::ThreadMillSingle))
-                .map(|(n, t)| {
-                    let fits_inside = t.diameter.is_finite() && t.diameter < group.diameter;
-                    let dist = (group.diameter - t.diameter).abs();
-                    (n.as_str(), !fits_inside, dist)
+                .filter(|(_, t)| {
+                    matches!(t.kind, ToolKind::ThreadMill | ToolKind::ThreadMillSingle)
+                        && t.diameter.is_finite()
+                        && t.diameter > 0.0
+                        && t.diameter < group.diameter
                 })
+                .map(|(n, t)| (n.as_str(), group.diameter - t.diameter))
                 .collect();
-            mills.sort_by(|a, b| a.1.cmp(&b.1).then(a.2.total_cmp(&b.2)).then_with(|| a.0.cmp(b.0)));
-            mills.first().map(|(n, _, _)| (*n).to_owned())
+            mills.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(b.0)));
+            mills.first().map(|(n, _)| (*n).to_owned())
         }
     }
 }
@@ -343,7 +344,10 @@ pub fn plan_hole_group_operation(
     })
 }
 
-/// Build one undoable [`BatchCommand`] that creates every planned hole operation.
+/// Build one undoable [`BatchCommand`] that creates every planned hole operation
+/// with strictly sequential `OperationMeta::order` values. Each step is staged
+/// and inverted before returning so `world` is unchanged until the caller
+/// executes the batch, and any failure leaves `world` untouched.
 ///
 /// # Errors
 /// Returns an error if `plans` is empty or if any operation fails `CreateOperation` validation.
@@ -354,12 +358,25 @@ pub fn create_hole_group_batch(
     if plans.is_empty() {
         return Err(String::from("no hole groups to create operations for"));
     }
-    let mut cmds: Vec<Box<dyn Command>> = Vec::with_capacity(plans.len());
+    let mut built: Vec<CreateOperation> = Vec::with_capacity(plans.len());
     for p in plans {
-        let cmd = CreateOperation::new(world, &p.name, &p.tool, p.src.clone(), p.params.clone())
-            .map_err(|e| e.to_string())?;
-        cmds.push(Box::new(cmd));
+        match CreateOperation::new(world, &p.name, &p.tool, p.src.clone(), p.params.clone()) {
+            Ok(cmd) => {
+                cmd.apply(world);
+                built.push(cmd);
+            }
+            Err(e) => {
+                for prev in built.iter().rev() {
+                    prev.invert(world);
+                }
+                return Err(e.to_string());
+            }
+        }
     }
+    for cmd in built.iter().rev() {
+        cmd.invert(world);
+    }
+    let cmds: Vec<Box<dyn Command>> = built.into_iter().map(|c| Box::new(c) as Box<dyn Command>).collect();
     Ok(BatchCommand::new("Create hole operations", cmds))
 }
 

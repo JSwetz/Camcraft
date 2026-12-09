@@ -49,7 +49,7 @@ fn plate_state() -> State {
         tris.extend(ring_walls(&circle_cw(20.0, cy, 3.0, 24), 0.0, 10.0));
         tris.extend(ring_walls(&circle_cw(50.0, cy, 3.3, 24), 0.0, 6.0));
         tris.extend(ring_walls(&circle_cw(50.0, cy, 5.5, 24), 6.0, 10.0));
-        tris.extend(ring_walls(&circle_cw(80.0, cy, 3.4, 24), 0.0, 10.0));
+        tris.extend(ring_walls(&circle_cw(80.0, cy, 2.5, 24), 0.0, 10.0));
     }
     let mut state = State::new();
     let mesh = Mesh { facets: tris.into(), solids: Default::default() };
@@ -78,14 +78,14 @@ fn detect_groups_holes_and_creates_one_operation_per_group_in_one_undo_step() {
     state.detect_model_holes("plate");
     let groups = state.hole_scan_for("plate").expect("groups").to_vec();
     assert_eq!(groups.len(), 3, "{groups:#?}");
-    assert_eq!(groups[0].hole_type, HoleType::Through);
-    assert_eq!(groups[1].hole_type, HoleType::Counterbored);
-    assert_eq!(groups[2].hole_type, HoleType::Tapped);
+    assert_eq!(groups[0].hole_type, HoleType::Tapped);
+    assert_eq!(groups[1].hole_type, HoleType::Through);
+    assert_eq!(groups[2].hole_type, HoleType::Counterbored);
 
-    let row0 = model_holes_row_text(0, &groups[0], HoleOpKind::Drill, Unit::Millimeters);
-    assert!(row0.contains("6.00") && row0.contains("through") && row0.contains("Drill"), "{row0}");
-    let row2 = model_holes_row_text(2, &groups[2], HoleOpKind::Tap, Unit::Millimeters);
-    assert!(row2.contains("6.80") && row2.contains("tapped") && row2.contains("Tap"), "{row2}");
+    let row0 = model_holes_row_text(0, &groups[0], HoleOpKind::Tap, Unit::Millimeters);
+    assert!(row0.contains("5.00") && row0.contains("tapped") && row0.contains("Tap"), "{row0}");
+    let row1 = model_holes_row_text(1, &groups[1], HoleOpKind::Drill, Unit::Millimeters);
+    assert!(row1.contains("6.00") && row1.contains("through") && row1.contains("Drill"), "{row1}");
 
     state.create_all_hole_groups("plate");
     state.drain_actions();

@@ -118,6 +118,11 @@ fn override_for(a: &Map<String, Value>, group_idx: usize, pos: usize) -> Result<
 }
 
 fn detect_for_model(env: &mut Env, a: &Map<String, Value>, model_name: &str) -> Result<Value, String> {
+    for k in ["min_diameter", "max_diameter", "hole_type"] {
+        if a.get(k).is_some_and(|v| !v.is_null()) {
+            return Err(format!("\"{k}\" applies only with \"name\" (existing operation), not \"model\""));
+        }
+    }
     req_model(env, model_name)?;
     let setup = crate::setup::active(&env.world);
     let src = SrcRef::Entity(model_name.to_owned());
@@ -137,8 +142,11 @@ fn detect_for_model(env: &mut Env, a: &Map<String, Value>, model_name: &str) -> 
         }
         return Ok(out);
     };
-    if indices.is_empty() {
+    if groups.is_empty() {
         return Err(format!("no holes found on '{model_name}' to create operations for"));
+    }
+    if indices.is_empty() {
+        return Err("\"create\" must select at least one group index".into());
     }
     let mut reserved = Vec::new();
     let mut plans: Vec<(usize, PlannedHoleOp)> = Vec::with_capacity(indices.len());
@@ -170,6 +178,11 @@ fn detect_for_model(env: &mut Env, a: &Map<String, Value>, model_name: &str) -> 
 }
 
 fn detect_for_op(env: &mut Env, a: &Map<String, Value>, op_name: &str) -> Result<Value, String> {
+    for k in ["create", "operations"] {
+        if a.get(k).is_some_and(|v| !v.is_null()) {
+            return Err(format!("\"{k}\" applies only with \"model\" (grouped detection), not \"name\""));
+        }
+    }
     let key = find_op(env, op_name)?;
     let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
     let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
