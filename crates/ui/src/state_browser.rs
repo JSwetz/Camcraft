@@ -108,9 +108,7 @@ impl State {
                 if let Some(line) = &posted.not_judged {
                     self.status = format!("{} - WARNING: {line}", self.status);
                 }
-                for w in &posted.warnings {
-                    self.status = format!("{} - WARNING: {w}", self.status);
-                }
+                self.append_post_warnings(posted.warnings.iter().map(String::as_str));
                 self.post_view = Some(PostView {
                     path: PathBuf::from(name),
                     program: posted.program,

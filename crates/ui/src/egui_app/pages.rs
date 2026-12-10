@@ -148,8 +148,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
                         super::wcs_pick_row::row(ui, state, name); // #701
                     });
                 }
-                let offset_group = super::wcs_page::offset_group_title(&state.world, active.as_deref());
-                super::layout::group(ui, &offset_group, None, |ui| {
+                super::layout::group(ui, &super::wcs_page::offset_group_title(&state.world, active.as_deref()), None, |ui| {
                     super::setup_wcs_pick::picker(ui, state, active.as_deref());
                 });
                 setup_error(ui, state);

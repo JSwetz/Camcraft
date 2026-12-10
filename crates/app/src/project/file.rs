@@ -423,14 +423,25 @@ const _: () = assert!(
     "v79 is the tip-form step of #3368: step PROJECT_VERSION past it, or fold the tip form into the unconditional ladder"
 );
 
+/// #3368: the version a save writes - [`TIP_FORM_PROJECT_VERSION`] when a
+/// tool states a flat or ball taper tip and the ladder is still below it,
+/// else [`PROJECT_VERSION`].
 #[must_use]
 pub fn written_project_version(holds_tip_form: bool) -> u32 {
     if holds_tip_form { PROJECT_VERSION.max(TIP_FORM_PROJECT_VERSION) } else { PROJECT_VERSION }
 }
 
+/// #3368: a v79 tip-form file reads as the v78 file it is (plus the tip
+/// keys, which the ladder reads natively now that it has stepped past
+/// v79 - and which a v78-only reader reads as absent = sharp, so the
+/// older reader refuses the file it cannot read whole).
 #[must_use]
 pub fn tip_form_read_version(version: u32) -> u32 {
-    if version == TIP_FORM_PROJECT_VERSION && TIP_FORM_PROJECT_VERSION > PROJECT_VERSION { PROJECT_VERSION } else { version }
+    if version == TIP_FORM_PROJECT_VERSION && TIP_FORM_PROJECT_VERSION > PROJECT_VERSION {
+        PROJECT_VERSION
+    } else {
+        version
+    }
 }
 #[derive(Debug, thiserror::Error)]
 pub enum ProjectError {
@@ -545,45 +556,9 @@ pub struct ProjectFile {
     pub entities: Vec<EntityDto>,
 }
 
-/// The file mirror of the `ProgramInfo` singleton (#258): each value
-/// absent when not stated. A loaded value is checked by the same rules
-/// `SetProgramInfo` runs; one they refuse is a corrupt file.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-pub struct ProgramDto {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub number: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub comment: Option<String>,
-}
-
-/// The file mirror of the `PostOptions` singleton (issue #34): each
-/// choice spelled by its word, absent when it is the default.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-pub struct PostOptionsDto {
-    /// `"g76"` for the cycle; absent is the G32 passes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub threading: Option<String>,
-    /// `"inch"` / `"mm"`: the unit the program ends in (#596), additive
-    /// (no version step); absent leaves the program's unit modal.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end_units: Option<String>,
-    /// What the post does between setups (#1532): `"optional-stop"`,
-    /// `"continue"` or `"file-per-setup"`; absent is the default pause
-    /// (M0), additive (no version step).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub between_setups: Option<String>,
-    /// How a Z-rotated work offset posts (#760): `"control"`; absent is
-    /// the default `"bake"` (additive, no version step).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wcs_rotation: Option<String>,
-    /// Per-post declared script option overrides keyed by `post_key` (#258),
-    /// additive (no version step); absent leaves all script defaults intact.
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub script: std::collections::BTreeMap<
-        String,
-        std::collections::BTreeMap<String, crate::post::options::OptionValue>,
-    >,
-}
+#[path = "post_dto.rs"]
+mod post_dto;
+pub use post_dto::{PostOptionsDto, ProgramDto};
 
 /// The file mirror of the `PostRef` singleton (M3.3): exactly the two
 /// choices a document can carry beyond the default, each spelled for
