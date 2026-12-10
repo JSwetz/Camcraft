@@ -148,6 +148,7 @@ pub use camcraft_geometry::sketch_recipe;
 // #1863: the DXF primitives a sketch's data holds, for the viewport's drawing.
 pub use camcraft_geometry::dxf;
 pub mod sketch;
+mod sketch_bounds;
 pub mod sketch_model;
 pub mod setup;
 pub mod setup_offsets;

@@ -13,7 +13,7 @@ impl State {
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
                 let word = camcraft_app::setup::wcs_name(&self.world, Some(setup));
-                self.status = format!("{setup} WCS posts as {word}");
+                *self.status = format!("{setup} WCS posts as {word}");
             }
             Err(err) => {
                 self.refuse(ErrorScope::Setup, format!("work offset not changed: {err}"));
@@ -27,7 +27,7 @@ impl State {
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
                 let word = camcraft_app::setup::wcs_name(&self.world, None);
-                self.status = format!("WCS posts as {word}");
+                *self.status = format!("WCS posts as {word}");
             }
             Err(err) => {
                 self.refuse(ErrorScope::Setup, format!("work offset not changed: {err}"));
@@ -44,7 +44,7 @@ impl State {
             }
         }
         if !unique.is_empty() {
-            self.status = format!("{} - WARNING: {}", self.status, unique.join("; "));
+            *self.status = format!("{} - WARNING: {}", self.status, unique.join("; "));
         }
     }
 }

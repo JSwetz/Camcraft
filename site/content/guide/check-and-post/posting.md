@@ -70,7 +70,11 @@ To write or debug a script, see the
 [Post-processor API](@/guide/reference/post-processors.md).
 
 The Post dialog opens where this document last posted, or beside the saved
-project with the project's name and the `.nc` extension.
+project with the project's name and the `.nc` extension. It is a window
+with a title bar, a close button and a footer with **Post…**, **Cancel**
+and **Apply**. When the post cannot run, the reason stands at the left of
+that footer. Enter belongs to the text fields and never presses **Post…**
+or **Apply**; Esc and the close button act as **Cancel**.
 
 The scope label at the top right of the Post dialog names the selected
 post and, when applicable, its setup. **Hover** over that label to see
@@ -157,6 +161,16 @@ path in the label. Check this path when two scripts have similar names.
   (`O00001` when the document states no number). It refuses a positive
   smoothing tolerance because the post cannot enforce the bound for the
   selected classic control. It refuses the coolant codes M7 and M73 by name.
+  Three options in the **Header & comments** group name the program's
+  source in its header, so a later check can post it again and compare:
+  **Source project** (`sourceProject`, the project's name, written as
+  `SOURCE PROJECT` lines), **Source project sha256** (`sourceSha256`, 64 hex
+  digits, written as two `SOURCE SHA256` lines) and **Source post**
+  (`sourcePost`, the post, `SOURCE POST` lines). They are empty by
+  default and write nothing then. The header writes the values as they are,
+  never changed: a value with `(`, `)`, `%`, `;` or a character outside
+  plain ASCII, a blank project, a sha256 that is not 64 hex digits, and a
+  sha256 or a post without a project are refused by name.
 - **Siemens 840D:** the opening block states G94. The tool call selects
   the first cutting edge, for example `T12 D1 M6`. Each G53 retract, the
   program end included, is `G0 G53 Z.. D0`.
@@ -304,7 +318,11 @@ condition level, not a tolerance in mm.
 
 For example, enabling it at level 5 writes `G05.1 Q1 R5` after the
 operation preamble. `G05.1 Q0` cancels it at the operation's end and
-before a canned cycle. Probe sections do not enable it. A level outside
+before a canned cycle. Probe sections do not enable it, and `G05.1 Q0`
+stands before each G31 probe skip. In a section with tool centre point
+control, the post also writes `G05.1 Q0` before the `G43.4` block and
+enables it again after it, so the leaned cut still runs under AI contour
+control. A level outside
 1–10 is refused by name; the standalone post also reports "G05.1 Q1
 takes R1 to R10; not written" and emits no enable word.
 
@@ -329,8 +347,10 @@ length, and K is the positive-Z end face's distance from the work origin.
 
 Unsupported stock produces a `NO BLANK BLOCK` comment with its reason,
 and posting continues without a blank block. Examples include stock from
-a model or previous setup, rotated stock or WCS, X/Y-axis cylinders and
-a Z cylinder whose axis is off the work origin. Correct the stock or
+a model or previous setup, rotated stock or WCS, X/Y-axis cylinders,
+a Z cylinder whose axis is off the work origin, and a first operation that
+turns a rotary axis (the blank block states no work plane, so the comment
+reads `FIRST OPERATION TURNS A ROTARY AXIS`). Correct the stock or
 define the blank at the control; CamCraft does not substitute a box.
 
 ### Explain G-code
@@ -373,6 +393,16 @@ The DIN/ISO post:
   writes no `G205` and no peck `G200`.
 - G200 and G205 follow the control. The iTNC 530 340 49x and older
   controls get no Q395 on G200, and no Q208 or Q395 on G205.
+- The post writes F in whole mm/min, so a feed under 0.5 mm/min would
+  post as F0. Such a feed is refused by name ("... writes F0 - this post
+  writes F in whole mm/min, so use 0.5 mm/min or more - refused, not
+  posted"), once for each program.
+- A G207 rigid tap with a set-up clearance Q200 of 0 posts, with a warning
+  line in the program: `WARNING G207 Q200=+0 - NO SET-UP CLEARANCE TO
+  ACCELERATE BEFORE THE THREAD`. The R plane is your choice, so the
+  program says so and posts; check that the tap has room to reach speed.
+- Notes are cleaned of `(`, `)`, `%`, `;`, `*` and `~` before they are
+  written.
 - Each dwell is G04 F.
 - A helix (a helical ramp entry, thread milling) is written as polar
   `G12` or `G13` blocks in the form `G91 H.. Z..`. A helix whose computed end
@@ -399,7 +429,7 @@ A helix, for example a helical ramp entry, posts as `CC` followed by
 than the arc tolerance is refused by name.
 Peck and deep holes post as explicit moves. An arc
 whose radii differ inside the arc tolerance of machine parameter MP 7431
-is accepted. Both posts refuse a tool number above the
+is accepted. Like every post, they refuse a tool number above the
 `tooling.max_tool_number` of the machine (254 on the Fehlmann Picomax 55).
 
 ### Heidenhain Klartext on the Fehlmann Picomax 55

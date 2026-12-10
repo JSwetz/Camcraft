@@ -33,6 +33,19 @@ New, open, save, post, quit, copy, paste and delete do nothing while a text
 field has the keyboard, so a typed letter never opens a dialog. Undo and redo
 work everywhere.
 
+## Windows and prompts
+
+Escape closes the top window of a stack: **Tips**, **Keyboard
+shortcuts**, **Panel setups**, the **Set API key** entry and similar
+windows. One press closes one window, never the one under it, and Escape
+waits while a prompt is open. Closing the **Set API key** entry stores
+nothing.
+
+Enter never answers a prompt that asks for a decision. In **Unsaved
+changes**, click **Save**, **Don't Save** or **Cancel**; in the overwrite
+prompt, click **Save As**, **Overwrite** or **Cancel**. Escape and the
+close button are **Cancel**.
+
 ## Operations
 
 | Action | Windows/Linux | macOS |
@@ -66,6 +79,21 @@ work everywhere.
 A plain click on empty space in model mode clears the selection. A
 right-click in the viewport does not open a menu; it starts a pan, so a
 right-click with no movement does nothing.
+
+## Touchscreen and touchpad
+
+On a touchscreen, a tap picks and a one-finger drag orbits, as the left
+button does. Two fingers pan the view, and a pinch zooms about the centre
+of the gesture. A touch gesture keeps the view until the last finger
+lifts, so lifting one finger never starts an orbit or a pick by mistake.
+
+On a Windows precision touchpad, a two-finger move pans the view, and a
+pinch zooms toward the pointer. A mouse wheel still zooms, as before.
+
+While a gesture is in progress, the hint line in the view shows the touch
+or touchpad controls in place of the mouse ones ("Touch: tap pick · 1
+finger orbit · 2 fingers pan · pinch zoom"). These moves change only the
+view: they are not undo steps.
 
 ## Move and rotate in the viewport bar
 
@@ -143,9 +171,9 @@ These have no keyboard or mouse binding in the app today:
 - A shortcut for the ribbon's Paths and Deviate, or for the Setup
   groups (Setups, Stock, Origin, Tools).
 - Select all (Cmd+A or Ctrl+A) outside a text field.
-- Pinch to zoom in the viewport (the wheel and two-finger scroll zoom).
 - Pan with Ctrl, Shift or Alt drag, or with the middle button alone.
 - Arrow keys to orbit or pan.
-- Escape for the side windows (tool editor, G-code view, machine editor and
-  similar panels): close them with their buttons.
+- Escape or Enter in the machine editor and the tool shape editor. Both
+  hold a draft that you type, so no key applies it or drops it: use
+  **Apply**, **Revert to mounted** or the close button.
 - A middle-click without a drag (it does nothing).

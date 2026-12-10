@@ -95,7 +95,7 @@ fn operations_heading_menu_pastes_the_copied_operation() {
         harness.state().state.tree_menu,
         Some(TreeMenuTarget::Operations)
     );
-    assert!(harness.query_by_label("Operation").is_some());
+    assert!(harness.query_by_label("Paste operation").is_some(), "the kit menu is open");
 
     harness.get_by_label("Paste operation").click();
     harness.run_steps(2);

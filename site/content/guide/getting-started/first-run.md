@@ -14,10 +14,13 @@ you can look around the window described below; if it does not, that page
 says so, and the front page says which it is. The browser version opens a
 model or a project with the browser's file picker. Save and Save As download
 the project. Post downloads the program when Output is set to one combined
-program; one file for each operation is refused. Its other file commands
-(recent files, machine, post, theme, fixture and tool library files, and the
-setup sheet, tool list and stock exports) are greyed, or refused with the
-reason on the status line. For real work, install a
+program; one file for each operation is refused. The setup sheet, the tool
+list, the machined stock STL and the tool library export download as files
+too. File commands that need a folder or a picker the browser does not
+have yet (recent files, theme files, fixture files and the fixture
+library, and a few exports such as the Agie inspection file, profile DXF
+and holder files) are greyed, or refused with the reason on the status
+line. For real work, install a
 [desktop build](@/guide/getting-started/install.md).
 
 ## The window
@@ -90,11 +93,26 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
     next start.
 - **The browser** lists the document: {{ <icon name="tree-part" /> }} models, {{ <icon name="tree-setup" /> }} setups with their {{ <icon name="tree-stock" /> }} stock,
   {{ <icon name="tree-machine" /> }} machine, {{ <icon name="act-post" /> }} post, {{ <icon name="tree-fixture" /> }} fixtures and {{ <icon name="tools" /> }} tools, and the {{ <icon name="tree-op-group" /> }} operations.
-  - Each operation row ends in a fixed state column: a glyph and one word,
-    **current**, **never** (not generated yet), **stale**, **review**,
-    **refused** (the post refuses it) or **blocked**. The word is never cut;
-    a long name is cut first. The kind of the operation, and the reason of a
-    blocked row, are in the hover text.
+  - Each operation row has a state word: **current**, **never** (not
+    generated yet), **stale**, **review**, **refused** (the post refuses
+    it) or **blocked**. A quiet or warned row shows its word at the end of
+    the row; a stale or review row, or one with warnings, also wears a
+    warning mark. A refused or blocked row, or one whose generation
+    failed, wears an error mark and a "Show ... in Issues" button (with the
+    operation's name) in place of the word. The button opens the Issues
+    card at its row, where the reason is told. The hover text starts with
+    the state word and the kind of the operation, and holds the row's
+    warnings.
+  - Rows fold with their arrows, and the eye on a row hides or shows it.
+    The radio on a setup row makes it the active setup. Drag an operation
+    to change the program order: a drop on the top 30 percent of a row
+    puts it before that row, and a drop on the rest puts it after.
+  - The keyboard works in the tree: the arrow keys walk the rows, Left and
+    Right fold and unfold, Enter opens a row as a click does, and F2
+    renames a model group.
+  - The tool library row is **Project tools** ("Every tool in this
+    project"). Under a setup, **Tools in this setup** lists the tools that
+    the setup's operations use, with their tool numbers.
   - The Machine row reads **not set** with a warning mark when the setup has
     no machine; a click opens the machine page.
   - While the program has no operation, a hint at the foot of the browser
@@ -109,12 +127,15 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
 - **The viewport** shows the model, stock, toolpaths and simulation. It is
   the room that the browser and properties cards leave free, and it is drawn
   under them. It has no tab bar.
-- **The status strip** at the bottom shows the last message at the left and
-  three chips at the right: the **units**, the **work offset** that the
+- **Messages** show as small notices at the bottom right of the viewport.
+  An ordinary message goes after a few seconds; a refusal or a warning
+  stays until you close it. A refused post and a failed import also stay in
+  the **Issues** card.
+- **The status strip** at the bottom shows three chips at the right: the **units**, the **work offset** that the
   setup's post uses (for example G54, or `preset 1` on a Heidenhain post) and
   the **post**. Hover a chip to read what it is. The strip does not show an
   operation count. **Regenerate all stale** runs in the background with a
-  progress overlay and **Cancel**, and the window stays usable.
+  progress card and **Cancel**, and the window stays usable.
 
 ### Cards, folds and pills
 
@@ -188,9 +209,10 @@ view. A fold is a view state: it is not a command and adds nothing to Undo.
 
 The interface uses SolidCraft's palette, the IBM Plex faces and its contrast
 rule: body text reads at least 4.5:1 and secondary labels at least 3:1 on the
-built-in themes. The open operation tab, the Donate pill and the enabled
-**New blank** button use a darker accent fill so that their labels meet that
-rule. Warnings, errors and success keep their own colours. Windows, dialogs
+built-in themes. The open operation tab and the enabled **New blank**
+button use a darker accent fill so that their labels meet that rule. The
+**Donate** pill is a plain application bar control, in the bar's own shade,
+so that **Generate** stays the one primary action. Warnings, errors and success keep their own colours. Windows, dialogs
 and menus have a hairline border, rounder corners and a shadow, and the
 form controls (check boxes, buttons, drop-downs, number fields) are the kit's;
 a number field that you leave without typing keeps its exact value.
@@ -278,6 +300,17 @@ take their sizes and colours from the theme, so text and glyphs read
 clearly in both Horizon Day and Teal Night. Browser rows, their eye
 toggles and context-menu rows carry accessibility labels, so a screen
 reader or an automated test can name them.
+
+The theme list on the **Appearance** page of **Settings** has **Dark** and
+**Light** first, then the built-in themes of SolidCraft's look, such as
+Nord, Gruvbox, Tokyo Night and SolidCraft 95. The short theme lists
+(**View > Theme** and the ribbon's theme button) end in **More themes…**,
+which opens that page. A theme changes the windows, menus and panels; the
+3D view keeps the ground of Dark or Light, so toolpaths, moves and
+warnings read the same in every theme. **Browse…** loads a theme file in
+CamCraft's own format or in SolidCraft's theme format. A theme that the
+active colour-vision mode cannot read is refused by name at the pick
+("theme not selected: ..."), and nothing changes.
 
 ### Line width and anti-aliasing
 

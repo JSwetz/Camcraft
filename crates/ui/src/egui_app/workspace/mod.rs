@@ -373,7 +373,7 @@ impl Workspace {
     /// strip, which says the card's state (`fold_header`).
     pub(crate) fn chips(&mut self, ui: &mut egui::Ui, state: &mut State, pal: &Tokens) {
         if let Some(why) = self.tell.take() {
-            state.status = format!("panel layout: {why}");
+            *state.status = format!("panel layout: {why}");
         }
         let Some(engine) = self.engine.as_mut() else { return };
         fold_header::paint(ui, engine, state, pal);

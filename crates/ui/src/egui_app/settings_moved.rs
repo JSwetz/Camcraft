@@ -63,9 +63,7 @@ pub(crate) fn origin_names_row(ui: &mut Ui, state: &mut State) {
 pub(crate) fn tools(ui: &mut Ui, state: &mut State) {
     let help = "Take the holder body of each tool from the library file. When clear, tools arrive with their holder cylinder only.";
     let mut on = state.import_tool_holders;
-    let changed = row(ui, IMPORT_HOLDERS, Some(help), |ui| {
-        layout::check_row(ui, IMPORT_HOLDERS, &mut on).on_hover_text(help).changed()
-    });
+    let changed = solidcraft_ui_kit::checkbox(ui, IMPORT_HOLDERS, &mut on).on_hover_text(help).changed();
     if changed {
         state.set_import_tool_holders(on);
     }
@@ -77,9 +75,7 @@ pub(crate) fn tools(ui: &mut Ui, state: &mut State) {
 pub(crate) fn ai(ui: &mut Ui, state: &mut State) {
     let help = "The AI Chat uses local models only. It never sends a request to a cloud provider.";
     let mut on = state.ai_chat.offline_only;
-    let changed = row(ui, OFFLINE_ONLY, Some(help), |ui| {
-        layout::check_row(ui, OFFLINE_ONLY, &mut on).on_hover_text(help).changed()
-    });
+    let changed = solidcraft_ui_kit::checkbox(ui, OFFLINE_ONLY, &mut on).on_hover_text(help).changed();
     if changed {
         set_offline_only(state, on);
     }

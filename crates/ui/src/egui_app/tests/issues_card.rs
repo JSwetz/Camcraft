@@ -20,6 +20,7 @@ mod checks_review;
 mod issues_checks;
 mod issues_jobs;
 mod jobs_agree;
+mod notices;
 // #5953: the pill and the kit words, in their own file.
 pub(super) mod pill;
 
@@ -297,34 +298,6 @@ fn a_failed_row_keeps_its_whole_cause_in_its_name() {
         .rect();
     let button = h.get_by_label("Show refusal").rect();
     assert!(card.right() <= button.left() + 1.0, "the card leaves the fix button whole: {card:?} {button:?}");
-}
-
-/// The topmost "Middle" window layer's rect: the window in front.
-fn front_window_rect(h: &H) -> egui::Rect {
-    let top = h.ctx.memory(|m| m.layer_ids().filter(|l| l.order == egui::Order::Middle).last());
-    let top = top.expect("a window stands");
-    h.ctx.memory(|m| m.area_rect(top.id)).expect("its rect")
-}
-
-#[test]
-fn show_refusal_brings_the_window_to_the_front_again() {
-    let mut h = seeded();
-    refuse(&mut h, "Contour1: the tool collides with the fixture");
-    open_card(&mut h);
-    let refusal = h.get_by_role_and_label(egui::accesskit::Role::Window, "Post refused").rect();
-    assert!(front_window_rect(&h).intersects(refusal) && (front_window_rect(&h).center() - refusal.center()).length() < 2.0, "the refusal window is in front first");
-    // Another window opens over it (the Panel setups window).
-    h.state_mut().state.panel_setups_open = true;
-    h.run_steps(3);
-    let over = front_window_rect(&h);
-    assert!((over.center() - refusal.center()).length() > 2.0, "the Panel setups window is now in front: {over:?} vs {refusal:?}");
-    let done = h.state().state.history.done_len();
-    h.get_by_label("Show refusal").click();
-    h.run_steps(3);
-    let front = front_window_rect(&h);
-    assert!((front.center() - refusal.center()).length() < 2.0, "Show refusal brings the Post refused window to the front: {front:?} vs {refusal:?}");
-    assert!(h.state().state.post_refusal.is_some(), "showing it does not lift it");
-    assert_eq!(h.state().state.history.done_len(), done, "showing a window is no command");
 }
 
 #[test]

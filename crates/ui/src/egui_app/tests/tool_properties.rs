@@ -280,7 +280,7 @@ fn tool_page_keeps_its_buttons_and_add_tool_beside_close_reachable() {
     h.run_steps(3);
     reachable_at_min_window(&mut h, "New tool page", Room::Leaf(Tab::Properties), &["Add tool", "Close"]);
     let add = h.get_by_label("Add tool").rect();
-    let close = h.get_by_label("Close").rect();
+    let close = h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").rect();
     assert!(add.max.x <= close.min.x, "Add tool sits left of Close: {add:?} vs {close:?}");
     assert!(h.query_by_label("Tool number (0 = next free)").is_none(), "no raw (0 = next free) label on Tool number");
     assert!(here(&h, "Tool number"), "Catalog shows plain Tool number");

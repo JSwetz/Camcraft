@@ -14,7 +14,7 @@ use camcraft_app::view::{Antialias, LineWidth};
 use egui::Ui;
 
 use super::layout;
-use super::settings_rows::row;
+use super::settings_rows::{block, row};
 use super::settings_window::{
     ADAPTER, ANTIALIAS, BACKEND, LINE_WIDTH, SAMPLES, antialias_refusal, device_of, line_label, samples_line,
 };
@@ -92,13 +92,16 @@ pub(crate) fn defaults(state: &mut State) {
 pub(crate) fn device(ui: &mut Ui, state: &State) {
     let (adapter, backend) = device_of(state.gpu_line.as_deref())
         .unwrap_or_else(|| ("Not known".to_owned(), "Not known".to_owned()));
-    row(ui, ADAPTER, None, |ui| layout::prop_row(ui, ADAPTER, |ui| ui.label(adapter)));
-    row(ui, BACKEND, None, |ui| layout::prop_row(ui, BACKEND, |ui| ui.label(backend)));
+    block(ui, ADAPTER, None, |ui| named(ADAPTER, ui, &adapter));
+    block(ui, BACKEND, None, |ui| named(BACKEND, ui, &backend));
     let help = "The anti-aliasing sample counts that this device offers.";
-    row(ui, SAMPLES, Some(help), |ui| {
-        layout::prop_row_hint(ui, SAMPLES, help, |ui| ui.label(samples_line(&state.samples_offered)));
-    });
+    block(ui, SAMPLES, Some(help), |ui| named(SAMPLES, ui, &samples_line(&state.samples_offered)));
     layout::hint(ui, "Read-only: the device is chosen when CamCraft starts.");
+}
+
+/// A read-only value, named by its row for the accessibility tree.
+fn named(label: &str, ui: &mut Ui, value: &str) {
+    solidcraft_ui_kit::named_control(ui, label, |ui| solidcraft_ui_kit::value_row(ui, "", value));
 }
 
 /// The preset radios and the two shading switches. Each change is kept

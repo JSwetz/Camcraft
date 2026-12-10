@@ -202,6 +202,15 @@ The import is one undo step. Undo keeps the old model until the file
 changes again. A missing or unreadable file keeps the model and reports
 the problem on the status line.
 
+A model from a SolidCraft `.sc` file keeps its picks across such a
+re-import where it can. A face or patch pick follows the face with the
+same SolidCraft name, and an edge chain pick follows the chain that runs
+between the same named faces on each side. A pick follows only when the
+names leave no doubt. A pick that cannot follow stays as it was, the
+re-import report names it (an edge as, for example, `edge 'F2:bottom |
+F2:side:a'`), the operation reads as needing review, and generation still
+refuses the lost pick by name.
+
 **Save As** into another folder keeps each relative link on the same file.
 Before the save, CamCraft writes each relative link again relative to the
 new folder (`parts/x.stl` saved from `old/` into `new/` becomes

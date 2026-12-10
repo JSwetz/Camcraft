@@ -25,7 +25,7 @@
 //!   capsule that meets no centre (#2121). Off the grid is outside the
 //!   stock (air). No pad sees a ridge or a turned corner that stands
 //!   between two lowered centres (#6224): the caller passes the SURE
-//!   grid ([`crate::stock_sim::sure_op`]), whose every column bounds its
+//!   grid ([`crate::stock_sim::simulate_sure`]), whose every column bounds its
 //!   whole cell from above;
 //! - a column whose height is not a number is unknown: the raw stock;
 //! - the PART must stand under the tip too, by the highest vertex of any

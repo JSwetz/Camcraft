@@ -58,7 +58,7 @@ impl State {
             None => color_vision_set(&self.world, stored.color_vision),
         }
         if !notes.is_empty() {
-            self.status = notes.join("; ");
+            *self.status = notes.join("; ");
         }
     }
 
@@ -140,7 +140,7 @@ impl State {
             theme_set(&self.world, &next);
             self.persist_prefs();
         }
-        self.status = format!("theme: {}", theme_label(&self.world));
+        *self.status = format!("theme: {}", theme_label(&self.world));
     }
 
     /// Choose the colour-vision remap, `select_theme`'s twin: the surface
@@ -156,7 +156,7 @@ impl State {
             color_vision_set(&self.world, next);
             self.persist_prefs();
         }
-        self.status = format!("colour vision: {}", next.label());
+        *self.status = format!("colour vision: {}", next.label());
     }
 
     /// #5957: put a theme and colour-vision pair back as one (the Settings
@@ -273,7 +273,7 @@ impl State {
         if !self.prefs_hold.hold_cadmpeg(path.clone()) && self.write_cadmpeg_path(path.clone()).is_err() {
             return false;
         }
-        self.status = match path {
+        *self.status = match path {
             Some(p) if self.prefs_hold.cadmpeg().is_some() => format!("cadmpeg path set: {p} (kept on Apply; an import uses it from then on)"),
             Some(p) => format!("cadmpeg path set: {p}"),
             None => "cadmpeg path cleared: an import searches PATH for cadmpeg".to_owned(),

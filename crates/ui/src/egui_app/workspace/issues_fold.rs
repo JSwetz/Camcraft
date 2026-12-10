@@ -130,7 +130,7 @@ pub(super) fn pill(ui: &mut egui::Ui, engine: &mut Engine, state: &mut State, st
             StatusAction::Edit(_) => unfold = true,
             // An issue goes when its cause is fixed: the pill cannot clear.
             StatusAction::Clear(_) | StatusAction::ClearAll => {
-                state.status = "Issues go when their cause is fixed: the pill cannot be cleared".to_owned();
+                *state.status = "Issues go when their cause is fixed: the pill cannot be cleared".to_owned();
             }
         }
     }

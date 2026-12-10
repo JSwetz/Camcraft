@@ -227,7 +227,7 @@ impl PriorPlan {
     }
 
     /// #6224: the grid the plan's operations SURELY cut, each column an
-    /// upper bound of its whole cell ([`stock_sim::sure_op`]) - what
+    /// upper bound of its whole cell ([`stock_sim::simulate_sure`]) - what
     /// Verify's traverse law reads. Only a same-setup plan on the column
     /// engine has one: a carried body read on a turned lattice bounds
     /// nothing between its centres, so it is refused (the raw stock).
@@ -240,10 +240,8 @@ impl PriorPlan {
         }
         let mut dex = block.clone();
         let tips = nose_tips(&self.ahead);
-        let sure: Vec<stock_sim::SureOp> =
-            atoms(&self.ahead, &tips).iter().filter_map(|(op, _)| stock_sim::sure_op(op, dex.cell)).collect();
-        let ops: Vec<SimOp> = sure.iter().map(stock_sim::SureOp::op).collect();
-        stock_sim::simulate(&mut dex, &ops).map_err(|e| e.to_string())?;
+        let ops: Vec<SimOp> = atoms(&self.ahead, &tips).iter().map(|(op, _)| *op).collect();
+        stock_sim::simulate_sure(&mut dex, &ops).map_err(|e| e.to_string())?;
         Ok(dex)
     }
 }

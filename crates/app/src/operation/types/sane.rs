@@ -179,8 +179,8 @@ impl OpParams {
                 Some("tip offset must be finite and non-negative".into())
             }
             // #4303: the finish sequence and the finish feed, by field and value.
-            OpParams::Contour { stock_to_leave, finish, finish_feed, .. } => finish
-                .and_then(|f| f.refusal(*stock_to_leave))
+            OpParams::Contour { stock_to_leave, finish, finish_feed, .. } => crate::machining2d::stock_to_leave_refusal(*stock_to_leave)
+                .or_else(|| finish.and_then(|f| f.refusal(*stock_to_leave)))
                 .or_else(|| crate::machining2d::finish_feed_refusal(*finish_feed)),
             // #5639: the lean and the tilt cap, by field, range and value.
             OpParams::MultiAxisDeburr { lead_deg, lag_deg, max_tilt_deg, .. } => {
@@ -329,7 +329,7 @@ impl OpParams {
                             .any(|prev| prev.entity == o.entity && prev.chain == o.chain)
                 });
                 overrides_ok
-                    && nneg(*stock_to_leave)
+                    && nneg(*stock_to_leave) && crate::machining2d::stock_to_leave_refusal(*stock_to_leave).is_none()
                     && clearance_z.is_sane()
                     && retract_z.is_sane()
                     && top_z.is_sane()

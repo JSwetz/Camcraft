@@ -75,6 +75,11 @@ caller-supplied origin does not lift it), and a word that no station in use
 states is refused as a mismatch that names the station words. The post
 lays such a section on the XZ meridian and mirrors a `+X` station, which the
 simulation frame cannot invert. The posted G-code does not change.
+A turned work offset on a part-in-spindle setup is refused with its reason:
+the table station section is the part's position seen from the tool on the
+table, and it carries no WCS rotation. The NC simulation refuses a turned
+WCS too, because it maps a square WCS only (an origin and an axis sign, no
+rotation).
 
 An undeclared `serves` does not admit plasma or EDM work. On other machines,
 the app also checks whether the post uses a milling or turning dialect.

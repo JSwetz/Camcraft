@@ -54,7 +54,7 @@ fn set_origin_sits_in_the_footer_beside_close_and_nowhere_else() {
     let _g = snapshot_guard();
     let mut h = wcs_page_on_a_block();
     let set = h.get_by_label("Set origin").rect();
-    let close = h.get_by_label("Close").rect();
+    let close = h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").rect();
     // #6191: the "one row within 2 px" pin left; both stay reachable.
     assert!(set.max.x <= close.min.x, "Set origin comes first, then Close: {set:?} / {close:?}");
     // The footer is under every per-field control of the page.

@@ -17,7 +17,7 @@ use egui::Ui;
 use camcraft_app::{model, setup};
 
 use crate::actions;
-use crate::state::{CommandKind, SetupPage, State, TreeMenuTarget, UiTarget};
+use crate::state::{CommandKind, SetupPage, State, UiTarget};
 use crate::viewport::ProjectionMode;
 
 use super::browser_kit::{self, Act};
@@ -64,16 +64,19 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
     ui.add_space(2.0);
     let (rows, leaves) = browser_rows(state);
     let setups = op_setups(state, &leaves);
-    let (drawn, acts) = browser_kit::show(ui, &mut state.browser, &rows, &leaves, &setups, icons);
+    // The kit's menus read the state while the kit holds the Browser's own
+    // gesture state: take that out for the pass and put it back.
+    let mut kit = std::mem::take(&mut state.browser);
+    let (drawn, acts) = browser_kit::show_with_menus(ui, &mut kit, &rows, &leaves, &setups, icons, &|ix| super::browser_menu::items(state, &leaves, ix));
+    state.browser = kit;
     let rename_row = super::model_group_menu::tree_rename(ui, state, &drawn, &leaves);
     for act in acts {
         // The row under the name field takes no click of its own.
         if !matches!(act, Act::Click(ix) if Some(ix) == rename_row) {
-            run(state, &leaves, act);
+            run(ui.ctx(), state, &leaves, act);
         }
     }
     let pane = ui.min_rect();
-    super::tree_menu::tree_menu(ui, state, pal, &drawn, &leaves);
     super::model_group_menu::tree_picker(ui, state, pal, &drawn, &leaves);
     if super::browser_tree::setup_hint_shown(state) {
         ui.add_space(8.0);
@@ -102,7 +105,7 @@ fn op_setups(state: &State, leaves: &[Leaf]) -> HashMap<usize, Option<String>> {
 }
 
 /// Run one of the kit's events as CamCraft's command.
-fn run(state: &mut State, leaves: &[Leaf], act: Act) {
+fn run(ctx: &egui::Context, state: &mut State, leaves: &[Leaf], act: Act) {
     let leaf = |ix: usize| leaves.get(ix).cloned();
     match act {
         Act::Click(ix) => {
@@ -126,6 +129,7 @@ fn run(state: &mut State, leaves: &[Leaf], act: Act) {
             _ => {}
         },
         Act::Menu(ix) => menu(state, leaves, ix),
+        Act::MenuItem(ix, id) => super::browser_menu::pick(ctx, state, leaves, ix, &id),
         Act::Move { source, target, after } => {
             if let (Some(Leaf::Op(name) | Leaf::Entry(name)), Some(Leaf::Op(to) | Leaf::Entry(to))) = (leaf(source), leaf(target)) {
                 state.pending.push_back(CommandKind::ReorderOperation { name, target: to, after });
@@ -147,30 +151,16 @@ fn run(state: &mut State, leaves: &[Leaf], act: Act) {
     }
 }
 
-/// A secondary click: operation rows offer the operation verbs; a setup's
-/// Operations row offers Paste even when it has no operation rows yet
-/// (activating the setup, so the menu anchors on the row that was
-/// clicked). Model rows offer Use / Stop using as fixture, a setup's
-/// Fixtures node Import fixture… (#339 slice 4).
+/// A secondary click opened row `ix`'s menu (the kit draws it,
+/// `browser_menu`): note its target, and activate the setup of a setup's
+/// Operations or Fixtures row first, so the menu works on the row that was
+/// clicked (Paste, the entry adds). Model rows offer Use / Stop using as
+/// fixture, a setup's Fixtures node Import fixture… (#339 slice 4).
 fn menu(state: &mut State, leaves: &[Leaf], ix: usize) {
-    let target = match leaves.get(ix) {
-        Some(Leaf::Op(name)) => Some(TreeMenuTarget::Operation(name.clone())),
-        Some(Leaf::Entry(name)) => Some(TreeMenuTarget::Entry(name.clone())),
-        Some(Leaf::SetupOps(setup)) => {
-            focus(state, setup);
-            Some(TreeMenuTarget::Operations)
-        }
-        Some(Leaf::Model(name)) => Some(TreeMenuTarget::Model { name: name.clone(), row: ix }),
-        Some(Leaf::ModelGroup(name)) => Some(TreeMenuTarget::ModelGroup { name: name.clone(), row: ix }),
-        Some(Leaf::Tool(name)) => Some(TreeMenuTarget::Tool { name: name.clone(), row: ix }),
-        Some(Leaf::Page(setup, SetupPage::Fixtures)) => {
-            focus(state, setup);
-            Some(TreeMenuTarget::Fixtures(setup.clone()))
-        }
-        _ => None,
-    };
-    state.tree_menu = target.filter(|target| state.tree_menu.as_ref() != Some(target));
-    state.retype_confirm = None;
+    if let Some(Leaf::SetupOps(setup) | Leaf::Page(setup, SetupPage::Fixtures)) = leaves.get(ix) {
+        focus(state, setup);
+    }
+    state.tree_menu = super::browser_menu::target_of(leaves, ix);
 }
 
 /// Make `setup` the active setup (one undoable `ActivateSetup`) unless it

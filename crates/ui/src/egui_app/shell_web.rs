@@ -277,7 +277,7 @@ impl eframe::App for WebShell {
         }
         // A tab has no window to close: Quit is answered, not obeyed.
         if std::mem::take(&mut self.state.request_quit) {
-            self.state.status = "Quit: close this browser tab to leave CamCraft".into();
+            *self.state.status = "Quit: close this browser tab to leave CamCraft".into();
         }
         if !self.first_frame_said {
             self.first_frame_said = true;

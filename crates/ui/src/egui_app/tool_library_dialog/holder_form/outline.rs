@@ -85,6 +85,8 @@ pub(crate) fn open(ctx: &Context, row: &DocumentComponent) {
         }
     };
     ctx.data_mut(|d| d.insert_temp(key(row.component.id()), pts));
+    // A new draft: no edit or reason of an older one stays (#5960).
+    grid::forget(ctx, row.component.id());
 }
 
 pub(crate) fn close(ctx: &Context, id: &str) {

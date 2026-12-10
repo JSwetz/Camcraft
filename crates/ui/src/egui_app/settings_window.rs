@@ -331,9 +331,7 @@ fn ui_scale_row(ui: &mut Ui, state: &mut State) {
 fn updates(ui: &mut Ui, state: &mut State) {
     let help = "Check GitHub for new releases once per day on startup";
     let mut on = state.check_for_updates;
-    let changed = row(ui, CHECK_FOR_UPDATES, Some(help), |ui| {
-        layout::check_row(ui, CHECK_FOR_UPDATES, &mut on).on_hover_text(help).changed()
-    });
+    let changed = solidcraft_ui_kit::checkbox(ui, CHECK_FOR_UPDATES, &mut on).on_hover_text(help).changed();
     if changed {
         set_check_for_updates(state, on);
     }

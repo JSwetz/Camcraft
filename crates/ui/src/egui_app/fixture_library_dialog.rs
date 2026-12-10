@@ -204,7 +204,8 @@ fn confirms(ctx: &egui::Context, state: &mut State) {
         _ => return,
     };
     if let Some(taken) = replace {
-        let labels = Labels { ok: "Replace", left: "", cancel: "Cancel" };
+        let ok = kit_prompt::named("Replace", &taken);
+        let labels = Labels { ok: &ok, left: "", cancel: "Cancel" };
         let answer = kit_prompt::ask(ctx, Id::unique("fixture-replace-prompt"), ("status_warning", "Replace in the library", Tone::Warning), &labels, keys, |ui| {
             kit_prompt::message(ui, format!("Replace {} in the library?", taken.join(", ")));
         });
@@ -219,7 +220,8 @@ fn confirms(ctx: &egui::Context, state: &mut State) {
         }
     }
     if let Some(name) = delete {
-        let labels = Labels { ok: "Delete", left: "", cancel: "Cancel" };
+        let ok = kit_prompt::named("Delete", std::slice::from_ref(&name));
+        let labels = Labels { ok: &ok, left: "", cancel: "Cancel" };
         let answer = kit_prompt::ask(ctx, Id::unique("fixture-delete-prompt"), ("delete", "Delete from the library", Tone::Danger), &labels, keys, |ui| {
             kit_prompt::message(ui, format!("Delete '{name}' from the library? This edits the file and cannot be undone."));
         });

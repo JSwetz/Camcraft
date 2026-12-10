@@ -201,7 +201,7 @@ impl State {
             self.doc_version += 1;
         }
         match out {
-            Ok(msg) => self.status = msg,
+            Ok(msg) => *self.status = msg,
             Err(e) => self.refuse(ErrorScope::Tool, e),
         }
     }

@@ -14,6 +14,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use egui::{Rect, Ui, pos2, vec2};
 use solidcraft_ui_kit::browser::{Browser, BrowserState, Dragged, Drops, Event, Node, NodeId, NodeMenu, Rename, Selectable, Style, Zone};
+use solidcraft_ui_kit::menu::Item;
 use solidcraft_ui_kit::{Row as KitRow, Status, TreeAction};
 
 use super::browser_kit_fonts::weights_bound;
@@ -52,7 +53,11 @@ pub(crate) enum Act {
     Eye(usize),
     Activate(usize),
     Fold(usize, bool),
+    /// A secondary click or Shift+F10 on a row that has a menu: the kit
+    /// opens it; CamCraft notes which target it is for.
     Menu(usize),
+    /// The item `id` of row `ix`'s menu was picked (`browser_menu`).
+    MenuItem(usize, String),
     /// Drop `source` before `target` (`after`: after it).
     Move { source: usize, target: usize, after: bool },
     /// F2 or a slower second click on a renamable row's name.
@@ -191,13 +196,15 @@ pub(crate) fn status_of(tone: Tone) -> Option<Status> {
 
 /// Draw the rows through the kit. `setups` names the setup of each
 /// operation and entry row (a drag lands only within its own setup).
-pub(crate) fn show(
+/// `menus` builds the items of a row's menu, called only while it is open.
+pub(crate) fn show_with_menus(
     ui: &mut Ui,
     browser: &mut BrowserState,
     rows: &[Row],
     leaves: &[Leaf],
     setups: &HashMap<usize, Option<String>>,
     icons: Option<&IconSet>,
+    menus: &dyn Fn(usize) -> Vec<Item>,
 ) -> (Drawn, Vec<Act>) {
     if !weights_bound(ui.ctx()) {
         return (Drawn { rects: Vec::new(), labels: Vec::new(), area: Rect::NOTHING }, Vec::new());
@@ -228,6 +235,7 @@ pub(crate) fn show(
     let top = ui.cursor().min;
     let inks: Vec<egui::Color32> = rows.iter().map(|r| glyph_ink(ui.ctx(), r.selected, r.hidden)).collect();
     let keys_free = ui.memory(|m| m.focused().is_none());
+    let mut opened: Vec<Act> = Vec::new();
     let out = Browser::new(browser, Style::default(), SCOPE).accept(&accept).keyboard(keys_free).scroll(false).show(ui, |list| {
         for (ix, (row, leaf)) in rows.iter().zip(leaves).enumerate() {
             let (Some(id), Some(key), Some(acts), Some(tip)) = (ids.get(ix), keys.get(ix), actions.get(ix), tips.get(ix)) else { continue };
@@ -258,6 +266,7 @@ pub(crate) fn show(
                 actions: acts,
                 ..Default::default()
             };
+            let build = || menus(ix);
             let out = list.row(Node {
                 id: *id,
                 key,
@@ -266,10 +275,17 @@ pub(crate) fn show(
                 rename: if matches!(leaf, Leaf::ModelGroup(_)) { Rename::Host } else { Rename::Never },
                 drag: op.then_some(OP_DRAG),
                 drops: Drops { before: op, into: op },
-                menu: if has_menu(leaf) { NodeMenu::Host } else { NodeMenu::None },
+                menu: if has_menu(leaf) { NodeMenu::Items(&build) } else { NodeMenu::None },
                 click_folds: matches!(row.kind, Kind::Parent(_)),
                 ..Default::default()
             });
+            if has_menu(leaf)
+                && out.response.as_ref().is_some_and(|r| {
+                    r.secondary_clicked() || (r.has_focus() && r.ctx.input(|i| i.modifiers.shift && i.key_pressed(egui::Key::F10)))
+                })
+            {
+                opened.push(Act::Menu(ix));
+            }
             if let Some(rect) = out.rect.filter(|_| out.response.is_some()) {
                 if let Some(slot) = drawn.rects.get_mut(ix) {
                     *slot = Some(rect);
@@ -294,8 +310,21 @@ pub(crate) fn show(
         }
     });
     drawn.area = Rect::from_min_max(top, pos2(ui.max_rect().right(), top.y + out.content_height.max(0.0))).intersect(ui.clip_rect());
-    let acts = out.events.into_iter().filter_map(|e| act(e, &index)).collect();
+    let acts = opened.into_iter().chain(out.events.into_iter().filter_map(|e| act(e, &index))).collect();
     (drawn, acts)
+}
+
+/// The rows without menus (the tests that read the rows only).
+#[cfg(test)]
+pub(crate) fn show(
+    ui: &mut Ui,
+    browser: &mut BrowserState,
+    rows: &[Row],
+    leaves: &[Leaf],
+    setups: &HashMap<usize, Option<String>>,
+    icons: Option<&IconSet>,
+) -> (Drawn, Vec<Act>) {
+    show_with_menus(ui, browser, rows, leaves, setups, icons, &|_| Vec::new())
 }
 
 /// The ink of a row glyph: the kit row's own label ink (the selection's
@@ -349,13 +378,13 @@ fn act(event: Event, index: &HashMap<NodeId, usize>) -> Option<Act> {
         Event::Fold { id, open } => ix(&id).map(|i| Act::Fold(i, open)),
         Event::Eye { id, .. } => ix(&id).map(Act::Eye),
         Event::Activate(id) => ix(&id).map(Act::Activate),
-        Event::Menu { id, .. } => ix(&id).map(Act::Menu),
         Event::RenameRequested(id) => ix(&id).map(Act::Rename),
         Event::Move { ids, target, zone, .. } => {
             let source = ids.first().and_then(ix)?;
             Some(Act::Move { source, target: ix(&target)?, after: zone == Zone::Into })
         }
         Event::Action { id, action, .. } if action.starts_with(SHOW_ISSUES) => ix(&id).map(Act::ShowIssues),
+        Event::Action { id, action, .. } => ix(&id).map(|i| Act::MenuItem(i, action)),
         _ => None,
     }
 }

@@ -16,6 +16,7 @@
 // First, so every module below sees its macros (`diag_warn!`, `diag_info!`).
 #[macro_use]
 pub mod diag;
+pub mod status_text;
 pub mod display_mode;
 pub mod display_quality;
 pub mod draw_list;
@@ -92,6 +93,7 @@ pub mod machined;
 // and the one shared transform.
 pub(crate) mod work_turn;
 mod setup_display;
+mod off_stock_memo;
 mod sketch_chip_memo;
 mod sketch_memo;
 mod floor;

@@ -64,11 +64,11 @@ pub fn seed(state: &mut State) {
         ImportModel::from_mesh("Block", cube(Point3::ZERO, Point3::new(60.0, 60.0, 30.0))),
     );
     let Some(tool) = catalog_tool("EM-0600-4FL") else {
-        state.status = String::from("seed: catalog has no EM-0600-4FL - panels show an empty doc");
+        *state.status = String::from("seed: catalog has no EM-0600-4FL - panels show an empty doc");
         return;
     };
     let Some(top) = top_face_pick(state, "Block") else {
-        state.status = String::from("seed: the block has no top face - panels show an empty doc");
+        *state.status = String::from("seed: the block has no top face - panels show an empty doc");
         return;
     };
     state.pending.push_back(CommandKind::StockFit { margin: 2.0, shape: 0 });

@@ -42,7 +42,7 @@ pub(crate) fn apply(state: &mut State, picked: Picked) {
         Ok(command) => {
             state.history.execute(&state.world, command);
             state.doc_version += 1;
-            state.status = said;
+            *state.status = said;
         }
         Err(err) => state.refuse(ErrorScope::Operation, format!("hole list not updated: {err}")),
     }
@@ -66,7 +66,7 @@ pub fn takes(params: &OpParams) -> bool {
 pub fn arm(state: &mut State) {
     crate::pick_collectors::activate(state, crate::pick_collectors::Collector::HolePick);
     state.op_ui.hole_pick = true;
-    state.status = "Picking holes: click a hole's wall or round edge to add it; click a listed hole to remove it".into();
+    *state.status = "Picking holes: click a hole's wall or round edge to add it; click a listed hole to remove it".into();
 }
 
 /// Disarm the hole pick.
@@ -78,7 +78,7 @@ pub fn disarm(state: &mut State) {
 pub fn toggle(state: &mut State) {
     if state.op_ui.hole_pick {
         disarm(state);
-        state.status = "Stopped picking holes".into();
+        *state.status = "Stopped picking holes".into();
     } else {
         arm(state);
     }

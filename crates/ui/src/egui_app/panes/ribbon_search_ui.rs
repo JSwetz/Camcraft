@@ -70,7 +70,7 @@ pub(super) fn reserved_width(ui: &Ui, pal: &Tokens, band: Rect) -> f32 {
 
 /// The room that the right end takes: the search field and the Fold
 /// button, from the band's right edge. Returns the left edge of the
-/// cluster, where the update notice must stop.
+/// cluster.
 pub(super) fn right_end(
     ui: &mut Ui,
     state: &mut State,

@@ -338,7 +338,7 @@ impl prefs_window::Host for State {
     fn apply(&mut self) -> Result<(), String> {
         // The kit takes the new snapshot next; the base follows it.
         self.prefs_hold.base = None;
-        self.status = "settings applied".to_owned();
+        *self.status = "settings applied".to_owned();
         Ok(())
     }
 

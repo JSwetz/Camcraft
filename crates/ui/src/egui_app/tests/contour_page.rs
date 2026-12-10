@@ -333,7 +333,7 @@ fn each_height_row_shows_its_result_in_the_work_offset() {
 fn the_action_band_has_generate_apply_close_and_apply_says_why_it_is_dark() {
     let h = contour();
     assert!(h.query_by_label("Generate").is_some());
-    assert!(h.query_by_label("Close").is_some());
+    assert!(h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").query_by_label("Close").is_some());
     let apply = h.get_by_label("Apply");
     assert!(apply.accesskit_node().is_disabled(), "nothing edited");
     assert!(h.query_by_label("Clear toolpath").is_none(), "Clear left the band");

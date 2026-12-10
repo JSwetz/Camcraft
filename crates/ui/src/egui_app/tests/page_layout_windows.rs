@@ -48,7 +48,7 @@ pub(super) fn assert_window_layout(h: &H, title: &str, anchors: &[&str]) {
 }
 
 /// Modal area: its full frame stays on screen, including every anchor and the dismiss button.
-fn assert_modal_layout(h: &H, id: &str, who: &str, anchors: &[&str], dismiss: &str) {
+pub(super) fn assert_modal_layout(h: &H, id: &str, who: &str, anchors: &[&str], dismiss: &str) {
     let screen = h.ctx.content_rect();
     let modal = h.ctx.memory(|m| m.area_rect(egui::Id::unique(id)));
     let Some(modal) = modal else { panic!("{who}: modal area is not laid out") };
@@ -104,45 +104,13 @@ fn layout_window_tool_shape() {
     }
     // #2007 through #2397: the points table keeps all its rows - one
     // remove button for each point, and the holder line stands under
-    // the last row, not across the table body. The table sits in the
-    // view column, below its "height mm" header.
-    let below = win.get_by_label("height mm").rect().bottom();
-    let col = win.get_by_label("height mm").rect().left();
-    let rows: Vec<egui::Rect> = win
-        .query_all_by_label("×")
-        .map(|n| n.rect())
-        .filter(|r| r.top() > below && r.left() > col - 1.0)
-        .collect();
+    // the last row, not across the table body. #5960: the rows are kit
+    // grid rows, each remove button named by its point.
+    let rows: Vec<egui::Rect> = win.query_all_by_label_contains("Remove point ").map(|n| n.rect()).collect();
     assert_eq!(rows.len(), h.state().state.tool_profile_ui.points.len(), "one remove button for each point");
     let last = rows.iter().fold(f32::MIN, |m, r| m.max(r.bottom()));
     let under = win.query_all_by_label_contains("holder Ø").next().expect("the holder line under the table").rect();
     assert!(under.top() >= last - 1.0, "Tool shape window: the table hides rows - its last row ends at {last}, the line under it starts at {}", under.top());
-}
-
-#[test]
-fn layout_window_post_refusal() {
-    let _g = snapshot_guard();
-    let mut h = shell_harness();
-    let st = &mut h.state_mut().state;
-    st.post_refusal = Some(super::super::post_refusal::PostRefusal::new(
-        st,
-        std::path::PathBuf::from("program.nc"),
-        "Refused move at X0".to_owned(),
-    ));
-    st.doc_version += 1;
-    h.run_steps(3);
-    assert_window_layout(
-        &h,
-        "Post refused",
-        &[
-            "Refused move at X0",
-            "Nothing was written to program.nc; a program already there is unchanged.",
-            "The document has changed since this post was refused - post again to check it.",
-        ],
-    );
-    let (dialog, center) = (h.get_by_role_and_label(egui::accesskit::Role::Window, "Post refused").rect(), vp_center(h.state()));
-    assert!(dialog.contains(center), "{dialog:?} must stand over the view's centre {center:?} (#6191: was within 2 px)");
-    super::fit_rule::assert_reachable(&mut h, "Post refused", dialog, &["Refused move at X0"]);
 }
 
 #[test]

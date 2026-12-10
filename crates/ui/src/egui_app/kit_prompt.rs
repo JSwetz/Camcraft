@@ -9,6 +9,13 @@
 //! Only the topmost prompt takes keys (`Prompt`, `takes_keys`); a buried one
 //! ignores them.
 //!
+//! Button order (#6301, UI owner decision on #6176): the kit order, OK /
+//! Cancel / Apply. The confirm comes first in the reading and Tab order and
+//! stands rightmost, Cancel stands at its left, and the left action comes
+//! last and stands leftmost. Only this helper (and `kit_window::dialog` for
+//! the window footers) sets it: a prompt passes its labels, never an order.
+//! A destructive confirm carries the name of what it changes (`named`).
+//!
 //! Provenance: our own glue over the kit's public `Confirm`; no vendor material.
 
 use egui::{Id, Ui};
@@ -111,3 +118,17 @@ pub(crate) fn ask(
 pub(crate) fn message(ui: &mut Ui, text: impl Into<String>) {
     ui.add(egui::Label::new(text.into()).wrap());
 }
+
+/// The label of a destructive answer: the verb and the name of what it
+/// changes ("Delete Vise"), never a bare OK (#6176). Several names give
+/// their count ("Replace 2 entries").
+pub(crate) fn named(verb: &str, names: &[String]) -> String {
+    match names {
+        [one] => format!("{verb} {one}"),
+        _ => format!("{verb} {} entries", names.len()),
+    }
+}
+
+#[cfg(test)]
+#[path = "kit_prompt_pin.rs"]
+pub(crate) mod pin;

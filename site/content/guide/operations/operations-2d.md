@@ -36,7 +36,19 @@ accepts the first edge even when that edge alone cannot define a region;
 faces and edges regardless of the toolbar's pick mode. Its open boundary
 can hold separate chains that keep the area between them. Crossing,
 touching or ambiguous chains are refused; Contour still rides one open
-boundary chain. Include and Exclude boundaries must remain closed.
+boundary chain. Include and Exclude boundaries must remain closed. An
+Include or Exclude boundary can also be a closed chain or a whole layer of
+a placed DXF sketch. An open chain there is refused by name ("an include /
+exclude boundary must close - its picks spell an open chain; use it as the
+open boundary instead").
+
+A boundary limits the path or is refused. On a clearing operation such as
+2D Pocket, an Include that lies wholly inside the area already machined
+"adds no area, so it limits nothing" and is refused by name when you
+generate: to keep the cut inside that loop, set it as the **Boundary**
+instead. A boundary that is seen edge-on along the operation's tool axis
+bounds no area there, and it is refused when you set it. A toolpath saved
+before this rule reads **Stale** once and generates again.
 
 On **Geometry > Boundary > Tool**, **Inside boundary offset** moves the
 picked edge or face loop before tool containment: a positive value grows
@@ -63,7 +75,10 @@ support open chains with their own restrictions.
 A whole profile is refused as the source of 2D Pocket, Adaptive and
 Offset. Pick the intended closed chains or a layer instead.
 Slot and Trochoidal slot require one picked slot outline or centerline,
-not the whole profile. Wire Contour, outside the milling group, supports
+not the whole profile. One operation cuts one chain: make one operation
+for each slot of a layer. A centerline can be straight or curved (lines
+and tangent arcs, see Slot below). A closed chain is always read as a
+slot outline, never as a centerline. Wire Contour, outside the milling group, supports
 one picked closed chain subject to its wire and stock checks.
 A profile has no model top or bottom: use stock or fixed height
 references. Tilted 3+2 operations on profiles are refused.
@@ -462,6 +477,13 @@ the heights from the stock, because a DXF profile has no model heights.
 | Heights | Stepdown | 5 |
 | Lead in / Lead out | Entry | Helix, radius 1 (Plunge, Ramp, Arc) |
 
+**A step too small to post.** The pass spacing (the stepover, or the step
+that **Optimal load** gives) must be at least 0.001 mm, the smallest step
+that a posted coordinate can show. A smaller step would post moves that
+round to the same word, so it is refused by name before any geometry is
+built ("stepover ... mm is below the 0.001 mm posting lattice", or
+"optimal-load step ...").
+
 **Ramp with no ramp angle.** A **Ramp** entry with no ramp angle set
 descends at 3 degrees along the first cut, never steeper. Where that ramp
 does not fit, a helix stands in and the path note names it. Where no helix
@@ -693,6 +715,12 @@ Pocket apply.
 | Heights | Stepdown | 5 |
 | Lead in / Lead out | Entry | Helix, radius 1 |
 
+A helix entry is kept shallow enough that the first lap after it stays
+inside the planner's load limit. A steeper pitch is held at that limit,
+and the toolpath says so ("adaptive: helix pitch held at ... mm"). When
+the limit asks for more turns than a helix can post, the pocket is refused
+by name; use a ramp or plunge entry, or a deeper level.
+
 The Trochoidal clean-up passes of 2D and 3D Adaptive are checked against
 the engagement limit. If a clean-up pass takes more than the limit, the
 pass steps down by itself and the toolpath shows a named advisory
@@ -818,6 +846,21 @@ between them. The choice changes only the start side and the ring order:
 Each cut of the full tool width is named on the path. Read these notes
 before you post.
 
+**Start point and Exit point** (Lead in / Lead out tab) set where each
+level enters and leaves. Type model X and Y, or click **Pick start** or
+**Pick exit** and then click the viewport.
+
+- The first ring of each level starts at its point nearest the start
+  point. A plunge, a helix or a ramp goes down there. An Arc entry goes
+  down in air outside the stock, and its arc meets the ring there.
+  **Pass starts at** selects which ring is first.
+- The last ring of each level runs on to its point nearest the exit
+  point, and the tool lifts there.
+- A point can be up to 1.5 tool diameters from its ring. A farther point,
+  or an entry that does not fit there, is refused by name. The point is
+  not moved.
+- A tilted (3+2) 2D Offset does not take these points.
+
 **Approach distance** (**Lead in / Lead out** tab, group **Approach**)
 applies when **Pass starts at** is **Inside** or **Outside**. It is the
 distance outside the stock edge at which the tool goes down to the cut
@@ -866,7 +909,14 @@ four smaller radii give at most five trials. When no air entry fits on
 (`entry refused: no air room for an Outside entry...`) instead of falling
 back to a helix or ramp; on a re-entry after a lift onto material, it tries
 an air lead first, then plunging onto the floor already cut at that depth,
-and refuses by name if neither fits. On **Inside** with **Arc**, when no air
+and refuses by name if neither fits. The air room is the stock's whole
+silhouette seen along the tool, so a thin flange of a model stock counts:
+2D Offset, and a 2D Adaptive that falls back to its rings, never go down
+through it. Where no lead from the air reaches the part past the flange,
+the level is refused by name ("no air room for an Outside entry"). A
+one-sided flange wider than the body is refused for **Outside**, and a 2D
+Offset on **Auto** near such a flange refuses too, with no fallback to
+Inside. On **Inside** with **Arc**, when no air
 entry fits, CamCraft uses a named Helix or Ramp stand-in (advisory warning
 `entry_stand_in`) or refuses by name if neither fits.
 
@@ -946,6 +996,19 @@ typed in or seeded from suitable picked slot geometry;
 Slot cuts one continuous pass at each depth. It follows the centreline
 when the cutting width equals the tool diameter. A wider cut joins the
 rows and finishes with a lap along the walls.
+
+**Curved centerline from a DXF profile.** Pick one open chain of lines
+and tangent arcs. The slot ends seed from the chain ends, and the typed
+width stands. Slot and Trochoidal slot follow the chain, and the machine
+area is the channel that the width sweeps along it. These are refused by
+name: a sharp corner in the chain ("the picked centerline has a sharp
+corner"), an arc tighter than half the slot width ("the picked
+centerline bends at a radius of ..."), and a slot narrower than the
+tool. On a curved centerline, end extensions, a round floor, start or
+exit picks, a pre-drilled entry and arc turns at row ends are not
+available yet. On a bend, Trochoidal slot can refuse loops that fill the
+whole channel ("the centre line turns too tightly for loops this
+wide"): set a loop width a little under the channel.
 
 On **Passes**, turn on **Arc turns at row ends** to round the corners
 where the slot rows join. **Arc radius = tool radius** is the automatic
@@ -1352,8 +1415,12 @@ Model Chamfer, Deburr and other operation stamps are unchanged.
 To chamfer only part of a solid model's edge loop, pick one or more open
 chains. Connected picks make one run. Separate chains get separate runs.
 The cutter enters and leaves each run on the air side. Each run needs
-a model wall at the chamfer depth. Leave area-shaping **Boundary**
-settings off for open chains.
+a model wall at the chamfer depth. When **Top of Part Z** stands above the
+picked edge and no wall is found at the chamfer depth under it, the run
+reads the wall just under the picked edge instead, and the cone works from
+the edge's own height. A run with a wall at neither place is refused: "the
+selected open chamfer edge has no model wall at the programmed chamfer
+depth". Leave area-shaping **Boundary** settings off for open chains.
 
 | Tab | Setting | Default |
 |---|---|---|
@@ -1404,6 +1471,12 @@ each ring. A link that cannot be proved lifts instead, and a note on the
 path names the reason. The ring radii and the arcs of each ring do not
 change.
 
+With a **Perpendicular** lead-out, the last ring of each level leaves the
+wall at the cutting feed, straight toward the middle of the circle, before
+the tool lifts. A ring too small for the lead has no room to leave
+sideways: there the tool feeds straight up out of its own cut, and the path
+says so. With no lead-out set, the path does not change.
+
 A lifted link comes back down by the Ramp or Helix that you chose. Where
 that is not possible the tool plunges instead. If that plunge enters a
 column that no earlier cut has cleared, the path warns with
@@ -1446,9 +1519,19 @@ tool carrying the pitch).
 | Passes | Radial infeed per pass | 0.1 |
 | Feeds | Climb milling | on (a right-hand thread) |
 
+**A thread under a counterbore** is cut from the floor of the counterbore
+down, in the narrower bore below it. Three cases are refused by name,
+with the hole's X Y: a bore that does not run unbroken down to the
+thread's floor ("thread milling cuts only a bore it can see"); a thread
+that reaches into the step, where the narrow bore is less than one pitch
+deep above the thread's floor; and a step that stands inside the thread's
+major diameter, where the mill's teeth would cut it.
+
 **Common refusals:** "thread milling needs at least one hole"; "a thread mill
 needs a positive pitch to time its helix against"; "infeed must sit between
-0 and the ... mm thread depth this pitch stands at".
+0 and the ... mm thread depth this pitch stands at"; "the thread at (...)
+reaches into the step ..."; "the step above the thread at (...) stands
+inside the thread's ... mm major diameter ...".
 
 ## Drill
 
@@ -1496,6 +1579,15 @@ Drilling refuses a non-finite hop height, bottom, peck or resolved bottom
 by name, before it plans the pecks. A Cross Drill also checks each rapid
 that enters the feed against the stock radius, and refuses a rapid that
 crosses the spindle or puts the drill edge inside the stock radius.
+
+Cross holes are live-tooling work: they need a lathe or a mill-turn with
+a turret. On a mill, plasma, waterjet, laser, wire EDM or sinker EDM
+machine, **Generate** refuses a Cross Drill by name ("cross holes are
+live-tooling work - the mounted machine is a ... with no turret").
+**Detect holes** on a mill skips a radial hole and says where it is and
+what to do: "the ... mm radial hole at (x, y, z) along (dx, dy, dz) was
+skipped: the machine is a mill with no turret - drill it in a setup that
+faces it".
 
 A cross drill can use a reduced-fidelity model when its mesh error leaves
 a positive verification tolerance. CamCraft increases the required

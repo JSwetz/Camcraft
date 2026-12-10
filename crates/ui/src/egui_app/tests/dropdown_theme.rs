@@ -10,7 +10,6 @@ use egui_kittest::kittest::Queryable;
 
 use super::super::recent_drop;
 use super::*;
-use crate::state::TreeMenuTarget;
 
 #[test]
 fn hostile_direct_dropdown_tokens_and_tiny_windows_stay_usable() {
@@ -158,21 +157,8 @@ fn narrow_window_clamps_dropdown_widths_to_stay_on_screen() {
     // #5959: the recent list is the kit's menu popup; the kit sizes and
     // places it (the screen clamp is the kit's own).
 
-    let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(170.0, 480.0));
-
-    // Narrow rendered shell: tree_menu and fixture_menu stay inside content_rect.
-    let check_narrow_menu = |setup: fn(&mut State), needle: &str| {
-        let mut h = Harness::builder().with_size(screen.size()).build_ui_state(frame, ShellUi::seeded());
-        setup(&mut h.state_mut().state);
-        h.run_steps(2);
-        let drawn = collect_drawn(&h);
-        let panel = popup_panel(&drawn, &pal, needle);
-        assert!(panel.right() <= screen.right() + 0.5, "{needle} overflowed {screen:?}: {panel:?}");
-        assert!(panel.left() >= screen.left() - 0.5, "{needle} left-overflowed {screen:?}: {panel:?}");
-        assert!(panel.width() >= 80.0, "{needle} collapsed: {panel:?}");
-    };
-    check_narrow_menu(|st| st.tree_menu = Some(TreeMenuTarget::Operation("Contour1".into())), "Delete");
-    check_narrow_menu(|st| st.tree_menu = Some(TreeMenuTarget::Model { name: "Block".into(), row: 0 }), "Use as fixture");
+    // #5952: the Browser row menus are the kit's menu popup; the kit places
+    // them inside the screen (its own tests), so no panel is measured here.
 }
 
 #[test]
@@ -288,41 +274,8 @@ fn all_dropdown_drawers_follow_theme_tokens() {
     assert!(clear.top() >= open_btn.bottom(), "the recent list opens under Open: {clear:?} vs {open_btn:?}");
     h.state_mut().state.ribbon_recent_open = None;
 
-    // 5. tree_menu & 6. fixture_menu: measure delta from default theme so dock chrome height cancels.
-    h.state_mut().state.tree_menu = Some(TreeMenuTarget::Operation("Contour1".into()));
-    h.run_steps(2);
-    let drawn = collect_drawn(&h);
-    let panel = popup_panel(&drawn, &pal, "Delete");
-    assert!((panel.width() - 260.0).abs() < 0.01, "tree panel: {panel:?}");
-    let (txt_pos, _) = text_entry(&drawn, "Delete", panel);
-    assert!((txt_pos.x - (panel.left() + 16.0)).abs() < 0.5, "tree text x: {txt_pos:?}");
-    let custom_tree_top = panel.top();
-    h.state_mut().state.tree_menu = None;
-
-    let (_, leaves) = panes::browser_rows(&h.state().state);
-    let mod_ix = leaves.iter().position(|l| matches!(l, panes::Leaf::Model(n) if n == "Block")).expect("Block");
-    h.state_mut().state.tree_menu = Some(TreeMenuTarget::Model { name: "Block".into(), row: mod_ix });
-    h.run_steps(2);
-    let drawn = collect_drawn(&h);
-    let panel = popup_panel(&drawn, &pal, "Use as fixture");
-    assert!((panel.width() - 260.0).abs() < 0.01, "fixture panel: {panel:?}");
-    let (txt_pos, _) = text_entry(&drawn, "Use as fixture", panel);
-    assert!((txt_pos.x - (panel.left() + 16.0)).abs() < 0.5, "fixture text x: {txt_pos:?}");
-    let custom_fix_top = panel.top();
-    h.state_mut().state.tree_menu = None;
-
-    // Switch back to Dark (menu_gap = 2.0) and confirm tree/fixture popup tops shift by 10.0 - 2.0 = 8.0 px.
-    theme_set(&h.state_mut().state.world, &ThemeRef::Dark);
-    h.run_steps(2);
-    let dark = theme::current();
-    h.state_mut().state.tree_menu = Some(TreeMenuTarget::Operation("Contour1".into()));
-    h.run_steps(2);
-    let dark_tree = popup_panel(&collect_drawn(&h), &dark, "Delete");
-    assert!((custom_tree_top - dark_tree.top() - 8.0).abs() < 0.5, "tree gap shift: {} -> {}", dark_tree.top(), custom_tree_top);
-    h.state_mut().state.tree_menu = Some(TreeMenuTarget::Model { name: "Block".into(), row: mod_ix });
-    h.run_steps(2);
-    let dark_fix = popup_panel(&collect_drawn(&h), &dark, "Use as fixture");
-    assert!((custom_fix_top - dark_fix.top() - 8.0).abs() < 0.5, "fixture gap shift: {} -> {}", dark_fix.top(), custom_fix_top);
+    // #5952: the tree and fixture menus are the kit's menu popup, sized and
+    // placed by the kit; the dropdown tokens no longer apply to them.
 
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }

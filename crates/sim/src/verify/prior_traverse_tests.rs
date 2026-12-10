@@ -3,7 +3,7 @@
 use super::*;
 use crate::cl::Move;
 use crate::geometry::{Point3, cube};
-use crate::stock_sim::{simulate, sure_op, Dexel, SimOp};
+use crate::stock_sim::{simulate, simulate_sure, Dexel, SimOp};
 
 /// One lateral rapid from x = `x0` to x = `x1` on y = 0 at height `z`.
 fn traverse(x0: f64, x1: f64, z: f64) -> Toolpath {
@@ -266,9 +266,8 @@ fn centre_and_sure(moves: &[Move]) -> (Dexel, Dexel) {
         Err(e) => panic!("block: {e:?}"),
     };
     let op = SimOp { moves, radius: 3.0, ball: false, cone: None, corner: None };
-    let Some(sure) = sure_op(&op, block.cell) else { panic!("a 3 mm disc covers whole cells") };
     let (mut centre, mut kept) = (block.clone(), block);
-    if let Err(e) = simulate(&mut centre, &[op]).and_then(|()| simulate(&mut kept, &[sure.op()])) {
+    if let Err(e) = simulate(&mut centre, &[op]).and_then(|()| simulate_sure(&mut kept, &[op])) {
         panic!("simulate: {e:?}");
     }
     (centre, kept)

@@ -174,7 +174,7 @@ fn a_double_click_leaves_an_armed_pickers_status_alone() {
     let (mut h, name) = harness();
     let st = &mut h.state_mut().state;
     st.wire_sync.armed = true;
-    st.status = "sentinel".into();
+    *st.status = "sentinel".into();
     let p = px_of(h.state(), top());
     let st = &mut h.state_mut().state;
     crate::feature_click::click(st, p, dbl());

@@ -103,6 +103,14 @@ impl PriorCell {
     pub(super) fn sure(&mut self) -> Option<&Dexel> {
         self.sure.read(self.plan.as_ref(), self.yaw, PriorPlan::simulate_sure)
     }
+
+    /// A cell whose two grids are already cut (tests of the re-reads
+    /// that pick one of them, #6260).
+    #[cfg(test)]
+    pub(super) fn of_grids(centre: Dexel, sure: Dexel) -> Self {
+        let cut = |dex| Grid { cut: true, dex: Some(dex), rot: None };
+        Self { plan: None, yaw: None, centre: cut(centre), sure: cut(sure) }
+    }
 }
 
 /// The prior grid as one drill reads it: under the disk on a mill

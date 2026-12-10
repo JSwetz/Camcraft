@@ -204,6 +204,7 @@ fn section_body(
             super::super::sinker_pick_rows::sinker_pick_groups(ui, u, &mut state.op_ui.params);
             super::super::start_exit_rows::hole_order_groups(ui, u, &mut state.op_ui.params);
             super::super::start_exit_rows::closed_loop_groups(ui, u, &mut state.op_ui.params);
+            super::super::offset_pick_rows::offset_groups(ui, u, &mut state.op_ui.params);
             super::super::start_exit_rows::not_taken_groups(ui, kind);
             super::super::turning_start_exit_rows::meridian_groups(ui, u, &mut state.op_ui.params);
         }

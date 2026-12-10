@@ -180,6 +180,12 @@ uncut stock.
 
 **Fix.** The same as above: more stickout or a smaller holder.
 
+The NC simulation of an external program (a program that CamCraft did not
+generate) reads the tool as it is installed too: its stick-out, its drawn
+neck and its holder body, judged against the part, not a plain cylinder.
+So a holder collar that strikes the part in such a program is reported
+as a body finding of the simulation, and is not a silent pass.
+
 ### `rapid move <n> travels through stock (below the clearance plane, or at it below the stock top)`
 
 **Means.** A fast move would run through stock instead of above it. The
@@ -401,6 +407,24 @@ to another extension; an export that wrote something other than a model.
 
 **Fix.** Re-export from the CAD program, and check the file opens there.
 
+### `STEP model not meshed: <reason>`
+
+**Means.** The STEP file was read, but CamCraft could not make a mesh of
+one body that stays within the import tolerance. The reason names the body
+and what stopped the mesh. Nothing was imported: a mesh that is off its
+tolerance is never used for a toolpath.
+
+**Causes.** Most often a limit of the mesher, not a fault in the file. For
+example `face 0 capped at 2.702e-1 mm sag, tolerance 5e-3 mm` says that the
+mesher stopped refining face 0 while its triangles were still 0.27 mm off
+the surface, and the import needs 0.005 mm. Other reasons name a body that
+is too large for the tolerance, or a mesh that does not close.
+
+**Fix.** For a face or an edge that was `capped`, export that surface or
+curve again in a simpler form (for example as a degree 3 B-spline), or
+import an STL of the part. For the other reasons, re-export the model, or
+import an STL.
+
 ### STEP curve subdivision refused
 
 **Means.** An edge or swept curve is discontinuous, produces non-finite
@@ -415,6 +439,26 @@ A shell that lists the same face more than once is refused when the
 shell is read, before any face is meshed. The message names the face, for
 example "face #53 is used twice". Fix the source model; do not widen a
 tolerance to get past it.
+
+### `open sides inside the sheet: the free edges of face <a> and face <b> ... run side by side within <d> mm, not stitched (a crack in the mesh)`
+
+**Means.** A note, not a refusal. A surface model (a sheet, not a closed
+solid) has two faces whose open edges run side by side but are not
+joined: a crack inside the sheet. The note names each pair of faces once
+(the first eight, then "and N more") and the widest gap. The sheet is
+imported as before. A very large sheet gets "the free edges of the sheet
+were not checked for gaps between its faces" instead.
+
+**Fix.** If the crack matters to the toolpath, stitch or sew those faces
+in the CAD program and import the file again.
+
+### `the partial mesh left out no face, though the strict mesh left one out: the missing faces cannot be named`
+
+**Means.** A solid could not be meshed closed, and CamCraft could not name
+the faces that stay open. It refuses the import rather than give a model
+with a hole that no message points to.
+
+**Fix.** Repair or re-export the solid in the CAD program.
 
 ### STEP import refused for a vertex off its edges
 
@@ -459,8 +503,12 @@ OBJ.
 
 ### `'<ext>' import is not supported yet; import a STEP, STL, or OBJ file instead`
 
-**Means.** IGES files (`.iges`, `.igs`) are refused by name: CamCraft has no
-reader for them.
+**Means.** IGES files (`.iges`, `.igs`) and native CAD files (for example
+`.sldprt`, `.f3d`, `.ipt`, `.iam`, `.catpart`, `.prt`, `.3dm`, `.sat`) are
+refused by name: CamCraft has no reader for them. The desktop app has a
+**cadmpeg program** row in **Settings > Tools and import** for a converter
+from native files to STEP, but no native format is converted through it yet.
+In the browser build, the same files are refused before the import starts.
 
 **Fix.** Re-export the model from your CAD program as STEP.
 

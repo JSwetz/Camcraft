@@ -226,7 +226,7 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
     let ask = ask(state, mods);
     let Some((found, mut sel)) = feature_at(state, p, ask) else {
         state.hover = None;
-        state.status = if state.text_pick_collecting() {
+        *state.status = if state.text_pick_collecting() {
             "Click the top face of the stock".into()
         } else {
             format!("no {} under the cursor", ask.noun())
@@ -256,7 +256,7 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
         return;
     }
     let Some(feature) = sel else {
-        state.status = format!("the pick on '{}' names no feature - try beside it", found.entity);
+        *state.status = format!("the pick on '{}' names no feature - try beside it", found.entity);
         return;
     };
     let pick = GeoSel { entity: found.entity, feature };
@@ -308,7 +308,7 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
         (PickTarget::Point(_), true) => {
             // A point bounds nothing: refused by name, never drafted.
             let what = camcraft_app::pick::geo_label(&state.world, &pick);
-            state.status = format!("{what} is a point - a boundary takes faces or edges");
+            *state.status = format!("{what} is a point - a boundary takes faces or edges");
         }
         (PickTarget::Edge { .. } | PickTarget::SketchChain { .. }, false) => {
             crate::edge_pick::queue_edge_pick(state, pick, mods)

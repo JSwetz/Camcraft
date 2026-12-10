@@ -93,3 +93,13 @@ fn escape_drops_only_the_question() {
     assert!(library_window(&h).query_by_role_and_label(Role::Button, components::DELETE_LIB).is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #6301: the kit order (the named confirm, then Cancel); the keys are
+/// pinned by the Enter and Escape tests above.
+#[test]
+fn the_delete_prompt_keeps_the_kit_order() {
+    use crate::egui_app::kit_prompt::pin::{assert_kit_order, prompt_rect};
+    let (h, dir) = clicked("order");
+    assert_kit_order(prompt_rect(&h.ctx, "tool-library-delete-prompt"), h.get_all_by_role(Role::Button), &[CONFIRM, "Cancel"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}

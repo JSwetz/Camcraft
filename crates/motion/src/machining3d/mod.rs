@@ -137,6 +137,7 @@ pub use hsm::{AIR_ENTRY, NARROW_HELIX, REST_RINGS, SHELL_RINGS};
 pub use reentry::OPEN_SIDE_ENTRY;
 pub use level_side::PASS_START_ADAPTIVE_NOTE;
 pub use level_seam::{LevelSeam, PICK_Z_UNREAD};
+pub(crate) use level_seam::{first_ring_end, last_ring_start, reach as seam_reach, seat_level};
 pub use params::{engagement_step, Entry3D, Pocket3DParams};
 pub use picked::pocket3d_picked;
 pub use predrilled::{PREDRILLED_HSM, PREDRILLED_NOT_CENTER_CUTTING, PREDRILLED_PASS_START, pocket3d_predrilled};

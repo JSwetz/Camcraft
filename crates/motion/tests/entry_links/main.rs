@@ -11,6 +11,7 @@ mod entry_ramp_angle;
 mod equal_steps;
 mod feed_start;
 mod level_links;
+mod offset_picks;
 mod pass_start_engagement;
 mod pass_start_levels;
 mod refusal_ghost;
