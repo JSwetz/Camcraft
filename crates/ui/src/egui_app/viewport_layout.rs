@@ -16,7 +16,13 @@ use super::viewport_bar::bar_rect;
 /// The hint line the shell paints under the Display pill (#5231). Its text
 /// lives here so the layout and the tests measure the same string the shell
 /// draws.
-pub(crate) const LEGEND: &str = "Left pick, drag orbit, middle pan, wheel zoom, F fit all";
+pub(crate) const LEGEND: &str =
+    "Mouse: left pick/orbit · middle orbit · right pan · wheel zoom · F fit";
+/// The line while the native input layer has active touch points.
+pub(crate) const TOUCH_LEGEND: &str =
+    "Touch: tap pick · 1 finger orbit · 2 fingers pan · pinch zoom";
+/// The line after precision-touchpad scroll or pinch input.
+pub(crate) const TRACKPAD_LEGEND: &str = "Trackpad: 2 fingers pan · pinch zoom · F fit";
 /// The empty-document line the shell paints until a model exists.
 pub(crate) const EMPTY_LINE: &str = "No model yet - File > Model imports an STL, STEP or OBJ file";
 const LEGEND_INSET: f32 = 12.0;

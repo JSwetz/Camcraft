@@ -35,6 +35,7 @@ pub enum GateKind {
     /// Machine mount or machine definition edits (`load_machine`, `edit_machine`). Never auto-approved.
     MachineEdit,
     /// Post choice or workholding limit edits (`set_setup_post`, `select_post`, `set_workholding_max_rpm`, `set_setup_nose_to_axis`,
+    /// `set_setup_wcs_from_pivot`: it moves the pivot the index-swing check measures from;
     /// `set_sheet_job`: its allowance is a floor the post holds the program to; `set_part_in_spindle`,
     /// `set_table_station`: they open a mill setup to turning work).
     LimitEdit,
@@ -70,6 +71,8 @@ pub fn requires_approval(tool: &str, args: &Value) -> Option<GateKind> {
         | "select_post"
         | "set_workholding_max_rpm"
         | "set_setup_nose_to_axis"
+        // #5455: the pivot offset moves what the index-swing check reads.
+        | "set_setup_wcs_from_pivot"
         // #3592: the trunnion mount moves every posted coordinate.
         | "set_setup_trunnion"
         | "set_sheet_job"

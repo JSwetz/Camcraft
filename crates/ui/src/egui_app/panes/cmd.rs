@@ -62,6 +62,9 @@ pub(in crate::egui_app) enum Cmd {
     /// #4493: open the per-user Settings window. The ribbon's top band
     /// has its own Settings button (settings_drop.rs), so no ribbon cell.
     Settings,
+    /// #3393: Operations > Apply Cut Recipe…: open the saved recipe list.
+    /// Menu only; the browser's Operations row offers it too.
+    ApplyCutRecipe,
     /// #5892: a viewport view command that has no other cell: the standard
     /// views, isometric, the orbit, pan and zoom tools, the wireframe switch.
     /// The viewport toolbar's buttons and the View menu run it.
@@ -315,6 +318,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::Quit => with_key("Quit the application", c),
         Cmd::Projection => with_key("Switch between perspective and orthographic projection", c),
         Cmd::Settings => "Open the Settings window: appearance, graphics, graphics device and updates".into(),
+        Cmd::ApplyCutRecipe => "Create an operation from a saved cut recipe".into(),
         Cmd::Nav(kind) => super::super::viewport_bar::tooltip(kind, state),
     }
 }

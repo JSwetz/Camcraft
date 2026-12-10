@@ -13,15 +13,24 @@ use camcraft_app::schema::STOCK_NAME;
 use camcraft_app::{model, operation};
 
 use crate::egui_app::world;
+use crate::egui_app::colorvision::Semantic;
+use crate::egui_app::theme::LineInks;
 use crate::interact::{
-    CLEARANCE_RGB, CUT_RGB, FEED_RGB, PLUNGE_RGB, RAPID_RGB,
-    REGION_RGB, RETRACT_RGB, anchor_hit, anchor_points, anchor_reference,
+    CLEARANCE_RGB, RETRACT_RGB, anchor_hit, anchor_points, anchor_reference,
     collect_overlay, ftoz, ground_grid_lines, height_plane_lines, height_planes,
     gizmo_segments, hover_features, is_axis_label, row_hover_segments, height_plane_labels, overlay_labels, project_uv, queue_feature_pick,
     region_lines, selection_feature_lines, shown_regions, toolpath_lines,
 };
 use crate::state::{CommandKind, HoverHit, State};
 use crate::viewport::GpuPart;
+
+// #4209: the dark-ground rows that the draw sites read in these tests
+// (the old consts of `interact`, now rows of the token tables).
+const CUT_RGB: [f32; 3] = LineInks::DARK_GROUND.cut;
+const REGION_RGB: [f32; 3] = LineInks::DARK_GROUND.region;
+const FEED_RGB: [f32; 3] = Semantic::OFF.feed;
+const RAPID_RGB: [f32; 3] = Semantic::OFF.rapid;
+const PLUNGE_RGB: [f32; 3] = Semantic::OFF.plunge;
 
 /// The per-frame part collector the retired imgui shell kept private in
 /// app.rs; `world::collect` is that same law where it lives now, so the

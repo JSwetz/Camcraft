@@ -252,6 +252,7 @@ fn an_empty_kit_icon_paints_nothing_and_a_compact_row_no_label() {
             let row = kit::Row {
                 groups: vec![group],
                 labels,
+                small_icons: false,
                 accent: solidcraft_theme::TabAccent::for_ramp(&t, solidcraft_theme::AccentRamp::Main),
                 exit: false,
                 reveal: None,

@@ -119,7 +119,7 @@ runner, time, result and record path, then the red steps by name.
 runs `cargo xtask gate batch --lane k/N` on its own `camcraft-post-merge`
 runner, and its `verdict` job runs `cargo xtask gate-verdict` and
 `.github/scripts/post-merge-lanes.sh`. To see the share of one lane without a
-run: `cargo xtask gate batch --lane 2/3 --dry-run`.
+run: `cargo xtask gate batch --lane 2/2 --dry-run`.
 
 ## What quick selects
 

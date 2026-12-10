@@ -379,3 +379,18 @@ fn no_choice_writes_no_key_and_an_empty_bar_is_kept() {
     let (old, notes) = ViewPrefs::from_json(r#"{"format":"camcraft-prefs/1"}"#).expect("an older file");
     assert_eq!((old.viewport_toolbar, notes.is_empty()), (None, true));
 }
+
+/// #5964: the surface installs its other built-in theme names (the
+/// SolidCraft kit's ids); a pick of one passes and a stored one survives
+/// a restart. A name that was never installed is still refused.
+#[test]
+fn an_installed_builtin_theme_is_picked_and_restored() {
+    camcraft_app::commands::theme::install_builtins(|| vec!["test-kit-theme".to_owned()]);
+    assert!(check_theme(&ThemeRef::Named("test-kit-theme".into())).is_ok());
+    assert!(check_theme(&ThemeRef::Named("solarpunk".into())).is_err());
+    let path = dir("installed").join(FILE_NAME);
+    std::fs::write(&path, r#"{"format": "camcraft-prefs/1", "theme": {"named": "test-kit-theme"}}"#).expect("write fixture");
+    let (p, note) = prefs::load(&path);
+    assert_eq!(p.theme, ThemeRef::Named("test-kit-theme".into()));
+    assert_eq!(note, None);
+}

@@ -39,16 +39,40 @@ pub(super) fn missed(whole: Option<&Region>, footprint: Option<&Region>) -> Opti
     (!d.is_empty()).then_some(d)
 }
 
-/// Test seam (#5681): a test that turns the silhouette proof off sees
-/// what the post gate's law (d4) makes of a footprint-only air entry.
+// Test seam (#5681, #5989): a test that turns the silhouette proof off
+// sees what the post gate's law (d4) makes of a footprint-only air entry.
+// The flag is per thread, so parallel tests never see each other's
+// setting; [`FootprintOnly`] resets it when it drops, also on a panic.
 #[cfg(test)]
-pub(super) static FOOTPRINT_ONLY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+thread_local! {
+    static FOOTPRINT_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Guard of the test seam: the air proof reads the sliced footprint alone
+/// on this thread while the guard lives.
+#[cfg(test)]
+pub(super) struct FootprintOnly(());
+
+#[cfg(test)]
+impl FootprintOnly {
+    pub(super) fn on() -> Self {
+        FOOTPRINT_ONLY.with(|f| f.set(true));
+        Self(())
+    }
+}
+
+#[cfg(test)]
+impl Drop for FootprintOnly {
+    fn drop(&mut self) {
+        FOOTPRINT_ONLY.with(|f| f.set(false));
+    }
+}
 
 /// Whether the air proof reads the sliced footprint alone: never, outside
-/// the test seam [`FOOTPRINT_ONLY`].
+/// the test seam [`FootprintOnly`].
 #[cfg(test)]
 pub(super) fn footprint_only() -> bool {
-    FOOTPRINT_ONLY.load(std::sync::atomic::Ordering::SeqCst)
+    FOOTPRINT_ONLY.with(|f| f.get())
 }
 
 /// Whether the air proof reads the sliced footprint alone: never.

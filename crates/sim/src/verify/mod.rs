@@ -174,9 +174,12 @@ pub use crate::tools::ToolGeom;
 
 
 mod air;
+// #5747: the opening traverse from the tool-change position against each 'Do not touch' item.
+mod avoid_approach;
 mod avoid_links;
 mod avoid_poly;
 
+pub use avoid_approach::{ApproachLow, avoid_approach_low, avoid_approach_low_posed};
 pub use avoid_links::{AVOID_LINK_GAP, elevate_rapid_links};
 pub mod avoid;
 mod axis_door;
@@ -213,6 +216,7 @@ pub mod wire;
 mod posed_steel;
 mod prior;
 mod prior_traverse;
+mod prior_leave;
 mod body_bands;
 mod probe;
 // #3367: the tool meridian's atoms against `Cutter::atoms`.
@@ -262,6 +266,8 @@ mod thread_opening;
 mod turn_cells;
 mod turn_hidden;
 mod types;
+mod warning;
+mod warning_text;
 // #1444: the undercut cutters' Z-move and neck law.
 mod undercut;
 // #3679: the feed plunge depth law (d3).
@@ -290,9 +296,10 @@ pub use engine::{verify, verify_bodies, verify_bodies_with_prior};
 pub use flute_reach::{flute_note, flute_reach};
 pub use thread_bore::{CHORD_CREDIT, ThreadBore};
 pub use air::cuts_no_material;
-pub use prior::{acquit_by_prior, acquit_plunge_by_prior, prior_surface};
+pub use prior::{acquit_by_prior, acquit_plunge_by_prior, prior_material_top, prior_surface};
 pub use undercut::acquit_undercut_by_prior;
 pub use prior_traverse::{acquit_traverses_by_prior, Traverse};
+pub use prior_leave::{convict_rapids_through_leave, is_vertical_rapid, part_top_in_disc, LeaveLaw, FEED_NEAR, LEAVE_TOL, VERTICAL_TOL};
 pub use traverse_solids::acquit_traverses_by_solids;
 pub use stock_top::acquit_by_stock_top;
 pub use laws::{

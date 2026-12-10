@@ -14,7 +14,9 @@
 # one runner with camcraft-cut runs the cut gate.
 # A push whose commit changes only docs or process paths (site/, docs/, *.md,
 # .claude/) skips (#4054, .github/scripts/post-merge-skip.sh): no code
-# changed, the previous run covers it. A dispatch always runs.
+# changed. Such a run ends `success` with `verdict` skipped: it tested nothing
+# and the Post-merge hold passes over it (#6117, post-merge-hold.sh). A
+# dispatch always runs.
 # Reporting: one rolling issue "main is red (post-merge gate)", opened or
 # commented on when red, closed when green (.github/scripts/post-merge-report.sh).
 # A runner stall (#3303: a STALL row, or the step timeout, and no FAIL row)
@@ -66,7 +68,7 @@ jobs:
       # A red lane does not stop the others: the verdict names every red step.
       fail-fast: false
       matrix:
-        lane: [1, 2, 3]
+        lane: [1, 2]
     outputs:
       # The same in each lane: each lane checks out the same commit.
       skipped: ${{ steps.yield.outputs.skip }}

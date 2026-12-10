@@ -230,6 +230,7 @@ fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_s
         family,
         native,
         tool_r,
+        leave: super::generate::stock_to_leave_of(&op.params),
         stock,
         blocked,
         islands,
@@ -309,6 +310,9 @@ pub(super) fn op_stamp_at(world: &World, op: &Operation, op_name: &str, version:
             h.write_usize(g.entity.len());
             h.write(g.entity.as_bytes());
             let e = model::find_by_name(world, &g.entity)?;
+            if super::boundary_sketch::stamp_pick(world, &e, h)? {
+                continue;
+            }
             let loc = model::transform_of(world, &e).unwrap_or_default();
             for v in [loc.pos.x, loc.pos.y, loc.pos.z, loc.rot[0], loc.rot[1], loc.rot[2], loc.rot[3]] {
                 h.write(&v.to_bits().to_le_bytes());

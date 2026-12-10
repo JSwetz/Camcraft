@@ -114,7 +114,7 @@ is at the +X end and the bar runs to +X from X0. What changes:
    when the stock goes on past it by more than one tool diameter; the note
    on the operation names the end. Make the stock as long as the real bar.
 3. **Check the A sense on the machine.** In MDI, with the tool well clear,
-   run `G0 A90` from A0. The side that faced you must come to the top. If
+   run `G0 A90` from A0. The side that faces the front of the machine (-Y) must come to the top. If
    the back comes up, the sense is reversed: use the other sign of `axis`
    and post again. Do not run the program before this passes.
 

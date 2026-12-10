@@ -8,7 +8,6 @@
 //! Provenance: our own code; no HSMWorks material involved.
 
 use camcraft_app::{model, operation, program_entry, setup, setup_mount};
-use camcraft_ui_kit::fold::{ChipState, ChipTone};
 
 use crate::operation_state::{OperationState, Word};
 use crate::state::State;
@@ -36,16 +35,6 @@ impl Level {
             Level::Note => "note",
         }
     }
-
-    /// The glyph in front of the word.
-    pub(crate) fn glyph(self) -> &'static str {
-        match self {
-            Level::Failed => "\u{2716}",
-            Level::Stale => "\u{1F553}",
-            Level::Review => "\u{26A0}",
-            Level::Note => "\u{2139}",
-        }
-    }
 }
 
 /// The one fix of a row: an existing command or the page that fixes the
@@ -60,8 +49,10 @@ pub(crate) enum Fix {
     Open(String),
     /// Open the setup's Machine page (`""`: the implicit setup).
     ChooseMachine(String),
-    /// Bring the "Post refused" window to the front.
+    /// Open the "Post refused" details notice.
     ShowRefusal,
+    /// #5955: open the "Import failed" notice again.
+    ShowImportFailure,
 }
 
 impl Fix {
@@ -73,6 +64,7 @@ impl Fix {
             Fix::Open(_) => "Show warnings",
             Fix::ChooseMachine(_) => "Choose machine",
             Fix::ShowRefusal => "Show refusal",
+            Fix::ShowImportFailure => "Show details",
         }
     }
 }
@@ -91,8 +83,28 @@ impl IssueRow {
     pub(crate) fn operation(&self) -> Option<&str> {
         match &self.fix {
             Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n),
-            Fix::ChooseMachine(_) | Fix::ShowRefusal => None,
+            Fix::ChooseMachine(_) | Fix::ShowRefusal | Fix::ShowImportFailure => None,
         }
+    }
+}
+
+impl IssueRow {
+    /// What the row is about, for its fields: the operation, the setup or
+    /// the post. `None` for the implicit setup.
+    pub(crate) fn subject(&self) -> Option<&str> {
+        match &self.fix {
+            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n),
+            Fix::ChooseMachine(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ShowRefusal => Some("Post"),
+            Fix::ShowImportFailure => Some("Import"),
+        }
+    }
+
+    /// A key that stays with the row between frames (its open state).
+    pub(crate) fn key(&self) -> String {
+        // The cause is part of the key: two rows can share a fix and a subject
+        // (the reasons of one machine, #6300).
+        format!("{}:{}:{}", self.fix.label(), self.subject().unwrap_or_default(), self.cause)
     }
 }
 
@@ -155,7 +167,7 @@ fn setup_rows(state: &State, out: &mut Vec<IssueRow>) {
     }
 }
 
-/// The row of a refused post, while its window stands.
+/// The row of a refused post, while it stands.
 fn refusal_row(state: &State) -> Option<IssueRow> {
     let r = state.post_refusal.as_ref()?;
     // The whole reason, its lines joined: a refusal is never cut to its
@@ -166,18 +178,27 @@ fn refusal_row(state: &State) -> Option<IssueRow> {
     Some(row(Level::Failed, format!("Post refused: {whole}. Nothing was written.{since}"), Fix::ShowRefusal))
 }
 
+/// #5955: the row of a failed import, until an import lands or the
+/// document is switched.
+fn import_row(state: &State) -> Option<IssueRow> {
+    let f = state.import_failure.as_ref()?;
+    Some(row(Level::Failed, f.cause(), Fix::ShowImportFailure))
+}
+
 /// Every open issue of the document, the most urgent first (program order
 /// within one level).
 pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     let w = &state.world;
     let mut out = Vec::new();
     out.extend(refusal_row(state));
+    out.extend(import_row(state));
     for (name, e) in program_entry::sequence(w) {
         if model::is_operation(w, &e) && !program_entry::is_entry(w, &e) {
             out.extend(operation_row(state, &name, &e));
         }
     }
     setup_rows(state, &mut out);
+    out.extend(super::machine_reasons::rows(state));
     out.sort_by_key(|r| r.level);
     out
 }
@@ -229,15 +250,5 @@ impl Counts {
             .map(|(n, word)| format!("{n} {word}"))
             .collect::<Vec<_>>()
             .join(" \u{b7} ")
-    }
-
-    /// The pill's state line: the counts with the attention glyph, or "No
-    /// issues" with the check mark.
-    pub(crate) fn chip(self) -> ChipState {
-        if self.total() == 0 {
-            ChipState { tone: ChipTone::Ok, text: "No issues".to_owned(), detail: String::new() }
-        } else {
-            ChipState { tone: ChipTone::Attention, text: self.text(), detail: String::new() }
-        }
     }
 }

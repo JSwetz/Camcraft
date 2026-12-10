@@ -34,6 +34,8 @@ impl State {
     /// there. A stored colour-vision mode is gated against the theme it
     /// lands on, as a pick is; one that fails stays Off, named.
     pub fn load_prefs_from(&mut self, path: PathBuf) {
+        // #5964: the kit's theme ids are built-ins before a stored one is read.
+        theme_files::install();
         let (stored, note) = prefs::load(&path);
         self.prefs_store = Some(path);
         self.import_tool_holders = !stored.skip_tool_holders;
@@ -56,7 +58,7 @@ impl State {
             None => color_vision_set(&self.world, stored.color_vision),
         }
         if !notes.is_empty() {
-            self.status = notes.join("; ");
+            *self.status = notes.join("; ");
         }
     }
 
@@ -67,7 +69,19 @@ impl State {
     }
 
     pub(crate) fn persist_prefs(&self) {
-        let Some(path) = &self.prefs_store else { return };
+        // #5957: the Settings window holds the file until Apply or OK.
+        if self.prefs_hold.skip_prefs() {
+            return;
+        }
+        // The refusal is logged where it happens (app::prefs::save); the
+        // choice in force stays right for this session either way.
+        let _ = self.save_prefs();
+    }
+
+    /// Write the preferences file now; the refusal when it cannot be
+    /// written (#5957: the Settings window's Apply and OK name it).
+    pub(super) fn save_prefs(&self) -> Result<(), String> {
+        let Some(path) = &self.prefs_store else { return Ok(()) };
         // #1873, #3812: the cadmpeg path is kept by its own setter
         // (`set_cadmpeg_path`, #1876) and no control sets the external MCP
         // servers yet, so a save keeps what the file states: the external
@@ -87,9 +101,7 @@ impl State {
             external_mcp_servers: stated.external_mcp_servers,
             external_mcp_servers_stated: stated.external_mcp_servers_stated,
         };
-        // The refusal is logged where it happens (app::prefs::save); the
-        // choice in force stays right for this session either way.
-        let _ = prefs::save(path, &now);
+        prefs::save(path, &now)
     }
 
     /// Choose the theme. The cheap existence law (`check_theme`) and the
@@ -98,13 +110,29 @@ impl State {
     /// visible refusal at the pick and is never set or stored. The look
     /// itself lands on the next `sync_theme`.
     pub(super) fn select_theme(&mut self, next: ThemeRef) {
-        if let ThemeRef::File(path) = &next
-            && let Err(why) = &*self.theme_cache.get(Path::new(path))
-        {
+        theme_files::install();
+        // A file is parsed first (its refusal names the parse rule); a
+        // name is checked by the document's law first.
+        let file = matches!(next, ThemeRef::File(_));
+        if !file && let Err(why) = check_theme(&next) {
             self.refuse(ErrorScope::Setup, format!("theme not selected: {why}"));
             return;
         }
-        if let Err(why) = check_theme(&next) {
+        // The parse and the colour-vision gate run at the pick, before
+        // anything is set (#5964, as `select_color_vision` does): a theme
+        // the active remap cannot read is refused and changes nothing.
+        let tokens = match theme_files::resolve(&mut self.theme_cache, &next) {
+            Ok((tokens, _)) => tokens,
+            Err(why) => {
+                self.refuse(ErrorScope::Setup, format!("theme not selected: {why}"));
+                return;
+            }
+        };
+        if let Some(why) = colorvision::gate(color_vision_of(&self.world), &tokens) {
+            self.refuse(ErrorScope::Setup, format!("theme not selected: {why}"));
+            return;
+        }
+        if file && let Err(why) = check_theme(&next) {
             self.refuse(ErrorScope::Setup, format!("theme not selected: {why}"));
             return;
         }
@@ -112,7 +140,7 @@ impl State {
             theme_set(&self.world, &next);
             self.persist_prefs();
         }
-        self.status = format!("theme: {}", theme_label(&self.world));
+        *self.status = format!("theme: {}", theme_label(&self.world));
     }
 
     /// Choose the colour-vision remap, `select_theme`'s twin: the surface
@@ -128,7 +156,38 @@ impl State {
             color_vision_set(&self.world, next);
             self.persist_prefs();
         }
-        self.status = format!("colour vision: {}", next.label());
+        *self.status = format!("colour vision: {}", next.label());
+    }
+
+    /// #5957: put a theme and colour-vision pair back as one (the Settings
+    /// window's Cancel). The pair is checked as a whole, against the
+    /// tokens of the theme to put back: one pick after the other, each
+    /// pick's gate would see the other half not yet back and refuse a pair
+    /// that was valid. False, with nothing set, when the pair no longer
+    /// passes (its theme file went away or changed); the caller then puts
+    /// back one by one, so each refusal is named.
+    pub(super) fn restore_theme_pair(&mut self, theme: &ThemeRef, mode: ColorVision) -> bool {
+        theme_files::install();
+        if check_theme(theme).is_err() {
+            return false;
+        }
+        let Ok((tokens, _)) = theme_files::resolve(&mut self.theme_cache, theme) else { return false };
+        if colorvision::gate(mode, &tokens).is_some() {
+            return false;
+        }
+        let mut changed = false;
+        if theme_of(&self.world) != *theme {
+            theme_set(&self.world, theme);
+            changed = true;
+        }
+        if color_vision_of(&self.world) != mode {
+            color_vision_set(&self.world, mode);
+            changed = true;
+        }
+        if changed {
+            self.persist_prefs();
+        }
+        true
     }
 
     /// #2428: spawn the once-per-day GitHub release check on native desktop startup.
@@ -189,6 +248,9 @@ pub fn theme_label(world: &World) -> String {
 impl State {
     /// The cadmpeg path that the preferences file states, if any.
     pub(crate) fn cadmpeg_path(&self) -> Option<String> {
+        if let Some(held) = self.prefs_hold.cadmpeg() {
+            return held.clone();
+        }
         self.prefs_store.as_deref().and_then(|p| prefs::load(p).0.cadmpeg_path)
     }
 
@@ -196,10 +258,10 @@ impl State {
     /// then searches PATH). A path that the converter could not start is
     /// refused by name and changes nothing. True when the path was kept.
     pub(crate) fn set_cadmpeg_path(&mut self, text: &str) -> bool {
-        let Some(store) = self.prefs_store.clone() else {
+        if self.prefs_store.is_none() {
             self.refuse(ErrorScope::Setup, "cadmpeg path not kept: this session has no preferences file".into());
             return false;
-        };
+        }
         let path = match checked_cadmpeg_path(text) {
             Ok(path) => path,
             Err(why) => {
@@ -207,17 +269,28 @@ impl State {
                 return false;
             }
         };
-        let (mut stated, _) = prefs::load(&store);
-        stated.cadmpeg_path.clone_from(&path);
-        if let Err(why) = prefs::save(&store, &stated) {
-            self.refuse(ErrorScope::Setup, format!("cadmpeg path not kept: {why}"));
+        // #5957: while the Settings window is open the path waits for Apply.
+        if !self.prefs_hold.hold_cadmpeg(path.clone()) && self.write_cadmpeg_path(path.clone()).is_err() {
             return false;
         }
-        self.status = match path {
+        *self.status = match path {
+            Some(p) if self.prefs_hold.cadmpeg().is_some() => format!("cadmpeg path set: {p} (kept on Apply; an import uses it from then on)"),
             Some(p) => format!("cadmpeg path set: {p}"),
             None => "cadmpeg path cleared: an import searches PATH for cadmpeg".to_owned(),
         };
         true
+    }
+
+    /// Write `path` as the file's cadmpeg path; a refused write is named.
+    pub(super) fn write_cadmpeg_path(&mut self, path: Option<String>) -> Result<(), String> {
+        let Some(store) = self.prefs_store.clone() else { return Ok(()) };
+        let (mut stated, _) = prefs::load(&store);
+        stated.cadmpeg_path = path;
+        prefs::save(&store, &stated).map_err(|why| {
+            let why = format!("cadmpeg path not kept: {why}");
+            self.refuse(ErrorScope::Setup, why.clone());
+            why
+        })
     }
 }
 

@@ -78,8 +78,11 @@ fn resolve(path: &Path) -> Result<PathBuf, String> {
 /// The permissions of the previous file at `target`, `None` when there
 /// is none (a folder there makes the final rename fail). Refused by
 /// name: a destination that is not a regular file (a FIFO or a device
-/// would silently become a plain file), a read-only file, and a file
-/// this user may not write - posting never overrides that protection.
+/// would silently become a plain file), a read-only file, a file with
+/// more than one hard link on Unix (a rename would detach its other
+/// names; see #5900 and `docs/decisions/5900-refuse-hard-linked-nc-destination.md`
+/// for the Windows limit), and a file this user may not write - posting
+/// never overrides that protection.
 fn previous(path: &Path, target: &Path) -> Result<Option<Permissions>, String> {
     let meta = match std::fs::metadata(target) {
         Ok(meta) if meta.is_dir() => return Ok(None),
@@ -92,6 +95,17 @@ fn previous(path: &Path, target: &Path) -> Result<Option<Permissions>, String> {
     }
     if meta.permissions().readonly() {
         return Err(format!("cannot write {}: the file is read-only", path.display()));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if meta.nlink() > 1 {
+            return Err(format!(
+                "cannot write {}: the file has {} hard links; replacing it would detach the other names",
+                path.display(),
+                meta.nlink()
+            ));
+        }
     }
     // Proof of write permission without changing a byte (no truncate).
     std::fs::OpenOptions::new()

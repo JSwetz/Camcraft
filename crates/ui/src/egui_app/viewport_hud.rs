@@ -171,25 +171,15 @@ pub(crate) fn apply(state: &mut State, action: ViewAction) {
 const SNAP_HINT: bool = false;
 
 /// Install what the kit's compass draws from, once per process: the icon set (its Home
-/// chip), SolidCraft's code-drawn glyphs (its axis ends) and the hover texts.
+/// chip) with the shell's one text catalog (its hover texts, `layout/kit_text.rs`) and
+/// SolidCraft's code-drawn glyphs (its axis ends).
 fn ensure_kit_host() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         super::layout::ensure_kit_icons();
         solidcraft_look::glyphs::install();
-        solidcraft_ui_text::install(&LOCALES);
     });
 }
-
-static LOCALES: [&solidcraft_ui_text::Catalog; 1] = [&TEXTS];
-
-static TEXTS: solidcraft_ui_text::Catalog = solidcraft_ui_text::Catalog::new(
-    "en",
-    "English",
-    r#"{
-  "ui.view_compass_tip": "View from {axis}. Click again to reverse. Drag to orbit."
-}"#,
-);
 
 /// Show the furniture. `hover` (the pointer, when it may act on the hud) lights the compass
 /// tip a click would take. Returns the compass's choice, which the caller runs with

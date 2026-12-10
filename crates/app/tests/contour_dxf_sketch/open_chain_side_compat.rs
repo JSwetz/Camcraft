@@ -47,11 +47,11 @@ fn legacy_cache_stamps_and_programs_reopen_current() {
         let stamp = op.stamp.expect("generated stamp").0;
         eprintln!("legacy cache stamp {name}={stamp}");
         // Captured again at the #5781 bump of GENERATOR_OUTPUT_VERSION (3 -> 4),
-        // and at the #5640 bump (4 -> 5).
+        // and at the #5640 bump (4 -> 5), and at the #6048 bump (5 -> 6).
         let baseline = match name {
-            "LegacyOpen" => 6_372_233_534_520_200_908,
-            "LegacyInside" => 15_757_553_245_229_891_990,
-            "LegacyOutside" => 17_538_442_823_337_311_044,
+            "LegacyOpen" => 5_990_624_043_674_569_742,
+            "LegacyInside" => 11_493_786_934_274_820_039,
+            "LegacyOutside" => 5_001_152_621_493_183_739,
             _ => unreachable!("the fixture lists only the three legacy cases"),
         };
         assert_eq!(

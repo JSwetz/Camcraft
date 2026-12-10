@@ -310,7 +310,10 @@ fn post_each(
     let mut report = match explicit {
         Some((_, c)) => {
             let voice = crate::post::dialect::work_voice(c).map_err(|e| format!("post engine: {e}"))?;
-            crate::posting::verification_report_by(world, &|_| voice)
+            let mut report = crate::posting::verification_report_by(world, &|_| voice);
+            // PR #5824 review: the opening traverse in THIS script's order.
+            report.problems.extend(crate::operation::avoid::script_avoid_problems(world, &|_| Some(c.to_owned())));
+            report
         }
         None => verification_report(world),
     };

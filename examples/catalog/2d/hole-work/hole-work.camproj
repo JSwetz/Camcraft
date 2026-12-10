@@ -87,7 +87,7 @@
             "break_through_from": "full_diameter"
           }
         },
-        "stamp": 13709281783756582345,
+        "stamp": 5704215279901958561,
         "cache": {
           "moves": [
             {
@@ -398,6 +398,7 @@
             }
           ],
           "notes": [
+            "R plane on hole top: R plane Z 20.000 mm sits on 4 holes (first at (0.000, 30.000), top Z 20.000 mm) with no approach gap - raise top_z (R plane) above the hole top",
             "through holes run 2.803 mm past the part bottom (Break-through 1.000 mm from the full diameter, plus the 1.803 mm drill point), the deepest to Z-2.803",
             "Break-through below stock: the through hole at (0.000, 30.000) runs to Z-2.803, 2.803 mm under the stock bottom Z0.000 - whatever the stock sits on is cut there; model the parallels, spoil board or fixture under it so the fixture laws judge it, or lower the Break-through"
           ]
@@ -457,7 +458,7 @@
             ]
           }
         },
-        "stamp": 14425409167074018581,
+        "stamp": 10889913867295592535,
         "cache": {
           "moves": [
             {
@@ -2391,7 +2392,7 @@
             "helix_radius": 1.0
           }
         },
-        "stamp": 3336367296969296664,
+        "stamp": 215723750426416161,
         "cache": {
           "moves": [
             {
@@ -3702,7 +3703,7 @@
             "break_through_from": "full_diameter"
           }
         },
-        "stamp": 10484572589662913112,
+        "stamp": 7897262996565443089,
         "cache": {
           "moves": [
             {
@@ -3774,6 +3775,9 @@
               "dwell": 0.0,
               "first_move": 1
             }
+          ],
+          "notes": [
+            "R plane on hole top: R plane Z 20.000 mm sits on hole at (0.000, 0.000) (top Z 20.000 mm) with no approach gap - raise top_z (R plane) above the hole top"
           ]
         }
       }
@@ -3831,7 +3835,7 @@
             "hand": "right"
           }
         },
-        "stamp": 8266067527664734701,
+        "stamp": 15583534558748310482,
         "cache": {
           "moves": [
             {

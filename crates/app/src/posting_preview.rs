@@ -58,7 +58,9 @@ pub(super) fn gate(
     let mut report = verification_report_by(world, &|_| voice);
     report.problems.splice(0..0, unserved);
     // #760: Control mode checks against the explicit script when invoked directly.
-    for msg in wcs_rotation::explicit_script_problems(world, cps) {
+    // PR #5824 review: and the opening traverse in THIS script's order.
+    let avoid = crate::operation::avoid::script_avoid_problems(world, &|_| Some(cps.to_owned()));
+    for msg in wcs_rotation::explicit_script_problems(world, cps).into_iter().chain(avoid) {
         if !report.problems.contains(&msg) {
             report.problems.push(msg);
         }

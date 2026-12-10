@@ -16,7 +16,9 @@
 //! - a disc the grid cannot bound is asked of every sample, and a sample
 //!   the grid cannot place is asked of every disc, as before.
 //!
-//! Memory is one `usize` per disc plus at most one map slot per disc.
+//! Memory is one stored `usize` id per disc (plus at most one map slot per
+//! disc) and O(number of discs) total space, the owned `Vec<Disc>` and
+//! reserved bucket/map capacity included.
 
 use std::collections::HashMap;
 

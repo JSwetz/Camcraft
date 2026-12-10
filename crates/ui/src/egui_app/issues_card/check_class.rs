@@ -43,7 +43,11 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         Warning::FixtureHit { .. }
         | Warning::FirstTraverseLow { fixture: true, .. }
         | Warning::FirstTraverseUnderTable { .. } => CheckClass::Fixture,
-        Warning::NonFinite { .. } | Warning::RestUnjudged { .. } => CheckClass::Unjudged,
+        // #6030: the station budget stopped before the rapid was probed;
+        // not a stock hit, but it holds the post.
+        Warning::NonFinite { .. } | Warning::RestUnjudged { .. } | Warning::RapidNotJudged { .. } => {
+            CheckClass::Unjudged
+        }
         Warning::Scallop { .. }
         | Warning::ProbeSearch { .. }
         | Warning::SinkerFinishOrder { .. }
@@ -54,6 +58,7 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::EntryNotRecommended { .. }
         | Warning::EntryStandIn { .. }
         | Warning::PlungeIntoStock { .. }
+        | Warning::StandInDive { .. }
         | Warning::EngagementExceeded { .. }
         | Warning::GrooveThreadPattern { .. } => CheckClass::Advisory,
     }
@@ -95,6 +100,8 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::EntryStandIn { at: 0, entries: 1 },
         Warning::PlungeIntoStock { at: 0 },
         Warning::EngagementExceeded { at: 0, measured_deg: 120.0, limit_deg: 90.0 },
+        Warning::StandInDive { at: 0, dives: 1 },
+        Warning::RapidNotJudged { at: 0 },
         Warning::GrooveThreadPattern { at: 0 },
     ]
 }
@@ -137,7 +144,9 @@ mod tests {
             Warning::EntryStandIn { .. } => 26,
             Warning::PlungeIntoStock { .. } => 27,
             Warning::EngagementExceeded { .. } => 28,
-            Warning::GrooveThreadPattern { .. } => 29,
+            Warning::StandInDive { .. } => 29,
+            Warning::RapidNotJudged { .. } => 30,
+            Warning::GrooveThreadPattern { .. } => 31,
         }
     }
 

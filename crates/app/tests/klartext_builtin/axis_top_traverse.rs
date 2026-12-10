@@ -16,6 +16,8 @@ use camcraft_app::commands::{GenerateOperation, History, TagFixture};
 use camcraft_app::geometry::{cube, Point3};
 use camcraft_app::{model, posting};
 use flecs_ecs::prelude::World;
+use std::path::Path;
+use std::process::Command;
 
 use super::generated_contour_and_face;
 
@@ -131,4 +133,114 @@ fn a_script_given_at_post_time_is_read_at_its_own_entry_order() {
         }
         assert!(err.contains(HELD), "{what}: {err}");
     }
+}
+
+const EDITED_DATA_DIR_CHILD: &str = "CAMCRAFT_TEST_AXIS_TOP_EDITED_DATA_DIR";
+const EDITED_DATA_DIR_TEST: &str = "axis_top_traverse::an_edited_data_dir_post_is_read_at_the_clearance_height";
+const RETRACT_CALL: &str = "block(\"L M140 MB MAX\");";
+const SAME_LEN_DROP: &str = "/* M140 MB MAX drop! */";
+const LONGER_DROP: &str = "// #6078 test: axis-top retract dropped";
+
+/// #6078: editing `heidenhain-klartext.cps` in place in the data directory
+/// (keeping `traverseAtAxisTop = true` while dropping the axis-top retract,
+/// both with a changed length and with an identical byte length) must not
+/// satisfy the shipped-post check. Both the mounted post and the edited
+/// data-dir text passed directly are read at the clearance height, while the
+/// unmodified compiled-in shipped text still posts.
+#[test]
+fn an_edited_data_dir_post_is_read_at_the_clearance_height() {
+    if std::env::var_os(EDITED_DATA_DIR_CHILD).is_some() {
+        check_edited_data_dir();
+        return;
+    }
+
+    assert_eq!(RETRACT_CALL.len(), SAME_LEN_DROP.len(), "same-length edit must preserve byte length");
+    let repo_assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+    let shipped = std::fs::read_to_string(repo_assets.join("posts").join("heidenhain-klartext.cps"))
+        .expect("read shipped klartext post");
+    assert!(shipped.contains("traverseAtAxisTop = true;"), "shipped post must declare traverseAtAxisTop");
+    let section_retract = format!("{RETRACT_CALL} // Positive Z is now established by TOOL CALL.");
+    assert_eq!(shipped.matches(&section_retract).count(), 1, "shipped post must contain the section M140 retract");
+
+    let cases = [
+        ("length-changed", shipped.replace(&section_retract, LONGER_DROP), false),
+        (
+            "same-length",
+            shipped.replace(&section_retract, &format!("{SAME_LEN_DROP} // Positive Z is now established by TOOL CALL.")),
+            true,
+        ),
+    ];
+
+    let source = std::env::current_exe().expect("test executable");
+    let exe_name = source.file_name().expect("executable name");
+    for (label, edited, expect_same_len) in cases {
+        assert_ne!(edited, shipped, "{label}: in-place edit must alter the post text");
+        assert_eq!(edited.len() == shipped.len(), expect_same_len, "{label}: unexpected byte length");
+
+        let root = tempfile::tempdir().expect("isolated install folder");
+        let posts_dir = root.path().join("assets").join("posts");
+        let machines_dir = root.path().join("assets").join("machines");
+        std::fs::create_dir_all(&posts_dir).expect("posts folder");
+        std::fs::create_dir_all(&machines_dir).expect("machines folder");
+        for machine in ["3axis-vmc.mch", "fehlmann-picomax55.mch"] {
+            std::fs::copy(repo_assets.join("machines").join(machine), machines_dir.join(machine)).expect(machine);
+        }
+        std::fs::write(posts_dir.join("heidenhain-klartext.cps"), &edited).expect("write edited data-dir post");
+
+        let exe = root.path().join(exe_name);
+        std::fs::copy(&source, &exe).expect("copy test executable");
+        let output = Command::new(exe)
+            .args(["--exact", EDITED_DATA_DIR_TEST, "--nocapture", "--test-threads=1"])
+            .env(EDITED_DATA_DIR_CHILD, label)
+            .output()
+            .expect("run isolated edited data-dir test");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{label} child failed: {}\n{stdout}\n{stderr}", output.status);
+        assert!(stdout.contains("1 passed"), "{label}: the child must run the test, not zero tests: {stdout}");
+    }
+}
+
+fn check_edited_data_dir() {
+    let label = std::env::var(EDITED_DATA_DIR_CHILD).unwrap_or_default();
+    let exe = std::env::current_exe().expect("isolated test executable");
+    let install = exe.parent().expect("install folder");
+    let post_path = posting::builtin_post_path(super::POST).expect("klartext post path");
+    assert!(post_path.starts_with(install), "{label}: must read from isolated folder: {}", post_path.display());
+    let edited = posting::builtin_post_text(super::POST).expect("edited klartext post reads from disk");
+    assert!(edited.contains("traverseAtAxisTop = true;"), "{label}: edited post keeps the declaration");
+    assert!(
+        edited.contains(LONGER_DROP) || edited.contains(SAME_LEN_DROP),
+        "{label}: edited post must drop the section retract"
+    );
+
+    let world = generated_contour_and_face();
+    let mut history = History::default();
+    far_clamp(&world, &mut history);
+
+    let err = posting::post_setup_unwritten(&world)
+        .map(|p| p.program)
+        .expect_err("an edited data-dir post must not loosen the first-traverse recheck");
+    for op in ["Face1", "Contour1"] {
+        assert!(err.contains(&format!("{op}: ")), "{label} mounted edited post, {op}: {err}");
+    }
+    assert!(err.contains(HELD), "{label} mounted edited post: {err}");
+
+    let out = install.join("edited_post_out.h");
+    let _ = std::fs::remove_file(&out);
+    let err = posting::post_script(&world, &out, edited)
+        .map(|p| p.program)
+        .expect_err("the edited data-dir text passed directly must still refuse");
+    assert!(!out.exists(), "{label}: a refused post writes nothing");
+    for op in ["Face1", "Contour1"] {
+        assert!(err.contains(&format!("{op}: ")), "{label} direct edited post, {op}: {err}");
+    }
+    assert!(err.contains(HELD), "{label} direct edited post: {err}");
+
+    let repo_shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts/heidenhain-klartext.cps");
+    let unmodified = std::fs::read_to_string(&repo_shipped).expect("read unmodified shipped post");
+    let posted = posting::post_script(&world, &out, &unmodified)
+        .unwrap_or_else(|e| panic!("{label}: the unmodified compiled-in shipped post must still pass: {e}"));
+    assert!(posted.program.contains("L M140 MB MAX"), "{label}: unmodified post writes the M140 retract:\n{}", posted.program);
+    let _ = std::fs::remove_file(&out);
 }

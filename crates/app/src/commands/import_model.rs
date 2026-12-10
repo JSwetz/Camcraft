@@ -18,6 +18,7 @@ pub struct ImportModel {
     /// promises (#864); `None` at full fidelity. It lands with the mesh.
     pub coarse_mm: Option<f64>,
     pub file_tolerance: bool,
+    pub coarse_cause: crate::schema::CoarseCause,
     /// The STEP facet budget the mesh was made under when it is not the
     /// default (#1054); `None` for the default and for STL/OBJ. It lands
     /// with the mesh, so the model says how to import it again.
@@ -54,6 +55,27 @@ impl ImportModel {
     /// it), is refused by name here, before any parsing.
     pub fn within(path: &Path, facet_budget: Option<u64>) -> Result<Self, CommandError> {
         Self::within_in(path, facet_budget, None)
+    }
+
+    /// #5955: [`ImportModel::within_in`] that stops when `stop` is set: a
+    /// STEP or Solidcraft read is cancelled at the kernel's next
+    /// cancellation point and refused. A read with no such point (STL,
+    /// OBJ) runs to its end; the caller discards its result.
+    pub fn within_in_stoppable(
+        path: &Path,
+        facet_budget: Option<u64>,
+        units: Option<Unit>,
+        stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> Result<Self, CommandError> {
+        // The browser build has no kernel read to stop (and no worker
+        // thread); its import is refused or lands as `within_in` says.
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = stop;
+            Self::within_in(path, facet_budget, units)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        camcraft_geometry::with_user_stop(stop, || Self::within_in(path, facet_budget, units))
     }
 
     /// [`ImportModel::within`] with the caller's length unit for a STEP
@@ -150,6 +172,7 @@ impl ImportModel {
             mesh,
             coarse_mm: None,
             file_tolerance: false,
+            coarse_cause: crate::schema::CoarseCause::General,
             facet_budget: None,
             notes: Vec::new(),
             hole: None,
@@ -172,11 +195,19 @@ impl ImportModel {
         self
     }
 
+    /// Record the import cause of a coarser chord (#4670).
+    #[must_use]
+    pub fn with_coarse_cause(mut self, coarse_cause: crate::schema::CoarseCause) -> Self {
+        self.coarse_cause = coarse_cause;
+        self
+    }
+
     /// State the fidelity the mesh was imported at (#864).
     #[must_use]
     pub fn with_fidelity(mut self, coarse_mm: Option<f64>) -> Self {
         self.coarse_mm = coarse_mm;
         self.file_tolerance = false;
+        self.coarse_cause = crate::schema::CoarseCause::General;
         self
     }
 }
@@ -273,7 +304,7 @@ impl Command for ImportModel {
         // re-import is routed to UpdateModel by the caller, never here.
         model::set_rev(world, &entity, 1);
         crate::mesh_solids::set(world, &entity, self.mesh.solid_ranges());
-        crate::model_fidelity::set_with_cause(world, &entity, self.coarse_mm, self.file_tolerance);
+        crate::model_fidelity::set_with_reason(world, &entity, self.coarse_mm, self.file_tolerance, self.coarse_cause);
         crate::model_fidelity::set_budget(world, &entity, self.facet_budget);
         crate::mesh_open::set(world, &entity, self.hole.as_deref());
         crate::step_source::set(world, &entity, self.step_source.as_deref());

@@ -226,6 +226,18 @@ pub fn prior_surface(dex: &Columns<'_>, q: Point2, r: f64) -> Option<f64> {
     top.filter(|t| !t.is_nan())
 }
 
+/// Like [`prior_surface`], but reads retained continuous carried spans on a
+/// column grid when available so an undercut air gap or cut-through overhang
+/// is seen as air rather than a single column top (#5622). Falls back to
+/// [`prior_surface`] (fail-closed) when no finite continuous history is
+/// present or an exact ray exceeds its budget.
+pub fn prior_material_top(dex: &Columns<'_>, q: Point2, r: f64, z_slack: f64) -> Option<f64> {
+    if let Some(Ok(top)) = dex.grid().and_then(|g| g.carried_top_in_disk(q, r, z_slack)) {
+        return top;
+    }
+    prior_surface(dex, q, r)
+}
+
 #[cfg(test)]
 #[path = "prior_tests.rs"]
 mod tests;

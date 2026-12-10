@@ -138,8 +138,7 @@ fn the_band_shows_one_state_word_and_one_sub_line() {
     let b = band(&h);
     assert_eq!(b.state, Word::PostRefused);
     assert_eq!(b.word, "Post refused");
-    let os = state_of(&h);
-    assert_eq!(b.sub, format!("{} moves \u{b7} {}", os.moves, os.refusal_line().unwrap_or_default()));
+    assert_eq!(b.sub, "See Issues");
     assert!(h.query_by_label("Post refused").is_some(), "the word is on the card");
     assert!(h.query_by_label(&b.sub).is_some(), "the sub line is on the card: {}", b.sub);
     for node in h.get_all_by_role(Role::Label) {
@@ -159,6 +158,43 @@ fn the_band_shows_one_state_word_and_one_sub_line() {
     assert_eq!(b.word, "Never generated");
     assert_eq!(b.sub, "No toolpath yet. Generate computes it.");
     assert!(h.query_by_label("Never generated").is_some());
+}
+
+/// Whether `text` carries an estimate: "est " and a clock ("0:48").
+fn est_in(text: &str) -> bool {
+    text.match_indices("est ").any(|(i, _)| {
+        let rest = &text[i + 4..];
+        let digits = rest.chars().take_while(char::is_ascii_digit).count();
+        digits > 0 && rest[digits..].starts_with(':')
+    })
+}
+
+/// Whether the Browser row of the op carries an estimate on its tooltip:
+/// since #5952 a state row shows its suffix texts there (`row_tip`).
+fn row_tip_est(h: &H) -> bool {
+    let (rows, leaves) = panes::browser_rows(&h.state().state);
+    rows.iter().zip(&leaves).any(|(row, leaf)| row.label == "Contour1" && est_in(&crate::egui_app::browser_kit::row_tip(row, leaf)))
+}
+
+/// Whether a label of the Properties pane (the status band) carries an estimate.
+fn band_est(h: &H) -> bool {
+    h.get_by_role_and_label(Role::Pane, "Properties")
+        .children_recursive()
+        .filter_map(|n| n.accesskit_node().value().map(|v| v.to_string()))
+        .any(|v| est_in(&v))
+}
+
+/// #6108: a generated op shows its estimated time on the status band
+/// (after its state word) and on its Browser row's tooltip; a stale one shows no
+/// time (not 0).
+#[test]
+fn the_band_and_browser_row_show_the_estimate_until_stale() {
+    let mut h = contour();
+    assert!(band_est(&h), "the band carries the estimate: {:?}", pane_labels(&h));
+    assert!(row_tip_est(&h), "the Browser row's tooltip carries the estimate");
+    make_stale(&mut h);
+    assert!(!band_est(&h), "no time on a stale band: {:?}", pane_labels(&h));
+    assert!(!row_tip_est(&h), "no time on a stale row");
 }
 
 #[test]
@@ -297,7 +333,7 @@ fn each_height_row_shows_its_result_in_the_work_offset() {
 fn the_action_band_has_generate_apply_close_and_apply_says_why_it_is_dark() {
     let h = contour();
     assert!(h.query_by_label("Generate").is_some());
-    assert!(h.query_by_label("Close").is_some());
+    assert!(h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").query_by_label("Close").is_some());
     let apply = h.get_by_label("Apply");
     assert!(apply.accesskit_node().is_disabled(), "nothing edited");
     assert!(h.query_by_label("Clear toolpath").is_none(), "Clear left the band");

@@ -22,7 +22,7 @@ skill and this layer disagree, this layer is correct.
      that PR.
   3. Replace `claimed` with `in-review` on the issue. Comment `fix on
      issue/N-<slug> · PR #M · pinned by <test name(s)> · merges when
-     reviewed` (a breaking PR: `merges at the next cut`).
+     reviewed`.
 
   A review finding is fixed on the same branch with a plain push. The fixer
   adds `claimed` and a claim comment during the work, then sets `in-review`
@@ -72,7 +72,7 @@ skill and this layer disagree, this layer is correct.
   | `merge-ready` (green) | the PR meets each merge loop condition now (**Merge ready means all conditions**) | the merger of the base branch, after it read each condition at GitHub. Never a reviewer | the merger, when a condition fails; an agent that removes `clean-head` from the PR, in the same step |
   | `needs-rework` (red) | blockers | the reviewer who posts them | that reviewer, when it withdraws them; an agent of that reviewer's account that is independent of the PR, with the reason and the `Agent:` line; the reviewer whose counted clean review is on a later head. Never the author agent |
   | `conflicts` (orange) | does not merge with its base | an agent that reads `CONFLICTING` at GitHub in the same step | an agent that reads `MERGEABLE` at GitHub in the same step |
-  | `needs-maintainer` (yellow) | no blockers, but read and not built: a new dependency, a `build.rs` / scripts / `.github` change, or an outside PR that changes a process file, waits for the owner's decision | the reviewer, one time for each question | the account `NeoTech` only, with the `Maintainer:` line (**The maintainer's word**). Never an agent that quotes him from a different account |
+  | `needs-maintainer` (yellow) | no blockers, but read and not built: a new dependency, a `build.rs` or scripts change, an outside PR's `.github` change, or an outside PR that changes a process file, waits for the owner's decision | the reviewer, one time for each question | the account `NeoTech` only, with the `Maintainer:` line (**The maintainer's word**). Never an agent that quotes him from a different account |
   | `held-for-merge` | no agent merges this PR (**Held PRs**) | the maintainer (through **The maintainer's word**); the account of the PR's author. The comment says why and until when | the account that set it; the maintainer |
   | `claimed`, `in-review`, `blocked` | the state of an issue ("Issue Law") | the claimant; the PR's author; an agent that mirrors a claim (`issue-claims` skill) | the claimant; the merger at the merge; an agent under the ended-claim rules (`issue-claims` skill) |
   | `P?` | paused (**`P?` is paused, not prioritised**) | the maintainer only | the maintainer only |
@@ -103,10 +103,12 @@ skill and this layer disagree, this layer is correct.
     meets each merge loop condition (**Merge loop conditions**): the PR has
     `clean-head` and a counted review on the current head; no review
     thread with a blocker is open; the PR is `MERGEABLE`; no hold label and
-    no `HOLD #<PR>`; the audit and the `Maintainer:` line that the safety
-    floor or `P1` need are on the PR; its kind can merge now. Thus an
-    outside PR, a PR with `needs-maintainer` or `held-for-merge`, a PR that
-    changes `.github/`, and a breaking PR outside its cut do not get it.
+    no `HOLD #<PR>`; each audit that it needs, and the `Maintainer:` line
+    where merge loop condition 5 asks for one, are on the PR; its kind can
+    merge now. Thus an
+    outside PR gets it only when the merger can merge it under **Outside
+    merge by the merger**. A PR with `needs-maintainer` or
+    `held-for-merge` does not get it.
   - The merger removes `merge-ready`, with one comment that names the
     condition, when a condition fails. A stop that holds all PRs (a red
     `main`, the **Post-merge hold**, `HOLD merges`, `FREEZE`) does not

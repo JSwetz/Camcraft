@@ -28,6 +28,7 @@ use camcraft_app::units::{self, Unit};
 use camcraft_app::model;
 use egui::Ui;
 use solidcraft_ui_kit::{Button, Column, Text, TableRow, table_custom};
+use super::super::kit_table::revealed;
 
 #[path = "list_sort.rs"]
 mod sort;
@@ -227,19 +228,6 @@ struct Picked {
     edit: Option<String>,
     add: Option<(String, Tool)>,
     reveal: bool,
-}
-
-/// Draw a cell's widget; note when it took the keyboard or got an
-/// AccessKit scroll-into-view. The kit table's own scroll area takes that
-/// scroll target, so the row then asks the kit to reveal it
-/// (`Table::reveal_row`), which reaches the list's area. egui consumes the
-/// request when the widget is made, so it is read first, by the widget's id.
-fn revealed(ui: &mut Ui, reveal: &mut bool, draw: impl FnOnce(&mut Ui) -> egui::Response) -> egui::Response {
-    let id = ui.next_auto_id();
-    let asked = ui.input(|i| i.has_accesskit_action_request(id, egui::accesskit::Action::ScrollIntoView));
-    let response = draw(ui);
-    *reveal |= asked || response.gained_focus();
-    response
 }
 
 fn cells(row: &mut TableRow<'_>, r: &ToolRow, source: ToolSource, u: Unit, picked: &mut Picked) {

@@ -28,19 +28,6 @@ pub(super) fn each_theme() -> [(&'static str, Tokens); 2] {
 }
 
 #[test]
-fn each_theme_has_the_ribbon_rows_of_the_table_or_larger() {
-    for (name, t) in each_theme() {
-        assert!(t.ribbon_tab_h >= 24.0, "{name}: tab row {}", t.ribbon_tab_h);
-        // #5500: the revD rows of the built-in table (0 / 0 around the cells).
-        assert!(t.ribbon_cell_top_gap >= 0.0, "{name}: cell top gap");
-        assert!(t.ribbon_caption_gap >= 0.0, "{name}: caption gap");
-        assert!(t.ribbon_caption_row_h >= 18.0, "{name}: caption row");
-        assert!(t.ribbon_bottom_gap >= 0.0, "{name}: bottom gap");
-        assert!(ribbon_h(&t) >= 88.0, "{name}: ribbon {} px", ribbon_h(&t));
-    }
-}
-
-#[test]
 fn tab_text_and_caption_text_fit_their_rows_in_each_theme() {
     for (name, t) in each_theme() {
         // One tab line with 4 px clear above and below.

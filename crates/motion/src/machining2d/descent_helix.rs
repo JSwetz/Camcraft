@@ -11,7 +11,7 @@ use crate::geo2d::{Point2, Region};
 use crate::links::helix_turns;
 
 use super::descent::{Hel, Lvl};
-use super::descent_dive::{along_pass, links_to};
+use super::descent_pass_room::{along_pass, links_to};
 use super::levels::{Cert, Motion};
 
 /// The helix onto `e`: placed so its orbit closes ON `e` (M11.3 - no

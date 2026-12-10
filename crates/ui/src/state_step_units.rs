@@ -32,7 +32,7 @@ impl State {
         if known {
             return;
         }
-        self.status = format!("{} states no length unit - choose the unit it was drawn in", file_label(&path));
+        *self.status = format!("{} states no length unit - choose the unit it was drawn in", file_label(&path));
         let ask = StepUnitsAsk { path, as_fixture };
         if self.step_units_ask.is_none() {
             self.step_units_ask = Some(ask);
@@ -56,7 +56,7 @@ impl State {
     pub(crate) fn resolve_step_units(&mut self, unit: Option<Unit>) {
         let Some(ask) = self.step_units_ask.take() else { return };
         let Some(unit) = unit else {
-            self.status = format!("import of {} cancelled: the file states no length unit", file_label(&ask.path));
+            *self.status = format!("import of {} cancelled: the file states no length unit", file_label(&ask.path));
             self.promote_step_units_question();
             return;
         };

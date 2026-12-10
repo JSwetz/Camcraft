@@ -31,7 +31,7 @@ pub use domain::{MAX_ABS_MM, MAX_DWELL_S, MAX_FEED_MM_MIN};
 pub use types::{
     ArcCenterMode, CoolantState, CycleReturnMode, CycleType, Dialect, DistanceMode, DwellEvent, IndexedA,
     DwellUnit, FeedMode, GcodeError, IndexTurn, LineMap, ModalState, MotionMode, MoveLine, ParseOptions,
-    ParsedProgram, ParsedSection, PassiveMEvent, PathControlMode, ProgramEnd, ReferencePositions, SpindleDir,
+    ParsedProgram, ParsedSection, PassiveMEvent, PathControlMode, PathToleranceEvent, ProgramEnd, ReferencePositions, SpindleDir,
     StopEvent, StopKind, WorkOffset,
 };
 

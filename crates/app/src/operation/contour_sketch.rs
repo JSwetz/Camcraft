@@ -129,9 +129,9 @@ pub(super) fn validate_plan(plan: &SketchContourPlan, control_comp: bool, comp_n
         if let Some(why) = &item.open_side_err {
             return Err(GenError::Invalid(why.clone()));
         }
-        if !item.closed && control_comp {
+        if !item.closed && item.open_side.is_none() && control_comp {
             return Err(GenError::Invalid(format!(
-                "{comp_name} compensation does not ride open sketch chain {} - choose In computer",
+                "{comp_name} compensation does not ride open sketch chain {} without a Left/Right side - choose In computer or set a chain side",
                 item.label
             )));
         }

@@ -29,6 +29,9 @@ pub(crate) struct Band {
     pub tone: Tone,
     pub details: Vec<String>,
     pub busy: Option<String>,
+    /// #6108: a current op's estimated time ("est 0:48"), drawn after the
+    /// state word; `None` (no time, not 0) for any other state.
+    pub est: Option<String>,
 }
 
 /// The band of operation `target` from its state `os` and the legacy
@@ -49,17 +52,17 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
                 .unwrap_or_else(|| "inputs moved since generation".to_owned());
             format!("{reason} \u{b7} {moves} moves cached, not current{tail}")
         }
-        Word::PostRefused => format!("{moves} moves \u{b7} {}", os.refusal_line().unwrap_or_default()),
+        // #6006: a refusal's reason is in the Issues card, once; the page
+        // keeps the word and the link.
+        // The word and the link are one short row: a long one pushes the page wide.
+        Word::PostRefused | Word::Blocked => "See Issues".to_owned(),
         Word::Failed => {
             // #5887: the reason is in the Issues card, once.
             if moves > 0 { format!("See Issues \u{b7} {moves} moves from an earlier run, not current") } else { "See Issues".to_owned() }
         }
-        Word::Blocked => {
-            let why = os.blocked.clone().unwrap_or_default();
-            if moves > 0 { format!("{why} \u{b7} {moves} moves cached, not current") } else { why }
-        }
     };
-    Band { word: os.headline(), state: os.word, sub, tone, details, busy: state.generation_word(target) }
+    let est = model::find_by_name(&state.world, target).and_then(|e| crate::operation_state::estimate_text(&state.world, &e, os.word));
+    Band { word: os.headline(), state: os.word, sub, tone, details, busy: state.generation_word(target), est }
 }
 
 /// Draw the band. `key` holds the Details open flag (view state);
@@ -78,7 +81,7 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
     let mut open: bool = ui.ctx().data(|d| d.get_temp(key)).unwrap_or(false);
     // #5889: a failed run is one line, its word and a link to the Issues
     // card that holds the reason (#5887), so Generate stays on a short card.
-    let failed = b.state == Word::Failed;
+    let failed = matches!(b.state, Word::Failed | Word::Blocked | Word::PostRefused);
     let mut see_issues = false;
     let frame = egui::Frame::NONE.fill(pal.ink_alt).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -95,9 +98,15 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
                 ui.label(RichText::new(busy).color(pal.accent).strong());
             }
             ui.label(RichText::new(b.word).color(ink).strong());
+            // #6108: the word row has room; the sub line keeps its length.
+            if let Some(est) = &b.est {
+                ui.label(RichText::new(format!("\u{b7} {est}")).color(body));
+            }
             if failed {
                 ui.label(RichText::new("\u{b7}").color(body));
-                let r = ui.add(Label::new(RichText::new(&b.sub).color(body).underline()).sense(Sense::click()));
+                // #6191: the link wraps in the room right of the word; a long
+                // "See Issues · N moves ..." ran past the card and was cut.
+                let r = ui.add(Label::new(RichText::new(&b.sub).color(body).underline()).wrap().sense(Sense::click()));
                 see_issues = r.on_hover_text("open the Issues card at this operation").clicked();
             }
         });

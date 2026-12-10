@@ -3,7 +3,7 @@
 //! at command construction (validate early), and staleness is derived,
 //! never stored.
 //!
-//! Gate map (M4.4): covers cl::cl, app::commands, motion::drilling, motion::finishing3d, geometry::geo2d, app::geometry, motion::machining2d, motion::machining3d, motion::multiaxis, motion::plunge_law, app::model, app::operation, app::schema, geometry::geometry::stock, tools::tools, sim::verify, app::world (the motion generators these tests drive end to end, #1068).
+//! Gate map (M4.4): covers cl::cl, app::commands, motion::drilling, motion::finishing3d, geometry::geo2d, app::geometry, motion::machining2d, motion::machining3d, motion::multiaxis, motion::plunge_law, app::model, app::operation, app::schema, geometry::geometry::stock, tools::tools, sim::verify, app::world, app::pick, geometry::feature (the motion generators these tests drive end to end, #1068).
 //!
 //! Lane shape (M13.8): the debug ladder runs every test here in seconds.
 //! The six slow generate-and-verify laws (swarf, the swarf ladder,
@@ -32,6 +32,9 @@ mod rotary_flow_spiral;
 // #4303: the 2D Contour finish sequence.
 #[path = "operations/contour_finish.rs"]
 mod contour_finish;
+// #5978: a 2D Contour tab taller than the cut depth is refused.
+#[path = "operations/contour_tab_depth.rs"]
+mod contour_tab_depth;
 #[path = "operations/slot_round_floor.rs"]
 mod slot_round_floor;
 #[path = "operations/thread_bore_mouth.rs"]
@@ -49,6 +52,12 @@ mod contour_arc_lead_ramp;
 // #1449 (third slice): the Slot's pre-drilled entry.
 #[path = "operations/predrilled_slot.rs"]
 mod predrilled_slot;
+// #5643: a 5-Axis Contour band inside a through window.
+#[path = "operations/contour5d_window.rs"]
+mod contour5d_window;
+// #5890: a plain click picks one face (the flat top beside fillets), a double-click the tangent faces.
+#[path = "operations/fillet_top_face.rs"]
+mod fillet_top_face;
 
 use flecs_ecs::prelude::World;
 
@@ -7485,6 +7494,7 @@ fn rotary_flow_params(clearance: f64) -> OpParams {
         plunge_feed: 100.0,
         climb: true,
         link_style: camcraft_app::multiaxis::RotaryLinkStyle::Lift,
+        lateral_shift: 0.0,
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 60.0,

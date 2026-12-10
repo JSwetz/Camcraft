@@ -14,12 +14,14 @@ pub(crate) mod check_class;
 pub(crate) mod checks;
 pub(crate) mod checks_cache;
 pub(crate) mod jobs;
+pub(crate) mod machine_reasons;
 pub(crate) mod rows;
 
 use egui::{Align, Layout, RichText, Ui};
 
 use crate::actions;
 use crate::egui_app::colorvision;
+use crate::egui_app::layout::kit_button;
 use crate::egui_app::theme::Tokens;
 use crate::state::{CommandKind, SetupPage, State, UiTarget};
 use rows::{Counts, Fix, IssueRow, Level};
@@ -48,12 +50,6 @@ impl CardTab {
         egui::Id::unique("issues-card-tab")
     }
 }
-
-/// The space round one row's text, so a row reads as one band.
-const ROW_MARGIN: i8 = 4;
-/// How much of the error ink a failed row's band keeps (as the status
-/// strip's alert band, #192).
-const FAILED_BAND: f32 = 0.16;
 
 /// Draw the card's body: the tab row, then the rows of the open tab.
 pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
@@ -105,9 +101,10 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     let mut scrolled = false;
     for row in &rows {
         let mark = row.operation().is_some() && row.operation() == marked.as_deref() && row.level == Level::Failed;
-        let (clicked, rect) = draw_row(ui, state, pal, row, mark);
-        if mark && state.issues_view.scroll {
-            ui.scroll_to_rect(rect, Some(Align::Center));
+        let arrive = mark && state.issues_view.scroll;
+        let (clicked, rect) = draw_row(ui, state, row);
+        if arrive {
+            ui.scroll_to_rect(rect, None);
             scrolled = true;
         }
         if clicked {
@@ -122,38 +119,62 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     }
 }
 
-/// One row: glyph and level word, the cause, the fix button at the right.
+/// One row, drawn by the kit's report card (#5953): the level and the
+/// cause as its summary, the fix button at its right. The card's own
+/// Report button opens the Report door; its Delete button cannot delete a
+/// derived issue, so it says how the issue goes (a deviation, see
+/// `docs/decisions/5953-kit-issues-card.md`).
 /// Returns whether the fix button was clicked, and the row's rectangle.
-fn draw_row(ui: &mut Ui, state: &State, pal: &Tokens, row: &IssueRow, marked: bool) -> (bool, egui::Rect) {
+fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow) -> (bool, egui::Rect) {
+    crate::egui_app::icons::ensure_kit_icons();
     let inks = colorvision::text_inks(ui, &state.world);
     let ink = match row.level {
         Level::Failed => inks.error,
         Level::Stale | Level::Review => inks.warn,
-        Level::Note => pal.text_dim,
+        Level::Note => ui.visuals().weak_text_color(),
     };
-    let fill = if row.level == Level::Failed { ink.gamma_multiply(FAILED_BAND) } else { egui::Color32::TRANSPARENT };
+    let key = row.key();
+    let open_id = ui.make_persistent_id(("issue-row-open", key.as_str()));
+    let mut expanded = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
+    let subject = row.subject().unwrap_or_default().to_owned();
+    let fields = [("level", "Level", row.level.word()), ("subject", "Operation", subject.as_str())];
+    let mut asked = None;
     let mut clicked = false;
-    let edge = if marked { egui::Stroke::new(1.0, pal.accent) } else { egui::Stroke::NONE };
-    let shown = egui::Frame::new().fill(fill).stroke(edge).inner_margin(egui::Margin::same(ROW_MARGIN)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        // One row high, as the status strip: the button first at the right,
-        // so a long cause never pushes it out of the card.
-        ui.horizontal(|ui| {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let button = ui.button(row.fix.label()).on_hover_text(hover(&row.fix));
-                clicked = button.clicked();
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.label(RichText::new(format!("{} {}", row.level.glyph(), row.level.word())).color(ink).strong());
-                    // A failed row is never cut: its whole cause wraps.
-                    // Other rows keep one line, the whole cause on hover.
-                    let cause = egui::Label::new(RichText::new(row.cause.as_str()).color(pal.text));
-                    let cause = if row.level == Level::Failed { cause.wrap() } else { cause.truncate() };
-                    ui.add(cause).on_hover_text(row.cause.as_str());
-                });
+    let mut card = egui::Rect::NOTHING;
+    // The fix button first at the right, so a long cause never pushes it
+    // out of the card; the kit's card takes the room that is left.
+    ui.horizontal(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let button = kit_button(ui, true, false, row.fix.label()).on_hover_text(hover(&row.fix));
+            clicked = button.clicked();
+            ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                card = solidcraft_ui_kit::report_card(
+                    ui,
+                    &key,
+                    solidcraft_ui_kit::ReportCardSummary { title: &row.cause, subtitle: row.level.word(), icon: "warning", ink },
+                    solidcraft_ui_kit::ReportCardDetails { fields: &fields, code: &row.cause },
+                    &mut expanded,
+                    "Copy the operation name",
+                    |action, response| {
+                        if response.clicked() {
+                            asked = Some(action);
+                        }
+                    },
+                )
+                .rect;
             });
         });
     });
-    (clicked, shown.response.rect)
+    ui.data_mut(|d| d.insert_temp(open_id, expanded));
+    match asked {
+        Some(solidcraft_ui_kit::ReportCardAction::Report) => state.report_open = true,
+        Some(solidcraft_ui_kit::ReportCardAction::CopyPath) => ui.ctx().copy_text(subject),
+        Some(solidcraft_ui_kit::ReportCardAction::Delete) => {
+            *state.status = "An issue goes when its cause is fixed: it cannot be deleted".to_owned();
+        }
+        None => {}
+    }
+    (clicked, card)
 }
 
 /// What a fix button does, for its tooltip.
@@ -163,7 +184,8 @@ fn hover(fix: &Fix) -> String {
         Fix::ChooseTool(n) => format!("Open {n} to choose its tool"),
         Fix::Open(n) => format!("Open {n}"),
         Fix::ChooseMachine(_) => "Open the setup's Machine page".to_owned(),
-        Fix::ShowRefusal => "Show the Post refused window".to_owned(),
+        Fix::ShowRefusal => "Show the Post refused details".to_owned(),
+        Fix::ShowImportFailure => "Show the Import failed details".to_owned(),
     }
 }
 
@@ -179,6 +201,11 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {
                 refusal.recall();
+            }
+        }
+        Fix::ShowImportFailure => {
+            if let Some(failure) = state.import_failure.as_mut() {
+                failure.notice_open = true;
             }
         }
     }

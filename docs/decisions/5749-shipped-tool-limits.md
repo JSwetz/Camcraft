@@ -1,7 +1,7 @@
 ## #5749 - Shipped machine files state a tool number limit only where a public source gives one
 
 **Decided.** `tooling.max_tool_number` is now stated on the shipped Tormach
-PathPilot mills (1000), the shipped PathPilot lathes (99) and, as before, the
+PathPilot mills and routers on the Tormach mill post (1000, including `tormach-24r`), the shipped PathPilot lathes (99) and, as before, the
 Fehlmann Picomax 55 (254). Each other shipped machine leaves it unstated.
 A test (`crates/app/tests/machine/shipped_tool_limits.rs`) pins each value,
 and pins that no other shipped file states one.

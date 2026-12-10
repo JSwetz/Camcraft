@@ -262,7 +262,7 @@ pub(super) fn plan_arm(arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, z: f64, pr
         // room (M8.1: never dwelling on a wall).
         Entry3D::Plunge => match dive_point(l, e, m) {
             Some(d) => Descent::Plunge(d),
-            None => Descent::Sub("the disc fits nowhere here"),
+            None => Descent::Sub(super::entry_warn::PLUNGE_NO_ROOM),
         },
     }
 }
@@ -376,10 +376,7 @@ pub(super) fn push(b: &mut PathBuilder, d: &Descent, l: &Lvl, z: f64, tz: f64, m
             push_arc_lead(b, lead, tz, *zf, fd, a.plunge(m.plunge_feed));
             Vec::new()
         }
-        Descent::Sub(why) => {
-            super::entry_warn::mark_stand_in(b, m, None);
-            link(substituted_dive(b, l, e, z, m, why, tz))
-        }
+        Descent::Sub(why) => link(substituted_dive(b, l, e, z, m, why, tz)),
         Descent::Named(inner, note) => {
             b.note_once(note);
             super::entry_warn::mark_stand_in(b, m, Some(note));

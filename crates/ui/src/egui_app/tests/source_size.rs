@@ -31,6 +31,7 @@ fn reviewed_ui_modules_do_not_grow_past_their_existing_budgets() {
         ("playback_card/glyphs.rs", include_str!("../playback_card/glyphs.rs")),
         ("tests/playback_card.rs", include_str!("playback_card.rs")),
         ("tests/playback_card/keys.rs", include_str!("playback_card/keys.rs")),
+        ("tests/playback_card/bare.rs", include_str!("playback_card/bare.rs")),
         ("trace/eye.rs", include_str!("../../trace/eye.rs")),
         ("trace/eye/pending.rs", include_str!("../../trace/eye/pending.rs")),
         ("trace/turn.rs", include_str!("../../trace/turn.rs")),

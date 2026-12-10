@@ -2290,11 +2290,9 @@ fn contour_tabs_stand_down_the_entry_arms() {
 }
 
 #[test]
-fn contour_hop_rides_the_tall_tab_top() {
-    // A tab taller than the hop plane: between windows the tool must
-    // cross ABOVE the tab, or it drags its shank through the tab it was
-    // left to hold the part. (tab_height past top_z is a pathological
-    // but legal file; the law is the max, not a clamp.)
+fn contour_hop_stays_on_the_retract_plane_with_tabs() {
+    // #5978: a tab taller than the cut is refused, so a window hop never
+    // follows a tab above the retract or the clearance plane.
     // #2480: two 4 mm tabs fit the 40 mm centre ring with the 10 mm tool.
     let mk = |tab_height: f64| {
         let mut p = cp();
@@ -2305,24 +2303,20 @@ fn contour_hop_rides_the_tall_tab_top() {
         p.tab_count = 2;
         p.tab_width = 4.0;
         p.tab_height = tab_height;
-        contour(&rect(0.0, 0.0, 20.0, 20.0), &p).expect("valid")
+        contour(&rect(0.0, 0.0, 20.0, 20.0), &p)
     };
-    let tall = mk(12.0); // tab top at +6, above the 3.0 hop plane
-    assert!(tall.notes.is_empty(), "plunge-shaped deferral: {:?}", tall.notes);
-    assert!(
-        tall.moves
-            .iter()
-            .any(|m| m.kind == MoveKind::Rapid && m.from.z == 6.0 && m.to.z == 6.0),
-        "no window-hop ever rode the tab top"
-    );
-    let sane = mk(2.0); // tab top at -4, below the hop plane: the raise is a no-op
+    // Tab top at +6, above the clearance plane at 5.
+    let why = mk(12.0).expect_err("a tab taller than the cut").to_string();
+    assert!(why.contains("tab height 12 mm is more than the cut depth 6 mm"), "{why}");
+    let sane = mk(2.0).expect("valid"); // tab top at -4
     assert!(
         sane.moves
             .iter()
-            .all(|m| m.kind != MoveKind::Rapid || m.from.z != 6.0 || m.to.z != 6.0),
-        "the hop plane moved on a sane tab file"
+            .any(|m| m.kind == MoveKind::Rapid && m.from.z == 3.0 && m.to.z == 3.0),
+        "no window-hop on the retract plane"
     );
-    assert!(sane.is_chained() && tall.is_chained());
+    assert!(sane.moves.iter().all(|m| m.from.z <= 5.0 && m.to.z <= 5.0));
+    assert!(sane.is_chained());
 }
 
 #[test]

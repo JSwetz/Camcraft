@@ -88,7 +88,9 @@ pub(super) fn acquit(path: &Toolpath, mode: Mode, cx: &Reread<'_>, prior: Option
     if convicted(path, cx.clearance, warns).is_empty() && !under(warns) {
         return;
     }
-    let Some(dex) = prior.and_then(PriorCell::get) else { return };
+    // #6224: the sure grid - a centre-sampled grid hides a ridge or a
+    // corner narrower than its cell, so it is no proof of air.
+    let Some(dex) = prior.and_then(PriorCell::sure) else { return };
     let tr = Traverse { part: cx.part, tool_r: cx.tool.radius, clearance_z: cx.clearance, z_tol: Z_TOL, excess: cx.excess, under_plane: cx.under_plane };
     verify::acquit_traverses_by_prior(path, mode, &Columns::of_grid(dex), &tr, warns);
 }

@@ -67,11 +67,11 @@ fn the_search_lists_menu_only_commands_of_the_command_table_and_runs_them() {
     let hit = found.iter().find(|x| x.cmd == Cmd::Settings).expect("Settings is listed");
     assert!(hit.path.starts_with("File"), "the row names its menu path: {}", hit.path);
     assert!(hit.live);
-    assert!(!h.state().state.settings_open);
+    assert!(!h.state().state.settings.open);
     search_for(&mut h, "settings");
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
-    assert!(h.state().state.settings_open, "Enter ran Settings through the same dispatch");
+    assert!(h.state().state.settings.open, "Enter ran Settings through the same dispatch");
     // The other menu-only rows are listed too; a disabled one shows its reason.
     for (q, cmd) in [("quit", Cmd::Quit), ("paste", Cmd::Paste), ("copy", Cmd::Copy), ("projection", Cmd::Projection)] {
         let found = panes::search_hits(&h.state().state, q);

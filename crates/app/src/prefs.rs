@@ -205,7 +205,7 @@ impl ViewPrefs {
             None => ThemeRef::Dark,
             Some(ThemeOnDisk::File(p)) => ThemeRef::File(p),
             Some(ThemeOnDisk::Named(n)) if n == "dark" => ThemeRef::Dark,
-            Some(ThemeOnDisk::Named(n)) if crate::commands::theme::BUILTINS.contains(&n.as_str()) => {
+            Some(ThemeOnDisk::Named(n)) if crate::commands::theme::is_builtin(&n) => {
                 ThemeRef::Named(n)
             }
             Some(ThemeOnDisk::Named(n)) => {

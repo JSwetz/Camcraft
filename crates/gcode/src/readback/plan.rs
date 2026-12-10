@@ -1,14 +1,12 @@
 //! The expected plan of one operation: its CL toolpath in the work frame, with tool, heights, pass depths, holes and the travel envelope.
 //! Provenance: clean-room, from circle geometry and CamCraft's own CL contract (`crates/cl`); RS-274/NGC arc sense (NISTIR 6556).
 
-use std::f64::consts::{PI, TAU};
-
 use camcraft_cl::cl::{ArcMove, ArcPlane, CycleKind, Move, MoveKind, Toolpath};
 use camcraft_cl::geo2d::Point2;
 use camcraft_cl::geometry::Point3;
 
-/// Sagitta of the chords that the envelope is measured on, mm.
-const CHORD_TOL_MM: f64 = 0.002;
+use super::flatten::{arc_extremes, to_arr, CHORD_TOL_MM};
+
 /// Tolerance of the level tests, the pass-depth merge and the retract/clearance compare, mm.
 /// Chaining is exact (`!=`): a gap of any size is `Unchained`.
 const EPS: f64 = 1e-6;
@@ -294,43 +292,9 @@ fn build(path: &Toolpath, facts: &OpFacts<'_>, frame: &PlanFrame) -> OpPlan {
     }
 }
 
-fn to_arr(p: Point3) -> [f64; 3] {
-    [p.x, p.y, p.z]
-}
-
 fn grow(env: &mut Envelope, p: [f64; 3]) {
     for (a, v) in p.iter().enumerate() {
         env.min[a] = env.min[a].min(*v);
         env.max[a] = env.max[a].max(*v);
     }
-}
-
-/// The points where an arc crosses an axis direction of its own plane (0, 90, 180, 270 degrees
-/// from the centre) inside its sweep, at the larger end radius. A degenerate arc, or one whose end
-/// points coincide, gives all four points, so the envelope can only grow.
-fn arc_extremes(m: &Move) -> Vec<[f64; 3]> {
-    let Some(arc) = m.arc else { return Vec::new() };
-    let (cu, cv) = arc.plane.center_uv(arc.center);
-    let (u0, v0, w0) = arc.plane.uvw(m.from);
-    let (u1, v1, w1) = arc.plane.uvw(m.to);
-    let r = (u0 - cu).hypot(v0 - cv).max((u1 - cu).hypot(v1 - cv));
-    let a0 = (v0 - cv).atan2(u0 - cu);
-    let a1 = (v1 - cv).atan2(u1 - cu);
-    let raw = if arc.ccw { a1 - a0 } else { a0 - a1 };
-    let sweep = raw.rem_euclid(TAU);
-    let coincide = (u1 - u0).hypot(v1 - v0) <= EPS;
-    let degenerate = !sweep.is_finite() || !r.is_finite() || sweep <= 0.0 || coincide;
-    (0..4)
-        .filter_map(|k| {
-            let theta = f64::from(k) * PI / 2.0;
-            let t = (if arc.ccw { theta - a0 } else { a0 - theta }).rem_euclid(TAU);
-            if !degenerate && t >= sweep {
-                return None;
-            }
-            let frac = if degenerate { 0.0 } else { t / sweep };
-            let w = w0 + (w1 - w0) * frac;
-            let p = arc.plane.point(cu + r * theta.cos(), cv + r * theta.sin(), w);
-            p.is_finite().then(|| to_arr(p))
-        })
-        .collect()
 }

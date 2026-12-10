@@ -42,7 +42,7 @@ impl StockRead for Left {
 
 /// The kernel region of the material round `part` in the stock box, at the
 /// one level Z.
-fn kernel_region(part: &Region) -> KernelRegion {
+pub fn kernel_region(part: &Region) -> KernelRegion {
     let sel = Selection::face(part.loops()[0].points().to_vec(), vec![]).unwrap();
     let bounds = Bounds::new(Some(stock()), Region::empty(), TOP, Z).unwrap();
     let tool = ToolShape::disc(R, 0.0, true, 30.0).unwrap();
@@ -148,7 +148,21 @@ const RETRACT: f64 = 2.0;
 /// readings of `k3_load` (#4026) measure the cuts that the load stage
 /// gives, so the leads of the entry stage do not go into them.
 pub fn cuts_path_with(part: &Region, side: StartSide, load: Load) -> (Toolpath, LinkTally, Option<Verdict<Controlled>>) {
+    let (path, _, tally, controlled) = cuts_path_and_plan_with(part, side, load);
+    (path, tally, controlled)
+}
+
+/// [`cuts_path_with`] with the plan it converts (#4260): the caller reads
+/// the links of the same plan with `LoadStage::read_links`, and the plan
+/// is built once for both.
+pub fn cuts_path_and_plan_with(part: &Region, side: StartSide, load: Load) -> (Toolpath, Plan, LinkTally, Option<Verdict<Controlled>>) {
     let (plan, tally, controlled) = kernel_plan_with(part, side, load);
+    let path = cuts_path(&plan, &tally, &controlled);
+    (path, plan, tally, controlled)
+}
+
+/// The plan as the cuts-only path of [`cuts_path_with`].
+fn cuts_path(plan: &Plan, tally: &LinkTally, controlled: &Option<Verdict<Controlled>>) -> Toolpath {
     let mut b = PathBuilder::new(Point3::new(0.0, 0.0, 10.0));
     // A feed shorter than 1e-9 mm in XY is skipped, as the K4 test pen did.
     let feed = |b: &mut PathBuilder, q: Point2| {
@@ -185,10 +199,10 @@ pub fn cuts_path_with(part: &Region, side: StartSide, load: Load) -> (Toolpath, 
     for (why, n) in tally.by_reason() {
         path.notes.push(format!("link: the tool lifted to the retract plane {n} time(s) instead of the keep-down link - {why}"));
     }
-    if let Some(Verdict::Done { notes, .. }) = &controlled {
+    if let Some(Verdict::Done { notes, .. }) = controlled {
         path.notes.extend(notes.iter().map(|n| n.text().to_string()));
     }
-    (path, tally, controlled)
+    path
 }
 
 /// The lift count of the kernel for each part and side: (part, side, lifts).

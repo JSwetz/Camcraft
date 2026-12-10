@@ -35,8 +35,9 @@ pub(super) fn cut_levels(
         // triangle is not a flat floor.
         let high = t.a.z.max(t.b.z).max(t.c.z);
         let low = t.a.z.min(t.b.z).min(t.c.z);
-        // `f64::max`/`min` pass over a NaN corner, but then `normal().z`
-        // is NaN and `> 0.0` is false, so a NaN triangle is skipped.
+        // `f64::max`/`min` pass over a NaN corner, and `Triangle::normal`
+        // returns `Point3::ZERO` when `len2 > 0.0` is false, so `normal().z`
+        // is `0.0` (`> 0.0` is false) and a NaN triangle is skipped.
         if high - low <= FLAT_SPREAD && t.normal().z > 0.0 {
             // The highest corner: the level never goes under any corner of the floor.
             let z = high + p.stock_to_leave;

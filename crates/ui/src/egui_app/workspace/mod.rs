@@ -17,6 +17,7 @@
 mod cards;
 mod convert;
 mod engine;
+pub(crate) use engine::{bind_weights, weights_bound};
 mod fold;
 mod fold_header;
 mod fold_state;
@@ -98,6 +99,8 @@ pub(crate) struct Workspace {
     tell: Option<String>,
     /// Whether the last settle saw the Simulate tab (#5506).
     on_simulate: bool,
+    /// The Issues pill's kit state (#5953): view state, never saved.
+    issues_pill: solidcraft_ui_kit::StatusPresentation,
 }
 
 impl Workspace {
@@ -118,6 +121,7 @@ impl Workspace {
             tell: refusal.clone(),
             refusal,
             on_simulate: false,
+            issues_pill: Default::default(),
         }
     }
 
@@ -369,12 +373,12 @@ impl Workspace {
     /// strip, which says the card's state (`fold_header`).
     pub(crate) fn chips(&mut self, ui: &mut egui::Ui, state: &mut State, pal: &Tokens) {
         if let Some(why) = self.tell.take() {
-            state.status = format!("panel layout: {why}");
+            *state.status = format!("panel layout: {why}");
         }
         let Some(engine) = self.engine.as_mut() else { return };
         fold_header::paint(ui, engine, state, pal);
         // #5503: the Issues pill at the lower left, while its card is folded.
-        if let Err(why) = issues_fold::pill(ui, engine, state, pal) {
+        if let Err(why) = issues_fold::pill(ui, engine, state, &mut self.issues_pill, pal) {
             self.note(Err(why));
         }
     }

@@ -11,9 +11,10 @@
 //! The law: every file is judged before any is written. The program
 //! gate (freshness, tools, gouge, limits, fixtures, probe) runs once
 //! over the same op list, each op's own post must come back with no
-//! counted warning, and only then are the files written - into a
-//! scratch folder first, then moved into place. A refusal anywhere
-//! writes nothing: never a folder with ops 1 and 3 but not 2.
+//! counted warning, and only then are the files written - each staged
+//! beside its target and renamed into place, keeping the previous file
+//! until the set is ready. A refusal anywhere writes nothing: never a
+//! folder with ops 1 and 3 but not 2.
 
 use super::write::write_all;
 use super::{
@@ -222,6 +223,10 @@ fn post_per_op_with(
         })
     };
     let mut report = crate::posting::verification_report_by(world, &voice);
+    // PR #5824 review: the opening traverse in each op's own script's order.
+    report.problems.extend(crate::operation::avoid::script_avoid_problems(world, &|declared| {
+        script(&crate::setup::effective(world, declared).unwrap_or_default()).map(|(_, c)| c)
+    }));
     report.problems.splice(0..0, unserved);
     if !report.problems.is_empty() {
         return Err(format!("post blocked - {}", report.problems.join("; ")));

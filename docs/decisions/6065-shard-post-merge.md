@@ -1,5 +1,8 @@
 ## #6065 - Post-merge gate: the batch tier runs as 3 lanes
 
+**Changed by #6114** (maintainer, 2026-12-07: "two"): the matrix now has 2
+lanes. Where this entry says 3 lanes, it describes the first setup.
+
 **Decided** (unattended, on the maintainer's order of 2026-12-07 on #6065):
 `post-merge.yml` runs the batch tier as a matrix of 3 lanes on
 `[self-hosted, camcraft-post-merge]`, `fail-fast: false`. Each lane runs

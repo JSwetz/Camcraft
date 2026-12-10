@@ -168,22 +168,10 @@ fn the_jobs_cancel_of_a_running_batch_uses_the_batch_cancel() {
     assert_eq!(st.history.done_len(), before, "nothing was written");
 }
 
-/// The painted text that contains `needle`, with where it was painted.
-fn painted_galley(h: &H, needle: &str) -> Option<(std::sync::Arc<egui::Galley>, egui::Pos2)> {
-    fn walk(shape: &egui::Shape, needle: &str) -> Option<(std::sync::Arc<egui::Galley>, egui::Pos2)> {
-        match shape {
-            egui::Shape::Text(t) if t.galley.text().contains(needle) => Some((t.galley.clone(), t.pos)),
-            egui::Shape::Vec(v) => v.iter().find_map(|s| walk(s, needle)),
-            _ => None,
-        }
-    }
-    h.output().shapes.iter().find_map(|s| walk(&s.shape, needle))
-}
-
-/// At 1024 the folded pill is narrow: the pill clips its line in the job's
-/// words, and the failed count before them stays whole inside the pill.
+/// At 1024 the folded pill is narrow: the kit's pill does not cut its text,
+/// so the pill drops the job's words and keeps the failed count whole.
 #[test]
-fn a_narrow_pill_cuts_the_job_and_keeps_the_failed_count() {
+fn a_narrow_pill_drops_the_job_and_keeps_the_failed_count() {
     let mut h = Harness::builder().with_size(Vec2::new(1024.0, 640.0)).build_ui_state(frame, ShellUi::seeded());
     h.run_steps(3);
     let (tx, rx) = mpsc::channel();
@@ -193,21 +181,13 @@ fn a_narrow_pill_cuts_the_job_and_keeps_the_failed_count() {
         label: "Outer wall roughing with a long name".into(),
     });
     h.run_steps(4);
-    let label = camcraft_ui_kit::fold::chip_label("Issues");
-    let pill = h.query_by_role_and_label(egui::accesskit::Role::Button, &label).expect("the Issues pill").rect();
+    let pill = super::pill::issues_pill(&h).expect("the Issues pill");
     let counts = crate::egui_app::issues_card::rows::Counts::of(&h.state().state).text();
     assert!(counts.starts_with("1 failed"), "the seed's count: {counts}");
-    // The pill's line (the view overlay also paints "Generating ...").
-    let line = format!("{counts} \u{b7} Generating");
-    let (galley, pos) = painted_galley(&h, &line).expect("the pill's line: the counts come first");
-    let text = galley.text().to_owned();
-    let end_of = |s: &str| {
-        let chars = text.find(s).map(|b| text[..b + s.len()].chars().count()).unwrap_or(0);
-        pos.x + galley.pos_from_cursor(egui::text::CCursor::new(chars)).min.x
-    };
-    let counts_end = end_of(&counts);
-    let line_end = pos.x + galley.size().x;
-    assert!(line_end > pill.right(), "at 1024 the line is cut: it ends at {line_end}, the pill at {}", pill.right());
-    assert!(counts_end < pill.right(), "the counts end inside the pill: {counts_end} < {}", pill.right());
+    let texts = chip_texts(&h, &Tab::Issues).join(" ");
+    assert!(texts.contains(&counts), "the counts stay whole in the pill: {texts}");
+    assert!(!texts.contains("Generating"), "the job's words are dropped, not cut: {texts}");
+    let view = h.state().dock.rect_of(&Tab::Viewport).expect("the view's room");
+    assert!(view.contains_rect(pill), "the pill {pill:?} stays inside the view {view:?}");
     drop(tx);
 }

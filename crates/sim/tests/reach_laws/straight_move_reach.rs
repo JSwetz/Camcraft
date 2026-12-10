@@ -1,6 +1,9 @@
 //! #4696: law (c) and its overhang backstop read a straight move along
 //! its whole length. They read only the end point before, so a shank
 //! that passed a wall in the middle of a long move was silent.
+//! #5698: an arc is read at each point's own Z too. Its points were all
+//! read at the end's Z, so a rising helix passed a wall with its shank
+//! under the wall's top, unnamed.
 //!
 //! Provenance: our own fixtures, specced from the Prime Directive and the
 //! shop rule that a shank must clear the wall along the whole cut; the
@@ -239,6 +242,53 @@ fn a_rising_ramp_that_leaves_the_island_low_is_a_shank_hit() {
 fn a_falling_ramp_that_passes_the_island_high_has_no_shank_hit() {
     let w = judge_island(vec![feed((100.0, 32.0, 28.0), (180.0, 32.0, 10.0))]);
     assert!(shank_hits(&w).is_empty(), "{w:?}");
+}
+
+/// An arc about (100, 80), radius 46, from 240 to 300 degrees. Its
+/// middle passes 8 mm from the island's edge: the cutter is clear of the
+/// island and the shank stands 4 mm into it. The shank is over the
+/// island from 17 to 83 percent of the arc. The tip goes from `z0` to
+/// `z1`: one arc (`n` = 0), or `n` straight chords.
+fn arc_past_the_island((z0, z1): (f64, f64), n: usize) -> Vec<Move> {
+    let at = |f: f64| {
+        let t = (240.0 + 60.0 * f).to_radians();
+        (100.0 + 46.0 * t.cos(), 80.0 + 46.0 * t.sin(), z0 + (z1 - z0) * f)
+    };
+    if n == 0 {
+        return vec![feed(at(0.0), at(1.0)).with_arc(Point2::new(100.0, 80.0), true)];
+    }
+    (0..n).map(|k| feed(at(k as f64 / n as f64), at((k + 1) as f64 / n as f64))).collect()
+}
+
+/// #5698: an arc is read at each point's own Z, as a straight move is.
+/// This arc starts low and ends with the shank's bottom above the stock
+/// top. Read at its end's Z it was clean, while the same arc as straight
+/// chords was named.
+#[test]
+fn a_rising_arc_that_passes_the_island_low_is_a_shank_hit() {
+    let chords = judge_island(arc_past_the_island((5.0, 25.0), 64));
+    assert!(chords.iter().any(|w| matches!(w, Warning::ShankHit { part: true, .. })), "{chords:?}");
+    let arc = judge_island(arc_past_the_island((5.0, 25.0), 0));
+    assert_eq!(arc, vec![Warning::ShankHit { at: 0, part: true }], "{arc:?}");
+}
+
+/// The twin: this arc passes the island with the shank's bottom above
+/// the stock top, and comes below it only past the island. Reading every
+/// point at the end's Z 15 convicted it falsely. Its chords are clean.
+#[test]
+fn a_falling_arc_that_passes_the_island_high_has_no_shank_hit() {
+    for n in [0, 64] {
+        let w = judge_island(arc_past_the_island((60.0, 15.0), n));
+        assert!(shank_hits(&w).is_empty(), "{n} chords: {w:?}");
+    }
+}
+
+/// A level arc reads as it always did: at Z 15 the shank's bottom stands
+/// 5 mm under the island's top.
+#[test]
+fn a_level_arc_past_the_island_is_a_shank_hit() {
+    let w = judge_island(arc_past_the_island((15.0, 15.0), 0));
+    assert_eq!(w, vec![Warning::ShankHit { at: 0, part: true }], "{w:?}");
 }
 
 /// A degenerate straight move gives no panic and no hang. The non-finite

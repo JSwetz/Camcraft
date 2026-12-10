@@ -77,7 +77,7 @@ pub use hole::{
     auto_kind, drill_point_length, through_tip_run, BreakThroughFrom, CrossHole, CycleChoice,
     CycleParams, Hole, AUTO_TOL, CHIP_BREAK, DEFAULT_R_CLEARANCE, SPOT_DEPTH, THROUGH_CLEAR,
 };
-pub use order::{hole_order, in_order, HOLE_PICK_TOL};
+pub use order::{hole_order, hole_under, in_order, HOLE_PICK_TOL};
 pub use r_plane_note::{r_plane_on_top_note, R_PLANE_ON_HOLE_TOP_NOTE, R_PLANE_ON_TOP_TOL};
 pub use recognize::{recognize, recognize_cross};
 

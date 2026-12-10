@@ -126,20 +126,17 @@ fn view_dropdown_rows_expose_menu_items() {
 }
 
 #[test]
-fn theme_dropdown_rows_expose_menu_items() {
+fn theme_dropdown_rows_expose_their_state() {
     let mut h = shell_harness();
     h.run();
     h.get_by_role_and_label(Role::Button, "Theme").click();
-    h.run_steps(2);
-    assert_eq!(
-        h.get_by_role_and_label(Role::MenuItem, "Dark  (current)")
-            .accesskit_node()
-            .toggled(),
-        Some(Toggled::True)
-    );
-    h.get_by_role_and_label(Role::MenuItem, "Light");
-    h.get_by_role_and_label(Role::MenuItem, "Deuteranopia");
-    h.get_by_role_and_label(Role::MenuItem, "Browse...");
+    assert!(super::menu_acts::run_until(&mut h, |h| h.query_by_role_and_label(Role::CheckBox, "Dark").is_some()));
+    // #5957: the kit's rows are check boxes (the current one on); the
+    // door's "(current)" text is the check now.
+    assert_eq!(h.get_by_role_and_label(Role::CheckBox, "Dark").accesskit_node().toggled(), Some(Toggled::True));
+    assert_eq!(h.get_by_role_and_label(Role::CheckBox, "Light").accesskit_node().toggled(), Some(Toggled::False));
+    h.get_by_role_and_label(Role::CheckBox, "Deuteranopia");
+    h.get_by_role_and_label(Role::Button, "Browse\u{2026}");
 }
 
 #[test]
@@ -156,9 +153,11 @@ fn recent_dropdown_rows_expose_menu_items() {
     h.run();
     h.get_by_role_and_label(Role::Button, "Open").click();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::MenuItem, "kept.camproj");
-    h.get_by_role_and_label(Role::MenuItem, "Clear recent");
-    h.get_by_role_and_label(Role::MenuItem, "Browse…");
+    // #5959: the list is the kit's menu popup; its rows are kit menu rows
+    // (AccessKit role Button).
+    h.get_by_role_and_label(Role::Button, "kept.camproj");
+    h.get_by_role_and_label(Role::Button, "Clear recent");
+    h.get_by_role_and_label(Role::Button, "Browse…");
     let _ = std::fs::remove_dir_all(&d);
 }
 

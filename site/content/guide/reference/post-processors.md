@@ -75,6 +75,11 @@ caller-supplied origin does not lift it), and a word that no station in use
 states is refused as a mismatch that names the station words. The post
 lays such a section on the XZ meridian and mirrors a `+X` station, which the
 simulation frame cannot invert. The posted G-code does not change.
+A turned work offset on a part-in-spindle setup is refused with its reason:
+the table station section is the part's position seen from the tool on the
+table, and it carries no WCS rotation. The NC simulation refuses a turned
+WCS too, because it maps a square WCS only (an origin and an axis sign, no
+rotation).
 
 An undeclared `serves` does not admit plasma or EDM work. On other machines,
 the app also checks whether the post uses a milling or turning dialect.
@@ -325,6 +330,10 @@ output and returns success even when the engine reports warnings.
 Warnings go to stderr, or to `--log` when supplied. A log is written only
 when warnings exist, so an old log can be stale; use fresh paths for each
 run. Parse, script, option, and file errors return failure.
+The tool writes the program, the log and the trace to a temporary file
+beside the target and then renames it over the target. If a write fails,
+the error names the file, and a program that was already at that path
+stays as it was: no half-written program is left under its name.
 Do not send this debugging output to a machine as a verified program.
 
 ## Small complete example

@@ -289,8 +289,6 @@ fn lead_in(s: Point2, center: &Region, planned: &[&[Point2]], done: &[Cut], reac
     near.into_iter().take(8).map(|(_, q)| q).find(|&q| linkable(q, s, center, planned, done, reach, step, air))
 }
 
-/// A start ring stands on a wall when its disc lies wholly in the stock
-/// somewhere (with no footprint known, everything is stock).
 /// A `Loop` closes implicitly; sample that last-to-first edge too.
 pub(super) fn on_wall_loop(ring: &Loop, stock: Option<&Region>, tool_r: f64, step: f64) -> bool {
     let mut pts = ring.points().to_vec();
@@ -301,6 +299,9 @@ pub(super) fn on_wall_loop(ring: &Loop, stock: Option<&Region>, tool_r: f64, ste
     }
     on_wall(&pts, stock, tool_r, step)
 }
+
+/// A start ring stands on a wall when its disc lies wholly in the stock
+/// somewhere (with no footprint known, everything is stock).
 /// An open or explicitly closed piece keeps exactly its own walk.
 pub(super) fn on_wall(pts: &[Point2], stock: Option<&Region>, tool_r: f64, step: f64) -> bool {
     let Some(s) = stock else { return true };

@@ -41,8 +41,16 @@ fn set_read_only(path: &Path, on: bool) {
     std::fs::set_permissions(path, perms).expect("set read-only");
 }
 
+/// The writers share one process counter. A test that predicts the next
+/// numbers stays valid only while no other test moves that counter (#6074).
+fn hold_temp_counter() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|poison| poison.into_inner())
+}
+
 #[test]
 fn two_replacements_succeed() {
+    let _hold = hold_temp_counter();
     let tmp = folder();
     let dir = tmp.path();
     let (a, b) = (dir.join("job_1.nc"), dir.join("job_2.nc"));
@@ -55,6 +63,7 @@ fn two_replacements_succeed() {
 
 #[test]
 fn a_failure_at_the_second_destination_keeps_the_first_program() {
+    let _hold = hold_temp_counter();
     let tmp = folder();
     let dir = tmp.path();
     let a = dir.join("job_1.nc");
@@ -69,6 +78,7 @@ fn a_failure_at_the_second_destination_keeps_the_first_program() {
 
 #[test]
 fn a_mixed_set_of_new_and_existing_files_rolls_back_exactly() {
+    let _hold = hold_temp_counter();
     let tmp = folder();
     let dir = tmp.path();
     let (a, b) = (dir.join("job_1.nc"), dir.join("job_2.nc"));
@@ -89,6 +99,7 @@ fn a_mixed_set_of_new_and_existing_files_rolls_back_exactly() {
 
 #[test]
 fn a_failure_at_the_first_destination_touches_nothing() {
+    let _hold = hold_temp_counter();
     let tmp = folder();
     let dir = tmp.path();
     let a = blocked(dir, "job_1.nc");
@@ -104,6 +115,7 @@ fn a_failure_at_the_first_destination_touches_nothing() {
 fn a_failed_placement_over_an_existing_file_keeps_both_previous_files() {
     // Slot 2 has a previous file and its own placement fails: both
     // previous programs come back byte for byte, nothing else is left.
+    let _hold = hold_temp_counter();
     let tmp = folder();
     let dir = tmp.path();
     let (a, b) = (dir.join("job_1.nc"), dir.join("job_2.nc"));
@@ -125,6 +137,7 @@ fn a_failed_placement_over_an_existing_file_keeps_both_previous_files() {
 
 #[test]
 fn a_read_only_destination_is_refused_by_both_writers() {
+    let _hold = hold_temp_counter();
     let tmp = folder();
     let dir = tmp.path();
     let (a, b) = (dir.join("job_1.nc"), dir.join("job_2.nc"));
@@ -143,6 +156,7 @@ fn a_read_only_destination_is_refused_by_both_writers() {
 
 #[test]
 fn a_single_program_replaces_the_old_one() {
+    let _hold = hold_temp_counter();
     let tmp = folder();
     let dir = tmp.path();
     let a = dir.join("job.nc");
@@ -155,6 +169,7 @@ fn a_single_program_replaces_the_old_one() {
 
 #[test]
 fn a_failed_single_write_keeps_the_old_program() {
+    let _hold = hold_temp_counter();
     let tmp = folder();
     let dir = tmp.path();
     let a = dir.join("job.nc");
@@ -192,6 +207,7 @@ fn assert_foreign_kept(files: &[PathBuf]) {
 
 #[test]
 fn a_temp_name_held_by_another_run_is_skipped_never_touched() {
+    let _hold = hold_temp_counter();
     let tmp = folder();
     let dir = tmp.path();
     let (a, b) = (dir.join("job.nc"), dir.join("job_1.nc"));
@@ -211,6 +227,7 @@ fn a_temp_name_held_by_another_run_is_skipped_never_touched() {
 
 #[test]
 fn no_free_temp_name_refuses_and_deletes_nothing() {
+    let _hold = hold_temp_counter();
     let tmp = folder();
     let dir = tmp.path();
     let a = dir.join("job.nc");
@@ -227,7 +244,7 @@ fn no_free_temp_name_refuses_and_deletes_nothing() {
 mod unix {
     use super::{folder, listing, read};
     use crate::posting::write::{write_all, write_one};
-    use std::os::unix::fs::{symlink, FileTypeExt, PermissionsExt};
+    use std::os::unix::fs::{symlink, FileTypeExt, MetadataExt, PermissionsExt};
     use std::path::Path;
 
     fn mkfifo(path: &Path) {
@@ -237,6 +254,7 @@ mod unix {
 
     #[test]
     fn a_fifo_destination_is_refused_by_name() {
+        let _hold = super::hold_temp_counter();
         let tmp = folder();
         let dir = tmp.path();
         let fifo = dir.join("drip.nc");
@@ -256,6 +274,7 @@ mod unix {
     #[test]
     fn a_file_this_user_may_not_write_is_refused() {
         // 0464: the owner may only read, the group may write.
+        let _hold = super::hold_temp_counter();
         let tmp = folder();
         let dir = tmp.path();
         let (a, b) = (dir.join("job.nc"), dir.join("job_1.nc"));
@@ -273,6 +292,7 @@ mod unix {
 
     #[test]
     fn a_linked_destination_gets_the_program_at_its_target() {
+        let _hold = super::hold_temp_counter();
         let tmp = folder();
         let (dir, share) = (tmp.path().join("out"), tmp.path().join("share"));
         std::fs::create_dir(&dir).expect("out");
@@ -303,6 +323,7 @@ mod unix {
 
     #[test]
     fn the_previous_file_mode_is_kept() {
+        let _hold = super::hold_temp_counter();
         let tmp = folder();
         let dir = tmp.path();
         let (a, b) = (dir.join("job.nc"), dir.join("job_1.nc"));
@@ -320,10 +341,61 @@ mod unix {
 
     #[test]
     fn a_long_program_name_still_writes() {
+        let _hold = super::hold_temp_counter();
         let tmp = folder();
         let path = tmp.path().join(format!("{}.nc", "p".repeat(240)));
         std::fs::write(&path, "OLD").expect("old");
         write_one(&path, "NEW").expect("the temp name stays short");
         assert_eq!(read(&path), "NEW");
+    }
+
+    #[test]
+    fn a_hard_linked_destination_is_refused_by_name() {
+        let tmp = folder();
+        let dir = tmp.path();
+        let prog = dir.join("prog.nc");
+        let copy = dir.join("dnc_copy.nc");
+        let other = dir.join("other.nc");
+        std::fs::write(&prog, "OLD").expect("old");
+        std::fs::hard_link(&prog, &copy).expect("hard link");
+        std::fs::write(&other, "OLD OTHER").expect("other");
+        let ino = std::fs::metadata(&prog).expect("meta").ino();
+
+        let err = write_one(&prog, "NEW").expect_err("a hard-linked file must be refused");
+        assert!(err.contains("prog.nc") && err.contains("hard links"), "named: {err}");
+        let err = write_all(&[(&other, "NEW OTHER"), (&prog, "NEW")])
+            .expect_err("a hard-linked file in a set must be refused");
+        assert!(err.contains("prog.nc") && err.contains("hard links"), "named: {err}");
+
+        assert_eq!((read(&prog), read(&copy), read(&other)), ("OLD".into(), "OLD".into(), "OLD OTHER".into()));
+        let prog_meta = std::fs::metadata(&prog).expect("prog meta");
+        let copy_meta = std::fs::metadata(&copy).expect("copy meta");
+        assert_eq!((prog_meta.ino(), copy_meta.ino(), prog_meta.nlink()), (ino, ino, 2));
+        assert_eq!(listing(dir), ["dnc_copy.nc", "other.nc", "prog.nc"], "no temp or backup left");
+    }
+
+    #[test]
+    fn a_symlink_to_a_hard_linked_destination_is_refused_by_name() {
+        let tmp = folder();
+        let (out, share) = (tmp.path().join("out"), tmp.path().join("share"));
+        std::fs::create_dir(&out).expect("out");
+        std::fs::create_dir(&share).expect("share");
+        let target = share.join("target.nc");
+        let copy = share.join("dnc_copy.nc");
+        let link = out.join("prog.nc");
+        std::fs::write(&target, "OLD").expect("old");
+        std::fs::hard_link(&target, &copy).expect("hard link");
+        symlink(&target, &link).expect("symlink");
+
+        for err in [
+            write_one(&link, "NEW").expect_err("hard-linked symlink target must be refused"),
+            write_all(&[(&link, "NEW")]).expect_err("hard-linked symlink target must be refused"),
+        ] {
+            assert!(err.contains("prog.nc") && err.contains("hard links"), "named: {err}");
+        }
+        assert_eq!((read(&target), read(&copy)), ("OLD".into(), "OLD".into()));
+        assert_eq!(std::fs::metadata(&target).expect("meta").nlink(), 2);
+        assert!(std::fs::symlink_metadata(&link).expect("meta").file_type().is_symlink());
+        assert_eq!(listing(&share), ["dnc_copy.nc", "target.nc"], "no temp left at target");
     }
 }

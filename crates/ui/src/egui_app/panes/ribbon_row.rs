@@ -219,6 +219,7 @@ pub(in crate::egui_app) fn row(
     let row = kit::Row {
         groups,
         labels,
+        small_icons: false,
         accent: super::mode_tabs::accent_of(tab, &kt),
         exit: false,
         reveal: None,
