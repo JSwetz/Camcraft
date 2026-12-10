@@ -63,16 +63,19 @@ fn normalized(slot: Option<usize>) -> Option<usize> {
     slot.filter(|i| *i != 0)
 }
 
-/// One setup row's picker: label, combo, and the queued command when the
-/// user picks a different entry.
-pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
-    let current = normalized(camcraft_app::setup::work_offset(&state.world, setup));
-    let table = camcraft_app::setup::work_offset_names(&state.world, Some(setup));
+/// One setup (or setup-free document, #6132) work-offset picker: label,
+/// combo, and the queued command when the user picks a different entry.
+pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: Option<&str>) {
+    let current = normalized(match setup {
+        Some(s) => camcraft_app::setup::work_offset(&state.world, s),
+        None => camcraft_app::setup::document_work_offset(&state.world),
+    });
+    let table = camcraft_app::setup::work_offset_names(&state.world, setup);
     let mut chosen = current;
     ui.horizontal(|ui| {
         // #1648: no indent - the row now sits in its own titled group on the WCS page.
         let lab = ui.label("Work offset");
-        let r = ComboBox::from_id_salt(("setup_wcs", setup))
+        let r = ComboBox::from_id_salt(("setup_wcs", setup.unwrap_or("")))
             .selected_text(entry_text(&table, current))
             .show_ui(ui, |ui| {
                 for i in entries(&table, current) {
@@ -89,9 +92,14 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
         let _ = r.labelled_by(lab.id);
     });
     if chosen != current {
-        state.pending.push_back(CommandKind::SetSetupWorkOffset {
-            setup: setup.to_owned(),
-            slot: chosen,
-        });
+        match setup {
+            Some(s) => state.pending.push_back(CommandKind::SetSetupWorkOffset {
+                setup: s.to_owned(),
+                slot: chosen,
+            }),
+            None => state.pending.push_back(CommandKind::SetDocumentWorkOffset {
+                slot: chosen,
+            }),
+        }
     }
 }

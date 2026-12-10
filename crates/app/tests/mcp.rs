@@ -118,6 +118,9 @@ mod contour_finish;
 // #3568: the Multi-Axis Deburr's Axis4 reads the machine's tilting rotary.
 #[path = "mcp/multiaxis_deburr_rotary.rs"]
 mod multiaxis_deburr_rotary;
+// #6132: machine setup post mismatch warning, setup-free work offset, missing assets cause.
+#[path = "mcp/machine_setup_post.rs"]
+mod machine_setup_post;
 // #5639: the Deburr tilt cap and lean refused by name; their ranges listed.
 #[path = "mcp/multiaxis_deburr_range.rs"]
 mod multiaxis_deburr_range;

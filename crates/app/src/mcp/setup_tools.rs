@@ -26,7 +26,7 @@ pub(super) const TOOLS: &[Tool] = &[
     Tool { name: "set_operation_setup", description: "Move an operation into another declared setup (setup null: the implicit first position). The stamp is kept, so the operation reads ok or stale by the staleness law. One undo step. Refused by name: an unknown operation or setup, a move to where it already is.", schema: s_set_operation_setup, run: set_operation_setup },
     Tool { name: "delete_setup", description: "Delete a declared setup with its private stock and WCS; one undo restores them. Refused by name while an operation still machines in it (move or delete it first) or another setup is placed relative to it.", schema: s_setup_name, run: delete_setup },
     Tool { name: "set_wcs", description: "Place the active setup's work coordinate system: an absolute origin, or a point of the stock's bounding box (min/center/max per axis) plus an optional offset. Rotation is a unit quaternion [x, y, z, w]; omitted keeps the current one.", schema: s_set_wcs, run: set_wcs },
-    Tool { name: "set_work_offset", description: "Set the work offset the post uses for a declared setup's WCS: index is 1-based (G54-G59 accepted as aliases of 1-6), bounded by the setup's own post - an offset it cannot express is refused by setup name. null clears it (offset 1). Returns index and the post's name for it (word is an alias of name). Moves no origin.", schema: s_work_offset, run: set_work_offset },
+    Tool { name: "set_work_offset", description: "Set the work offset the post uses for a declared setup's WCS, or for the document when no setup is declared: index is 1-based (G54-G59 accepted as aliases of 1-6), bounded by the setup's or document's post - an offset it cannot express is refused by name. null clears it (offset 1). Returns index and the post's name for it (word is an alias of name). Moves no origin.", schema: s_work_offset, run: set_work_offset },
     Tool { name: "set_program", description: "State the document's program number (1 to 9999: the O-word O0001-O9999) and program comment (the program's name on Heidenhain and SINUMERIK). An omitted key keeps its value; null clears it (O0001 and the machine's name). One undo step.", schema: s_set_program, run: set_program },
     Tool { name: "set_raw_stock_only", description: "For a stock made from a model (set_stock from_model): say whether that source model is raw stock only - a casting or blank you cut into, not the finished part - so the post's gouge verdict does not judge it (on), or is judged like every model (off, the default). An operation that machines the model judges it again. With report_inherited_deficits also on, the post reports the stock's deficits that the program leaves at their incoming heights as a located note instead of gouges; it resets when the project is opened. One undo step.", schema: s_raw_stock_only, run: set_raw_stock_only },
     Tool { name: "load_machine", description: "Mount a machine: a built-in by name or a .mch file, or clear it. With setup, the machine is that setup's own (clear: the setup follows the document's machine again); without, it is the document's.", schema: s_load_machine, run: load_machine },
@@ -197,18 +197,17 @@ fn set_work_offset(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
         (Some(_), Some(_)) => return Err("\"index\" and \"word\" name different work offsets - give one".into()),
     };
     let slot = n.and_then(|n| usize::try_from(n).ok()).map(|n| n.saturating_sub(1));
-    let name = setup_or_active(env, a)?
-        .ok_or("no setup is declared - add_setup first (a document without setups posts at work offset 1)")?;
-    let cmd = SetSetupWorkOffset::new(&env.world, &name, slot).map_err(cmd_err)?;
+    let name = setup_or_active(env, a)?;
+    let cmd = SetSetupWorkOffset::for_context(&env.world, name.as_deref(), slot).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
     let w = &env.world;
-    let offset_name = setup::wcs_name(w, Some(&name));
+    let offset_name = setup::wcs_name(w, name.as_deref());
     Ok(json!({
         "setup": name,
-        "index": crate::setup_offsets::index(w, Some(&name)),
+        "index": crate::setup_offsets::index(w, name.as_deref()),
         "name": offset_name,
         "word": offset_name,
-        "label": setup::wcs_label(w, Some(&name)),
+        "label": setup::wcs_label(w, name.as_deref()),
     }))
 }
 
@@ -272,7 +271,15 @@ fn load_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     if let Some(b) = builtin
         && !crate::posting::MACHINES.iter().any(|(n, _)| *n == b)
     {
-        return Err(format!("no built-in machine named '{b}' - names: {}", machine_names().join(", ")));
+        let scan = crate::posting::machine_scan();
+        if let Some(problem) = scan.problem {
+            return Err(format!("no built-in machine named '{b}' - machines folder unavailable: {problem}"));
+        }
+        let names = machine_names_from(&scan);
+        if names.is_empty() {
+            return Err(format!("no built-in machine named '{b}' - no shipped machine files were found in the machines folder"));
+        }
+        return Err(format!("no built-in machine named '{b}' - names: {}", names.join(", ")));
     }
     let w = &env.world;
     let target = match opt_str(a, "setup")? {
@@ -326,7 +333,10 @@ fn load_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
 /// The library names that have a file in the machine folder now (#2380),
 /// the same scan the Machine page lists.
 fn machine_names() -> Vec<&'static str> {
-    let scan = crate::posting::machine_scan();
+    machine_names_from(&crate::posting::machine_scan())
+}
+
+fn machine_names_from(scan: &crate::posting::FolderScan) -> Vec<&'static str> {
     crate::posting::MACHINES.iter().map(|(n, _)| *n).filter(|n| scan.present.contains(n)).collect()
 }
 

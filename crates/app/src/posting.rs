@@ -163,7 +163,7 @@ pub fn post_name(post: &PostRef) -> Option<&str> {
 
 #[path = "posting_offer.rs"]
 mod offer;
-pub use offer::{post_offer, post_offer_for, OfferWhy, PostOffer};
+pub use offer::{post_mismatch_warning, post_offer, post_offer_for, OfferWhy, PostOffer};
 
 /// The mount path a built-in library entry records (stage C): the
 /// pane's combo and the `LoadMachine::builtin` command say the same
@@ -369,6 +369,9 @@ pub struct Posted {
     /// surface that reports the post (status line, viewer header,
     /// script result) shows it.
     pub not_judged: Option<String>,
+    /// Non-blocking post warnings (for example, posting a built-in post
+    /// that differs from the mounted machine's named post, #6132).
+    pub warnings: Vec<String>,
 }
 
 #[path = "posting_sim.rs"]
@@ -735,6 +738,7 @@ fn post_script_body_with(
         .count();
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
+    let warnings: Vec<String> = offer::post_mismatch_warning(&machine.1, post, cps).into_iter().collect();
     Ok(Posted {
         bundle_files: Vec::new(),
         controller_review: None,
@@ -744,6 +748,7 @@ fn post_script_body_with(
         line_pos,
         blocks: out.blocks,
         not_judged,
+        warnings,
     })
 }
 

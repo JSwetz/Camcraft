@@ -226,8 +226,16 @@ pub fn collect(world: &World) -> ProjectFile {
             }
         })
         .collect();
+    let doc_work_offset = crate::setup::document_work_offset(world)
+        .map(crate::project::work_offset_text);
+    let base_version = super::part_in_spindle_wire::written_version(&entities);
+    let version = if doc_work_offset.is_some() {
+        base_version.max(super::file::DOC_WORK_OFFSET_PROJECT_VERSION)
+    } else {
+        base_version
+    };
     ProjectFile {
-        version: super::part_in_spindle_wire::written_version(&entities),
+        version,
         // Only an inch document states its units.
         units: match units::of(world) {
             Unit::Millimeters => None,
@@ -308,6 +316,7 @@ pub fn collect(world: &World) -> ProjectFile {
             .iter()
             .map(super::component_wire::component_to_dto)
             .collect(),
+        work_offset: doc_work_offset,
         entities,
     }
 }

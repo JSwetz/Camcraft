@@ -115,6 +115,15 @@ impl State {
                 if let Some(line) = files.first().and_then(|f| f.posted.not_judged.clone()) {
                     self.status = format!("{} - WARNING: {line}", self.status);
                 }
+                let mut warnings: Vec<&str> = Vec::new();
+                for w in files.iter().flat_map(|f| f.posted.warnings.iter()) {
+                    if !warnings.contains(&w.as_str()) {
+                        warnings.push(w.as_str());
+                    }
+                }
+                if !warnings.is_empty() {
+                    self.status = format!("{} - WARNING: {}", self.status, warnings.join("; "));
+                }
                 if let Some(first) = files.into_iter().next() {
                     let p = first.posted;
                     self.post_view = Some(PostView {
@@ -146,6 +155,15 @@ impl State {
         self.status = format!("posted {} file(s) in {}, one per machine and post: {}", files.len(), posting::unit_word(self.units()), names.join("; "));
         if let Some(line) = files.first().and_then(|f| f.posted.not_judged.clone()) {
             self.status = format!("{} - WARNING: {line}", self.status);
+        }
+        let mut warnings: Vec<&str> = Vec::new();
+        for w in files.iter().flat_map(|f| f.posted.warnings.iter()) {
+            if !warnings.contains(&w.as_str()) {
+                warnings.push(w.as_str());
+            }
+        }
+        if !warnings.is_empty() {
+            self.status = format!("{} - WARNING: {}", self.status, warnings.join("; "));
         }
         if let Some(first) = files.into_iter().next() {
             let p = first.posted;

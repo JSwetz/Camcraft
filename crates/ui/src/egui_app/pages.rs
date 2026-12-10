@@ -147,10 +147,11 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
                     super::layout::group(ui, super::wcs_pick_row::GROUP, None, |ui| {
                         super::wcs_pick_row::row(ui, state, name); // #701
                     });
-                    super::layout::group(ui, super::wcs_page::OFFSET_GROUP, None, |ui| {
-                        super::setup_wcs_pick::picker(ui, state, name);
-                    });
                 }
+                let offset_group = super::wcs_page::offset_group_title(&state.world, active.as_deref());
+                super::layout::group(ui, &offset_group, None, |ui| {
+                    super::setup_wcs_pick::picker(ui, state, active.as_deref());
+                });
                 setup_error(ui, state);
             }
             UiTarget::Model(n) => {

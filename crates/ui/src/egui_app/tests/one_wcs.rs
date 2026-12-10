@@ -142,3 +142,44 @@ fn the_work_offset_control_is_on_the_wcs_page_and_not_the_setup_page() {
     assert_eq!(h.query_all_by_label("Work offset").count(), 1, "one plain row label");
     assert!(h.query_all_by_label("    Work offset").next().is_none(), "no indented row label");
 }
+
+/// #6132: on a Heidenhain post (whose work offsets are presets), the WCS
+/// page's work-offset group title uses the post's word ("preset"), not
+/// "G54-G59", and the picker is available even without a declared setup.
+#[test]
+fn the_wcs_page_work_offset_group_title_uses_the_posts_word_without_a_setup() {
+    let _g = snapshot_guard();
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1280.0, 1000.0))
+        .build_ui_state(frame, ShellUi::blank());
+    {
+        let st = &mut h.state_mut().state;
+        st.pending.push_back(CommandKind::SelectPostNamed("Heidenhain Klartext".into()));
+        st.drain_actions();
+        crate::actions::target(st, UiTarget::Wcs);
+    }
+    h.run_steps(3);
+    for _ in 0..6 {
+        if super::structural::painted(&h)
+            .iter()
+            .any(|(t, _)| t.starts_with("Work offset ("))
+        {
+            break;
+        }
+        let pane = super::anchors::pane_center(&h, &Tab::Properties);
+        wheel(&mut h, pane, -220.0);
+    }
+    let texts = super::structural::painted(&h);
+    assert!(
+        texts.iter().any(|(t, _)| t.starts_with("Work offset (") && t.contains("preset")),
+        "the WCS page work-offset group title must use the post's word ('preset'): {texts:?}"
+    );
+    assert!(
+        !texts.iter().any(|(t, _)| t == "Work offset (G54-G59)"),
+        "a Heidenhain post must not show the G54-G59 group title: {texts:?}"
+    );
+    h.get_by(|n| {
+        n.role() == egui::accesskit::Role::ComboBox
+            && n.value().as_deref() == Some("Work offset 1 (preset 1)")
+    });
+}

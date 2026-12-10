@@ -208,5 +208,6 @@ pub(super) fn post(
         line_pos: Vec::new(),
         blocks: Vec::new(),
         not_judged: report.not_judged,
+        warnings: Vec::new(),
     })
 }

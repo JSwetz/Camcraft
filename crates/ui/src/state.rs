@@ -648,6 +648,11 @@ pub enum CommandKind {
         setup: String,
         slot: Option<usize>,
     },
+    /// Pick the document's work offset when no setup is declared (#6132).
+    /// Undoable (`SetSetupWorkOffset::for_context(world, None, slot)`).
+    SetDocumentWorkOffset {
+        slot: Option<usize>,
+    },
     /// Turn the part in a setup (#326): about X, then Y, then Z, degrees,
     /// about `pivot` (#606: the setup's WCS origin, or the centre of the
     /// parts' bounds - the presets'). All zero is "As modelled".
@@ -4250,6 +4255,19 @@ impl State {
                     }
                 }
             }
+            CommandKind::SetDocumentWorkOffset { slot } => {
+                match SetSetupWorkOffset::for_context(&self.world, None, slot) {
+                    Ok(command) => {
+                        self.history.execute(&self.world, command);
+                        self.doc_version += 1;
+                        let word = camcraft_app::setup::wcs_name(&self.world, None);
+                        self.status = format!("WCS posts as {word}");
+                    }
+                    Err(err) => {
+                        self.refuse(ErrorScope::Setup, format!("work offset not changed: {err}"));
+                    }
+                }
+            }
             k @ (CommandKind::AlignPart { .. }
             | CommandKind::TurnPart { .. }
             | CommandKind::LayPartOnPlane { .. }
@@ -4983,6 +5001,9 @@ impl State {
                 // the status line, never silently.
                 if let Some(line) = &posted.not_judged {
                     self.status = format!("{} - WARNING: {line}", self.status);
+                }
+                for w in &posted.warnings {
+                    self.status = format!("{} - WARNING: {w}", self.status);
                 }
                 // The viewer shows what the gate just wrote - text and
                 // positions from the same engine run, so highlighting a

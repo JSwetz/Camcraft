@@ -449,7 +449,11 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
         }
         let mut out = super::report::posted_per_op_view(env, files, with_program);
         if let Some(w) = warning {
-            out["warning"] = json!(w);
+            let combined = match out.get("warning").and_then(Value::as_str) {
+                Some(existing) if !existing.is_empty() => format!("{existing}; {w}"),
+                _ => w,
+            };
+            out["warning"] = json!(combined);
         }
         return Ok(out);
     }
@@ -464,6 +468,13 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
         let setups: Vec<Vec<String>> = files.iter().map(|f| f.mount.setups.clone()).collect();
         crate::setup_post_options::unapplied_script_warning(&env.world, &setups, post_ref)
     });
+    for file in &files {
+        for w in &file.posted.warnings {
+            if !env.logs.contains(w) {
+                env.logs.push(w.clone());
+            }
+        }
+    }
     if let Some(w) = &warning {
         env.logs.push(w.clone());
     }

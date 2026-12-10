@@ -57,6 +57,17 @@ fn posted_header(env: &mut Env, items: &[(&std::path::Path, &crate::posting::Pos
     if let Some(line) = first.and_then(|(_, p)| p.not_judged.as_ref()) {
         out["not_judged"] = json!(line);
     }
+    let mut warnings: Vec<&str> = Vec::new();
+    for (_, p) in items {
+        for w in &p.warnings {
+            if !warnings.contains(&w.as_str()) {
+                warnings.push(w.as_str());
+            }
+        }
+    }
+    if !warnings.is_empty() {
+        out["warning"] = json!(warnings.join("; "));
+    }
     out
 }
 
@@ -73,7 +84,11 @@ pub(crate) fn posted_view(
     let items: Vec<_> = files.iter().map(|f| (f.path.as_path(), &f.posted)).collect();
     let mut out = posted_header(env, &items);
     if let Some(w) = warning {
-        out["warning"] = json!(w);
+        let combined = match out.get("warning").and_then(Value::as_str) {
+            Some(existing) if !existing.is_empty() => format!("{existing}; {w}"),
+            _ => w.to_owned(),
+        };
+        out["warning"] = json!(combined);
     }
     if let [file] = files.as_slice()
         && !file.posted.bundle_files.is_empty()

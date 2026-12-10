@@ -1079,6 +1079,13 @@ pub struct ProgramInfo {
     pub comment: Option<String>,
 }
 
+/// The document's work-offset pick when no setup is declared (#6132):
+/// 0-based (`None` = offset 1). Adopted by the first `CreateSetup`
+/// (materialization) and cleared there; moved only by
+/// `SetSetupWorkOffset` or a document load.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DocumentWorkOffset(pub Option<usize>);
+
 /// The thread-output choice of [`PostOptions`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ThreadingOutput {
@@ -1215,6 +1222,7 @@ pub fn register_schema(world: &World) {
     world.component::<PostOptions>();
     world.component::<PostScriptOptions>();
     world.component::<ProgramInfo>();
+    world.component::<DocumentWorkOffset>();
     world.component::<ColorVision>();
     world.component::<WorkMaterialDef>();
     world.component::<RibbonPins>();

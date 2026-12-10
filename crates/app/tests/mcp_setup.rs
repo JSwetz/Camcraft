@@ -183,9 +183,11 @@ fn setups_declare_activate_and_post_their_own_word() {
     let mut c = Client::new();
     c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 40.0, "dz": 10.0 } }));
     c.ok("set_wcs", json!({ "origin": [1.0, 2.0, 3.0] }));
-    // No setup declared: the word is not ours to pick yet.
-    let e = c.refused("set_work_offset", json!({ "word": "G55" }));
-    assert!(e.contains("add_setup"), "{e}");
+    // #6132: without a declared setup, set_work_offset sets the document's work offset (undoable).
+    let doc_off = c.ok("set_work_offset", json!({ "word": "G55" }));
+    assert_eq!(doc_off["setup"], Value::Null, "{doc_off}");
+    assert_eq!(doc_off["word"], json!("G55"), "{doc_off}");
+    c.ok("undo", json!({}));
 
     let first = c.ok("add_setup", json!({}));
     assert_eq!(first["setup"], json!("Setup1"));

@@ -313,6 +313,15 @@ const _: () = assert!(
 /// included, refuses it. v95 is #4670's coarse-cause step and v96 is
 /// #5985's shared geometry step on main.
 pub const WCS_FROM_PIVOT_PROJECT_VERSION: u32 = 97;
+/// #6132: document-level work offset on a setup-free document (v98).
+/// Absent is offset 1 (what every older file posted); an older reader
+/// must refuse a v98 file rather than silently post a picked preset at
+/// offset 1.
+pub const DOC_WORK_OFFSET_PROJECT_VERSION: u32 = 98;
+const _: () = assert!(
+    DOC_WORK_OFFSET_PROJECT_VERSION > WCS_FROM_PIVOT_PROJECT_VERSION,
+    "v98 (#6132) must stand above v97"
+);
 const _: () = assert!(
     WCS_FROM_PIVOT_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
         && WCS_FROM_PIVOT_PROJECT_VERSION > COARSE_CAUSE_PROJECT_VERSION
@@ -414,7 +423,8 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    if WCS_FROM_PIVOT_PROJECT_VERSION > geometry { WCS_FROM_PIVOT_PROJECT_VERSION } else { geometry }
+    let pivot = if WCS_FROM_PIVOT_PROJECT_VERSION > geometry { WCS_FROM_PIVOT_PROJECT_VERSION } else { geometry };
+    if DOC_WORK_OFFSET_PROJECT_VERSION > pivot { DOC_WORK_OFFSET_PROJECT_VERSION } else { pivot }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -547,6 +557,10 @@ pub struct ProjectFile {
     /// each id (`component_wire`). Absent is no table - every older file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub components: Vec<super::component_wire::ComponentDto>,
+    /// #6132 (v98): the document's work offset when no setup is declared.
+    /// Absent is offset 1 (every older file).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_offset: Option<String>,
     pub entities: Vec<EntityDto>,
 }
 
