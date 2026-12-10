@@ -259,6 +259,7 @@ var useN = true;
 var nLine = 0;
 var inch = false;
 var outputInch = false; // differs from inch when 801T converts inch -> mm
+var feedInch = false;   // on 801T, feed units follow machine basic system (G70/G71 do not convert F)
 var wcsWord = "G54";
 var wcsIndex = 1;
 var sRpm = 0;
@@ -352,6 +353,7 @@ function note(s) {
 }
 
 function lenVal(v) { return outputInch ? Number(v) / 25.4 : Number(v); }
+function feedLenVal(v) { return feedInch ? Number(v) / 25.4 : Number(v); }
 function fmtLen(v) {
   if (!has(v)) return outputInch ? "0.0000" : "0.000";
   var dp = outputInch ? 4 : 3;
@@ -360,10 +362,10 @@ function fmtLen(v) {
   return n.toFixed(dp);
 }
 function fmtFeed(v) {
-  if (!has(v)) return outputInch ? "0.0000" : "0.000";
-  var dp = outputInch ? 4 : 3;
-  var n = lenVal(v);
-  if (Math.abs(n) < (outputInch ? 5e-5 : 5e-4)) n = 0;
+  if (!has(v)) return feedInch ? "0.0000" : "0.000";
+  var dp = feedInch ? 4 : 3;
+  var n = feedLenVal(v);
+  if (Math.abs(n) < (feedInch ? 5e-5 : 5e-4)) n = 0;
   return n.toFixed(dp);
 }
 function fmtLead(v) {
@@ -447,8 +449,24 @@ function radiusOf(x, y, what) {
   if (Math.abs(dy) <= EPS) return dx;
   return refuse(what + " off the spindle axis meridian (both X and Y move) - milling work, not turning");
 }
-function xWord(r) { return has(r) ? "X" + fmtLen(2 * r) : ""; } // Diameter X
-function zWord(z) { return has(z) ? "Z" + fmtLen(z - orgZ) : ""; }
+function xWord(r) {
+  if (!has(r)) return "";
+  var d = lenVal(2 * r);
+  if (Math.abs(d) > 99999.999) {
+    refuse("X diameter " + d.toFixed(3) + " exceeds control axis range (+/-99999.999)");
+    return "";
+  }
+  return "X" + fmtLen(2 * r);
+}
+function zWord(z) {
+  if (!has(z)) return "";
+  var zv = lenVal(z - orgZ);
+  if (Math.abs(zv) > 99999.999) {
+    refuse("Z coordinate " + zv.toFixed(3) + " exceeds control axis range (+/-99999.999)");
+    return "";
+  }
+  return "Z" + fmtLen(z - orgZ);
+}
 
 function posed(p) {
   if (has(p.A) || has(p.B) || has(p.C)) {
@@ -493,18 +511,22 @@ function resolveToolChangeMode() {
 function resolveFixedPoint() {
   var o = opt("toolChangeFixedPoint", "from-machine");
   if (o === "none") return null;
-  if (o === "fp1") return 1;
-  if (o === "fp2") return 2;
-  if (o === "fp3") return 3;
-  if (o === "fp4") return 4;
-  var caps = (typeof machine !== "undefined" && machine && machine.capabilities) || {};
-  if (has(caps.toolChangeFixedPoint) && caps.toolChangeFixedPoint >= 1 && caps.toolChangeFixedPoint <= 4) {
-    return Math.round(caps.toolChangeFixedPoint);
+  var fp = null;
+  if (o === "fp1") fp = 1;
+  else if (o === "fp2") fp = 2;
+  else if (o === "fp3") fp = 3;
+  else if (o === "fp4") fp = 4;
+  else {
+    var caps = (typeof machine !== "undefined" && machine && machine.capabilities) || {};
+    if (has(caps.toolChangeFixedPoint) && caps.toolChangeFixedPoint >= 1 && caps.toolChangeFixedPoint <= 4) {
+      fp = Math.round(caps.toolChangeFixedPoint);
+    }
   }
-  if (typeof machine !== "undefined" && machine && has(machine.safeRetractZ)) {
-    return 1;
+  if (fp !== null && is801t() && fp !== 1) {
+    refuse("801T G75 does not support numbered fixed points FP=" + fp + " - use fp1 or machine-data fixed point");
+    return null;
   }
-  return null;
+  return fp;
 }
 
 function hasSpindleEncoder() {
@@ -601,6 +623,10 @@ function validateAndSetWorkOffset(value) {
 var COOLANT_KINDS = ["flood", "mist", "air", "air-blast", "through-spindle", "through-tool"];
 function coolantWho() { return coolantOp ? "operation " + coolantOp + ": " : ""; }
 
+function validSingleMCode(code) {
+  return /^M\d{1,2}$/.test(code);
+}
+
 function coolantFor(ask) {
   if (ask === "off") return { on: "", off: "" };
   var cs = (typeof machine !== "undefined" && machine && machine.coolants) || [];
@@ -613,7 +639,11 @@ function coolantFor(ask) {
     refuse(coolantWho() + "coolant request (" + (ask || "flood") + ") refused - no coolant off M code stated");
     return { on: "", off: "" };
   }
-  var offCode = offOpt || ((typeof machine !== "undefined" && machine && machine.capabilities && machine.capabilities.coolantOff) ? String(machine.capabilities.coolantOff) : "M9");
+  var offCode = (offOpt || ((typeof machine !== "undefined" && machine && machine.capabilities && machine.capabilities.coolantOff) ? String(machine.capabilities.coolantOff) : "M9")).trim().toUpperCase();
+  if (!validSingleMCode(offCode)) {
+    refuse(coolantWho() + "invalid coolant off M code \"" + offCode + "\" - must be a single M0-M99 word");
+    return { on: "", off: "" };
+  }
   var want = (!ask || ask === "flood") ? ["flood"] :
     (ask === "mist" ? ["mist"] :
       (ask === "air" ? ["air", "air-blast"] :
@@ -625,12 +655,24 @@ function coolantFor(ask) {
   var other = "";
   for (var i = 0; i < cs.length; i++) {
     var c = cs[i];
-    var code = (typeof c === "string") ? "" : String(c.mCode || "").trim();
+    var code = (typeof c === "string") ? "" : String(c.mCode || "").trim().toUpperCase();
     var name = String((typeof c === "string") ? c : (c.name || "")).trim().toLowerCase().replace(/[\s_]+/g, "-");
-    if (code && want.indexOf(name) >= 0) return { on: code, off: offCode };
+    if (code && want.indexOf(name) >= 0) {
+      if (!validSingleMCode(code)) {
+        refuse(coolantWho() + "invalid coolant M code \"" + code + "\" - must be a single M0-M99 word");
+        return { on: "", off: "" };
+      }
+      return { on: code, off: offCode };
+    }
     if ((!ask || ask === "flood") && code && !other && COOLANT_KINDS.indexOf(name) < 0) other = code;
   }
-  if (other) return { on: other, off: offCode };
+  if (other) {
+    if (!validSingleMCode(other)) {
+      refuse(coolantWho() + "invalid coolant M code \"" + other + "\" - must be a single M0-M99 word");
+      return { on: "", off: "" };
+    }
+    return { on: other, off: offCode };
+  }
   refuse(coolantWho() + "coolant request (" + (ask || "flood") + ") refused - machine file does not state a matching coolant M code");
   return { on: "", off: "" };
 }
@@ -691,7 +733,7 @@ function feedWord(f, forceMode) {
   } else {
     val = f; // mm/min
   }
-  var outVal = lenVal(val);
+  var outVal = feedLenVal(val);
   if (!(outVal >= 0.001 && outVal <= 99999.999)) {
     refuse("feed value " + outVal.toFixed(4) + " is outside control F range 0.001 to 99999.999");
     return "";
@@ -726,9 +768,10 @@ function onOpen() {
   }
   inch = unitOpt === "inch";
   outputInch = inch;
+  var mchUnits = (typeof machine !== "undefined" && machine && machine.units) ? String(machine.units) : "mm";
+  feedInch = is801t() ? (mchUnits === "inch") : outputInch;
 
   if (is801t() && inch) {
-    var mchUnits = (typeof machine !== "undefined" && machine && machine.units) ? String(machine.units) : "mm";
     if (mchUnits === "inch") {
       outputInch = true;
     } else if (opt("inch801tMode", "refuse") === "convert-mm") {
@@ -813,10 +856,20 @@ function onParameter(name, value) {
 
 function onSpindleSpeed() {
   sRpm = Number(properties.SpindleSpeed) || 0;
-  spindleWait = true;
   if (typeof machine !== "undefined" && machine && machine.spindleMax > 0 && sRpm > machine.spindleMax) {
     refuse("spindle rpm " + sRpm + " exceeds machine maximum " + machine.spindleMax);
+    return;
   }
+  if (sectionOpen && !cssOn && sRpm > 0) {
+    if (!(sRpm >= 0.001 && sRpm <= 99999.999)) {
+      refuse("spindle speed S" + sRpm + " is outside control range 0.001 to 99999.999");
+    } else {
+      block(["G97", "S" + fmtNum(sRpm, 3)]);
+    }
+    spindleWait = false;
+    return;
+  }
+  spindleWait = true;
 }
 
 function onToolChange(number, name) {
@@ -935,22 +988,26 @@ function startPreamble() {
     var mSpin = spinRev ? "M4" : "M3";
     if (spinRev) note("SPINDLE M4 - REVERSE ROTATION");
     if (sCss > 0) {
-      var mMax = (typeof machine !== "undefined" && machine && machine.spindleMax > 0) ? Number(machine.spindleMax) : 0;
-      var tMax = sMax > 0 ? Number(sMax) : 0;
-      if (tMax > 0 && mMax > 0 && tMax > mMax) {
-        refuse("LIMS=" + tMax + " exceeds machine maximum spindle speed " + mMax);
+      if (configFeedMode === "G94") {
+        refuse("G96 constant surface speed cannot be used with G94 feed per minute - use G95 feed per revolution");
       } else {
-        var lims = tMax > 0 ? tMax : mMax;
-        if (!(lims > 0)) {
-          refuse("G96 constant surface speed without a maximum spindle speed (LIMS)");
-        } else if (!(lims >= 0.001 && lims <= 99999.999)) {
-          refuse("LIMS=" + lims + " is outside control range 0.001 to 99999.999");
+        var mMax = (typeof machine !== "undefined" && machine && machine.spindleMax > 0) ? Number(machine.spindleMax) : 0;
+        var tMax = sMax > 0 ? Number(sMax) : 0;
+        if (tMax > 0 && mMax > 0 && tMax > mMax) {
+          refuse("LIMS=" + tMax + " exceeds machine maximum spindle speed " + mMax);
         } else {
-          var surf = outputInch ? (sCss / 0.3048) : sCss;
-          block(["G96", "S" + fmtNum(surf, 3), "LIMS=" + fmtNum(lims, 3)]);
-          block([mSpin]);
-          cssOn = true;
-          spindleOn = true;
+          var lims = tMax > 0 ? tMax : mMax;
+          if (!(lims > 0)) {
+            refuse("G96 constant surface speed without a maximum spindle speed (LIMS)");
+          } else if (!(lims >= 0.001 && lims <= 99999.999)) {
+            refuse("LIMS=" + lims + " is outside control range 0.001 to 99999.999");
+          } else {
+            var surf = outputInch ? (sCss / 0.3048) : sCss;
+            block(["G96", "S" + fmtNum(surf, 3), "LIMS=" + fmtNum(lims, 3)]);
+            block([mSpin]);
+            cssOn = true;
+            spindleOn = true;
+          }
         }
       }
     } else if (sRpm > 0) {
@@ -1044,15 +1101,19 @@ function chainCut(p) {
   return true;
 }
 
-function onDwell(seconds) {
-  startPreamble();
-  if (inCycle || inCycleHook) return; // 808D cycle carries DTB; 801T plain move dwells at floor
+function emitDwell(seconds) {
   if (!(has(seconds) && seconds >= 0.001 && seconds <= 99999.999)) {
     refuse("dwell time " + seconds + " is outside G4 F range 0.001 to 99999.999 seconds");
     return;
   }
   // G4 F must be alone in its block (801T p. 99; 808T p. 106).
   block(["G4", "F" + fmtNum(seconds, 3)], false);
+}
+
+function onDwell(seconds) {
+  startPreamble();
+  if (inCycle || inCycleHook) return; // 808D cycle carries DTB; 801T plain move dwells at floor
+  emitDwell(seconds);
 }
 
 function onRapid() {
@@ -1301,8 +1362,8 @@ function onThreadCycle() {
     refuse("CYCLE99 diameters (DM1/DM2) must be positive");
     return;
   }
-  var isInternal = p.MinorDiameter > p.MajorDiameter;
-  var dm = isInternal ? p.MinorDiameter : p.MajorDiameter;
+  var isInternal = Math.abs(r0) < Math.abs(r1);
+  var dm = isInternal ? Math.min(p.MajorDiameter, p.MinorDiameter) : Math.max(p.MajorDiameter, p.MinorDiameter);
   var spl = p.Z - orgZ;
   var fpl = p.EndZ - orgZ;
   if (Math.abs(fpl - spl) <= EPS) {
@@ -1428,7 +1489,7 @@ function onCycle() {
       ensureFeedMode("G95");
       block(["G0", xWord(0), zWord(rfp)], true);
       block(["G1", zWord(dp), "F" + fmtFeed(pitch)], true);
-      if (dwell > 0) onDwell(dwell);
+      if (dwell > 0) emitDwell(dwell);
       block([spinRev ? "M3" : "M4"], false);
       block(["G1", zWord(rfp), "F" + fmtFeed(pitch)], true);
       block([spinRev ? "M4" : "M3"], false);

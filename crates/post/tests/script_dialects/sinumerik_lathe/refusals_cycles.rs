@@ -256,3 +256,142 @@ fn refuses_thread_and_cycle_safety_violations() {
     ]);
     assert_refused(&run(&mch, &c_move, &json!({})), "c axis");
 }
+
+#[test]
+fn coderabbit_safety_floor_pins() {
+    let mch = lathe_mch();
+    let s = simple_turn(vec![]);
+
+    // Multi-word coolantOffCode refused
+    assert_refused(
+        &run(&mch, &s, &json!({"coolantOffCode": "M9 M5"})),
+        "single m0-m99",
+    );
+    // G96 with G94 feed mode refused
+    assert_refused(
+        &run(
+            &mch,
+            &simple_turn(vec![param("SurfaceSpeed", json!(180.0))]),
+            &json!({"feedMode": "g94"}),
+        ),
+        "g94 feed per minute",
+    );
+    // 801T numbered fixed point FP=2 refused
+    assert_refused(
+        &run(
+            &mch,
+            &s,
+            &json!({"variant": "801t", "toolChangeFixedPoint": "fp2"}),
+        ),
+        "numbered fixed points",
+    );
+    // Out-of-range X diameter (> 99999.999) refused
+    let huge_x = cnc::serialize(&[
+        param("SpindleSpeed", json!(1000.0)),
+        param("WorkOffset", json!(1)),
+        cnc::Record::Tool {
+            number: 1,
+            name: "T1".into(),
+        },
+        cnc::Record::Section { begin: true },
+        cnc::Record::Move(cnc::MoveRec {
+            kind: MoveKind::Rapid,
+            x: 60000.0,
+            y: 0.0,
+            z: 2.0,
+            feed: None,
+            center: None,
+            ccw: false,
+            plane: ArcPlane::Xz,
+            abc: None,
+        }),
+        cnc::Record::Section { begin: false },
+    ]);
+    assert_refused(&run(&mch, &huge_x, &json!({})), "control axis range");
+
+    // 801T metric doc on inch-basic machine converts feed to machine basic system (inch)
+    let mut m_in = mch.clone();
+    m_in["units"] = json!("inch");
+    let feed_254 = cnc::serialize(&[
+        param("SpindleSpeed", json!(1000.0)),
+        param("WorkOffset", json!(1)),
+        cnc::Record::Tool {
+            number: 1,
+            name: "T1".into(),
+        },
+        cnc::Record::Section { begin: true },
+        cnc::Record::Move(cnc::MoveRec {
+            kind: MoveKind::Rapid,
+            x: 20.0,
+            y: 0.0,
+            z: 2.0,
+            feed: None,
+            center: None,
+            ccw: false,
+            plane: ArcPlane::Xz,
+            abc: None,
+        }),
+        cnc::Record::Move(cnc::MoveRec {
+            kind: MoveKind::Feed,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            feed: Some(254.0),
+            center: None,
+            ccw: false,
+            plane: ArcPlane::Xz,
+            abc: None,
+        }),
+        cnc::Record::Section { begin: false },
+    ]);
+    let out_801 = run(
+        &m_in,
+        &feed_254,
+        &json!({"variant": "801t", "feedMode": "g94"}),
+    );
+    assert!(out_801.warnings.is_empty(), "{:?}", out_801.warnings);
+    assert!(
+        out_801.program.contains("F10.0000"),
+        "254 mm/min must post as 10 in/min on inch-basic 801T:\n{}",
+        out_801.program
+    );
+
+    // Explicit tap dwell emitted before M4 when useCycles=false
+    let mut pb = PathBuilder::new(Point3::new(15.0, 0.0, 10.0));
+    pb.push(MoveKind::Rapid, Point3::new(0.0, 0.0, 2.0), None);
+    let fm = pb.moves_len();
+    pb.push(MoveKind::Plunge, Point3::new(0.0, 0.0, -10.0), Some(500.0));
+    pb.push(MoveKind::Rapid, Point3::new(0.0, 0.0, 2.0), None);
+    pb.push_cycle(Cycle {
+        kind: CycleKind::FloatingTap,
+        xy: Point2::new(0.0, 0.0),
+        r_z: 2.0,
+        bottom_z: -10.0,
+        entry_z: 0.0,
+        peck: 0.0,
+        dwell: 0.5,
+        first_move: fm,
+    });
+    let tap_s = cnc::serialize(&dump(
+        &pb.finish(),
+        &Dump {
+            op_name: "TapD",
+            tool_number: 1,
+            tool_name: "T",
+            rpm: 500.0,
+            clearance_z: 10.0,
+            retract_z: 10.0,
+            wcs: 1,
+            ..Dump::default()
+        },
+    ));
+    let out_tap = run(&mch, &tap_s, &json!({"useCycles": false}));
+    assert!(out_tap.warnings.is_empty(), "{:?}", out_tap.warnings);
+    let g4 = out_tap.program.find("G4 F0.5").expect("G4 F0.5 dwell");
+    let m4 = out_tap.program.find("M4\n").expect("M4 reversal");
+    assert!(
+        g4 < m4,
+        "dwell must precede M4 reversal:\n{}",
+        out_tap.program
+    );
+}
