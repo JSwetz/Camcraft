@@ -82,7 +82,7 @@ pub(super) fn threading_picker(ui: &mut Ui, state: &mut State) {
 /// writes its control's mode. Not offered for the lathe post, which
 /// writes none.
 pub(super) fn smoothing_switch(ui: &mut Ui, state: &mut State) {
-    if posting::post_of(&state.world) == PostRef::Named("Fanuc Lathe".into()) {
+    if matches!(posting::post_of(&state.world), PostRef::Named(ref n) if posting::LATHE_POSTS.contains(&n.as_str())) {
         return;
     }
     let now = posting::post_options(&state.world);

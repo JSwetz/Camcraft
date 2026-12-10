@@ -58,9 +58,13 @@ pub const BUILTINS: &[(&str, AssetFile)] = &[
     ("RichAuto DSP A11", AssetFile("richauto.cps")),
     // #2482: Mach3 Mill, 3-axis - canned cycles with G98, T M6 + G43 H, dwell unit by option.
     ("Mach3", AssetFile("mach3.cps")),
+    // #6316: Centroid CNC12 / Acorn Mill, 3-axis (drafted; not yet verified on a machine).
+    ("Centroid CNC12 Mill", AssetFile("centroid-mill.cps")),
     ("Heidenhain Klartext", AssetFile("heidenhain-klartext.cps")),
     ("Fanuc Lathe", AssetFile("fanuc-lathe.cps")),
     ("Tormach PathPilot Lathe", AssetFile("tormach-lathe.cps")),
+    // #6316: Centroid CNC12 / Acorn Lathe, 2-axis turning (drafted; not yet verified on a machine).
+    ("Centroid CNC12 Lathe", AssetFile("centroid-lathe.cps")),
     // #671: the plasma dialect, from UM10720 §6-7 and the PathPilot
     // post guidelines; it serves plasma tables only (`PLASMA_POSTS`).
     ("Tormach PathPilot Plasma", AssetFile("tormach-plasma.cps")),
@@ -407,8 +411,10 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("posts", "mach4.cps") => Some(include_str!("../../../assets/posts/mach4.cps")),
         ("posts", "richauto.cps") => Some(include_str!("../../../assets/posts/richauto.cps")),
         ("posts", "mach3.cps") => Some(include_str!("../../../assets/posts/mach3.cps")),
+        ("posts", "centroid-mill.cps") => Some(include_str!("../../../assets/posts/centroid-mill.cps")),
         ("posts", "fanuc-lathe.cps") => Some(include_str!("../../../assets/posts/fanuc-lathe.cps")),
         ("posts", "tormach-lathe.cps") => Some(include_str!("../../../assets/posts/tormach-lathe.cps")),
+        ("posts", "centroid-lathe.cps") => Some(include_str!("../../../assets/posts/centroid-lathe.cps")),
         ("posts", "tormach-plasma.cps") => Some(include_str!("../../../assets/posts/tormach-plasma.cps")),
         ("posts", "wire-iso.cps") => Some(include_str!("../../../assets/posts/wire-iso.cps")),
         ("posts", "agie-native.cps") => Some(include_str!("../../../assets/posts/agie-native.cps")),

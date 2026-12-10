@@ -66,6 +66,27 @@ pub(super) fn mirror(m: &Machine, out: &mut Map<String, Value>) {
     if let Some(b) = m.spindle_direction_output {
         out.entry("spindle").or_insert_with(|| json!({}))["direction_output"] = json!(b);
     }
+    // #6316: the stated spindle orientation capability (M19 / G76); absent when unstated.
+    if let Some(b) = m.spindle_orientation {
+        out.entry("spindle").or_insert_with(|| json!({}))["orientation"] = json!(b);
+    }
+}
+
+/// The stated spindle orientation capability (#6316): the mirror's key,
+/// or - through the raw door - the file form's head spindle, read by the
+/// app's own parser. A raw file that the parser refuses states none.
+fn spindle_orientation(m: &Value) -> Option<bool> {
+    if let Some(v) = m
+        .pointer("/spindle/orientation")
+        .or_else(|| m.pointer("/kinematics/static/head/spindle/orientation"))
+        .or_else(|| m.get("spindleOrientation"))
+    {
+        return v.as_bool();
+    }
+    if m.pointer("/kinematics/default/parts").is_some() {
+        return machine::parse_mch(&m.to_string()).ok()?.spindle_orientation;
+    }
+    None
 }
 
 /// The stated spindle direction output (#4292): the mirror's key, or -
@@ -130,6 +151,16 @@ pub(super) fn script_props(m: &Value, props: &mut Value) {
     // #4292: true only when the file STATES a spindle direction output.
     // Unstated and `false` read the same: the Grbl 1.1 post writes no M4.
     props["spindleDirectionOutput"] = json!(spindle_direction_output(m) == Some(true));
+    // #6316: true only when the file STATES spindle orientation (M19 / G76).
+    props["spindleOrientation"] = json!(spindle_orientation(m) == Some(true));
+    // #6316: the machine's stated extended WCS limit, when stated.
+    if let Some(n) = m
+        .pointer("/controller/work_offset_max")
+        .and_then(Value::as_u64)
+        .or_else(|| m.get("workOffsetMax").and_then(Value::as_u64))
+    {
+        props["workOffsetMax"] = json!(n);
+    }
     // #4143: the stated D rule ("first-edge" / "tool-number"); absent when unstated.
     if let Some(rule) = m.pointer("/tooling/d_number").and_then(Value::as_str) {
         props["dNumber"] = json!(rule);
