@@ -329,4 +329,39 @@ fn out_of_scope_features_and_unlisted_optional_mcodes_are_refused() {
         },
     );
     assert_refused(&run_opts(r4, m07_opts), "m07Meaning=high-pressure-coolant");
+
+    // B3: real Record::Transfer and Record::Part { loading: false }
+    let mut r5 = simple_section();
+    r5.insert(4, cnc::Record::Transfer { from: 1, to: 2 });
+    assert_refused(&run_opts(r5, valid_opts()), "sub-spindle part transfer");
+
+    let mut r6 = simple_section();
+    r6.insert(
+        4,
+        cnc::Record::Part {
+            loading: false,
+            advance: 0.0,
+        },
+    );
+    assert_refused(&run_opts(r6, valid_opts()), "parts catcher unload");
+
+    // B2: cutting with spindle stopped under G98, and in a second section after M05
+    let mut g98_opts = valid_opts();
+    g98_opts["feedMode"] = json!("G98");
+    let stopped_g98 = vec![
+        cnc::Record::Tool {
+            number: 1,
+            name: "CNMG".into(),
+        },
+        cnc::Record::Section { begin: true },
+        mv(MoveKind::Feed, 10.0, 0.0, -5.0, Some(200.0)),
+        cnc::Record::Section { begin: false },
+    ];
+    assert_refused(&run_opts(stopped_g98, g98_opts), "spindle stopped");
+
+    let mut after_m05 = simple_section();
+    after_m05.push(cnc::Record::Section { begin: true });
+    after_m05.push(mv(MoveKind::Feed, 10.0, 0.0, -5.0, Some(200.0)));
+    after_m05.push(cnc::Record::Section { begin: false });
+    assert_refused(&run_opts(after_m05, valid_opts()), "spindle stopped");
 }

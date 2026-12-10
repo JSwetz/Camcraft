@@ -275,6 +275,7 @@ var sCss = 0;
 var sMax = 0;
 var clampS = 0;
 var cssOn = false;
+var spindleRunning = false;
 var spindleWait = false;
 var toolWait = false;
 var tNo = 0;
@@ -525,9 +526,12 @@ function oWord() {
 // ------------------------------------------------------------ comments
 var setupName = "", setupSaid = "", opName = "", opKind = "";
 var toolName = "", toolKind = "", toolDia = 0, toolCr = 0, toolQ = 0;
-function clean(s) {
+function sanitizeComment(s) {
   var t = String(s === null || s === undefined ? "" : s);
-  t = t.replace(/[()%;]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
+  return t.replace(/[()%;]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
+}
+function clean(s) {
+  var t = sanitizeComment(s);
   return t.length > 40 ? t.substring(0, 40).trim() : t;
 }
 function joinDash(parts) {
@@ -535,7 +539,10 @@ function joinDash(parts) {
   for (var i = 0; i < parts.length; i++) if (parts[i]) a.push(parts[i]);
   return a.join(" - ");
 }
-function note(s) { block(["(" + clean(s) + ")"]); }
+function note(s) {
+  var t = sanitizeComment(s);
+  if (t) block(["(" + t + ")"]);
+}
 function commentParam(name, value) {
   if (name === "SetupName") setupName = clean(value);
   else if (name === "OperationName") opName = clean(value);
@@ -868,9 +875,13 @@ function emitSpindleIfPending() {
       clampS = cap;
       spindleBlock(["G96", "S" + ff(inch ? sCss / 0.3048 : sCss), m]);
       cssOn = true;
+      spindleRunning = true;
     }
+  } else if (!(sRpm > 0)) {
+    refuse("spindle start (G97) requires a positive spindle speed (S > 0)");
   } else {
     spindleBlock(["G97", "S" + ff(sRpm), m]);
+    spindleRunning = true;
   }
   spindleWait = false;
 }
@@ -943,6 +954,8 @@ function endPreamble() {
   threadStarts = 1;
   tapLeft = false;
   spindleBlock(["M05"]);
+  spindleRunning = false;
+  sRpm = 0;
   if (cssOn) {
     block(["G97"]);
     cssOn = false;
@@ -962,9 +975,28 @@ function onPartLoading() {
   block([hasOptM("M50") ? "M50" : "M51"]);
 }
 
+function onPartUnloading() {
+  if (openRefused) return;
+  if (!hasOptM("M10") || !hasOptM("M11")) {
+    refuse("parts catcher unload requested, but M10/M11 are not listed in the machine file's optional M-code list (TC p. 47)");
+    return;
+  }
+  note("PART UNLOAD");
+  block(["M10"]);
+  block(["M11"]);
+}
+
+function onPartTransfer() {
+  if (openRefused) return;
+  refuse("sub-spindle part transfer is refused - main spindle only in first scope (MT p. 138-151; TT p. 126-137)");
+}
+
 function onSection() { seatKnown = false; startPreamble(); }
 function onSectionEnd() { endPreamble(); }
-function onComment(s) { writeComment(s); }
+function onComment(s) {
+  var t = (typeof commentText === "function") ? commentText(s) : s;
+  note(t);
+}
 
 // -------------------------------------------------------------- dwell
 function emitDwell(seconds) {
@@ -1032,6 +1064,10 @@ function onLinear() {
   var p = properties;
   seatKnown = true;
   if (posed(p) || inThread || chainCut(p)) return;
+  if (!spindleRunning) {
+    refuse("cutting move (G01) with spindle stopped - start the spindle before cutting");
+    return;
+  }
   var r = radiusOf(p.X, p.Y, "feed move");
   if (r === null) return;
   var cg = consumeCompForMove(r, p.Z);
@@ -1052,6 +1088,10 @@ function meridianArc(p) {
   var yz = p.CircularPlane === "YZ";
   if (yz) {
     refuse("G19 (YZ) arc is refused on a 2-axis Puma lathe - G18 (ZX) is the only arc plane (TC p. 35)");
+    return;
+  }
+  if (!spindleRunning) {
+    refuse("arc cut (G02/G03) with spindle stopped - start the spindle before cutting");
     return;
   }
   var r0 = radiusOf(p.StartX, p.StartY, "arc start");
@@ -1126,6 +1166,10 @@ function meridianArc(p) {
 }
 
 function checkThreadLimits(leadMm) {
+  if (!spindleRunning) {
+    refuse("threading with spindle stopped - start the spindle before threading");
+    return false;
+  }
   if (cssOn) {
     refuse("threading in G96 (CSS) is refused - use G97 constant rpm (TC p. 53; MT p. 60)");
     return false;
@@ -1258,6 +1302,21 @@ function g76Allowance(p) {
 }
 
 function emitMultiStartG92(p, r0, r1, starts) {
+  if (!(has(p.Lead) && p.Lead > 0) || !(has(p.ThreadHeight) && p.ThreadHeight > 0) ||
+      !(has(p.FirstDepth) && p.FirstDepth > 0) || !(has(p.MinimumDepth) && p.MinimumDepth > 0) ||
+      !(has(p.FinishAllowance) && p.FinishAllowance >= 0 && p.FinishAllowance < p.ThreadHeight)) {
+    refuse("multi-start G92 thread record has non-positive or invalid depth/lead parameters");
+    return;
+  }
+  if (p.Hand !== "right" && p.Hand !== "left") {
+    refuse("multi-start G92 thread record states no hand");
+    return;
+  }
+  var rev = (p.Hand === "right") === (p.EndZ > p.Z);
+  if (rev !== spinRev) {
+    refuse("multi-start G92 thread hand disagrees with spindle direction (" + (spinRev ? "M04" : "M03") + ")");
+    return;
+  }
   var sign = r0 < 0 ? -1 : 1;
   var isOd = Math.abs(r0) > p.MajorDiameter / 2 - EPS && Math.abs(r1) < Math.abs(r0);
   var isId = Math.abs(r0) < p.MinorDiameter / 2 + EPS && Math.abs(r1) > Math.abs(r0);
@@ -1410,6 +1469,14 @@ function onCycle() {
   }
   if (!(has(p.FeedRate) && p.FeedRate > 0)) {
     refuse("canned cycle has no feed rate");
+    return;
+  }
+  if (!spindleRunning) {
+    refuse("canned cycle with spindle stopped - start the spindle before cutting");
+    return;
+  }
+  if (compOn || compPending) {
+    refuse("nose compensation (G41/G42) must be cancelled before canned cycle G83/G84");
     return;
   }
 

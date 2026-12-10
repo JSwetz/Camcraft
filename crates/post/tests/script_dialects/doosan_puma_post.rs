@@ -286,3 +286,41 @@ fn nose_compensation_engages_cancels_and_resets_at_section_start() {
         out.program
     );
 }
+
+#[test]
+fn on_comment_sanitizes_delimiters_and_keeps_long_notes() {
+    let mut r = preface(1, 1000.0);
+    r.push(mv(MoveKind::Rapid, 20.0, 0.0, 2.0, None));
+    r.push(cnc::Record::Section { begin: false });
+    let id = camcraft_post::post::ProgramId {
+        number: 1,
+        numbered: true,
+        comment: String::new(),
+        notes: vec![
+            "Surface bound check; 100% verified to 0.010 mm across the entire turning profile \u{00b5}m"
+                .into(),
+        ],
+    };
+    let out = engine::run_program_with(
+        PUMA_CPS,
+        &puma_mch(),
+        &cnc::serialize(&r),
+        &base_opts(),
+        &id,
+    )
+    .expect("post runs");
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    let note_line = out
+        .program
+        .lines()
+        .find(|l| l.contains("Surface bound check"))
+        .expect("full note present");
+    assert!(
+        note_line.contains("across the entire turning profile"),
+        "long note must not truncate at 40 chars: {note_line}"
+    );
+    assert!(
+        !note_line.contains(';') && !note_line.contains('%') && note_line.is_ascii(),
+        "delimiters and non-ASCII must be stripped: {note_line}"
+    );
+}
