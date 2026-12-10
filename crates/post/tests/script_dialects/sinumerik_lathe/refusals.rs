@@ -36,6 +36,12 @@ fn refuses_iso_dialect_802_units_names_and_block_length() {
     assert_refused(&run(&m802, &s, &json!({"variant": "808d"})), "802");
 
     // Unstated/invalid document units & 801T inch on metric basic system
+    for bad_unit in ["", "cubits"] {
+        match engine::run_with(&cps(), &mch, &s, &json!({"Units": bad_unit})) {
+            Err(e) => assert!(!e.to_string().is_empty()),
+            Ok(out) => assert_refused(&out, "unit"),
+        }
+    }
     assert_refused(
         &run(&mch, &s, &json!({"variant": "801t", "Units": "inch"})),
         "801t inch",

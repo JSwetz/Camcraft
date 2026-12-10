@@ -342,14 +342,20 @@ function joinDash(parts) {
   for (var i = 0; i < parts.length; i++) if (parts[i]) a.push(parts[i]);
   return a.join(" - ");
 }
-function note(s) {
-  var text = sanitizeComment(s);
+function writeWrappedNote(text) {
   if (!text) return;
-  var line = "; " + text;
-  if (line.length + 1 > MAX_BLOCK_CHARS) {
-    line = line.substring(0, MAX_BLOCK_CHARS - 1).trim();
+  var maxText = MAX_BLOCK_CHARS - 3; // "; " + payload + LF <= 127
+  var rest = text;
+  while (rest.length > maxText) {
+    var cut = rest.lastIndexOf(" ", maxText);
+    if (cut < 1) cut = maxText;
+    writeln("; " + rest.substring(0, cut).trim());
+    rest = rest.substring(cut).trim();
   }
-  writeln(line);
+  if (rest) writeln("; " + rest);
+}
+function note(s) {
+  writeWrappedNote(sanitizeComment(s));
 }
 
 function lenVal(v) { return outputInch ? Number(v) / 25.4 : Number(v); }
@@ -818,7 +824,10 @@ function toolNote(dNum) {
   toolKind = ""; toolCr = 0; toolQ = 0;
 }
 
-function onComment(s) { note(s); }
+function onComment(s) {
+  var raw = typeof commentText === "function" ? commentText(s) : s;
+  writeWrappedNote(sanitizeComment(raw));
+}
 
 function onParameter(name, value) {
   commentParam(name, value);
@@ -1544,14 +1553,18 @@ function onCycle() {
       return;
     }
     ensureFeedMode("G95");
-    var pitch84 = p.FeedRate / sRpm;
+    var pitch84 = lenVal(p.FeedRate / sRpm);
+    if (!(pitch84 >= 0.001 && pitch84 <= 2000.0)) {
+      refuse("CYCLE84 pitch " + pitch84.toFixed(4) + " is outside valid range 0.001 to 2000");
+      return;
+    }
     var signedPit = spinRev ? -pitch84 : pitch84;
     var sdac = spinRev ? 4 : 3;
     block(["G0", xWord(0), zWord(rfp)], true);
-    // 18 parameters (808T p. 175-177): MPIT omitted, PIT signed, AXN=1, PSYS places 14 & 15 = 0.
+    // 18 parameters (808T p. 175-177): MPIT omitted, PIT signed in active unit, AXN=1, PSYS places 14 & 15 = 0.
     var p84 = [
       rtpW, rfpW, sdisW, dpW, "",
-      fmtNum(dwell, 3), ni(sdac), "", fmtNum(signedPit, 4),
+      fmtNum(dwell, 3), ni(sdac), "", fmtNum(signedPit, outputInch ? 5 : 4),
       "0", fmtNum(sRpm, 3), "0",
       "1", "0", "0", "0", "0", "0"
     ];
@@ -1575,7 +1588,12 @@ function onCycle() {
         refuse("CYCLE840 tap with encoder requires a positive spindle speed");
         return;
       }
-      pit840 = fmtNum(p.FeedRate / sRpm, 4);
+      var pitch840 = lenVal(p.FeedRate / sRpm);
+      if (!(pitch840 >= 0.001 && pitch840 <= 2000.0)) {
+        refuse("CYCLE840 pitch " + pitch840.toFixed(4) + " is outside valid range 0.001 to 2000");
+        return;
+      }
+      pit840 = fmtNum(pitch840, outputInch ? 5 : 4);
       block(["G0", xWord(0), zWord(rfp)], true);
     } else {
       // Without encoder: set path feed before call and leave MPIT and PIT empty (808T p. 182).
