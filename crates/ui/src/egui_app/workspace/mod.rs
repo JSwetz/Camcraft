@@ -22,6 +22,7 @@ mod fold;
 mod fold_header;
 mod fold_state;
 mod issues_fold;
+pub(crate) mod issues_tip;
 mod measure;
 mod places;
 mod setups;

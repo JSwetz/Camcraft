@@ -715,6 +715,13 @@ Pocket apply.
 | Heights | Stepdown | 5 |
 | Lead in / Lead out | Entry | Helix, radius 1 |
 
+Adaptive and Offset rings space their passes by **Optimal load** x the tool
+diameter, not by a stepover. An MCP or script call that states a `stepover`
+for 2D Adaptive, or for a 2D or 3D Pocket on Adaptive or Offset rings, is
+refused by name: set `optimal_load` (stepover / tool diameter, at most 0.5)
+and leave `stepover` out. A stepover that an earlier call stored is not
+refused.
+
 A helix entry is kept shallow enough that the first lap after it stays
 inside the planner's load limit. A steeper pitch is held at that limit,
 and the toolpath says so ("adaptive: helix pitch held at ... mm"). When

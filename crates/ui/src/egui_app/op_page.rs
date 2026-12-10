@@ -14,7 +14,6 @@
 use egui::{RichText, ScrollArea, Ui};
 
 use camcraft_app::model;
-use camcraft_app::operation;
 use camcraft_app::schema::Operation;
 use camcraft_app::verify::Warning;
 use crate::operation_state::{OperationState, Word};
@@ -257,12 +256,8 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
         Some((Word::Review, _)) => (format!("Review \u{b7} {moves} moves{tail}"), Tone::Warn),
         Some((Word::UpToDate, _)) => (format!("OK \u{b7} {moves} moves{tail}"), Tone::Ok),
         Some((Word::Stale, _)) => {
-            // M3.1 C: say which input moved, not just that one did.
-            let reason = ent
-                .as_ref()
-                .and_then(|e| operation::stale_reason(&state.world, e))
-                .unwrap_or_else(|| "inputs moved since generation".to_owned());
-            (format!("Stale \u{b7} {reason} \u{b7} {moves} moves cached{tail}"), Tone::Warn)
+            // #6185: the facts and the reason are in the Issues card, once.
+            ("Stale".to_owned(), Tone::Warn)
         }
     };
     // #4444: a generation in work says so first; the cached state follows.

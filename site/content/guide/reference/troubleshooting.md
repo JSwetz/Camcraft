@@ -440,7 +440,7 @@ shell is read, before any face is meshed. The message names the face, for
 example "face #53 is used twice". Fix the source model; do not widen a
 tolerance to get past it.
 
-### `open sides inside the sheet: the free edges of face <a> and face <b> ... run side by side within <d> mm, not stitched (a crack in the mesh)`
+### `open sides inside the sheet: the free edges of <the faces> run side by side within <d> mm, not stitched (a crack in the mesh)`
 
 **Means.** A note, not a refusal. A surface model (a sheet, not a closed
 solid) has two faces whose open edges run side by side but are not
@@ -565,17 +565,24 @@ accept a looser tolerance only if the part allows it.
 to stay within the facet budget, and the model page says so.
 
 **Fix.** If you need tighter checks, raise the **STEP facet budget** on the
-model page and import again.
+model page and import again. Where a face hit the refinement evaluation cap,
+or a curved face could not be measured, a larger budget does not help:
+export the model again, or import an STL.
 
 ### `<operation>: model '<model>' was imported at reduced fidelity (...) and this kind of operation cannot be verified against it; ...`
 
 **Means.** The operation's safety checks need a finer model than the one
 imported, so the post is blocked rather than passed unjudged. A related
 form ends `imported too coarsely to verify; re-import with a larger STEP
-facet budget`.
+facet budget`. Two other forms name their cause: `imported too coarsely to
+verify because a face hit the refinement evaluation cap` and `imported too
+coarsely to verify because a curved face could not be measured`. The cause
+is kept with the model through edits, undo and the project file.
 
-**Fix.** Re-import the model with a larger **STEP facet budget**, then
-regenerate.
+**Fix.** Do what the message says. For the general form, re-import the model
+with a larger **STEP facet budget**, then regenerate. For the evaluation cap
+or an unmeasured curved face, a larger budget does not help: export the
+model again from your CAD program, or import an STL, then regenerate.
 
 ## Turning
 

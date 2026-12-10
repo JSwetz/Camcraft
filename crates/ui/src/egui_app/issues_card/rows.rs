@@ -53,6 +53,8 @@ pub(crate) enum Fix {
     ChoosePost(String),
     /// Open the "Post refused" details notice.
     ShowRefusal,
+    /// Select the fixture, whose page says how its steel is judged.
+    ShowFixture(String),
     /// #5955: open the "Import failed" notice again.
     ShowImportFailure,
 }
@@ -67,6 +69,7 @@ impl Fix {
             Fix::ChooseMachine(_) => "Choose machine",
             Fix::ChoosePost(_) => "Choose post",
             Fix::ShowRefusal => "Show refusal",
+            Fix::ShowFixture(_) => "Show fixture",
             Fix::ShowImportFailure => "Show details",
         }
     }
@@ -86,7 +89,7 @@ impl IssueRow {
     pub(crate) fn operation(&self) -> Option<&str> {
         match &self.fix {
             Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n),
-            Fix::ChooseMachine(_) | Fix::ChoosePost(_) | Fix::ShowRefusal | Fix::ShowImportFailure => None,
+            Fix::ChooseMachine(_) | Fix::ChoosePost(_) | Fix::ShowRefusal | Fix::ShowFixture(_) | Fix::ShowImportFailure => None,
         }
     }
 }
@@ -99,6 +102,7 @@ impl IssueRow {
             Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n),
             Fix::ChooseMachine(s) | Fix::ChoosePost(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
+            Fix::ShowFixture(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
         }
     }
@@ -139,7 +143,15 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
         }
         Word::Stale => {
             let why = operation::stale_reason(w, e).unwrap_or_else(|| "its inputs changed".to_owned());
-            row(Level::Stale, format!("{name} is stale: {why}. The old path shows as not current."), Fix::Regenerate(name))
+            let count = st.warning_count_text();
+            let tail = if count.is_empty() { String::new() } else { format!(" \u{b7} {count}") };
+            let facts = format!("{} moves cached, not current{tail}", st.moves);
+            // #6185: the band is the word alone; the warning lines and the
+            // struck-fixture lines that it showed follow the cause here.
+            let stamp = model::operation_of(w, e).and_then(|o| o.stamp);
+            let lines = super::stale_lines::lines_of(state, &name, stamp, st.warnings, st.moves);
+            let more: String = lines.iter().map(|l| format!("\n{l}")).collect();
+            row(Level::Stale, format!("{name} is stale: {why}. The old path shows as not current ({facts}).{more}"), Fix::Regenerate(name))
         }
         Word::Review if st.warnings > 0 => {
             row(Level::Review, format!("{name} has {} to review.", st.warning_count_text()), Fix::Open(name))
@@ -179,7 +191,23 @@ fn setup_rows(state: &State, out: &mut Vec<IssueRow>) {
     }
 }
 
-/// The row of a refused post, while it stands.
+/// The rows of the fixtures that the gate judges by their bounding box
+/// (#6185): the Browser row says only "box only", and the reason is here,
+/// once. A fixture with a closed mesh is no issue.
+fn fixture_rows(state: &State, out: &mut Vec<IssueRow>) {
+    let states = state.fixture_mesh_states();
+    let mut boxed: Vec<_> = states
+        .iter()
+        .filter(|(_, m)| matches!(m, camcraft_app::fixture_view::MeshState::BoxOnly(_)))
+        .collect();
+    boxed.sort_by(|a, b| a.0.cmp(b.0));
+    for (name, mesh) in boxed {
+        let cause = format!("{name} is {}.", mesh.detail());
+        out.push(row(Level::Note, cause, Fix::ShowFixture(name.clone())));
+    }
+}
+
+/// The row of a refused post, while its window stands.
 fn refusal_row(state: &State) -> Option<IssueRow> {
     let r = state.post_refusal.as_ref()?;
     // The whole reason, its lines joined: a refusal is never cut to its
@@ -209,7 +237,11 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
             out.extend(operation_row(state, &name, &e));
         }
     }
+    // #6185: the cached lines of an operation that is no longer Stale go.
+    let live: Vec<String> = out.iter().filter(|r| r.level == Level::Stale).filter_map(|r| r.subject().map(str::to_owned)).collect();
+    state.checks_cache.stale_lines.retain(&live);
     setup_rows(state, &mut out);
+    fixture_rows(state, &mut out);
     out.extend(super::machine_reasons::rows(state));
     out.sort_by_key(|r| r.level);
     out
@@ -245,6 +277,8 @@ impl Counts {
         c
     }
 
+    /// The counts of a fresh collect (tests; the pill reuses its own rows).
+    #[cfg(test)]
     pub(crate) fn of(state: &State) -> Self {
         Self::from_rows(&collect(state))
     }

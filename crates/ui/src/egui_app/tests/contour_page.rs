@@ -148,9 +148,10 @@ fn the_band_shows_one_state_word_and_one_sub_line() {
     // Stale.
     make_stale(&mut h);
     let b = band(&h);
-    assert_eq!(b.word, "Needs regenerate");
-    assert!(b.sub.contains("moves cached, not current"), "{}", b.sub);
-    assert!(h.query_by_label("Needs regenerate").is_some());
+    assert_eq!(b.word, "Stale", "the band is the word alone (#6185)");
+    assert!(b.sub.is_empty() && b.details.is_empty(), "no facts line, no details: {:?}", b.sub);
+    assert!(h.query_by_label("Stale").is_some());
+    assert!(h.query_by_label("Needs regenerate").is_none());
     // Never.
     h.state_mut().state.pending.push_back(CommandKind::ClearToolpath("Contour1".into()));
     h.run_steps(3);
@@ -228,9 +229,9 @@ fn a_running_generation_keeps_the_cached_state_word() {
     let b = band(&h);
     let busy = b.busy.clone().unwrap_or_default();
     assert!(busy.starts_with("Generating"), "the busy word: {busy}");
-    assert_eq!(b.word, "Needs regenerate", "the cached word stays");
+    assert_eq!(b.word, "Stale", "the cached word stays");
     assert!(h.query_by_label(&busy).is_some());
-    assert!(h.query_by_label("Needs regenerate").is_some());
+    assert!(h.query_by_label("Stale").is_some());
 }
 
 #[test]

@@ -136,7 +136,10 @@ stays free for its secondary-click meaning.
 
 Open an operation and choose Face or Edge selection mode. Hold Ctrl or Shift
 (Cmd or Shift on macOS) and drag with the left button to add features to its
-geometry. This gesture is unavailable while another geometry picker is active.
+geometry. This gesture is unavailable while another geometry picker is
+active: while a Start/Exit point pick or any other picker is collecting, a
+Ctrl or Shift drag does not draw a box and never replaces the operation's
+machining geometry.
 
 Drag to the right to select features wholly inside the box. Drag to the left
 to select features inside or touching it. Hidden features are excluded unless

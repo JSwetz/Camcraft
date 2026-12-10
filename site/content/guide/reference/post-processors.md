@@ -318,6 +318,9 @@ Installed builds can invoke `post` directly (`post.exe` on Windows).
 Add `--machine path/to/machine.mch` to provide machine facts.
 Add repeatable `--option key=value` for declared options; the tool validates
 the key, type, and range. `--units` accepts only `mm` or `inch`.
+`--program <n>` sets the program number of the O-word (1 to 99999), and
+`--comment <text>` the program comment on the O-word's line. For example,
+`--option airTest=true` gives a Haas air-test program.
 The three positional paths are always script, input stream, output program.
 
 Read `example.nc`, the warning list, and `trace.txt`. A trace block names

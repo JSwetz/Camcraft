@@ -220,3 +220,6 @@ mod loop_pass;
 
 #[path = "deburr_unreached_tests.rs"]
 mod unreached;
+
+#[path = "deburr_runout_tests.rs"]
+mod runout;

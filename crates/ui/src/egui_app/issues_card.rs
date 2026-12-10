@@ -16,6 +16,7 @@ pub(crate) mod checks_cache;
 pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
 pub(crate) mod rows;
+pub(crate) mod stale_lines;
 
 use egui::{Align, Layout, RichText, Ui};
 
@@ -186,6 +187,7 @@ fn hover(fix: &Fix) -> String {
         Fix::ChooseMachine(_) => "Open the setup's Machine page".to_owned(),
         Fix::ChoosePost(_) => "Open the setup's Post page".to_owned(),
         Fix::ShowRefusal => "Show the Post refused details".to_owned(),
+        Fix::ShowFixture(n) => format!("Open {n} to see how its steel is judged"),
         Fix::ShowImportFailure => "Show the Import failed details".to_owned(),
     }
 }
@@ -200,6 +202,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         }
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),
         Fix::ChoosePost(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Post)),
+        Fix::ShowFixture(name) => actions::target(state, UiTarget::Model(name)),
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {
                 refusal.recall();

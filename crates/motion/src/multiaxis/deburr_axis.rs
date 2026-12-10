@@ -34,7 +34,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
 use super::avoid::Shank;
-use super::deburr_clear;
+use super::{deburr_clear, deburr_runout};
 use super::deburr_pose::{cross, dot, sub, DeburrAxisMode, Lean};
 use super::deburr_ride::Ride;
 use super::deburr_station::{pair, Book, Station};
@@ -205,7 +205,7 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
     if !path.all_finite() {
         return Err(GenError::Invalid("multi-axis deburr path left the finite horizon".into()));
     }
-    path.breaks = pieces.iter().filter_map(|pc| declared(pc)).filter(EdgeBreak::is_sane).collect();
+    path.breaks = pieces.iter().filter_map(|pc| declared(pc, &lean)).filter(EdgeBreak::is_sane).collect();
     Ok(path)
 }
 
@@ -259,19 +259,16 @@ fn above(tip: Point3, a: [f64; 3], clearance_z: f64, lean: &Lean) -> Result<Poin
 }
 
 /// The break one piece was asked to cut: a framed flat cap, the
-/// chamfer plane's normal outward and the chord across (#1891).
-fn declared(piece: &[Station]) -> Option<EdgeBreak> {
-    let first = piece.first()?;
+/// chamfer plane's normal outward and the chord across (#1891), with
+/// the cone's run-out past each end on its own edge segment (#5638).
+fn declared(piece: &[Station], lean: &Lean) -> Option<EdgeBreak> {
+    let (first, last) = (piece.first()?, piece.last()?);
+    let frame = |st: &Station| BreakFrame { outward: [st.cr.n.x, st.cr.n.y, st.cr.n.z], across: [st.cr.c.x, st.cr.c.y, st.cr.c.z] };
     let mut edge = vec![first.p];
     edge.extend(piece.iter().map(|st| st.q));
-    let frames = piece
-        .iter()
-        .map(|st| BreakFrame { outward: [st.cr.n.x, st.cr.n.y, st.cr.n.z], across: [st.cr.c.x, st.cr.c.y, st.cr.c.z] })
-        .collect();
-    Some(EdgeBreak {
-        edge,
-        depth: first.cr.depth(first.s),
-        slope: 0.0,
-        volume: Some(EdgeBreakVolume { width: first.cr.chord(first.s), frames, profile: crate::cl::BreakProfile::Flat }),
-    })
+    let volume = EdgeBreakVolume { width: first.cr.chord(first.s), frames: piece.iter().map(frame).collect(), profile: crate::cl::BreakProfile::Flat };
+    let plain = EdgeBreak { edge, depth: first.cr.depth(first.s), slope: 0.0, volume: Some(volume) };
+    let ends = [(first, first.p, sub(first.p, first.q)), (last, last.q, sub(last.q, last.p))]
+        .map(|(st, b, u)| deburr_runout::past(lean, &st.cr, st.s, &st.pose, b, u, st.edge).map(|x| (x, frame(st))));
+    Some(deburr_runout::extended(plain, ends))
 }

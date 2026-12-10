@@ -76,6 +76,9 @@ impl Key {
 pub(crate) struct ChecksCache {
     key: Option<Key>,
     rows: Vec<CheckRow>,
+    /// The Stale rows' warning lines (#6185): the same owner, no new field
+    /// on `State`.
+    pub(crate) stale_lines: super::stale_lines::StaleLines,
     /// How many times the rows were computed (the counter test reads it).
     #[cfg_attr(not(test), allow(dead_code))]
     computed: usize,
