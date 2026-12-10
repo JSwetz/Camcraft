@@ -7,30 +7,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs).
     file.version = super::tip_form_read_version(file.version);
-    // #6132: the document work-offset step (v98) adds one optional top-level
-    // key for setup-free documents; read it natively.
-    if file.version == super::file::DOC_WORK_OFFSET_PROJECT_VERSION
-        && super::file::DOC_WORK_OFFSET_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #5455: the WCS-from-pivot step (v97) adds one setup key to the current
-    // project shape; read it natively. It stands above #5985's v96: such a
-    // file may also hold the shared geometry rows, which the DTOs read
-    // natively too.
-    if file.version == super::file::WCS_FROM_PIVOT_PROJECT_VERSION
-        && super::file::WCS_FROM_PIVOT_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #5985: the shared geometry step (v96) adds geometry rows to the
-    // current project shape; read them natively. Such a file may also hold
-    // the v91, v93, v94 and v95 records, which the DTOs read natively too.
-    if file.version == super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
-        && super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
+    // #5985 / #5455 / #6132: normalize conditional v96-v98 steps natively.
+    super::wcs_pick::normalize_conditional_versions(&mut file.version);
     // #4670: the coarse_cause step (v95) adds one optional key to EntityDto;
     // read it natively.
     if file.version == super::file::COARSE_CAUSE_PROJECT_VERSION
@@ -811,12 +789,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             corrupt(format!("unknown workpiece material {w:?}"))
         })?),
     };
-    let doc_work_offset = match file.work_offset.as_deref() {
-        None => None,
-        Some(w) => Some(super::work_offset_pick(w).ok_or_else(|| {
-            corrupt(format!("unknown document work offset {w:?} - expected a whole number 1-255 or G54-G59"))
-        })?),
-    };
+    let doc_work_offset = super::wcs_pick::parse_doc_work_offset(file.work_offset.as_deref()).map_err(corrupt)?;
     if file.active_setup.as_deref().is_some_and(str::is_empty) {
         return Err(corrupt(
             "the active setup names nothing - an empty setup name",

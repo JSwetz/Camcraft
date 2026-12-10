@@ -97,9 +97,12 @@ fn work_offset_preset_can_be_set_without_declared_setup() {
     let nc = std::fs::read_to_string(&out).expect("read posted program");
     assert!(nc.contains("Q339=+5"), "posted Klartext program must use preset 5:\n{nc}");
 
-    // Save and reopen preserves the document work offset.
+    // Save and reopen preserves the document work offset (written at conditional project v98).
     let proj = dir.path().join("preset5.camcraft");
     c.ok("save_project", json!({ "path": proj }));
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(&proj).expect("read saved project"))
+        .expect("parse saved project JSON");
+    assert_eq!(saved["version"], json!(98), "document work offset must write project version 98: {saved}");
     let mut c2 = Client::new();
     c2.ok("open_project", json!({ "path": proj }));
     let out2 = dir.path().join("preset5_reopened.h");

@@ -312,16 +312,8 @@ const _: () = assert!(
 /// v96 so that each reader of an earlier step, the shared-geometry reader
 /// included, refuses it. v95 is #4670's coarse-cause step and v96 is
 /// #5985's shared geometry step on main.
+pub use super::wcs_pick::DOC_WORK_OFFSET_PROJECT_VERSION;
 pub const WCS_FROM_PIVOT_PROJECT_VERSION: u32 = 97;
-/// #6132: document-level work offset on a setup-free document (v98).
-/// Absent is offset 1 (what every older file posted); an older reader
-/// must refuse a v98 file rather than silently post a picked preset at
-/// offset 1.
-pub const DOC_WORK_OFFSET_PROJECT_VERSION: u32 = 98;
-const _: () = assert!(
-    DOC_WORK_OFFSET_PROJECT_VERSION > WCS_FROM_PIVOT_PROJECT_VERSION,
-    "v98 (#6132) must stand above v97"
-);
 const _: () = assert!(
     WCS_FROM_PIVOT_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
         && WCS_FROM_PIVOT_PROJECT_VERSION > COARSE_CAUSE_PROJECT_VERSION
@@ -431,25 +423,14 @@ const _: () = assert!(
     "v79 is the tip-form step of #3368: step PROJECT_VERSION past it, or fold the tip form into the unconditional ladder"
 );
 
-/// #3368: the version a save writes - [`TIP_FORM_PROJECT_VERSION`] when a
-/// tool states a flat or ball taper tip and the ladder is still below it,
-/// else [`PROJECT_VERSION`].
 #[must_use]
 pub fn written_project_version(holds_tip_form: bool) -> u32 {
     if holds_tip_form { PROJECT_VERSION.max(TIP_FORM_PROJECT_VERSION) } else { PROJECT_VERSION }
 }
 
-/// #3368: a v79 tip-form file reads as the v78 file it is (plus the tip
-/// keys, which the ladder reads natively now that it has stepped past
-/// v79 - and which a v78-only reader reads as absent = sharp, so the
-/// older reader refuses the file it cannot read whole).
 #[must_use]
 pub fn tip_form_read_version(version: u32) -> u32 {
-    if version == TIP_FORM_PROJECT_VERSION && TIP_FORM_PROJECT_VERSION > PROJECT_VERSION {
-        PROJECT_VERSION
-    } else {
-        version
-    }
+    if version == TIP_FORM_PROJECT_VERSION && TIP_FORM_PROJECT_VERSION > PROJECT_VERSION { PROJECT_VERSION } else { version }
 }
 #[derive(Debug, thiserror::Error)]
 pub enum ProjectError {

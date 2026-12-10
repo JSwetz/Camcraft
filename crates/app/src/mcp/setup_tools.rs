@@ -20,6 +20,9 @@ use crate::setup;
 
 use serde_json::{json, Map, Value};
 
+#[path = "machine_names.rs"]
+mod machine_names;
+
 pub(super) const TOOLS: &[Tool] = &[
     Tool { name: "add_setup", description: "Declare a new setup and make it active. With datum_from, it starts as a copy of that setup's stock and WCS placement. The first setup on a document without setups adopts the existing stock and G54.", schema: s_add_setup, run: add_setup },
     Tool { name: "activate_setup", description: "Make a declared setup the active one: where new operations, stock and WCS edits go.", schema: s_setup_name, run: activate_setup },
@@ -271,15 +274,7 @@ fn load_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     if let Some(b) = builtin
         && !crate::posting::MACHINES.iter().any(|(n, _)| *n == b)
     {
-        let scan = crate::posting::machine_scan();
-        if let Some(problem) = scan.problem {
-            return Err(format!("no built-in machine named '{b}' - machines folder unavailable: {problem}"));
-        }
-        let names = machine_names_from(&scan);
-        if names.is_empty() {
-            return Err(format!("no built-in machine named '{b}' - no shipped machine files were found in the machines folder"));
-        }
-        return Err(format!("no built-in machine named '{b}' - names: {}", names.join(", ")));
+        return Err(machine_names::unknown_refusal(b));
     }
     let w = &env.world;
     let target = match opt_str(a, "setup")? {
@@ -328,16 +323,6 @@ fn load_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
             "max": [fnum(b.max.x), fnum(b.max.y), fnum(b.max.z)],
         })),
     }))
-}
-
-/// The library names that have a file in the machine folder now (#2380),
-/// the same scan the Machine page lists.
-fn machine_names() -> Vec<&'static str> {
-    machine_names_from(&crate::posting::machine_scan())
-}
-
-fn machine_names_from(scan: &crate::posting::FolderScan) -> Vec<&'static str> {
-    crate::posting::MACHINES.iter().map(|(n, _)| *n).filter(|n| scan.present.contains(n)).collect()
 }
 
 // ---- input schemas ----------------------------------------------------
@@ -436,7 +421,7 @@ fn s_setup_post() -> Value {
 fn s_load_machine() -> Value {
     obj(
         json!({
-            "builtin": { "type": "string", "enum": machine_names(), "description": "A built-in machine." },
+            "builtin": { "type": "string", "enum": machine_names::names(), "description": "A built-in machine." },
             "path": { "type": "string", "description": "A .mch machine file." },
             "clear": { "type": "boolean", "description": "true: no machine (with setup: follow the document's)." },
             "setup": { "type": "string", "description": "Mount on this declared setup only; omitted mounts the document's machine." }
