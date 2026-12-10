@@ -410,7 +410,7 @@ fn s_set_wcs() -> Value {
 fn s_work_offset() -> Value {
     let pick = json!({ "type": ["integer", "string", "null"] });
     let mut index = pick.clone();
-    index["description"] = json!("The 1-based work offset to post, up to the setup's post's maximum; the words G54-G59 are aliases of 1-6; null clears it (offset 1).");
+    index["description"] = json!("The 1-based work offset to post, up to the setup's or document's post's maximum; the words G54-G59 are aliases of 1-6; null clears it (offset 1).");
     let mut word = pick;
     word["description"] = json!("Alias of index, kept for older callers: G54-G59 (or a number); null clears it.");
     obj(

@@ -183,3 +183,20 @@ fn the_wcs_page_work_offset_group_title_uses_the_posts_word_without_a_setup() {
             && n.value().as_deref() == Some("Work offset 1 (preset 1)")
     });
 }
+
+/// #6132: NewDocument resets the document-level work offset singleton so a
+/// fresh blank never inherits a preset from the previous document.
+#[test]
+fn new_document_resets_document_work_offset() {
+    let mut state = State::new();
+    run(&mut state, CommandKind::SelectPostNamed("Heidenhain Klartext".into()));
+    run(&mut state, CommandKind::SetDocumentWorkOffset { slot: Some(4) });
+    assert_eq!(camcraft_app::setup::document_work_offset(&state.world), Some(4));
+    assert_eq!(camcraft_app::setup_offsets::index(&state.world, None), 5);
+
+    state.discard_confirmed = true;
+    run(&mut state, CommandKind::NewDocument);
+    assert_eq!(camcraft_app::setup::document_work_offset(&state.world), None);
+    assert_eq!(camcraft_app::setup_offsets::index(&state.world, None), 1);
+    assert_eq!(camcraft_app::setup::wcs_name(&state.world, None), "G54");
+}

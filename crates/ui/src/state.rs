@@ -3668,6 +3668,8 @@ impl State {
                 // blank holds no row of the last document (open clears it
                 // the same way).
                 camcraft_app::tool_assembly::table_set(&self.world, Vec::new());
+                // #6132: clear the document-level work offset on a fresh blank.
+                camcraft_app::setup::set_document_work_offset(&self.world, None);
                 self.history.clear();
                 // Frozen evidence of the old document retires with it.
                 self.post_view = None;

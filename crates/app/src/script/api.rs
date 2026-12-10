@@ -444,6 +444,13 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
             }
             crate::setup_post_options::unapplied_script_warning(&env.world, &setups, post_ref)
         });
+        for file in &files {
+            for w in &file.posted.warnings {
+                if !env.logs.contains(w) {
+                    env.logs.push(w.clone());
+                }
+            }
+        }
         if let Some(w) = &warning {
             env.logs.push(w.clone());
         }
