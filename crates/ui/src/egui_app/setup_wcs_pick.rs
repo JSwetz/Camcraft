@@ -81,7 +81,9 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: Option<&str>) {
         // #1648: no indent - the row now sits in its own titled group on the WCS page.
         let lab = ui.label("Work offset");
         // The rows are built only while the popup is open (#6302).
-        let r = kit_menu(ui, ("setup_wcs", setup.unwrap_or("")), &entry_text(&table, current), PICK_W, |ui| {
+        // Fit the card width on small screens (#6132).
+        let width = PICK_W.min(ui.available_width()).max(0.0);
+        let r = kit_menu(ui, ("setup_wcs", setup.unwrap_or("")), &entry_text(&table, current), width, |ui| {
             for i in entries(&table, current) {
                 let w = entry_text(&table, Some(i));
                 if ui.selectable_label(chosen == normalized(Some(i)), w).clicked() {
