@@ -243,3 +243,41 @@ fn safety_floor_lathe_tapping_under_css_g96_refused() {
     let out = engine::run(&lathe_cps(), &lathe_mch(), &cnc::serialize(&recs)).unwrap();
     assert!(out.warnings.iter().any(|w| w.contains("tapping (G84) under constant surface speed")), "{:?}", out.warnings);
 }
+
+#[test]
+fn safety_floor_lathe_refuses_cut_with_spindle_stopped() {
+    let recs = vec![
+        p("OperationName", json!("NoSpindleLathe")),
+        Record::Tool { number: 1, name: "TURN".into() },
+        Record::Section { begin: true },
+        mv(MoveKind::Rapid, 10.0, 0.0, 2.0, None),
+        mv(MoveKind::Feed, 10.0, 0.0, -5.0, Some(100.0)),
+        Record::Section { begin: false },
+    ];
+    let out = engine::run(&lathe_cps(), &lathe_mch(), &cnc::serialize(&recs)).unwrap();
+    assert!(out.warnings.iter().any(|w| w.contains("spindle stopped")), "{:?}", out.warnings);
+}
+
+#[test]
+fn safety_floor_mill_g83_and_g73_require_positive_q() {
+    for (label, kind) in [("G83", CycleKind::Deep), ("G73", CycleKind::Peck)] {
+        let recs = vec![
+            p("OperationName", json!(label)),
+            p("SpindleSpeed", json!(2000.0)),
+            Record::Tool { number: 2, name: "DRILL".into() },
+            Record::Section { begin: true },
+            mv(MoveKind::Rapid, 10.0, 10.0, 5.0, None),
+            Record::Cycle(CycleRec {
+                kind, x: 10.0, y: 10.0, r_z: 2.0, bottom_z: -15.0,
+                entry_z: 0.0, peck: 0.0, dwell: 0.0, first_move: 1, feed: Some(150.0),
+            }),
+            Record::Section { begin: false },
+        ];
+        let out = engine::run(&mill_cps(), &vmc_mch(), &cnc::serialize(&recs)).unwrap();
+        assert!(
+            out.warnings.iter().any(|w| w.contains("positive peck depth Q")),
+            "{label} without Q must refuse: {:?}",
+            out.warnings
+        );
+    }
+}

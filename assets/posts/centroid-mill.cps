@@ -103,6 +103,7 @@ var zKnown = false;
 var inCycle = false;
 var cycleSig = "";
 var cycX = 0, cycY = 0, cycR = 0;
+var cycleInitZ = 0;
 var seatKnown = false;
 var tapLeft = false;
 var compG = "";
@@ -234,7 +235,21 @@ function resolveCoolant() {
     refuse("through-tool coolant is not supported on Centroid CNC12 (no through-tool coolant code in the manuals)");
     return null;
   }
-  if (ask === "mist") return "M07";
+  if (ask === "mist") {
+    if (typeof machine !== "undefined" && machine && Array.isArray(machine.coolants) && machine.coolants.length > 0) {
+      var foundMist = false;
+      for (var j = 0; j < machine.coolants.length; j++) {
+        var cm = machine.coolants[j];
+        var mn = String(typeof cm === "string" ? cm : (cm && cm.name) || "").toLowerCase();
+        if (mn.indexOf("mist") >= 0) { foundMist = true; break; }
+      }
+      if (!foundMist) {
+        refuse("mist coolant is not listed on this machine");
+        return null;
+      }
+    }
+    return "M07";
+  }
   if (ask === "flood") {
     if (typeof machine !== "undefined" && machine && Array.isArray(machine.coolants) && machine.coolants.length > 0) {
       var found = false;
@@ -608,8 +623,27 @@ function onCircular() {
 
   var words = [g, wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ)];
   if (useR) {
-    var rad = plane === "XY" ? Math.hypot(ci, cj) : (plane === "XZ" ? Math.hypot(ci, ck) : Math.hypot(cj, ck));
-    words.push(winc("R", rad));
+    var rad, u0, v0, u1, v1;
+    if (plane === "XY") {
+      rad = Math.hypot(ci, cj);
+      u0 = -ci; v0 = -cj;
+      u1 = p.X - (sx + ci); v1 = p.Y - (sy + cj);
+    } else if (plane === "XZ") {
+      rad = Math.hypot(ci, ck);
+      u0 = -ck; v0 = -ci;
+      u1 = p.Z - (sz + ck); v1 = p.X - (sx + ci);
+    } else {
+      rad = Math.hypot(cj, ck);
+      u0 = -cj; v0 = -ck;
+      u1 = p.Y - (sy + cj); v1 = p.Z - (sz + ck);
+    }
+    var a0 = Math.atan2(v0, u0);
+    var a1 = Math.atan2(v1, u1);
+    var sweep = cw ? (a0 - a1) : (a1 - a0);
+    while (sweep <= 0) sweep += 2 * Math.PI;
+    // Mill-Operator p. 242: positive R gives <= 180 deg, negative R gives > 180 deg.
+    var signedR = sweep > Math.PI + EPS ? -rad : rad;
+    words.push(winc("R", signedR));
   } else if (plane === "XY") {
     words.push(winc("I", ci), winc("J", cj));
   } else if (plane === "XZ") {
@@ -652,7 +686,7 @@ function onCycle() {
   } else if (type === "REAM") {
     g = dwell > 0 ? "G89" : "G85";
   } else if (type === "BACKBORE") {
-    g = "G89";
+    g = dwell > 0 ? "G89" : "G85";
   } else if (type === "FINEBORE") {
     g = "G76";
   } else if (type === "BORE" || type === "G86" || type === "G87" || type === "G88") {
@@ -681,6 +715,11 @@ function onCycle() {
     }
   }
 
+  if ((g === "G73" || g === "G83") && !(has(p.Q) && Number(p.Q) > 0)) {
+    refuse("canned cycle " + g + " requires a positive peck depth Q (Mill-Operator p. 261, 267)");
+    return;
+  }
+
   var f = Number(p.FeedRate);
   if (!(f > 0)) {
     refuse("canned cycle " + g + " has no positive feed rate");
@@ -688,6 +727,9 @@ function onCycle() {
   }
 
   var retractG = String(opt("cycleRetract", "G99")) === "G98" ? "G98" : "G99";
+  if (!inCycle) {
+    cycleInitZ = zKnown ? curZ : Number(p.R);
+  }
   var tapLead = (g === "G84" || g === "G74") && !floating && sRpm > 0 ? (f / sRpm) : 0;
   var sig = g + "|" + retractG + "|" + p.Z + "|" + p.R + "|" + p.Q + "|" + dwell + "|" + f + "|" + (floating ? "fl" : "rg");
   if (g === "G76") sig += "|" + p.ShiftX + "|" + p.ShiftY;
@@ -724,7 +766,7 @@ function onCycle() {
   }
 
   cycX = p.X; cycY = p.Y; cycR = p.R;
-  curX = p.X; curY = p.Y; curZ = p.R;
+  curX = p.X; curY = p.Y; curZ = (retractG === "G98") ? cycleInitZ : Number(p.R);
   xyKnown = true; zKnown = true; seatKnown = true;
   inCycle = true;
 }

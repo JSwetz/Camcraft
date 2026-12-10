@@ -281,3 +281,47 @@ fn mill_program_number_valid_o_word() {
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert!(out.program.starts_with("O1234\n"), "O1234:\n{}", out.program);
 }
+
+#[test]
+fn mill_use_radius_arcs_negative_r_over_180_deg() {
+    let recs = vec![
+        p("OperationName", json!("RadiusArcs")),
+        p("SpindleSpeed", json!(5000.0)),
+        Record::Tool { number: 1, name: "T1".into() },
+        Record::Section { begin: true },
+        mv(MoveKind::Rapid, 10.0, 0.0, 5.0, None),
+        // 90-deg CCW from (10,0) to (0,10) about (0,0) -> +R10.
+        arc(0.0, 10.0, 5.0, 400.0, (0.0, 0.0), true, ArcPlane::Xy),
+        // 270-deg CCW from (0,10) to (10,0) about (0,0) -> -R10.
+        arc(10.0, 0.0, 5.0, 400.0, (0.0, 0.0), true, ArcPlane::Xy),
+        Record::Section { begin: false },
+    ];
+    let out = run_mill(&recs, &vmc_mch(), &json!({ "useRadiusArcs": true }));
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    assert!(out.program.contains("G03 X0. Y10. Z5. R10. F400."), "90-deg +R:\n{}", out.program);
+    assert!(out.program.contains("G03 X10. Y0. Z5. R-10."), "270-deg -R:\n{}", out.program);
+}
+
+#[test]
+fn mill_g98_cycle_keeps_initial_z_for_rapid_z_order() {
+    let recs = vec![
+        p("OperationName", json!("G98RapidOrder")),
+        p("SpindleSpeed", json!(2000.0)),
+        Record::Tool { number: 2, name: "DRILL".into() },
+        Record::Section { begin: true },
+        mv(MoveKind::Rapid, 10.0, 10.0, 25.0, None),
+        Record::Cycle(CycleRec {
+            kind: CycleKind::Drill, x: 10.0, y: 10.0, r_z: 2.0, bottom_z: -10.0,
+            entry_z: 0.0, peck: 0.0, dwell: 0.0, first_move: 1, feed: Some(200.0),
+        }),
+        // After G98 cycle, tool is at initial Z=25., so rapid to (40,50,5) is DOWN in Z -> XY must move FIRST.
+        mv(MoveKind::Rapid, 40.0, 50.0, 5.0, None),
+        Record::Section { begin: false },
+    ];
+    let out = run_mill(&recs, &vmc_mch(), &json!({ "cycleRetract": "G98" }));
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    let after_g80: Vec<&str> = out.program.lines().skip_while(|l| *l != "G80").collect();
+    let i_xy = after_g80.iter().position(|l| *l == "G00 X40. Y50.").expect("G00 X40. Y50. after G80");
+    let i_z = after_g80.iter().position(|l| *l == "G00 Z5.").expect("G00 Z5. after G80");
+    assert!(i_xy < i_z, "after G98 cycle at Z25., rapid down to Z5. must move XY first:\n{after_g80:?}");
+}

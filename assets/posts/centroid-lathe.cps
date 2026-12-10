@@ -221,6 +221,14 @@ function feedWordPerRev(fMmMin) {
   return "F" + ffpr(f / sRpm);
 }
 
+function checkSpindleRunning(what) {
+  if (!spindleOn || (!(sRpm > 0) && !cssActive)) {
+    refuse(what + " with spindle stopped - needs a spindle speed");
+    return false;
+  }
+  return true;
+}
+
 function resolveCoolant() {
   var ask = String(coolantAsk || "flood").toLowerCase().replace(/[\s_]+/g, "-");
   if (ask === "off" || ask === "none") return "";
@@ -228,7 +236,21 @@ function resolveCoolant() {
     refuse("through-tool coolant is not supported on Centroid CNC12 lathe (no through-tool coolant code in the manuals)");
     return null;
   }
-  if (ask === "mist") return "M07";
+  if (ask === "mist") {
+    if (typeof machine !== "undefined" && machine && Array.isArray(machine.coolants) && machine.coolants.length > 0) {
+      var foundMist = false;
+      for (var j = 0; j < machine.coolants.length; j++) {
+        var cm = machine.coolants[j];
+        var mn = String(typeof cm === "string" ? cm : (cm && cm.name) || "").toLowerCase();
+        if (mn.indexOf("mist") >= 0) { foundMist = true; break; }
+      }
+      if (!foundMist) {
+        refuse("mist coolant is not listed on this machine");
+        return null;
+      }
+    }
+    return "M07";
+  }
   if (ask === "flood") {
     if (typeof machine !== "undefined" && machine && Array.isArray(machine.coolants) && machine.coolants.length > 0) {
       var found = false;
@@ -361,7 +383,7 @@ function startPreamble() {
     cssActive = true;
     spindleOn = true;
     spindleWait = false;
-  } else if (spindleWait && sRpm > 0) {
+  } else if ((spindleWait || !spindleOn) && sRpm > 0) {
     if (typeof machine !== "undefined" && machine && has(machine.spindleMax) && machine.spindleMax > 0 && sRpm > machine.spindleMax + EPS) {
       refuse("spindle speed " + Math.round(sRpm) + " rpm exceeds machine maximum " + Math.round(machine.spindleMax) + " rpm");
       return;
@@ -484,6 +506,7 @@ function onLinear() {
   if (checkRotary(p) || inThread || leaveCycle(p, false)) return;
   var r = radiusOf(p.X, p.Y, "feed move");
   if (r === null) return;
+  if (!checkSpindleRunning("linear cut")) return;
   var fw = feedWordPerRev(p.FeedRate);
   if (fw === null) return;
   chainOn = false;
@@ -511,6 +534,7 @@ function meridianArc(p) {
   var rc = yz ? radiusOf(orgX, c.J, "arc centre") : radiusOf(c.I, orgY, "arc centre");
   if (r0 === null || r1 === null || rc === null) return;
   if (!has(c.K)) { refuse("arc without a K centre word"); return; }
+  if (!checkSpindleRunning("circular cut")) return;
   var fw = feedWordPerRev(p.FeedRate);
   if (fw === null) return;
 
@@ -578,6 +602,7 @@ function threadHalfTurn(p) {
     refuse("variable-radius chip-break dip in G32 threading is not verified for Centroid CNC12 lathe");
     return;
   }
+  if (!checkSpindleRunning("threading cut")) return;
   // Safety-floor: ensure feed-per-rev (G99) is active before G32 threading.
   ensureFeedMode("G99");
   chainOn = true;
@@ -637,6 +662,7 @@ function onCycle() {
     }
   }
 
+  if (!checkSpindleRunning("canned cycle " + g)) return;
   var fw = feedWordPerRev(p.FeedRate);
   if (fw === null) return;
 
