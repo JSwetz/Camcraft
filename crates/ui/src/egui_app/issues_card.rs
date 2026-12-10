@@ -184,6 +184,7 @@ fn hover(fix: &Fix) -> String {
         Fix::ChooseTool(n) => format!("Open {n} to choose its tool"),
         Fix::Open(n) => format!("Open {n}"),
         Fix::ChooseMachine(_) => "Open the setup's Machine page".to_owned(),
+        Fix::ChoosePost(_) => "Open the setup's Post page".to_owned(),
         Fix::ShowRefusal => "Show the Post refused details".to_owned(),
         Fix::ShowImportFailure => "Show the Import failed details".to_owned(),
     }
@@ -198,6 +199,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             state.pending.push_back(CommandKind::Select(Some(name)));
         }
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),
+        Fix::ChoosePost(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Post)),
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {
                 refusal.recall();

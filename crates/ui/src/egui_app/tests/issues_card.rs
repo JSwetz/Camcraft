@@ -21,6 +21,8 @@ mod issues_checks;
 mod issues_jobs;
 mod jobs_agree;
 mod notices;
+// #6132: machine/post mismatch persists in Issues after posting.
+mod post_mismatch;
 // #5953: the pill and the kit words, in their own file.
 pub(super) mod pill;
 
