@@ -44,6 +44,7 @@ mod mazak_feed_mode;
 mod mazak_spindle_words;
 mod plasma_resume;
 mod sinumerik_810m_post;
+mod sinumerik_lathe;
 mod tinyg_realtime_comments;
 mod tormach_coolant;
 mod tormach_post;

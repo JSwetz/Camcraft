@@ -358,7 +358,7 @@ fn header_notes_use_each_shipped_dialect_and_keep_the_full_surface_bound() {
         let out = result.unwrap_or_else(|e| panic!("{stem}: {e}"));
         let line = out.program.lines().find(|l| l.contains(note))
             .unwrap_or_else(|| panic!("{stem}: full bound absent\n{}", out.program));
-        if stem == "sinumerik" {
+        if stem == "sinumerik" || stem == "sinumerik-lathe" {
             assert_eq!(line, format!("; {note}"), "{stem}");
         } else if stem == "heidenhain" {
             assert!(line.contains(&format!("; {note}")) && line.ends_with('*'), "{stem}: {line}");
@@ -369,7 +369,7 @@ fn header_notes_use_each_shipped_dialect_and_keep_the_full_surface_bound() {
         let hostile_line = out.program.lines().find(|l| l.contains("model bad"))
             .unwrap_or_else(|| panic!("{stem}: hostile name lost\n{}", out.program));
         assert!(hostile_line.contains("M3 checked to 0.024 mm"), "{stem}: a control character split the note: {hostile_line}");
-        if stem == "sinumerik" {
+        if stem == "sinumerik" || stem == "sinumerik-lathe" {
             assert!(hostile_line.starts_with("; ") && hostile_line.matches(';').count() == 1, "{stem}: {hostile_line}");
         } else if stem == "heidenhain" {
             assert!(hostile_line.contains("; ") && hostile_line.ends_with('*') && hostile_line.matches('*').count() == 1, "{stem}: {hostile_line}");

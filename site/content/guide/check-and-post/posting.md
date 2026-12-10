@@ -42,6 +42,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Heidenhain Klartext | `heidenhain-klartext.cps` | iTNC 530, each NC software release that the dialect table knows, from 340422 (the Picomax has 340490-03), and TNC 640 (NC 34059x) on a manual tool change machine; an unknown release is refused | `fehlmann-picomax55.mch` |
 | Fanuc Lathe | `fanuc-lathe.cps` | Fanuc turning | No control-specific file; generic `lathe.mch` template |
 | Tormach PathPilot Lathe | `tormach-lathe.cps` | PathPilot turning | `tormach-8l.mch`, `tormach-15l-slant-pro.mch`, `tormach-15lx-slant-pro.mch` |
+| Siemens Sinumerik Lathe | `sinumerik-lathe.cps` | Siemens Sinumerik 808D and 801T turning, Siemens mode (drafted; not verified on a machine) | None dedicated; generic `lathe.mch` template |
 | Tormach PathPilot Plasma | `tormach-plasma.cps` | PathPilot plasma | `tormach-1300pl.mch` |
 | Generic ISO Wire EDM | `wire-iso.cps` | Generic RS-274 motion; EDM words from machine codes | No control-specific pairing; fill the wire machine's EDM code templates |
 | Sodick Wire EDM (Mark 21) | `sodick-wire.cps` | Sodick Mark 21 / EX21, vertical 2-axis work | `sodick-alc400g.mch`; select the post manually and replace example technology values |
@@ -161,6 +162,25 @@ path in the label. Check this path when two scripts have similar names.
   the first cutting edge, for example `T12 D1 M6`. Each G53 retract, the
   program end included, is `G0 G53 Z.. D0`.
 - **Siemens 810M:** an arc in G18 or G19 writes its plane axes first.
+- **Siemens Sinumerik Lathe (808D and 801T, drafted):** one turning post
+  (`sinumerik-lathe.cps`) supports Sinumerik 808D and Sinumerik 801T in
+  Siemens mode. Both variants write `;` comments without reserved
+  characters, no `%` line, `N` sequence numbers, `CR=` arcs split at
+  quadrants, `G75` tool change moves, `G96 S LIMS=` with `G97` before
+  threads and tool changes, `G4 F` dwells alone in their block, and `M2`
+  at program end. The 808D variant writes `G290`, `DIAMON`, `G710`/`G700`,
+  `CYCLE81`–`CYCLE85`, `CYCLE840`, and `CYCLE99` (or `G33`). The 801T
+  variant writes `G23`, `G71`, plain moves for drilling, and `G33`
+  threading passes. Both variants refuse the 808D ISO dialect (`G291`),
+  Sinumerik 802 controls, `LCYC` output on 801T, live tooling, and frame
+  commands. Both rows stay **drafted** until a user with the machine runs
+  an air cut and reports the result through the **Machine support report**
+  form before the row says **supported**.
+
+  | Variant | Control | Status |
+  |---|---|---|
+  | `808d` | Siemens Sinumerik 808D turning (Siemens mode) | drafted |
+  | `801t` | Siemens Sinumerik 801T turning (Siemens mode) | drafted |
 - **Mach3:** extended work offsets G59 P7 to P254 are written. The
   sequence numbers stay inside the Mach3 limit, and the header sets the
   G64 path mode.

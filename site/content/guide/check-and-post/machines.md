@@ -21,7 +21,7 @@ both sit between CAD and the machine, see
 |---|---|---|---|
 | Mill | Milling 2D, Milling 3D, Drilling, Multi-axis | every milling post | VMC 3-axis, Tilt-head 5-axis, Tormach, Carvera |
 | Router | the same operations as Mill, with router options | every milling post | Tormach 24R, xsTECH, Sienci AltMill |
-| Lathe | Turning, plus the axial Drill | Fanuc Lathe, Tormach PathPilot Lathe | Turning center 2-axis, Tormach 8L, 15L, 15LX |
+| Lathe | Turning, plus the axial Drill | Fanuc Lathe, Tormach PathPilot Lathe, Siemens Sinumerik Lathe (808D and 801T, drafted) | Turning center 2-axis, Tormach 8L, 15L, 15LX |
 | Mill-turn (live tooling) | milling and turning | every milling and lathe post, except Heidenhain Klartext | Multitasking 5-axis |
 | Plasma | Plasma Profile only | Tormach PathPilot Plasma | Tormach 1300PL |
 | Wire / sinker EDM | Wire Contour (wire EDM); Sinker Burn, Side Burn (sinker EDM) | Generic ISO Wire EDM, Sodick Wire EDM (Mark 21), Sodick Wire EDM (LN2W), Agie Wire EDM (AgieVision), G-EDM Wire EDM; Sinker EDM (ISO) | Sodick ALC400G, Sodick AQ600L (complete their EDM data), AGIECUT Classic 2S (template, for the Agie Wire EDM (AgieVision) post only), G-EDM Wire EDM (template, for the G-EDM Wire EDM post; enter your travels and conditions); supply a sinker machine file |
@@ -283,7 +283,10 @@ tapping (from their operator manuals), so the Machines pane shows **yes**
 for them. In the viewport, a lathe's spindle axis lies from left to right
 and its work envelope is a cylinder about that axis.
 
-Posts: Fanuc Lathe (the default for a lathe) and Tormach PathPilot Lathe.
+Posts: Fanuc Lathe (the default for a lathe), Tormach PathPilot Lathe,
+and Siemens Sinumerik Lathe (808D and 801T, drafted — a user with the
+machine must run an air cut and submit a **Machine support report** before
+the row says **supported**).
 
 Common refusals: `a Drill operation would be posted on the work spindle
 with a hole off the spindle axis (X.. Y.. from the work offset)`, `turns

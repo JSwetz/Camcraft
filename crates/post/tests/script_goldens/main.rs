@@ -30,6 +30,7 @@ mod script_sinker_iso;
 mod script_sinker_side;
 mod script_sinumerik;
 mod script_sinumerik_810m;
+mod script_sinumerik_lathe;
 mod script_sodick_ln2w;
 mod script_sodick_wire;
 mod script_tinyg;
