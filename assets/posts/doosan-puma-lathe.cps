@@ -1064,12 +1064,12 @@ function onLinear() {
   var p = properties;
   seatKnown = true;
   if (posed(p) || inThread || chainCut(p)) return;
-  if (!spindleRunning) {
-    refuse("cutting move (G01) with spindle stopped - start the spindle before cutting");
-    return;
-  }
   var r = radiusOf(p.X, p.Y, "feed move");
   if (r === null) return;
+  if (!spindleRunning) {
+    refuse("cutting move (G01) with spindle stopped - needs a spindle speed and spindle start before cutting");
+    return;
+  }
   var cg = consumeCompForMove(r, p.Z);
   if (cg === null) return;
   if (chainOn) {

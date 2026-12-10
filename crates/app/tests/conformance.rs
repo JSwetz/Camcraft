@@ -187,10 +187,32 @@ fn every_lathe_post_refuses_every_mill_golden_by_name() {
         serde_json::from_str(&read("assets/machines/lathe.mch")).expect("machine json");
     for (name, cps_stem) in family(posting::LATHE_POSTS) {
         let cps = read(&format!("assets/posts/{cps_stem}.cps"));
+        // #6331: the Puma post requires explicit machine properties with no
+        // default; supply a valid 2-axis metric configuration so this test
+        // reaches the milling-work check instead of stopping in onOpen.
+        let opts = if cps_stem == "doosan-puma-lathe" {
+            json!({
+                "gcodeSystem": "A",
+                "machineUnits": "mm",
+                "dpiMode": "0",
+                "leastInputIncrement": "0.001mm",
+                "tWordDigits": "4",
+                "spindlePWord": "none",
+                "extendedOffsets": "0",
+                "rigidTapOption": "disabled",
+                "g76Format": "two-block"
+            })
+        } else {
+            serde_json::Value::Null
+        };
         for g in GOLDENS {
             let stream = read(&format!("crates/app/tests/golden/{g}.cl"));
-            let out = engine::run(&cps, &mch, &stream)
-                .unwrap_or_else(|e| panic!("{name} on {g}: the engine runs, the script refuses: {e}"));
+            let out = if opts.is_null() {
+                engine::run(&cps, &mch, &stream)
+            } else {
+                engine::run_with(&cps, &mch, &stream, &opts)
+            }
+            .unwrap_or_else(|e| panic!("{name} on {g}: the engine runs, the script refuses: {e}"));
             // A path that leaves every meridian is milling work; a
             // path that happens to ride one (the centerline slot) is
             // still a legacy stream with no spindle, which G99 feed
