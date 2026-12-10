@@ -238,3 +238,21 @@ fn long_program_note_wraps_without_truncation_on_both_variants() {
         );
     }
 }
+
+#[test]
+fn g75_after_css_without_spindle_speed_refuses_instead_of_inventing_s100() {
+    let mch = lathe_mch();
+    let probe = format!(
+        "{}\nfunction onOpen() {{ variant = \"808d\"; cssOn = true; sRpm = 0; emitG75ToolChangeMove(); }}\nfunction onClose() {{}}\n",
+        super::cps()
+    );
+    let out = camcraft_post::post::engine::run(&probe, &mch, "").expect("runs");
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("G97 needs a stated spindle speed before the tool change")),
+        "{:?}",
+        out.warnings
+    );
+    assert!(!out.program.contains("S100"), "{}", out.program);
+}

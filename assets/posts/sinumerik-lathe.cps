@@ -913,7 +913,11 @@ function emitG75ToolChangeMove() {
     return false;
   }
   if (cssOn) {
-    block(["G97", "S" + fmtNum(sRpm > 0 ? sRpm : 100, 3)]);
+    if (!(sRpm > 0)) {
+      refuse("G97 needs a stated spindle speed before the tool change");
+      return false;
+    }
+    block(["G97", "S" + fmtNum(sRpm, 3)]);
     cssOn = false;
   }
   if (is801t()) {
