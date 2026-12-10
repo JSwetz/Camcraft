@@ -10,6 +10,7 @@ mod recorded_streams;
 mod script_agie_native;
 mod script_carvera;
 mod script_doosan_dnm;
+mod script_doosan_puma_lathe;
 mod script_fanuc;
 mod script_fanuc_lathe;
 mod script_fluidnc;

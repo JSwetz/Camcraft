@@ -14,6 +14,9 @@ mod comment_escape;
 mod control_feed_decimal_point;
 mod decimal_point_fanuc_family;
 mod doosan_dnm_post;
+mod doosan_puma_dry_run;
+mod doosan_puma_post;
+mod doosan_puma_refusals;
 mod end_units;
 mod fanuc_aicc;
 mod fanuc_aicc_tcpm; // #3321: AICC off at the G43.4 arm and at G31

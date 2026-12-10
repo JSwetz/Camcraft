@@ -24,9 +24,12 @@ use camcraft_post::geometry::Point3;
 use camcraft_post::post::{cnc, dump, engine, Dump};
 use std::path::{Path, PathBuf};
 
-/// Every shipped lathe post, with the shipped machine file it posts on.
+/// Every shipped lathe post that posts an axial ream, with the shipped machine file it posts on.
 const LATHE_POSTS: [(&str, &str); 2] =
     [("fanuc-lathe", "lathe.mch"), ("tormach-lathe", "tormach-15l-slant-pro.mch")];
+
+/// Shipped lathe posts that refuse axial ream cycles by name (e.g. G85 out of first scope).
+const REFUSED_LATHE_POSTS: [(&str, &str); 1] = [("doosan-puma-lathe", "lathe.mch")];
 
 /// Every canned hole-cycle word a control could read a ream as.
 const CANNED_WORDS: [&str; 9] = ["G73", "G81", "G82", "G83", "G84", "G85", "G86", "G87", "G89"];
@@ -140,8 +143,38 @@ fn every_lathe_post_is_covered() {
         .filter(|s| s.contains("lathe"))
         .collect();
     shipped.sort();
-    let covered: Vec<&str> = LATHE_POSTS.iter().map(|(s, _)| *s).collect();
+    let mut covered: Vec<&str> = LATHE_POSTS
+        .iter()
+        .chain(REFUSED_LATHE_POSTS.iter())
+        .map(|(s, _)| *s)
+        .collect();
+    covered.sort();
     assert_eq!(shipped, covered, "a lathe post without a ream pin");
+}
+
+#[test]
+fn doosan_puma_lathe_refuses_ream_by_name() {
+    let cps = read("assets/posts/doosan-puma-lathe.cps");
+    let mch: serde_json::Value =
+        serde_json::from_str(&read("assets/machines/lathe.mch")).expect("lathe.mch");
+    let opts = serde_json::json!({
+        "gcodeSystem": "A",
+        "machineUnits": "mm",
+        "dpiMode": "0",
+        "leastInputIncrement": "0.001mm",
+        "tWordDigits": "4",
+        "spindlePWord": "none",
+        "extendedOffsets": "0",
+        "rigidTapOption": "disabled",
+        "g76Format": "two-block"
+    });
+    let out = engine::run_with(&cps, &mch, &stream_of(0.0, 0.0), &opts).expect("post runs");
+    assert!(
+        out.warnings.iter().any(|w| w.contains("REAM") && w.contains("G85")),
+        "expected named refusal for REAM/G85: {:?}",
+        out.warnings
+    );
+    assert_eq!(canned(&out.program), [] as [&str; 0], "{}", out.program);
 }
 
 #[test]
