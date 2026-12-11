@@ -32,3 +32,48 @@ Stale row of the Issues card, with the reason, and so in the pill tooltip.
 
 **Cost to change later:** small. The words are in `MeshState::label()` and
 the band sub line. The reasons are in `issues_card/rows.rs`.
+
+## Part 2: chip, machine row, trunnion and rotary pages
+
+Owner rules: #6176 comments 7513185766, 7513967657, 7532441756 (state words
+on rows, bands and pages; reasons only in the Issues card).
+
+- **Chosen:** the Properties chip says "Blocked", "Failed", "Post refused
+  - count", "Review" or "Stale" with no tooltip text. "Stale" is the word of
+  the band. The operation rows of the card already hold the blocked, failure,
+  refusal and stale reasons, so nothing is lost there.
+- **Chosen:** the machine library row says "- refused". The card has no row
+  for a refused file in the library list.
+  **Decided:** by the UI owner's rule "viewing is not an issue"
+  (`Camcraft-notes/tools/ui-brief.md`), and because #6300
+  (`machine_reasons::rows`) already reports the machine in use. A refused file
+  that is only listed raises no issue; its reasons show when it is the machine
+  in use.
+  **Dropped:** a Note row in the card for each refused file of the library list
+  (the first form of this PR; it put a bad file in the user's folder on the
+  pill though no document used it).
+  **Cost to change:** small. One loop in `setup_refusals::collect` and one
+  key test; the refusal data stays on `MachineEntry::refusals`.
+- **Chosen:** the trunnion page says "Post refused" and the rotary page says
+  "Index swing refused". Each reason is a Failed row of the card
+  (`issues_card/setup_refusals.rs`), with the fix "Choose machine".
+- **Cache:** the setup rows are built once per edit revision in one slot. The
+  slot holds only the rows of the current revision. `doc_version` only grows, so
+  opening a document replaces them. A test pins `len()` for a fixed refusal and
+  for an opened document.
+- **Row key:** `IssueRow::key` adds the level word and a hash of the whole
+  cause (fixed-key `DefaultHasher`), so two rows with the same fix and subject
+  keep their own open state, and one issue keeps its key from frame to frame.
+  A prefix of the cause is not unique (two index-swing rows share it).
+  Dropped: a text prefix. The key of a row whose cause text changes (a Stale
+  row's move count) changes with it; its open state then closes.
+- **Machine rows and the disk:** the trunnion and rotary rows read the machine
+  that the document holds (`machine::of_setup`), not the file. A changed file
+  reaches the rows through a mount command, which moves `doc_version`.
+- **Status line (UI owner, #6176 comment 7557130513):** a refused post says
+  "Post refused (nothing was written)" and no reason, in `state.rs`,
+  `state_browser.rs` and `state_per_op.rs` through
+  `post_refusal_note::status_line`. A failed restore says "Post refused (not
+  all restored)". The per-operation post now also sets the refusal window, so
+  its reason has the window and the Issues card row "Post refused: ...".
+  Dropped: the reason on the line.

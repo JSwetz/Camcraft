@@ -9,6 +9,7 @@
 //! reports is the all-pairs law's exactly ([`crossed_pairs_all`], kept
 //! as the reference the equivalence tests hold it to).
 
+use super::crossing_arcs::{planar_circles_non_crossing, planar_feed_runs};
 use super::laws::proper_cross_touch;
 use super::types::{Mode, VerifyContext, Warning};
 
@@ -104,16 +105,35 @@ fn crosses(a: &Chord, b: &Chord) -> bool {
     z_hit && proper_cross_touch(a0, a1, b0, b1)
 }
 
+/// Pair crossing predicate shared by both [`crossed_pairs`] and
+/// [`crossed_pairs_all`] so the grid broad phase and all-pairs reference agree.
+fn crosses_moves(path: &Toolpath, runs: &[usize], chord_tol: f64, a: &Chord, b: &Chord) -> bool {
+    if !crosses(a, b) {
+        return false;
+    }
+    let (Some(ra), Some(rb)) = (runs.get(a.0), runs.get(b.0)) else {
+        return true;
+    };
+    if ra != rb {
+        return true;
+    }
+    match (path.moves.get(a.0), path.moves.get(b.0)) {
+        (Some(ma), Some(mb)) => !planar_circles_non_crossing(ma, mb, chord_tol),
+        _ => true,
+    }
+}
+
 /// The crossing move pairs, ascending and deduped, testing all chord
 /// pairs: the quadratic reference the bucketed law is held to.
 #[doc(hidden)]
 #[must_use]
 pub fn crossed_pairs_all(path: &Toolpath, chord_tol: f64) -> Vec<[usize; 2]> {
     let feeds = chords(path, chord_tol);
+    let runs = planar_feed_runs(path);
     let mut crossed = Vec::new();
     for (k, a) in feeds.iter().enumerate() {
         for b in feeds.iter().skip(k + 1) {
-            if crosses(a, b) {
+            if crosses_moves(path, &runs, chord_tol, a, b) {
                 crossed.push([a.0.min(b.0), a.0.max(b.0)]);
             }
         }
@@ -186,6 +206,7 @@ impl Grid {
 #[must_use]
 pub fn crossed_pairs(path: &Toolpath, chord_tol: f64) -> Vec<[usize; 2]> {
     let feeds = chords(path, chord_tol);
+    let runs = planar_feed_runs(path);
     let grid = Grid::over(&feeds);
     let spans: Vec<Option<[usize; 4]>> = feeds.iter().map(|c| grid.span(c)).collect();
     let mut cells: Vec<Vec<usize>> = vec![Vec::new(); grid.nx.saturating_mul(grid.ny)];
@@ -208,7 +229,7 @@ pub fn crossed_pairs(path: &Toolpath, chord_tol: f64) -> Vec<[usize; 2]> {
     let mut test = |p: usize, q: usize| {
         let (lo, hi) = (p.min(q), p.max(q));
         if let (Some(a), Some(b)) = (feeds.get(lo), feeds.get(hi))
-            && crosses(a, b)
+            && crosses_moves(path, &runs, chord_tol, a, b)
         {
             crossed.push([a.0.min(b.0), a.0.max(b.0)]);
         }

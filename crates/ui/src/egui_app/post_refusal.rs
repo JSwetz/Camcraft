@@ -36,8 +36,8 @@ pub struct PostRefusal {
     /// The file the post would have written. The gate writes nothing on
     /// refusal, so a program already at this path is unchanged.
     pub path: PathBuf,
-    /// The gate's reason, the same text the status gives after
-    /// "post refused: ".
+    /// The gate's reason. The status line says only "Post refused"; the
+    /// reason is here and in the Issues card.
     pub reason: String,
     /// [`State::doc_version`] when the post was refused. Once the
     /// document moves on, the reason may no longer hold.

@@ -79,6 +79,9 @@ pub(crate) struct ChecksCache {
     /// The Stale rows' warning lines (#6185): the same owner, no new field
     /// on `State`.
     pub(crate) stale_lines: super::stale_lines::StaleLines,
+    /// The trunnion and rotary refusal rows (#6185): one slot, replaced when
+    /// the edit revision moves.
+    pub(crate) setup_refusals: super::setup_refusals::SetupRefusals,
     /// How many times the rows were computed (the counter test reads it).
     #[cfg_attr(not(test), allow(dead_code))]
     computed: usize,

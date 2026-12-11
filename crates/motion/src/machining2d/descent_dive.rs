@@ -16,7 +16,7 @@ use crate::geometry::Point3;
 use crate::links::helix_turns;
 
 use super::axial_entry::rapid_to_feed_start;
-use super::descent::{Cuts, Descent, Lvl, helix_parts, make_helix, no_angle_ramp, plan_arm, push, ramp_fallback};
+use super::descent::{Cuts, Descent, Lvl, helix_link_arc, helix_parts, make_helix, no_angle_ramp, plan_arm, push, ramp_fallback};
 use super::descent_pass_room::{along_pass, links_to};
 use super::levels::{Cert, Motion};
 
@@ -215,8 +215,13 @@ pub(super) fn moves_clear(b: &PathBuilder, d: &Descent, l: &Lvl, z: f64, plane: 
         .is_some_and(|moves| !super::arc_cross::moves_cross_prior(moves, b.moves()))
 }
 
-fn helix_is_clear(prior: &[Move], l: &Lvl, d: &Descent, z: f64, m: &Motion) -> bool {
+pub(super) fn helix_is_clear(prior: &[Move], l: &Lvl, d: &Descent, z: f64, m: &Motion) -> bool {
     let Some((s, c, from, turns, _)) = helix_parts(d) else { return true };
+    if let Some((arc_c, arc_ccw)) = helix_link_arc(d) {
+        return super::circular::circular_flat::helix_link_clears_prior(
+            prior, s, c, from, turns, l.pass.first().copied(), arc_c, arc_ccw, z, m,
+        );
+    }
     helix_clears_prior(prior, l, s, c, from, z, turns, m)
 }
 

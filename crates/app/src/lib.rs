@@ -5,6 +5,8 @@
 //! literature. No HSMWorks source, binaries, or assets were consulted.
 
 pub use camcraft_cl::cl;
+// #5855: the program's membership, shared by the post and `verify`.
+pub mod active_program;
 pub mod cli;
 pub mod cli_skill;
 pub mod cli_ui;

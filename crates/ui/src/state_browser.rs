@@ -121,7 +121,7 @@ impl State {
                 });
             }
             Err(reason) => {
-                *self.status = format!("post refused: {reason}");
+                *self.status = camcraft_app::post_refusal_note::status_line(&reason);
                 self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, PathBuf::from(name), reason));
             }
         }

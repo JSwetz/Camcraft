@@ -166,14 +166,19 @@ fn contour5d_keeps_the_waterlines_notes() {
 
 #[test]
 fn swarf5d_keeps_the_swarf_rasters_notes() {
+    // #6232: with the rings on, the swept flank guard refuses the open
+    // tube by name (a link plunge at the rim crosses the wall), and a
+    // refusal carries no notes. With the rings off the same tube posts,
+    // and the base plan still speaks: its raster note (the ground under
+    // the wall) and the note of the steep flanks left uncut.
     let t = tube();
-    let p = finish(11.0, -11.0);
+    let mut p = finish(11.0, -11.0);
+    p.waterlines = false;
     let f = multiaxis::ruling::analyze(&t).expect("the tube is ruled");
-    assert_carries(
-        "swarf5d",
-        finishing3d::swarf(&t, &p, f.ux, f.uy),
-        multiaxis::swarf5d(&t, &p, &control()),
-    );
+    let base = finishing3d::swarf(&t, &p, f.ux, f.uy);
+    let said = |n: &str| base.as_ref().is_ok_and(|b| b.notes.iter().any(|x| x.starts_with(n)));
+    assert!(said("raster:") && said("waterlines off:"), "the fixture makes both base notes speak");
+    assert_carries("swarf5d", base, multiaxis::swarf5d(&t, &p, &control()));
 }
 
 #[test]

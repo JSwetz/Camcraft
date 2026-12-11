@@ -16,6 +16,7 @@
 use egui::{Id, RichText, ScrollArea, TextEdit};
 
 use camcraft_app::fixture_library::DatumChoice;
+use camcraft_app::units::Unit;
 
 use crate::state::{CommandKind, FixtureLibDialog, InsertFixtureDraft, State};
 
@@ -65,7 +66,7 @@ fn footer(dialog: &FixtureLibDialog) -> (&'static str, &'static str, Option<&'st
 }
 
 /// What a footer answer asks for.
-fn footer_act(dialog: &FixtureLibDialog, answer: Action) -> Option<Act> {
+fn footer_act(dialog: &mut FixtureLibDialog, answer: Action, ctx: &egui::Context, u: Unit) -> Option<Act> {
     match (answer, dialog) {
         (Action::Cancel, _) => Some(Act::Close),
         (Action::Ok, FixtureLibDialog::Save(_)) => Some(Act::Save { replace: false }),
@@ -73,7 +74,7 @@ fn footer_act(dialog: &FixtureLibDialog, answer: Action) -> Option<Act> {
         (Action::Ok, FixtureLibDialog::Plate(d)) => Some(Act::Insert(Box::new(super::fixture_plate_dialog::place_command(d)))),
         (Action::Ok, FixtureLibDialog::Vise(d)) => Some(Act::Insert(Box::new(super::fixture_vise_dialog::place_command(d)))),
         (Action::Ok, FixtureLibDialog::Accessory(d)) => Some(Act::Insert(Box::new(super::fixture_accessory_dialog::place_command(d)))),
-        (Action::Ok, FixtureLibDialog::Profile(d)) => Some(Act::Insert(Box::new(super::fixture_profile_dialog::insert_command(d)))),
+        (Action::Ok, FixtureLibDialog::Profile(d)) => super::fixture_profile_dialog::settled_insert(ctx, u, d).map(|c| Act::Insert(Box::new(c))),
         (Action::Apply, FixtureLibDialog::Insert(d)) => d.selected.is_some().then_some(Act::AskDelete),
         (Action::Apply, FixtureLibDialog::Vise(d)) => Some(Act::OpenStock(d.setup.clone())),
         _ => None,
@@ -169,7 +170,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         }
     });
     if act.is_none() {
-        act = if closed { Some(Act::Close) } else { state.fixture_lib.as_ref().and_then(|d| footer_act(d, answer)) };
+        act = if closed { Some(Act::Close) } else { state.fixture_lib.as_mut().and_then(|d| footer_act(d, answer, ctx, u)) };
     }
     match act {
         Some(Act::Close) => state.fixture_lib = None,

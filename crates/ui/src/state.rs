@@ -4897,7 +4897,7 @@ impl State {
             // status line is overwritten by the next click or command.
             Err(err) => {
                 let reason = err.to_string();
-                *self.status = format!("post refused: {}", camcraft_app::post_refusal_note::status_line(&reason));
+                *self.status = camcraft_app::post_refusal_note::status_line(&reason);
                 self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, path, reason));
             }
         }

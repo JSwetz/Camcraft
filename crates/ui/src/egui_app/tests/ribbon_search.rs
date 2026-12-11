@@ -243,3 +243,6 @@ fn s_opens_the_search_while_a_workflow_tab_holds_the_focus() {
     assert!(h.state().state.ribbon_view.search_open, "S opens the search from a focused tab");
     assert!(h.state().state.ribbon_view.search.is_empty(), "the S itself is not typed");
 }
+
+// #6443: the field rows of the open operation, through the real search.
+mod op_field_search;

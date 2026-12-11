@@ -45,6 +45,8 @@ mod entry_ramp;
 mod facet_clip;
 mod linalg;
 mod stamp;
+mod stamp_between;
+mod stamp_flank;
 mod stamp_pose;
 mod stamp_rise;
 mod stamp_sweep;

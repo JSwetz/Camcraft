@@ -47,6 +47,9 @@ mod donate;
 #[path = "structural/status_chips.rs"]
 mod status_chips;
 
+#[path = "structural/trace_centerline.rs"]
+mod trace_centerline;
+
 /// Every painted text of the last frame with its top-left, in paint order.
 pub(super) fn painted(h: &Harness<'static, ShellUi>) -> Vec<(String, egui::Pos2)> {
     fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::Pos2)>) {

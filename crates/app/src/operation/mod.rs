@@ -340,6 +340,8 @@ pub use first_traverse_live::{
 mod first_traverse_posed;
 mod first_traverse_table;
 mod top_stock;
+// #5611: a contour tab's height counts from the stock's bottom under a through cut.
+mod tab_stock;
 mod stock_top_law;
 // #266: a tap judged at its thread's core.
 mod tap_core;

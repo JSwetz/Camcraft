@@ -15,6 +15,7 @@ use super::level_side::{lead_in, ring_arcs, ring_lead, seat_in_air};
 use super::open_side::OpenStock;
 use super::rest::{level_target, mask_center};
 use super::shell::Field;
+use super::thin_rest::Thin;
 use super::short_moves;
 use super::tool_fit;
 use super::troch;
@@ -125,6 +126,7 @@ pub(super) fn ladder(
     // that plane, which the Crossing law reads like any pass.)
     let mut lifted = LinkTally::default();
     let mut narrow = tool_fit::Skipped::default();
+    let mut thin = Thin::default(); // #5624: thin rest stock the mask drops
     let mut avoid_blocked = 0usize;
     let mut masked_empty = false;
     // #1591: the Trochoidal method's levels (`troch`). Its levels can
@@ -187,7 +189,7 @@ pub(super) fn ladder(
         }
         let center = match rest {
             Some(dex) if between => {
-                let c = mask_center(center, dex, z, r)?;
+                let c = mask_center(center, dex, z, r, &mut thin)?;
                 if c.is_empty() {
                     continue; // what stands here is out of every disc's reach
                 }
@@ -213,10 +215,11 @@ pub(super) fn ladder(
         // #5445: the area before earlier operations' cuts trim it, where a
         // ring may still be entered from the side (`lead_in`). #1449 reads a
         // proved hole in it too: the mask drops the hole's own air.
+        // #5624: the mask names the thin rest stock it drops.
         let open = center.clone();
         let center = match mask {
             None => center,
-            Some(dex) => mask_center(center, dex, z, r)?,
+            Some(dex) => mask_center(center, dex, z, r, &mut thin)?,
         };
         if center.is_empty() {
             masked_empty = true;
@@ -495,6 +498,7 @@ pub(super) fn ladder(
     if rest.is_none() {
         narrow.say(&mut b, p); // a rest leg's report is the sim's verdict
     }
+    thin.say(&mut b);
     if let Some(n) = p.links.approach.engagement_note()
         && prev_state.is_some()
     {
@@ -526,7 +530,9 @@ pub(super) fn ladder(
                 av.names_list()
             )));
         }
-        let why = if narrow.any() && !masked_empty {
+        let why = if let Some(t) = thin.text() {
+            format!("nothing to cut: {t}") // #5624: the stock that stays is named
+        } else if narrow.any() && !masked_empty {
             format!(
                 "nothing to cut: the open area is too narrow for the {} mm tool and {} mm stock to leave at every level",
                 p.tool_diameter, p.stock_to_leave,

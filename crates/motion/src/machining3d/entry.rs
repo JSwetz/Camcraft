@@ -4,6 +4,7 @@ use camcraft_sim::verify::AvoidSpec;
 
 use super::params::Pocket3DParams;
 use super::rest::EPS;
+use super::thin_rest::THIN_REST;
 use super::feed::{guard_input, home, sim_of, subtract_upright};
 use super::floor_levels::{coarse_step, cut_levels};
 use super::hsm::Seam;
@@ -376,7 +377,8 @@ pub(super) fn run_rest_with(
         }
         // Nothing stood above any rest plane: the coarse path was
         // already clean at lattice scale. A success, not a refusal.
-        Err(GenError::Empty(_)) => {}
+        // #5624: thin rest stock that got no pass is still named.
+        Err(GenError::Empty(why)) => notes.extend(why.find(THIN_REST).and_then(|i| why.get(i..)).map(String::from)),
         Err(GenError::Invalid(ref why)) if avoid.is_some() && why.contains("no safe cutting room") => {
             notes.push("Do not touch: rest pass skipped (no safe room outside protected items)".into());
         }

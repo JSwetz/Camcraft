@@ -286,10 +286,12 @@ fn the_machine_gate_refuses_the_post_by_name() {
     state.pending.push_back(CommandKind::PostProgramFile(nc.clone()));
     state.drain_actions();
     assert!(
-        state.status.contains("post refused: post blocked - machine TestMill 1: 1 limit problem(s)"),
-        "the refusal names the machine and the count: {}",
-        state.status
+        state.post_refusal.as_ref().is_some_and(|r| r.reason.contains("post blocked - machine TestMill 1: 1 limit problem(s)")),
+        "the refusal names the machine and the count: {:?}",
+        state.post_refusal
     );
+    // #6185: the status line says only the state; the reason is the window's.
+    assert_eq!(state.status, "Post refused (nothing was written)");
     assert!(!nc.exists(), "the gate wrote nothing");
     // #6239: the status line says only the state, with no path (owner rule #6176).
     assert!(state.status.ends_with(" (nothing was written)"), "{}", state.status);
@@ -342,13 +344,12 @@ fn a_refused_post_ends_the_status_line_with_the_state_only() {
     let mut state = State::new();
     state.pending.push_back(CommandKind::PostProgramFile(old.clone()));
     state.drain_actions();
-    assert!(state.status.starts_with("post refused: "), "{}", state.status);
-    assert!(state.status.ends_with(" (nothing was written)"), "{}", state.status);
+    assert_eq!(state.status, "Post refused (nothing was written)", "{}", state.status);
     assert_eq!(std::fs::read_to_string(&old).expect("read"), "OLD");
     state.pending.push_back(CommandKind::PostProgramFolder(dir.clone()));
     state.drain_actions();
-    assert!(state.status.starts_with("post refused: "), "{}", state.status);
-    assert!(state.status.ends_with(" (nothing was written)"), "{}", state.status);
+    assert_eq!(state.status, "Post refused (nothing was written)", "{}", state.status);
+    assert!(state.post_refusal.is_some(), "a per-operation refusal has its window and card row");
     assert!(!state.status.contains(&dir.display().to_string()), "{}", state.status);
     assert_eq!(std::fs::read_to_string(&old).expect("read"), "OLD");
     let _ = std::fs::remove_dir_all(&dir);

@@ -11,6 +11,8 @@ use crate::stock_sim::Columns;
 use crate::geometry::slice::{self, SliceError};
 use crate::geometry::Triangle;
 use crate::machining2d::GenError;
+
+use super::thin_rest::Thin;
 /// Half-open slices sit exactly on vertices for tessellated steps; this
 /// is the same lattice the weld uses, so a grazing plane nudges rather
 /// than lies.
@@ -76,10 +78,18 @@ const MASK_RESIDUE: f64 = 1.0;
 /// whose tool disc meets still-standing material in `mask` above `z`.
 /// Intersecting `mask` with `center.offset(r)` ignores unreachable corners
 /// and any `stock_to_leave` collar left by an earlier pass.
-pub(super) fn mask_center(center: Region, mask: &Columns<'_>, z: f64, r: f64) -> Result<Region, GenError> {
+/// #5624: what the residue law drops and is more than the lattice's
+/// reading of the level's outline is recorded in `thin`, for the note.
+pub(super) fn mask_center(center: Region, mask: &Columns<'_>, z: f64, r: f64, thin: &mut Thin) -> Result<Region, GenError> {
     let s = center.offset(r)?.intersect(&mask.above(z)?)?;
     let k = MASK_RESIDUE * mask.cell();
-    let standing = if k.is_finite() && k > 0.0 && !s.is_empty() { s.offset_sharp(-k)?.offset_sharp(k)? } else { s };
+    let standing = if k.is_finite() && k > 0.0 && !s.is_empty() {
+        let kept = s.offset_sharp(-k)?.offset_sharp(k)?;
+        thin.read(&s, &kept, mask, z)?;
+        kept
+    } else {
+        s
+    };
     if standing.is_empty() {
         return Ok(Region::empty());
     }

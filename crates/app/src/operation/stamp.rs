@@ -196,49 +196,8 @@ fn stamp_full(
     // #5821: the 2D start-side air entry reads a model stock's whole
     // silhouette; only those caches read Stale once.
     super::stamp_air_stock::write(world, setup, params, &mut h);
-    // #2965: the multi-axis, rotary and cross-drill kinds answer to the
-    // first-traverse law now. Only their caches read Stale once; the
-    // salt above stays, so no other kind's stamp moves.
-    if super::first_traverse::newly_judged(params) {
-        h.write(b"first-traverse-2965");
-    }
-    // #5766: an upright drill's hole-to-hole rapid at its R plane is
-    // re-read against the program ahead now; only drill caches read Stale.
-    if super::clearance_stock::reread_under_plane(params) && !skip_r_plane_salt() {
-        h.write(b"drill-r-plane-prior-5766");
-    }
-    // #3077: the cross drill's first rapid from the turret's index
-    // position is judged now; only its caches read Stale once.
-    if matches!(params, OpParams::Drill { cross, .. } if !cross.is_empty()) {
-        h.write(b"live-traverse-3077");
-    }
-    // #3081: a 3+2 plane whose tool axis points down toward the table
-    // now gets a verdict (it had a note). Only tilted caches read Stale
-    // once; the salt above stays, so no other kind's stamp moves.
-    if params.tilt().is_some() {
-        h.write(b"first-traverse-table-3081");
-    }
-    // #3083: a mill kind on a mill-turn setup answers to the first-
-    // traverse laws now. Only those caches read Stale once; the salt
-    // above stays, so no mill's stamp moves.
-    if super::first_traverse::newly_judged_on(crate::machine::kind_of_setup(world, setup), params) {
-        h.write(b"first-traverse-mill-turn-3083");
-    }
-    // #3096: a rotary kind on a lathe or a mill-turn setup, likewise.
-    if super::rotary_traverse::newly_judged_on(crate::machine::kind_of_setup(world, setup), params) {
-        h.write(b"live-traverse-rotary-3096");
-    }
-    // #3084: a multi-axis or rotary kind read through every pose of its
-    // machine's work-turning rotaries; only those caches read Stale once.
-    if super::first_traverse_posed::newly_judged(world, setup, params) {
-        h.write(b"first-traverse-posed-3084");
-    }
-    // #3100: a user's own post script that declares its rotary order is
-    // taken at its word with a note on the path; a cache made under
-    // another post has no note, so it must read Stale once.
-    if super::first_traverse_posed::post_order(world, setup, params).custom {
-        h.write(b"first-traverse-declared-3100");
-    }
+    // The traverse-law salts (#2965 to #3100, #6021), in their old order.
+    traverse::write(world, setup, params, &mut h);
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
@@ -718,6 +677,12 @@ pub(super) fn write_sketch_digest(sketch: &crate::schema::Sketch, h: &mut std::h
     }
     h.write_usize(chains.rejected.len());
 }
+
+#[path = "stamp_swarf.rs"]
+mod swarf;
+
+#[path = "stamp_traverse.rs"]
+mod traverse;
 
 #[cfg(test)]
 #[path = "stamp_tests.rs"]

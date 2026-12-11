@@ -20,7 +20,7 @@ mod engine;
 pub(crate) use engine::{bind_weights, weights_bound};
 mod fold;
 mod fold_header;
-mod fold_state;
+pub(crate) mod fold_state;
 mod issues_fold;
 pub(crate) mod issues_tip;
 mod measure;

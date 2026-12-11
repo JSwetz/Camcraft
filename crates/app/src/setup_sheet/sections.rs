@@ -178,7 +178,8 @@ pub(super) fn render_machine_axes(world: &World, ctx: Option<&str>, out: &mut St
     };
     let letters = m.inverted_axes();
     let rev_c = m.reversed_c_rotary();
-    if letters.is_empty() && !rev_c {
+    let system = m.g_code_system.map(|s| s.sheet_line());
+    if letters.is_empty() && !rev_c && system.is_none() {
         return;
     }
     out.push_str("MACHINE AXES\n");
@@ -190,6 +191,9 @@ pub(super) fn render_machine_axes(world: &World, ctx: Option<&str>, out: &mut St
     }
     if rev_c {
         out.push_str("  C rotary turns clockwise about +Z (-Z axis) - posted C is negated for this machine\n");
+    }
+    if let Some(line) = system {
+        out.push_str(&format!("  {line}\n"));
     }
     out.push('\n');
 }

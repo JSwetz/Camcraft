@@ -871,10 +871,11 @@ fn post_cell_queues_and_the_file_arm_runs_the_gate() {
     harness.run();
     {
         let st = &harness.state().state;
+        let why = st.post_refusal.as_ref().map(|r| r.reason.clone()).unwrap_or_default();
         assert!(
-            st.status.contains("post refused") && st.status.contains("post blocked")
-                && st.status.contains("Contour1") && st.status.contains("shank"),
-            "a warned path must block the gate (status: {})",
+            st.status.starts_with("Post refused") && why.contains("post blocked")
+                && why.contains("Contour1") && why.contains("shank"),
+            "a warned path must block the gate (status: {}, reason: {why})",
             st.status
         );
         assert!(!path.exists(), "a blocked post is never written");
@@ -939,11 +940,10 @@ fn post_cell_queues_and_the_file_arm_runs_the_gate() {
         .push_back(CommandKind::PostProgramFile(path.clone()));
     harness.run();
     let st = &harness.state().state;
+    let why = st.post_refusal.as_ref().map(|r| r.reason.clone()).unwrap_or_default();
     assert!(
-        st.status.contains("post refused")
-            && st.status.contains("Contour1")
-            && st.status.contains("regenerate"),
-        "a stale post must refuse by name (status: {})",
+        st.status.starts_with("Post refused") && why.contains("Contour1") && why.contains("regenerate"),
+        "a stale post must refuse by name (status: {}, reason: {why})",
         st.status
     );
     assert_eq!(

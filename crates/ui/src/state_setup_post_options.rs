@@ -121,7 +121,7 @@ impl State {
                 if let Some(dir) = per_op_dir {
                     let program = program_prefix.unwrap_or_else(|| self.program_name());
                     self.post_program_folder_named(dir, &program);
-                    if self.status.starts_with("post refused:") {
+                    if self.status.starts_with("Post refused") {
                         if let Some(d) = self.post_dialog.as_mut() {
                             d.error = Some(self.status.clone());
                         }

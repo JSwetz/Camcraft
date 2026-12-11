@@ -133,12 +133,10 @@ impl State {
                     });
                 }
             }
-            // #5955: a refused per-operation post has its own toast, its
-            // Details and its Issues row, as the whole post has.
             Err(err) => {
-                let reason = err.to_string();
-                *self.status = format!("post refused: {}", camcraft_app::post_refusal_note::status_line(&reason));
-                self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, dir, reason));
+                // #6185: the line is the word; the reason is the refusal window and the Issues card.
+                *self.status = camcraft_app::post_refusal_note::status_line(&err);
+                self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, dir, err));
             }
         }
     }

@@ -25,8 +25,9 @@ mod notices;
 mod post_mismatch;
 // #5953: the pill and the kit words, in their own file.
 pub(super) mod pill;
-// #6185: one state word, the reason in the card, the pill tooltip.
+// #6185: state words and setup refusals, reasons in the card.
 mod state_words;
+mod setup_refusals;
 
 fn rows_of(h: &H) -> Vec<rows::IssueRow> {
     rows::collect(&h.state().state)

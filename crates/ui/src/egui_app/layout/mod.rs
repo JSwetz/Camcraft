@@ -14,6 +14,7 @@ mod controls;
 pub(crate) mod guide;
 mod row_name;
 mod form;
+mod kit_row;
 mod scroll_gutter;
 mod searchable_combo;
 mod solidcraft;
@@ -23,6 +24,8 @@ mod kit_icons;
 mod kit_text;
 // #2516: Tab, Shift+Tab and Enter over the pane's value fields.
 pub mod field_ring;
+// #6443: the command search's find-a-field request.
+pub(crate) mod field_find;
 // #1122: the page status banner and the action bar (split from `form`).
 mod status;
 pub(crate) use controls::*;

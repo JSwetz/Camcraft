@@ -300,6 +300,9 @@ mod stock_source;
 #[path = "keep_law/incoming_stock_deficits.rs"]
 mod incoming_stock_deficits;
 
+#[path = "keep_law/model_stock_blank.rs"]
+mod model_stock_blank;
+
 // ---- MCP parity -----------------------------------------------------
 
 #[path = "keep_law/mcp.rs"]

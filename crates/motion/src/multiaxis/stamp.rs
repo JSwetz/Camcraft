@@ -101,8 +101,8 @@ pub(super) fn stamp_axes_ruled(
         )));
     }
     // The ruled reads stay out of stage F: on a ruled facet the tool
-    // lies WITH the blade - that direction is surface truth, not a
-    // free axis to dodge with (RECOMMENDED.md).
+    // lies WITH the blade - that direction is stated only with its flank
+    // proved in air (#6021), not a free axis to dodge with (RECOMMENDED.md).
     stamp_inner(path, facets, r, c, Some(Ruled { dir, ruled, tol }), None)
 }
 
