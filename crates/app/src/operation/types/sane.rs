@@ -322,14 +322,9 @@ impl OpParams {
                 // Helix does, the generator certifies it against the
                 // bore's wall per level - dive room is the refusal of
                 // record there, said in the path's notes.
-                let overrides_ok = chain_overrides.iter().enumerate().all(|(i, o)| {
-                    !o.entity.is_empty()
-                        && !chain_overrides[..i]
-                            .iter()
-                            .any(|prev| prev.entity == o.entity && prev.chain == o.chain)
-                });
-                overrides_ok
-                    && nneg(*stock_to_leave) && crate::machining2d::stock_to_leave_refusal(*stock_to_leave).is_none()
+                super::sel::chain_overrides_sane(chain_overrides)
+                    && nneg(*stock_to_leave)
+                    && crate::machining2d::stock_to_leave_refusal(*stock_to_leave).is_none()
                     && clearance_z.is_sane()
                     && retract_z.is_sane()
                     && top_z.is_sane()

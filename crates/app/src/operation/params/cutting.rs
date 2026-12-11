@@ -209,6 +209,7 @@ impl OpParams {
                     h.write(format!("{:?}", p.leads).as_bytes());
                     h.write_u8(0xfd);
                 }
+                super::write_chain_overrides(h, &p.chain_overrides);
                 stamp_finish(h, &p.finish);
             }
             // The waterjet profile (#1883): every stored number, the

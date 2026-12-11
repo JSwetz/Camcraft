@@ -88,9 +88,12 @@ pub mod slot_floor;
 mod trochoid_op;
 pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
 mod failure;
-pub use failure::{GenFailure, failure_of};
+pub use failure::{GenFailure, failure_of, skipped_of};
 mod stamp;
 mod stamp_air_stock;
+mod finish_links;
+mod stamp_6124;
+mod stamp_deburr;
 mod stamp_tool;
 pub use stamp::*;
 mod stamp_stock;
@@ -195,6 +198,8 @@ mod picks;
 pub use picks::*;
 mod stitch;
 use stitch::*;
+mod patch_ring;
+use patch_ring::push_patch_ring;
 mod stitch_cross;
 use stitch_cross::*;
 mod open_band;
@@ -244,6 +249,7 @@ pub(crate) use contour_chain_rows::{reconcile_chain_rows, side_edit_sane, side_p
 mod chamfer_edge_z;
 mod chamfer_sketch;
 pub(crate) use chamfer_sketch::is_sketch_chamfer;
+mod plasma_sketch;
 pub(crate) mod area_sketch;
 mod finish_clip;
 mod finish_picks;
@@ -345,6 +351,7 @@ mod tab_stock;
 mod stock_top_law;
 // #266: a tap judged at its thread's core.
 mod tap_core;
+pub mod tap_pair;
 pub use clearance_stock::{CLEARANCE_STOCK_WARNING, creation_advice as clearance_in_stock_advice};
 // #3631: a 2D Pocket's tool that no position in its region fits, said at edit time.
 mod pocket_fit;

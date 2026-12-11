@@ -68,14 +68,17 @@ impl State {
         self.prefs_store.as_deref()
     }
 
-    pub(crate) fn persist_prefs(&self) {
+    pub(crate) fn persist_prefs(&mut self) {
         // #5957: the Settings window holds the file until Apply or OK.
         if self.prefs_hold.skip_prefs() {
             return;
         }
-        // The refusal is logged where it happens (app::prefs::save); the
-        // choice in force stays right for this session either way.
-        let _ = self.save_prefs();
+        // #6303: the refusal is logged where it happens (app::prefs::save)
+        // and named here; the choice in force stays right for this session
+        // either way, and the next pick writes again.
+        if let Err(why) = self.save_prefs() {
+            self.refuse(ErrorScope::Setup, format!("preferences not saved: {why}"));
+        }
     }
 
     /// Write the preferences file now; the refusal when it cannot be
@@ -136,11 +139,16 @@ impl State {
             self.refuse(ErrorScope::Setup, format!("theme not selected: {why}"));
             return;
         }
-        if theme_of(&self.world) != next {
+        // The status goes first: a refused write (#6303) then keeps the
+        // last word on the line.
+        let changed = theme_of(&self.world) != next;
+        if changed {
             theme_set(&self.world, &next);
-            self.persist_prefs();
         }
         *self.status = format!("theme: {}", theme_label(&self.world));
+        if changed {
+            self.persist_prefs();
+        }
     }
 
     /// Choose the colour-vision remap, `select_theme`'s twin: the surface
@@ -152,11 +160,14 @@ impl State {
             self.refuse(ErrorScope::Setup, format!("colour vision not selected: {why}"));
             return;
         }
-        if color_vision_of(&self.world) != next {
+        let changed = color_vision_of(&self.world) != next;
+        if changed {
             color_vision_set(&self.world, next);
-            self.persist_prefs();
         }
         *self.status = format!("colour vision: {}", next.label());
+        if changed {
+            self.persist_prefs();
+        }
     }
 
     /// #5957: put a theme and colour-vision pair back as one (the Settings

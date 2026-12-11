@@ -253,6 +253,10 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
             (format!("Failed \u{b7} see Issues{kept}"), Tone::Error)
         }
         Some((Word::PostRefused, _)) => (format!("Post refused \u{b7} {moves} moves{tail}"), Tone::Error),
+        Some((Word::Incomplete, _)) => {
+            let line = os.as_ref().and_then(OperationState::incomplete_line).unwrap_or_default();
+            (format!("{line} \u{b7} {moves} moves{tail}"), Tone::Warn)
+        }
         Some((Word::Review, _)) => (format!("Review \u{b7} {moves} moves{tail}"), Tone::Warn),
         Some((Word::UpToDate, _)) => (format!("OK \u{b7} {moves} moves{tail}"), Tone::Ok),
         Some((Word::Stale, _)) => {

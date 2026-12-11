@@ -176,6 +176,8 @@ fn the_fold_state_stays_for_the_session() {
     h.get_by_role_and_label(Role::Tab, "Simulate").click();
     h.run_steps(2);
     crate::machine_modes::set_machine_mode(&mut h.state_mut().state, camcraft_app::machine::Kind::Lathe);
+    // #5489: the seed has operations, so the switch asks first.
+    crate::machine_modes::resolve_machine_mode(&mut h.state_mut().state, true);
     h.run_steps(3);
     assert!(h.state().state.ribbon_view.folded);
     // Search still runs a command on a folded ribbon.

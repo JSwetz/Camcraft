@@ -180,3 +180,29 @@ fn the_tracked_fixtures_keep_a_tight_gap_and_no_looser_mesh() {
         assert!(!i.notes.iter().any(|n| n.contains("an edge lies")), "{file}: {:?}", i.notes);
     }
 }
+
+/// #2903 item 4: the bowed seam of the #5175 fixture past the cap is never
+/// meshed. The same cylinder with its top rim circle drawn at radius 9.979
+/// mm (3D curve and pcurve): 0.021 mm inside the wall, past twice the
+/// stated 0.01 mm and past the 0.02 mm cap.
+#[test]
+fn a_curved_edge_bowed_past_twice_the_stated_tolerance_is_never_meshed() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/edge_gap/rim_0p009_inside_wall.step");
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    assert_eq!(text.matches(",9.991);").count(), 2, "fixture layout changed");
+    let bytes = text.replace(",9.991);", ",9.979);").into_bytes();
+    let read = bounded_cancel("rim 0.021 mm inside", CASE_TIMEOUT, move |stop| {
+        import_step(&mut SolidcoreKernel::default(), &bytes, stop)
+    });
+    // Observed (#2903): refused at the read. The rim's vertex stays on the
+    // wall (radius 10), so it sits the bow off its own edges, over the
+    // vertex limit the file's tolerance gives.
+    match read {
+        Ok(i) => panic!("a rim bowed 0.021 mm off its wall must be refused, read {} solid(s)", i.solids.len()),
+        Err(e) => {
+            let s = e.to_string();
+            assert!(s.contains("first #15 at check: a vertex sits 2.100e-2 mm off its edges"), "refusal: {s}");
+            assert!(s.contains("(limit 0.01 mm; the file states a tolerance of 0.01 mm)"), "refusal: {s}");
+        }
+    }
+}

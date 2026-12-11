@@ -110,6 +110,7 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
     if let Some(f) = api::failure_view(w, e, status) {
         v["failure"] = f;
     }
+    api::mark_incomplete(w, e, status, &mut v);
     v
 }
 

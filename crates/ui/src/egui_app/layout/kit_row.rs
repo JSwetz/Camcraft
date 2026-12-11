@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use egui::accesskit::Role;
-use egui::{Align, Id, Layout, Rect, Ui};
+use egui::{Id, Rect, Ui};
 use solidcraft_ui_kit as kit;
 
 /// The narrowest label column a seam row gives when the pane has room:
@@ -156,9 +156,9 @@ pub(super) fn book_hints(ctx: &egui::Context) -> Vec<Arc<str>> {
 
 /// One seam row on the kit's row: `label` in a label column `label_w`
 /// wide, `tip` and the help a [`hint_last_row`] gave last frame (either,
-/// or both as one text) as the label's hover text, and `add`'s controls in the control column, right to
-/// left as the seam always laid them. Gives `add`'s answer and the control
-/// column's rect.
+/// or both as one text) as the label's hover text, and `add`'s controls in the control column, left
+/// to right, with the seam's fields filling it (`kit_fill`, #5962 slice 2).
+/// Gives `add`'s answer and the control column's rect.
 pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
     // The row's key: its ui, its label and how many rows of that label the
     // ui drew before it in this pass. Two rows with one label keep their own
@@ -213,7 +213,7 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
         let draw = |ui: &mut Ui| {
             kit::sized_row(ui, label, height, |ui| {
                 let control = ui.max_rect();
-                let r = super::row_name::kit_row_controls(ui, |ui| ui.with_layout(Layout::right_to_left(Align::Center), add));
+                let r = super::row_name::kit_row_controls(ui, |ui| super::kit_fill::controls(ui, key, add));
                 (r.inner, control, r.response.rect.height())
             })
         };

@@ -30,7 +30,7 @@ impl SetupRefusals {
 }
 
 fn failed(cause: String, setup: &str) -> IssueRow {
-    IssueRow { level: Level::Failed, cause, fix: Fix::ChooseMachine(setup.to_owned()) }
+    IssueRow { level: Level::Failed, cause, fix: Fix::ChooseMachine(setup.to_owned()), op: None }
 }
 
 /// The rows of every setup: the trunnion mount and the rotary figures.

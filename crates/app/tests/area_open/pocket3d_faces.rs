@@ -315,3 +315,8 @@ fn a_pick_that_cannot_limit_the_pocket_is_refused_by_name() {
     let e = run(&world, &o).expect_err("a wall cannot limit the pocket");
     assert!(e.contains("3D Pocket") && e.contains("selection"), "the refusal names the operation: {e}");
 }
+
+// #6124: a whole-model 3D Pocket of a round part in round stock with a
+// thin margin (mounted here so `area_open.rs` does not grow).
+#[path = "pocket3d_round_stock.rs"]
+mod pocket3d_round_stock;

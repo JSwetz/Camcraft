@@ -370,6 +370,7 @@ pub(super) fn pocket_over_with_relief(
         p,
         PocketWalks {
             center,
+            entry_area: None,
             links_center: center,
             strategy,
             passes,

@@ -39,6 +39,7 @@ pub(crate) struct Band {
 pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone, details: Vec<String>) -> Band {
     let moves = os.moves;
     let count = os.warning_count_text();
+    let tail = if count.is_empty() { String::new() } else { format!(" \u{b7} {count}") };
     let sub = match os.word {
         Word::Never => "No toolpath yet. Generate computes it.".to_owned(),
         Word::UpToDate => format!("{moves} moves"),
@@ -51,6 +52,7 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
         // keeps the word and the link.
         // The word and the link are one short row: a long one pushes the page wide.
         Word::PostRefused | Word::Blocked => "See Issues".to_owned(),
+        Word::Incomplete => format!("{moves} moves \u{b7} {}{tail}", os.incomplete_line().unwrap_or_default()),
         Word::Failed => {
             // #5887: the reason is in the Issues card, once.
             if moves > 0 { format!("See Issues \u{b7} {moves} moves from an earlier run, not current") } else { "See Issues".to_owned() }

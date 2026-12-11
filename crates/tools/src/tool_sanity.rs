@@ -223,7 +223,7 @@ impl Tool {
         if p <= 0.0 {
             return Some(format!("a thread mill's pitch {p} mm must be over 0"));
         }
-        if d * 0.5 <= crate::thread_mill::EXTERNAL_DEPTH_PER_PITCH * p {
+        if d * 0.5 <= self.thread_form.tooth_height(p) {
             return Some(format!("a thread mill of {d} mm diameter leaves no core under the teeth of a {p} mm pitch"));
         }
         if self.kind == ToolKind::ThreadMill && self.flute_len < p {

@@ -95,10 +95,6 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool) {
     let mut flip = false;
     let mut commit = None;
     prop_row_hint(ui, "Spindle speed", &help, |ui| {
-        let label = if as_vc { "surface" } else { "rpm" };
-        if ui.small_button(label).on_hover_text("show the speed as rpm or as surface (cutting) speed").clicked() {
-            flip = true;
-        }
         // A draft rides egui's temp memory while the field is held, so
         // a drag or a half-typed number is not a command per frame.
         let id = Id::unique(("spindle_speed", name, as_vc));
@@ -122,6 +118,11 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool) {
         // draft, so a Tab out or an Escape never keeps a stale number.
         if !resp.has_focus() && !resp.dragged() {
             ui.data_mut(|d| d.remove::<f64>(id));
+        }
+        // Left to right (#5962): the field, then the unit toggle beside it.
+        let label = if as_vc { "surface" } else { "rpm" };
+        if ui.small_button(label).on_hover_text("show the speed as rpm or as surface (cutting) speed").clicked() {
+            flip = true;
         }
     });
     if flip {

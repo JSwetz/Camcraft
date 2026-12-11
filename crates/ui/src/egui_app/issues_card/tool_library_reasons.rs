@@ -25,6 +25,7 @@ fn row(failed: bool, site: &str, text: &str) -> IssueRow {
         level: if failed { Level::Failed } else { Level::Review },
         cause: format!("Tool library: {text}"),
         fix: Fix::ToolLibrary(site.to_owned()),
+        op: None,
     }
 }
 

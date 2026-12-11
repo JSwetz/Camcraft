@@ -3,8 +3,7 @@
 //! Provenance: extracted from `pocket.rs` (`pocket_over`) - arc fitting
 //! (`fit_arcs` / `fit_proved`), corner filleting (`fillet_corners`), level
 //! ladder (`run_level_walks`), crossing-free arc enforcement
-//! (`post_crossing_free`), and approach refusal checks. Clean-room, no vendor
-//! material consulted.
+//! (`post_crossing_free`), and approach refusal checks. Clean-room, no vendor material consulted.
 
 use crate::cl::{PathBuilder, Toolpath};
 use crate::geo2d::{Point2, Region};
@@ -29,6 +28,8 @@ use super::predrilled::PreHole;
 /// Pre-planned XY cutter-center passes and entry/link certification areas.
 pub(super) struct PocketWalks<'a> {
     pub(super) center: &'a Region,
+    /// Wider entry certificate (#2032); `None` keeps the dive on `center`.
+    pub(super) entry_area: Option<&'a Region>,
     pub(super) links_center: &'a Region,
     pub(super) strategy: PocketStrategy,
     pub(super) passes: Vec<Vec<Point2>>,
@@ -57,6 +58,7 @@ pub(super) fn emit_pocket_passes(
 ) -> Result<Toolpath, GenError> {
     let PocketWalks {
         center,
+        entry_area,
         links_center,
         strategy,
         passes,
@@ -115,9 +117,17 @@ pub(super) fn emit_pocket_passes(
         .with_cleared_links(cleared_links)
         .with_ring_links(ring_links)
         .with_air(air);
-    let fitted: Option<Vec<Vec<Seg>>> = fit.map(|tol| passes.iter().map(|p| fit_pass(p, tol)).collect());
-    // #1733: the corner arcs asked for. They round the walks as fitted
-    // (a pass with no fit: its own chords).
+    // #2032: the cleared approach stays a line, so the ring's arc fit cannot bow across the ring.
+    let fitted: Option<Vec<Vec<Seg>>> = fit.map(|tol| passes.iter().map(|pass| {
+        if entry_area.is_some() && pass.len() > 2 {
+            let mut segs = fit_pass(&pass[1..], tol);
+            segs.insert(0, Seg::Line(vec![pass[1]]));
+            segs
+        } else {
+            fit_pass(pass, tol)
+        }
+    }).collect());
+    // #1733: the corner arcs asked for. They round the walks as fitted (a pass with no fit: its own chords).
     let blend = if p.blend_turns {
         let legal = Legal { region: center, inside: true, air_left: None };
         let rho = corner_arc_radius(p.blend_radius, p.tool_diameter).map_err(GenError::Invalid)?;
@@ -127,7 +137,7 @@ pub(super) fn emit_pocket_passes(
     };
     let cert = match &room {
         Some(e) => Cert::Stadium { a: e.seed, b: e.seed, h: e.clear, tess: &e.tess },
-        None => Cert::Region(center),
+        None => Cert::Region(entry_area.unwrap_or(center)),
     };
     // #3249: a relief that gets no spur is named in a note, not dropped
     // silently. The closure may run again on a crossing-free retry, so the
@@ -293,6 +303,7 @@ mod tests {
             &pp,
             PocketWalks {
                 center: &center,
+                entry_area: None,
                 links_center: &center,
                 strategy: pp.strategy,
                 passes: vec![vec![Point2::new(23.0, 23.0), Point2::new(27.0, 23.0)]],
@@ -374,6 +385,7 @@ mod tests {
             &pp,
             PocketWalks {
                 center: &center,
+                entry_area: None,
                 links_center: &center,
                 strategy: PocketStrategy::OffsetRings,
                 passes: vec![pass],

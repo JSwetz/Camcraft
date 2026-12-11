@@ -15,6 +15,7 @@ use super::contour_entry::{Engage, crosses, flatten, say, seam_leads, wall_arc, 
 use super::contour_comp::{self, SpanCtx};
 use super::contour_link::{plan_links, push_stay, ring_entry, ring_link, tab_window_dive, wall_arc_hop};
 use super::contour_peck::uncut_floor;
+use super::contour_ring_link::ring_dive;
 use super::contour_step::{Said, Step, engage_level};
 use super::levels::{Cert, Motion};
 use super::ring::Ring;
@@ -249,10 +250,8 @@ pub(super) fn emit_band(
             // by the pass link's plunge into material (#3830, #3917 wall side).
             let ring_in = ring_entry(p, ring_to_ring && !tabbed, inside, rzi == 0, arm, hop_z);
             let enter_ring = ring_in.is_some();
-            let wall_arc_on = !inside
-                && arm == Entry3D::Arc
-                && k == 0
-                && !(ring_to_ring && p.links.pass == Link::KeepDown);
+            let keep = ring_to_ring && p.links.pass == Link::KeepDown;
+            let wall_arc_on = !inside && arm == Entry3D::Arc && k == 0 && !keep;
             if wall_arc_on && ring_to_ring && p.links.pass == Link::Clearance {
                 wall_arc_hop(b, p, hop_z);
             }
@@ -260,19 +259,18 @@ pub(super) fn emit_band(
             // #3132: a None lead-in adds no XY travel at the seam - the
             // wall arc runs back along the seam's tangent like a lead.
             let no_lead_in = p.lead == Lead::None;
-            if wall_arc_on && !tabbed && !no_lead_in {
+            let cut = if dives.0.to_bits() == z.to_bits() { dives.1.as_slice() } else { &[] };
+            let asked = if rzi == 0 { p.entry } else { arm };
+            // #6254: a keep-down link that fails its proof enters the wall side by the asked arc, as the retract links do.
+            let keep_arc = keep && !inside && arm == Entry3D::Arc && !tabbed && !no_lead_in;
+            let kept = keep_arc && ring_link(b, p, &legal, &[&band.plan, cut, &link_leads], e2, z, hop_z, tabbed, &mut lifted, true, Some(asked));
+            let try_arc = (wall_arc_on || keep_arc && !kept) && !tabbed && !no_lead_in;
+            if try_arc {
                 let z_top = wall_arc_top(p, rz, rzi, hop_z);
                 let first = lead.first().or(walk.first());
                 match wall_arc(b, &eng, e2, z, z_top, hop_z, first) {
                     Ok(()) => arced = true,
-                    Err(why) => say(
-                        lead_notes,
-                        format!(
-                            "entry: no arc fits beside the wall at the lead-in ({:.3}, {:.3}) - {why}; \
-                             grazing dive there instead",
-                            e2.x, e2.y
-                        ),
-                    ),
+                    Err(why) => say(lead_notes, format!("entry: no arc fits beside the wall at the lead-in ({:.3}, {:.3}) - {why}; grazing dive there instead", e2.x, e2.y)),
                 }
             } else if wall_arc_on && !tabbed {
                 say(lead_notes, "entry: the arc stands down with no lead-in - its descent would run along the seam like a lead; grazing dive at the ring's start".into());
@@ -286,9 +284,10 @@ pub(super) fn emit_band(
             }
             // Ring to ring within one level: the pass link, proved against
             // the rings and this level's dive links.
-            let linked = !arced && ring_to_ring && {
-                let cut = if dives.0.to_bits() == z.to_bits() { dives.1.as_slice() } else { &[] };
-                ring_link(b, p, &legal, &[&band.plan, cut, &link_leads], e2, z, hop_z, tabbed, &mut lifted, enter_ring)
+            // A dive that the refused arc's note names stands in once (`try_arc`).
+            let asked = (!try_arc).then_some(asked);
+            let linked = kept || !arced && ring_to_ring && if keep_arc { ring_dive(b, p, e2, z, hop_z, asked); true } else {
+                ring_link(b, p, &legal, &[&band.plan, cut, &link_leads], e2, z, hop_z, tabbed, &mut lifted, enter_ring, asked)
             };
             if arced || linked {
                 // Engaged: the arc ends standing at (e2, z), or the pass link posted the move.

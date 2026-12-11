@@ -289,6 +289,20 @@ pub(super) fn pocket_avoid_over(
             .with_air(air);
         let cert_entry = room.as_ref().map(|rm| Cert::Region(&rm.tess));
         let cert_center = Cert::Region(&level_center);
+        // #2032: a cleared-space plunge stands outside the rest center. Certify it against the legal centers, or the dive walks back into the cusp.
+        let rest_entry = if p.entry == crate::entry::Entry3D::Plunge {
+            if let AvoidSource::Rest(plan) = &src {
+                let pad = (p.tool_diameter * 0.05).max(0.01) + 0.02;
+                let area = plan.own_center.intersect(&level_center)?.offset(pad)?;
+                if area.is_empty() { None } else { Some(area) }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let cert_rest = rest_entry.as_ref().map(Cert::Region);
+        let entry_cert = cert_entry.as_ref().or(cert_rest.as_ref()).unwrap_or(&cert_center);
         let cert_links = Cert::Region(&links_center);
         let hold_fitted = !p.blend_turns
             && (hold_crossings || matches!(actual, PocketStrategy::Waterline | PocketStrategy::OffsetRings));
@@ -300,7 +314,7 @@ pub(super) fn pocket_avoid_over(
                 &passes,
                 r,
                 &level_motion,
-                cert_entry.as_ref().unwrap_or(&cert_center),
+                entry_cert,
                 &cert_links,
                 prev_center.as_ref(),
                 &mut proof,
@@ -326,7 +340,7 @@ pub(super) fn pocket_avoid_over(
             &passes,
             runs.as_deref(),
             &level_motion,
-            Some(cert_entry.as_ref().unwrap_or(&cert_center)),
+            Some(entry_cert),
             Some(&cert_links),
             prev_center.as_ref(),
             &mut ws,

@@ -37,7 +37,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         feed,
         pierce_height,
         cut_height,
-        pierce_delay, picks: _, rules, tabs, leads: _,
+        pierce_delay, picks: _, rules, tabs, leads: _, chain_overrides,
         finish: _,
     } = p;
     if tab == SEC_GEO {
@@ -48,6 +48,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         let mut di = usize::from(*reversed);
         prop_row(ui, "Direction", |ui| combo(ui, "plasma.dir", &mut di, &DIRS));
         *reversed = di == 1;
+        sketch_chain_overrides_closed_ui(ui, world, cx.op_src, chain_overrides);
         hint(ui, "pick the closed contours and open runs to cut; holes are cut before the outline that frees the part");
     }
     if tab == SEC_HEIGHTS {

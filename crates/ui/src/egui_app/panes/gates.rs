@@ -42,7 +42,7 @@ pub(in crate::egui_app) fn enabled(c: Cmd, state: &State) -> bool {
         // in depth - the live gate is the tool list: a kind with no
         // tool cannot cut whatever its section says.
         Cmd::Create(i) => {
-            let machine = camcraft_app::machine::kind_of(&state.world);
+            let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
             let kind_admits = camcraft_app::operation::KindInfo::ALL
                 .get(i)
                 .is_none_or(|k| k.admits(machine));
@@ -104,7 +104,7 @@ fn gate_note(c: Cmd, state: &State) -> Option<String> {
             "cannot add an operation: no tool in the document - add one (Setup > Tools)",
         ));
     }
-    let machine = camcraft_app::machine::kind_of(&state.world);
+    let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
     let dark = camcraft_app::operation::KindInfo::ALL
         .get(i)
         .filter(|k| !k.admits(machine));
@@ -163,7 +163,7 @@ pub(in crate::egui_app) fn gate_route(c: Cmd, state: &State) -> Option<GateRoute
     if no_tool_for(i, state) {
         return Some(GateRoute::Tools);
     }
-    let machine = camcraft_app::machine::kind_of(&state.world);
+    let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
     if camcraft_app::operation::KindInfo::ALL.get(i).is_some_and(|k| !k.admits(machine)) {
         return Some(GateRoute::Machine);
     }

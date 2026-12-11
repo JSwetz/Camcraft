@@ -235,9 +235,9 @@ pub(super) fn add_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
         Some(h) if h.trim().eq_ignore_ascii_case("none") => (HolderPick::Bare, "stated"),
         Some(h) => (HolderPick::Named(h.to_owned()), "stated"),
     };
-    let cmd = AddTool::with_holder(&env.world, &name, tool, pick).map_err(cmd_err)?;
-    let (number, holder) = (cmd.number(), cmd.holder().map(str::to_owned));
-    let (note, warning) = (cmd.note(), cmd.warning());
+    let mut cmd = AddTool::with_holder(&env.world, &name, tool, pick).map_err(cmd_err)?;
+    let clamp = if catalog.is_some() { cmd.clamp_to_spindle(&env.world) } else { None };
+    let (number, holder, note, warning) = (cmd.number(), cmd.holder().map(str::to_owned), cmd.note(), cmd.warning());
     env.history.execute(&env.world, cmd);
     Ok(json!({
         "tool": name,
@@ -247,6 +247,7 @@ pub(super) fn add_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
         "holder_from": holder.as_ref().map(|_| from),
         "note": note,
         "warning": warning,
+        "clamp": clamp,
     }))
 }
 

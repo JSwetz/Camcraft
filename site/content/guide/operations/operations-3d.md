@@ -84,7 +84,7 @@ Adaptive** uses this same roughing path with its adaptive strategy.
 | Passes | Stepover | 3 |
 | Passes | Stock to leave | 0 |
 | Passes | Strategy | Auto (Zigzag, Waterline, Adaptive, Offset rings) |
-| Passes | Pass starts at | Auto (Inside, Outside: read by Waterline and Offset rings) |
+| Passes | Pass starts at | Auto (Inside, Outside: read by Waterline, Offset rings, and Adaptive fallback levels) |
 | Passes | Optimal load (% of D) | about 14.6 (used by Adaptive and Offset rings) |
 | Passes | Method (Adaptive only) | Spiral (Trochoidal) |
 | Passes | Offset shells | off |
@@ -109,8 +109,9 @@ ladder at half the step for what the levels leave standing. **Feed
 optimization** slows heavier bites below the programmed feed (never
 above it).
 
-When **3D Adaptive** falls back to Offset rings, it now raises an
-**Adaptive fell back to Offset rings** warning with the area count.
+When **3D Adaptive** falls back to Offset rings, it raises an
+**Adaptive fell back to Offset rings** warning counting one for each
+fallback level (and area).
 Read the operation's warnings and path notes: the notes name each area
 and why the adaptive planner could not cut it. For example, an offset
 shell keeps Offset rings because the adaptive plan's lifted returns are

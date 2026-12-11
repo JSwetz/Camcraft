@@ -85,20 +85,23 @@ pub(crate) struct IssueRow {
     /// The cause in one sentence.
     pub(crate) cause: String,
     pub(crate) fix: Fix,
+    /// The operation this row is about, when `fix` alone does not name it
+    /// (for example a machine misfit routing to `Fix::ChooseMachine`).
+    pub(crate) op: Option<String>,
 }
 
 impl IssueRow {
     /// The operation this row is about, when it is one's.
     pub(crate) fn operation(&self) -> Option<&str> {
-        match &self.fix {
-            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n),
+        self.op.as_deref().or(match &self.fix {
+            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n.as_str()),
             Fix::ChooseMachine(_)
             | Fix::ChoosePost(_)
             | Fix::ShowRefusal
             | Fix::ShowFixture(_)
             | Fix::ShowImportFailure
             | Fix::ToolLibrary(_) => None,
-        }
+        })
     }
 }
 
@@ -106,14 +109,14 @@ impl IssueRow {
     /// What the row is about, for its fields: the operation, the setup or
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
-        match &self.fix {
-            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n),
+        self.operation().or(match &self.fix {
             Fix::ChooseMachine(s) | Fix::ChoosePost(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
-        }
+            Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) => None,
+        })
     }
 
     /// A key that stays with the row between frames (its open state).
@@ -129,7 +132,11 @@ impl IssueRow {
 }
 
 fn row(level: Level, cause: String, fix: Fix) -> IssueRow {
-    IssueRow { level, cause, fix }
+    IssueRow { level, cause, fix, op: None }
+}
+
+fn op_row(level: Level, op: String, cause: String, fix: Fix) -> IssueRow {
+    IssueRow { level, cause, fix, op: Some(op) }
 }
 
 /// The row of one operation, `None` when it needs nothing. A never
@@ -142,17 +149,23 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
     Some(match st.word {
         Word::Blocked => {
             let why = st.blocked.unwrap_or_else(|| "the tool law refuses it".to_owned());
-            row(Level::Failed, format!("{name} failed: {why}"), Fix::ChooseTool(name))
+            let fix = if st.misfit {
+                let setup = model::operation_of(w, e).and_then(|op| op.setup).unwrap_or_default();
+                Fix::ChooseMachine(setup)
+            } else {
+                Fix::ChooseTool(name.clone())
+            };
+            op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), fix)
         }
         Word::PostRefused => {
             let line = st.refusal_line().unwrap_or_default();
-            row(Level::Failed, format!("{name}: the post refuses it - {line}."), Fix::Open(name))
+            op_row(Level::Failed, name.clone(), format!("{name}: the post refuses it - {line}."), Fix::Open(name))
         }
         // #4480: a refused generation stands as a failure of the operation,
         // with the generator's own reason; generating again is the fix.
         Word::Failed => {
             let why = st.failure.unwrap_or_else(|| "its generation was refused".to_owned());
-            row(Level::Failed, format!("{name} failed: {why}"), Fix::Regenerate(name))
+            op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), Fix::Regenerate(name))
         }
         Word::Stale => {
             let why = operation::stale_reason(w, e).unwrap_or_else(|| "its inputs changed".to_owned());
@@ -164,12 +177,22 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
             let stamp = model::operation_of(w, e).and_then(|o| o.stamp);
             let lines = super::stale_lines::lines_of(state, &name, stamp, st.warnings, st.moves);
             let more: String = lines.iter().map(|l| format!("\n{l}")).collect();
-            row(Level::Stale, format!("{name} is stale: {why}. The old path shows as not current ({facts}).{more}"), Fix::Regenerate(name))
+            op_row(
+                Level::Stale,
+                name.clone(),
+                format!("{name} is stale: {why}. The old path shows as not current ({facts}).{more}"),
+                Fix::Regenerate(name),
+            )
+        }
+        // #5942: the path is correct but leaves edge stretches uncut.
+        Word::Incomplete => {
+            let line = st.incomplete_line().unwrap_or_default();
+            row(Level::Review, format!("{name}: {line}. See the path notes."), Fix::Open(name))
         }
         Word::Review if st.warnings > 0 => {
-            row(Level::Review, format!("{name} has {} to review.", st.warning_count_text()), Fix::Open(name))
+            op_row(Level::Review, name.clone(), format!("{name} has {} to review.", st.warning_count_text()), Fix::Open(name))
         }
-        Word::Review => row(Level::Note, format!("{name} has entry notes to review."), Fix::Open(name)),
+        Word::Review => op_row(Level::Note, name.clone(), format!("{name} has entry notes to review."), Fix::Open(name)),
         Word::Never | Word::UpToDate => return None,
     })
 }

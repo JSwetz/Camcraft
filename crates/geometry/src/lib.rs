@@ -64,3 +64,5 @@ pub mod outline_text;
 pub mod source_follow;
 // #4215: chain picks follow the SolidCraft faces they join at a re-import.
 pub mod source_chains;
+// #6374: a modeled through thread replaced by a plain bore (pure facets).
+pub mod thread_plug;

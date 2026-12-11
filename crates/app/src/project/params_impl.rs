@@ -221,15 +221,7 @@ impl ParamsDto {
                 ramp_angle: contour_links_dto(links).1,
                 links: contour_links_dto(links).2,
                 tilt: (*tilt).map(Into::into),
-                chain_overrides: chain_overrides
-                    .iter()
-                    .map(|o| ChainOverrideDto {
-                        entity: o.entity.clone(),
-                        chain: ChainIdDto(o.chain),
-                        side: o.side.map(chain_side_dto),
-                        reverse: o.reverse,
-                    })
-                    .collect(),
+                chain_overrides: chain_overrides.iter().map(ChainOverrideDto::from_op).collect(),
                 finish: finish.map(Into::into),
                 finish_feed: *finish_feed,
                 picks: PathPicksDto::from_picks(picks),
@@ -1734,15 +1726,7 @@ impl ParamsDto {
                 // over them.
                 links: contour_links(*level_link, *ramp_angle, links.as_ref()),
                 tilt: (*tilt).map(Into::into),
-                chain_overrides: chain_overrides
-                    .iter()
-                    .map(|o| crate::operation::ChainOverride {
-                        entity: o.entity.clone(),
-                        chain: o.chain.0,
-                        side: o.side.map(chain_side_of),
-                        reverse: o.reverse,
-                    })
-                    .collect(),
+                chain_overrides: chain_overrides.iter().map(ChainOverrideDto::to_op).collect(),
                 finish: finish.map(Into::into),
                 finish_feed: *finish_feed,
                 picks: legacy_picks(picks, links.as_ref()),

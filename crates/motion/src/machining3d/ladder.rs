@@ -125,7 +125,7 @@ pub(super) fn ladder(
     // (The previous level's dive link rides in it too: a planar cut at
     // that plane, which the Crossing law reads like any pass.)
     let mut lifted = LinkTally::default();
-    let mut narrow = tool_fit::Skipped::default();
+    let mut narrow = tool_fit::Skipped::new(footprint);
     let mut thin = Thin::default(); // #5624: thin rest stock the mask drops
     let mut avoid_blocked = 0usize;
     let mut masked_empty = false;
@@ -152,7 +152,7 @@ pub(super) fn ladder(
         // material standing above `z - axial_leave` - its cross-section and
         // the shadow of anything hanging over it - so tops, shallow slopes,
         // and floors keep their axial stock allowance too.
-        let full = level_target(facets, footprint, z - axial_leave)?;
+        let full = narrow.read(level_target(facets, footprint, z - axial_leave)?); // #6124
         let target = match rest {
             // The level law on rest terms: only columns the simulated
             // state still has standing above this plane. The islands
@@ -221,14 +221,14 @@ pub(super) fn ladder(
             None => center,
             Some(dex) => mask_center(center, dex, z, r, &mut thin)?,
         };
-        if center.is_empty() {
+        if narrow.cut_if(center.is_empty()) { // #6124: cleared by the program ahead
             masked_empty = true;
             continue;
         }
         // The level's plan: the strategy's tiling, or the HSM plan
         // (M11.4, `hsm`) - whose entry bore the level's params carry.
         // #871: a part-way refusal hands back the levels so far.
-        if tr.level(&mut b, &center, p, z, hop_z).map_err(|e| e.with_ghost_moves(b.moves()))? {
+        if narrow.cut_if(tr.level(&mut b, &center, p, z, hop_z).map_err(|e| e.with_ghost_moves(b.moves()))?) {
             continue;
         }
         let mut lp = hsm::plan_level(&mut b, &center, p, z, hop_z, rest.is_some(), shell, seam, plan_stock)
@@ -379,7 +379,7 @@ pub(super) fn ladder(
             sm.descent(dove, z, p.tool_diameter)?;
             level_seam::columns(&[moved.as_slice(), dove.as_slice()].concat(), |q| lvl.tip(q, 0.0), r, p.clearance_z, facets)?;
         }
-        last_z = Some(z);
+        last_z = Some(narrow.cut_at(z)); // #6124: a level that cut
         lvl.tz = p.clearance_z;
         lvl.kept = false;
         if side.is_some_and(|a| a != entry) {

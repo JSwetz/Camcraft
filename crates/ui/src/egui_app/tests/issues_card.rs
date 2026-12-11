@@ -222,6 +222,29 @@ fn choose_tool_opens_the_page_of_a_blocked_operation() {
 }
 
 #[test]
+fn choose_machine_opens_the_setup_machine_page_for_a_misfit_operation() {
+    let mut h = seeded();
+    h.state_mut().state.pending.push_back(CommandKind::LoadBuiltinMachine("Sodick ALC400G".into()));
+    h.run_steps(4);
+    let row = rows_of(&h)
+        .into_iter()
+        .find(|r| r.operation() == Some("Contour1") && r.level == Level::Failed)
+        .expect("a misfit op is a Failed row for Contour1");
+    assert_eq!(row.fix, Fix::ChooseMachine(String::new()));
+    assert!(row.cause.contains("wire EDM"), "{}", row.cause);
+    open_card(&mut h);
+    let done = h.state().state.history.done_len();
+    h.get_by_label("Choose machine").click();
+    h.run_steps(3);
+    assert_eq!(
+        h.state().state.ui_target,
+        UiTarget::SetupNode(String::new(), crate::state::SetupPage::Machine),
+        "Choose machine opens the implicit setup's Machine page"
+    );
+    assert_eq!(h.state().state.history.done_len(), done, "opening a page is no command");
+}
+
+#[test]
 fn show_warnings_opens_the_page_of_the_operation() {
     let mut h = seeded();
     let row = rows_of(&h).into_iter().find(|r| matches!(r.fix, Fix::Open(_))).expect("the seed's op has warnings to read");

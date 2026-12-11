@@ -331,6 +331,9 @@ pub fn deburr_seamed(facets: &[Triangle], p: &DeburrParams, edges: &DeburrEdges<
         .map(|(run, dr)| EdgeBreak { edge: run.clone(), depth: *dr, slope, volume: None })
         .filter(EdgeBreak::is_sane)
         .collect();
+    // #5942: the edges out of the cone's reach mark the path incomplete;
+    // the topology and size exclusions above are not reach limits.
+    path.skipped = u32::try_from(steeps).unwrap_or(u32::MAX);
     Ok(path)
 }
 

@@ -224,6 +224,8 @@ mod setup_relative_pick;
 mod setup_workholding_row;
 // #3070: the guided sheet job checklist on the setup's Settings page.
 mod setup_sheet_job_row;
+// #4487: part-in-spindle mode and table stations on the setup's Settings page.
+mod setup_part_in_spindle_row;
 // The operation dialog, split out of `pages` with the property grid
 // (user review 2026-11-06): the frame, the Geometry pick block, the
 // params dispatcher and its kind-family pages, the shared widgets.
@@ -283,6 +285,8 @@ mod kit_prompt;
 // #5958: closable windows on the kit's `Window` frame.
 mod kit_window;
 mod unsaved_prompt;
+// #5489: Switch / Cancel before a mode tab replaces the machine.
+mod machine_mode_prompt;
 // #1874: the length unit of a STEP file that states none.
 pub(crate) mod step_units_prompt;
 // #3608: Save As / Cancel / Overwrite when the project file changed.

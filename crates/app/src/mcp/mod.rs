@@ -59,7 +59,7 @@ mod kind_fields;
 mod kind_ranges;
 mod listen;
 pub mod link;
-mod link_client;
+pub(crate) mod link_client;
 pub mod link_owner;
 mod port_flag;
 mod wire;
@@ -91,7 +91,6 @@ mod pockets;
 mod agie_inspection;
 mod post_options_tools;
 mod output_schemas;
-mod post_files;
 mod post_tools;
 mod post_offer_view;
 // #3915: what a re-import moved, in the `import_model` answer.

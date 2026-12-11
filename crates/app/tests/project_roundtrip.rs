@@ -25,6 +25,9 @@ mod gen_failure;
 // #4719: the 2D Pocket vertical retract feed and its conditional version step.
 #[path = "project_roundtrip/pocket_retract_feed.rs"]
 mod pocket_retract_feed;
+// #5790: the session's post and the opened file's post are one program.
+#[path = "project_roundtrip/post_lattice_tie.rs"]
+mod post_lattice_tie;
 // #5574: compact JSON + gzip-compressed toolpath cache round trip and error pins.
 #[path = "project_roundtrip/cache_compression.rs"]
 mod cache_compression;
@@ -551,10 +554,9 @@ fn a_stated_pose_round_trips_verbatim() {
     // Pose (M5.1 A) in the file: `axis` is an optional key of a move.
     // A prismatic document never writes it (its saves stay byte-shape
     // identical to v21's - the arc-v5 precedent again), and a tilted
-    // one snaps the components ONCE at the write (lattice law) and
-    // attaches them VERBATIM at the read - no re-normalization, or the
-    // file would drift by bits under repeated reopening.
-    use camcraft_app::cl::lattice;
+    // one writes the components exact (#5790) and attaches them
+    // VERBATIM at the read - no re-normalization, or the file would
+    // drift by bits under repeated reopening.
     let path = tmp_path("pose");
     let world = new_world();
     let mut history = History::default();
@@ -600,7 +602,7 @@ fn a_stated_pose_round_trips_verbatim() {
     assert!(!clean.contains("\"axis\""), "a prismatic cache writes no pose key");
 
     // Lean one move 45 degrees about - the raw 45° pair has off-lattice
-    // tails on purpose, so the write-time snap is the observable.
+    // tails on purpose, so a snap or a re-normalization would show.
     let r45 = 45f64.to_radians();
     let raw = [r45.sin(), 0.0, r45.cos()];
     let e = model::find_by_name(&world, "Face1").expect("op");
@@ -622,8 +624,8 @@ fn a_stated_pose_round_trips_verbatim() {
     let after = model::toolpath_of(&world2, &dst).expect("cache").path;
     assert_eq!(
         after.moves[1].axis,
-        Some([lattice(raw[0]), 0.0, lattice(raw[2])]),
-        "the file's numbers are the law, snapped once at the write"
+        Some(raw),
+        "the file's numbers are the law, and they are the session's bits"
     );
     assert!(after.moves[0].axis.is_none(), "the unleaned moves stay unleaned");
 }

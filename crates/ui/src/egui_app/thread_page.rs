@@ -107,7 +107,7 @@ pub(super) fn thread_rows(ui: &mut Ui, u: Unit, pitch: &mut Option<f64>, hand: &
         (false, _) => *pitch = None,
     }
     hint(ui, "unstated reads a multi-form thread mill's own pitch; a single-form mill needs the pitch stated, inside its range");
-    // The row lays right to left: Left first reads "Right hand  Left hand".
+    // `radio_pair` puts its first choice on the right: Left first reads "Right hand  Left hand".
     prop_row(ui, "Hand", |ui| {
         radio_pair(ui, hand, (ThreadHand::Left, "Left hand"), (ThreadHand::Right, "Right hand"));
     });

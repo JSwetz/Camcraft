@@ -40,12 +40,13 @@ pub enum MoveKind {
 /// builder drops zero-sweep arcs, so fitted full circles are split by
 /// `machining2d::fit_arcs` before they get here).
 ///
-/// Centers stand on the 1 um lattice (see [`lattice`]): a fitted
-/// circle's center is an ill-conditioned float, and the shortest
-/// decimal of an off-lattice float need not parse back to the exact
-/// bits it was written from - an arc cache could not then round-trip
-/// byte-identically. Endpoints stay exact, so chaining and the sagitta
-/// law are measured against the plan, never against the snap.
+/// The generator doors ([`Move::with_arc`], [`Move::with_arc_in`]) put
+/// centers on the 1 um lattice (see [`lattice`]): a fitted circle's
+/// center is an ill-conditioned float. A later exact shift (a tilted
+/// frame's origin) can move a center off the lattice; the project file
+/// writes and reads it exact (#5790). Endpoints stay exact, so chaining
+/// and the sagitta law are measured against the plan, never against
+/// the snap.
 ///
 /// `plane` (M11.2 A) names the plane the circle lies in; `center` is
 /// then that plane's word-order pair and `ccw` is G3 by the RS-274
@@ -185,7 +186,7 @@ impl Move {
     /// door for callers that carry an already-stated value: the
     /// builder (whose `set_axis` normalized on the way in) and the
     /// project loader (whose stored components are the file's own
-    /// lattice numbers, and a load that re-normalized them would
+    /// exact numbers, and a load that re-normalized them would
     /// break the save-load-save byte law). Anyone holding a raw
     /// vector uses [`Move::with_axis`], which normalizes and refuses
     /// loudly.

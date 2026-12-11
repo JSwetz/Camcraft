@@ -15,6 +15,8 @@ use super::*;
 
 #[path = "machines_pane/assign.rs"]
 mod assign;
+#[path = "machines_pane/marking_head.rs"]
+mod marking_head;
 #[path = "machines_pane/order.rs"]
 mod order;
 #[path = "machines_pane/reasons_6300.rs"]

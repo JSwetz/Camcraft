@@ -33,8 +33,9 @@ pub(super) fn catalog_rows(ui: &mut Ui, t: &mut ToolUi, helix: bool) {
 /// number is refused by name at Apply, never dropped.
 pub(super) fn helix_row(ui: &mut Ui, t: &mut ToolUi) {
     prop_row(ui, HELIX, |ui| {
-        ui.weak("deg");
+        // Left to right (#5962): the field, then its unit.
         let r = ui.add(TextEdit::singleline(&mut t.helix_deg).id_salt("tool_helix").desired_width(CTRL_W - 30.0));
+        ui.weak("deg");
         name_by_row(ui, r)
     });
 }

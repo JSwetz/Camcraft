@@ -55,6 +55,9 @@ pub struct Toolpath {
     /// path but a plasma profile's - the kerf, the torch on / off per
     /// contour and the contours' nesting, in cut order.
     pub plasma: Option<PlasmaCut>,
+    /// The edge stretches that the generator skipped as out of reach
+    /// (#5942). More than 0 means that the path is incomplete.
+    pub skipped: u32,
 }
 
 impl Toolpath {
@@ -68,6 +71,7 @@ impl Toolpath {
             probes: Vec::new(),
             breaks: Vec::new(),
             plasma: None,
+            skipped: 0,
         }
     }
 
@@ -421,6 +425,7 @@ impl PathBuilder {
             probes: Vec::new(),
             breaks: Vec::new(),
             plasma: None,
+            skipped: 0,
         }
     }
 }

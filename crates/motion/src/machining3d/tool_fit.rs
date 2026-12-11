@@ -143,15 +143,66 @@ impl Band<'_> {
 }
 
 /// The levels a ladder skipped because the tool and its leave do not
-/// fit, kept for one note.
+/// fit, kept for one note. #6124: also whether a skipped level met the
+/// model, and whether a level that meets it was covered - only on a
+/// positive event: a pass cut there, the Trochoidal method cut it, or the
+/// program ahead had cleared it. A run whose every level beside the model
+/// is uncovered and one was skipped says so in a second note
+/// ([`NO_LEVEL_ON_MODEL`]), which the caller that knows the stock beside
+/// the model refuses on.
 #[derive(Default)]
 pub(super) struct Skipped {
     zs: Vec<f64>,
+    /// The footprint's area: a level whose target is smaller meets the model.
+    footprint_area: f64,
+    /// The level being read meets the model.
+    meets: bool,
+    on_model: bool,
+    cut_on_model: bool,
 }
 
+/// #6124: the first words of the note of a run whose every level that
+/// meets the model was too narrow, while only the levels above it cut.
+pub const NO_LEVEL_ON_MODEL: &str = "3D Pocket cut no level beside the model";
+
+/// The area (mm²) the model must take out of the footprint to meet it.
+const MEETS_EPS: f64 = 1e-6;
+
 impl Skipped {
+    pub(super) fn new(footprint: &Region) -> Self {
+        Self { footprint_area: footprint.area().abs(), ..Self::default() }
+    }
+
+    /// #6124: the next level's target (`full`, the footprint minus the
+    /// part material above it), passed through; smaller than the
+    /// footprint, the level meets the model.
+    pub(super) fn read(&mut self, full: Region) -> Region {
+        self.meets = self.footprint_area - full.area().abs() > MEETS_EPS;
+        full
+    }
+
     pub(super) fn level(&mut self, z: f64) {
         self.zs.push(z);
+        self.on_model |= self.meets;
+    }
+
+    /// `covered` (the level was cleared by the program ahead, or the
+    /// Trochoidal method cut it), passed through; a level beside the
+    /// model it covers.
+    pub(super) fn cut_if(&mut self, covered: bool) -> bool {
+        self.cut_on_model |= covered && self.meets;
+        covered
+    }
+
+    /// A pass cut the level at `z`, passed through.
+    pub(super) fn cut_at(&mut self, z: f64) -> f64 {
+        self.cut_on_model |= self.meets;
+        z
+    }
+
+    /// Every level beside the model is uncovered, and one was skipped.
+    fn uncut(&self) -> bool {
+        self.on_model && !self.cut_on_model
     }
 
     pub(super) fn any(&self) -> bool {
@@ -162,6 +213,7 @@ impl Skipped {
     /// warning: no move is unsafe (decision #4739), but the material
     /// that stays must never read as a clean result.
     pub(super) fn say(&self, b: &mut PathBuilder, p: &Pocket3DParams) {
+        let uncut = self.uncut();
         if self.zs.is_empty() {
             return;
         }
@@ -172,6 +224,12 @@ impl Skipped {
             p.stock_to_leave,
             list.join(", "),
         ));
+        if uncut {
+            b.note(format!(
+                "{NO_LEVEL_ON_MODEL}: every level that meets the model is too narrow for the {} mm tool and {} mm stock to leave; only the levels above it cut",
+                p.tool_diameter, p.stock_to_leave,
+            ));
+        }
     }
 }
 
@@ -184,7 +242,42 @@ fn mm(z: f64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::mm;
+    use super::{Skipped, mm};
+    use crate::geo2d::{Loop, Point2, Region};
+
+    fn square(h: f64) -> Region {
+        let p = Point2::new;
+        let Ok(l) = Loop::new(vec![p(-h, -h), p(h, -h), p(h, h), p(-h, h)]) else { panic!("loop") };
+        let Ok(r) = Region::new(vec![l]) else { panic!("region") };
+        r
+    }
+
+    /// #6124: a level beside the model counts as covered only on a
+    /// positive event; a level that was only read (filled, blocked, or
+    /// planned no pass) covers nothing.
+    #[test]
+    fn a_level_beside_the_model_is_covered_only_when_it_cut_or_was_cleared() {
+        let fp = square(10.0);
+        let run = |event: u8| {
+            let mut s = Skipped::new(&fp);
+            s.read(fp.clone()); // above the model: cut, covers nothing
+            s.cut_at(0.0);
+            s.read(square(5.0)); // beside the model
+            let _ = match event {
+                1 => s.cut_at(-5.0) < 0.0,
+                2 => s.cut_if(true),
+                3 => s.cut_if(false),
+                _ => false,
+            };
+            s.read(square(5.0)); // beside it, too narrow
+            s.level(-10.0);
+            s.uncut()
+        };
+        assert!(run(0), "a level only read covers nothing");
+        assert!(!run(1), "a level a pass cut covers");
+        assert!(!run(2), "a level cleared ahead or cut by the Trochoidal method covers");
+        assert!(run(3), "no event, no cover");
+    }
 
     #[test]
     fn a_level_z_reads_without_trailing_zeros() {

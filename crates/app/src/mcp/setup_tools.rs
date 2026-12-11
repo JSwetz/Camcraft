@@ -318,10 +318,7 @@ fn load_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
         "default_holder": m.as_ref().and_then(|m| m.default_holder.clone()),
         // #388: the table of the machine just named - the setup's own,
         // or the document's - never the active setup's.
-        "table": m.as_ref().and_then(crate::fixture::table_of).map(|b| json!({
-            "min": [fnum(b.min.x), fnum(b.min.y), fnum(b.min.z)],
-            "max": [fnum(b.max.x), fnum(b.max.y), fnum(b.max.z)],
-        })),
+        "table": m.as_ref().and_then(crate::fixture::table_of).map(|b| super::fixture_tools::table_view(&b)),
     }))
 }
 

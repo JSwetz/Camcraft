@@ -42,8 +42,8 @@ fn beside_tab(style: LeadStyle) -> LeadStyle {
 /// Plan the stretches of the contour of `seat` between the tab `gaps` on
 /// its kerf ring (counter-clockwise). One plan per stretch, in cut order.
 pub(super) fn plan(seat: &Seat<'_>, gaps: &[Gap], notes: &mut Vec<String>) -> Result<Vec<Plan>, GenError> {
+    let ccw = seat.ccw();
     let Seat { c, ring, p, ask, label, .. } = *seat;
-    let ccw = (c.role == crate::cl::ContourRole::Inner) != p.reversed;
     let held = gaps.first().map_or_else(|| "a tab".to_owned(), Gap::name);
     if is_small(c, p) {
         return Err(invalid(format!(

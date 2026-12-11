@@ -37,6 +37,8 @@ pub mod deburr_axis;
 mod deburr_axis_tests;
 mod deburr_pose;
 mod deburr_clear;
+mod deburr_obstacle;
+mod deburr_region;
 mod deburr_ride;
 mod deburr_runout;
 mod deburr_station;
@@ -48,8 +50,12 @@ mod stamp;
 mod stamp_between;
 mod stamp_flank;
 mod stamp_pose;
+mod stamp_rapid;
 mod stamp_rise;
 mod stamp_sweep;
+mod stamp_twist;
+#[cfg(test)]
+mod stamp_twist_tests;
 #[cfg(test)]
 mod stamp_tests;
 #[cfg(test)]
@@ -101,11 +107,13 @@ pub mod ruling;
 pub mod stamp_link;
 pub mod swarf;
 pub mod tilt;
+mod twist;
 
 pub use avoid::Shank;
 pub use contour5d::{contour5d, contour5d_seamed};
 pub use curve::{contour_curve, CurveParams};
-pub use deburr_axis::{multiaxis_deburr, AxisDeburrParams, MAX_TILT_CAP_DEG};
+pub use deburr_axis::{multiaxis_deburr, multiaxis_deburr_with_obstacles, AxisDeburrParams, MAX_TILT_CAP_DEG};
+pub use deburr_obstacle::{DeburrBand, DeburrObstacle};
 pub use deburr_pose::DeburrAxisMode;
 pub use flow::{flow3d, flow5d};
 pub use parallel5d::{parallel5d, parallel5d_seamed};
@@ -116,5 +124,6 @@ pub use rotary_bar::{revolved_bar, revolved_bar_stated};
 pub use rotary_flow::{rotary_flow, RotaryFlowParams, RotaryLinkStyle};
 pub use rotary_offset::{rotary_offset, rotary_offset_developed, rotary_offset_in, rotary_offset_radial, rotary_offset_stated};
 pub use stamp_link::{guard_turns, link_swings, LINK_TURN_DEG};
+pub use stamp_rapid::rapid_in_air;
 pub use swarf::{swarf5d, swarf5d_advanced};
 pub use tilt::{command_axis, AxisControl};

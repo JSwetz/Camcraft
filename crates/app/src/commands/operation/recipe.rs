@@ -103,7 +103,7 @@ fn has_saved_geometry(params: &OpParams) -> bool {
         // the other fields carry no coordinate.
         OpParams::WaterjetProfile(op) => op.tabs.as_ref().is_some_and(|t| t.carries_xy()),
         OpParams::LaserProfile(op) => op.tabs.as_ref().is_some_and(|t| t.carries_xy()),
-        OpParams::PlasmaProfile(op) => op.tabs.as_ref().is_some_and(|t| t.carries_xy()),
+        OpParams::PlasmaProfile(op) => !op.chain_overrides.is_empty() || op.tabs.as_ref().is_some_and(|t| t.carries_xy()),
         OpParams::Face { .. }
         | OpParams::Engrave { .. }
         | OpParams::VCarve { .. }

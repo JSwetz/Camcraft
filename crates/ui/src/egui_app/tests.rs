@@ -2761,6 +2761,9 @@ fn the_workspace_tabs_switch_workspaces_and_ride_undo() {
     assert!(ys.windows(2).all(|w| w[0] < w[1]), "the modes run top to bottom: {ys:?}");
     harness.get_by_role_and_label(Role::MenuItem, "Turning").click();
     harness.run_steps(2);
+    // #5489: the seed has Contour1, so the row asks before it mounts.
+    harness.get_by_label("Switch").click();
+    harness.run_steps(2);
     assert_eq!(
         camcraft_app::machine::kind_of(&harness.state().state.world),
         Kind::Lathe,

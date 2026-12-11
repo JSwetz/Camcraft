@@ -88,7 +88,8 @@ fn standing_of(st: OperationState) -> Option<Standing> {
         Word::Failed => (JobEnd::Failed, st.failure.unwrap_or_else(|| "its generation was refused".to_owned())),
         Word::PostRefused => (JobEnd::Refused, format!("the post refuses its toolpath: {}", st.refusal_line().unwrap_or_default())),
         Word::Blocked => (JobEnd::Refused, st.blocked.unwrap_or_else(|| "the tool law refuses it".to_owned())),
-        Word::Never | Word::Stale | Word::Review | Word::UpToDate => return None,
+        // #5942: an incomplete path is current and posts; it is no failed job.
+        Word::Never | Word::Stale | Word::Incomplete | Word::Review | Word::UpToDate => return None,
     };
     Some(Standing { end, why, in_issues: true })
 }

@@ -156,6 +156,7 @@ fn hurco_export_roundtrips_and_escapes_xml_without_control_state() {
         diameter: 12.0,
         corner_r: 0.0,
         tip_angle: 0.0,
+        thread_form: Default::default(),
         pitch: 0.0,
         pitch_min: 0.0,
         thread_hand: Default::default(),

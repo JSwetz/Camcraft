@@ -119,6 +119,7 @@ fn row_keys_differ_per_issue_and_stay_the_same_across_frames() {
         level: Level::Failed,
         cause: format!("The index swing check refuses the {what}: x."),
         fix: Fix::ChooseMachine("Setup1".into()),
+        op: None,
     };
     assert_ne!(swing("rotary stack").key(), swing("stated figure").key());
     let row = swing("rotary stack");

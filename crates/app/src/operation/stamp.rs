@@ -53,8 +53,6 @@ pub fn current_stamp(
 thread_local! {
     /// Test seam (#5766): digest as a document saved before the salt did.
     static SKIP_R_PLANE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// Test seam (#5636, #5638): the Multi-Axis Deburr salt of a saved era, empty before #5636.
-    static DEBURR_SALT_ERA: std::cell::Cell<&'static [u8]> = const { std::cell::Cell::new(DEBURR_SALT) };
 }
 
 #[cfg(test)]
@@ -65,16 +63,6 @@ fn skip_r_plane_salt() -> bool {
 #[cfg(not(test))]
 const fn skip_r_plane_salt() -> bool {
     false
-}
-
-#[cfg(test)]
-fn deburr_salt() -> &'static [u8] {
-    DEBURR_SALT_ERA.with(std::cell::Cell::get)
-}
-
-#[cfg(not(test))]
-const fn deburr_salt() -> &'static [u8] {
-    DEBURR_SALT
 }
 
 /// The digest at an explicit generator-output version - the test seam for
@@ -112,7 +100,6 @@ fn stamp_salted(
 /// The skin-law salt: #5680, moved by #6190 (a rapid's corner band no
 /// longer reads cleared, so a 5680-era cache reads Stale once).
 const SKIN_SALT: &[u8] = b"pocket3d-skin-lift-6190";
-const DEBURR_SALT: &[u8] = b"multiaxis-deburr-runout-5638";
 
 /// The stamp a project saved under an older skin law carries: `salt` is
 /// that law's salt, empty before #5680 (the test seam of that salt).
@@ -170,8 +157,8 @@ fn stamp_full(
     if kind.mode == crate::verify::Mode::Envelope && kind.section != Section::Turning {
         h.write(b"vertical-rapid-part-4062");
     }
-    // Closed model chamfers now verify the arcs that will post.
-    if matches!(params, OpParams::Chamfer2D { .. }) {
+    // Closed model chamfers now verify the arcs that will post (#6382: Auto on picked rings is salted too).
+    if super::contour_auto_pick::chamfer_stamp_salt(src, params, &mut h) {
         h.write(b"closed-model-chamfer-arcs-4411");
     }
     // #4649: published sketch chamfers could cache overlapping rides before
@@ -196,8 +183,8 @@ fn stamp_full(
     // #5821: the 2D start-side air entry reads a model stock's whole
     // silhouette; only those caches read Stale once.
     super::stamp_air_stock::write(world, setup, params, &mut h);
-    // The traverse-law salts (#2965 to #3100, #6021), in their old order.
-    traverse::write(world, setup, params, &mut h);
+    traverse::write(world, setup, params, &mut h); // the traverse-law salts (#2965 to #3100, #6021), in their old order
+    super::stamp_6124::write(src, params, &mut h); // #6124: whole-model 3D roughs
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
@@ -255,13 +242,7 @@ fn stamp_full(
     if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
         super::deburr_picks::stamp_inputs(world, setup, src, exclude_edges, &mut h)?;
     }
-    // #5636 / #5638 (DEBURR_SALT): a Multi-Axis Deburr cache saved before the
-    // joined-corner ride, or before the run-out breaks past a piece's ends,
-    // can hold an old path or a false gouge under `OpStatus::Ok`; it reads
-    // Stale once without moving any other operation's stamp.
-    if matches!(params, OpParams::MultiAxisDeburr { .. }) && !deburr_salt().is_empty() {
-        h.write(deburr_salt());
-    }
+    super::stamp_deburr::write(params, &mut h);
     // #2848: a rotary op's picks named the whole model before. A path
     // cached under that reading is stale until the op is generated again.
     if matches!(src, SrcRef::Selection(_))
@@ -465,12 +446,11 @@ fn stamp_full(
             }
         }
     }
-    // Issue #156 (generalising #77/#91's Drill term): every op whose
-    // verdict reads the setup's stock beside its source - the rapid-in-
-    // stock laws, the prior acquittal, the reach, R-plane and meridian
-    // laws - digests that stock, so a stock edit after generation reads
-    // Stale and the post refuses until it is regenerated. The set is
-    // `stamp_stock::reads_setup_stock`'s.
+    // Issue #156 (generalising #77/#91's Drill term): every op whose verdict reads
+    // the setup's stock beside its source - the rapid-in-stock laws, the prior
+    // acquittal, the reach, R-plane and meridian laws - digests that stock, so a
+    // stock edit after generation reads Stale and the post refuses until it is
+    // regenerated. The set is `stamp_stock::reads_setup_stock`'s.
     if super::stamp_stock::reads_setup_stock(src) {
         super::stamp_stock::write_setup_stock(world, setup, &mut h)?;
     }
@@ -495,6 +475,7 @@ fn stamp_full(
         h.write_u8(b'R');
         h.write_u64(digest);
     }
+    super::tap_pair::stamp_into(&mut h, world, op_name, tool_name, params, setup); // #6125
     // M3.2 B what-the-program-clamps-to is deliberately NOT here.
     // Workholding - user fixtures and the machine-derived table and
     // spindle bands - rides the post's LIVE verification gate, exactly
@@ -695,7 +676,3 @@ mod skin_tests;
 #[cfg(test)]
 #[path = "stamp_5681_tests.rs"]
 mod thin_stock_tests;
-
-#[cfg(test)]
-#[path = "stamp_5636_tests.rs"]
-mod deburr_loop_5636_tests;

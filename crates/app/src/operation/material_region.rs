@@ -102,16 +102,19 @@ fn region_turn_core(
     controlled: impl Fn(Option<Region>) -> Option<(Region, f64)>,
 ) -> Option<Laid> {
     let sketch_chamfer = super::chamfer_sketch::is_sketch_chamfer(world, &op.src, &op.params);
-    if sketch_chamfer || super::contour_sketch::is_sketch_contour(world, &op.src, &op.params) {
+    let sketch_plasma = super::plasma_sketch::is_sketch_plasma(world, &op.src, &op.params);
+    if sketch_chamfer || sketch_plasma || super::contour_sketch::is_sketch_contour(world, &op.src, &op.params) {
         if frame.is_some() {
             return None;
         }
-        let plan = if sketch_chamfer {
-            super::chamfer_sketch::resolve_plan(world, &op.src, &op.params)
+        let region = if sketch_chamfer {
+            super::chamfer_sketch::resolve_plan(world, &op.src, &op.params).ok()?.region().ok()?
+        } else if sketch_plasma {
+            super::plasma_sketch::resolve_plan(world, &op.src, &op.params).ok()?.region().ok()?
         } else {
-            super::contour_sketch::resolve_plan(world, &op.src, &op.params)
-        }.ok()?;
-        let (r, turn) = controlled(plan.region().ok()?)?;
+            super::contour_sketch::resolve_plan(world, &op.src, &op.params).ok()?.region().ok()?
+        };
+        let (r, turn) = controlled(region)?;
         return Some((r, turn, None));
     }
     if super::area_sketch::is_sketch_area(world, &op.src, &op.params) {
@@ -218,6 +221,11 @@ pub fn chains_of(world: &World, op: &Operation) -> Vec<Vec<Point2>> {
     }
     if super::contour_sketch::is_sketch_contour(world, &op.src, &op.params) {
         return super::contour_sketch_open::preview(world, op).unwrap_or_default();
+    }
+    if super::plasma_sketch::is_sketch_plasma(world, &op.src, &op.params) {
+        return super::plasma_sketch::resolve_plan(world, &op.src, &op.params)
+            .map(|p| p.open_chains())
+            .unwrap_or_default();
     }
     let SrcRef::Selection(items) = &op.src else {
         return Vec::new();

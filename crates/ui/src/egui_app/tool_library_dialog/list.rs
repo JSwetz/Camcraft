@@ -217,7 +217,7 @@ fn rows(ui: &mut Ui, state: &mut State, source: ToolSource, rows: &[&ToolRow]) {
         state.open_tool_in_library(&name);
     }
     if let Some((name, tool)) = picked.add {
-        state.pending.push_back(CommandKind::AddTool { name, tool });
+        state.pending.push_back(CommandKind::AddCatalogTool { name, tool });
     }
 }
 

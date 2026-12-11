@@ -11,6 +11,8 @@ use super::scan::{level_region, push_walk};
 use super::grid::SupSet;
 use super::support::{build_sups, closest_pt_tri, column_clear, dist2_pt_tri};
 
+#[path = "rings_opening.rs"]
+mod opening;
 #[path = "rings_overhang.rs"]
 mod overhang;
 
@@ -276,11 +278,10 @@ pub(super) fn emit_rings_seamed(
         if region.is_empty() {
             continue; // no surface reaches this plane within a ball
         }
-        // Outer loops only. A cw hole is a buried wavefront (the cone's
-        // inner ring, R = (base - cz) - r√2: the 8.58 mm gouge), or an
-        // inside wall that a kind naming itself refuses (#5643): the
-        // whole law is `ring_holes`.
-        let loops = super::ring_holes::outer_loops(&region, p, &sups, z_tip, inside)?;
+        // Outer loops; a buried cw hole is the cone's 8.58 mm gouge, an open
+        // one an inside wall (#5643) or, for the plain waterline, a wall
+        // that it rides (#5696): the law is `opening::level_loops`.
+        let loops = opening::level_loops(&region, p, &sups, z_tip, inside)?;
         let col_top = p.clearance_z.max(z_tip) + r;
         let col_strict = r - p.tolerance.min(0.005);
         let col_lim = if p.tolerance <= 0.05 {
@@ -289,7 +290,7 @@ pub(super) fn emit_rings_seamed(
             r - p.tolerance
         };
         let cz_lvl = z_tip + r;
-        for l in loops {
+        for (l, hole) in loops {
             let stored: &[Point2] = l.points();
             if stored.len() < 2 {
                 continue;
@@ -308,7 +309,7 @@ pub(super) fn emit_rings_seamed(
                 vec![(order, true)]
             };
             let mut runs: Vec<(Vec<Point2>, bool)> = Vec::new();
-            if trim_columns {
+            if trim_columns || hole {
                 let law = overhang::ColumnLaw {
                     cz: cz_lvl,
                     top: col_top,
@@ -320,7 +321,9 @@ pub(super) fn emit_rings_seamed(
                 for (run_pts, was_closed) in raw_runs {
                     let (clear_runs, trimmed) =
                         overhang::trim_blocked_columns(&run_pts, was_closed, &law);
-                    if trimmed {
+                    // A hole with no clear station left was a buried
+                    // wavefront after all: discarded, never a refusal.
+                    if trimmed && !(hole && clear_runs.is_empty()) {
                         refused += 1;
                     }
                     runs.extend(clear_runs);

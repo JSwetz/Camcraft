@@ -364,7 +364,10 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     } else {
         json!({ "ok": false, "problems": [], "skipped": "an operation is stale or never generated - regenerate before judging the program" })
     };
-    let ops_ok = operations.iter().all(|o| o["suppressed"] == json!(true) || o["status"] == json!("ok"));
+    // #5942: an incomplete path is current and correct; it does not gate.
+    let ops_ok = operations
+        .iter()
+        .all(|o| o["suppressed"] == json!(true) || o["status"] == json!("ok") || o["status"] == json!("incomplete"));
     let held_by: Vec<String> = scope
         .iter()
         .filter(|(_, e, _)| holds_post(env, e))
@@ -552,6 +555,7 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
     if let Some(f) = failure_view(&env.world, entity, status) {
         row["failure"] = f;
     }
+    mark_incomplete(&env.world, entity, status, &mut row);
     row
 }
 
@@ -563,6 +567,17 @@ pub(crate) fn failure_view(world: &flecs_ecs::prelude::World, entity: &Entity, s
         return None;
     }
     crate::operation::failure_of(world, entity).map(|f| json!({ "message": f.message, "at": f.at }))
+}
+
+/// #5942: a current path that skipped edge stretches reads `incomplete`
+/// with the count in `skipped`; each other row stays as it is (the
+/// `skipped` key is absent). The gates read `OpStatus`, not this word.
+pub(crate) fn mark_incomplete(world: &flecs_ecs::prelude::World, entity: &Entity, status: OpStatus, row: &mut Value) {
+    let skipped = crate::operation::skipped_of(world, entity);
+    if status == OpStatus::Ok && skipped > 0 {
+        row["status"] = json!("incomplete");
+        row["skipped"] = json!(skipped);
+    }
 }
 
 pub(crate) fn st_str(s: OpStatus) -> &'static str {

@@ -75,11 +75,13 @@ fn old_project_keeps_basis_status_regeneration_and_posted_cut() {
         .iter()
         .map(|(name, old_path)| {
             let entity = model::find_by_name(&world, name).expect("regenerated operation");
-            let mut path = model::toolpath_of(&world, &entity)
+            let exact = model::toolpath_of(&world, &entity)
                 .expect("regenerated path")
                 .path;
             // Indexed transforms introduce roundoff. Compare on the same
-            // coordinate and axis lattice as the saved project cache.
+            // coordinate and axis lattice as the legacy project cache
+            // (a file of that version holds lattice values, #5790).
+            let mut path = exact.clone();
             for m in &mut path.moves {
                 for point in [&mut m.from, &mut m.to] {
                     *point = Point3::new(lattice(point.x), lattice(point.y), lattice(point.z));
@@ -117,7 +119,7 @@ fn old_project_keeps_basis_status_regeneration_and_posted_cut() {
                 );
                 assert_eq!(cuts[0], old_cuts[1], "the lower cut stays unchanged");
             }
-            (name.clone(), path)
+            (name.clone(), exact)
         })
         .collect();
     assert_eq!(
@@ -141,7 +143,7 @@ fn old_project_keeps_basis_status_regeneration_and_posted_cut() {
         operation::status_of(&reopened, &reopened_entity),
         OpStatus::Ok
     );
-    // Saving and reopening must preserve the regenerated, lattice-snapped path.
+    // Saving and reopening must preserve the regenerated path, bit for bit (#5790).
     for (name, regenerated_path) in regenerated {
         let entity = model::find_by_name(&reopened, &name).expect("reopened operation");
         assert_eq!(

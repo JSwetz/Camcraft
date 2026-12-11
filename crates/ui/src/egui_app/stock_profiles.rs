@@ -94,6 +94,13 @@ fn profile_row(ui: &mut Ui, state: &mut State, name: &str) {
             state.pending.push_back(CommandKind::DeleteByName(name.to_owned()));
         }
     });
+    // #4476: this profile's circles as the hole pattern's points.
+    let fill = ui
+        .button("Use circle centres")
+        .on_hover_text("Fill the Hole pattern form with the centres and the diameter of this profile's circles");
+    if fill.clicked() {
+        super::stock_quick_op::hole_pattern_run::fill_from_sketch(ui.ctx(), state, name);
+    }
     chain_edit(ui, state, name, &profile);
 }
 

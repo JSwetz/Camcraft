@@ -11,6 +11,8 @@ use egui_kittest::kittest::NodeT;
 use super::dxf_profile::apply_box_stock;
 use super::*;
 
+mod hole_pattern;
+
 const ADD: &str = "Add quick op";
 const APPLY: &str = "Apply recipe";
 const TOOL: &str = "EM-0400-2FL";

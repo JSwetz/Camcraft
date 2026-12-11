@@ -50,6 +50,26 @@ pub struct ChainOverrideDto {
     pub reverse: bool,
 }
 
+impl ChainOverrideDto {
+    pub(super) fn from_op(o: &crate::operation::ChainOverride) -> Self {
+        Self {
+            entity: o.entity.clone(),
+            chain: ChainIdDto(o.chain),
+            side: o.side.map(area::chain_side_dto),
+            reverse: o.reverse,
+        }
+    }
+
+    pub(super) fn to_op(&self) -> crate::operation::ChainOverride {
+        crate::operation::ChainOverride {
+            entity: self.entity.clone(),
+            chain: self.chain.0,
+            side: self.side.map(area::chain_side_of),
+            reverse: self.reverse,
+        }
+    }
+}
+
 /// Which point of a twist drill `break_through` is measured from (#2441).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]

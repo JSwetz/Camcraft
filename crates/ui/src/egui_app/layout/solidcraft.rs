@@ -136,11 +136,6 @@ pub(crate) fn kit_frame_start() {
     solidcraft_ui_registry::clear_handles();
 }
 
-/// Paint the kit's input bevel on a native field (text rows).
-pub(crate) fn kit_bevel(ui: &Ui, r: &Response) {
-    solidcraft_theme::Tokens::get().input_bevel(ui, r);
-}
-
 fn clear_empty_name(r: &Response) {
     r.ctx.accesskit_node_builder(r.id, |b| {
         if b.label().is_some_and(str::is_empty) {

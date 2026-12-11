@@ -26,6 +26,7 @@ mod comp;
 mod cycle;
 mod edge_break;
 mod edge_volume;
+mod edge_volume_joint;
 mod frame;
 mod jet;
 mod moves;

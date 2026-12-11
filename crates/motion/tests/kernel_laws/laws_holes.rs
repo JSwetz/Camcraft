@@ -129,6 +129,7 @@ fn thread_readings_of_the_old_planner() {
             through: false,
         }],
         pitch: 1.5,
+        form: Default::default(),
         tool_diameter: 2.0 * R,
         rows: 1,
         infeed: 0.3,

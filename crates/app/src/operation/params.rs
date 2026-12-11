@@ -156,25 +156,7 @@ impl OpParams {
                 // M11.1 B: written only when ON (A's word), so every
                 // legacy sharp contour keeps its cached digest.
                 write_blend(h, *blend_turns, *blend_radius);
-                if !chain_overrides.is_empty() {
-                    h.write(b"chain-overrides");
-                    let mut sorted: Vec<_> = chain_overrides.iter().collect();
-                    sorted.sort_by(|a, b| a.entity.cmp(&b.entity).then(a.chain.cmp(&b.chain)));
-                    h.write_usize(sorted.len());
-                    for o in sorted {
-                        h.write_usize(o.entity.len());
-                        h.write(o.entity.as_bytes());
-                        h.write(&o.chain.0.to_le_bytes());
-                        h.write_u8(match o.side {
-                            None => 0,
-                            Some(ChainSide::Inside) => 1,
-                            Some(ChainSide::Outside) => 2,
-                            Some(ChainSide::Left) => 3,
-                            Some(ChainSide::Right) => 4,
-                        });
-                        h.write_u8(u8::from(o.reverse));
-                    }
-                }
+                write_chain_overrides(h, chain_overrides);
                 write_contour_finish(h, finish.as_ref(), *finish_feed);
                 // The level links ride the shared tail below (M11.2).
             }
@@ -376,6 +358,29 @@ impl OpParams {
         }
         self.stamp_links(h);
         self.stamp_picks(h);
+    }
+}
+
+pub(super) fn write_chain_overrides(h: &mut impl Hasher, chain_overrides: &[super::ChainOverride]) {
+    if chain_overrides.is_empty() {
+        return;
+    }
+    h.write(b"chain-overrides");
+    let mut sorted: Vec<_> = chain_overrides.iter().collect();
+    sorted.sort_by(|a, b| a.entity.cmp(&b.entity).then(a.chain.cmp(&b.chain)));
+    h.write_usize(sorted.len());
+    for o in sorted {
+        h.write_usize(o.entity.len());
+        h.write(o.entity.as_bytes());
+        h.write(&o.chain.0.to_le_bytes());
+        h.write_u8(match o.side {
+            None => 0,
+            Some(ChainSide::Inside) => 1,
+            Some(ChainSide::Outside) => 2,
+            Some(ChainSide::Left) => 3,
+            Some(ChainSide::Right) => 4,
+        });
+        h.write_u8(u8::from(o.reverse));
     }
 }
 

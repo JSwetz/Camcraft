@@ -66,6 +66,9 @@ mod contour5d_window;
 // #5890: a plain click picks one face (the flat top beside fillets), a double-click the tangent faces.
 #[path = "operations/fillet_top_face.rs"]
 mod fillet_top_face;
+// #5837: the 3D Finish split and floors through the operation layer.
+#[path = "operations/finish_split_floors.rs"]
+mod finish_split_floors;
 
 use flecs_ecs::prelude::World;
 
@@ -4429,121 +4432,6 @@ fn ladder_number_case(bottom_z: f64) {
 }
 
 #[test]
-fn the_split_and_the_floors_generate_through_the_operation_layer() {
-    // The dispatch doors, not the kernels. The plateau is the
-    // partition's smallest honest witness - five faces, a floor the
-    // march owns, walls steep enough for the rings - and the app's
-    // envelope verdict reads it in seconds instead of minutes. The
-    // dome's physics (the split's border verdicts, Flat's refusal of
-    // the unreachable rim disc) are pinned at the kernel door by the
-    // motion twin in finish3d.rs; here only the doors ride.
-    use camcraft_app::geometry::Triangle;
-    let world = new_world();
-    let mut history = History::default();
-    box_stock(&world, &mut history, 60.0, 60.0, 25.0);
-    add_tool(&world, &mut history, "BN-0600");
-    let quad = |p: [Point3; 4]| {
-        vec![
-            Triangle::new(p[0], p[1], p[2]),
-            Triangle::new(p[0], p[2], p[3]),
-        ]
-    };
-    let (a, b, c, d) = (
-        Point3::new(0.0, 0.0, 0.0),
-        Point3::new(10.0, 0.0, 0.0),
-        Point3::new(10.0, 10.0, 0.0),
-        Point3::new(0.0, 10.0, 0.0),
-    );
-    let (e, f, g, h) = (
-        Point3::new(0.0, 0.0, 5.0),
-        Point3::new(10.0, 0.0, 5.0),
-        Point3::new(10.0, 10.0, 5.0),
-        Point3::new(0.0, 10.0, 5.0),
-    );
-    let walls = vec![
-        quad([a, b, f, e]),
-        quad([b, c, g, f]),
-        quad([c, d, h, g]),
-        quad([d, a, e, h]),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>();
-    let plateau = {
-        let mut facets = walls.clone();
-        facets.extend(quad([e, f, g, h])); // top
-        Mesh::from_facets(facets)
-    };
-    let tube = Mesh::from_facets(walls);
-    history.execute(&world, ImportModel::from_mesh("plateau", plateau));
-    history.execute(&world, ImportModel::from_mesh("tube", tube));
-    let pat = |q: camcraft_app::finishing3d::FinishPattern| {
-        let mut ask = finish_params(5.0, 0.0, 0.1);
-        let OpParams::Finish3D { pattern, .. } = &mut ask else {
-            panic!("finish3d params expected");
-        };
-        *pattern = q;
-        ask
-    };
-    for (name, src, q) in [
-        ("FP", "plateau", camcraft_app::finishing3d::FinishPattern::Parallel),
-        ("FS", "plateau", camcraft_app::finishing3d::FinishPattern::SteepShallow),
-        ("FF", "plateau", camcraft_app::finishing3d::FinishPattern::Flat),
-    ] {
-        history.execute(
-            &world,
-            CreateOperation::new(&world, name, "BN-0600", SrcRef::Entity(src.into()), pat(q))
-                .expect("create"),
-        );
-        history.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
-        assert_eq!(status(&world, name), OpStatus::Ok, "{name} must seat and cut");
-    }
-    let moves = |n: &str| cache(&world, n).expect("cached").path.moves;
-    let (fp, fs) = (moves("FP"), moves("FS"));
-    // The border law speaks only where a ring would ride shallow
-    // tangency; on prismatic ground the march already owns every
-    // floor and the wall rings stand all-steep, so the split rides
-    // the parallel BYTE FOR BYTE here - it may drop nothing. (Where
-    // the rings do speak - the dome's cap - the motion twin pins
-    // the difference.)
-    assert!(!fs.is_empty(), "the split went silent on the plateau");
-    assert_eq!(fs, fp, "the partition dropped a cut it did not own");
-    // The floors ride the programmed depth: every cutting row below
-    // clearance sits on z 5 - Flat never descends the walls it cannot
-    // hold a ball against.
-    assert!(
-        moves("FF")
-            .iter()
-            .filter(|m| matches!(m.kind, MoveKind::Feed | MoveKind::Plunge)
-                && m.to.z < 25.0 - 1e-6)
-            .all(|m| (m.to.z - 5.0).abs() <= 1e-6),
-        "a floor row sank off the floor"
-    );
-    // A wall with no floor anywhere: Flat's Empty answer must reach
-    // the user as a command refusal, not a silent nothing - and the
-    // op must stay where nothing wrong can post.
-    history.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "FT",
-            "BN-0600",
-            SrcRef::Entity("tube".into()),
-            pat(camcraft_app::finishing3d::FinishPattern::Flat),
-        )
-        .expect("create"),
-    );
-    let CommandError::Machining(msg) = GenerateOperation::new(&world, "FT")
-        .err()
-        .expect("a floorless tube must refuse the floors")
-    else {
-        panic!("expected a machining refusal");
-    };
-    assert!(msg.contains("no floor"), "{msg}");
-    assert_eq!(status(&world, "FT"), OpStatus::Never, "a refusal cuts nothing");
-}
-
-#[test]
 fn the_blend_pattern_generates_through_the_operation_layer() {
     // M2.5 D's door. A 38-degree sheet is shallow by the 45 flag and
     // past the band line, so the split and the Blend cannot cut the
@@ -6788,6 +6676,7 @@ fn stub_tool() -> Tool {
         diameter: 8.0,
         corner_r: 4.0,
         tip_angle: 0.0,
+        thread_form: Default::default(),
         pitch: 0.0,
         nose_radius: 0.0,
         width: 0.0,

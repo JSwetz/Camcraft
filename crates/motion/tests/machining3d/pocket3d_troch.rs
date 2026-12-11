@@ -256,3 +256,22 @@ fn a_strategy_that_is_not_adaptive_reads_no_method() {
     assert_eq!(a.moves, b.moves);
     assert_eq!(a.notes, b.notes);
 }
+
+/// #6124: a Trochoidal level that cuts beside the model counts as a cut
+/// beside it, so one deeper level too narrow for the tool keeps only the
+/// skipped-level note, never the "cut no level beside the model" note
+/// the app refuses on.
+#[test]
+fn a_trochoidal_run_that_cut_beside_the_model_is_not_named_uncut() {
+    use camcraft_motion::machining3d::{NO_LEVEL_ON_MODEL, SKIPPED_LEVELS};
+    // A boss over the X end up to -1 (Z -3 and -6 cut beside it), and a
+    // step to -7 over all but a 3 mm strip (Z -9 is too narrow).
+    let mut f = box_facets([-5.0, -5.0, -12.0], [39.0, 21.0, -9.0]);
+    f.extend(box_facets([22.0, -5.0, -9.0], [39.0, 21.0, -1.0]));
+    f.extend(box_facets([-5.0, 3.0, -9.0], [22.0, 21.0, -7.0]));
+    let p = Pocket3DParams { bottom_z: -9.0, ..params(PocketStrategy::Adaptive) };
+    let path = pocket3d_trochoidal(&f, &footprint(), &p, false, None, None).unwrap_or_else(|e| panic!("trochoidal 3-D rough: {e}"));
+    assert!(path.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.to.z + 6.0).abs() < 1e-6), "Z -6 cuts beside the boss");
+    assert!(path.notes.iter().any(|n| n.starts_with(SKIPPED_LEVELS)), "Z -9 is named skipped: {:?}", path.notes);
+    assert!(!path.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)), "{:?}", path.notes);
+}
