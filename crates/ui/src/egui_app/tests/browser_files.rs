@@ -117,7 +117,7 @@ fn post_downloads_the_gated_program_and_a_refusal_offers_nothing() {
     h.run();
     {
         let st = &h.state().state;
-        assert!(st.status.starts_with("post refused: "), "status: {}", st.status);
+        assert!(st.status.starts_with("Post refused"), "status: {}", st.status);
         assert!(st.post_refusal.is_some(), "the reason gets its window");
         assert!(browser_files::take_offered().is_empty(), "a refused post offers nothing");
     }

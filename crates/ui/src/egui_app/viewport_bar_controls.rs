@@ -111,7 +111,7 @@ fn checked_input(
     to_world: impl FnOnce(f64) -> f64,
 ) -> Option<(String, f64)> {
     if raw.is_empty() {
-        state.status = format!("part not {verb}: {noun} is zero");
+        *state.status = format!("part not {verb}: {noun} is zero");
         return None;
     }
     let Ok(parsed) = raw.parse::<f64>() else {
@@ -138,7 +138,7 @@ fn checked_input(
         return None;
     };
     if world.abs() <= min_abs {
-        state.status = format!("part not {verb}: {noun} is zero");
+        *state.status = format!("part not {verb}: {noun} is zero");
         return None;
     }
     Some((name, world))

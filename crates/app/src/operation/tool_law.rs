@@ -146,7 +146,10 @@ pub fn cutting_radius(tool: &crate::tools::Tool) -> Result<f64, String> {
     if !matches!(tool.kind, ToolKind::Tap | ToolKind::ThreadMill | ToolKind::ThreadMillSingle) {
         return Ok(radius);
     }
-    let core = radius - crate::machining2d::THREAD_DEPTH_PER_PITCH * tool.pitch;
+    // #987: a thread mill's teeth stand the internal depth of its own
+    // form high; a tap keeps the ISO reading (no other tap form is cut).
+    let form = if tool.kind == ToolKind::Tap { crate::machining2d::ThreadForm::Iso60 } else { tool.thread_form };
+    let core = radius - form.depth(tool.pitch, false);
     if !(core.is_finite() && core > 0.0) {
         return Err(format!("{} leaves no thread core (diameter {}, pitch {})", tool.kind, tool.diameter, tool.pitch));
     }

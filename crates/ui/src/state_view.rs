@@ -44,7 +44,7 @@ impl State {
         self.ribbon_view.folded = prefs.ribbon_folded;
         self.view_store = Some(path.to_path_buf());
         if let Some(why) = note {
-            self.status = why;
+            *self.status = why;
         }
     }
 
@@ -100,7 +100,7 @@ impl State {
     pub(crate) fn select_line_width(&mut self, next: view::LineWidth) {
         self.line_width = next;
         self.persist_view();
-        self.status = format!("line width: {} pt", next.word());
+        *self.status = format!("line width: {} pt", next.word());
     }
 
     /// #4563: choose the UI scale; kept at once. The shell zooms egui to
@@ -108,7 +108,7 @@ impl State {
     pub(crate) fn select_ui_scale(&mut self, next: view::UiScale) {
         self.ui_scale = next;
         self.persist_view();
-        self.status = format!("UI scale: {}", next.word());
+        *self.status = format!("UI scale: {}", next.word());
     }
 
     /// #5499: fold the ribbon to its tab row, or open it; kept at once.
@@ -129,7 +129,7 @@ impl State {
         }
         self.antialias = next;
         self.persist_view();
-        self.status = format!("anti-aliasing: {}", next.word());
+        *self.status = format!("anti-aliasing: {}", next.word());
     }
 
     /// #2177: add `line` to the status line once - a refusal that every
@@ -137,7 +137,7 @@ impl State {
     /// status line still shows it.
     pub(crate) fn say_once(&mut self, line: &str) {
         if !self.status.contains(line) {
-            self.status += &format!(" | {line}");
+            *self.status += &format!(" | {line}");
         }
     }
 }

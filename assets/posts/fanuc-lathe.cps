@@ -44,6 +44,24 @@ explainWords = {
 explainTool = "station-offset";
 programUnits = "mm inch"; // #902 / #977: writes the document's unit (postOptions.Units), G21 / G20
 
+// #6321: the machine file states the G code system. Unstated is system A.
+// This post writes system A words only and refuses system B and system C by name.
+declaredOptions = {
+  gCodeSystem: {
+    type: "enum",
+    title: "G code system",
+    group: "Behavior",
+    description: "Fanuc lathe G code system. machine reads the machine file. Unstated is system A. This post writes system A words and refuses system B and system C by name",
+    choices: [
+      { id: "machine", title: "From machine" },
+      { id: "A", title: "System A" },
+      { id: "B", title: "System B" },
+      { id: "C", title: "System C" },
+    ],
+    default: "machine",
+  },
+};
+
 // #1388: optional explanations; conservative house budgets, not control maxima.
 explains = "paren";
 commentMax = 60;
@@ -247,6 +265,7 @@ var liveCTravel = false;   // the machine states a C travel (#906)
 var liveCSense = 1;        // +1 right-hand about +Z, -1 clockwise (-Z axis)
 var C_TOL = 0.005;         // mm a C-turned tip may stand off the station (lattice + milli-degree words)
 var inch = false;          // the document's unit is inch (onOpen, #902/#977: postOptions.Units)
+var gcodeDead = false;     // #6321: system B or C was refused; write no system A words
 
 // ------------------------------------------------------------ helpers
 function has(v) { return v !== null && v !== undefined && isFinite(v); }
@@ -279,6 +298,7 @@ function incrText(n) { return fixed(n / (inch ? 10000 : 1000), inch ? 4 : 3); } 
 function incrLen(n) { return pt(incrText(n)); }                                   // ... and as a length word
 function ff(v) { return has(v) && v > 0 ? String(Math.round(v)) : "0"; }
 function block(words) {
+  if (gcodeDead) return;
   var a = [];
   for (var i = 0; i < words.length; i++) {
     if (words[i] !== "" && words[i] !== null && words[i] !== undefined) a.push(words[i]);
@@ -447,6 +467,23 @@ function toolNote() {  // just before the tool change it describes
   toolKind = ""; toolCr = 0; toolQ = 0;
 }
 
+function optStr(k, def) {
+  return typeof postOptions !== "undefined" && postOptions && typeof postOptions[k] === "string" ? postOptions[k] : def;
+}
+// #6321: machine reads the file. Unstated is system A. A, B and C are the only names.
+function gCodeSystem() {
+  var c = optStr("gCodeSystem", "machine");
+  if (c === "machine") {
+    var s = typeof machine !== "undefined" && machine.gCodeSystem ? String(machine.gCodeSystem) : "";
+    return s === "" ? "A" : s;
+  }
+  return c;
+}
+function systemNote(sys) {
+  if (sys === "B") return "G CODE SYSTEM B, PARAMETER 3401 BIT 6 = 1";
+  if (sys === "C") return "G CODE SYSTEM C, PARAMETER 3401 BIT 7 = 1";
+  return "G CODE SYSTEM A, PARAMETER 3401 BITS 6 AND 7 = 0";
+}
 function onOpen() {
   var nm = (typeof machine !== "undefined" && machine.name) || "CAMCRAFT";
   writeln("%");
@@ -454,6 +491,18 @@ function onOpen() {
   // comment text, so `Tormach 770MX (ML)` never nests.
   block([oWord(), "(" + (progComment() || clean(nm) || "CAMCRAFT") + ")"]);
   inch = typeof postOptions !== "undefined" && postOptions.Units === "inch";
+  var sys = gCodeSystem();
+  if (sys !== "A" && sys !== "B" && sys !== "C") {
+    refuse("Fanuc lathe post refuses G code system " + sys + ": state A, B or C");
+    gcodeDead = true;
+    return;
+  }
+  note(systemNote(sys));
+  if (sys === "B" || sys === "C") {
+    refuse("Fanuc lathe post refuses G code system " + sys + ": this post writes system A words only");
+    gcodeDead = true;
+    return;
+  }
   block([inch ? "G20" : "G21", "G18", "G40", "G80", "G99"]);   // unit, ZX plane, no nose comp, feed/rev
 }
 
@@ -1127,6 +1176,7 @@ function onCycle() {
 
 // ------------------------------------------------------------ footer
 function onClose() {
+  if (gcodeDead) return;
   endPreamble();
   // #504: a trip home with nothing written after it (a trailing Go
   // home) already is the program-end home - written once, not twice.

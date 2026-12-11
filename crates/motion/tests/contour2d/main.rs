@@ -16,6 +16,7 @@ mod contour_finish_bands;
 mod contour_finish_each;
 mod contour_finish_whole;
 mod contour_inside_ramp;
+mod contour_later_entry;
 mod contour_outside_floor;
 mod contour_start;
 mod contour_start_comp;

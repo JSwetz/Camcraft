@@ -20,8 +20,9 @@ mod engine;
 pub(crate) use engine::{bind_weights, weights_bound};
 mod fold;
 mod fold_header;
-mod fold_state;
+pub(crate) mod fold_state;
 mod issues_fold;
+pub(crate) mod issues_tip;
 mod measure;
 mod places;
 mod setups;
@@ -373,7 +374,7 @@ impl Workspace {
     /// strip, which says the card's state (`fold_header`).
     pub(crate) fn chips(&mut self, ui: &mut egui::Ui, state: &mut State, pal: &Tokens) {
         if let Some(why) = self.tell.take() {
-            state.status = format!("panel layout: {why}");
+            *state.status = format!("panel layout: {why}");
         }
         let Some(engine) = self.engine.as_mut() else { return };
         fold_header::paint(ui, engine, state, pal);

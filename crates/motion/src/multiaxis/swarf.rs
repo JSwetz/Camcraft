@@ -16,6 +16,12 @@
 //! the previous pass - the finishing pass's promise cannot hide a
 //! gouge the rough pass left behind.
 //!
+//! A ruled flank that is not developable (#5793: a blade whose
+//! sections turn) holds a TWISTED ruling: the field carries it per
+//! facet, the stamp lifts each pose off it until the flank is proved
+//! in air ([`super::stamp_twist`]), and the path says what the twist
+//! costs in its notes.
+//!
 //! Provenance: swarf (side machining of ruled surfaces) and
 //! multi-pass roughing/finishing ladders are standard CAM practice;
 //! the developability test used to find the direction is textbook
@@ -29,7 +35,8 @@ use crate::machining2d::GenError;
 
 use super::entry_ramp;
 use super::ruling;
-use super::stamp::stamp_axes_ruled;
+use super::stamp::stamp_axes_twisted;
+use super::stamp_between::guard_between;
 use super::stamp_link::{guard_turns, link_swings};
 use super::tilt::AxisControl;
 
@@ -46,11 +53,16 @@ fn pose_and_link(
     p: &Finish3DParams,
 ) -> Result<Toolpath, GenError> {
     let (led, said) = lead_in(base, facets, r, p);
-    let posed = stamp_axes_ruled(&led, facets, r, c, Point3::new(f.ux, f.uy, 0.0), &f.ruled, p.tolerance)?;
+    let posed = stamp_axes_twisted(&led, facets, r, c, Point3::new(f.ux, f.uy, 0.0), &f.ruled, &f.twist, p.tolerance)?;
     // #1015: the link laws judge a posed world path; it rides their refusals.
     let (mut linked, links) = link_swings(&posed, facets, r, p.clearance_z, p.plunge_feed).map_err(|e| e.with_ghost(&posed))?;
     guard_turns(&linked, p.clearance_z).map_err(|e| e.with_ghost(&linked))?;
+    // #6232: the stamp proved each station at its own end pose only
+    // (`flank_clear`); every non-rapid move of `linked` that leans at
+    // either end is proved between its ends here, or the path refuses.
+    guard_between(&linked, facets, r, p.tolerance).map_err(|e| e.with_ghost(&linked))?;
     linked.notes.extend(said);
+    linked.notes.extend(twist_note(f, r, p));
     if links > 0 {
         linked.notes.push(format!(
             "swarf: {links} pose hand-off(s) past {} deg linked through air along the contact normal",
@@ -58,6 +70,26 @@ fn pose_and_link(
         ));
     }
     Ok(linked)
+}
+
+/// What a twisted ruling costs, said once (#5793): the rate the normal
+/// turns about the ruling, and the error a flank lying on the ruling
+/// over the cut's own height would carry - the reading that says why
+/// the poses stand lifted off the ruling. None on a developable field.
+fn twist_note(f: &ruling::Field, r: f64, p: &Finish3DParams) -> Option<String> {
+    if f.twist.is_empty() {
+        return None;
+    }
+    let len = (p.top_z - p.bottom_z).abs();
+    Some(format!(
+        "swarf: the ruling is twisted (the flank is not developable): the normal turns {:.2} deg/mm \
+         about it, so a flank lying on {len:.1} mm of it would stand up to {:.3} mm in the surface; each pose \
+         is lifted off the ruling until its flank is proved clear to the tolerance {:.3} mm, and the \
+         ball cuts the flank",
+        f.twist_rate.to_degrees(),
+        f.flank_error(r, len),
+        p.tolerance
+    ))
 }
 
 /// The first raster entry under the sloped-entry law (#15): with

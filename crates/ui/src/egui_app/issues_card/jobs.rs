@@ -301,12 +301,12 @@ pub(crate) fn apply(state: &mut State, ask: JobAsk) {
                 // whole batch; nothing was written, the old paths stay.
                 state.cancel_generation();
             } else if let Some(name) = state.gen_jobs.cancel_running() {
-                state.status = format!("generation of {name} cancelled - its old toolpath stays");
+                *state.status = format!("generation of {name} cancelled - its old toolpath stays");
             }
         }
         JobAsk::Unqueue(name) => {
             if state.gen_jobs.unqueue(&name) {
-                state.status = format!("generation of {name} taken out of the queue - its old toolpath stays");
+                *state.status = format!("generation of {name} taken out of the queue - its old toolpath stays");
             }
         }
     }

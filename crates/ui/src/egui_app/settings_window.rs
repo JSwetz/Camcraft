@@ -24,6 +24,7 @@ use solidcraft_ui_kit::{Icon, settings_page};
 use super::layout;
 use super::settings_graphics as graphics;
 use super::settings_rows::row;
+use crate::shortcut_keys::command_key_for;
 use crate::state::{CommandKind, State};
 
 /// The window title and its AccessKit name.
@@ -239,7 +240,7 @@ const PAGES: &[Page<State>] = &[
 ];
 
 /// Theme and colour vision. A pick runs the same `SelectTheme` /
-/// `SelectColorVision` that the Theme door queues (theme_drop.rs), at
+/// `SelectColorVision` that the Theme door queues (panes/theme_door.rs), at
 /// once (`State::settings_pick`).
 fn appearance(ui: &mut Ui, state: &mut State) {
     let theme = theme_of(&state.world);
@@ -305,11 +306,26 @@ fn appearance_defaults(state: &mut State) {
     }
 }
 
+/// #6440: the UI scale hint names the command key of this platform (`Cmd` on
+/// macOS, `Ctrl` elsewhere), the key `ui_scale::frame` reads.
+pub(crate) fn ui_scale_hint_for(macos: bool) -> String {
+    let key = command_key_for(macos);
+    format!(
+        "The size of the whole application: text, icons and spacing. {key}+Plus, {key}+Minus and {key}+0 change it too."
+    )
+}
+
+/// The hint of this platform, built once (the platform never changes).
+fn ui_scale_hint() -> &'static str {
+    static HINT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    HINT.get_or_init(|| ui_scale_hint_for(cfg!(target_os = "macos")))
+}
+
 /// #4563: the UI scale. A pick is a per-user view setting (never a
 /// command); the shell zooms egui to it (`ui_scale.rs`).
 fn ui_scale_row(ui: &mut Ui, state: &mut State) {
     let mut chose = None;
-    let hint = "The size of the whole application: text, icons and spacing. Ctrl+Plus, Ctrl+Minus and Ctrl+0 change it too.";
+    let hint = ui_scale_hint();
     row(ui, UI_SCALE, Some(hint), |ui| {
         layout::prop_row_hint(ui, UI_SCALE, hint, |ui| {
             let r = ComboBox::from_id_salt("settings-ui-scale").selected_text(state.ui_scale.word()).show_ui(ui, |ui| {
@@ -331,9 +347,7 @@ fn ui_scale_row(ui: &mut Ui, state: &mut State) {
 fn updates(ui: &mut Ui, state: &mut State) {
     let help = "Check GitHub for new releases once per day on startup";
     let mut on = state.check_for_updates;
-    let changed = row(ui, CHECK_FOR_UPDATES, Some(help), |ui| {
-        layout::check_row(ui, CHECK_FOR_UPDATES, &mut on).on_hover_text(help).changed()
-    });
+    let changed = solidcraft_ui_kit::checkbox(ui, CHECK_FOR_UPDATES, &mut on).on_hover_text(help).changed();
     if changed {
         set_check_for_updates(state, on);
     }

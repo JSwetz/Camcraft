@@ -80,6 +80,7 @@ pub fn contour_auto_side(
 ) -> Option<bool> {
     if !super::contour_sketch::is_sketch_contour(world, src, params)
         && !super::chamfer_sketch::is_sketch_chamfer(world, src, params)
+        && !super::plasma_sketch::is_sketch_plasma(world, src, params)
         && matches!(src, SrcRef::Stock | SrcRef::Entity(_))
     {
         return Some(false);
@@ -453,7 +454,7 @@ pub(super) fn selection_geometry_in(
                             plane_xy(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), frame)
                         })
                         .collect();
-                    push_loop(&label, pts, &mut loops, &mut rims)?;
+                    push_patch_ring(&label, (&features, pid), pts, &mut loops, &mut rims)?;
                     drew = true;
                 }
                 if !drew {
@@ -508,13 +509,13 @@ pub(super) fn selection_geometry_in(
         loops = region.loops().to_vec();
     }
     let mut auto = machining2d::AutoSide::Outside;
-    if matches!(params, OpParams::Contour { side: Side::Auto, .. }) && !loops.is_empty() {
+    if matches!(params, OpParams::Contour { side: Side::Auto, .. } | OpParams::Chamfer2D { side: Side::Auto, .. }) && !loops.is_empty() {
         // #1933: Auto asks which side of the rings holds the material AT
         // THE RINGS' OWN LEVEL - a blind bore's floor fills the XY
         // silhouette, never the section at the mouth. The loop count and
         // winding are untouched either way (M1.5.4 issue 2).
-        auto = super::contour_auto_pick::auto_side_of_picks(world, setup, items, &loops, &stitched, frame)?;
-        if let (machining2d::AutoSide::Inside, Some(n)) = (&auto, &mut notes) {
+        auto = super::contour_auto_pick::auto_side_of_picks(world, setup, items, &loops, &stitched, frame, matches!(params, OpParams::Chamfer2D { .. }))?;
+        if let (machining2d::AutoSide::Inside, Some(n), OpParams::Contour { .. }) = (&auto, &mut notes, params) {
             n.push("machining inside the ring - the selection bounds air".into());
         }
     }

@@ -141,6 +141,16 @@ impl AreaControls {
             || self.open.is_some()
     }
 
+    /// #5678: the distance (mm) and corner style by which the Boundary
+    /// offset grows a selection's own area, where a positive offset is
+    /// the only region control that is set; None otherwise. A closed
+    /// area ignores `outer_offset`.
+    #[must_use]
+    pub fn grows_selection(&self) -> Option<(f64, CornerStyle)> {
+        let alone = self.containment.is_none() && self.extension == 0.0 && self.extra.is_empty() && self.open.is_none();
+        (alone && self.offset.is_finite() && self.offset > 0.0).then_some((self.offset, self.corner))
+    }
+
     /// The identity - nothing stamped, nothing saved, nothing changed.
     #[must_use]
     pub fn is_default(&self) -> bool {

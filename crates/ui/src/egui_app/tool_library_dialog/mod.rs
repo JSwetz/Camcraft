@@ -52,6 +52,7 @@ pub(crate) mod categories;
 pub(crate) mod component_edit;
 pub(crate) mod components;
 pub(crate) mod convert;
+mod delete_prompt;
 mod details_tab;
 pub(crate) mod frame;
 pub(crate) mod holder_drawing;

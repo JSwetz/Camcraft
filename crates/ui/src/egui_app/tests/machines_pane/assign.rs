@@ -132,7 +132,7 @@ fn double_click_refused_machine_does_not_queue_an_assignment() {
     super::click_row(&mut h, &row_label(&valid));
     h.run_steps(2);
     let bad = camcraft_app::machine::library::MachineEntry::from_file(&path);
-    let reason = bad.assign_block(&h.state().state.world).expect("refused machine");
+    assert!(bad.assign_block(&h.state().state.world).is_some(), "refused machine");
     h.state_mut().state.machines_pane.list.as_mut().expect("catalogue").push(bad.clone());
     h.run_steps(2);
     h.get_by_label(&row_label(&bad)).scroll_to_me();
@@ -143,6 +143,6 @@ fn double_click_refused_machine_does_not_queue_an_assignment() {
     assert_eq!(h.state().state.status, status, "a refused row never queues an assignment");
     assert_eq!(camcraft_app::machine::of(&h.state().state.world), before);
     assert!(button_disabled(&h));
-    h.get_by_label(&format!("Cannot assign: {reason}"));
+    h.get_by_label("Cannot assign - fails validation");
     std::fs::remove_file(path).expect("remove refused machine");
 }

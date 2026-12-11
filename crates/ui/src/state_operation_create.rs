@@ -29,7 +29,7 @@ impl State {
             Ok(command) => {
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
-                self.status = format!("operation {name} created from cut recipe '{}'", recipe.name);
+                *self.status = format!("operation {name} created from cut recipe '{}'", recipe.name);
             }
             Err(err) => self.refuse(ErrorScope::Operation, err.to_string()),
         }

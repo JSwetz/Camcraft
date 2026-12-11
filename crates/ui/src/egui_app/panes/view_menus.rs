@@ -23,6 +23,9 @@ pub(in crate::egui_app) fn dots(label: &str) -> String {
     }
 }
 
+/// The label of the row that opens the Settings window's full theme list (#5964).
+pub(in crate::egui_app) const MORE_THEMES: &str = "More themes...";
+
 /// The Colour vision group title of View > Theme.
 pub(in crate::egui_app) const COLOUR_VISION: &str = "Colour vision";
 
@@ -57,7 +60,7 @@ pub(super) fn theme(rows: &mut Rows, state: &State) -> Vec<Item> {
     for (label, cmd) in state.theme_door_options() {
         if matches!(cmd, CommandKind::SelectThemeDialog) {
             // #5964: the kit's themes are in the Settings window's list.
-            out.push(rows.item(&dots(crate::egui_app::theme_drop::MORE_THEMES), Act::MoreThemes));
+            out.push(rows.item(&dots(MORE_THEMES), Act::MoreThemes));
         }
         let why = if state.browser_build { crate::browser_files::refusal(&cmd, false) } else { None };
         let text = dots(&label);

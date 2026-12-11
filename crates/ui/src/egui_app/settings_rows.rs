@@ -38,6 +38,17 @@ pub(crate) fn row<R>(ui: &mut Ui, label: &str, help: Option<&str>, add: impl FnO
     out
 }
 
+/// The label column of a kit block (`settings_block_hint`), in points.
+const BLOCK_LABEL_W: f32 = 200.0;
+
+/// #5957 part 2: a page row on the kit's own block: the label and the help
+/// on the left, the control on the right, searched and followed by the kit.
+/// The kit's `checkbox` with an empty label takes this row's label as its
+/// name.
+pub(crate) fn block<R>(ui: &mut Ui, label: &str, help: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> R {
+    solidcraft_ui_kit::settings_block_hint(ui, label, help, BLOCK_LABEL_W, add)
+}
+
 fn drawn<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
     let r = ui.scope(add);
     (r.inner, r.response.rect)

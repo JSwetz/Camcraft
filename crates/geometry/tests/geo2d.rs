@@ -5,6 +5,8 @@
 //! Gate map (M4.4): covers camcraft_geometry::geo2d,
 //! camcraft_geometry::hole_pattern.
 
+#[path = "geo2d/crossing.rs"]
+mod crossing;
 #[path = "geo2d/hole_pattern.rs"]
 mod hole_pattern;
 #[path = "geo2d/stock_cover.rs"]

@@ -142,6 +142,8 @@ mod scan_arc;
 mod scan_hidden;
 mod scan_near;
 mod scan_turned;
+// #6224: the sure cut, a column grid that bounds each whole cell from above.
+mod sure;
 mod tiles;
 mod wall_slack;
 
@@ -156,6 +158,7 @@ pub use columns::Columns;
 pub use partial::{clamp_frac, partial_move, PartialCut};
 pub use cut::{auto_cell, first_posed, simulate, SimOp, POSED_REFUSAL};
 pub(crate) use cut::{check_ops, subtract_moves};
+pub use sure::simulate_sure;
 pub use deviate::{color_classes, deviate, Deviation, DEV_TOL, ProgramSim, SimSurface};
 pub use dexel::{reach, Dexel};
 pub use dexel_box::{simulate_box, BOX_ARC_REFUSAL};

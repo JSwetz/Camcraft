@@ -49,9 +49,17 @@ mod carried_stock_depths;
 mod contour_dive_carry_precision;
 #[path = "operations/contour_arc_lead_ramp.rs"]
 mod contour_arc_lead_ramp;
+// #5611: a contour tab's thickness in the stock under a through cut.
+#[path = "operations/tab_height_stock.rs"]
+mod tab_height_stock;
+#[path = "operations/tab_note_cut.rs"]
+mod tab_note_cut;
 // #1449 (third slice): the Slot's pre-drilled entry.
 #[path = "operations/predrilled_slot.rs"]
 mod predrilled_slot;
+// #1929: cutter-centre distance pins for 2D Contour routes and centreline Trace post-gouge gate proof.
+#[path = "operations/contour_centre_distance.rs"]
+mod contour_centre_distance;
 // #5643: a 5-Axis Contour band inside a through window.
 #[path = "operations/contour5d_window.rs"]
 mod contour5d_window;
@@ -6780,6 +6788,7 @@ fn stub_tool() -> Tool {
         diameter: 8.0,
         corner_r: 4.0,
         tip_angle: 0.0,
+        thread_form: Default::default(),
         pitch: 0.0,
         nose_radius: 0.0,
         width: 0.0,

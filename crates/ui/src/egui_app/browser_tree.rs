@@ -110,7 +110,7 @@ pub(crate) fn model_row_marks(is_fixture: bool, hidden: bool) -> (String, tree_r
 }
 
 /// A Fixtures child row's suffix (#339 slice 4): how the gate judges
-/// the steel - `mesh`, or `box only: <reason>` - then the hidden marker.
+/// the steel - `mesh`, or `box only` (its reason is in the Issues card) - then the hidden marker.
 pub(crate) fn fixture_row_suffix(mesh: Option<camcraft_app::fixture_view::MeshState>, hidden: bool) -> String {
     let mut suffix = mesh.map(|m| m.label()).unwrap_or_default();
     if hidden {

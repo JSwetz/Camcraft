@@ -20,6 +20,7 @@ use flecs_ecs::prelude::World;
 
 use crate::cl::Toolpath;
 use crate::fixture::FixtureBox;
+use crate::machine::Machine;
 use crate::tools::Tool;
 
 /// Whether the script that writes the program makes each section's first
@@ -32,18 +33,62 @@ use crate::tools::Tool;
 /// read the strict way (the traverse at the clearance height), never
 /// looser.
 pub(super) fn at_axis_top(world: &World, setup: Option<&str>, script: Option<&str>) -> bool {
-    let mounted;
-    let text = match script {
-        Some(text) => text,
-        None => match crate::posting::script_of(&crate::setup_mount::post_of(world, setup)) {
-            Ok((_, text)) => {
-                mounted = text;
-                &mounted
-            }
-            Err(_) => return false,
-        },
+    with_script(world, setup, script, |text| shipped(text) && declares(text))
+}
+
+/// #5777: whether the script that writes the program indexes an A B
+/// trunnion at the start of each section, so the first X/Y traverse runs
+/// at the machine's safe Z and the tool comes down only in the column of
+/// the start point. The shipped Haas post does so on a machine whose A
+/// tilt about X carries a B platter about Z, both turning the part
+/// (`trunnion()` in `assets/posts/haas.cps`): each section lifts with
+/// `G53 G0 Z` to the safe Z, turns `G0 A B` (also to A0 B0 for an
+/// upright setup: no section trusts where the last left the table), then
+/// states X/Y at that height, then Z (`trunFor`, `xyFirst`).
+///
+/// Only the shipped script is taken at that order, to the byte, and only
+/// while it declares `rotariesBeforeTraverse`. A user's copy, any other
+/// post, any other machine, and a machine that states no safe Z (the post
+/// then refuses the index) read the strict way, never looser.
+pub(super) fn indexes_trunnion(world: &World, setup: Option<&str>, machine: Option<&Machine>, script: Option<&str>) -> bool {
+    machine.is_some_and(ab_trunnion)
+        && with_script(world, setup, script, |text| {
+            shipped_in(text, SHIPPED_TRUNNION_INDEX_DIGESTS) && super::first_traverse_posed::declares_first(text)
+        })
+}
+
+/// The test of `trunnion()` in the shipped Haas post, on the mounted
+/// machine: rotaries named A and B, B riding on A, neither stated as not
+/// turning the part, A's axis along X and B's along Z; and a stated safe
+/// Z, without which the post refuses the index.
+fn ab_trunnion(m: &Machine) -> bool {
+    let rot = m.rotary_axes();
+    let named = |n: &str| rot.iter().find(|a| a.name.eq_ignore_ascii_case(n)).copied();
+    let along = |v: Option<[f64; 3]>, i: usize| {
+        v.is_some_and(|d| {
+            let n = d.iter().map(|c| c * c).sum::<f64>().sqrt();
+            n.is_finite() && n > 0.0 && (d[i] / n).abs() >= 0.999
+        })
     };
-    shipped(text) && declares(text)
+    let (Some(a), Some(b)) = (named("A"), named("B")) else {
+        return false;
+    };
+    b.parent.as_deref().is_some_and(|p| p.eq_ignore_ascii_case("A"))
+        && a.turns_part != Some(false)
+        && b.turns_part != Some(false)
+        && along(a.axis, 0)
+        && along(b.axis, 2)
+        && m.safe_retract_z.is_some_and(f64::is_finite)
+}
+
+/// `read` of the script that writes the program: `script` when the caller
+/// posts through a given script, else the setup's mounted post. A post
+/// that is gone or does not load reads `false`.
+fn with_script(world: &World, setup: Option<&str>, script: Option<&str>, read: impl Fn(&str) -> bool) -> bool {
+    match script {
+        Some(text) => read(text),
+        None => crate::posting::script_of(&crate::setup_mount::post_of(world, setup)).is_ok_and(|(_, text)| read(&text)),
+    }
 }
 
 /// Whether `text` matches, to the byte, the compile-time SHA-256 digest of a
@@ -52,13 +97,25 @@ pub(super) fn at_axis_top(world: &World, setup: Option<&str>, script: Option<&st
 /// keeps `#2282` intact (no post script text is compiled into desktop
 /// binaries) while refusing an in-place edit of the data-directory copy.
 fn shipped(text: &str) -> bool {
+    shipped_in(text, SHIPPED_AXIS_TOP_DIGESTS)
+}
+
+/// Whether `text` matches one of `digests` to the byte ([`shipped`]).
+fn shipped_in(text: &str, digests: &[(&str, usize, [u8; 32])]) -> bool {
     let bytes = text.as_bytes();
-    if !SHIPPED_AXIS_TOP_DIGESTS.iter().any(|(_, len, _)| *len == bytes.len()) {
+    if !digests.iter().any(|(_, len, _)| *len == bytes.len()) {
         return false;
     }
     let digest = sha256(bytes);
-    SHIPPED_AXIS_TOP_DIGESTS.iter().any(|(_, len, expected)| *len == bytes.len() && *expected == digest)
+    digests.iter().any(|(_, len, expected)| *len == bytes.len() && *expected == digest)
 }
+
+/// #5777: each shipped post whose posting tests pin the trunnion index at
+/// every section start ([`indexes_trunnion`]), by registry name, byte
+/// length and compile-time SHA-256 digest.
+#[allow(long_running_const_eval)]
+const SHIPPED_TRUNNION_INDEX_DIGESTS: &[(&str, usize, [u8; 32])] =
+    &[compiled_post_digest("Haas", include_bytes!("../../../../assets/posts/haas.cps"))];
 
 /// Each shipped post that declares `traverseAtAxisTop = true`, pinned by its
 /// registry name, byte length, and compile-time SHA-256 digest (`#6078`).
@@ -222,7 +279,7 @@ pub(super) fn in_start_column(path: &Toolpath, tool: &Tool, fixtures: &[FixtureB
 
 #[cfg(test)]
 mod tests {
-    use super::{sha256, shipped, SHIPPED_AXIS_TOP_DIGESTS};
+    use super::{sha256, shipped, shipped_in, SHIPPED_AXIS_TOP_DIGESTS, SHIPPED_TRUNNION_INDEX_DIGESTS};
     use std::collections::HashSet;
     use std::path::Path;
 
@@ -251,6 +308,22 @@ mod tests {
         ];
         for (input, expected) in cases {
             assert_eq!(hex(sha256(input.as_bytes())), expected, "input len {}", input.len());
+        }
+    }
+
+    /// #5777: each listed trunnion-indexing post is a shipped post whose
+    /// file matches its digest and declares `rotariesBeforeTraverse`; an
+    /// edited copy of it does not match.
+    #[test]
+    fn every_shipped_trunnion_index_post_matches_its_compiled_digest() {
+        let posts_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts");
+        for (name, _, _) in SHIPPED_TRUNNION_INDEX_DIGESTS {
+            let file = crate::posting::BUILTINS.iter().find(|(b, _)| b == name).map(|(_, f)| f.0);
+            let file = file.unwrap_or_else(|| panic!("{name} is not in BUILTINS"));
+            let disk = std::fs::read_to_string(posts_dir.join(file)).unwrap_or_else(|e| panic!("read {file}: {e}"));
+            assert!(shipped_in(&disk, SHIPPED_TRUNNION_INDEX_DIGESTS), "{name}: the shipped text matches its digest");
+            assert!(crate::post::dialect::turns_rotaries_first(&disk).unwrap_or(false), "{name} declares rotariesBeforeTraverse");
+            assert!(!shipped_in(&format!("{disk}\n"), SHIPPED_TRUNNION_INDEX_DIGESTS), "{name}: an edited copy does not match");
         }
     }
 

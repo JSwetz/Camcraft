@@ -691,6 +691,13 @@ pub struct ToolDto {
     /// inert 0.0 both fields were behaviorally equal to before.
     #[serde(default)]
     pub tip_angle: f64,
+    /// #987 addition, additive (no version step): a thread mill's form.
+    /// Absent from every older file and written only when it is not the
+    /// ISO 60-degree form; absent is that form. A word with no depth law
+    /// is refused at the read, by name. An older build reads a Whitworth
+    /// mill as a 55-degree ISO record and refuses its Thread operation.
+    #[serde(default, skip_serializing_if = "camcraft_tools::thread_form::ThreadForm::is_iso60")]
+    pub thread_form: camcraft_tools::thread_form::ThreadForm,
     #[serde(default)]
     pub pitch: f64,
     /// #894 addition, additive (no version step): a single-form thread
@@ -953,6 +960,7 @@ impl ToolDto {
             diameter: t.diameter,
             corner_r: t.corner_r,
             tip_angle: t.tip_angle,
+            thread_form: t.thread_form,
             pitch: t.pitch,
             // Written only when set, as before #3662 (0 is absent).
             pitch_min: (t.pitch_min != 0.0).then_some(t.pitch_min),
@@ -1044,6 +1052,7 @@ impl ToolDto {
             diameter: self.diameter,
             corner_r: self.corner_r,
             tip_angle: self.tip_angle,
+            thread_form: self.thread_form,
             pitch: self.pitch,
             pitch_min: self.pitch_min.unwrap_or(0.0),
             thread_hand: self.thread_hand,
@@ -1082,57 +1091,4 @@ impl ToolDto {
             form: self.form.clone(),
         }
     }
-}
-
-/// The file mirror of `operation::SrcRef` (names, like everywhere else).
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum SrcDto {
-    Stock,
-    Entity { name: String },
-    Selection { items: Vec<GeoSelDto> },
-}
-
-/// The file mirror of `operation::GeoSel`: a named entity and one of its
-/// feature ids. Ids are geometry hashes (stable ids), not positions, so a
-/// saved pick survives save/load and facet reorder.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct GeoSelDto {
-    pub entity: String,
-    pub feature: FeatureSelDto,
-}
-
-/// #1864: 32-digit lowercase hex encoding of [`sketch_chains::ChainId`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ChainIdDto(pub crate::geometry::sketch_chains::ChainId);
-
-impl Serialize for ChainIdDto {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_str(&self.0)
-    }
-}
-
-impl<'de> Deserialize<'de> for ChainIdDto {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let s = String::deserialize(d)?;
-        crate::geometry::sketch_chains::parse_chain_id_hex(&s)
-            .map(ChainIdDto)
-            .ok_or_else(|| serde::de::Error::custom(format!("invalid sketch chain id '{s}' - expected 32 lowercase hex digits")))
-    }
-}
-
-/// The file mirror of `operation::FeatureSel`.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum FeatureSelDto {
-    Face { id: u64 },
-    Chain { id: u64 },
-    Patch { id: u64 },
-    /// M13.4: additive - files written before it never carry the tag,
-    /// so they load unchanged.
-    Vertex { id: u64 },
-    /// #1864: canonical 32-digit hex `ChainId` on a DXF sketch entity.
-    SketchChain { id: ChainIdDto },
-    /// #1864: named layer on a DXF sketch entity.
-    SketchLayer { layer: String },
 }

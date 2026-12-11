@@ -71,6 +71,8 @@ mod tests_auto_depth;
 mod tests_guards;
 #[cfg(test)]
 mod tests_group;
+#[cfg(test)]
+mod tests_bore_door;
 
 pub use axial::{axial_doors, axial_warnings, AXIAL_TOL};
 pub use boss::recognize_bosses;

@@ -817,18 +817,14 @@ fn gated_ops(world: &World, stop_at_ungenerated: bool) -> Result<(OpList, OpList
     // A suppressed op (#110) is not in the program: skipped before the
     // freshness law, so a stale op the user left out never holds the
     // post - and the program sim walks this same list, so what it
-    // judges is still exactly what posts.
-    let all: Vec<(String, Entity)> = crate::setup::operation_order(world);
-    if all.is_empty() {
-        return Err("no operations to post".into());
+    // judges is still exactly what posts. #5855: the membership is the
+    // application's one answer (`active_program`), which the script and
+    // MCP `verify` read too.
+    let program = crate::active_program::membership(world);
+    if let Some(why) = program.refusal() {
+        return Err(why.into());
     }
-    let mut ops: Vec<(String, Entity)> = all
-        .into_iter()
-        .filter(|(_, e)| !model::operation_of(world, e).is_some_and(|op| op.suppressed))
-        .collect();
-    if ops.is_empty() {
-        return Err("no operations to post: every operation is suppressed".into());
-    }
+    let mut ops: Vec<(String, Entity)> = program.active;
 
     // Validate early: every operation must be generated and fresh
     // before a single record is built (a half-posted program is the
@@ -1075,9 +1071,8 @@ pub(crate) fn review_problem_of(world: &World, key: &str, entity: &Entity) -> Op
 
 /// Every unsuppressed operation still carrying migration `needs_review` notes (#1517).
 fn review_problems(world: &World) -> Vec<String> {
-    crate::setup::operation_order(world)
+    crate::active_program::active(world)
         .into_iter()
-        .filter(|(_, e)| !model::operation_of(world, e).is_some_and(|op| op.suppressed))
         .filter_map(|(name, e)| review_problem_of(world, &name, &e))
         .collect()
 }

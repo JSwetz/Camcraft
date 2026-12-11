@@ -57,6 +57,27 @@ impl ImportModel {
         Self::within_in(path, facet_budget, None)
     }
 
+    /// #5955: [`ImportModel::within_in`] that stops when `stop` is set: a
+    /// STEP or Solidcraft read is cancelled at the kernel's next
+    /// cancellation point and refused. A read with no such point (STL,
+    /// OBJ) runs to its end; the caller discards its result.
+    pub fn within_in_stoppable(
+        path: &Path,
+        facet_budget: Option<u64>,
+        units: Option<Unit>,
+        stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> Result<Self, CommandError> {
+        // The browser build has no kernel read to stop (and no worker
+        // thread); its import is refused or lands as `within_in` says.
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = stop;
+            Self::within_in(path, facet_budget, units)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        camcraft_geometry::with_user_stop(stop, || Self::within_in(path, facet_budget, units))
+    }
+
     /// [`ImportModel::within`] with the caller's length unit for a STEP
     /// file that states none (#1874). A STEP file that states no unit, with
     /// `None` here, is refused (`ImportError::StepUnitsMissing`): the model

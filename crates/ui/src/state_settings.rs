@@ -99,6 +99,7 @@ impl PrefsHold {
     }
 
     /// Hold a checked cadmpeg path change; false when nothing is held.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn hold_cadmpeg(&mut self, path: Option<String>) -> bool {
         if self.on {
             self.cadmpeg = Some(path);
@@ -107,6 +108,7 @@ impl PrefsHold {
     }
 
     /// The held cadmpeg path change, if one is held.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn cadmpeg(&self) -> Option<&Option<String>> {
         self.cadmpeg.as_ref()
     }
@@ -129,17 +131,7 @@ impl State {
     pub(crate) fn write_held_prefs(&mut self, keep: bool) -> Result<(), String> {
         self.prefs_hold.on = false;
         let mut failed = Vec::new();
-        if let Some(path) = self.prefs_hold.cadmpeg.take() {
-            match self.write_cadmpeg_path(path.clone()) {
-                Ok(()) => self.prefs_hold.wrote_cadmpeg = true,
-                Err(why) => {
-                    if keep {
-                        self.prefs_hold.cadmpeg = Some(path);
-                    }
-                    failed.push(why);
-                }
-            }
-        }
+        self.write_held_cadmpeg(keep, &mut failed);
         if self.prefs_hold.prefs.swap(false, Ordering::Relaxed)
             && let Err(why) = self.save_prefs()
         {
@@ -199,16 +191,6 @@ impl State {
             self.prefs_hold.base = self.settings.snapshot().map(|s| s.values.clone());
         }
         self.prefs_hold.seen = Some(self.setting_values());
-    }
-
-    /// Keep the typed cadmpeg path, if one is typed and differs from the
-    /// kept one; a refusal is named where it happens.
-    pub(crate) fn commit_cadmpeg_draft(&mut self) -> Result<(), String> {
-        let Some(text) = self.prefs_hold.cadmpeg_draft.take() else { return Ok(()) };
-        if text.trim() == self.cadmpeg_path().unwrap_or_default() || self.set_cadmpeg_path(&text) {
-            return Ok(());
-        }
-        Err(self.status.clone())
     }
 
     fn setting_values(&self) -> SettingValues {
@@ -278,14 +260,7 @@ impl State {
         }
         self.viewport_toolbar.clone_from(&s.viewport_toolbar);
         self.prefs_hold.cadmpeg.clone_from(&s.cadmpeg);
-        // A partly failed Apply of this window can have written a new path
-        // already; a path another writer put in the file stays.
-        if std::mem::take(&mut self.prefs_hold.wrote_cadmpeg)
-            && let Some(store) = self.prefs_store.clone()
-            && prefs::load(&store).0.cadmpeg_path != snapshot.cadmpeg_file
-        {
-            let _ = self.write_cadmpeg_path(snapshot.cadmpeg_file.clone());
-        }
+        self.restore_cadmpeg_file(snapshot);
         if prefs_changed {
             self.persist_prefs();
         }
@@ -296,6 +271,64 @@ impl State {
             let why = format!("settings put back without the {}: it no longer passes its check", failed.join(" and the "));
             self.refuse(ErrorScope::Setup, why);
         }
+    }
+}
+
+/// The cadmpeg path of the window. Desktop only, as its setters are
+/// (`state_prefs.rs`): a browser cannot start a program.
+#[cfg(not(target_arch = "wasm32"))]
+impl State {
+    /// Write the held cadmpeg path; a refused write is noted in `failed`
+    /// and, with `keep`, stays held.
+    fn write_held_cadmpeg(&mut self, keep: bool, failed: &mut Vec<String>) {
+        let Some(path) = self.prefs_hold.cadmpeg.take() else { return };
+        match self.write_cadmpeg_path(path.clone()) {
+            Ok(()) => self.prefs_hold.wrote_cadmpeg = true,
+            Err(why) => {
+                if keep {
+                    self.prefs_hold.cadmpeg = Some(path);
+                }
+                failed.push(why);
+            }
+        }
+    }
+
+    /// Keep the typed cadmpeg path, if one is typed and differs from the
+    /// kept one; a refusal is named where it happens.
+    pub(crate) fn commit_cadmpeg_draft(&mut self) -> Result<(), String> {
+        let Some(text) = self.prefs_hold.cadmpeg_draft.take() else { return Ok(()) };
+        if text.trim() == self.cadmpeg_path().unwrap_or_default() || self.set_cadmpeg_path(&text) {
+            return Ok(());
+        }
+        Err(self.status.clone())
+    }
+
+    /// A partly failed Apply of this window can have written a new path
+    /// already: write the snapshot's back. A path another writer put in the
+    /// file stays.
+    fn restore_cadmpeg_file(&mut self, snapshot: &SettingsSnapshot) {
+        if std::mem::take(&mut self.prefs_hold.wrote_cadmpeg)
+            && let Some(store) = self.prefs_store.clone()
+            && prefs::load(&store).0.cadmpeg_path != snapshot.cadmpeg_file
+        {
+            let _ = self.write_cadmpeg_path(snapshot.cadmpeg_file.clone());
+        }
+    }
+}
+
+/// #6566: the browser shell has no cadmpeg row: nothing is held or written.
+#[cfg(target_arch = "wasm32")]
+impl State {
+    fn write_held_cadmpeg(&mut self, _keep: bool, _failed: &mut Vec<String>) {
+        self.prefs_hold.cadmpeg = None;
+    }
+    pub(crate) fn commit_cadmpeg_draft(&mut self) -> Result<(), String> {
+        self.prefs_hold.cadmpeg_draft = None;
+        Ok(())
+    }
+    fn restore_cadmpeg_file(&mut self, snapshot: &SettingsSnapshot) {
+        let _ = &snapshot.cadmpeg_file;
+        self.prefs_hold.wrote_cadmpeg = false;
     }
 }
 
@@ -338,7 +371,7 @@ impl prefs_window::Host for State {
     fn apply(&mut self) -> Result<(), String> {
         // The kit takes the new snapshot next; the base follows it.
         self.prefs_hold.base = None;
-        self.status = "settings applied".to_owned();
+        *self.status = "settings applied".to_owned();
         Ok(())
     }
 

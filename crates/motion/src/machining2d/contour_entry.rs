@@ -14,6 +14,7 @@
 use std::f64::consts::TAU;
 
 use crate::cl::{MoveKind, PathBuilder};
+use crate::entry::Entry3D;
 use crate::entry_arc::{arc_lead_swept, push_vertical_arc, seg_dir};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
@@ -97,6 +98,19 @@ pub(super) fn wall_arc(
     // lower still) answers the one plunge law (`plunge_law`).
     super::contour_link::guard(b, p, s, arc.top.min(z_top), p.entry_top(), "the arc entry's axial drop");
     if z_top < air {
+        // #6262: this plunge is the wall arc's own drop, at the new arc
+        // start, from the rapid's stop down to the arc. A centre-cutting
+        // tool may take it; when that column is uncut it is a named
+        // stand-in, the same note the ring link writes (#6254). The guard
+        // above already refused a tool that may not plunge, and that
+        // refusal is not also a stand-in.
+        let tool_r = p.tool_diameter * 0.5;
+        if a.center_cutting
+            && p.over_stock(s)
+            && crate::plunge_law::into_solid(b, s, z_top, p.entry_top(), tool_r)
+        {
+            super::entry_warn::contour_stand_in_dive(b, Entry3D::Arc, s, z_top);
+        }
         b.push(MoveKind::Plunge, Point3::new(s.x, s.y, z_top), Some(p.plunge_feed));
     }
     push_vertical_arc(b, &arc, a.descent_feed(p.feed), a.plunge(p.plunge_feed));

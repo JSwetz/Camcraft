@@ -12,7 +12,10 @@
 //! Gate map (#671): covers post::cnc (PLASMA/TORCH records), post::
 //! cnc_torch, post::engine (the torch law), post::dump (torch records),
 //! post::machine (kind), app::posting (PLASMA_POSTS), the
-//! tormach-plasma.cps script.
+//! tormach-plasma.cps script. Module `dxf_sketch` (#1870) also covers
+//! app::operation (plasma_op chain overrides), app::commands (ImportDxf,
+//! SetOperationGeometry, generate), app::sketch, app::posting (fixture
+//! gate), app::project (plasma_dto), motion::plasma, cl torch records.
 
 mod common;
 
@@ -295,6 +298,7 @@ fn a_plasma_document_posts_through_the_app_gate() {
         rules: Default::default(),
         tabs: None,
         leads: Default::default(),
+        chain_overrides: Vec::new(),
         finish: Default::default(),
     };
     let src = SrcRef::Entity("plate".into());
@@ -324,3 +328,6 @@ fn a_plasma_document_posts_through_the_app_gate() {
 
 #[path = "plasma_post/path_rules.rs"]
 mod path_rules;
+
+#[path = "plasma_post/dxf_sketch.rs"]
+mod dxf_sketch;

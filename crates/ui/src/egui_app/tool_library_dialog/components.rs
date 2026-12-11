@@ -222,12 +222,12 @@ fn library_actions(
         let user = picked.is_some_and(|c| !c.is_builtin());
         if ui
             .add_enabled(user, egui::Button::new(DELETE_LIB))
-            .on_hover_text("delete the picked component from your library file (no undo: the file is not the document)")
+            .on_hover_text("delete the picked component from your library file, after a question (no undo: the file is not the document)")
             .on_disabled_hover_text("built-in components are read-only")
             .clicked()
             && let Some(c) = picked
         {
-            asks.push(ComponentAction::DeleteFromLibrary { id: c.component.id().to_owned() });
+            view.delete_ask = Some(c.component.id().to_owned());
         }
     });
     if let Some(id) = view.compatible.clone() {

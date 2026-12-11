@@ -17,6 +17,8 @@ use super::*;
 mod assign;
 #[path = "machines_pane/order.rs"]
 mod order;
+#[path = "machines_pane/reasons_6300.rs"]
+mod reasons_6300;
 
 fn blank_harness() -> Harness<'static, ShellUi> {
     harness_with_user_dir(None)
@@ -185,7 +187,11 @@ fn a_refused_machine_file_shows_each_refusal_by_name() {
     click(&mut h, at);
     assert_eq!(verdict(&bad), "Validation: 1 refusal");
     h.get_by_label("Validation: 1 refusal");
-    h.get_by_label("X travel: min 10 must be below max 5");
+    // #6300: the pane says only "See Issues"; the refusal is an Issues row.
+    assert_eq!(h.query_all_by_label_contains("X travel: min 10 must be below max 5").count(), 0);
+    h.get_by_label("See Issues");
+    let rows = super::super::issues_card::rows::collect(&h.state().state);
+    assert!(rows.iter().any(|r| r.cause.contains("X travel: min 10 must be below max 5")), "{rows:?}");
     assert_no_commands(&h);
     let _ = std::fs::remove_file(&path);
 }
@@ -268,7 +274,7 @@ fn a_refused_machine_cannot_be_assigned_and_names_why() {
     }
     h.run_steps(2);
     assert!(button_disabled(&h), "a refused machine's button is disabled");
-    h.get_by_label("Cannot assign: fails validation - X travel: min 10 must be below max 5");
+    h.get_by_label("Cannot assign - fails validation");
     // Pressing the disabled button does nothing.
     let at = h.get_by_label(USE_FOR_SETUP).rect().center();
     click(&mut h, at);

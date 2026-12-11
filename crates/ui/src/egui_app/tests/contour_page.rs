@@ -148,9 +148,10 @@ fn the_band_shows_one_state_word_and_one_sub_line() {
     // Stale.
     make_stale(&mut h);
     let b = band(&h);
-    assert_eq!(b.word, "Needs regenerate");
-    assert!(b.sub.contains("moves cached, not current"), "{}", b.sub);
-    assert!(h.query_by_label("Needs regenerate").is_some());
+    assert_eq!(b.word, "Stale", "the band is the word alone (#6185)");
+    assert!(b.sub.is_empty() && b.details.is_empty(), "no facts line, no details: {:?}", b.sub);
+    assert!(h.query_by_label("Stale").is_some());
+    assert!(h.query_by_label("Needs regenerate").is_none());
     // Never.
     h.state_mut().state.pending.push_back(CommandKind::ClearToolpath("Contour1".into()));
     h.run_steps(3);
@@ -228,9 +229,9 @@ fn a_running_generation_keeps_the_cached_state_word() {
     let b = band(&h);
     let busy = b.busy.clone().unwrap_or_default();
     assert!(busy.starts_with("Generating"), "the busy word: {busy}");
-    assert_eq!(b.word, "Needs regenerate", "the cached word stays");
+    assert_eq!(b.word, "Stale", "the cached word stays");
     assert!(h.query_by_label(&busy).is_some());
-    assert!(h.query_by_label("Needs regenerate").is_some());
+    assert!(h.query_by_label("Stale").is_some());
 }
 
 #[test]
@@ -333,7 +334,7 @@ fn each_height_row_shows_its_result_in_the_work_offset() {
 fn the_action_band_has_generate_apply_close_and_apply_says_why_it_is_dark() {
     let h = contour();
     assert!(h.query_by_label("Generate").is_some());
-    assert!(h.query_by_label("Close").is_some());
+    assert!(h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").query_by_label("Close").is_some());
     let apply = h.get_by_label("Apply");
     assert!(apply.accesskit_node().is_disabled(), "nothing edited");
     assert!(h.query_by_label("Clear toolpath").is_none(), "Clear left the band");
@@ -352,3 +353,7 @@ fn a_click_on_the_first_group_header_opens_it() {
     assert!(st.op_groups.is_open(KIND, crate::egui_app::op_tabs::SEC_FEEDS), "{:?}", pane_labels(&h));
     assert!(h.query_by_role_and_label(Role::SpinButton, "Plunge feed").is_some(), "{:?}", pane_labels(&h));
 }
+
+// #6441: the heights key's cached-path label.
+#[path = "stale_path_label.rs"]
+mod stale_path_label;

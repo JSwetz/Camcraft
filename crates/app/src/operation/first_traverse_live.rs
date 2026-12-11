@@ -137,7 +137,11 @@ fn live_warnings(
         && turned.is_none()
         && posed_turn.is_none()
         && !newly_judged(&op.params);
-    let column = (upright_mill && super::first_traverse_entry::at_axis_top(world, setup, script))
+    // #5777: so does a shipped post that indexes an A B trunnion at each
+    // section start, lifting to the safe Z before the X/Y traverse.
+    let descends = super::first_traverse_entry::at_axis_top(world, setup, script)
+        || super::first_traverse_entry::indexes_trunnion(world, setup, mounted.as_ref(), script);
+    let column = (upright_mill && descends)
         .then(|| super::first_traverse_entry::in_start_column(judged_path, &tool, &fixtures, &names));
     let (upright_names, upright_fixtures) = match column.as_ref() {
         Some((n, f)) => (n.as_slice(), f.as_slice()),

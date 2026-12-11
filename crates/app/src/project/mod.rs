@@ -109,6 +109,8 @@ mod area;
 pub use area::*;
 mod file;
 pub use file::*;
+mod pick_dto;
+pub use pick_dto::*;
 mod params;
 pub use params::*;
 mod pass_start_dto;

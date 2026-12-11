@@ -164,11 +164,14 @@ fn marker_prefix(head: &str) -> String {
     format!("<!-- pr-reviewer: {head} -->")
 }
 
-/// Count valid reviews for `pr` given collaborators, `RULE_FROM`, and the set of
-/// linked issues that are `P1` now or were `P1` when `pr` opened.
+/// Count valid reviews for `pr` given `RULE_FROM` and the set of linked issues
+/// that are `P1` now or were `P1` when `pr` opened. A record of a contributor
+/// counts as a record of a collaborator (the maintainer's order of 2026-12-10,
+/// review.md "Only collaborators' reviews count", condition 1); the
+/// collaborator set is kept in the signature and no longer filters records.
 pub fn count_pr(
     pr: &ReadyPr,
-    collaborators: &BTreeSet<String>,
+    _collaborators: &BTreeSet<String>,
     rule_from: &str,
     p1_issues: &BTreeSet<u32>,
 ) -> HeadCount {
@@ -181,7 +184,7 @@ pub fn count_pr(
     let mut counted: BTreeSet<String> = BTreeSet::new();
 
     for rec in &pr.records {
-        if !collaborators.contains(&rec.author) || !rec.body.starts_with(&marker) {
+        if !rec.body.starts_with(&marker) {
             continue;
         }
         if let Some(editor) = &rec.editor

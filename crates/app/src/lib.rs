@@ -5,6 +5,8 @@
 //! literature. No HSMWorks source, binaries, or assets were consulted.
 
 pub use camcraft_cl::cl;
+// #5855: the program's membership, shared by the post and `verify`.
+pub mod active_program;
 pub mod cli;
 pub mod cli_skill;
 pub mod cli_ui;
@@ -82,8 +84,8 @@ pub mod posting;
 pub mod post_refusal_note;
 // #2950: the browser's own .mch and .cps files, kept for the session.
 pub use camcraft_post::session_files;
-// #530: the op-family door at post.
-mod posting_family;
+// #530: the op-family door at post; #5489: `misfit` flags one op.
+pub mod posting_family;
 /// Which spindle a lathe post turns for a section, and the door that
 /// keeps a milling operation off the work spindle (#1190).
 pub mod lathe_voice;
@@ -148,6 +150,7 @@ pub use camcraft_geometry::sketch_recipe;
 // #1863: the DXF primitives a sketch's data holds, for the viewport's drawing.
 pub use camcraft_geometry::dxf;
 pub mod sketch;
+mod sketch_bounds;
 pub mod sketch_model;
 pub mod setup;
 pub mod setup_offsets;

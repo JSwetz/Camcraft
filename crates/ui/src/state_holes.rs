@@ -33,7 +33,7 @@ impl State {
         match detect_hole_groups(&self.world, active.as_deref(), &src) {
             Ok(found) => {
                 let total: usize = found.iter().map(|g| g.holes.len()).sum();
-                self.status = match found.len() {
+                *self.status = match found.len() {
                     0 => format!("{model}: no holes found"),
                     n => format!("{model}: {total} hole(s) in {n} group(s)"),
                 };
@@ -140,7 +140,7 @@ impl State {
                     self.pending.push_back(CommandKind::Select(Some(name.clone())));
                     self.ui_target = UiTarget::Operation(name);
                 }
-                self.status = if count == 1 {
+                *self.status = if count == 1 {
                     String::from("1 hole operation created")
                 } else {
                     format!("{count} hole operations created")

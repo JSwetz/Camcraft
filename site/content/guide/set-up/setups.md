@@ -202,6 +202,15 @@ The import is one undo step. Undo keeps the old model until the file
 changes again. A missing or unreadable file keeps the model and reports
 the problem on the status line.
 
+A model from a SolidCraft `.sc` file keeps its picks across such a
+re-import where it can. A face or patch pick follows the face with the
+same SolidCraft name, and an edge chain pick follows the chain that runs
+between the same named faces on each side. A pick follows only when the
+names leave no doubt. A pick that cannot follow stays as it was, the
+re-import report names it (an edge as, for example, `edge 'F2:bottom |
+F2:side:a'`), the operation reads as needing review, and generation still
+refuses the lost pick by name.
+
 **Save As** into another folder keeps each relative link on the same file.
 Before the save, CamCraft writes each relative link again relative to the
 new folder (`parts/x.stl` saved from `old/` into `new/` becomes
@@ -392,9 +401,9 @@ without changing the setup; when it differs from the mounted machine, the
 pane shows `Selected: <name> - not yet this setup's machine`. Click
 **Use for this setup** or double-click a valid, unmounted row in the list
 to assign that machine in one undo step (Ctrl+Z or Cmd+Z restores the
-previous machine). If a machine is already mounted or fails validation,
-the pane disables the button, shows `Cannot assign:` with the reason, and
-ignores a double-click on that row.
+previous machine). If a machine is already mounted, the button is off and
+`Cannot assign:` says so. A machine that fails validation shows `Cannot assign
+- see Issues`; its refusals are Issues rows. A double-click on either row does nothing.
 
 The machine list, the holder list of the tool library window, the material
 lists of the cutting rows and the source tool and holder lists of the tool
@@ -419,6 +428,18 @@ checked against its own machine.
 The Setups page lists each setup's tools in change order, with cut and
 rapid lengths and the estimated time. **Export setup sheets…** writes one
 text page per setup. Posting does not write them.
+
+Each generated operation also shows its own estimated time: on its
+Browser row ("est 2:06"), on the status band of its Properties page, and
+on its line under its tool in the Tool list, with the cut and rapid time
+apart (cut time includes the dwells of cycles). A stale, failed, blocked
+or never-generated operation shows no time ("stale" or "-"), never 0.
+Each tool row of the Tool list is the sum of its operations plus 20 s for
+each load of the tool, shown as its own "tool change" line. While an
+operation is stale its old path still counts in the tool row, so the
+operation lines do not add up to the row until you generate it again.
+Over MCP, `get_job` gives each current operation `est_s`, `est_cut_s` and
+`est_rapid_s` in seconds.
 
 Under the row of an operation with **Entry positions (pre-drilled)** on,
 the sheet tells the operator to drill the entry holes first. With a

@@ -212,8 +212,8 @@ impl PriorPlan {
     /// The grid the plan's operations leave standing; a refusal (a
     /// posed predecessor the column grid cannot cut) is the caller's
     /// "prior unknown" - the raw stock, never an acquittal.
-    pub fn simulate(self) -> Result<Dexel, String> {
-        let mut held = self.held;
+    pub fn simulate(&self) -> Result<Dexel, String> {
+        let mut held = self.held.clone();
         sweep(&mut held, &self.ahead)?;
         for (turn, ops) in &self.carried {
             held = match held {
@@ -225,42 +225,64 @@ impl PriorPlan {
         }
         held.into_tops()
     }
+
+    /// #6224: the grid the plan's operations SURELY cut, each column an
+    /// upper bound of its whole cell ([`stock_sim::simulate_sure`]) - what
+    /// Verify's traverse law reads. Only a same-setup plan on the column
+    /// engine has one: a carried body read on a turned lattice bounds
+    /// nothing between its centres, so it is refused (the raw stock).
+    pub fn simulate_sure(&self) -> Result<Dexel, String> {
+        let Held::Plain(stock_sim::Stock::Column(block)) = &self.held else {
+            return Err("only a same-setup column stock has a sure grid".into());
+        };
+        if !self.carried.is_empty() {
+            return Err("a carried prior stock has no sure grid".into());
+        }
+        let mut dex = block.clone();
+        let tips = nose_tips(&self.ahead);
+        let ops: Vec<SimOp> = atoms(&self.ahead, &tips).iter().map(|(op, _)| *op).collect();
+        stock_sim::simulate_sure(&mut dex, &ops).map_err(|e| e.to_string())?;
+        Ok(dex)
+    }
 }
 
 /// Cut `ahead` into `held`, each through its own atom.
 fn sweep(held: &mut Held, ahead: &[Ahead]) -> Result<(), String> {
-    {
-        // A turning insert cuts with its nose: the centre path lowered
-        // to the tip, swept as a ball (issue #89).
-        let tips: Vec<Vec<Move>> = ahead
+    let tips = nose_tips(ahead);
+    simulate_ahead(held, &atoms(ahead, &tips))
+}
+
+/// A turning insert cuts with its nose: the centre path lowered to the
+/// tip, swept as a ball (issue #89). Empty for every other tool.
+fn nose_tips(ahead: &[Ahead]) -> Vec<Vec<Move>> {
+    let lowered = |a: &Ahead, n: f64| {
+        a.moves
             .iter()
-            .map(|a| match a.nose {
-                Some(n) => a
-                    .moves
-                    .iter()
-                    // A vertical-plane arc's centre moves with its ends:
-                    // lowering only the ends would bend it (review nit).
-                    .filter(|m| m.arc.as_ref().is_none_or(|a| a.plane.is_xy()))
-                    .map(|m| {
-                        let mut m = *m;
-                        m.from.z -= n;
-                        m.to.z -= n;
-                        m
-                    })
-                    .collect(),
-                None => Vec::new(),
+            // A vertical-plane arc's centre moves with its ends:
+            // lowering only the ends would bend it (review nit).
+            .filter(|m| m.arc.as_ref().is_none_or(|a| a.plane.is_xy()))
+            .map(|m| {
+                let mut m = *m;
+                m.from.z -= n;
+                m.to.z -= n;
+                m
             })
-            .collect();
-        let ops: Vec<(SimOp, bool)> = ahead
-            .iter()
-            .zip(&tips)
-            .map(|(a, tip)| match a.nose {
-                Some(n) => (SimOp { moves: tip, radius: n, ball: true, cone: None, corner: None }, false),
-                None => (SimOp { moves: &a.moves, radius: a.radius, ball: a.ball, cone: a.cone, corner: a.corner }, a.drill),
-            })
-            .collect();
-        simulate_ahead(held, &ops)
-    }
+            .collect()
+    };
+    ahead.iter().map(|a| a.nose.map_or_else(Vec::new, |n| lowered(a, n))).collect()
+}
+
+/// Each operation's atom (its nose on `tips`, or its own tool), and
+/// whether it is a twist drill.
+fn atoms<'a>(ahead: &'a [Ahead], tips: &'a [Vec<Move>]) -> Vec<(SimOp<'a>, bool)> {
+    ahead
+        .iter()
+        .zip(tips)
+        .map(|(a, tip)| match a.nose {
+            Some(n) => (SimOp { moves: tip, radius: n, ball: true, cone: None, corner: None }, false),
+            None => (SimOp { moves: &a.moves, radius: a.radius, ball: a.ball, cone: a.cone, corner: a.corner }, a.drill),
+        })
+        .collect()
 }
 
 /// Run contiguous drill and mill chunks in program order (#2441).

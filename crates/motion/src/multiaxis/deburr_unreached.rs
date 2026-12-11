@@ -42,9 +42,10 @@ impl Unreached {
     }
 
     /// The two causes with their counts and first places.
-    fn causes(&self, tilt: &str) -> String {
+    fn causes(&self, tilt: &str, obs_list: &str) -> String {
+        let obs = if obs_list.is_empty() { String::new() } else { format!(", or obstacle ({obs_list})") };
         format!(
-            "{} outside {tilt}, the rotary plane or the cone's flank{}; {} blocked by the shank or holder, cone, bottom window or entry/exit sweep{}",
+            "{} outside {tilt}, the rotary plane or the cone's flank{}; {} blocked by the shank or holder, cone, bottom window or entry/exit sweep{obs}{}",
             self.no_pose,
             near(self.first_no_pose),
             self.blocked,
@@ -54,23 +55,23 @@ impl Unreached {
 
     /// The refusal of the Refuse policy: one unreachable segment stops
     /// the ride.
-    pub(super) fn refuse(&self) -> GenError {
+    pub(super) fn refuse(&self, obs_list: &str) -> GenError {
         GenError::Invalid(format!(
             "multi-axis deburr: {} edge segments have no clear pose ({}), and Unreachable edges is set to Refuse; raise Max tilt, use Axis5, or set it to Skip with note",
             self.total(),
-            self.causes("the max tilt")
+            self.causes("the max tilt", obs_list)
         ))
     }
 
     /// The refusal of a ride where the filter kept edges and the pose
     /// search reached none of them. `picked` says the edges were picked
     /// by hand.
-    pub(super) fn nothing_reached(&self, picked: bool, max_tilt_deg: f64) -> GenError {
+    pub(super) fn nothing_reached(&self, picked: bool, max_tilt_deg: f64, obs_list: &str) -> GenError {
         let which = if picked { "the picked edges" } else { "the exposed edges inside the programmed window" };
         GenError::Empty(format!(
             "multi-axis deburr: no pose reaches {which} - {} edge segments are exposed and have no clear pose ({}); raise Max tilt, use Axis5, use a tool that reaches further from its holder, or break these edges in another setup",
             self.total(),
-            self.causes(&format!("the max tilt of {max_tilt_deg} deg"))
+            self.causes(&format!("the max tilt of {max_tilt_deg} deg"), obs_list)
         ))
     }
 }

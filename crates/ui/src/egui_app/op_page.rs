@@ -14,7 +14,6 @@
 use egui::{RichText, ScrollArea, Ui};
 
 use camcraft_app::model;
-use camcraft_app::operation;
 use camcraft_app::schema::Operation;
 use camcraft_app::verify::Warning;
 use crate::operation_state::{OperationState, Word};
@@ -180,6 +179,7 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
             super::start_exit_rows::hole_order_groups(ui, u, &mut state.op_ui.params);
             // #3325: the closed-loop kinds type the loop cut first and last.
             super::start_exit_rows::closed_loop_groups(ui, u, &mut state.op_ui.params);
+            super::offset_pick_rows::offset_groups(ui, u, &mut state.op_ui.params);
             super::start_exit_rows::not_taken_groups(ui, kind);
             // #3331: a turning kind's picks, typed in the lathe (Z, X) plane.
             super::turning_start_exit_rows::meridian_groups(ui, state.units(), &mut state.op_ui.params);
@@ -256,12 +256,8 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
         Some((Word::Review, _)) => (format!("Review \u{b7} {moves} moves{tail}"), Tone::Warn),
         Some((Word::UpToDate, _)) => (format!("OK \u{b7} {moves} moves{tail}"), Tone::Ok),
         Some((Word::Stale, _)) => {
-            // M3.1 C: say which input moved, not just that one did.
-            let reason = ent
-                .as_ref()
-                .and_then(|e| operation::stale_reason(&state.world, e))
-                .unwrap_or_else(|| "inputs moved since generation".to_owned());
-            (format!("Stale \u{b7} {reason} \u{b7} {moves} moves cached{tail}"), Tone::Warn)
+            // #6185: the facts and the reason are in the Issues card, once.
+            ("Stale".to_owned(), Tone::Warn)
         }
     };
     // #4444: a generation in work says so first; the cached state follows.

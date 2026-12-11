@@ -60,6 +60,7 @@ pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
     if let Some(face) = frame::face(state) {
         show(ctx, state, &face, (cards, left, top, page_h));
     }
+    super::delete_prompt::show(ctx, state);
     super::super::guided_tool::window(ctx, state);
 }
 

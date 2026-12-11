@@ -95,10 +95,10 @@ The scan does not read the specific evidence rows of the level (open each record
 only when it was posted before the merge of PR #5253 (`RULE_FROM`). The
 scan does not print such a head.
 
-Only a collaborator's marker counts (AGENTS.md "Only collaborators' reviews
-count", 2026-11-12: "Any collaborator review counts"; it replaced the
-owner-only rule of #1207): a `pr-reviewer` marker posted by an account that
-is not a collaborator is not a review of this head. Every line printed
+A marker of each account counts (AGENTS.md "Only collaborators' reviews
+count", condition 1; 2026-12-10: "Let outside reviews count the same as our
+own"): a `pr-reviewer` marker posted by a contributor counts as one of a
+collaborator, with the conditions 2 to 4. Every line printed
 is a PR that needs a review:
 - it is ready for review - a fork PR or one of our own (user, 2026-11-08:
   "All PR*s made by owner should be reviewd and tagged"); our own PRs are
@@ -299,9 +299,9 @@ A requested change that is still open on the current head, with `clean-head`
 beside it, is the disagreement case above: remove `clean-head`, keep
 `needs-rework`, and comment.
 
-Only collaborators set the review labels and the markers that count
-(AGENTS.md "Only collaborators' reviews count"; the collaborator list is
-`$COLLABS` above). A label set by a non-collaborator is not a review. A
+Only collaborators set the review labels. The markers of each account count
+(AGENTS.md "Only collaborators' reviews count", condition 1; the collaborator
+list is `$COLLABS` above). A label set by a non-collaborator is not a review. A
 `clean-head` label with no counted review that still stands for the PR
 (its current head, or an earlier head that `--delta` classes SAME or
 MECHANICAL against it) permits no merge: the merger reads the review, not

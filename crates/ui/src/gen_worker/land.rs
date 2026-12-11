@@ -43,7 +43,7 @@ impl State {
                 if background && let Some(end) = job_end(os.as_ref()) {
                     self.gen_jobs.ended.push(name, end);
                 }
-                self.status = match (cache, os) {
+                *self.status = match (cache, os) {
                     (Some(tp), Some(o)) => tp.path.status_summary_with(name, &o.status_warnings_text(), unit),
                     (Some(tp), None) => tp.path.status_summary(name, tp.warnings.len(), unit),
                     (None, _) => format!("generated {name}"),

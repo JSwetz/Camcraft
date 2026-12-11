@@ -3,11 +3,11 @@
 //! Provenance: extracted from `pocket.rs` (`pocket_over`) - arc fitting
 //! (`fit_arcs` / `fit_proved`), corner filleting (`fillet_corners`), level
 //! ladder (`run_level_walks`), crossing-free arc enforcement
-//! (`post_crossing_free`), and approach refusal checks. Clean-room, no vendor
-//! material consulted.
+//! (`post_crossing_free`), and approach refusal checks. Clean-room, no vendor material consulted.
 
 use crate::cl::{PathBuilder, Toolpath};
 use crate::geo2d::{Point2, Region};
+use crate::machining3d::LevelSeam;
 
 use super::adaptive::Return;
 use super::arc_cross::post_crossing_free;
@@ -28,6 +28,8 @@ use super::predrilled::PreHole;
 /// Pre-planned XY cutter-center passes and entry/link certification areas.
 pub(super) struct PocketWalks<'a> {
     pub(super) center: &'a Region,
+    /// Wider entry certificate (#2032); `None` keeps the dive on `center`.
+    pub(super) entry_area: Option<&'a Region>,
     pub(super) links_center: &'a Region,
     pub(super) strategy: PocketStrategy,
     pub(super) passes: Vec<Vec<Point2>>,
@@ -44,6 +46,8 @@ pub(super) struct PocketWalks<'a> {
     /// #3746: the start side's air round the stock box (the Arc entry's
     /// plunge in air and its lead onto the first ring); `None` otherwise.
     pub(super) air: Option<super::air_entry::AirRoom>,
+    /// #3325: the 2D Offset's picks; empty for every other pocket.
+    pub(super) seam: LevelSeam,
 }
 
 /// Fit, optionally fillet, descend, link, and post `walks` across all Z levels.
@@ -54,6 +58,7 @@ pub(super) fn emit_pocket_passes(
 ) -> Result<Toolpath, GenError> {
     let PocketWalks {
         center,
+        entry_area,
         links_center,
         strategy,
         passes,
@@ -65,6 +70,7 @@ pub(super) fn emit_pocket_passes(
         cleared_links,
         ring_links,
         air,
+        seam,
     } = walks;
     // The horizontal arc entry (M11.3) lands on the first pass: a closed
     // first ring starts mid its longest edge, where an arc has room.
@@ -74,13 +80,15 @@ pub(super) fn emit_pocket_passes(
         passes
     };
     // #1449: a proved hole re-seats the plan on itself (not the HSM plan's own bore).
-    let passes = super::predrilled::reseat(
+    let mut passes = super::predrilled::reseat(
         passes,
         holes,
         center,
         p.links.approach.predrilled && room.is_none() && !cleared_links,
     );
     let zs = cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?;
+    // #3325: the picks seat the rings last, so no re-seat above moves them.
+    super::offset_picks::seat(&seam, &mut passes, zs.first().copied().unwrap_or(p.bottom_z), p.tool_diameter)?;
     let fit = match strategy {
         PocketStrategy::Zigzag | PocketStrategy::Auto => None,
         PocketStrategy::Waterline | PocketStrategy::OffsetRings => Some(ARC_FIT_TOL),
@@ -109,9 +117,17 @@ pub(super) fn emit_pocket_passes(
         .with_cleared_links(cleared_links)
         .with_ring_links(ring_links)
         .with_air(air);
-    let fitted: Option<Vec<Vec<Seg>>> = fit.map(|tol| passes.iter().map(|p| fit_pass(p, tol)).collect());
-    // #1733: the corner arcs asked for. They round the walks as fitted
-    // (a pass with no fit: its own chords).
+    // #2032: the cleared approach stays a line, so the ring's arc fit cannot bow across the ring.
+    let fitted: Option<Vec<Vec<Seg>>> = fit.map(|tol| passes.iter().map(|pass| {
+        if entry_area.is_some() && pass.len() > 2 {
+            let mut segs = fit_pass(&pass[1..], tol);
+            segs.insert(0, Seg::Line(vec![pass[1]]));
+            segs
+        } else {
+            fit_pass(pass, tol)
+        }
+    }).collect());
+    // #1733: the corner arcs asked for. They round the walks as fitted (a pass with no fit: its own chords).
     let blend = if p.blend_turns {
         let legal = Legal { region: center, inside: true, air_left: None };
         let rho = corner_arc_radius(p.blend_radius, p.tool_diameter).map_err(GenError::Invalid)?;
@@ -121,7 +137,7 @@ pub(super) fn emit_pocket_passes(
     };
     let cert = match &room {
         Some(e) => Cert::Stadium { a: e.seed, b: e.seed, h: e.clear, tess: &e.tess },
-        None => Cert::Region(center),
+        None => Cert::Region(entry_area.unwrap_or(center)),
     };
     // #3249: a relief that gets no spur is named in a note, not dropped
     // silently. The closure may run again on a crossing-free retry, so the
@@ -287,6 +303,7 @@ mod tests {
             &pp,
             PocketWalks {
                 center: &center,
+                entry_area: None,
                 links_center: &center,
                 strategy: pp.strategy,
                 passes: vec![vec![Point2::new(23.0, 23.0), Point2::new(27.0, 23.0)]],
@@ -298,6 +315,7 @@ mod tests {
                 cleared_links: false,
                 ring_links: None,
                 air: None,
+                seam: LevelSeam::default(),
             },
         )
         .expect("emit disconnected pocket passes");
@@ -367,6 +385,7 @@ mod tests {
             &pp,
             PocketWalks {
                 center: &center,
+                entry_area: None,
                 links_center: &center,
                 strategy: PocketStrategy::OffsetRings,
                 passes: vec![pass],
@@ -378,6 +397,7 @@ mod tests {
                 cleared_links: false,
                 ring_links: None,
                 air: None,
+                seam: LevelSeam::default(),
             },
         ) else {
             panic!("emit_pocket_passes")

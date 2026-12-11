@@ -4,7 +4,7 @@
 //! after a generation all read it, so that they never disagree.
 //! Provenance: our own code; no HSMWorks material involved.
 
-use camcraft_app::model;
+use camcraft_app::{model, posting_family};
 use camcraft_app::operation::{self, OpStatus};
 use flecs_ecs::prelude::{Entity, World};
 
@@ -12,7 +12,8 @@ use flecs_ecs::prelude::{Entity, World};
 /// untouched: this only says what the gate will do).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Word {
-    /// The tool law refuses the operation (reason in `blocked`).
+    /// The tool law refuses the operation, or its setup's machine cannot
+    /// run its kind (#5489; reason in `blocked`).
     Blocked,
     /// No toolpath yet.
     Never,
@@ -33,8 +34,12 @@ pub enum Word {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OperationState {
     pub word: Word,
-    /// The tool law's reason, when `word` is `Blocked`.
+    /// The reason, when `word` is `Blocked`: the tool law's, or the
+    /// machine's (`misfit`).
     pub blocked: Option<String>,
+    /// The setup's machine cannot run the operation's kind (#5489): the
+    /// post refuses it by the same law (`posting_family::misfit`).
+    pub misfit: bool,
     /// Why the last generation failed, when `word` is `Failed`.
     pub failure: Option<String>,
     /// Moves of the cached toolpath.
@@ -60,7 +65,9 @@ impl OperationState {
             )
         })
         .unwrap_or((0, 0, 0, 0));
-        let blocked = operation::tool_gate::tool_problem_of(w, e);
+        let misfit_why = posting_family::misfit(w, e);
+        let misfit = misfit_why.is_some();
+        let blocked = misfit_why.or_else(|| operation::tool_gate::tool_problem_of(w, e));
         let mut failure = None;
         let word = if blocked.is_some() {
             Word::Blocked
@@ -77,7 +84,7 @@ impl OperationState {
                 OpStatus::Ok => Word::UpToDate,
             }
         };
-        Self { word, blocked, failure, moves, warnings, refusing, notes }
+        Self { word, blocked, misfit, failure, moves, warnings, refusing, notes }
     }
 
     /// "93 warnings", "1 warning", or empty without any.

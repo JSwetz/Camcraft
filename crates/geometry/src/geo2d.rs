@@ -14,9 +14,9 @@
 //! garbage number or a panic (Prime Directive).
 
 use thiserror::Error;
-
 mod arc;
 mod clip_line;
+mod crossing; // #6366: `Loop::crosses_itself`, a typed answer.
 // #2440: a triangle against the inside of a ring.
 pub mod overlap;
 mod segments;

@@ -57,6 +57,7 @@ mod step_length_units;
 mod step_face_winding;
 mod step_units_guard;
 pub mod step_vertex_gap;
+pub mod thread_detect;
 #[cfg(feature = "truck")]
 pub mod truck_impl;
 

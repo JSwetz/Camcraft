@@ -212,6 +212,7 @@ fn verdicts() -> Vec<(&'static str, Vec<Warning>)> {
         diameter: d,
         corner_r: 0.0,
         tip_angle: tip,
+        thread_form: Default::default(),
         pitch,
         nose_radius: 0.0,
         width: 0.0,

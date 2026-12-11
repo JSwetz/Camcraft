@@ -47,7 +47,6 @@ mod report;
 // #2744: the shared report names each path by its last component only.
 mod report_scrub;
 mod status_alert;
-
 mod stock_info;
 mod browser_open;
 mod donate;
@@ -99,8 +98,7 @@ mod load_field;
 mod pass_start_row;
 // #2339: the Panel setups window (save, load and delete dock arrangements).
 mod panel_setups;
-// pub(crate) past egui_app: `State::machine_editor` names its draft
-// type (M3.3 stage C), so state.rs has to see through the door.
+// pub(crate): `State::machine_editor` names its draft type (M3.3 C).
 pub(crate) mod machine_editor;
 mod machine_edm;
 // #548: the sinker EDM section of the Machine window.
@@ -111,6 +109,7 @@ mod machine_grid;
 mod machine_table;
 // pub(crate) for the same reason: `State::post_refusal` names its type.
 pub(crate) mod post_refusal;
+pub(crate) mod import_failure;
 // #5503: the Issues card (revD slice 10); pub(crate) for the workspace's pill.
 pub(crate) mod issues_card;
 // #867: the one copyable error widget.
@@ -126,6 +125,7 @@ mod feeds_page;
 mod spindle_row;
 pub(crate) mod approach_page;
 mod lead_page;
+mod offset_pick_rows;
 mod start_exit_rows;
 // #6098: the Geometry tab's Pick holes row.
 mod hole_pick_row;
@@ -286,18 +286,18 @@ mod kit_prompt;
 // #5958: closable windows on the kit's `Window` frame.
 mod kit_window;
 mod unsaved_prompt;
+// #5489: Switch / Cancel before a mode tab replaces the machine.
+mod machine_mode_prompt;
 // #1874: the length unit of a STEP file that states none.
 pub(crate) mod step_units_prompt;
 // #3608: Save As / Cancel / Overwrite when the project file changed.
 mod overwrite_prompt;
 mod panes;
-// #441: the ribbon's Theme door and its dropdown.
-mod theme_drop;
 mod recent_drop;
 mod file_drop;
 // #2950: dropped .mch and .cps files go to the machine and post lists.
 mod setup_file_drop;
-mod gen_overlay;
+mod view_notices;
 // #343: the browser tree, split from panes (rows / pane / operation menu).
 pub(crate) mod browser_tree;
 pub(crate) mod browser_kit;
@@ -308,6 +308,7 @@ mod browser_models;
 mod tree_entry;
 mod browser_pane;
 mod tree_menu;
+mod browser_menu;
 pub(crate) mod fixture_menu;
 mod model_group_menu;
 mod model_group_page;

@@ -212,7 +212,7 @@ fn reach_after(path: &Toolpath, prior: &Dexel) -> Vec<Warning> {
     };
     let cx = VerifyContext { tool: &tool, stock_top_z: 25.0, gouge_tol: 0.01, z_tol: 1e-6, ..Default::default() };
     let mut w = vec![Warning::ShankHit { at: 0, part: false }];
-    acquit_reach_by_prior(path, &cx, &Columns::of_grid(prior), 1e-3, &mut w);
+    acquit_reach_by_prior(path, &cx, &[], &Columns::of_grid(prior), 1e-3, &mut w);
     w
 }
 

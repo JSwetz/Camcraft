@@ -87,24 +87,8 @@ impl core::fmt::Display for NcSimError {
 
 impl std::error::Error for NcSimError {}
 
-/// The law a finding comes from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NcFindingKind {
-    /// A cutting move in the target model.
-    Gouge,
-    /// A rapid move in the target model.
-    RapidInPart,
-    /// A rapid move in the remaining stock.
-    RapidInStock,
-    /// The shank or holder in the target model.
-    Body,
-    /// The tool, holder or spindle in a fixture or the table.
-    Fixture,
-    /// A machine limit: travel, feed, spindle speed, tool size.
-    Machine,
-    /// Any other path law.
-    Path,
-}
+mod kind;
+pub use kind::NcFindingKind;
 
 /// One finding, on its 1-based NC line.
 #[derive(Clone, Debug, PartialEq)]

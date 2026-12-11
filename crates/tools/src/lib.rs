@@ -43,12 +43,14 @@ pub mod lathe_insert_zone;
 // #630: the lathe tool orientation code and its control point.
 pub mod orientation;
 // #894: the thread mills - form constants, sanity and the pitch door.
+pub mod thread_form;
 pub mod thread_mill;
 pub mod thread_hand;
 // #4031: a rotating cutter's hand (right M3, left M4), separate from the tap's thread hand.
 pub mod cutter_hand;
 // #1444: the undercut cutters - T-slot, keyseat, dovetail, lollipop.
 pub mod undercut;
+mod fixture_geom;
 pub mod catalog_fields;
 // #890: a tool's cutting data per workpiece material.
 pub mod cutting_rows;
@@ -58,6 +60,8 @@ pub mod laser;
 pub mod plasma_cut;
 pub mod wire;
 pub mod tools;
+// The probe and the torch: tool records that cut no chip, re-exported by `tools`.
+mod noncutting;
 // #3368: a tapered mill's tip form (sharp, flat, ball) and its geometry.
 pub mod taper;
 // #3369: a form mill's outline, pilot bearing and router bit presets.

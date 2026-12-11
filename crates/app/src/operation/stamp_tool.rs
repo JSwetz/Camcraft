@@ -132,6 +132,11 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
         crate::tools::ToolKind::ThreadMill | crate::tools::ToolKind::ThreadMillSingle => {
             w(h, tool.tip_angle);
             w(h, tool.pitch_min);
+            // #987: the form decides the thread depth - bytes only for a
+            // form that is not the ISO one, so no ISO mill's digest moves.
+            if !tool.thread_form.is_iso60() {
+                h.write_u8(tool.thread_form.stamp());
+            }
         }
         // #3573: a reamer's lead chamfer and a counterbore's pilot are
         // the tool's own shape - a pilot decides if a cycle may run.
