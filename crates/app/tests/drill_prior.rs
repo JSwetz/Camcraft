@@ -19,6 +19,9 @@ mod common;
 // ahead leaves.
 #[path = "drill_prior/auto_material.rs"]
 mod auto_material;
+// #3902: a 180-degree flat-bottom drill simulates a flat blind floor and posts without tip allowance.
+#[path = "drill_prior/flat_bottom_drill_3902.rs"]
+mod flat_bottom_drill_3902;
 // #5766: a drill's hole-to-hole rapid at R over a faced top is air.
 #[path = "drill_prior/r_plane_after_face.rs"]
 mod r_plane_after_face;

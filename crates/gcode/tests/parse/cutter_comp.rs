@@ -317,6 +317,12 @@ M30";
     let retract = moves_between(&p, 6, 6);
     assert_eq!(retract.len(), 1);
     assert!((retract[0].1.from.z - 0.0).abs() <= TOL && (retract[0].1.to.z - 25.0).abs() <= TOL);
+    let tp = &p.sections[0].toolpath;
+    assert!(tp.comps.is_empty(), "Z-only retract before M30 has no XY cancel, so no CompSpan is recorded");
+    assert_eq!(
+        tp.notes,
+        vec!["compensation: G40 on a Z-only retract before program end has no XY cancel move - programmed contour span omitted"]
+    );
 }
 
 #[test]
@@ -341,6 +347,10 @@ M30";
     let retract = moves_between(&p, 6, 6);
     assert_eq!(retract.len(), 1);
     assert!((retract[0].1.from.z - 0.0).abs() <= TOL && (retract[0].1.to.z - 25.0).abs() <= TOL);
+    let tp = &p.sections[0].toolpath;
+    assert_eq!(tp.comps.len(), 1, "XY cancel after G40 Z retract records the CompSpan");
+    assert!(tp.comps[0].is_sane(&tp.moves));
+    assert!(tp.notes.is_empty(), "unexpected notes: {:?}", tp.notes);
 }
 
 #[test]
@@ -377,6 +387,12 @@ G40 G0 Z25. M30";
     let retract = moves_between(&p, 6, 6);
     assert_eq!(retract.len(), 1);
     assert!((retract[0].1.from.z - 0.0).abs() <= TOL && (retract[0].1.to.z - 25.0).abs() <= TOL);
+    let tp = &p.sections[0].toolpath;
+    assert!(tp.comps.is_empty());
+    assert_eq!(
+        tp.notes,
+        vec!["compensation: G40 on a Z-only retract before program end has no XY cancel move - programmed contour span omitted"]
+    );
 }
 
 #[test]
@@ -399,6 +415,12 @@ G40 G0 Z25.";
         let retract = moves_between(&p, 6, 6);
         assert_eq!(retract.len(), 1);
         assert!((retract[0].1.from.z - 0.0).abs() <= TOL && (retract[0].1.to.z - 25.0).abs() <= TOL);
+        let tp = &p.sections[0].toolpath;
+        assert!(tp.comps.is_empty(), "Z-only retract before M2/EOF omits CompSpan");
+        assert_eq!(
+            tp.notes,
+            vec!["compensation: G40 on a Z-only retract before program end has no XY cancel move - programmed contour span omitted"]
+        );
     }
 }
 
@@ -418,4 +440,8 @@ G40 G0 X15. Y15. M30";
         line(5, (9.0, 1.0), (9.0, 10.0)),
         line(6, (9.0, 10.0), (15.0, 15.0)),
     ]);
+    let tp = &p.sections[0].toolpath;
+    assert_eq!(tp.comps.len(), 1, "same-block G40 XY + M30 records CompSpan");
+    assert!(tp.comps[0].is_sane(&tp.moves));
+    assert!(tp.notes.is_empty(), "unexpected notes: {:?}", tp.notes);
 }

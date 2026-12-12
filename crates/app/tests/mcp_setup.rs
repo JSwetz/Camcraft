@@ -499,3 +499,6 @@ fn set_raw_stock_only_reports_inherited_deficits_only_when_asked() {
 
 #[path = "setups/mcp_setup_post.rs"]
 mod mcp_setup_post;
+
+#[path = "setups/mcp_setup_stock_source.rs"]
+mod mcp_setup_stock_source;

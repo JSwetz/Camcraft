@@ -53,7 +53,13 @@ impl Tool {
         if !allow_held_corner && self.corner_r > d * 0.5 {
             return Some(format!("corner radius {} mm is more than half the {d} mm diameter", self.corner_r));
         }
-        if self.tip_angle >= 180.0 {
+        // #3902: a flat-bottom drill carries a 180-degree point; every other
+        // kind keeps tip_angle strictly under 180.
+        if self.kind == ToolKind::Drill {
+            if self.tip_angle > 180.0 {
+                return Some(format!("tip angle {} degrees must be at most 180", self.tip_angle));
+            }
+        } else if self.tip_angle >= 180.0 {
             return Some(format!("tip angle {} degrees must be under 180", self.tip_angle));
         }
         let lengths = [

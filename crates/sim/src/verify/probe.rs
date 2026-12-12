@@ -102,6 +102,7 @@ impl Cutter {
         match t.kind {
             ToolKind::BallNose => c.corner_r = c.radius,
             ToolKind::BullNose => c.corner_r = t.corner_r,
+            ToolKind::Drill if (t.tip_angle - 180.0).abs() <= 1e-9 => {}
             ToolKind::Drill | ToolKind::Taper => c.tip_angle = t.tip_angle,
             _ => {}
         }
@@ -207,7 +208,12 @@ impl Cutter {
                 }
             }
             z = fl;
-        } else if self.tip_angle > 0.0 && tan_half.is_finite() && tan_half > 0.0 {
+        } else if self.tip_angle > 0.0
+            && self.tip_angle < 180.0
+            && (self.tip_angle - 180.0).abs() > 1e-9
+            && tan_half.is_finite()
+            && tan_half > 0.0
+        {
             let top = (r / tan_half).min(fl);
             if top > 0.0 {
                 v.push(Atom { z0: 0.0, z1: top, prof: Prof::Cone { k: tan_half, r }, cap: false });

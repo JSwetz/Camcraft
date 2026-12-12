@@ -90,7 +90,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     };
     if let FixtureLibDialog::Vise(d) = dialog {
         let setup = (!d.setup.is_empty()).then_some(d.setup.as_str());
-        d.fit = Some(camcraft_app::vise_fit::preview(&state.world, &d.params, setup));
+        d.fit = Some(camcraft_app::vise_fit::preview(&state.world, &d.params, setup, d.yaw_deg));
     }
     let mut act: Option<Act> = None;
     let title = match &*dialog {

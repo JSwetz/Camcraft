@@ -1900,9 +1900,10 @@ pub struct State {
     pub trackpad_navigation: bool,
     /// The nav tool latched on the viewport's control ribbon: `None`
     /// keeps the stock gestures (LMB bends into orbit, MMB orbits, RMB
-    /// pans); `Some` hands the next drag to that tool regardless of
-    /// the mouse button (#1198's tool-mode buttons). View state like
-    /// `drag` - not undoable, never saved.
+    /// pans); `Some` hands the next mouse drag to that tool regardless of
+    /// the mouse button (#1198's tool-mode buttons). Direct touch keeps its
+    /// own tap/orbit/pan/pinch law. View state like `drag` - not undoable,
+    /// never saved.
     pub nav_tool: Option<DragMode>,
     /// #979: the live box-select rubber band (press point, current point),
     /// logical px. View state like `drag` - its release queues one command.

@@ -19,7 +19,7 @@ use super::contour_ring_link::ring_dive;
 use super::contour_step::{Said, Step, engage_level};
 use super::levels::{Cert, Motion};
 use super::ring::Ring;
-use super::tab_bridge::{cached, fit_tabs, keep_cut};
+use super::tab_bridge::{at_seat, cached, fit_tabs, keep_cut};
 use super::face::GenError;
 use super::fillet::Legal;
 use super::fillet_tally::{FilletTally, fillet_floor};
@@ -193,9 +193,11 @@ pub(super) fn emit_band(
             let Some((poly, walk, entry, lead, lead_off)) = keep_cut(&ring, ke, p, &legal, lead_notes, tally) else {
                 continue;
             };
-            if picked.is_some() && k == 0 {
+            if picked.is_some() && k == 0 && at_seat(&ring, ke) {
                 // The first window begins at the pick (tabbed levels too);
-                // a later one begins after a tab, the tab law's start.
+                // a later one begins after a tab, the tab law's start -
+                // also a first one that a tab grew over the pick moved
+                // (#2734; its `tabs:` note names the move).
                 contour_start::lead_held(p, poly[0], &lead)?;
             }
             // The overlap (M11.3 C): the walk retraces its own first

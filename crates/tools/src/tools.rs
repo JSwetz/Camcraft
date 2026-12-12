@@ -510,12 +510,19 @@ impl Tool {
                 // half the included angle, meeting the full radius at
                 // z = r / tan(tip/2) - or the flute top first, clamped,
                 // with the straight land above drawn by the shared band
-                // step. Nonsense angles (0, negative) read as a flat.
+                // step. A 180-degree flat-bottom drill (#3902) draws the
+                // flat rim (0, r); nonsense angles (0, negative) fall
+                // through straight to the flute shoulder.
                 // #3368: a flat or ball taper tip draws its own face first.
-                let tan_half = (self.tip_angle.to_radians() * 0.5).tan();
-                if !crate::taper::outline(self, r, zc, &mut p) && tan_half > 0.0 && tan_half.is_finite() {
-                    let zr = (r / tan_half).min(zc);
-                    add_pt(&mut p, zr, (zr * tan_half).min(r));
+                if !crate::taper::outline(self, r, zc, &mut p) {
+                    let flat_drill = self.kind == ToolKind::Drill && (self.tip_angle - 180.0).abs() <= 1e-9;
+                    let tan_half = (self.tip_angle.to_radians() * 0.5).tan();
+                    if !flat_drill && self.tip_angle > 0.0 && self.tip_angle < 180.0 && tan_half > 0.0 && tan_half.is_finite() {
+                        let zr = (r / tan_half).min(zc);
+                        add_pt(&mut p, zr, (zr * tan_half).min(r));
+                    } else if flat_drill {
+                        add_pt(&mut p, 0.0, r);
+                    }
                 }
             }
         }

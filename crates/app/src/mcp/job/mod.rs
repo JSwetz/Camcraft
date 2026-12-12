@@ -62,6 +62,8 @@ fn setups_view(env: &Env) -> Vec<Value> {
                 "name": s,
                 "stock": stock.as_ref().map(project::stock_to_json),
                 "stock_bounds": model::stock_world_aabb_for(w, d).as_ref().map(aabb),
+                "stock_source": d.and_then(|n| crate::setup_stock::effective(w, n)).map(|src| src.word()),
+                "stock_source_description": d.and_then(|n| crate::setup_stock::describe(w, n)),
                 "wcs": wcs,
                 // #1233: the setup's own post (null: follows the document's) and what it posts with.
                 "post": crate::setup_mount::own_post(w, d).as_ref().map(crate::posting::post_ref_label),
@@ -273,7 +275,7 @@ pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Re
                     ],
                 );
             }
-            if matches!(key.as_str(), "sinker_burn" | "sinker_side_burn") {
+            if key == "sinker_burn" {
                 fields.push(json!({ "name": "cavity_outline", "type": "array", "default": Value::Null }));
                 fields.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
             }
@@ -304,6 +306,9 @@ pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Re
             // #3449: every accepted field, optional ones and enum values too.
             let traced = super::kind_fields::complete(&key, &defaults, &mut fields);
             super::kind_ranges::annotate(&key, &mut fields); // #5639
+            if key == "sinker_side_burn" {
+                fields.retain(|f| f["name"] != "cavity_outline");
+            }
             if key == "drill"
                 && let Some(top) = fields.iter_mut().find(|f| f["name"] == "top_z")
             {

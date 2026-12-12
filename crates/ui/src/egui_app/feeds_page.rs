@@ -18,7 +18,7 @@ use camcraft_app::tools::{ToolMaterial, WorkMaterial};
 use camcraft_app::units;
 
 use super::fields::combo;
-use super::layout::{button_enabled, group, hint, list_row, prop_row, prop_row_hint};
+use super::layout::{button_enabled, group, hint, list_row, list_row_wrapped, prop_row, prop_row_hint};
 use crate::state::{CommandKind, State};
 
 /// The flute counts the combo offers (a stated odd count outside it is
@@ -115,7 +115,7 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
                 ui,
                 "Suggested",
                 &format!("{} ({}){thin}", s.material.label(), s.tool_material.label()),
-                |ui| list_row(ui, readout),
+                |ui| list_row_wrapped(ui, readout),
             );
             let feed_now = cutting::feed_of(&op.params)
                 .or_else(|| {
@@ -128,8 +128,8 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             // A turning tool that already states this Vc and f/rev.
             let data_same = s.turning.is_none()
                 || tool_now.and_then(|t| t.turning).is_some_and(|d| d.vc == s.vc && d.feed_per_rev == s.fz);
-            prop_row(ui, "Spindle", |ui| list_row(ui, format!("{rpm_now:.0} -> {:.0} rpm", s.rpm)));
-            prop_row(ui, "Feed", |ui| list_row(ui, format!("{} -> {}", units::feed(feed_now, u), units::feed(s.feed, u))));
+            prop_row(ui, "Spindle", |ui| list_row_wrapped(ui, format!("{rpm_now:.0} -> {:.0} rpm", s.rpm)));
+            prop_row(ui, "Feed", |ui| list_row_wrapped(ui, format!("{} -> {}", units::feed(feed_now, u), units::feed(s.feed, u))));
             for n in &s.notes {
                 hint(ui, n);
             }

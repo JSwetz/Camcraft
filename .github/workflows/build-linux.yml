@@ -39,10 +39,17 @@ jobs:
     runs-on: ${{ fromJSON(inputs.runner || '"ubuntu-22.04"') }}
     permissions:
       contents: read
+    env:
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_GHA_ENABLED: "true"
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.21.0
       - uses: Swatinem/rust-cache@v2
       - name: Install Linux build and package tools
         run: |

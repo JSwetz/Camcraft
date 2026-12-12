@@ -137,6 +137,8 @@ mod sheet_job_tools;
 mod tool_catalog_tools;
 // #4608: the New setup guide's Finish as one undo step.
 mod setup_guide_tools;
+// #5772: pick a setup's stock source (own vs from_previous).
+mod setup_stock_tools;
 // #3406: part-in-spindle mode and table tool stations.
 mod part_in_spindle_tools;
 // #3196: face a block to height from numbers.

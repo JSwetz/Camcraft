@@ -18,14 +18,20 @@ use std::ops::Range;
 
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Triangle;
-use crate::geometry::slice::{material_above_of, shadow_above};
+use crate::geometry::slice::material_above_of;
 
 #[path = "contour_exterior.rs"]
 mod exterior;
 #[path = "contour_depth_law.rs"]
 mod law;
+#[path = "contour_section_index.rs"]
+mod section_index;
+#[path = "contour_shadow.rs"]
+mod shadow;
 pub(super) use exterior::ladder_picked;
 pub(super) use law::{check_band_unread, picked_law, unread_error};
+use section_index::IndexedSection;
+use shadow::ShadowIndex;
 
 /// Radial slack of the ring-legality test, mm: the offset ring's round
 /// joins sit a chord sag inside the exact offset (`geo2d`'s 5 um arc
@@ -106,23 +112,16 @@ fn samples(ring: &[Point2]) -> Vec<Point2> {
     v
 }
 
-/// The part material standing above a plane, in its two halves: the
-/// cross-section and the shadow of the down-facing faces above it.
-/// Kept apart (not united) so a ring clear of a part solid down to the
-/// plane reads exactly as before - the shadow only ever adds a veto.
-struct Above {
-    section: Region,
-    shadow: Region,
-}
-
 /// Material above each plane, cached by plane; `Err` = a slice failed
 /// (its reason kept), which every reader treats as "not legal" (fail
 /// closed). `bodies` are the per-solid ranges of `facets` (fewer than
-/// two: one body).
+/// two: one body). Overhead downward shadows are checked directly against
+/// `ShadowIndex` without building a per-plane Clipper2 union (#6452).
 struct Sections<'a> {
     facets: &'a [Triangle],
     bodies: &'a [Range<usize>],
-    cache: HashMap<u64, Result<Above, String>>,
+    shadow: ShadowIndex,
+    cache: HashMap<u64, Result<IndexedSection, String>>,
 }
 
 /// Every sample keeps `need2` (squared) off the region and out of it.
@@ -140,14 +139,13 @@ fn clear_of(s: &Region, pts: &[Point2], need2: f64) -> bool {
 }
 
 impl Sections<'_> {
-    fn at(&mut self, z: f64) -> Result<&Above, &str> {
+    fn at(&mut self, z: f64) -> Result<&IndexedSection, &str> {
         let (f, bodies) = (self.facets, self.bodies);
         self.cache
             .entry(z.to_bits())
             .or_insert_with(|| {
                 let section = material_above_of(f, bodies, z).map_err(|e| e.to_string())?;
-                let shadow = shadow_above(f, z).map_err(|e| e.to_string())?;
-                Ok(Above { section, shadow })
+                Ok(IndexedSection::new(section))
             })
             .as_ref()
             .map_err(String::as_str)
@@ -158,9 +156,11 @@ impl Sections<'_> {
     /// (Clear of both halves is clear of their union: outside each, the
     /// union's boundary distance is the nearer of the two.)
     fn clear(&mut self, pts: &[Point2], z: f64, need: f64) -> bool {
-        let Ok(a) = self.at(z) else { return false };
-        let need2 = need.max(0.0) * need.max(0.0);
-        clear_of(&a.section, pts, need2) && clear_of(&a.shadow, pts, need2)
+        let section_clear = match self.at(z) {
+            Ok(a) => a.clear(pts, need),
+            Err(_) => return false,
+        };
+        section_clear && self.shadow.clear(pts, z, need)
     }
 }
 
@@ -262,7 +262,7 @@ fn ladder_in(
 ) -> Ladder {
     let need = r + leave - LEGAL_SLACK;
     let heights = vertex_heights(facets);
-    let mut sec = Sections { facets, bodies, cache: HashMap::new() };
+    let mut sec = Sections { facets, bodies, shadow: ShadowIndex::new(facets), cache: HashMap::new() };
     let mut per_ring: Vec<Vec<f64>> = Vec::with_capacity(rings.len());
     let mut unread: Vec<Option<String>> = Vec::with_capacity(rings.len());
     for ring in rings {

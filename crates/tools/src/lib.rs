@@ -46,6 +46,14 @@ pub mod orientation;
 pub mod thread_form;
 pub mod thread_mill;
 pub mod thread_hand;
+// #6374 S1: the metric and inch thread tables, the minor band, the one tap-drill rule and the standard-name match.
+pub mod thread_table;
+pub mod thread_table_fit;
+#[cfg(test)]
+mod thread_table_fit_tests;
+pub mod thread_table_un;
+#[cfg(test)]
+mod thread_table_tests;
 // #4031: a rotating cutter's hand (right M3, left M4), separate from the tap's thread hand.
 pub mod cutter_hand;
 // #1444: the undercut cutters - T-slot, keyseat, dovetail, lollipop.

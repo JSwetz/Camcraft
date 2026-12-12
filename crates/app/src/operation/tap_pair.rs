@@ -13,6 +13,7 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_tools::thread_mill as form;
+use camcraft_tools::thread_table::td1_6h;
 
 use crate::drilling::CycleChoice;
 use crate::geo2d::Point2;
@@ -24,44 +25,6 @@ use crate::tools::{Tool, ToolKind};
 /// still be the same hole, mm. Recognised holes share one lattice point;
 /// this only absorbs float noise in typed coordinates.
 pub const PAIR_AXIS_TOL: f64 = 0.01;
-
-/// ISO 965-1 TD1, the internal minor-diameter tolerance of grade 6, mm,
-/// by pitch (grade 4 at 0.2 and grade 5 at 0.25, the finest the table
-/// gives there).
-const TD1_GRADE6: [(f64, f64); 24] = [
-    (0.2, 0.038),
-    (0.25, 0.056),
-    (0.3, 0.085),
-    (0.35, 0.100),
-    (0.4, 0.112),
-    (0.45, 0.125),
-    (0.5, 0.140),
-    (0.6, 0.160),
-    (0.7, 0.180),
-    (0.75, 0.190),
-    (0.8, 0.200),
-    (1.0, 0.236),
-    (1.25, 0.265),
-    (1.5, 0.300),
-    (1.75, 0.335),
-    (2.0, 0.375),
-    (2.5, 0.450),
-    (3.0, 0.500),
-    (3.5, 0.560),
-    (4.0, 0.600),
-    (4.5, 0.670),
-    (5.0, 0.710),
-    (5.5, 0.750),
-    (6.0, 0.800),
-];
-
-/// The 6H band's width TD1 for `pitch`, mm: the row of the largest table
-/// pitch not above it (the narrower band between rows), or `None` under
-/// the table's finest pitch.
-#[must_use]
-pub fn td1_6h(pitch: f64) -> Option<f64> {
-    TD1_GRADE6.iter().rev().find(|(p, _)| *p <= pitch + 1e-9).map(|(_, t)| *t)
-}
 
 /// One internal thread an operation cuts: its axis, nominal (major)
 /// diameter and pitch.
@@ -236,33 +199,4 @@ pub(super) fn stamp_into(h: &mut impl std::hash::Hasher, world: &World, op_name:
 #[must_use]
 pub(super) fn on_path<'a>(pair: Option<&TapPair>, path: &'a crate::cl::Toolpath) -> Option<(f64, &'a crate::cl::Toolpath)> {
     allowance(pair).map(|a| (a, path))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::td1_6h;
-
-    #[test]
-    fn td1_6h_reads_an_exact_row() {
-        assert_eq!(td1_6h(1.25), Some(0.265));
-        assert_eq!(td1_6h(0.2), Some(0.038));
-        assert_eq!(td1_6h(6.0), Some(0.8));
-    }
-
-    #[test]
-    fn td1_6h_between_rows_uses_the_narrower_row() {
-        assert_eq!(td1_6h(1.1), Some(0.236));
-        assert_eq!(td1_6h(1.249), Some(0.236));
-    }
-
-    #[test]
-    fn td1_6h_above_the_table_uses_the_last_row() {
-        assert_eq!(td1_6h(8.0), Some(0.8));
-    }
-
-    #[test]
-    fn td1_6h_under_the_finest_pitch_is_refused() {
-        assert_eq!(td1_6h(0.19), None);
-        assert_eq!(td1_6h(0.15), None);
-    }
 }

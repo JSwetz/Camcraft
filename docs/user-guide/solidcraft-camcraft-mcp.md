@@ -107,7 +107,7 @@ final geometry. It does not replay SolidCraft's parameters, sketches or
 feature history. The current reader requires:
 
 - one final B-rep body, not multiple bodies, a mesh body or an assembly instance;
-- document units `mm`;
+- document units `mm`, `cm`, `m`, `in` or `ft` (the model has its true size in each);
 - a valid cache whose document and payload SHA-256 digests match;
 - a supported container/cache layout and `SCBREP05` body encoding.
 

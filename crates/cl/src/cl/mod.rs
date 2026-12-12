@@ -66,3 +66,5 @@ pub use pose::{angles_to_axis, axis_to_angles, is_vertical, normalize_axis};
 mod tests;
 #[cfg(test)]
 mod plane_tests;
+#[cfg(test)]
+mod arc_chord_tests;

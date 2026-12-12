@@ -175,24 +175,13 @@ impl<'a> Emitter<'a> {
                 "Rotary Flow: a flow pass holds fewer than two stations".into(),
             ));
         }
-        let feed = self.feed;
-        for k in 1..centers.len() {
-            let travel = centers[k] - centers[k - 1];
-            let pose = self.cut_pose(centers[k], travel)?;
-            let tip = tip_of(centers[k], Some(pose), self.r);
-            {
-                let b = self.b()?;
-                b.set_axis(Some(pose));
-                b.push(MoveKind::Feed, tip, Some(feed));
-            }
-            self.held = Some(pose);
-        }
-        Ok(())
+        self.chords(centers)
     }
 
     /// The continuous spiral's cut moves (#5584): the pass's own
     /// station-to-station emission, with the helix fit's arc runs
-    /// riding G2/G3 in the axis's own plane where the stations allow.
+    /// riding G2/G3 in the axis's own plane where the stations allow
+    /// and the pose holds over the run (#6324: an arc never turns A).
     /// Two pose laws gate the arcs: a lean law with lead or lag turns
     /// every pose off the radial, so the tips leave the circle the fit
     /// read - the fitted center no longer carries the ball centers it
@@ -216,26 +205,50 @@ impl<'a> Emitter<'a> {
             return self.pass(centers);
         }
         let feed = self.feed;
-        let mut prev = centers[0];
+        let mut from = 0usize;
         for step in super::rotary_flow_helix::fit(self.ax, centers, tol, self.r) {
-            let to = centers[step.to];
+            let (prev, to) = (centers[from], centers[step.to]);
             match step.arc {
-                Some((center, ccw, plane)) => {
+                // #6324: an arc rides only where the pose holds. A pose
+                // that turns over the run turns the rotary the post
+                // reads it as, and a 4th-axis post writes a turning A
+                // on straight G0 / G1 moves only - it refuses the arc
+                // by name. The radial pose turns with every station
+                // about the axis, so the run's own stations go out as
+                // the walk's straight chords instead.
+                Some((center, ccw, plane)) if !self.turns_pose(to, to - prev)? => {
                     self.arc_wind(prev, to, center, ccw, plane, feed)?
                 }
-                None => {
-                    let travel = to - prev;
-                    let pose = self.cut_pose(to, travel)?;
-                    let tip = tip_of(to, Some(pose), self.r);
-                    {
-                        let b = self.b()?;
-                        b.set_axis(Some(pose));
-                        b.push(MoveKind::Feed, tip, Some(feed));
-                    }
-                    self.held = Some(pose);
-                }
+                _ => self.chords(&centers[from..=step.to])?,
             }
-            prev = to;
+            from = step.to;
+        }
+        Ok(())
+    }
+
+    /// Whether the cut pose at `to` (travelling `t`) differs from the
+    /// pose the machine holds - a move to it turns the rotary axes.
+    fn turns_pose(&self, to: Point3, t: Point3) -> Result<bool, GenError> {
+        let pose = self.cut_pose(to, t)?;
+        Ok(self
+            .held
+            .is_none_or(|h| h.iter().zip(&pose).any(|(a, b)| (a - b).abs() > 1e-12)))
+    }
+
+    /// The straight station-to-station chords over `centers` (its first
+    /// station the one the tool already stands on), each posed by the
+    /// lean law on its own travel - the pass's own emission.
+    fn chords(&mut self, centers: &[Point3]) -> Result<(), GenError> {
+        let feed = self.feed;
+        for w in centers.windows(2) {
+            let pose = self.cut_pose(w[1], w[1] - w[0])?;
+            let tip = tip_of(w[1], Some(pose), self.r);
+            {
+                let b = self.b()?;
+                b.set_axis(Some(pose));
+                b.push(MoveKind::Feed, tip, Some(feed));
+            }
+            self.held = Some(pose);
         }
         Ok(())
     }

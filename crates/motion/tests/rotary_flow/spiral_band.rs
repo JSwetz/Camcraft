@@ -15,7 +15,7 @@
 //! rotary_flow_helix) on this crate's own fixtures.
 //!
 
-use camcraft_motion::cl::{ArcPlane, MoveKind, Toolpath};
+use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::{AxisControl, rotary_flow};
 
@@ -292,25 +292,14 @@ fn the_cylinder_seam_band_machines_as_one_continuous_spiral() {
             "a turn advanced {gap:.4} in station, past the stepover"
         );
     }
-    // The revolution part's own helix rides fitted G2/G3 arcs in the
-    // axis's plane, the axial coordinate riding along.
-    let arcs = path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed)
-        .filter_map(|m| m.arc.as_ref())
-        .count();
-    assert!(
-        arcs > 0,
-        "the helix posted only straight chords: {:?}",
+    // #6324: the radial pose turns with every station about the axis,
+    // so the helix rides straight chords - an arc here would turn the
+    // rotary, and the posts refuse a G2/G3 that turns it.
+    let arcs = path.moves.iter().filter(|m| m.arc.is_some()).count();
+    assert_eq!(
+        arcs, 0,
+        "the posed helix rode {arcs} arcs that turn the rotary: {:?}",
         path.notes
-    );
-    assert!(
-        path.moves
-            .iter()
-            .filter_map(|m| m.arc.as_ref())
-            .all(|a| a.plane == ArcPlane::Xy),
-        "an arc left the axis's own plane"
     );
     // No uncut sliver at the seam - or anywhere on the band: every
     // surface sample keeps within the scallop law's own reach of some

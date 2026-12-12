@@ -88,7 +88,13 @@ fn add_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let cmd = CreateSetup::new(&env.world, opt_str(a, "name")?, opt_str(a, "datum_from")?).map_err(cmd_err)?;
     let name = cmd.name().to_owned();
     env.history.execute(&env.world, cmd);
-    Ok(json!({ "setup": name, "active": setup::active(&env.world), "setups": setup::names(&env.world) }))
+    Ok(json!({
+        "setup": name,
+        "active": setup::active(&env.world),
+        "setups": setup::names(&env.world),
+        "stock_source": crate::setup_stock::effective(&env.world, &name).map(crate::setup_stock::StockSource::word),
+        "stock_source_description": crate::setup_stock::describe(&env.world, &name),
+    }))
 }
 
 fn activate_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {

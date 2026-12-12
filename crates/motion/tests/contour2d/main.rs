@@ -26,6 +26,7 @@ mod contour_tab_entry;
 mod contour_tab_height;
 mod contour_tab_lead;
 mod contour_tab_necks;
+mod contour_tab_pick_lead;
 mod contour_tabs;
 mod contour_unreadable_section;
 mod contour_whole;
