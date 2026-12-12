@@ -179,6 +179,17 @@ fn the_settings_graphics_section_offers_the_line_widths_and_the_antialiasing() {
     assert!(h.query_by_label("Line width").is_some());
 }
 
+/// #5962 slice 2: the seam rows run left to right, so each choice row
+/// reads from the lightest choice to the heaviest, as it did before.
+#[test]
+fn the_graphics_choices_read_lightest_first() {
+    let h = open_menu_kept(&temp_dir("order").join(FILE_NAME), &[1, 4]);
+    for row in [&["1 pt", "1.5 pt", "2 pt", "3 pt"][..], &["Off", "2x", "4x"], &["Performance", "Quality"]] {
+        let x: Vec<f32> = row.iter().map(|l| h.get_by_role_and_label(egui::accesskit::Role::RadioButton, l).rect().min.x).collect();
+        assert!(x.windows(2).all(|w| w[0] < w[1]), "{row:?} reads left to right: {x:?}");
+    }
+}
+
 #[test]
 fn a_line_width_pick_is_kept_survives_a_restart_and_undo_leaves_it() {
     let file = temp_dir("width").join(FILE_NAME);

@@ -9,7 +9,8 @@ use crate::geo2d::Region;
 use crate::geometry::Point3;
 use crate::links::Links;
 
-use super::corner_relief::{CornerRelief, ResolvedRelief, plan_corner_reliefs};
+use crate::machining3d::LevelSeam;
+use super::corner_relief::{CornerRelief, ResolvedRelief};
 use super::face::GenError;
 use super::arcs::ARC_FIT_TOL;
 use super::fillet_tally::corner_arc_radius;
@@ -261,31 +262,8 @@ pub fn pocket_started(
     pocket_started_on(region, p, holes, relief, &StartSide::from(start))
 }
 
-/// [`pocket_started`] with the stock known: Inside and Outside walk the
-/// level curves of one side (`level_rings`), each full-width cut named.
-/// The Adaptive plan reads `side.stock` and `side.start` through
-/// `pocket_hsm_start::adaptive_passes_from` (#3355).
-pub fn pocket_started_on(
-    region: &Region,
-    p: &PocketParams,
-    holes: &[PreHole],
-    relief: &CornerRelief,
-    side: &StartSide,
-) -> Result<Toolpath, GenError> {
-    p.validate()?;
-    relief.validate()?;
-    if region.is_empty() {
-        return Err(GenError::Empty("empty pocket region".into()));
-    }
-    let off = p.tool_diameter * 0.5 + p.stock_to_leave;
-    let center = non_sliver_center(region, off)?;
-    if center.is_empty() {
-        // Material exists that no legal tool position can reach.
-        return Err(GenError::Invalid("pocket is narrower than the tool".into()));
-    }
-    let plan = plan_corner_reliefs(region, &center, off, relief)?;
-    pocket_over_with_relief(region, &center, p, Vec::new(), false, holes, &plan.reliefs, side)
-}
+pub use super::pocket_seat::pocket_started_on;
+pub(super) use super::pocket_seat::pocket_seated_on;
 
 /// The pocket passes over a given cutter-center area: [`pocket`]'s body
 /// once the area is known, shared with rest machining (`rest2d`, #1446),
@@ -306,6 +284,7 @@ pub(super) fn pocket_over_with_relief(
     holes: &[PreHole],
     corner_reliefs: &[ResolvedRelief],
     side: &StartSide,
+    seam: &LevelSeam,
 ) -> Result<Toolpath, GenError> {
     // Auto commits to a shape here, from the region's own outline - the
     // outermost loop (largest area; holes and islands never decide the
@@ -328,6 +307,7 @@ pub(super) fn pocket_over_with_relief(
     // #3744: Auto round a part picks Inside or Outside of the one ring
     // set here, so the rings, the links and the entry read one side.
     let asked = side.start;
+    let stock_footprint = side.stock.clone();
     let side = &super::ring_side::resolve(center, strategy, p.tool_diameter * 0.5, side)?;
     // The HSM plan may choose where its entry stands (`pocket_hsm`); a
     // proved hole seats it, or no hole is handed on (`adaptive_predrilled`).
@@ -391,6 +371,7 @@ pub(super) fn pocket_over_with_relief(
         p,
         PocketWalks {
             center,
+            entry_area: None,
             links_center: center,
             strategy,
             passes,
@@ -405,6 +386,8 @@ pub(super) fn pocket_over_with_relief(
                 _ => super::ring_links::for_side(side, strategy, p.tool_diameter * 0.5, None)?,
             },
             air,
+            seam: *seam,
+            stock_footprint,
         },
     )
 }

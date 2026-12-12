@@ -10,6 +10,7 @@
 
 use egui::Vec2;
 use crate::egui_app::test_harness::Harness;
+use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 
 use camcraft_app::commands::{ImportModel, TagFixture};
@@ -92,7 +93,7 @@ fn the_save_dialog_writes_the_fixture_and_asks_before_replacing() {
     h.run();
     let Some(FixtureLibDialog::Save(d)) = &h.state().fixture_lib else { panic!("still open") };
     assert_eq!(d.confirm_replace.as_deref(), Some(&["Vise".to_owned()][..]), "a clash asks first");
-    h.get_by_label("Replace").click();
+    h.get_by_label("Replace Vise").click();
     h.run();
     assert!(h.state().fixture_lib.is_none(), "replaced and closed");
     assert_eq!(library_names(h.state()), ["Vise"]);
@@ -130,7 +131,7 @@ fn the_insert_dialog_queues_one_undoable_insert_and_delete_asks_first() {
     h.get_by_label("Delete from library…").click();
     h.run();
     assert_eq!(library_names(h.state()), ["Vise"], "nothing deleted before the confirmation");
-    h.get_by_label("Delete").click();
+    h.get_by_label("Delete Vise").click();
     h.run();
     assert!(library_names(h.state()).is_empty(), "confirmed delete edits the file");
     let Some(FixtureLibDialog::Insert(d)) = &h.state().fixture_lib else { panic!("still open") };
@@ -202,5 +203,27 @@ fn enter_answers_neither_confirm_and_cancel_keeps_the_window() {
     h.get_all_by_label("Cancel").find(|n| prompt.contains_rect(n.rect())).expect("the prompt's Cancel").click();
     h.run();
     assert!(matches!(&h.state().fixture_lib, Some(FixtureLibDialog::Insert(d)) if d.confirm_delete.is_none()), "Cancel: only the question goes");
+    assert_eq!(library_names(h.state()), ["Vise"]);
+}
+
+/// #6301: both confirms stand in the kit order (the named confirm, then
+/// Cancel), Enter answers neither, and Escape drops only the question.
+#[test]
+fn the_fixture_confirms_keep_the_kit_order_and_keys() {
+    use super::kit_prompt::pin::{assert_kit_order, prompt_rect};
+    let mut h = replace_pending("order-replace");
+    assert_kit_order(prompt_rect(&h.ctx, "fixture-replace-prompt"), h.get_all_by_role(Role::Button), &["Replace Vise", "Cancel"]);
+    assert!(h.query_by_label("Replace").is_none(), "no bare Replace");
+    press(&mut h, egui::Key::Enter);
+    assert!(matches!(&h.state().fixture_lib, Some(FixtureLibDialog::Save(d)) if d.confirm_replace.is_some()), "Enter replaced nothing");
+    press(&mut h, egui::Key::Escape);
+    assert!(matches!(&h.state().fixture_lib, Some(FixtureLibDialog::Save(d)) if d.confirm_replace.is_none()), "Escape: only the question goes");
+
+    let mut h = delete_pending("order-delete");
+    assert_kit_order(prompt_rect(&h.ctx, "fixture-delete-prompt"), h.get_all_by_role(Role::Button), &["Delete Vise", "Cancel"]);
+    press(&mut h, egui::Key::Enter);
+    assert_eq!(library_names(h.state()), ["Vise"], "Enter deleted nothing");
+    press(&mut h, egui::Key::Escape);
+    assert!(matches!(&h.state().fixture_lib, Some(FixtureLibDialog::Insert(d)) if d.confirm_delete.is_none()), "Escape: only the question goes");
     assert_eq!(library_names(h.state()), ["Vise"]);
 }

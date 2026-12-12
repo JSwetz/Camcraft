@@ -25,7 +25,7 @@ use crate::boundary_summary;
 use crate::state::{CommandKind, State, UiTarget};
 
 pub(super) fn pocket(entry: Entry3D) -> OpParams {
-    OpParams::Pocket { pass_start: Default::default(), rest: None,
+    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None,
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         tilt: None,
@@ -50,7 +50,7 @@ pub(super) fn pocket(entry: Entry3D) -> OpParams {
 }
 
 pub(super) fn face() -> OpParams {
-    OpParams::Face { holes: Default::default(),
+    OpParams::Face { floor_stock: 0.0, holes: Default::default(),
         blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
@@ -100,7 +100,7 @@ pub(super) fn opened_with(params: OpParams, tool: &str) -> State {
 
 pub(super) fn page(state: State) -> Harness<'static, State> {
     Harness::builder()
-        .with_size(Vec2::new(620.0, 1400.0))
+        .with_size(Vec2::new(620.0, 2400.0))
         .build_ui_state(|ui, st: &mut State| super::pages::properties(ui, st, &super::theme::current()), state)
 }
 

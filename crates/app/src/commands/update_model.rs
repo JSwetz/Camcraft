@@ -22,11 +22,14 @@ use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::{Entity, World};
 
 use crate::commands::{Command, CommandError};
+use crate::geometry::brep_faces::BrepFaces;
 use crate::geometry::source_faces::SourceFaces;
 use crate::geometry::{Mesh, revision};
 use crate::model;
 use crate::schema::{Facets, FixtureDef, Revision};
 use crate::stock::StockShape;
+
+mod stock_restore;
 
 /// Every stock entity that is a `FromModel` copy of `name` (M3.1 B's
 /// gate: an update never writes into a box stock or into a copy of some
@@ -95,6 +98,10 @@ pub struct UpdateModel {
     /// facets. Unstated, the update drops them.
     source_faces: Option<Arc<SourceFaces>>,
     prev_source_faces: Option<Arc<SourceFaces>>,
+    /// #6594: the B-rep face table of each mesh, traded with the facets.
+    /// Unstated, the update drops it.
+    brep_faces: Option<Arc<BrepFaces>>,
+    prev_brep_faces: Option<Arc<BrepFaces>>,
     /// #826: a fixture plate's marker, when the model is one. Its grid was
     /// measured on the old mesh, so it goes with it and the riders leave
     /// the plate (the safe reading: the user re-detects), in this same
@@ -173,6 +180,8 @@ impl UpdateModel {
             prev_source: crate::model_source::of(world, &entity),
             source_faces: None,
             prev_source_faces: crate::source_faces::of(world, &entity),
+            brep_faces: None,
+            prev_brep_faces: crate::brep_faces::of(world, &entity),
             plate: crate::fixture::def_of(world, &entity)
                 .filter(|d| d.plate.plate.is_some())
                 .map(|d| Box::new((d, crate::plate::mount::Unmounts::of(world, name)))),
@@ -263,6 +272,15 @@ impl UpdateModel {
         self
     }
 
+    /// Record the B-rep face table of the new mesh (#6594,
+    /// `ImportModel::brep_faces`); unstated, the update drops the model's
+    /// table, so a mesh from another file never keeps the table of old facets.
+    #[must_use]
+    pub fn with_brep_faces(mut self, brep_faces: Option<Arc<BrepFaces>>) -> Self {
+        self.brep_faces = brep_faces;
+        self
+    }
+
     /// Drop the plate snapshot, so apply/invert leave the plate's grid and
     /// its riders' mount markers alone. For `SetPlate`, which edits the
     /// grid and re-seats the riders itself (#826 review).
@@ -319,6 +337,7 @@ impl Command for UpdateModel {
         crate::step_source::set(world, &entity, self.step_source.as_deref());
         crate::model_source::set(world, &entity, self.source.as_ref());
         crate::source_faces::set(world, &entity, self.source_faces.as_ref());
+        crate::brep_faces::set(world, &entity, self.brep_faces.as_ref());
         // Propagation (M3.1 B): the derived stock's copy is local-frame
         // facets - the very mesh above (SetStock's copy law) - and the
         // stock's own placement is never touched: re-importing a model
@@ -360,34 +379,13 @@ impl Command for UpdateModel {
             crate::step_source::set(world, &entity, self.prev_step_source.as_deref());
             crate::model_source::set(world, &entity, self.prev_source.as_ref());
             crate::source_faces::set(world, &entity, self.prev_source_faces.as_ref());
+            crate::brep_faces::set(world, &entity, self.prev_brep_faces.as_ref());
             if let Some(p) = &self.plate {
                 entity.entity_view(world).set(p.0.clone());
                 p.1.write(world, false);
             }
         }
-        if let Some(tris) = &self.prev_stock {
-            for stock in stock_copies(world, &self.name) {
-                model::set_facets(world, &stock, tris.clone());
-                let (file_tolerance, coarse_cause) = model::name_of(world, &stock).and_then(|name| {
-                    self.prev_stock_causes.iter().find(|(saved, _, _)| saved == &name).map(|(_, tol, cause)| (*tol, *cause))
-                }).unwrap_or((false, crate::schema::CoarseCause::General));
-                crate::model_fidelity::set_with_reason(world, &stock, self.prev_stock_coarse_mm, file_tolerance, coarse_cause);
-                crate::mesh_open::set(world, &stock, self.prev_stock_hole.as_deref());
-                if let Some(saved) = model::name_of(world, &stock).and_then(|name| {
-                    self.prev_stock_revisions
-                        .iter()
-                        .find(|(saved, _)| saved == &name)
-                        .map(|(_, revision)| *revision)
-                }) {
-                    match saved {
-                        Some(revision) => model::set_rev(world, &stock, revision.0),
-                        None => {
-                            stock.entity_view(world).remove(world.component::<Revision>());
-                        }
-                    }
-                }
-            }
-        }
+        self.restore_stock_copies(world);
         self.marks.write(world, false);
         self.follow.write(world, false);
     }

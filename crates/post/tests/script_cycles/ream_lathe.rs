@@ -25,8 +25,9 @@ use camcraft_post::post::{cnc, dump, engine, Dump};
 use std::path::{Path, PathBuf};
 
 /// Every shipped lathe post, with the shipped machine file it posts on.
-const LATHE_POSTS: [(&str, &str); 3] = [
+const LATHE_POSTS: [(&str, &str); 4] = [
     ("fanuc-lathe", "lathe.mch"),
+    ("haas-lathe", "lathe.mch"),
     ("sinumerik-lathe", "lathe.mch"),
     ("tormach-lathe", "tormach-15l-slant-pro.mch"),
 ];

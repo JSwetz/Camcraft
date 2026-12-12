@@ -37,8 +37,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         feed,
         pierce_time,
         abrasive_delay,
+        use_recipe,
         linearize, picks: _,
-        finish: _,
+        finish,
     } = p;
     if tab == SEC_GEO {
         auto_opt(ui, "Kerf width", "Nozzle", kerf, "the nozzle's diameter", 0.8, |ui, v| num(ui, u, v));
@@ -76,6 +77,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     }
     if tab == SEC_PASSES {
         super::sheet_tabs_page::tab_fields(ui, u, tabs);
+        super::sheet_tabs_page::finish_fields(ui, u, finish, *control_comp, "waterjet");
     }
     if tab == SEC_LEADS {
         let mut li = usize::from(*lead == JetLead::Straight);
@@ -90,9 +92,14 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         }
     }
     if tab == SEC_FEEDS {
+        check_row(ui, "Use the nozzle's recipe", use_recipe);
         prop_row(ui, "Cut feed", |ui| num_feed(ui, u, feed));
         prop_row(ui, "Pierce time", |ui| num_unit(ui, pierce_time, "s"));
         prop_row(ui, "Abrasive delay", |ui| num_unit(ui, abrasive_delay, "s"));
-        hint(ui, "state the cut data for the material and the sheet thickness from the nozzle's recipe");
+        if *use_recipe {
+            hint(ui, "the kerf, the cut feed and both dwells come from the nozzle's recipe for the stock material and the sheet thickness; these numbers apply when the recipe is off");
+        } else {
+            hint(ui, "state the cut data for the material and the sheet thickness from the nozzle's recipe");
+        }
     }
 }

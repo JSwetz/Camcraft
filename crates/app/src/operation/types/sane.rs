@@ -75,17 +75,17 @@ impl OpParams {
             .then(|| "a Bore enters with plunge, ramp or helix; arc is not offered".to_string())
     }
 
-    /// The by-name refusal behind a failed [`Self::is_sane`], where a
-    /// kind can say it (#546: the sinker burn's wear rate and layer
-    /// step; the side burn's structural refusal, which names a wear rate
-    /// or layer step it does not support yet); `None` keeps the
-    /// commands' generic "not usable".
+    /// The by-name refusal behind a failed [`Self::is_sane`] that a saved
+    /// project is held to as well (#546: the sinker burn's wear rate and
+    /// layer step; the side burn's structural refusal); the command
+    /// doors add the create-and-edit bounds (`Self::named_refusal`, #4855).
+    /// `None` keeps the commands' generic "not usable".
     #[must_use]
-    pub fn named_refusal(&self) -> Option<String> {
+    pub fn stored_refusal(&self) -> Option<String> {
         if matches!(self, OpParams::Pocket { strategy: PocketStrategy::Adaptive, .. }) {
             return Some(POCKET_ADAPTIVE_RETIRED.into());
         }
-        if let Some(why) = self.tilt().and_then(|t| t.refusal()) {
+        if let Some(why) = self.tilt().and_then(|t| t.refusal()).or_else(|| self.floor_stock_refusal()) {
             return Some(why);
         }
         if self.predrilled_elsewhere() {
@@ -179,8 +179,8 @@ impl OpParams {
                 Some("tip offset must be finite and non-negative".into())
             }
             // #4303: the finish sequence and the finish feed, by field and value.
-            OpParams::Contour { stock_to_leave, finish, finish_feed, .. } => finish
-                .and_then(|f| f.refusal(*stock_to_leave))
+            OpParams::Contour { stock_to_leave, finish, finish_feed, .. } => crate::machining2d::stock_to_leave_refusal(*stock_to_leave)
+                .or_else(|| finish.and_then(|f| f.refusal(*stock_to_leave)))
                 .or_else(|| crate::machining2d::finish_feed_refusal(*finish_feed)),
             // #5639: the lean and the tilt cap, by field, range and value.
             OpParams::MultiAxisDeburr { lead_deg, lag_deg, max_tilt_deg, .. } => {
@@ -228,8 +228,7 @@ impl OpParams {
         let links_ok = links_ok && self.typed_hole_refusal().is_none();
         // #1448 / #3339: every pick coordinate finite, in bounds, and within the cap.
         let links_ok = links_ok && self.path_picks().refusal().is_none();
-        tilt_ok
-            && links_ok
+        tilt_ok && links_ok && self.floor_stock_refusal().is_none()
             && match self {
             // The plasma door (#670): the parameter set's own sanity.
             OpParams::PlasmaProfile(p) => p.is_sane(),
@@ -322,14 +321,9 @@ impl OpParams {
                 // Helix does, the generator certifies it against the
                 // bore's wall per level - dive room is the refusal of
                 // record there, said in the path's notes.
-                let overrides_ok = chain_overrides.iter().enumerate().all(|(i, o)| {
-                    !o.entity.is_empty()
-                        && !chain_overrides[..i]
-                            .iter()
-                            .any(|prev| prev.entity == o.entity && prev.chain == o.chain)
-                });
-                overrides_ok
+                super::sel::chain_overrides_sane(chain_overrides)
                     && nneg(*stock_to_leave)
+                    && crate::machining2d::stock_to_leave_refusal(*stock_to_leave).is_none()
                     && clearance_z.is_sane()
                     && retract_z.is_sane()
                     && top_z.is_sane()

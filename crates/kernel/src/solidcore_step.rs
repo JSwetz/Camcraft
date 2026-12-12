@@ -20,7 +20,7 @@ use solidcore_step::topology;
 
 use crate::solidcore_impl::SolidcoreKernel;
 use crate::solidcore_trims::KernelTrims;
-use crate::step_edge_gap::{EdgeGap, EdgeGapCap, raised_edge_gap};
+use crate::step_edge_gap::{EdgeGap, EdgeGapCap, proved_raised_edge_gap};
 use crate::step_vertex_gap::VertexGapLimit;
 use crate::{KernelError, Measure};
 
@@ -63,6 +63,11 @@ pub struct StepSolid {
     pub vertex_gap: f64,
     /// What the reader repaired or noted on this solid.
     pub notes: Vec<String>,
+    /// The reader turned this solid outward because its shells faced
+    /// inward (#917, #6304). Its own note is taken out of [`Self::notes`],
+    /// and the machining mesh says the turn
+    /// ([`crate::machining_mesh::MeshReport::turned_outward`]).
+    pub turned_outward: bool,
 }
 
 /// A solid item of the file that did not become a [`StepSolid`], and why.
@@ -283,7 +288,16 @@ fn read_guarded(
             cap.cap_mm
         ));
     }
-    let raised = read.solids.iter().map(|s| raised_edge_gap(&s.brep)).fold(0.0, f64::max);
+    // #6304: the reader's edge tolerances are 1.5 or 3 times the gaps it
+    // measured, so each raised edge is measured again by a proved bound.
+    let raised = read
+        .solids
+        .iter()
+        .map(|s| proved_raised_edge_gap(&s.brep, measured, stop))
+        .fold(0.0, f64::max);
+    if stop.is_cancelled() {
+        return Err(timed_out("measuring edge gaps"));
+    }
     out.edge_gap = EdgeGap {
         cap,
         widest_mm: measured.max(raised),

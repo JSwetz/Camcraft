@@ -194,7 +194,7 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
   - The body of a sub-PR starts with `Side branch: side/<name>`. It ends
     with `Refs #N`, not `Fixes #N`: a merge into a side branch closes no
     issue.
-  - A sub-PR gets the quick pass and the collaborator review as each other
+  - A sub-PR gets the quick pass and the counted review as each other
     PR. It merges with a merge commit when its review is clean.
     `--delete-branch` deletes only the sub-PR's own branch.
   - The issue of a merged sub-PR keeps `in-review` until the switch PR of

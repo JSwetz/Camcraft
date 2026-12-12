@@ -121,6 +121,9 @@ pub struct WaterjetDto {
     pub feed: f64,
     pub pierce_time: f64,
     pub abrasive_delay: f64,
+    /// #3047: absent = off, so older files load and save unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub use_recipe: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub linearize: Option<f64>,
     #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
@@ -156,6 +159,7 @@ impl WaterjetDto {
             feed: p.feed,
             pierce_time: p.pierce_time,
             abrasive_delay: p.abrasive_delay,
+            use_recipe: p.use_recipe,
             linearize: p.linearize,
             picks: PathPicksDto::from_picks(&p.picks),
             corner_loops: p.finish.corner_loops.map(CornerLoopsDto::from_loops),
@@ -186,6 +190,7 @@ impl WaterjetDto {
             feed: self.feed,
             pierce_time: self.pierce_time,
             abrasive_delay: self.abrasive_delay,
+            use_recipe: self.use_recipe,
             linearize: self.linearize,
             picks: self.picks.to_picks(),
             finish: finish_of(self.corner_loops, self.overcut),

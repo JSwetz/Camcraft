@@ -7,73 +7,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs).
     file.version = super::tip_form_read_version(file.version);
-    // #5455: the WCS-from-pivot step (v97) adds one setup key to the current
-    // project shape; read it natively. It stands above #5985's v96: such a
-    // file may also hold the shared geometry rows, which the DTOs read
-    // natively too.
-    if file.version == super::file::WCS_FROM_PIVOT_PROJECT_VERSION
-        && super::file::WCS_FROM_PIVOT_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #5985: the shared geometry step (v96) adds geometry rows to the
-    // current project shape; read them natively. Such a file may also hold
-    // the v91, v93, v94 and v95 records, which the DTOs read natively too.
-    if file.version == super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
-        && super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #4670: the coarse_cause step (v95) adds one optional key to EntityDto;
-    // read it natively.
-    if file.version == super::file::COARSE_CAUSE_PROJECT_VERSION
-        && super::file::COARSE_CAUSE_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #1449: the pre-drilled only step (v94) adds one approach key to the
-    // current project shape; read it natively. Such a file may also hold
-    // the v93 retract-feed key, which the DTOs read natively too.
-    if file.version == super::file::PREDRILLED_ONLY_PROJECT_VERSION
-        && super::file::PREDRILLED_ONLY_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #4596: the model group step adds group rows to the current project
-    // shape; read them natively.
-    if file.version == super::file::MODEL_GROUP_PROJECT_VERSION
-        && super::file::MODEL_GROUP_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #4303: the finish step adds records to the current project shape.
-    // Read them natively, without sending the file through older migrations.
-    if file.version == super::file::CONTOUR_FINISH_PROJECT_VERSION
-        && super::file::CONTOUR_FINISH_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #4719: the retract-feed step adds one optional key to the current
-    // project shape, which the DTOs read natively.
-    if file.version == super::file::RETRACT_FEED_PROJECT_VERSION
-        && super::file::RETRACT_FEED_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #3406: v86 adds spindle mode to the v85 shape; read the mode
-    // natively while retaining the existing migrations for older files.
-    if file.version == super::file::PART_IN_SPINDLE_PROJECT_VERSION
-        && super::file::PART_IN_SPINDLE_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #3592: v89 adds the setup's trunnion mount to the v88 shape; the keys
-    // are read natively.
-    if file.version == super::file::TRUNNION_MOUNT_PROJECT_VERSION
-        && super::file::TRUNNION_MOUNT_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
+    super::floor_stock_version::normalize_conditional_versions(&mut file);
     let from = file.version;
     if file.version == 1 {
         // v1 -> v2: entities gained `rotation`; v1 had translation-only
@@ -709,6 +643,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 .ok_or_else(|| corrupt(format!("unknown wcs-rotation choice {w:?}")))?,
         },
     };
+    // #6542: who chose the document's post; an unknown word reads as the inferred source.
+    let doc_post_source = super::post_source_dto::read(file.post_source.as_deref(), &super::post_source_dto::doc_ref(file.post.clone()));
     let mut doc_script = crate::schema::PostScriptOptions {
         by_post: file
             .post_options
@@ -830,17 +766,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // refusal is the net (`script_source` reads both, and both refuse
     // by name when gone).
     crate::posting::post_options_set(world, post_options);
+    crate::post_source::document_set(world, doc_post_source);
     crate::setup_post_options::script_document_set(world, doc_script);
     crate::posting::program_info_set(world, program);
-    crate::posting::post_set(
-        world,
-        &match file.post {
-            // #3537: a hidden alias name reads as the registry name it selects.
-            Some(PostDto::Named(name)) => crate::posting::aliases::current_ref(crate::schema::PostRef::Named(name)),
-            Some(PostDto::File(path)) => crate::schema::PostRef::File(path),
-            None => crate::schema::PostRef::Builtin,
-        },
-    );
+    crate::posting::post_set(world, &super::post_source_dto::doc_ref(file.post));
     // The theme is not the document's (#877): opening leaves the user's
     // preference as it is, whatever an older file's `theme` key says.
     // Opening lands the pins too - including the empty default, so a
@@ -1127,6 +1056,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     part_alignment,
                     machine,
                     post: sdto.post.as_ref().map(SetupPostDto::to_ref),
+                    // #6542: absent in every earlier file - a post of its own reads as a user pick.
+                    post_source: super::post_source_dto::setup(&sdto.post, sdto.post_source.as_deref()),
                     relative_to: sdto.relative_to.clone(),
                     stock_source,
                     post_options,

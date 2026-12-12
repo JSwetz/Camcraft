@@ -7,7 +7,8 @@
 //! Only the controls moved: the playhead (`state::Sim`), its clock
 //! (`play_precalc::advance_playhead`), the op steps (`sim_steps`) and the
 //! stock removal are the ones the bar drove. The lines about the run (a
-//! hidden stock, an early stop, the calculation before playback) and the
+//! truncated timeline (#5741), a hidden stock, an early stop, the
+//! calculation before playback) and the
 //! Deviate verdict stay in their strips at the top of the view, so the
 //! card never covers a finding. The playhead is immediate-mode view
 //! state (AGENTS.md), never a command.
@@ -216,7 +217,9 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &Script) -> b
         timeline::draw(ui, Rows { bar, names, show_names: parts.names }, sim, sc, &starts, held, &pal);
         sim_place(sc, sim.t, unit)
     } else if sc.truncated {
-        "timeline truncated - too many moves or too long to time".to_owned()
+        // #5741: one message - the strip at the top of the view says it
+        // on its own line (`play_precalc::TRUNCATED_NOTE`).
+        String::new()
     } else {
         "nothing to run".to_owned()
     };

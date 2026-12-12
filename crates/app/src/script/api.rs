@@ -290,7 +290,7 @@ pub fn refusal_text(name: &str, e: &crate::commands::CommandError) -> String {
 /// post (a scallop or probe-search note never does). #722: `ok` read only
 /// generation status, so it said `true` for a program the post refused.
 fn holds_post(env: &Env, entity: &Entity) -> bool {
-    let suppressed = model::operation_of(&env.world, entity).is_some_and(|op| op.suppressed);
+    let suppressed = crate::active_program::is_suppressed(&env.world, entity);
     let needs_review = !model::operation_meta_of(&env.world, entity).needs_review.is_empty();
     !suppressed
         && (needs_review
@@ -301,16 +301,23 @@ fn holds_post(env: &Env, entity: &Entity) -> bool {
 
 /// `cam.verify(...names)` - what the post would say, without writing:
 /// per-operation status and cached warnings, and the program-level
-/// gate over the whole document (gouge, machine limits, the probe
-/// verdict) once everything in scope is fresh. While any operation is
-/// stale or never generated the gate is SKIPPED and says why - its
-/// verdict would speak of paths older than the inputs, and a stale
-/// answer about metal is worse than none. `ok` is the post's whole
+/// gate over the active program (gouge, machine limits, the probe
+/// verdict) once every operation of it is fresh. While any operation of
+/// the program is stale or never generated the gate is SKIPPED and says
+/// why - its verdict would speak of paths older than the inputs, and a
+/// stale answer about metal is worse than none. `ok` is the post's whole
 /// verdict: every op in scope fresh, the gate passed, and no op in
 /// scope holding the post with its own warnings (named under
 /// `held_by`).
+///
+/// #5855: the program is `active_program`'s, the one the post writes. A
+/// suppressed operation keeps its row (marked `suppressed`) and is named
+/// under `not_in_program`; its status holds nothing. Named by the caller
+/// it makes `ok` false - the post does not write it. Every operation
+/// suppressed is the post's own refusal, as a gate problem.
 pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     let all = inventory(env);
+    let named = !args.is_empty();
     let scope: Vec<(String, Entity, OpStatus)> = if args.is_empty() {
         all.clone()
     } else {
@@ -324,12 +331,25 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
         }
         out
     };
-    let mut operations: Vec<Value> = scope.iter().map(|(n, e, _)| op_view(env, n, e, true)).collect();
-    // The gate judges the PROGRAM, which is the whole document - so it
-    // runs (or not) on the document's freshness, whatever slice the
-    // caller named. A judgment that could not run never reads as passed.
-    let fresh = all.iter().all(|(_, _, s)| *s == OpStatus::Ok);
-    let gate = if fresh {
+    let mut operations = Vec::with_capacity(scope.len());
+    let mut not_in_program = Vec::new();
+    for (n, e, _) in &scope {
+        let mut row = op_view(env, n, e, true);
+        if crate::active_program::is_suppressed(&env.world, e) {
+            row["suppressed"] = json!(true);
+            not_in_program.push(model::operation_label(&env.world, n, e));
+        }
+        operations.push(row);
+    }
+    // The gate judges the PROGRAM - every unsuppressed operation of the
+    // document - so it runs (or not) on the program's freshness, whatever
+    // slice the caller named. A judgment that could not run never reads
+    // as passed.
+    let program = crate::active_program::membership(&env.world);
+    let gate = if let Some(why) = program.refusal().filter(|_| !all.is_empty()) {
+        // Every operation is suppressed: nothing posts, in the post's words.
+        json!({ "ok": false, "problems": [why] })
+    } else if program.is_fresh(&env.world) {
         // The not-judged line rides beside the problems: a gate that
         // passed without the material sim is said so, never silently.
         let r = posting::verification_report(&env.world);
@@ -344,14 +364,20 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     } else {
         json!({ "ok": false, "problems": [], "skipped": "an operation is stale or never generated - regenerate before judging the program" })
     };
-    let ops_ok = operations.iter().all(|o| o["status"] == json!("ok"));
+    // #5942: an incomplete path is current and correct; it does not gate.
+    let ops_ok = operations
+        .iter()
+        .all(|o| o["suppressed"] == json!(true) || o["status"] == json!("ok") || o["status"] == json!("incomplete"));
     let held_by: Vec<String> = scope
         .iter()
         .filter(|(_, e, _)| holds_post(env, e))
         .map(|(n, e, _)| model::operation_label(&env.world, n, e))
         .collect();
-    let ok = ops_ok && fresh && gate["ok"] == json!(true) && held_by.is_empty();
-    Ok(json!({ "ok": ok, "operations": operations, "gate": gate, "held_by": held_by }))
+    // A gate that was skipped or refused is never `ok`, so `gate.ok`
+    // carries the program's freshness too.
+    let asked_for_absent = named && !not_in_program.is_empty();
+    let ok = ops_ok && gate["ok"] == json!(true) && held_by.is_empty() && !asked_for_absent;
+    Ok(json!({ "ok": ok, "operations": operations, "gate": gate, "held_by": held_by, "not_in_program": not_in_program }))
 }
 
 /// #3456: the program laws' non-blocking findings (a plasma tip-up or
@@ -447,7 +473,7 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
         if let Some(w) = &warning {
             env.logs.push(w.clone());
         }
-        let mut out = super::report::posted_per_op_view(env, files, with_program);
+        let mut out = super::report::posted_per_op_view(env, dir, program, files, with_program);
         if let Some(w) = warning {
             out["warning"] = json!(w);
         }
@@ -537,6 +563,7 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
     if let Some(f) = failure_view(&env.world, entity, status) {
         row["failure"] = f;
     }
+    mark_incomplete(&env.world, entity, status, &mut row);
     row
 }
 
@@ -548,6 +575,17 @@ pub(crate) fn failure_view(world: &flecs_ecs::prelude::World, entity: &Entity, s
         return None;
     }
     crate::operation::failure_of(world, entity).map(|f| json!({ "message": f.message, "at": f.at }))
+}
+
+/// #5942: a current path that skipped edge stretches reads `incomplete`
+/// with the count in `skipped`; each other row stays as it is (the
+/// `skipped` key is absent). The gates read `OpStatus`, not this word.
+pub(crate) fn mark_incomplete(world: &flecs_ecs::prelude::World, entity: &Entity, status: OpStatus, row: &mut Value) {
+    let skipped = crate::operation::skipped_of(world, entity);
+    if status == OpStatus::Ok && skipped > 0 {
+        row["status"] = json!("incomplete");
+        row["skipped"] = json!(skipped);
+    }
 }
 
 pub(crate) fn st_str(s: OpStatus) -> &'static str {

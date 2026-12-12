@@ -51,25 +51,32 @@ fn fit_lines(ui: &mut Ui, u: Unit, d: &ViseDraft) {
                 "This setup has no stock yet. A vise grips the stock - the block the part is cut from -                  not the imported model. Set the stock on the Stock page to fit the vise to it,                  or place the vise by position below.",
             );
         }
-        Some(VisePreview::Fits { opening, at, centred }) if d.fit_stock => {
+        Some(VisePreview::Fits { opening, at, centred, turn_deg }) if d.fit_stock => {
             ui.label(RichText::new("The vise grips the stock (set on the Stock page), not the imported model.").small());
             let l = |v: f64| format!("{} {}", len(v, u, 3), u.suffix());
             let (x, y, z) = (l(at.x), l(at.y), l(at.z));
             let seat = d.params.seat_height();
+            let width_axis = if *turn_deg == 90 || *turn_deg == 270 { "X" } else { "Y" };
             if *centred && seat > 0.0 {
                 ui.label(format!(
-                    "Centred on the stock at X {x}, Y {y}; the jaws close on its {} Y width; the stock sits on the grip steps (Z {z}), {} above the vise floor.",
+                    "Centred on the stock at X {x}, Y {y}; the jaws close on its {} {width_axis} width; the stock sits on the grip steps (Z {z}), {} above the vise floor.",
                     l(*opening),
                     l(seat)
                 ));
             } else if *centred {
                 ui.label(format!(
-                    "Centred on the stock at X {x}, Y {y}; the jaws close on its {} Y width; the stock sits on the jaw floor (Z {z}).",
+                    "Centred on the stock at X {x}, Y {y}; the jaws close on its {} {width_axis} width; the stock sits on the jaw floor (Z {z}).",
                     l(*opening)
                 ));
             } else {
+                let (side, fixed_at, centre_axis, centre_at) = match *turn_deg {
+                    90 => ("-X", format!("X {x}"), "Y", y.as_str()),
+                    180 => ("-Y", format!("Y {y}"), "X", x.as_str()),
+                    270 => ("+X", format!("X {x}"), "Y", y.as_str()),
+                    _ => ("+Y", format!("Y {y}"), "X", x.as_str()),
+                };
                 ui.label(format!(
-                    "Opens to {} on the stock's Y width; the fixed jaw sits against the stock's +Y side (Y {y}), centred in X ({x}); the stock sits on the jaw floor (Z {z}).",
+                    "Opens to {} on the stock's {width_axis} width; the fixed jaw sits against the stock's {side} side ({fixed_at}), centred in {centre_axis} ({centre_at}); the stock sits on the jaw floor (Z {z}).",
                     l(*opening)
                 ));
             }
@@ -154,8 +161,9 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut ViseDraft) {
         ui.checkbox(&mut d.fit_stock, fit);
     }
     fit_lines(ui, u, d);
-    if !fitting(d) {
-        egui::Grid::new("builtin-vise-place").num_columns(2).show(ui, |ui| {
+    let fit_on = fitting(d);
+    egui::Grid::new("builtin-vise-place").num_columns(2).show(ui, |ui| {
+        if !fit_on {
             let l = ui.label("Jaw opening");
             num_by(ui, u, &mut d.params.opening, l.id);
             ui.end_row();
@@ -165,11 +173,15 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut ViseDraft) {
                 num_by(ui, u, &mut d.pos[k], l.id);
                 ui.end_row();
             }
-            let l = ui.label("Turn about Z (yaw)");
-            num_plain_by(ui, &mut d.yaw_deg, l.id);
-            ui.end_row();
-        });
-    }
+        }
+        let l = ui.label("Turn about Z (yaw)");
+        let id = l.id;
+        if fit_on {
+            l.on_hover_text("Quarter turn (0, 90, 180 or 270 degrees) while Fit to the stock is on.");
+        }
+        num_plain_by(ui, &mut d.yaw_deg, id);
+        ui.end_row();
+    });
     if let Some(err) = &d.error {
         super::error_text::error_text(ui, ui.visuals().error_fg_color, err);
     }

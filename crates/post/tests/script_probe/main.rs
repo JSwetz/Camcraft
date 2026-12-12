@@ -9,6 +9,7 @@ mod recorded;
 mod linuxcnc_probe;
 
 mod air_test;
+mod mazak_probe_guards;
 mod mazak_sequence_labels;
 mod probe_dialects;
 mod probe_g10_l20;

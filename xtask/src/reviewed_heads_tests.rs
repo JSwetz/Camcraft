@@ -68,6 +68,23 @@ fn marker_without_agent_counts_only_before_rule_from() {
 }
 
 #[test]
+fn a_contributors_review_counts_like_a_collaborators() {
+    // Maintainer's order of 2026-12-10: an outside account's review counts.
+    let outsider = rec(
+        "someone-outside",
+        good_body("rev-9", "normal").replace("rev-9 · mkinney", "rev-9 · someone-outside"),
+    );
+    let p = pr(
+        "Agent: worker-1 · paulsvc\nFixes #100",
+        &["crates/app/src/lib.rs"],
+        vec![outsider],
+    );
+    let c = count_pr(&p, &collabs(), RULE_FROM, &BTreeSet::new());
+    assert_eq!(c.have, 1);
+    assert_eq!(c.need, 1);
+}
+
+#[test]
 fn author_own_agent_id_and_mismatched_or_missing_account_are_ignored() {
     let same_agent = rec("mkinney", good_body("worker-1", "normal"));
     let mismatch_acct = rec(

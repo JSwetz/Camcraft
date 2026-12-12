@@ -251,11 +251,11 @@ pub(super) fn set_operation_geometry(env: &mut Env, a: &Map<String, Value>) -> R
     let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
     let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
     kind_door(&env.world, op.params.kind().info().label, &op.params, &items)?;
-    let cmd = if matches!(op.params, OpParams::Contour { .. }) {
+    let cmd = if matches!(op.params, OpParams::Contour { .. } | OpParams::PlasmaProfile(_)) {
         SetOperationGeometry::with_chain_overrides(&env.world, &key, items, overrides)
     } else if !overrides.is_empty() {
         return Err(format!(
-            "per-chain overrides apply to 2D Contour only, not {}",
+            "per-chain overrides apply to 2D Contour and Plasma Profile only, not {}",
             op.params.kind()
         ));
     } else {
@@ -285,20 +285,19 @@ pub(super) fn geometry_view(env: &Env, key: &str) -> Result<Value, String> {
             operation::selection_notes(w, op.setup.as_deref(), items, &op.params),
         ),
     };
-    let chain_overrides: Vec<Value> = match &op.params {
-        OpParams::Contour { chain_overrides, .. } => chain_overrides
-            .iter()
-            .map(|o| {
-                json!({
-                    "model": o.entity,
-                    "chain": o.chain.to_string(),
-                    "side": o.side.map(ChainSide::word),
-                    "reverse": o.reverse,
-                })
+    let chain_overrides: Vec<Value> = op
+        .params
+        .chain_overrides()
+        .iter()
+        .map(|o| {
+            json!({
+                "model": o.entity,
+                "chain": o.chain.to_string(),
+                "side": o.side.map(ChainSide::word),
+                "reverse": o.reverse,
             })
-            .collect(),
-        _ => Vec::new(),
-    };
+        })
+        .collect();
     Ok(json!({
         "operation": key,
         "kind": op.params.kind().info().label,

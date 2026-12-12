@@ -13,10 +13,14 @@ skill and this layer disagree, this layer is correct.
   | .login'`. A review is a counted review when each of these is true. If
   one is not, it is a pre-check: a plain comment that sets no label and
   permits no merge.
-  1. A collaborator posted it. A `<!-- pr-reviewer: ... -->`, `<!--
-     review-cost: ... -->` or `<!-- heavy-wave: ... -->` marker counts only
-     in a review or comment by a collaborator, and `clean-head` counts only
-     when a collaborator set it. A contributor's pre-check has no marker.
+  1. A collaborator or a contributor posted it (the maintainer's order of
+     2026-12-10: a review of a contributor counts as the review of a
+     collaborator). A `<!-- pr-reviewer: ... -->`, `<!-- review-cost: ...
+     -->` or `<!-- heavy-wave: ... -->` marker counts in a review or comment
+     by each account. The label `clean-head` counts only when a
+     collaborator set it, because only a collaborator can set a label. The
+     conditions 2 to 4, the **Review audit**, the **Outside audit** and each
+     merge rule stay as they are.
   2. Its first line is `<!-- pr-reviewer: <full head sha> -->`, and that
      head is the current head, or the commits after it are class SAME or
      MECHANICAL (**A clean merge of main keeps its review**).
@@ -27,10 +31,10 @@ skill and this layer disagree, this layer is correct.
 - **An open change request wins.** This is the one rule for `clean-head`
   against `needs-rework`. The two labels exclude each other: a PR never has
   both (#3382).
-  - A change request is a review or a plain comment of a collaborator
-    that names one or more blockers on a head, with the marker of that
-    head, the `Agent:` line and the evidence of each blocker. A GitHub
-    `CHANGES_REQUESTED` review is not necessary.
+  - A change request is a review or a plain comment of a collaborator or a
+    contributor that names one or more blockers on a head, with the marker
+    of that head, the `Agent:` line and the evidence of each blocker. A
+    GitHub `CHANGES_REQUESTED` review is not necessary.
   - A review that requests changes on a head, with its evidence, stays
     open. Its reviewer sets `needs-rework` and removes `clean-head` and
     `merge-ready` in the same step, one time, with one comment for the
@@ -159,10 +163,11 @@ skill and this layer disagree, this layer is correct.
     collaborator.
   - A PR under the safety floor that does not wait for the maintainer's
     word (each such PR of a collaborator that loosens no rule, the fix of a
-    red main) gets its audit from an
-    agent of a different account when one is active: the roster record
-    names a session of it. An agent of the same account does the audit only
-    when no other account is active, and its table says so.
+    red main) gets its audit from a different agent or subagent. The
+    account does not matter: each agent of the swarm is an agent, and a
+    GitHub account is only a token (the maintainer's word of 2026-12-11).
+    The auditor is not the agent of the counted review and not the author
+    agent. Its table says so and names the order and the time.
   - A `P1` PR with two counted reviews on its head needs no audit: the
     second review is the check.
   - A review that fails the audit is a pre-check from that moment. This

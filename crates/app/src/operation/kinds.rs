@@ -749,7 +749,7 @@ fn retract_of(p: &OpParams) -> Option<Height> {
 
 fn seed_face(c: &Carried) -> OpParams {
     OpParams::Face {
-        stepover: c.stepover,
+        floor_stock: 0.0, stepover: c.stepover,
         clearance_z: c.clearance,
         cut_z: Height::of(HeightReference::TopOfStock, 0.0),
         // A fresh face cuts one level; staging is opt-in in the
@@ -772,7 +772,7 @@ fn seed_face(c: &Carried) -> OpParams {
 
 fn seed_contour(c: &Carried) -> OpParams {
     OpParams::Contour {
-        side: Side::Auto,
+        floor_stock: 0.0, side: Side::Auto,
         stock_to_leave: 0.0,
         clearance_z: c.clearance,
         retract_z: c.retract,
@@ -807,7 +807,7 @@ fn seed_contour(c: &Carried) -> OpParams {
 
 fn seed_pocket(c: &Carried) -> OpParams {
     OpParams::Pocket {
-        blend_radius: None,
+        floor_stock: 0.0, blend_radius: None,
         rest: None,
         links: crate::links::Links::PLANAR,
         stepover: c.stepover,

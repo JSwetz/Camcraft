@@ -414,7 +414,7 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    if WCS_FROM_PIVOT_PROJECT_VERSION > geometry { WCS_FROM_PIVOT_PROJECT_VERSION } else { geometry }
+    super::floor_stock_version::newest_above(geometry)
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -496,6 +496,11 @@ pub struct ProjectFile {
     /// falling back (`script_source`'s law).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post: Option<PostDto>,
+    /// #6542: who chose the document's post (`machine`, `user` or `default`). Written only
+    /// when it differs from what a file without the key reads as, so an older file saves
+    /// as it was; an older reader ignores the key and keeps the post.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post_source: Option<String>,
     /// The post options (issue #34): absent is every default - what
     /// every earlier document means - so the default writes no key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -590,17 +595,6 @@ pub struct PostOptionsDto {
     >,
 }
 
-/// The file mirror of the `PostRef` singleton (M3.3): exactly the two
-/// choices a document can carry beyond the default, each spelled for
-/// what it is - a registry name or a path, never one string standing
-/// ambiguously for both.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum PostDto {
-    Named(String),
-    File(String),
-}
-
 /// The file mirror of the `MachineDef` singleton: the parsed machine
 /// and the `.mch` path it came from, kept for display so opening a
 /// project restates where the setup's numbers live. `Machine` is
@@ -691,6 +685,13 @@ pub struct ToolDto {
     /// inert 0.0 both fields were behaviorally equal to before.
     #[serde(default)]
     pub tip_angle: f64,
+    /// #987 addition, additive (no version step): a thread mill's form.
+    /// Absent from every older file and written only when it is not the
+    /// ISO 60-degree form; absent is that form. A word with no depth law
+    /// is refused at the read, by name. An older build reads a Whitworth
+    /// mill as a 55-degree ISO record and refuses its Thread operation.
+    #[serde(default, skip_serializing_if = "camcraft_tools::thread_form::ThreadForm::is_iso60")]
+    pub thread_form: camcraft_tools::thread_form::ThreadForm,
     #[serde(default)]
     pub pitch: f64,
     /// #894 addition, additive (no version step): a single-form thread
@@ -818,6 +819,9 @@ pub struct ToolDto {
     /// so no version step is needed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub form: Option<camcraft_tools::form_mill::FormSpec>,
+    /// #6120: indexable milling cutter facts (additive; absent on solid tools).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub indexable: Option<camcraft_tools::milling_cutter::IndexableFacts>,
     /// #3645 (v84): the tool's component stack (`assembly_wire`), whose
     /// ids name rows of the file's `components` table. Absent is no
     /// stack - every older tool. The derived record and body are the
@@ -953,6 +957,7 @@ impl ToolDto {
             diameter: t.diameter,
             corner_r: t.corner_r,
             tip_angle: t.tip_angle,
+            thread_form: t.thread_form,
             pitch: t.pitch,
             // Written only when set, as before #3662 (0 is absent).
             pitch_min: (t.pitch_min != 0.0).then_some(t.pitch_min),
@@ -990,6 +995,7 @@ impl ToolDto {
             tip_form: t.tip_form,
             tip_diameter: t.tip_diameter,
             form: t.form.clone(),
+            indexable: t.indexable.clone(),
             assembly: None,
         }
     }
@@ -1044,6 +1050,7 @@ impl ToolDto {
             diameter: self.diameter,
             corner_r: self.corner_r,
             tip_angle: self.tip_angle,
+            thread_form: self.thread_form,
             pitch: self.pitch,
             pitch_min: self.pitch_min.unwrap_or(0.0),
             thread_hand: self.thread_hand,
@@ -1080,59 +1087,7 @@ impl ToolDto {
             tip_form: self.tip_form,
             tip_diameter: self.tip_diameter,
             form: self.form.clone(),
+            indexable: self.indexable.clone(),
         }
     }
-}
-
-/// The file mirror of `operation::SrcRef` (names, like everywhere else).
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum SrcDto {
-    Stock,
-    Entity { name: String },
-    Selection { items: Vec<GeoSelDto> },
-}
-
-/// The file mirror of `operation::GeoSel`: a named entity and one of its
-/// feature ids. Ids are geometry hashes (stable ids), not positions, so a
-/// saved pick survives save/load and facet reorder.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct GeoSelDto {
-    pub entity: String,
-    pub feature: FeatureSelDto,
-}
-
-/// #1864: 32-digit lowercase hex encoding of [`sketch_chains::ChainId`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ChainIdDto(pub crate::geometry::sketch_chains::ChainId);
-
-impl Serialize for ChainIdDto {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_str(&self.0)
-    }
-}
-
-impl<'de> Deserialize<'de> for ChainIdDto {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let s = String::deserialize(d)?;
-        crate::geometry::sketch_chains::parse_chain_id_hex(&s)
-            .map(ChainIdDto)
-            .ok_or_else(|| serde::de::Error::custom(format!("invalid sketch chain id '{s}' - expected 32 lowercase hex digits")))
-    }
-}
-
-/// The file mirror of `operation::FeatureSel`.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum FeatureSelDto {
-    Face { id: u64 },
-    Chain { id: u64 },
-    Patch { id: u64 },
-    /// M13.4: additive - files written before it never carry the tag,
-    /// so they load unchanged.
-    Vertex { id: u64 },
-    /// #1864: canonical 32-digit hex `ChainId` on a DXF sketch entity.
-    SketchChain { id: ChainIdDto },
-    /// #1864: named layer on a DXF sketch entity.
-    SketchLayer { layer: String },
 }

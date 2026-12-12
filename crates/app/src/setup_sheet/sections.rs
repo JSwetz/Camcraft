@@ -138,7 +138,7 @@ pub(super) fn render_wcs(world: &World, ctx: Option<&str>, out: &mut String) {
     // #870: where that origin sits, in words - what the operator touches
     // off. An unplaced WCS is read at the world origin.
     let words = crate::setup_origin::origin_words(world, ctx, &|v| format!("{} mm", mm(v)));
-    out.push_str(&format!("  origin: {words} (X0 Y0 Z0)\n"));
+    out.push_str(&format!("  origin: {words} - the program's zero point\n"));
     // #196, #329, #931: the one offset the setup's program runs in: the
     // setup's label (offset 1 when unset), named by the setup's post -
     // never another offset's name.
@@ -178,7 +178,8 @@ pub(super) fn render_machine_axes(world: &World, ctx: Option<&str>, out: &mut St
     };
     let letters = m.inverted_axes();
     let rev_c = m.reversed_c_rotary();
-    if letters.is_empty() && !rev_c {
+    let system = m.g_code_system.map(|s| s.sheet_line());
+    if letters.is_empty() && !rev_c && system.is_none() {
         return;
     }
     out.push_str("MACHINE AXES\n");
@@ -190,6 +191,9 @@ pub(super) fn render_machine_axes(world: &World, ctx: Option<&str>, out: &mut St
     }
     if rev_c {
         out.push_str("  C rotary turns clockwise about +Z (-Z axis) - posted C is negated for this machine\n");
+    }
+    if let Some(line) = system {
+        out.push_str(&format!("  {line}\n"));
     }
     out.push('\n');
 }

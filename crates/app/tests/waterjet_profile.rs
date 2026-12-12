@@ -79,6 +79,7 @@ fn waterjet_op() -> WaterjetOp {
         feed: 250.0,
         pierce_time: 1.5,
         abrasive_delay: 0.5,
+        use_recipe: false,
         linearize: None,
         picks: Default::default(),
         finish: Default::default(),

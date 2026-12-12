@@ -1,5 +1,5 @@
 {
-  "version": 88,
+  "version": 97,
   "units": "in",
   "machine": {
     "path": "built-in: Tormach 770MX + microARC 4",
@@ -90,6 +90,7 @@
       "post": "Tormach PathPilot"
     }
   },
+  "active_setup": "Setup1",
   "post": {
     "named": "Tormach PathPilot"
   },
@@ -351,7 +352,8 @@
             }
           ],
           "warnings": []
-        }
+        },
+        "setup": "Setup1"
       }
     },
     {
@@ -582,7 +584,8 @@
             }
           ],
           "warnings": []
-        }
+        },
+        "setup": "Setup1"
       }
     },
     {
@@ -708,7 +711,8 @@
             }
           ],
           "warnings": []
-        }
+        },
+        "setup": "Setup1"
       }
     },
     {
@@ -869,7 +873,8 @@
             }
           ],
           "warnings": []
-        }
+        },
+        "setup": "Setup1"
       }
     },
     {
@@ -1030,7 +1035,34 @@
             }
           ],
           "warnings": []
-        }
+        },
+        "setup": "Setup1"
+      }
+    },
+    {
+      "name": "Setup1",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "setup",
+      "setup": {
+        "stock": "Stock",
+        "wcs": "G54",
+        "datum_from": "",
+        "wcs_from_pivot": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "order": 0
       }
     },
     {

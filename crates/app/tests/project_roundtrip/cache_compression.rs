@@ -34,6 +34,7 @@ fn setup_world_with_moves(move_count: usize) -> (World, ClToolpath) {
             OpParams::Contour {
                 tilt: None,
                 stock_to_leave: 0.0,
+                floor_stock: 0.0,
                 clearance_z: Height::fixed(10.0),
                 retract_z: Height::fixed(8.0),
                 top_z: Height::fixed(5.0),

@@ -21,7 +21,7 @@ both sit between CAD and the machine, see
 |---|---|---|---|
 | Mill | Milling 2D, Milling 3D, Drilling, Multi-axis | every milling post | VMC 3-axis, Tilt-head 5-axis, Tormach, Carvera |
 | Router | the same operations as Mill, with router options | every milling post | Tormach 24R, xsTECH, Sienci AltMill |
-| Lathe | Turning, plus the axial Drill | Fanuc Lathe, Tormach PathPilot Lathe, Siemens Sinumerik Lathe (808D and 801T, drafted) | Turning center 2-axis, Tormach 8L, 15L, 15LX |
+| Lathe | Turning, plus the axial Drill | Fanuc Lathe, Haas Lathe, Tormach PathPilot Lathe, Siemens Sinumerik Lathe (808D and 801T, drafted) | Turning center 2-axis, Tormach 8L, 15L, 15LX |
 | Mill-turn (live tooling) | milling and turning | every milling and lathe post, except Heidenhain Klartext | Multitasking 5-axis |
 | Plasma | Plasma Profile only | Tormach PathPilot Plasma | Tormach 1300PL |
 | Wire / sinker EDM | Wire Contour (wire EDM); Sinker Burn, Side Burn (sinker EDM) | Generic ISO Wire EDM, Sodick Wire EDM (Mark 21), Sodick Wire EDM (LN2W), Agie Wire EDM (AgieVision), G-EDM Wire EDM; Sinker EDM (ISO) | Sodick ALC400G, Sodick AQ600L (complete their EDM data), AGIECUT Classic 2S (template, for the Agie Wire EDM (AgieVision) post only), G-EDM Wire EDM (template, for the G-EDM Wire EDM post; enter your travels and conditions); supply a sinker machine file |
@@ -75,7 +75,10 @@ set-up, not only each position: a move from X-300 to X+300 is refused on a
 500 mm slide. Rapids and arc bulges count. A program that fits still gets a
 note, because the file does not say where the preset stands on the slide:
 check at the control that the preset leaves the whole span on the slide.
-The Picomax 55 file states its three strokes.
+The shipped files that name a public source for their travel state their
+strokes: the Picomax 55, the Doosan DNM 5700 (both files), the EMCO
+VMC-200, the MAXICAM S0609 and the Mikron WF3 DCM. The other shipped files
+state none, so no span is judged on them.
 
 The Z slide carries the spindle, so its span is measured at the gauge line:
 the tip Z plus the length of the tool. Two tools of different lengths in one
@@ -145,7 +148,11 @@ The post reads these control and tooling settings from the machine file.
   offset of zero, and a marking head on a different machine kind. A Center
   Punch that marks with the marking head needs this block.
 - `tooling.max_tool_number` is the highest tool number of the tool table.
-  Both Heidenhain posts refuse a higher tool number by name.
+  Every post refuses a higher tool number by name, before it writes the
+  program: "tool number ... is above the machine tool table maximum ...".
+  Renumber the tool, or state the control's real limit in the machine file.
+  A machine that states no limit keeps the post's own rule. The shipped
+  Tormach PathPilot mills state 1000, and the PathPilot lathes 99.
 - `tooling.d_number: "tool-number"` makes the Siemens 840D post write a
   cutting edge D equal to the tool number T.
 - `tooling.spindle_mount` states the taper of the spindle. Each taper of

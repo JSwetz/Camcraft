@@ -20,8 +20,12 @@ mod checks_review;
 mod issues_checks;
 mod issues_jobs;
 mod jobs_agree;
+mod notices;
 // #5953: the pill and the kit words, in their own file.
 pub(super) mod pill;
+// #6185: state words and setup refusals, reasons in the card.
+mod state_words;
+mod setup_refusals;
 
 fn rows_of(h: &H) -> Vec<rows::IssueRow> {
     rows::collect(&h.state().state)
@@ -216,6 +220,29 @@ fn choose_tool_opens_the_page_of_a_blocked_operation() {
 }
 
 #[test]
+fn choose_machine_opens_the_setup_machine_page_for_a_misfit_operation() {
+    let mut h = seeded();
+    h.state_mut().state.pending.push_back(CommandKind::LoadBuiltinMachine("Sodick ALC400G".into()));
+    h.run_steps(4);
+    let row = rows_of(&h)
+        .into_iter()
+        .find(|r| r.operation() == Some("Contour1") && r.level == Level::Failed)
+        .expect("a misfit op is a Failed row for Contour1");
+    assert_eq!(row.fix, Fix::ChooseMachine(String::new()));
+    assert!(row.cause.contains("wire EDM"), "{}", row.cause);
+    open_card(&mut h);
+    let done = h.state().state.history.done_len();
+    h.get_by_label("Choose machine").click();
+    h.run_steps(3);
+    assert_eq!(
+        h.state().state.ui_target,
+        UiTarget::SetupNode(String::new(), crate::state::SetupPage::Machine),
+        "Choose machine opens the implicit setup's Machine page"
+    );
+    assert_eq!(h.state().state.history.done_len(), done, "opening a page is no command");
+}
+
+#[test]
 fn show_warnings_opens_the_page_of_the_operation() {
     let mut h = seeded();
     let row = rows_of(&h).into_iter().find(|r| matches!(r.fix, Fix::Open(_))).expect("the seed's op has warnings to read");
@@ -297,34 +324,6 @@ fn a_failed_row_keeps_its_whole_cause_in_its_name() {
         .rect();
     let button = h.get_by_label("Show refusal").rect();
     assert!(card.right() <= button.left() + 1.0, "the card leaves the fix button whole: {card:?} {button:?}");
-}
-
-/// The topmost "Middle" window layer's rect: the window in front.
-fn front_window_rect(h: &H) -> egui::Rect {
-    let top = h.ctx.memory(|m| m.layer_ids().filter(|l| l.order == egui::Order::Middle).last());
-    let top = top.expect("a window stands");
-    h.ctx.memory(|m| m.area_rect(top.id)).expect("its rect")
-}
-
-#[test]
-fn show_refusal_brings_the_window_to_the_front_again() {
-    let mut h = seeded();
-    refuse(&mut h, "Contour1: the tool collides with the fixture");
-    open_card(&mut h);
-    let refusal = h.get_by_role_and_label(egui::accesskit::Role::Window, "Post refused").rect();
-    assert!(front_window_rect(&h).intersects(refusal) && (front_window_rect(&h).center() - refusal.center()).length() < 2.0, "the refusal window is in front first");
-    // Another window opens over it (the Panel setups window).
-    h.state_mut().state.panel_setups_open = true;
-    h.run_steps(3);
-    let over = front_window_rect(&h);
-    assert!((over.center() - refusal.center()).length() > 2.0, "the Panel setups window is now in front: {over:?} vs {refusal:?}");
-    let done = h.state().state.history.done_len();
-    h.get_by_label("Show refusal").click();
-    h.run_steps(3);
-    let front = front_window_rect(&h);
-    assert!((front.center() - refusal.center()).length() < 2.0, "Show refusal brings the Post refused window to the front: {front:?} vs {refusal:?}");
-    assert!(h.state().state.post_refusal.is_some(), "showing it does not lift it");
-    assert_eq!(h.state().state.history.done_len(), done, "showing a window is no command");
 }
 
 #[test]

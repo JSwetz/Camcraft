@@ -42,6 +42,7 @@ pub(super) fn judge(
     cx: &VerifyContext,
     rest: &Rest,
     chord_tol: f64,
+    acquit_ceiling: Option<f64>,
     warns: &mut Vec<Warning>,
     stats: &mut ReachStats,
 ) {
@@ -117,6 +118,7 @@ pub(super) fn judge(
         r,
         kerf_tol,
         grow,
+        acquit_ceiling,
         &points,
         &hits,
         warns,
@@ -309,18 +311,29 @@ fn close_moves(
     r: f64,
     kerf_tol: f64,
     grow: f64,
+    acquit_ceiling: Option<f64>,
     points: &[Vec<(Point2, f64)>],
     hits: &[MoveHits],
     warns: &mut Vec<Warning>,
     shanked: &mut Vec<usize>,
     shanked_part: &mut Vec<usize>,
 ) {
+    let min_above = groups
+        .iter()
+        .flatten()
+        .filter(|b| b.2 > 0.0 && b.1 > r)
+        .map(|b| b.0)
+        .fold(f64::INFINITY, f64::min);
     for (i, m) in path.moves.iter().enumerate() {
         if m.kind == MoveKind::Rapid {
             continue;
         }
         let pts = &points[i];
         let lean = m.axis.filter(|a| !is_upright(a));
+        let acquitted_by_prior = lean.is_none()
+            && acquit_ceiling.is_some_and(|ceil| {
+                min_above.is_finite() && pts.iter().all(|&(_, z)| z.is_finite() && z + min_above >= ceil)
+            });
         let mut reported: Option<bool> = None;
         // `hits[i].groups[g]` has one entry for each band of `groups[g]`
         // (built from the same lengths in `judge`), so the zip pairs them all.
@@ -336,7 +349,10 @@ fn close_moves(
                 let mut hit = band_hit;
                 // The overhang backstop adds a stock conviction only where
                 // no sample of any plane hit. It does not depend on the grid.
+                // Skip only when `acquit_reach_by_prior` will unconditionally
+                // acquit this whole move against the same prior grid.
                 if hit.is_none()
+                    && !acquitted_by_prior
                     && pts.iter().any(|&(p, z)| {
                         let (upto, partial) = reach_cut(m, i, p, z);
                         let (pc, h0) = (

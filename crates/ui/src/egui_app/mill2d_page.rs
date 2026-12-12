@@ -19,6 +19,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             stepover,
             clearance_z,
             cut_z,
+            floor_stock,
             top_z,
             stepdown,
             feed,
@@ -43,10 +44,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 );
                 height_editor(ui, "Cut Z", world, op_ctx.as_deref(), cut_z, "face.cut");
                 group(ui, LEVELS, None, |ui| {
+                    let seed = Height::of(cut_z.reference, cut_z.offset + *floor_stock + 1.0);
                     let mut staged = top_z.is_some();
                     if check_row(ui, "Stage down to Cut Z", &mut staged).changed() {
                         if staged {
-                            let seed = Height::of(cut_z.reference, cut_z.offset + 1.0);
                             *top_z = Some(seed);
                             *stepdown = Some(1.0);
                         } else {
@@ -54,9 +55,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                             *stepdown = None;
                         }
                     }
-                    hint(ui, "depth staging: off faces in one pass at Cut Z; on steps down from Top Z");
+                    hint(ui, "depth staging: off faces in one pass; on steps down from Top Z to the adjusted cut level");
                     if staged {
-                        let seed = Height::of(cut_z.reference, cut_z.offset + 1.0);
                         height_editor(
                             ui,
                             "Top Z (first cut level)",
@@ -125,6 +125,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             chain_overrides,
             picks,
             finish, finish_feed,
+            floor_stock: _,
         } => {
             if tab == SEC_GEO {
                 let mut s_idx = match side {

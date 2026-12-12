@@ -33,7 +33,7 @@ use crate::geometry::Point3;
 
 use super::adaptive::{Spine, medial_spine, widest_point};
 use super::adaptive_troch_check::{cleanup_engagement_note, plan_cleanup_checked};
-use super::adaptive_troch_clean::emit_cleanup;
+use super::adaptive_troch_clean::{cleanup_peck_count, emit_cleanup};
 use super::adaptive_troch_lanes::{clearance, narrow_err, plan_all_lanes, rest_share, straightened, trochoid_params};
 use super::face::GenError;
 use super::pocket::{PocketParams, PocketStrategy};
@@ -185,6 +185,9 @@ pub(super) fn trochoidal_inside(
     // #1559: over stock carried above the top of the cut, the first
     // level's entry starts at its plunge height and feeds down.
     let mut above = p.links.approach.entry_top(p.top_z);
+    if !clean.chains.is_empty() && let Some(&z0) = zs.first() {
+        cleanup_peck_count(above, z0, p.stepdown).map_err(renamed)?;
+    }
     for (zi, &z) in zs.iter().enumerate() {
         for (li, lay) in planned.layouts.iter().enumerate() {
             if zi > 0 || li > 0 {
@@ -198,7 +201,7 @@ pub(super) fn trochoidal_inside(
             bld.push(MoveKind::Rapid, p3(lay.entry, from), None);
             emit_level(&mut bld, &lay.lay, &lay.tp, z, from, true, lay.open).map_err(|e| renamed(e).with_ghost_moves(bld.moves()))?;
         }
-        emit_cleanup(&mut bld, &clean.chains, p, z, above, hop);
+        emit_cleanup(&mut bld, &clean.chains, p, z, above, hop).map_err(|e| renamed(e).with_ghost_moves(bld.moves()))?;
         above = z;
     }
     let at = bld.at();

@@ -194,6 +194,8 @@ pub struct PriorPlan {
     /// cut - each turn and the cut operations of that setup. Empty for a
     /// same-setup plan.
     carried: Vec<(crate::stock_sim::CarryTurn, Vec<Ahead>)>,
+    /// Same-setup analytic box XY footprint (`None` otherwise).
+    box_xy: Option<(f64, f64, f64, f64)>,
 }
 
 impl PriorPlan {
@@ -207,6 +209,13 @@ impl PriorPlan {
             .filter(|a| a.cut)
             .map(|a| a.leave)
             .fold(0.0, f64::max)
+    }
+
+    fn cap_proved_box(&self, dex: &mut Dexel) {
+        let Some(box_xy) = self.box_xy.filter(|_| self.carried.is_empty()) else { return };
+        let tips = nose_tips(&self.ahead);
+        let ops: Vec<SimOp> = atoms(&self.ahead, &tips).into_iter().filter(|(_, d)| !*d).map(|(o, _)| o).collect();
+        if let Some(top) = stock_sim::sure_box_top(&ops, box_xy, dex.stock_z) { stock_sim::cap_finite_top(dex, top); }
     }
 
     /// The grid the plan's operations leave standing; a refusal (a
@@ -223,11 +232,13 @@ impl PriorPlan {
             };
             sweep(&mut held, ops)?;
         }
-        held.into_tops()
+        let mut dex = held.into_tops()?;
+        self.cap_proved_box(&mut dex);
+        Ok(dex)
     }
 
     /// #6224: the grid the plan's operations SURELY cut, each column an
-    /// upper bound of its whole cell ([`stock_sim::sure_op`]) - what
+    /// upper bound of its whole cell ([`stock_sim::simulate_sure`]) - what
     /// Verify's traverse law reads. Only a same-setup plan on the column
     /// engine has one: a carried body read on a turned lattice bounds
     /// nothing between its centres, so it is refused (the raw stock).
@@ -240,10 +251,9 @@ impl PriorPlan {
         }
         let mut dex = block.clone();
         let tips = nose_tips(&self.ahead);
-        let sure: Vec<stock_sim::SureOp> =
-            atoms(&self.ahead, &tips).iter().filter_map(|(op, _)| stock_sim::sure_op(op, dex.cell)).collect();
-        let ops: Vec<SimOp> = sure.iter().map(stock_sim::SureOp::op).collect();
-        stock_sim::simulate(&mut dex, &ops).map_err(|e| e.to_string())?;
+        let ops: Vec<SimOp> = atoms(&self.ahead, &tips).iter().map(|(op, _)| *op).collect();
+        stock_sim::simulate_sure(&mut dex, &ops).map_err(|e| e.to_string())?;
+        self.cap_proved_box(&mut dex);
         Ok(dex)
     }
 }
@@ -291,6 +301,7 @@ fn atoms<'a>(ahead: &'a [Ahead], tips: &'a [Vec<Move>]) -> Vec<(SimOp<'a>, bool)
 fn simulate_ahead(held: &mut Held, ops: &[(SimOp, bool)]) -> Result<(), String> {
     let mut i = 0;
     while i < ops.len() {
+        camcraft_motion::cancel::check_inner().map_err(|e| e.to_string())?;
         let drill = ops[i].1;
         let end = ops[i..].iter().position(|o| o.1 != drill).map_or(ops.len(), |d| i + d);
         let batch: Vec<SimOp> = ops[i..end].iter().map(|o| o.0).collect();
@@ -344,10 +355,10 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
     let min_r = ahead.iter().map(|a| a.nose.unwrap_or(a.radius)).filter(|r| *r > 0.0).fold(tool_r, f64::min);
     if !crosses {
         let held = stock_sim::carry::first_held(world, setup, min_r)?;
-        return Ok(Some(PriorPlan { held, ahead: first, carried }));
+        return Ok(Some(PriorPlan { held, ahead: first, carried, box_xy: stock_sim::stock_box_xy(world, setup) }));
     }
     let held = Held::Carried(stock_sim::carry::first_carried(world, origin.as_deref(), min_r)?);
-    Ok(Some(PriorPlan { held, ahead: first, carried }))
+    Ok(Some(PriorPlan { held, ahead: first, carried, box_xy: None }))
 }
 
 /// The staleness story re-machining adds to `stale_reason`'s list of

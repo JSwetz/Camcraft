@@ -70,3 +70,48 @@ fn layout_page_setup_tools() {
     assert_page_layout(&h, "Setup tool list", &["Tools in this setup", "Export tool list…", "Export setup sheets…"]);
     assert_page_reachable(&mut h, "Setup tool list", &["Export tool list…", "Export setup sheets…"]);
 }
+
+#[test]
+fn part_in_spindle_rows_and_ribbon_gating_on_mill_setup() {
+    use camcraft_app::machine::Kind;
+    use camcraft_app::operation::{Family, KindInfo, OpType};
+    use camcraft_app::part_in_spindle;
+
+    let _g = snapshot_guard();
+    let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
+    assert!(h.query_by_label("Part in spindle").is_some());
+    assert!(h.query_by_label("Length offset register (H)").is_some());
+    assert!(h.query_by_label("Collet stick-out").is_some());
+    assert!(h.query_by_label("Collet outer diameter").is_some());
+
+    h.state_mut().state.pending.push_back(crate::state::CommandKind::DeleteOperation("Contour1".into()));
+    h.state_mut().state.drain_actions();
+    h.run();
+
+    assert_page_reachable(&mut h, "Setup settings", &["Apply part in spindle"]);
+    h.get_by_label("Apply part in spindle").click();
+    h.run();
+    h.state_mut().state.drain_actions();
+    h.run();
+    let status = h.state().state.status.clone();
+    assert!(
+        part_in_spindle::active(&h.state().state.world, Some("Setup1")),
+        "part_in_spindle not active; status={status:?}"
+    );
+    assert!(h.query_by_label("Clear part in spindle").is_some());
+    assert!(h.query_by_label("Table stations").is_some());
+    assert!(h.query_by_label("Set station").is_some());
+
+    // Machine mode button keeps the machine identity ("Milling"), while
+    // ribbon/menu work_kind resolves to Lathe, admitting Turning + Drill and hiding milling.
+    assert!(h.query_by_label("Machine mode: Milling").is_some());
+    assert!(h.query_by_label("Machine mode: Turning").is_none());
+    let wk = part_in_spindle::work_kind(&h.state().state.world, None);
+    assert_eq!(wk, Kind::Lathe);
+    let drill = KindInfo::ALL.iter().find(|k| k.ty == OpType::Drill).expect("drill");
+    let contour = KindInfo::ALL.iter().find(|k| k.ty == OpType::Contour).expect("contour");
+    let turn = KindInfo::ALL.iter().find(|k| k.family() == Family::Turn).expect("turn");
+    assert!(drill.admits(wk));
+    assert!(turn.admits(wk));
+    assert!(!contour.admits(wk));
+}

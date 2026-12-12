@@ -80,3 +80,38 @@ fn a_failed_operation_is_not_judged_by_the_checks() {
     assert_eq!(collision.verdict, Verdict::DidNotRun, "{collision:?}");
     assert_eq!(collision.cause, "No operation has a current toolpath.", "{collision:?}");
 }
+
+/// #6238: a gouge that only the stock simulation finds. The clean current
+/// path is moved 4 mm sideways into the part, and no warning is stored on
+/// it, so the per-operation laws say nothing. The post gate's sim clause
+/// refuses it, so the collision row must not say passed: it fails with
+/// the gate's own text.
+#[test]
+fn a_gouge_only_the_stock_sim_finds_fails_collision() {
+    let mut h = seeded();
+    generate_shallow(&mut h);
+    {
+        let w = &h.state().state.world;
+        let e = model::find_by_name(w, "Contour1").expect("op");
+        let tp = model::toolpath_of(w, &e).expect("generated");
+        let mut path = tp.path.clone();
+        for m in &mut path.moves {
+            m.from.x += 4.0;
+            m.to.x += 4.0;
+            if let Some(a) = &mut m.arc {
+                a.center.x += 4.0;
+            }
+        }
+        e.entity_view(w).set(camcraft_app::schema::Toolpath::new(path, Vec::new()));
+    }
+    h.state_mut().state.doc_version += 1;
+    let gate = camcraft_app::posting::verification_report(&h.state().state.world);
+    let gouge = gate.problems.iter().find(|p| p.starts_with("gouge:")).cloned();
+    let Some(gouge) = gouge else { panic!("the post gate must refuse the moved path as a gouge: {:?}", gate.problems) };
+    let rows = checks::collect(&h.state().state);
+    let collision = &rows[0];
+    assert_eq!(collision.verdict, Verdict::Failed, "the post gate refuses ({gouge}), so the row may not pass: {rows:?}");
+    assert!(collision.cause.contains(&gouge), "the row names the gate's text: {collision:?}");
+    let cached = h.state_mut().state.check_rows();
+    assert_eq!(cached[0].verdict, Verdict::Failed, "the tab's cached rows agree: {cached:?}");
+}

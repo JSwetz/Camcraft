@@ -21,6 +21,8 @@ pub(super) struct Cx<'a> {
     pub cycle_note: &'a Option<String>,
     pub engrave: bool,
     pub detect_holes: bool,
+    /// #6099: one hole row's Remove button was clicked (0-based index).
+    pub remove_hole: Option<usize>,
     /// #1171: the Wire Contour sync pick is armed (in), and the page
     /// asks to arm or disarm it (out; applied after the arms ran).
     pub sync_armed: bool,
@@ -166,9 +168,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
     // #5502: every reader of `side_note` sits under SEC_GEO, and a plan-B
     // page runs this once for each open group - read it for Geometry only.
     if tab == SEC_GEO
-        && let OpParams::Contour {
-            side: Side::Auto, ..
-        } = &state.op_ui.params
+        && let OpParams::Contour { side: Side::Auto, .. } | OpParams::Chamfer2D { side: Side::Auto, .. } = &state.op_ui.params
     {
         let resolved = op.as_ref().and_then(|o| {
             let _s = crate::frame_cost::span("ui/properties.op.fields.contour_auto_side");
@@ -176,10 +176,11 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
                 &state.world,
                 o.setup.as_deref(),
                 &o.src,
-                &state.op_ui.params.clone(),
+                &state.op_ui.params,
             )
         });
         side_note = Some(match resolved {
+            _ if matches!(&state.op_ui.params, OpParams::Chamfer2D { .. }) => chamfer_side_word(resolved).into(),
             Some(true) => {
                 "Auto -> Inside: the picked rings bound air, so the metal is outside them.".into()
             }
@@ -270,6 +271,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         cycle_note: &cycle_note,
         engrave,
         detect_holes: false,
+        remove_hole: None,
         sync_armed: state.wire_sync.armed,
         sync_toggle: false,
         circle_fit: &circle_fit,
@@ -282,6 +284,16 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
     let world = &state.world;
     let params = &mut state.op_ui.params;
     super::mill2d_page::fields(ui, world, params, &mut cx);
+    if tab == SEC_HEIGHTS
+        && let OpParams::Face { floor_stock, .. }
+            | OpParams::Contour { floor_stock, .. }
+            | OpParams::Pocket { floor_stock, .. } = params
+    {
+        prop_row(ui, "Floor stock", |ui| num(ui, u, floor_stock));
+        if let Some(why) = params.face_floor_stock_refusal() {
+            super::layout::consequence(ui, why);
+        }
+    }
     super::mill2d_more_page::fields(ui, world, params, &mut cx);
     super::vcarve_page::fields(ui, world, params, &mut cx);
     super::holes_page::fields(ui, world, params, &mut cx);
@@ -303,6 +315,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
     super::hole_pick_row::row(ui, state, tab);
     let sync_toggle = cx.sync_toggle;
     let detect_holes = cx.detect_holes;
+    let remove_hole = cx.remove_hole;
     if tab == super::op_tabs::SEC_HEIGHTS
         && let Some(note) = crate::height_memo::clearance_advice(
             &state.world,
@@ -324,5 +337,34 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
     if detect_holes {
         state.detect_holes(&nm);
     }
+    if let Some(idx) = remove_hole {
+        crate::hole_pick::remove_at(state, &nm, idx);
+    }
 }
 
+/// #6176: the 2D Chamfer page shows a state word only for its Auto side;
+/// the reason of a refused side goes to the Issues card through the
+/// generation's own refusal. `None` covers a pick Generate refuses (an
+/// undecided or mixed side) and one with no ring to read yet.
+fn chamfer_side_word(resolved: Option<bool>) -> &'static str {
+    match resolved {
+        Some(true) => "Auto -> Inside",
+        Some(false) => "Auto -> Outside",
+        None => "Auto -> undecided",
+    }
+}
+
+#[cfg(test)]
+mod chamfer_side_word_tests {
+    /// Three state words, no reason sentence, and never the promise that
+    /// Generate picks a side when it would refuse.
+    #[test]
+    fn the_chamfer_side_note_is_a_state_word() {
+        assert_eq!(super::chamfer_side_word(Some(true)), "Auto -> Inside");
+        assert_eq!(super::chamfer_side_word(Some(false)), "Auto -> Outside");
+        assert_eq!(super::chamfer_side_word(None), "Auto -> undecided");
+        for w in [Some(true), Some(false), None].map(super::chamfer_side_word) {
+            assert!(!w.contains(':') && !w.contains("generate") && !w.contains('.'), "{w}");
+        }
+    }
+}

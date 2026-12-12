@@ -3,7 +3,7 @@
 use super::*;
 use crate::cl::Move;
 use crate::geometry::{Point3, cube};
-use crate::stock_sim::{simulate, sure_op, Dexel, SimOp};
+use crate::stock_sim::{simulate, simulate_sure, Dexel, SimOp};
 
 /// One lateral rapid from x = `x0` to x = `x1` on y = 0 at height `z`.
 fn traverse(x0: f64, x1: f64, z: f64) -> Toolpath {
@@ -266,9 +266,8 @@ fn centre_and_sure(moves: &[Move]) -> (Dexel, Dexel) {
         Err(e) => panic!("block: {e:?}"),
     };
     let op = SimOp { moves, radius: 3.0, ball: false, cone: None, corner: None };
-    let Some(sure) = sure_op(&op, block.cell) else { panic!("a 3 mm disc covers whole cells") };
     let (mut centre, mut kept) = (block.clone(), block);
-    if let Err(e) = simulate(&mut centre, &[op]).and_then(|()| simulate(&mut kept, &[sure.op()])) {
+    if let Err(e) = simulate(&mut centre, &[op]).and_then(|()| simulate_sure(&mut kept, &[op])) {
         panic!("simulate: {e:?}");
     }
     (centre, kept)
@@ -327,4 +326,36 @@ fn a_rapid_rim_into_a_turned_corner_stands() {
     let short = rapid(0.0, -10.0, 0.0, -0.2 * cell - 3.0 - 2.0, 8.0);
     let w = judged(&short, &sure, &cx(&[], 8.0));
     assert!(w.is_empty(), "{w:?}");
+}
+
+/// #5837 (review 6289838464): the capsule top reads every column under
+/// the swept footprint - one standing column anywhere along a long
+/// segment is its top - and is the bound the traverse law judges on.
+#[test]
+fn the_capsule_top_reads_one_standing_column_anywhere_on_the_segment() {
+    let (a, b) = (Point2::new(-19.0, 0.0), Point2::new(19.0, 0.0));
+    for x in [-7.375, 0.125, 3.125, 11.625] {
+        let mut d = match Dexel::block(-20.0, -20.0, 20.0, 20.0, 9.0, 0.25) {
+            Ok(d) => d,
+            Err(e) => panic!("block: {e:?}"),
+        };
+        for iy in 0..d.ny {
+            for ix in 0..d.nx {
+                let c = d.center(ix, iy);
+                if ((c.x - x).abs() > 0.1 || (c.y - 0.125).abs() > 0.1)
+                    && let Some(k) = d.col(c)
+                {
+                    d.lower(k, 2.0);
+                }
+            }
+        }
+        let cols = Columns::of_grid(&d);
+        assert_eq!(prior_capsule_top(&cols, (a, b), 1.0), Some(9.0), "column at {x}");
+        assert!(!prior_clear(&cols, (a, b), 1.0, 8.5, 1e-3));
+        assert!(prior_clear(&cols, (a, b), 1.0, 9.0, 1e-3));
+    }
+    let air = faced(2.0, 30.0);
+    let off = (Point2::new(40.0, 40.0), Point2::new(50.0, 40.0));
+    assert_eq!(prior_capsule_top(&Columns::of_grid(&air), off, 1.0), Some(f64::NEG_INFINITY));
+    assert_eq!(prior_capsule_top(&Columns::of_grid(&air), (a, Point2::new(f64::NAN, 0.0)), 1.0), None);
 }

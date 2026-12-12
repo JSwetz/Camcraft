@@ -256,9 +256,8 @@ fn post_per_op_with(
             .map_err(|e| format!("{name}: post engine: {e}"))?;
         if !out.warnings.is_empty() {
             return Err(format!(
-                "post blocked - {name}: {} warning(s): {}",
-                out.warnings.len(),
-                out.warnings.join("; ")
+                "post blocked - {name}: {}",
+                crate::post_refusal_groups::warning_list(&out.warnings)
             ));
         }
         let line_pos = viewer_map(records, &out);
@@ -280,4 +279,56 @@ fn post_per_op_with(
     let texts: Vec<(&Path, &str)> = files.iter().map(|f| (f.path.as_path(), f.posted.program.as_str())).collect();
     write_all(&texts)?;
     Ok(files)
+}
+
+/// List existing NC files in `dir` that match this per-operation post's
+/// `<program>_<nn>_<op>.<ext>` naming and were not written by `files` (#6253).
+/// Nothing is removed.
+#[must_use]
+pub fn leftover_files(dir: &Path, program: &str, files: &[PostedFile]) -> Vec<PathBuf> {
+    let exts: Vec<String> = files
+        .iter()
+        .filter_map(|f| f.path.extension().and_then(|s| s.to_str()).map(str::to_ascii_lowercase))
+        .collect();
+    if exts.is_empty() {
+        return Vec::new();
+    }
+    let written: Vec<String> = files
+        .iter()
+        .filter_map(|f| f.path.file_name().and_then(|s| s.to_str()).map(str::to_owned))
+        .collect();
+    let prefix = format!("{}_", sanitise(program, "program"));
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let path = entry.path();
+            if !entry.file_type().is_ok_and(|t| t.is_file()) {
+                return None;
+            }
+            let name = path.file_name()?.to_str()?;
+            if written.iter().any(|w| if cfg!(windows) { w.eq_ignore_ascii_case(name) } else { w == name }) {
+                return None;
+            }
+            let ext = path.extension()?.to_str()?;
+            if !exts.iter().any(|e| e.eq_ignore_ascii_case(ext)) {
+                return None;
+            }
+            let stem = path.file_stem()?.to_str()?;
+            let rest = stem.strip_prefix(&prefix)?;
+            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+            if digits < 2 {
+                return None;
+            }
+            let after_digits = &rest[digits..];
+            if !after_digits.starts_with('_') || after_digits.len() <= 1 {
+                return None;
+            }
+            Some(path)
+        })
+        .collect();
+    out.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
+    out
 }

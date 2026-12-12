@@ -9,6 +9,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
 use crate::geometry::Triangle;
+use crate::geometry::brep_faces::BrepFaces;
 use crate::geometry::source_faces::SourceFaces;
 use crate::model;
 use crate::schema::{FidelityVouched, Location, ModelSource};
@@ -29,6 +30,7 @@ pub struct DuplicateModel {
     step_source: Option<String>,
     model_source: Option<ModelSource>,
     source_faces: Option<Arc<SourceFaces>>,
+    brep_faces: Option<Arc<BrepFaces>>,
     solids: Vec<std::ops::Range<usize>>,
     vouch: Option<FidelityVouched>,
 }
@@ -62,6 +64,7 @@ impl DuplicateModel {
             step_source: crate::step_source::of(world, &entity),
             model_source: crate::model_source::of(world, &entity),
             source_faces: crate::source_faces::of(world, &entity),
+            brep_faces: crate::brep_faces::of(world, &entity),
             solids: crate::mesh_solids::of(world, &entity),
             // Only a live vouch speaks for these facet bytes. A copied
             // record names the copy's first revision, not the source's.
@@ -148,6 +151,7 @@ impl Command for DuplicateModel {
         crate::step_source::set(world, &entity, self.step_source.as_deref());
         crate::model_source::set(world, &entity, self.model_source.as_ref());
         crate::source_faces::set(world, &entity, self.source_faces.as_ref());
+        crate::brep_faces::set(world, &entity, self.brep_faces.as_ref());
         crate::model_vouch::set(world, &entity, self.vouch.clone());
     }
 

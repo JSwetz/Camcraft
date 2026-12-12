@@ -302,3 +302,7 @@ fn a_sc_import_names_every_face_and_patch() {
         assert_eq!(shown.get(key), up.get(key), "{key}: {g}");
     }
 }
+
+// #6594: the read-only B-rep face table readout.
+#[path = "model_brep.rs"]
+mod model_brep;

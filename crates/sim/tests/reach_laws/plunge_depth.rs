@@ -62,7 +62,7 @@ fn square(m: &mut Vec<Move>, cx: f64, cy: f64, h: f64, z: f64) {
 
 /// `moves` on a flat tool of radius 3 over a stock box whose top is Z 0.
 fn judge(moves: Vec<Move>, stepdown: Option<f64>) -> Vec<Warning> {
-    let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None };
+    let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 };
     let region = rect(40.0);
     let tool = ToolGeom {
         radius: 3.0,

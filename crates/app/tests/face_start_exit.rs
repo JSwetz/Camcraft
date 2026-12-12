@@ -30,6 +30,7 @@ type Pt = Option<(f64, f64)>;
 fn face_op(stepover: f64, start: Pt, exit: Pt) -> OpParams {
     let of = |q: Pt| q.map(|(x, y)| PathPick::xy(Point2::new(x, y))).into_iter().collect();
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,
         blend_radius: None,

@@ -321,11 +321,14 @@ fn ledge_part(ledge: bool) -> Vec<Triangle> {
 
 /// A floor cut at height `z` along X `x` from Y -25 to Y 25: it passes
 /// the ledge in the middle and ends 20 mm past it. The wide shank band
-/// (radius 6, Z [cut + 4, cut + 8]) reaches X `x` - 6.
+/// (radius 6, Z [cut + 4, cut + 8]) reaches X `x` - 6. No holder: one no
+/// wider than the cutter would stand in the raw stock above the flutes
+/// on a 20 mm floor cut - law (c4)'s question (#5448) - and these tests
+/// read the wide band alone.
 fn judge_ledge(z: f64, x: f64, ledge: bool) -> Vec<Warning> {
     let outer = reg(vec![sq(-40.0, -40.0, 60.0, 60.0)]);
     let facets = ledge_part(ledge);
-    let tool = ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 4.0, shank_radius: 6.0, shank_len: 4.0, holder_radius: 1.5, holder_len: 1.0 };
+    let tool = ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 4.0, shank_radius: 6.0, shank_len: 4.0, holder_radius: 1.5, holder_len: 0.0 };
     let cx = VerifyContext {
         region: &outer,
         stock: Some(&outer),

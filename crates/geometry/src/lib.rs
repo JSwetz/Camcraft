@@ -36,8 +36,15 @@ pub mod die_opening;
 pub mod solidcraft;
 // #3915: the SolidCraft face names beside an imported mesh.
 pub mod source_faces;
+// #6594: the B-rep faces and edges behind a STEP mesh.
+pub mod brep_faces;
+mod brep_faces_check;
+pub use brep_faces_check::VERTEX_SLACK_MM;
+pub mod face_ranges;
 #[cfg(not(target_arch = "wasm32"))]
 mod kernel_import;
+#[cfg(not(target_arch = "wasm32"))]
+pub use kernel_import::with_user_stop;
 // #3639: the STL and OBJ mesh file readers.
 pub mod mesh_read;
 pub mod step;
@@ -62,3 +69,5 @@ pub mod outline_text;
 pub mod source_follow;
 // #4215: chain picks follow the SolidCraft faces they join at a re-import.
 pub mod source_chains;
+// #6374: a modeled through thread replaced by a plain bore (pure facets).
+pub mod thread_plug;

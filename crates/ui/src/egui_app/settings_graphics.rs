@@ -14,7 +14,7 @@ use camcraft_app::view::{Antialias, LineWidth};
 use egui::Ui;
 
 use super::layout;
-use super::settings_rows::row;
+use super::settings_rows::{block, row};
 use super::settings_window::{
     ADAPTER, ANTIALIAS, BACKEND, LINE_WIDTH, SAMPLES, antialias_refusal, device_of, line_label, samples_line,
 };
@@ -33,7 +33,7 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State) {
     let help = "The width of toolpaths, height planes, outlines and axes.";
     row(ui, LINE_WIDTH, Some(help), |ui| {
         layout::prop_row_hint(ui, LINE_WIDTH, help, |ui| {
-            for w in LineWidth::ALL.into_iter().rev() {
+            for w in LineWidth::ALL {
                 if ui.radio(state.line_width == w, line_label(w)).clicked() && state.line_width != w {
                     state.select_line_width(w);
                 }
@@ -43,7 +43,7 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State) {
     let help = "Smooths the edges of models and stock. 4x uses the most graphics memory.";
     row(ui, ANTIALIAS, Some(help), |ui| {
         layout::prop_row_hint(ui, ANTIALIAS, help, |ui| {
-            for a in Antialias::ALL.into_iter().rev() {
+            for a in Antialias::ALL {
                 let why = antialias_refusal(state, a);
                 let r = ui.add_enabled(why.is_none(), egui::RadioButton::new(state.antialias == a, a.word()));
                 let r = match &why {
@@ -92,13 +92,16 @@ pub(crate) fn defaults(state: &mut State) {
 pub(crate) fn device(ui: &mut Ui, state: &State) {
     let (adapter, backend) = device_of(state.gpu_line.as_deref())
         .unwrap_or_else(|| ("Not known".to_owned(), "Not known".to_owned()));
-    row(ui, ADAPTER, None, |ui| layout::prop_row(ui, ADAPTER, |ui| ui.label(adapter)));
-    row(ui, BACKEND, None, |ui| layout::prop_row(ui, BACKEND, |ui| ui.label(backend)));
+    block(ui, ADAPTER, None, |ui| named(ADAPTER, ui, &adapter));
+    block(ui, BACKEND, None, |ui| named(BACKEND, ui, &backend));
     let help = "The anti-aliasing sample counts that this device offers.";
-    row(ui, SAMPLES, Some(help), |ui| {
-        layout::prop_row_hint(ui, SAMPLES, help, |ui| ui.label(samples_line(&state.samples_offered)));
-    });
+    block(ui, SAMPLES, Some(help), |ui| named(SAMPLES, ui, &samples_line(&state.samples_offered)));
     layout::hint(ui, "Read-only: the device is chosen when CamCraft starts.");
+}
+
+/// A read-only value, named by its row for the accessibility tree.
+fn named(label: &str, ui: &mut Ui, value: &str) {
+    solidcraft_ui_kit::named_control(ui, label, |ui| solidcraft_ui_kit::value_row(ui, "", value));
 }
 
 /// The preset radios and the two shading switches. Each change is kept
@@ -109,8 +112,8 @@ pub(crate) fn rows(ui: &mut Ui, state: &mut State) {
     row(ui, PRESET, Some(help), |ui| {
         layout::prop_row_hint(ui, PRESET, help, |ui| {
             let active = QualityPreset::active(state.effects());
-            // The row lays out right to left, so the reversed list reads Performance first.
-            for preset in QualityPreset::ALL.into_iter().rev() {
+            // The row lays out left to right (#5962): Performance first.
+            for preset in QualityPreset::ALL {
                 if ui.radio(active == Some(preset), preset.label()).on_hover_text(preset.tooltip()).clicked() {
                     preset.apply(state);
                     kept = true;

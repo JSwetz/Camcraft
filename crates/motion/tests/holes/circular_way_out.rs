@@ -88,8 +88,10 @@ fn a_lead_out_leaves_the_wall_before_every_lift() {
         assert_eq!(lead.feed, Some(400.0), "at the cutting feed");
         assert!(lead.arc.is_none() && (lead.from.z - lead.to.z).abs() < 1e-12, "a straight line in the plane");
         assert!((off_centre(lead.from.x, lead.from.y) - 4.0).abs() < 1e-6, "it starts on the last ring");
-        // Straight at the middle: it runs back along the ray every ring starts on, and so crosses none of them.
-        assert!((lead.from.y - C.y).abs() < 1e-12 && (lead.to.y - C.y).abs() < 1e-12 && lead.to.x < lead.from.x, "{lead:?}");
+        // Straight at the middle: it runs back along the seam line (y = C.y) every ring starts on - on +X or on
+        // -X, as the tangent ring links alternate the seams (#5872) - and so crosses none of them.
+        let inward = (lead.to.x - C.x).abs() < (lead.from.x - C.x).abs();
+        assert!((lead.from.y - C.y).abs() < 1e-12 && (lead.to.y - C.y).abs() < 1e-12 && inward, "{lead:?}");
     }
     // Nothing else moved: the cut before each lead-out is the cut of the path with none.
     let plain = path(&params(20.0, None));

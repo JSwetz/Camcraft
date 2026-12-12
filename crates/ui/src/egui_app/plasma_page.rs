@@ -37,8 +37,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         feed,
         pierce_height,
         cut_height,
-        pierce_delay, picks: _, rules, tabs, leads: _,
-        finish: _,
+        pierce_delay, picks: _, rules, tabs, leads: _, chain_overrides,
+        finish,
     } = p;
     if tab == SEC_GEO {
         auto_opt(ui, "Kerf width", "Torch", kerf, "the torch's diameter", 1.5, |ui, v| num(ui, u, v));
@@ -48,6 +48,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         let mut di = usize::from(*reversed);
         prop_row(ui, "Direction", |ui| combo(ui, "plasma.dir", &mut di, &DIRS));
         *reversed = di == 1;
+        sketch_chain_overrides_closed_ui(ui, world, cx.op_src, chain_overrides);
         hint(ui, "pick the closed contours and open runs to cut; holes are cut before the outline that frees the part");
     }
     if tab == SEC_HEIGHTS {
@@ -71,6 +72,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         prop_row(ui, "Overburn", |ui| num(ui, u, overburn));
         hint(ui, "holes under this diameter (or 1.5x the plate) lead in from the centre, take no lead-out and cut at this share of the feed");
         super::sheet_tabs_page::tab_fields(ui, u, tabs);
+        super::sheet_tabs_page::finish_fields(ui, u, finish, *comp == PlasmaComp::Control, "plasma");
         super::plasma_rules_page::pass_rows(ui, u, rules);
     }
     if tab == SEC_LEADS {

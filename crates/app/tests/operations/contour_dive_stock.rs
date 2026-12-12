@@ -77,6 +77,7 @@ fn add_face_mill(world: &World, h: &mut History) {
 
 pub(super) fn contour_params(lead: Lead, entry: Entry3D) -> OpParams {
     OpParams::Contour {
+        floor_stock: 0.0,
         stock_to_leave: 0.3,
         clearance_z: Height::fixed(118.0),
         retract_z: Height::fixed(113.0),

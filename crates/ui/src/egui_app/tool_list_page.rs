@@ -32,11 +32,12 @@ pub(super) fn tool_list_page(ui: &mut Ui, state: &mut State, ctx: Option<&str>) 
         tool_table(ui, state, ctx)
     });
     group(ui, "Time and travel", None, |ui| readout(ui, state, ctx));
-    // The two export rows keep their own widgets: `browser_files::button`
+    // The export rows keep their own widgets: `browser_files::button`
     // (#1438) routes each through the browser build's refusal, which an
     // equal-width `even_row` cannot carry.
     group(ui, "Export", None, |ui| {
         super::setup_post_page::tool_list_export(ui, state, ctx);
+        super::setup_post_page::sheet_report_export(ui, state, ctx);
         super::pages::sheet_footer(ui, state);
     });
 }

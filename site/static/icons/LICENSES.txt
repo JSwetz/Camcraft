@@ -200,9 +200,12 @@ the SMLib and SM_API components of NVIDIA's USD BRep, Apache-2.0. Linked as a
 dependency of camcraft-kernel only; no source copied into this repo. Since
 #916 it is taken as a git dependency at one commit of the owner's fork,
 https://github.com/NeoTech/solidcore, rev
-fa67b3f560b7a8d59e99cb728f72f85e91dee2da (the fork's main, fast-forwarded
-to upstream tangency-labs/solidcore main on 2026-11-24, #3767); before that
-it was the crates.io release 1.0.1.
+3e0426aadbdd391394c86ea70d4c80a27c1cd22c (#6304). That commit is upstream
+tangency-labs/solidcore main of 2026-12-08, the solidcore tree that
+SolidCraft 0.59.0 ships, and the fork's URL serves it from its parent.
+Before #6304 the rev was fa67b3f560b7a8d59e99cb728f72f85e91dee2da (the
+fork's main, fast-forwarded to upstream main on 2026-11-24, #3767); before
+that it was the crates.io release 1.0.1.
 
 The same commit supplies the other crates of that workspace camcraft-kernel
 links: `solidcore-step` (the STEP reader, written from ISO 10303-21 and
@@ -214,14 +217,19 @@ NOTICE file. `solidcore-step` and the Part 21 parser in `solidcore-record`
 say in their sources that they came from the SolidCraft project (MIT OR
 Apache-2.0) with their history, and `solidcore-tess` that its mesher was
 moved from SolidCraft; all are taken here under Apache-2.0, as the
-workspace licenses them.
+workspace licenses them. From #6304 `solidcore` links more crates of the
+same workspace, each Apache-2.0 by the workspace's licence and covered by
+the same LICENSE and NOTICE: `solidcore-kernel`, `solidcore-numerics`,
+`solidcore-sweep`, `solidcore-blend`, `solidcore-offset`,
+`solidcore-deform`, `solidcore-forms`, `solidcore-failure`, `cad-values`,
+`cad-geom`, `cad-mesh`, `cad-refusals` and `cad-nurbs`.
 
 Apache-2.0 section 4 asks that redistributions carry the License and
 the NOTICE file's attribution text: both follow, verbatim. The NOTICE and
 LICENSE files at the pinned commit are byte-identical to those of the
 published 1.0.1 crate (checked with `git diff solidcore-v1.0.1 55d0e763 --
-NOTICE LICENSE`: no difference; the blobs at fa67b3f5 are the same as at
-55d0e763).
+NOTICE LICENSE`: no difference; the blobs at fa67b3f5 and at 3e0426aa are
+the same as at 55d0e763).
 
 NOTICE (verbatim):
 

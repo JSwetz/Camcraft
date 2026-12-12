@@ -204,6 +204,7 @@ fn section_body(
             super::super::sinker_pick_rows::sinker_pick_groups(ui, u, &mut state.op_ui.params);
             super::super::start_exit_rows::hole_order_groups(ui, u, &mut state.op_ui.params);
             super::super::start_exit_rows::closed_loop_groups(ui, u, &mut state.op_ui.params);
+            super::super::offset_pick_rows::offset_groups(ui, u, &mut state.op_ui.params);
             super::super::start_exit_rows::not_taken_groups(ui, kind);
             super::super::turning_start_exit_rows::meridian_groups(ui, u, &mut state.op_ui.params);
         }
@@ -212,7 +213,8 @@ fn section_body(
 }
 
 /// The warn hover of the Feeds group header (#6006): a blocked operation
-/// names the state; the reason is in the Issues card, once.
+/// names the state; the reason is in the Issues card, once. Skips a
+/// machine misfit (#5489): that is not a tool problem.
 pub(crate) fn feeds_warn(os: Option<&OperationState>) -> Option<String> {
-    os.filter(|o| o.word == Word::Blocked).map(|_| "Blocked - see Issues".to_owned())
+    os.filter(|o| o.word == Word::Blocked && !o.misfit).map(|_| "Blocked - see Issues".to_owned())
 }

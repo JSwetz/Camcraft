@@ -84,6 +84,7 @@ Adaptive** uses this same roughing path with its adaptive strategy.
 | Passes | Stepover | 3 |
 | Passes | Stock to leave | 0 |
 | Passes | Strategy | Auto (Zigzag, Waterline, Adaptive, Offset rings) |
+| Passes | Pass starts at | Auto (Inside, Outside: read by Waterline, Offset rings, and Adaptive fallback levels) |
 | Passes | Optimal load (% of D) | about 14.6 (used by Adaptive and Offset rings) |
 | Passes | Method (Adaptive only) | Spiral (Trochoidal) |
 | Passes | Offset shells | off |
@@ -93,7 +94,9 @@ Adaptive** uses this same roughing path with its adaptive strategy.
 | Lead in / Lead out | Between passes / Between levels | Keep down / Clearance plane |
 
 Adaptive plans each level at a constant load; a level its planner refuses
-is cut with Offset rings, and the path says so. Under Adaptive, **Method**
+is cut with Offset rings, and the path says so. Such a level starts its
+rings where **Pass starts at** says (Inside or Outside); with Auto it keeps
+the Offset rings order, and a path note names the side. Under Adaptive, **Method**
 chooses Spiral or Trochoidal. Trochoidal clears each level with loops
 that stay inside the area of that level. The loops enter by their own
 bore helix and link over the retract plane, so the Entry and link
@@ -106,8 +109,9 @@ ladder at half the step for what the levels leave standing. **Feed
 optimization** slows heavier bites below the programmed feed (never
 above it).
 
-When **3D Adaptive** falls back to Offset rings, it now raises an
-**Adaptive fell back to Offset rings** warning with the area count.
+When **3D Adaptive** falls back to Offset rings, it raises an
+**Adaptive fell back to Offset rings** warning counting one for each
+fallback level (and area).
 Read the operation's warnings and path notes: the notes name each area
 and why the adaptive planner could not cut it. For example, an offset
 shell keeps Offset rings because the adaptive plan's lifted returns are
@@ -208,6 +212,14 @@ The tool may also plunge where the program ahead (or the operation's own
 rest leg, in its coarse pass) has cleared everything under its disc, so a
 face mill finishing after a rough dives straight where the rough cleared
 the stock, instead of ramping from the top.
+
+On Offset rings and Waterline levels started **Outside**, a ring that the
+air beside the stock reaches is entered from the side: the tool goes down
+in the air beside the stock and leads in straight from the nearest stock
+edge, in place of a ramp or a helix. The lead is only used where it is
+proved clear against the whole stock outline and does not cross the
+level's own cut; else the ring keeps the entry above. The rings of these
+levels are posted as fitted arcs, not as many short lines.
 
 With **Entry positions (pre-drilled)** on, each level of the plain ladder
 plunges straight down a proved hole of a Drill ahead in the same setup;

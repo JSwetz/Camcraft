@@ -116,7 +116,7 @@ pub(super) fn take_drop(ui: &Ui, state: &mut State) {
             state.refuse_drop(format!("drop refused: {why}"));
             return;
         }
-        state.status = format!("reading {name}…");
+        *state.status = format!("reading {name}…");
         let file = std::sync::Arc::clone(file);
         let ctx = ui.ctx().clone();
         wasm_bindgen_futures::spawn_local(async move {

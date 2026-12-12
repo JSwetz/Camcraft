@@ -299,8 +299,8 @@ mod tests {
     #[test]
     fn a_landed_job_is_a_log_item_only_when_its_state_stands_clean() {
         assert_eq!(job_end(None), Some(JobEnd::Generated));
-        let state = |word| OperationState { word, blocked: None, failure: None, moves: 1, warnings: 0, refusing: 0, notes: 0 };
-        for word in [Word::UpToDate, Word::Review] {
+        let state = |word| OperationState { word, blocked: None, misfit: false, failure: None, moves: 1, warnings: 0, refusing: 0, notes: 0, skipped: 0 };
+        for word in [Word::UpToDate, Word::Review, Word::Incomplete] {
             assert_eq!(job_end(Some(&state(word))), Some(JobEnd::Generated), "{word:?}");
         }
         for word in [Word::PostRefused, Word::Blocked, Word::Failed] {

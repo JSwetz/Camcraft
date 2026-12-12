@@ -102,16 +102,19 @@ fn region_turn_core(
     controlled: impl Fn(Option<Region>) -> Option<(Region, f64)>,
 ) -> Option<Laid> {
     let sketch_chamfer = super::chamfer_sketch::is_sketch_chamfer(world, &op.src, &op.params);
-    if sketch_chamfer || super::contour_sketch::is_sketch_contour(world, &op.src, &op.params) {
+    let sketch_plasma = super::plasma_sketch::is_sketch_plasma(world, &op.src, &op.params);
+    if sketch_chamfer || sketch_plasma || super::contour_sketch::is_sketch_contour(world, &op.src, &op.params) {
         if frame.is_some() {
             return None;
         }
-        let plan = if sketch_chamfer {
-            super::chamfer_sketch::resolve_plan(world, &op.src, &op.params)
+        let region = if sketch_chamfer {
+            super::chamfer_sketch::resolve_plan(world, &op.src, &op.params).ok()?.region().ok()?
+        } else if sketch_plasma {
+            super::plasma_sketch::resolve_plan(world, &op.src, &op.params).ok()?.region().ok()?
         } else {
-            super::contour_sketch::resolve_plan(world, &op.src, &op.params)
-        }.ok()?;
-        let (r, turn) = controlled(plan.region().ok()?)?;
+            super::contour_sketch::resolve_plan(world, &op.src, &op.params).ok()?.region().ok()?
+        };
+        let (r, turn) = controlled(region)?;
         return Some((r, turn, None));
     }
     if super::area_sketch::is_sketch_area(world, &op.src, &op.params) {
@@ -152,15 +155,24 @@ fn region_turn_core(
     {
         return controlled(selection_region(world, op.setup.as_deref(), items, &op.params, &op.area).ok()).map(|(r, t)| (r, t, None));
     }
-    // A whole part under the pocket family: the stock around it, drawn
-    // as generation cuts it (issue #12) - local under a tilt.
-    if let Some(r) = whole_model_pocket(world, op.setup.as_deref(), &op.src, &op.params, frame) {
+    // A whole part under the pocket family draws the stock around it.
+    // A stock Pocket with a floor allowance also shows the islands its
+    // new bottom reaches, on the same plane as its zero-allowance section.
+    let setup = op.setup.as_deref();
+    let pocket = match (&op.src, &op.params) {
+        (SrcRef::Stock, OpParams::Pocket { floor_stock, .. }) if *floor_stock != 0.0 => {
+            super::area::stock_pocket(world, setup, &op.src, &op.params, frame)
+        }
+        _ => whole_model_pocket(world, setup, &op.src, &op.params, frame),
+    };
+    let height = op.params.region_height();
+    let src = Some(&op.src);
+    if let Some(r) = pocket {
         let (r, turn) = controlled(r.ok())?;
         return match frame {
             None => Some((r, turn, None)),
             Some(f) => {
-                let zl = resolve_height(world, op.setup.as_deref(), Some(&op.src), op.params.region_height())?
-                    - f.origin.z;
+                let zl = resolve_height(world, setup, src, height)? - f.origin.z;
                 f.world_region(&r, zl).ok().map(|w| (w, turn, Some((r, zl))))
             }
         };
@@ -188,9 +200,7 @@ fn region_turn_core(
                 Some(f),
             )
             .ok()?;
-            let zl =
-                resolve_height(world, op.setup.as_deref(), Some(&op.src), op.params.region_height())?
-                    - f.origin.z;
+            let zl = resolve_height(world, setup, src, height)? - f.origin.z;
             // The area controls run in the frame too (M11.5 owed): the
             // context was built through the same door, so the law
             // applies to the local region and the result rides the
@@ -219,6 +229,11 @@ pub fn chains_of(world: &World, op: &Operation) -> Vec<Vec<Point2>> {
     if super::contour_sketch::is_sketch_contour(world, &op.src, &op.params) {
         return super::contour_sketch_open::preview(world, op).unwrap_or_default();
     }
+    if super::plasma_sketch::is_sketch_plasma(world, &op.src, &op.params) {
+        return super::plasma_sketch::resolve_plan(world, &op.src, &op.params)
+            .map(|p| p.open_chains())
+            .unwrap_or_default();
+    }
     let SrcRef::Selection(items) = &op.src else {
         return Vec::new();
     };
@@ -244,6 +259,14 @@ pub(super) fn drive_chains_of(world: &World, op: &Operation) -> Result<Vec<Vec<P
         _ => "Multi-Axis Contour",
     };
     match &op.src {
+        // #6076: the flow band's picks group into SIDE chains - the
+        // picked segments that connect end to end join into one guide
+        // per side (Side A, Side B), so the kernel receives the two
+        // band boundaries, not one chain per segment. Every other
+        // kind keeps the one-chain-per-pick shape.
+        SrcRef::Selection(items) if matches!(op.params, OpParams::RotaryFlow { .. }) => {
+            super::side_chains::side_chains(world, op.setup.as_deref(), items, kind)
+        }
         SrcRef::Selection(items) => drive_chains(world, op.setup.as_deref(), items, kind),
         SrcRef::Stock => Err(GenError::Invalid(format!(
             "{kind} machines picked edge chains - pick them in the Geometry section, \

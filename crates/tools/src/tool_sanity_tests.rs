@@ -43,7 +43,7 @@ fn old_is_sane(t: &Tool) -> bool {
         && t.diameter <= 500.0
         && t.corner_r >= 0.0
         && t.corner_r <= t.diameter * 0.5
-        && t.tip_angle < 180.0
+        && if t.kind == ToolKind::Drill { t.tip_angle <= 180.0 } else { t.tip_angle < 180.0 }
         && t.pitch >= 0.0
         && t.pitch_min >= 0.0
         && t.nose_radius >= 0.0
@@ -291,5 +291,36 @@ fn a_valid_wire_is_accepted() {
         assert_eq!(t.why_not_sane(), None, "wire {d} mm");
         assert!(t.is_sane());
         agree(&t, "valid wire");
+    }
+}
+
+/// #3902: a flat-bottom drill carries a 180-degree point; angles over 180
+/// and other tool kinds at 180 still refuse by name.
+#[test]
+fn flat_bottom_drill_180_is_sane_and_other_kinds_stay_under_180() {
+    let (_, drill) = catalog().into_iter().find(|(_, t)| t.kind == ToolKind::Drill).expect("a drill");
+    let flat = Tool { tip_angle: 180.0, ..drill.clone() };
+    assert_eq!(flat.why_not_sane(), None);
+    assert!(flat.is_sane());
+
+    for valid in [180.0 - 1e-10, 179.5] {
+        let t = Tool { tip_angle: valid, ..drill.clone() };
+        assert_eq!(t.why_not_sane(), None, "drill tip_angle={valid} should be sane");
+    }
+
+    let eps_over = Tool { tip_angle: 180.0 + 1e-10, ..drill.clone() };
+    assert!(eps_over.why_not_sane().is_some(), "180 + 1e-10 must refuse");
+
+    let over = Tool { tip_angle: 180.1, ..drill.clone() };
+    assert_eq!(over.why_not_sane().as_deref(), Some("tip angle 180.1 degrees must be at most 180"));
+    assert!(!over.is_sane());
+
+    let shallow = Tool { tip_angle: 60.0, ..drill };
+    assert_eq!(shallow.why_not_sane().as_deref(), Some("a drill's tip angle 60 degrees must be over 60"));
+
+    for kind in [ToolKind::Taper, ToolKind::EndMill, ToolKind::Thread, ToolKind::ThreadMill, ToolKind::Reamer] {
+        let (_, base) = catalog().into_iter().find(|(_, t)| t.kind == ToolKind::EndMill).expect("end mill");
+        let bad = Tool { kind, tip_angle: 180.0, ..base };
+        assert_eq!(bad.why_not_sane().as_deref(), Some("tip angle 180 degrees must be under 180"), "{kind:?}");
     }
 }

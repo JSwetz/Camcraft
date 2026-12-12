@@ -5,6 +5,8 @@ mod arc;
 mod block;
 mod block_codes;
 mod comp;
+// #4784: the stated D reading of a simulated program.
+mod comp_reading;
 mod comp_offset;
 mod cycle;
 mod cycle_expand;
@@ -27,6 +29,7 @@ pub mod types;
 
 pub use klartext::{parse_klartext, parse_klartext_with, KlartextOptions};
 pub use comp::CutterRadii;
+pub use comp_reading::{check_span_tools, DReading};
 pub use domain::{MAX_ABS_MM, MAX_DWELL_S, MAX_FEED_MM_MIN};
 pub use types::{
     ArcCenterMode, CoolantState, CycleReturnMode, CycleType, Dialect, DistanceMode, DwellEvent, IndexedA,

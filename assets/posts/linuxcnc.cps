@@ -368,7 +368,7 @@ function headTitle(nm) {
 // comment early, % is the file delimiter and ; opens a comment, so all
 // three become spaces; printable ASCII only, capped at 40 characters.
 var setupName = "", setupSaid = "", opName = "", opKind = "";
-var toolName = "", toolKind = "", toolDia = 0, toolCr = 0;
+var toolName = "", toolKind = "", toolDia = 0, toolCr = 0, toolTip = "", toolTipDia = 0, toolForm = "";
 function clean(s) {
   var t = String(s === null || s === undefined ? "" : s);
   t = t.replace(/[()%;]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
@@ -395,6 +395,9 @@ function commentParam(name, value) {
   else if (name === "ToolKind") { toolKind = clean(value).toUpperCase(); kindProbe = toolKind === "TOUCH PROBE"; }
   else if (name === "ToolDiameter" && has(value)) toolDia = Number(value);
   else if (name === "ToolCornerRadius" && has(value)) toolCr = Number(value);
+  else if (name === "ToolTipForm") toolTip = clean(value).toUpperCase();
+  else if (name === "ToolTipDiameter" && has(value)) toolTipDia = Number(value);
+  else if (name === "ToolFormPreset") toolForm = clean(value).toUpperCase();
 }
 function opNotes() {  // at the section's preamble: the setup once, the op each time
   secOp = opName;
@@ -406,9 +409,11 @@ function toolNote() {  // just before the tool change it describes
   var desc = [];
   if (toolKind) desc.push(toolKind);
   if (toolDia > 0) desc.push("D" + fu(toolDia));
+  if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fu(toolTipDia) : ""));
   if (toolCr > 0) desc.push("R" + fu(toolCr));
+  if (toolForm) desc.push("FORM " + toolForm);
   note(joinDash(["T" + ni(tNo) + (toolName ? " " + toolName : ""), desc.join(" ")]));
-  toolKind = ""; toolCr = 0;
+  toolKind = ""; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
 }
 
 // -------------------------------------------------------------- header
@@ -618,6 +623,7 @@ function startPreamble() {
   // #574: a touch probe (a stated speed of 0) states its spindle
   // stopped before its first move, whatever the tool change did.
   var probeStop = spindleWait && !(sRpm > 0);
+  var stopped = false;       // the probe's M5 is written
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
@@ -633,6 +639,9 @@ function startPreamble() {
       manualStop();
       loadedTool = tNo;
     }
+    // #6525: the lift below moves Z, so a probe's stop comes first -
+    // right after the tool change (or before G43 when the tool stays).
+    if (probeStop) { block(["M5"]); spindleOn = false; stopped = true; }
     xyUnknown = true;        // restate clearance after the change, even without one
     if (tlo) block(["G43", "H" + ni(tNo)]);
     // #1596: Z up again before the section's first X/Y move - M6 (a
@@ -645,7 +654,7 @@ function startPreamble() {
     block(["S" + ni(sRpm), "M3"]);
     spindleOn = true;
   }
-  if (probeStop) { block(["M5"]); spindleOn = false; }
+  if (probeStop && !stopped) { block(["M5"]); spindleOn = false; }
   probeSection = touchProbe && kindProbe;
   spindleWait = false;
   coolant = touchProbe ? "" : coolantFor(coolantAsk);
@@ -1080,6 +1089,10 @@ function rigidTap(p, traversed) {
 // - each axis's deviation is reported as a (DEBUG, ...) comment in the
 //   program's unit, then the work offset is written with G10 L20 from
 //   the current position #5420-#5422 minus the deviation.
+// - measure only (no offset to set, #6172): each axis's (DEBUG, ...)
+//   comes before its tolerance test, inside an `o<n> if [#<_task> EQ 1]`
+//   block, and the closing MSG names no `#` parameter (a MSG comment
+//   shows its text as written; only DEBUG puts in values).
 var probeBase = 100;
 var probeIf = 900;
 function probeAxis(a) { return a === "X" ? 0 : (a === "Y" ? 1 : 2); }
@@ -1121,14 +1134,21 @@ function onProbeResult() {
     var ex = a.Expected - org[ai];
     var op = ex < 0 ? "+" : "-";
     block(["#" + (dev + i) + "=[" + mean + op + fu(Math.abs(ex)) + "]"]);
+    if (!setOffset) {
+      // #6172: measure only, the deviation is shown before its tolerance
+      // test, so the operator reads it when the part is out and the M2
+      // below ends the program; the #<_task> test keeps the UI preview
+      // (#<_task> = 0) from printing a value that was not probed.
+      var r = nextO();
+      block([r, "if", "[#<_task> EQ 1]"]);
+      block(["(DEBUG, PROBE " + a.Axis + " ERROR #" + (dev + i) + (inch ? " IN" : " MM") + ")"]);
+      block([r, "endif"]);
+    }
     var o = nextO();
     block([o, "if", "[[#<_task> EQ 1] AND [ABS[#" + (dev + i) + "] GT " + fu(p.Tolerance) + "]]"]);
     block(["(MSG, PROBE " + a.Axis + " OUT OF TOLERANCE)"]);
     block(["M2"]);
     block([o, "endif"]);
-    if (!setOffset) {
-      block(["(DEBUG, PROBE " + a.Axis + " ERROR #" + (dev + i) + (inch ? " IN" : " MM") + ")"]);
-    }
   }
   if (setOffset) {
     // #2683: the write is exact (target = active offset + deviation) only
@@ -1163,7 +1183,9 @@ function onProbeResult() {
     block(words);
     block([t, "endif"]);
   } else {
-    block(["(MSG, CHECK PROBE RESULT #" + dev + "..)"]);
+    // #6172: a MSG comment puts in no parameter value (only DEBUG does),
+    // so the stop names the DEBUG lines instead of "#190..".
+    block(["(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)"]);
     block(["M0"]);
     loadedTool = null;
   }

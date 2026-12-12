@@ -41,6 +41,7 @@ fn face_on_the_picomax(width: f64) -> World {
     let half = width * 0.5;
     h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-half, -30.0, 0.0), Point3::new(half, 30.0, 18.0))));
     let op = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
         stepover: 3.0, clearance_z: Height::fixed(25.0), cut_z: Height::fixed(18.0),
         top_z: None, stepdown: None, feed: 1200.0, plunge_feed: 300.0, climb: true,
@@ -106,6 +107,7 @@ fn two_tool_lengths_in_one_setup_past_the_z_slide_are_refused_and_never_post() {
     long.holder_len += 150.0;
     h.execute(&world, AddTool::new(&world, "EM-0400-LONG", long).expect("long tool"));
     let op = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
         stepover: 3.0, clearance_z: Height::fixed(25.0), cut_z: Height::fixed(18.0),
         top_z: None, stepdown: None, feed: 1200.0, plunge_feed: 300.0, climb: true,

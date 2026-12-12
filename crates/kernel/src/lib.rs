@@ -29,6 +29,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod brep_view;
 mod error;
 pub mod machining_mesh;
 pub mod machining_mesh_open;
@@ -38,6 +39,7 @@ mod mesh_bound_blossom;
 mod mesh_bound_spline;
 pub mod mesh_deviation;
 mod mesh_distance;
+pub mod mesh_fallback;
 mod mesh_pole;
 pub mod mesh_redivide;
 mod mesh_redivide_fill;
@@ -57,6 +59,7 @@ mod step_length_units;
 mod step_face_winding;
 mod step_units_guard;
 pub mod step_vertex_gap;
+pub mod thread_detect;
 #[cfg(feature = "truck")]
 pub mod truck_impl;
 

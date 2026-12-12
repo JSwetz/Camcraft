@@ -244,5 +244,12 @@ fn what_inch_cannot_say_soundly_is_refused_by_name() {
     let s = section(live, vec![mv(MoveKind::Rapid, 10.0, 0.0, 5.0, None)]);
     let out = run(&s, "inch");
     assert!(out.warnings.iter().any(|w| w.contains("C-axis") && w.contains("inch")), "{:?}", out.warnings);
-    assert!(!out.program.contains("G98") && !out.program.contains(" C"), "{}", out.program);
+    // #6321: the system-A header contains " C" inside "G CODE". A C
+    // address is a non-comment line.
+    assert!(!out.program.contains("G98"), "{}", out.program);
+    assert!(
+        !out.program.lines().any(|l| !l.trim_start().starts_with('(') && l.contains(" C")),
+        "{}",
+        out.program
+    );
 }

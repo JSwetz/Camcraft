@@ -2,7 +2,7 @@
 //!
 //! Provenance: CamCraft's own Browser grouping and undoable command law.
 use std::collections::HashSet;
-use camcraft_app::{commands, model, model_group};
+use camcraft_app::{commands, model_group};
 use crate::actions;
 use crate::egui_app::browser_tree::BrowserSection;
 use crate::state::{CommandKind, ErrorScope, LayoutRequest, Panel, State, TreeMenuTarget, UiTarget};
@@ -281,7 +281,7 @@ impl State {
                 self.begin_model_group_rename(&key);
                 self.model_groups.select_all_model_group_name = true;
                 let label = model_group::group_label(&self.world, &key).unwrap_or(key.clone());
-                self.status = format!("created model group {label}");
+                *self.status = format!("created model group {label}");
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("model group not created: {err}")),
         }
@@ -294,7 +294,7 @@ impl State {
                 self.doc_version = self.doc_version.wrapping_add(1);
                 self.model_groups.rename_model_group = None;
                 self.model_groups.select_all_model_group_name = false;
-                self.status = format!("renamed model group to {label}");
+                *self.status = format!("renamed model group to {label}");
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("model group not renamed: {err}")),
         }
@@ -308,7 +308,7 @@ impl State {
                 self.model_groups.model_group_picker = None;
                 let label =
                     model_group::group_label(&self.world, key).unwrap_or_else(|| key.to_owned());
-                self.status = format!("updated model group {label}");
+                *self.status = format!("updated model group {label}");
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("model group not changed: {err}")),
         }
@@ -322,7 +322,7 @@ impl State {
                 self.history.execute(&self.world, command);
                 self.doc_version = self.doc_version.wrapping_add(1);
                 self.forget_model_group_view_key(key);
-                self.status = format!("deleted model group {label} - kept its models");
+                *self.status = format!("deleted model group {label} - kept its models");
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("model group not deleted: {err}")),
         }
@@ -356,12 +356,6 @@ impl State {
                 definition.label
             ),
         );
-        true
-    }
-
-    pub(crate) fn refuse_model_group_name(&mut self, name: &str) -> bool {
-        if model::name_is_free(&self.world, name) { return false; }
-        self.status = format!("import refused: '{name}' is reserved by a model group");
         true
     }
 

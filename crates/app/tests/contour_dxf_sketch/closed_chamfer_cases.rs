@@ -31,6 +31,9 @@ mod cache;
 #[path = "closed_chamfer_stamp.rs"]
 mod exact_stamp;
 
+#[path = "closed_chamfer_band_span.rs"]
+mod band_span;
+
 fn circle_dxf() -> &'static str {
     "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
      0\nCIRCLE\n8\nrim\n10\n0\n20\n0\n40\n12\n0\nENDSEC\n0\nEOF\n"

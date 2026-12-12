@@ -272,7 +272,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
             if no_tool_for(i, state) {
                 "No tool yet - add one (Setup > Tools)".into()
             } else {
-                let machine = camcraft_app::machine::kind_of(&state.world);
+                let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
                 let dark = camcraft_app::operation::KindInfo::ALL
                     .get(i)
                     .is_some_and(|k| !k.admits(machine));

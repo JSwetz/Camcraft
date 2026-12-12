@@ -386,3 +386,5 @@ mod snapshot;
 mod search;
 #[path = "settings_window/failures.rs"]
 mod failures;
+#[path = "settings_window/kit_pages.rs"]
+mod kit_pages;

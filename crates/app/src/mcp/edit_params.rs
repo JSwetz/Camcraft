@@ -9,8 +9,8 @@ use serde_json::{Map, Value, json};
 
 pub(super) fn restore_override_defaults(next: &OpParams, back: &mut Map<String, Value>) {
     // Typed rows keep explicit clearing patches known without hiding unknown keys.
-    if let OpParams::Contour { chain_overrides, .. } = next {
-        back.insert("chain_overrides".into(), json!(chain_overrides.iter().map(|row| json!({
+    if matches!(next, OpParams::Contour { .. } | OpParams::PlasmaProfile(_)) {
+        back.insert("chain_overrides".into(), json!(next.chain_overrides().iter().map(|row| json!({
             "entity": row.entity, "chain": row.chain.to_string(),
             "side": row.side.map(ChainSide::word), "reverse": row.reverse,
         })).collect::<Vec<_>>()));

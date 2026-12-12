@@ -62,11 +62,13 @@ pub(super) struct Reread<'a> {
 }
 
 /// Whether `params` re-reads its lateral rapids under the clearance plane
-/// against the program ahead (#5766): an upright drill's hole-to-hole
-/// rapid rides at the R plane, not the clearance plane.
+/// against the program ahead (#5766, #5837): an upright drill's
+/// hole-to-hole rapid rides at the R plane, and a 3D Finish retract
+/// plane may ride below clearance over cleared prior stock.
 #[must_use]
 pub(super) fn reread_under_plane(params: &OpParams) -> bool {
     matches!(params, OpParams::Drill { cross, .. } if cross.is_empty())
+        || matches!(params, OpParams::Finish3D { .. })
 }
 
 /// Re-read `warns`' convictions of traverses at the clearance plane (the
@@ -281,9 +283,9 @@ mod tests {
         let (mut drills, mut others) = (0, 0);
         for (name, e) in crate::setup::operation_order(&world) {
             let op = crate::model::operation_of(&world, &e).expect("op");
-            let drill = matches!(op.params, OpParams::Drill { .. });
-            assert_eq!(reread_under_plane(&op.params), drill, "{name}");
-            if drill { drills += 1 } else { others += 1 }
+            let reread = matches!(op.params, OpParams::Drill { .. } | OpParams::Finish3D { .. });
+            assert_eq!(reread_under_plane(&op.params), reread, "{name}");
+            if matches!(op.params, OpParams::Drill { .. }) { drills += 1 } else { others += 1 }
         }
         assert!(drills >= 1 && others >= 2, "the part holds a drill and other kinds: {drills} {others}");
         let cross = OpParams::Drill {

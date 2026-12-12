@@ -97,7 +97,7 @@ pub fn ribbon(
         p.rect(rect, r, pal.ink, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
     }
     let base = ui.scope_id().with("ribbon");
-    let machine = camcraft_app::machine::kind_of(&state.world);
+    let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
     // Opening an operation selects the tab of its family (view state); a
     // door that is open stands on its own tab.
     let op = state.op_ui.name.clone();
@@ -116,17 +116,9 @@ pub fn ribbon(
     let right = band.right() - super::ribbon_search_ui::reserved_width(ui, pal, band);
     let tabs_right = tab_row(ui, state, pal, band, right);
     // #5499: the command search and Fold / Open stand at the band's right.
-    let right_left = super::ribbon_search_ui::right_end(ui, state, pal, icons, band, tabs_right + pal.item_spacing_x);
-    // #5232: Settings, Home and Donate moved to the application bar; the
-    // update notice keeps the band's right end, left of the search.
-    crate::egui_app::update_notice::draw(
-        ui,
-        state,
-        pal,
-        band,
-        tabs_right + pal.item_spacing_x,
-        right_left - pal.item_spacing_x,
-    );
+    super::ribbon_search_ui::right_end(ui, state, pal, icons, band, tabs_right + pal.item_spacing_x);
+    // #5232: Settings, Home and Donate moved to the application bar.
+    // #5955: the update notice is a kit toast over the view.
     // A folded ribbon is its tab row (#5499): no buttons, menus or doors.
     if state.ribbon_view.folded {
         super::mode_tabs::close_doors(state);

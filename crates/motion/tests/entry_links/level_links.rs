@@ -612,3 +612,33 @@ fn the_helix_entry_is_one_continuous_descent() {
     }
 }
 
+/// #3821: `max_stay_down` also applies to the start-side planner join and edge route.
+#[test]
+fn outside_start_lifts_when_plan_join_exceeds_max_stay_down() {
+    use camcraft_motion::machining2d::{CornerRelief, PassStart, PocketParams, pocket_started};
+    let r = rect(0.0, 0.0, 40.0, 30.0);
+    let free = PocketParams {
+        strategy: PocketStrategy::OffsetRings,
+        links: Links { pass: Link::KeepDown, max_stay_down: 0.0, ..Links::PLANAR },
+        ..pp(Entry3D::Plunge, Links::PLANAR)
+    };
+    let limited = PocketParams {
+        links: Links { pass: Link::KeepDown, max_stay_down: 0.5, ..Links::PLANAR },
+        ..free
+    };
+    let t_free = pocket_started(&r, &free, &[], &CornerRelief::default(), PassStart::Outside).expect("free");
+    let t_lim = pocket_started(&r, &limited, &[], &CornerRelief::default(), PassStart::Outside).expect("limited");
+    let rapids = |t: &Toolpath| t.moves.iter().filter(|m| m.kind == MoveKind::Rapid).count();
+    assert!(
+        rapids(&t_lim) > rapids(&t_free),
+        "small max_stay_down must force lifts on planner joins: free={} limited={}",
+        rapids(&t_free),
+        rapids(&t_lim),
+    );
+    assert!(
+        t_lim.notes.iter().any(|n| n.contains("maximum stay-down distance")),
+        "{:?}",
+        t_lim.notes
+    );
+}
+

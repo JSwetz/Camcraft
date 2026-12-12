@@ -476,6 +476,7 @@ fn cycle_tool(kind: ToolKind, diameter: f64, tip_angle: f64, pitch: f64) -> Tool
         diameter,
         corner_r: 0.0,
         tip_angle,
+        thread_form: Default::default(),
         pitch,
         nose_radius: 0.0,
         width: 0.0,
@@ -500,6 +501,7 @@ fn cycle_tool(kind: ToolKind, diameter: f64, tip_angle: f64, pitch: f64) -> Tool
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
     }
 }
 
@@ -1185,6 +1187,7 @@ fn thread_params(
             ThreadHole { xy: Point2::new(40.0, 10.0), radius: 5.0, top_z: 0.0, floor_z: -8.0, stepped: false, through },
         ],
         pitch: 1.5,
+        form: Default::default(),
         tool_diameter: 6.0,
         rows,
         infeed: 0.45,

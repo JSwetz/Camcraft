@@ -286,9 +286,9 @@ impl State {
     pub(crate) fn cancel_generation(&mut self) {
         let batch = self.gen_jobs.batch.is_some();
         if let Some(name) = self.gen_jobs.abandon() {
-            self.status = format!("generation of {name} cancelled - its old toolpath stays");
+            *self.status = format!("generation of {name} cancelled - its old toolpath stays");
         } else if batch {
-            self.status = "regenerate all cancelled - nothing was written, the old toolpaths stay".to_owned();
+            *self.status = "regenerate all cancelled - nothing was written, the old toolpaths stay".to_owned();
         }
     }
 

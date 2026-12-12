@@ -110,3 +110,21 @@ fn a_cancelled_staged_generation_refuses_with_no_path() {
     let staged = StagedGeneration::new(&world, OP).expect("stages");
     assert!(staged.finish_cancellable(Arc::new(AtomicBool::new(false))).is_ok(), "a clear flag generates");
 }
+
+#[test]
+fn a_cancelled_rest_reading_pocket_stops_before_prior_simulation() {
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Arc;
+    let (world, mut h) = world_with_face();
+    h.execute(&world, GenerateOperation::new(&world, OP).expect("the face cuts"));
+    let p3d = operation::retype_params(&pocket(10.0, 5.0), OpType::Pocket3D as usize);
+    let src = SrcRef::Entity("part".into());
+    h.execute(&world, CreateOperation::new(&world, "Rough3D", TOOL, src, p3d).expect("create"));
+
+    let staged = StagedGeneration::new(&world, "Rough3D").expect("stages");
+    let Err(e) = staged.finish_cancellable(Arc::new(AtomicBool::new(true))) else {
+        panic!("a cancelled rest generation must refuse");
+    };
+    let text = e.to_string();
+    assert!(text.contains("Rough3D") && text.contains("cancelled"), "{text}");
+}

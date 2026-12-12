@@ -235,9 +235,9 @@ pub(super) fn add_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
         Some(h) if h.trim().eq_ignore_ascii_case("none") => (HolderPick::Bare, "stated"),
         Some(h) => (HolderPick::Named(h.to_owned()), "stated"),
     };
-    let cmd = AddTool::with_holder(&env.world, &name, tool, pick).map_err(cmd_err)?;
-    let (number, holder) = (cmd.number(), cmd.holder().map(str::to_owned));
-    let (note, warning) = (cmd.note(), cmd.warning());
+    let mut cmd = AddTool::with_holder(&env.world, &name, tool, pick).map_err(cmd_err)?;
+    let clamp = if catalog.is_some() { cmd.clamp_to_spindle(&env.world) } else { None };
+    let (number, holder, note, warning) = (cmd.number(), cmd.holder().map(str::to_owned), cmd.note(), cmd.warning());
     env.history.execute(&env.world, cmd);
     Ok(json!({
         "tool": name,
@@ -247,6 +247,7 @@ pub(super) fn add_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
         "holder_from": holder.as_ref().map(|_| from),
         "note": note,
         "warning": warning,
+        "clamp": clamp,
     }))
 }
 
@@ -285,8 +286,12 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         super::stepover_unread::refuse_unread(&params, patch)?;
     }
     let cmd = CreateOperation::with_named_entry(&env.world, &name, tool, src, params, named_entry).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
+    super::program_entry_tools::apply_add(env, cmd, &name, after)?;
     let mut out = json!({ "operation": name, "kind": label, "status": "never" });
+    if let Some(act) = after {
+        out["after"] = json!(act);
+    }
     clearance_warning(env, &name, &mut out);
     Ok(out)
 }
@@ -294,30 +299,25 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
 pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
     let key = find_op(env, name)?;
-    let patch = a.get("params").ok_or("\"params\" is required")?;
+    let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
+    let patch = a.get("params");
+    if patch.is_none() && after.is_none() {
+        return Err("\"params\" or \"after\" is required".into());
+    }
     let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
     let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
-    let named_entry = patch.as_object().is_some_and(|p| p.contains_key("entry"));
-    let next = patched(&op.params, patch).map_err(|error| {
-        // #3476: suggest only a lossless, matching-kind patch that the edit door accepts.
-        // Constructing the command validates it; only history.execute changes the job.
-        let tagged = project::params_to_json(&op.params);
-        let Some(fields) = tagged.as_object().and_then(|t| t.keys().next())
-            .and_then(|kind| patch.as_object().filter(|p| p.len() == 1)?.get(kind))
-            .filter(|fields| fields.is_object()) else { return error; };
-        let Ok(next) = patched(&op.params, fields) else { return error; };
-        let explicit_entry = fields.as_object().is_some_and(|p| p.contains_key("entry"));
-        if EditOperationParams::with_named_entry(&env.world, &key, next, explicit_entry).is_err() {
-            return error;
-        }
-        let call = json!({ "name": name, "params": fields });
-        format!("{error}. Use flat parameter fields without the kind wrapper. Corrected call: edit_operation {call}")
-    })?;
-    super::stepover_unread::refuse_unread(&next, patch)?;
-    let cmd = EditOperationParams::with_named_entry(&env.world, &key, next, named_entry).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    let params = model::operation_of(&env.world, &e).map(|o| project::params_to_json(&o.params));
-    let mut out = json!({ "operation": key, "status": "stale", "params": params });
+    let pcmd = patch
+        .map(|p| super::program_entry_tools::build_edit_patch(env, &op.params, name, &key, p))
+        .transpose()?;
+    super::program_entry_tools::apply_edit(env, pcmd, &key, after)?;
+    let updated = model::operation_of(&env.world, &e);
+    let params = updated.as_ref().map(|o| project::params_to_json(&o.params));
+    let mut out = json!({
+        "operation": key,
+        "status": "stale",
+        "params": params,
+        "after": updated.as_ref().map(|o| o.after),
+    });
     clearance_warning(env, &key, &mut out);
     Ok(out)
 }
@@ -381,7 +381,7 @@ fn history_state(env: &Env) -> Value {
 }
 
 pub(super) fn undo(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    if !env.history.undo(&env.world) {
+    if !env.history.try_undo(&env.world)? {
         return Err("nothing to undo".into());
     }
     let mut out = history_state(env);

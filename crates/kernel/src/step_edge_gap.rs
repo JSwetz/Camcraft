@@ -148,8 +148,8 @@ pub fn stated_uncertainty(ex: &Exchange) -> Option<f64> {
 
 /// The least margin the reader raises an edge's tolerance by over the gap
 /// it measured (solidcore-step's assembly, at the commit pinned in
-/// Cargo.toml: 1.5 after the pcurves, `SURFACE_GAP_MARGIN` 3 while it makes
-/// them).
+/// Cargo.toml: 1.5 on the seams, 3 (`SURFACE_GAP_MARGIN`) where it raises
+/// an edge to cover a gap past half its tolerance).
 const READER_EDGE_MARGIN: f64 = 1.5;
 
 /// The largest gap (mm) of an edge of `record` to its surfaces, at most,
@@ -165,6 +165,70 @@ pub fn raised_edge_gap(record: &solidcore_record::brep::Brep) -> f64 {
         .filter(|t| t.is_finite() && *t > record.tolerance)
         .fold(0.0, f64::max)
         / READER_EDGE_MARGIN
+}
+
+/// The largest gap (mm) of an edge of `record` to its faces' surfaces,
+/// over the edges whose tolerance the reader raised, or `floor` when no
+/// such edge is wider (#6304). The gap of each such edge is the kernel's
+/// proved bound on how far its trims stand from its curve, over its whole
+/// interval (`solidcore_ops::Body::edge_trim_gap_bound`). That bound is an
+/// upper bound. On the fixtures of `tests/step_edge_gap.rs` it is the gap
+/// itself where the kernel makes the trims (0.018 mm on
+/// `edge_gap_018_stated_010.step`), and over the gap on a file's own
+/// pcurves (0.026 mm on the 0.009 mm rim of `rim_0p009_inside_wall.step`).
+/// Where it is not proved, the edge counts at its tolerance over
+/// [`READER_EDGE_MARGIN`], as in [`raised_edge_gap`]. The kernel gives 0
+/// for an edge none of whose uses has a trim. Such a bare use does not
+/// hide its gap: the trims pass (`solidcore_trims::cover_gaps`) measures
+/// the edge of each bare use against the face's surface, refuses it over
+/// the cap, and its gap is in `floor`. The reading only decides if a model
+/// that the fine pass refuses gets one try at the
+/// looser chord ([`EdgeGap::loose_chord_mm`]), and the mesher measures that
+/// mesh again: a reading under the gap keeps the fine pass's refusal, and a
+/// reading over it allows the looser try. `tests/step_edge_gap.rs` pins
+/// that the reading is never under the gap.
+/// The edges are taken widest tolerance first. The walk ends where no edge
+/// left can pass the widest gap found, or when `stop` is set: each edge not
+/// measured then counts at its estimate.
+#[must_use]
+pub fn proved_raised_edge_gap(
+    record: &solidcore_record::brep::Brep,
+    floor: f64,
+    stop: &solidcore::kernel::CancelToken,
+) -> f64 {
+    let estimate = |t: f64| t / READER_EDGE_MARGIN;
+    let mut raised: Vec<(usize, f64)> = record
+        .edges
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.tolerance.is_finite() && e.tolerance > record.tolerance)
+        .map(|(i, e)| (i, e.tolerance))
+        .collect();
+    raised.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let mut widest = floor;
+    let Some(&(_, most)) = raised.first() else {
+        return widest;
+    };
+    if most <= widest {
+        return widest;
+    }
+    let Ok((body, order)) = solidcore_ops::Body::from_record(record, true) else {
+        return widest.max(estimate(most));
+    };
+    for (edge, tolerance) in raised {
+        if tolerance <= widest {
+            break;
+        }
+        if stop.is_cancelled() {
+            return widest.max(estimate(tolerance));
+        }
+        let gap = match body.edge_trim_gap_bound(&order, edge, tolerance) {
+            Ok(Some(bound)) if bound.is_finite() && bound >= 0.0 => bound,
+            _ => estimate(tolerance),
+        };
+        widest = widest.max(gap);
+    }
+    widest
 }
 
 /// A length in millimetres for a message: plain decimals, the trailing

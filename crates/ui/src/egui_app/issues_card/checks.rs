@@ -5,7 +5,9 @@
 //! never shown as passed: a check passes only when it judged every
 //! operation (each has a current toolpath) and found nothing. The results
 //! read the warnings that each generation stored on its toolpath (the same
-//! laws the post gate runs) and the machine's limit check
+//! laws the post gate runs), the gate's stock-sim clause for a collision
+//! row that would pass (#6238: a gouge only the sim finds is stored on no
+//! toolpath) and the machine's limit check
 //! (`posting::machine_checks`, the status line's machine vote). The post
 //! gate itself stays the one binding verdict; this tab never lifts it.
 //! Provenance: our own code, specced from the revD mockups of 2026-11-29
@@ -79,6 +81,8 @@ pub(crate) struct CheckRow {
 #[derive(Default)]
 struct Paths {
     ops: usize,
+    /// Suppressed operations: out of the program, so not judged (#6583).
+    suppressed: usize,
     current: usize,
     collision: Vec<String>,
     fixture: Vec<String>,
@@ -91,7 +95,14 @@ fn paths(state: &State) -> Paths {
         if !model::is_operation(w, &e) || program_entry::is_entry(w, &e) {
             continue;
         }
-        p.ops += 1;
+        // A suppressed operation is out of the program: it does not count as
+        // judged, but a hit on its path still fails the row.
+        let suppressed = camcraft_app::active_program::is_suppressed(w, &e);
+        if suppressed {
+            p.suppressed += 1;
+        } else {
+            p.ops += 1;
+        }
         let word = OperationState::of(w, &e).word;
         if !matches!(word, Word::UpToDate | Word::Review | Word::PostRefused) {
             continue;
@@ -103,7 +114,7 @@ fn paths(state: &State) -> Paths {
             (any(CheckClass::Collision), any(CheckClass::Fixture), any(CheckClass::Unjudged))
         })
         .unwrap_or((false, false, false));
-        if !unjudged {
+        if !unjudged && !suppressed {
             p.current += 1;
         }
         if hit {
@@ -126,9 +137,13 @@ fn names(list: &[String]) -> String {
     }
 }
 
+const SUPPRESSED_CAUSE: &str = "Every operation is suppressed: nothing to check.";
+
 /// Why a check that found nothing still did not judge everything, if so.
 fn coverage(p: &Paths) -> Option<String> {
-    if p.ops == 0 {
+    if p.ops == 0 && p.suppressed > 0 {
+        Some(SUPPRESSED_CAUSE.to_owned())
+    } else if p.ops == 0 {
         Some("No operation to check.".to_owned())
     } else if p.current == 0 {
         Some("No operation has a current toolpath.".to_owned())
@@ -149,9 +164,40 @@ fn from_hits(check: Check, hits: &[String], p: &Paths, what: &str) -> CheckRow {
     }
 }
 
+/// #6238: a collision row that would pass is judged by the post gate's
+/// stock-sim clause too (`posting::sim_clause`, the same run the gate
+/// reads), as the stored warnings never carry a gouge only the sim finds.
+/// A refusal the sim could not judge did not run; any other refusal (a
+/// gouge, a cut into a kept part) fails the row with the gate's own text.
+/// The sim runs only here, when every operation is judged and clean, and
+/// only when the cached rows' inputs change (`checks_cache`).
+fn with_sim(state: &State, row: CheckRow) -> CheckRow {
+    if row.verdict != Verdict::Passed {
+        return row;
+    }
+    let check = row.check;
+    let sim = camcraft_app::posting::sim_clause(&state.world);
+    match sim.problem {
+        Some(p) if p.starts_with(camcraft_app::posting::NOT_JUDGED) => {
+            CheckRow { check, verdict: Verdict::DidNotRun, cause: format!("The post gate refuses: {p}.") }
+        }
+        Some(p) => CheckRow { check, verdict: Verdict::Failed, cause: format!("The post gate refuses: {p}.") },
+        None => match sim.not_judged {
+            Some(line) => CheckRow { cause: format!("{} Note: {line}.", row.cause), ..row },
+            None => row,
+        },
+    }
+}
+
 /// The machine travel row: the machine's limit check over the program.
 fn travel_row(state: &State, p: &Paths) -> CheckRow {
     let check = Check::Travel;
+    // #6583: no program (no operation, or all suppressed) is no input, not a
+    // refusal of the check: the row did not run, whatever the machine is.
+    if let Some(why) = camcraft_app::active_program::membership(&state.world).refusal() {
+        let cause = if why == camcraft_app::active_program::NO_OPERATIONS { "No operation to check." } else { SUPPRESSED_CAUSE };
+        return CheckRow { check, verdict: Verdict::DidNotRun, cause: cause.to_owned() };
+    }
     let checks = camcraft_app::posting::machine_checks(&state.world);
     if checks.is_empty() {
         return CheckRow { check, verdict: Verdict::DidNotRun, cause: "No machine: the travel limits are not known.".to_owned() };
@@ -200,7 +246,7 @@ fn setups_without_machine(state: &State) -> (usize, usize) {
 /// The three rows, in order.
 pub(crate) fn collect(state: &State) -> Vec<CheckRow> {
     let p = paths(state);
-    let collision = from_hits(Check::Collision, &p.collision, &p, "collision");
+    let collision = with_sim(state, from_hits(Check::Collision, &p.collision, &p, "collision"));
     let travel = travel_row(state, &p);
     let fixture = if p.fixture.is_empty() && setups_without_machine(state).0 > 0 {
         CheckRow { check: Check::Fixture, verdict: Verdict::DidNotRun, cause: "No machine: no fixture to check against.".to_owned() }

@@ -175,7 +175,7 @@ These points explain the numbers:
   the way round the bar. A Bottom Z
   above the axis keeps the cut to the upper arc of the bar.
 - **The tolerance and the stepover are coarse.** They keep the program
-  short (2866 lines) for a first run. They do not give a good surface.
+  short (2867 lines) for a first run. They do not give a good surface.
 
 These points distinguish the other continuous operations:
 
@@ -269,6 +269,7 @@ to its first angle on its own line.
 (Tormach 770MX + microARC 4)
 G20 G17 G90 G91.1 G94 G40 G49 G80
 G64 P0.001
+(SETUP: Setup1)
 (OPERATION: Journal - ROTARY PARALLEL - G54)
 G17 G90 G54 G40 G49 G80
 (T1 BN 1/8 - BALL-NOSE D0.125 R0.0625)
@@ -430,11 +431,11 @@ and PathPilot versions, the program used, and what you observed:
 
 - The program loads with no error on a `G93` or `G94` line, and runs to
   `M30`.
-- At line 2685 the A position is 180. On the lines before it, A is
+- At line 2686 the A position is 180. On the lines before it, A is
   183.75 and 182.334. On the next lines it goes down to 178.581 and
   176.25. It does not go through 0.
 - The A position stays between -85.708 and 265.687.
-- Line 254, `G93 G1 X-0.0005 Y0 Z0.3399 A8.194 F7.347`, takes about 8
+- Line 255, `G93 G1 X-0.0005 Y0 Z0.3399 A8.194 F7.347`, takes about 8
   seconds.
 - After the program, the control is in `G94`.
 
@@ -456,12 +457,12 @@ above. Then take the bar out, and do these steps in order.
    position, and A can turn there. Keep the stored G30 Z at the top of
    travel.
 4. **Run the start in single block.** Set the feed and rapid overrides
-   low. Step through the lines to the first `G93` line (line 254). Watch
+   low. Step through the lines to the first `G93` line (line 255). Watch
    that `G53 G0 Z0` lifts Z before `G0 A44.604`, and that each rapid
    between two passes is at Z0.875.
 5. **Air-cut the whole program.** Keep the chuck empty and the overrides
    low, with a hand on feed hold. Watch the A position go through 180 near
-   line 2685 without a jump.
+   line 2686 without a jump.
 6. **Cut only after a good air cut.** If one step above was not as
    described, stop: do not put a bar in the chuck for this program.
 

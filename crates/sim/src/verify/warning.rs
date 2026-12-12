@@ -202,6 +202,10 @@ pub enum Warning {
     /// gouge): shown on the operation and status line; does not hold the
     /// post.
     EngagementExceeded { at: usize, measured_deg: f64, limit_deg: f64 },
+    /// #3696: a 2D Adaptive rest pass held back `area_mm2` of rest
+    /// material near move `at` where no pass held the optimal load.
+    /// Advisory: a finishing pass takes it; does not hold the post.
+    RestMaterialLeft { at: usize, area_mm2: f64 },
 }
 
 impl Warning {
@@ -223,7 +227,8 @@ impl Warning {
                 | Warning::EntryStandIn { .. }
                 | Warning::PlungeIntoStock { .. }
                 | Warning::StandInDive { .. }
-                | Warning::EngagementExceeded { .. })
+                | Warning::EngagementExceeded { .. }
+                | Warning::RestMaterialLeft { .. })
     }
 
     /// The envelope report's unjudged hidden half, as the warning that

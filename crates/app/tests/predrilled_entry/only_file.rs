@@ -74,7 +74,9 @@ fn each_key_steps_the_file_to_its_own_version_and_both_keys_to_the_higher_one() 
     const { assert!(project::SHARED_GEOMETRY_PROJECT_VERSION > project::COARSE_CAUSE_PROJECT_VERSION) };
     // #5455: the WCS-from-pivot step (v97) stands above the shared geometry step.
     const { assert!(project::WCS_FROM_PIVOT_PROJECT_VERSION > project::SHARED_GEOMETRY_PROJECT_VERSION) };
-    assert_eq!(project::NEWEST_PROJECT_VERSION, project::WCS_FROM_PIVOT_PROJECT_VERSION);
+    // #4718: the floor stock step (v98) stands above the WCS-from-pivot step.
+    const { assert!(project::FLOOR_STOCK_PROJECT_VERSION > project::WCS_FROM_PIVOT_PROJECT_VERSION) };
+    assert_eq!(project::NEWEST_PROJECT_VERSION, project::FLOOR_STOCK_PROJECT_VERSION);
     let saved = |p: OpParams| {
         let (world, mut h) = world();
         create(&world, &mut h, "P1", "EM-0400-2FL", p);

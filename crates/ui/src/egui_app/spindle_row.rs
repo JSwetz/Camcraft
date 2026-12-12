@@ -95,10 +95,6 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool) {
     let mut flip = false;
     let mut commit = None;
     prop_row_hint(ui, "Spindle speed", &help, |ui| {
-        let label = if as_vc { "surface" } else { "rpm" };
-        if ui.small_button(label).on_hover_text("show the speed as rpm or as surface (cutting) speed").clicked() {
-            flip = true;
-        }
         // A draft rides egui's temp memory while the field is held, so
         // a drag or a half-typed number is not a command per frame.
         let id = Id::unique(("spindle_speed", name, as_vc));
@@ -123,6 +119,11 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool) {
         if !resp.has_focus() && !resp.dragged() {
             ui.data_mut(|d| d.remove::<f64>(id));
         }
+        // Left to right (#5962): the field, then the unit toggle beside it.
+        let label = if as_vc { "surface" } else { "rpm" };
+        if ui.small_button(label).on_hover_text("show the speed as rpm or as surface (cutting) speed").clicked() {
+            flip = true;
+        }
     });
     if flip {
         state.spindle_as_vc = !as_vc;
@@ -130,14 +131,14 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool) {
     if let Some(v) = commit {
         let rpm = if as_vc { rpm_for(v, tool.diameter, u) } else { Some(v) };
         if let Some(why) = refusal(rpm, as_vc, tool.diameter) {
-            state.status = String::from(why);
+            *state.status = String::from(why);
         } else if let Some(r) = rpm {
             let (r, held) = hold_to_machine(r, spindle_max);
             if let Some(cmd) = set_rpm(name, tool, r) {
                 state.pending.push_back(cmd);
             }
             if let Some(note) = held {
-                state.status = note;
+                *state.status = note;
             }
         }
     }
