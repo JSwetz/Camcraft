@@ -9,10 +9,9 @@
 //! shop rule "measure the drill's reach from the surface it enters"; no
 //! vendor material.
 //!
-//! Gate map (#89, #122): covers app::operation (drill_reach, drill_top,
-//! drill_prior, the Drill arm of generate, the Drill stamp), app::rest
-//! (PriorPlan), app::posting (the gate), camcraft_motion::machining2d
-//! (thread_step, #6125), app::operation::kept_rejudge (thread_grant).
+//! Gate map (#89, #122): covers app::operation (drill_reach, drill_top, drill_prior,
+//! the Drill arm of generate, the Drill stamp, kept_rejudge, tap_pair, tap_core), app::rest
+//! (PriorPlan), app::posting (the gate), camcraft_motion::machining2d (thread_step, #6125).
 //! Lane shape (M4.4): all tests here run in seconds.
 
 mod common;
@@ -20,6 +19,9 @@ mod common;
 // ahead leaves.
 #[path = "drill_prior/auto_material.rs"]
 mod auto_material;
+// #3902: a 180-degree flat-bottom drill simulates a flat blind floor and posts without tip allowance.
+#[path = "drill_prior/flat_bottom_drill_3902.rs"]
+mod flat_bottom_drill_3902;
 // #5766: a drill's hole-to-hole rapid at R over a faced top is air.
 #[path = "drill_prior/r_plane_after_face.rs"]
 mod r_plane_after_face;
@@ -32,6 +34,7 @@ mod tap_entry;
 // kept-path re-judge of its grant.
 #[path = "drill_prior/thread_step.rs"]
 mod thread_step;
+#[path = "drill_prior/tap_drill_pair.rs"] mod tap_drill_pair;
 mod thread_support;
 
 use flecs_ecs::prelude::World;
@@ -185,7 +188,7 @@ fn pocket(bottom: f64) -> OpParams {
 }
 
 fn face(cut: f64) -> OpParams {
-    OpParams::Face {
+    OpParams::Face { floor_stock: 0.0,
         holes: FaceHoles::CutAir,
         blend_turns: false, blend_radius: None,
         tilt: None,

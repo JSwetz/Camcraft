@@ -60,6 +60,8 @@ pub const BUILTINS: &[(&str, AssetFile)] = &[
     ("Mach3", AssetFile("mach3.cps")),
     ("Heidenhain Klartext", AssetFile("heidenhain-klartext.cps")),
     ("Fanuc Lathe", AssetFile("fanuc-lathe.cps")),
+    // #6330: Haas classic and NGC lathe post (drafted; requires air cut report before supported).
+    ("Haas Lathe", AssetFile("haas-lathe.cps")),
     ("Tormach PathPilot Lathe", AssetFile("tormach-lathe.cps")),
     // #6331: Doosan / DN Solutions Puma 2-axis X/Z single-turret lathe (FANUC system A); drafted, not yet verified on a machine.
     ("Doosan Puma Lathe", AssetFile("doosan-puma-lathe.cps")),
@@ -108,6 +110,8 @@ pub const MACHINES: &[(&str, AssetFile)] = &[
     ("Tormach 770MX (ML)", AssetFile("tormach-770mx-ml.mch")),
     // #785: the 770MX with Tormach's microARC 4 (TD10749) as an A about X.
     ("Tormach 770MX + microARC 4", AssetFile("tormach-770mx-microarc4.mch")),
+    // #5666: the same unit on the right side of the table; `axis` [-1, 0, 0].
+    ("Tormach 770MX + microARC 4 (right side)", AssetFile("tormach-770mx-microarc4-right.mch")),
     ("Tormach 770M", AssetFile("tormach-770m.mch")),
     ("Tormach 1100MX", AssetFile("tormach-1100mx.mch")),
     ("Tormach 1500MX", AssetFile("tormach-1500mx.mch")),
@@ -410,6 +414,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("posts", "richauto.cps") => Some(include_str!("../../../assets/posts/richauto.cps")),
         ("posts", "mach3.cps") => Some(include_str!("../../../assets/posts/mach3.cps")),
         ("posts", "fanuc-lathe.cps") => Some(include_str!("../../../assets/posts/fanuc-lathe.cps")),
+        ("posts", "haas-lathe.cps") => Some(include_str!("../../../assets/posts/haas-lathe.cps")),
         ("posts", "tormach-lathe.cps") => Some(include_str!("../../../assets/posts/tormach-lathe.cps")),
         ("posts", "doosan-puma-lathe.cps") => Some(include_str!("../../../assets/posts/doosan-puma-lathe.cps")),
         ("posts", "tormach-plasma.cps") => Some(include_str!("../../../assets/posts/tormach-plasma.cps")),
@@ -428,6 +433,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("machines", "tormach-770mx.mch") => Some(include_str!("../../../assets/machines/tormach-770mx.mch")),
         ("machines", "tormach-770mx-ml.mch") => Some(include_str!("../../../assets/machines/tormach-770mx-ml.mch")),
         ("machines", "tormach-770mx-microarc4.mch") => Some(include_str!("../../../assets/machines/tormach-770mx-microarc4.mch")),
+        ("machines", "tormach-770mx-microarc4-right.mch") => Some(include_str!("../../../assets/machines/tormach-770mx-microarc4-right.mch")),
         ("machines", "tormach-770m.mch") => Some(include_str!("../../../assets/machines/tormach-770m.mch")),
         ("machines", "tormach-1100mx.mch") => Some(include_str!("../../../assets/machines/tormach-1100mx.mch")),
         ("machines", "tormach-1500mx.mch") => Some(include_str!("../../../assets/machines/tormach-1500mx.mch")),

@@ -66,6 +66,7 @@ fn prepared(mesh: Mesh, faced_top: Option<f64>) -> (World, History) {
         return (world, history);
     };
     let params = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,
         blend_radius: None,
@@ -119,6 +120,7 @@ fn levels(path: &ClPath) -> Vec<f64> {
 
 fn contour() -> OpParams {
     OpParams::Contour {
+        floor_stock: 0.0,
         tilt: None,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(60.0),
@@ -199,6 +201,7 @@ fn pocket_source(world: &World) -> SrcRef {
 
 fn pocket() -> OpParams {
     OpParams::Pocket {
+        floor_stock: 0.0,
         pass_start: Default::default(),
         rest: None,
         blend_radius: None,

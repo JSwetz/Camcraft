@@ -14,7 +14,7 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::machining2d::{
     ARC_FIT_TOL, GenError, PASS_START_NOTE, PASS_START_REST_NOTE, PASS_START_ZIGZAG_NOTE, PassStart, PocketStrategy,
-    ProofTally, RINGS_FALLBACK, Seg, StartSide, chord_clears, crossing_free, fit_arcs_sided, in_air, level_ring_plan,
+    ProofTally, RINGS_FALLBACK, Seg, StartSide, chord_clears, crossing_free, fit_arcs_sided, in_air,
     push_segs, uncounted_fallback,
 };
 
@@ -61,7 +61,7 @@ pub(super) fn side_rings(
     z: f64,
 ) -> Result<Vec<Vec<Point2>>, GenError> {
     let r = p.tool_diameter * 0.5;
-    let (passes, notes) = level_ring_plan(center, r, p.tiling_step(), p.climb, strategy, side)?;
+    let (passes, notes) = super::super::machining2d::level_ring_plan_links(center, r, p.tiling_step(), p.climb, strategy, side, &p.links)?;
     for n in notes {
         if n.contains(RINGS_FALLBACK) {
             b.note(format!("Z {z:.3}: {n}"));
@@ -90,7 +90,7 @@ pub(super) fn fallback_rings(
         return Ok(auto);
     }
     let r = p.tool_diameter * 0.5;
-    let (passes, notes) = level_ring_plan(center, r, p.tiling_step(), p.climb, PocketStrategy::OffsetRings, side)?;
+    let (passes, notes) = super::super::machining2d::level_ring_plan_links(center, r, p.tiling_step(), p.climb, PocketStrategy::OffsetRings, side, &p.links)?;
     for n in notes {
         if n.contains(RINGS_FALLBACK) {
             b.note(format!("Z {z:.3}: {}", uncounted_fallback(n)));

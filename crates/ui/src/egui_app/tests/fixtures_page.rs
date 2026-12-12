@@ -7,6 +7,10 @@
 use super::*;
 use crate::state::SetupPage;
 
+// #5960: the fixture profile vertices on the kit Grid.
+#[path = "fixture_points_grid.rs"]
+mod fixture_points_grid;
+
 const FIXED: &str = "Fixed (does not turn with the part)";
 const EMPTY: &str = "No workholding modeled: the collision checks see stock and part only.";
 const FULL: &str = "Workholding in this setup's collision checks:";

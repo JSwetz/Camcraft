@@ -38,7 +38,7 @@ enum Step {
     Change {
         name: String,
         prev: Tool,
-        next: Tool,
+        next: Box<Tool>,
         prev_number: Option<u32>,
         next_number: Option<u32>,
         body: Option<Box<(Option<ToolBody>, ToolBody)>>,
@@ -252,7 +252,16 @@ impl ImportTools {
                     // clears a stack its record no longer comes from).
                     landing.extend(assembly);
                     let assembly = (doc_stack != lib_stack).then(|| Box::new((doc_stack, lib_stack)));
-                    steps.push(Step::Change { name, prev, next: tool, prev_number, next_number, body, cutter, assembly });
+                    steps.push(Step::Change {
+                        name,
+                        prev,
+                        next: Box::new(tool),
+                        prev_number,
+                        next_number,
+                        body,
+                        cutter,
+                        assembly,
+                    });
                 }
                 (Some(_), None) if mode != ImportMode::Add => {
                     return Err(CommandError::Invalid(format!(

@@ -6,6 +6,7 @@
 // M13.2: workpiece material + the feeds-and-speeds suggestion.
 pub mod accessory;
 pub mod batch;
+mod history_undo;
 pub mod builtin_vise;
 pub mod cutting_data;
 pub mod delete_entity;
@@ -96,6 +97,8 @@ pub mod tool;
 // #368: a tool's modelled body.
 pub mod tool_body;
 pub mod tool_assembly;
+// #6120: one-step creation of an indexable milling cutter from body + insert.
+pub mod create_indexable_mill;
 // #4339: standalone tools converted to component stacks in one step.
 pub mod tool_convert;
 // #3645: the undoable pull of a user library component.
@@ -211,6 +214,7 @@ pub use set_wcs_flip::SetWcsFlip;
 pub use tool::{AddTool, ChangeTool, DeleteTool, DuplicateTool, HolderPick, RenameTool};
 pub use tool_body::{LatheBodySpec, SetToolBody, ToolBodySpec};
 pub use tool_assembly::{DeleteDocumentComponent, EditDocumentComponent, SetToolAssembly, UpsertDocumentComponent};
+pub use create_indexable_mill::CreateIndexableMill;
 pub use component_sync::SyncDocumentComponent;
 pub use component_mesh::{ComponentMeshFile, MeshJudge, SetComponentMesh};
 pub use holder_file::{ImportHolders, export_holders};
@@ -292,6 +296,10 @@ pub trait Command {
     fn apply(&self, world: &World);
     /// Exact inverse of `apply`.
     fn invert(&self, world: &World);
+    /// Refuse an inverse that would restore an invalid Face from a saved job.
+    fn undo_refusal(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 // Globally unique identities survive Undo/Redo but never a replacement edit or document.
@@ -398,32 +406,6 @@ impl History {
     /// change otherwise.
     pub fn undo_if_top(&mut self, world: &World, id: u64) -> bool {
         self.top_id() == Some(id) && self.undo(world)
-    }
-
-    pub fn undo(&mut self, world: &World) -> bool {
-        match self.done.pop() {
-            Some(command) => {
-                tracing::debug!("undo");
-                command.command.invert(world);
-                self.redo.push(command);
-                for frame in &mut self.groups {
-                    frame.start_len = frame.start_len.min(self.done.len());
-                }
-                true
-            }
-            None => false,
-        }
-    }
-
-    pub fn redo(&mut self, world: &World) -> bool {
-        match self.redo.pop() {
-            Some(command) => {
-                command.command.apply(world);
-                self.done.push(command);
-                true
-            }
-            None => false,
-        }
     }
 
     /// Run a command without touching either stack. Selection is a command

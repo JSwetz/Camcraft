@@ -214,7 +214,7 @@ impl SaveDraft {
             };
             match cut_recipe::add(&path, recipe.clone(), self.replace.is_some()) {
                 Ok(()) => {
-                    state.status = format!("saved cut recipe '{}'", recipe.name);
+                    *state.status = format!("saved cut recipe '{}'", recipe.name);
                     Ok(true)
                 }
                 Err(LibraryError::Exists(_)) => {

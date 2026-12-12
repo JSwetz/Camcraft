@@ -65,7 +65,7 @@ pub fn arm(state: &mut State) {
         d.mode = Some((GeoPick::Model, GeoPick::Edge));
         state.geo_pick = GeoPick::Edge;
     }
-    state.status = PROMPT.to_owned();
+    *state.status = PROMPT.to_owned();
 }
 
 /// Close the tool: its picks go, and the pick mode it replaced comes back
@@ -83,7 +83,7 @@ pub fn disarm(state: &mut State) {
     {
         state.geo_pick = before;
     }
-    state.status = OFF.to_owned();
+    *state.status = OFF.to_owned();
 }
 
 /// Drop the picks; the tool keeps collecting.
@@ -92,7 +92,7 @@ pub fn clear(state: &mut State) {
     d.picks.clear();
     d.dropped = None;
     d.cache = None;
-    state.status = PROMPT.to_owned();
+    *state.status = PROMPT.to_owned();
 }
 
 /// Show the numbers in `frame`.
@@ -114,9 +114,9 @@ pub fn take(state: &mut State, pick: GeoSel) {
             d.dropped = None;
             d.cache = None;
             let n = d.picks.len();
-            state.status = format!("Measure: {} ({} of 2)", m.label, n);
+            *state.status = format!("Measure: {} ({} of 2)", m.label, n);
         }
-        Err(why) => state.status = format!("Measure: {why}"),
+        Err(why) => *state.status = format!("Measure: {why}"),
     }
 }
 

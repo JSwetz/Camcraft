@@ -27,7 +27,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Siemens 810M | `sinumerik-810m.cps` | Siemens Sinumerik 810M / WinNC 810M | `emco-vmc-200.mch` (EMCO VMC-200) |
 | Heidenhain | `heidenhain.cps` | Heidenhain TNC DIN/ISO | None dedicated |
 | Mazak | `mazak.cps` | Mazak ISO milling | None dedicated |
-| Tormach PathPilot | `tormach.cps` | PathPilot milling | `tormach-770mx.mch`, `tormach-770mx-ml.mch`, `tormach-770mx-microarc4.mch`, `tormach-770m.mch`, `tormach-770m-plus.mch`, `tormach-1100mx.mch`, `tormach-1100m.mch`, `tormach-1100m-plus.mch`, `tormach-1500mx.mch`, `tormach-pcnc440.mch`, `tormach-24r.mch`, `tormach-xstech.mch`, `tormach-xstech-pro.mch` |
+| Tormach PathPilot | `tormach.cps` | PathPilot milling | `tormach-770mx.mch`, `tormach-770mx-ml.mch`, `tormach-770mx-microarc4.mch`, `tormach-770mx-microarc4-right.mch`, `tormach-770m.mch`, `tormach-770m-plus.mch`, `tormach-1100mx.mch`, `tormach-1100m.mch`, `tormach-1100m-plus.mch`, `tormach-1500mx.mch`, `tormach-pcnc440.mch`, `tormach-24r.mch`, `tormach-xstech.mch`, `tormach-xstech-pro.mch` |
 | grblHAL | `grblhal.cps` | grblHAL | `grblhal-3axis.mch`, `grblhal-4axis.mch`, `sienci-altmill-2x4.mch`, `sienci-altmill-4x4.mch`, `sienci-altmill-4x8.mch` |
 | TinyG | `tinyg.cps` | Synthetos TinyG | `tinyg-3axis.mch` |
 | LinuxCNC | `linuxcnc.cps` | LinuxCNC RS274NGC | `linuxcnc-3axis.mch` |
@@ -41,6 +41,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Mach3 | `mach3.cps` | Mach3 Mill | Mach3-era templates: `tormach-pcnc770.mch`, `tormach-pcnc770-s3.mch`, `tormach-pcnc1100-s1.mch`, `tormach-pcnc1100-s2.mch`, `tormach-pcnc1100-s3.mch`; select the post manually and check the installed control |
 | Heidenhain Klartext | `heidenhain-klartext.cps` | iTNC 530, each NC software release that the dialect table knows, from 340422 (the Picomax has 340490-03), and TNC 640 (NC 34059x) on a manual tool change machine; an unknown release is refused | `fehlmann-picomax55.mch` |
 | Fanuc Lathe | `fanuc-lathe.cps` | Fanuc turning | No control-specific file; generic `lathe.mch` template |
+| Haas Lathe | `haas-lathe.cps` | Haas turning (`classic` and `ngc` variants; drafted, air cut required) | No control-specific file; generic `lathe.mch` template |
 | Tormach PathPilot Lathe | `tormach-lathe.cps` | PathPilot turning | `tormach-8l.mch`, `tormach-15l-slant-pro.mch`, `tormach-15lx-slant-pro.mch` |
 | Doosan Puma Lathe | `doosan-puma-lathe.cps` | Doosan / DN Solutions Puma turning (FANUC system A, 2-axis X/Z single turret, main spindle); drafted | None dedicated; state all required machine properties before posting |
 | Tormach PathPilot Plasma | `tormach-plasma.cps` | PathPilot plasma | `tormach-1300pl.mch` |
@@ -71,7 +72,11 @@ To write or debug a script, see the
 [Post-processor API](@/guide/reference/post-processors.md).
 
 The Post dialog opens where this document last posted, or beside the saved
-project with the project's name and the `.nc` extension.
+project with the project's name and the `.nc` extension. It is a window
+with a title bar, a close button and a footer with **Post…**, **Cancel**
+and **Apply**. When the post cannot run, the reason stands at the left of
+that footer. Enter belongs to the text fields and never presses **Post…**
+or **Apply**; Esc and the close button act as **Cancel**.
 
 The scope label at the top right of the Post dialog names the selected
 post and, when applicable, its setup. **Hover** over that label to see
@@ -87,6 +92,23 @@ path in the label. Check this path when two scripts have similar names.
   a time. Before G30, the tool leaves the stock in X, then Z. Missing
   stock or clearance information is refused. Set and check the control's
   stored G30 position before running the program.
+- **Haas lathe (classic and NGC):** one post (`haas-lathe.cps`) serves both
+  the classic Haas lathe control (`control: "classic"`) and the Next
+  Generation Control (`control: "ngc"`). Each section writes a safe start
+  line (`G00 G18 G20/G21 G40 G80 G99`, plus `G172` on NGC). Every length,
+  feed, arc and dwell word carries a decimal point; `G76 A`, `G76 P` and
+  thread start angle `Q` stay integers. At most one M code appears per
+  block, and `M89` cancels high-pressure coolant before any turret index.
+  Live tooling, C-axis, Y-axis and secondary spindle work are refused.
+
+  | Control variant | Post script | Status | Notes |
+  |---|---|---|---|
+  | Haas Lathe Classic | `haas-lathe.cps` (`control: "classic"`) | drafted | No `G172`; `G154 P1`-`P99` requires software v5.02+ option; full-circle single-block arcs refused |
+  | Haas Lathe NGC | `haas-lathe.cps` (`control: "ngc"`) | drafted | Writes `G172` in each safe start line; `G54`-`G59` and `G154 P1`-`P99` enabled |
+
+  A user with the machine must run an air cut and report the result through
+  the **Machine support report** form before a row changes from `drafted`
+  to `supported`.
 - **grblHAL, Carvera and TinyG:** the first XY traverse needs a stated
   clearance or retract plane. A missing plane is refused; the refused
   move is not written, including through the standalone post tool.
@@ -161,8 +183,10 @@ path in the label. Check this path when two scripts have similar names.
   before the first G93 move and M10 after the G94. The **Air test,
   spindle empty** option posts a program for a run with nothing in the
   spindle: no tool change and no G43, M5 before the first move, no
-  coolant, and feeds with the spindle stopped are allowed. A stream that
-  changes tools or starts the spindle is refused by name.
+  coolant, and feeds with the spindle stopped are allowed. The program
+  header says "AIR TEST - SPINDLE EMPTY AND STOPPED - NOTHING CUTS". A
+  stream that changes tools, starts the spindle or holds a canned cycle is
+  refused by name.
   **Control generation** defaults to **From machine**. The Haas VF-7
   Classic machine selects Classic automatically. Machines that omit the
   control generation use NGC. An explicit NGC or Classic selection
@@ -170,6 +194,16 @@ path in the label. Check this path when two scripts have similar names.
   (`O00001` when the document states no number). It refuses a positive
   smoothing tolerance because the post cannot enforce the bound for the
   selected classic control. It refuses the coolant codes M7 and M73 by name.
+  Three options in the **Header & comments** group name the program's
+  source in its header, so a later check can post it again and compare:
+  **Source project** (`sourceProject`, the project's name, written as
+  `SOURCE PROJECT` lines), **Source project sha256** (`sourceSha256`, 64 hex
+  digits, written as two `SOURCE SHA256` lines) and **Source post**
+  (`sourcePost`, the post, `SOURCE POST` lines). They are empty by
+  default and write nothing then. The header writes the values as they are,
+  never changed: a value with `(`, `)`, `%`, `;` or a character outside
+  plain ASCII, a blank project, a sha256 that is not 64 hex digits, and a
+  sha256 or a post without a project are refused by name.
 - **Siemens 840D:** the opening block states G94. The tool call selects
   the first cutting edge, for example `T12 D1 M6`. Each G53 retract, the
   program end included, is `G0 G53 Z.. D0`.
@@ -317,7 +351,11 @@ condition level, not a tolerance in mm.
 
 For example, enabling it at level 5 writes `G05.1 Q1 R5` after the
 operation preamble. `G05.1 Q0` cancels it at the operation's end and
-before a canned cycle. Probe sections do not enable it. A level outside
+before a canned cycle. Probe sections do not enable it, and `G05.1 Q0`
+stands before each G31 probe skip. In a section with tool centre point
+control, the post also writes `G05.1 Q0` before the `G43.4` block and
+enables it again after it, so the leaned cut still runs under AI contour
+control. A level outside
 1–10 is refused by name; the standalone post also reports "G05.1 Q1
 takes R1 to R10; not written" and emits no enable word.
 
@@ -342,8 +380,10 @@ length, and K is the positive-Z end face's distance from the work origin.
 
 Unsupported stock produces a `NO BLANK BLOCK` comment with its reason,
 and posting continues without a blank block. Examples include stock from
-a model or previous setup, rotated stock or WCS, X/Y-axis cylinders and
-a Z cylinder whose axis is off the work origin. Correct the stock or
+a model or previous setup, rotated stock or WCS, X/Y-axis cylinders,
+a Z cylinder whose axis is off the work origin, and a first operation that
+turns a rotary axis (the blank block states no work plane, so the comment
+reads `FIRST OPERATION TURNS A ROTARY AXIS`). Correct the stock or
 define the blank at the control; CamCraft does not substitute a box.
 
 ### Explain G-code
@@ -386,6 +426,16 @@ The DIN/ISO post:
   writes no `G205` and no peck `G200`.
 - G200 and G205 follow the control. The iTNC 530 340 49x and older
   controls get no Q395 on G200, and no Q208 or Q395 on G205.
+- The post writes F in whole mm/min, so a feed under 0.5 mm/min would
+  post as F0. Such a feed is refused by name ("... writes F0 - this post
+  writes F in whole mm/min, so use 0.5 mm/min or more - refused, not
+  posted"), once for each program.
+- A G207 rigid tap with a set-up clearance Q200 of 0 posts, with a warning
+  line in the program: `WARNING G207 Q200=+0 - NO SET-UP CLEARANCE TO
+  ACCELERATE BEFORE THE THREAD`. The R plane is your choice, so the
+  program says so and posts; check that the tap has room to reach speed.
+- Notes are cleaned of `(`, `)`, `%`, `;`, `*` and `~` before they are
+  written.
 - Each dwell is G04 F.
 - A helix (a helical ramp entry, thread milling) is written as polar
   `G12` or `G13` blocks in the form `G91 H.. Z..`. A helix whose computed end
@@ -412,7 +462,7 @@ A helix, for example a helical ramp entry, posts as `CC` followed by
 than the arc tolerance is refused by name.
 Peck and deep holes post as explicit moves. An arc
 whose radii differ inside the arc tolerance of machine parameter MP 7431
-is accepted. Both posts refuse a tool number above the
+is accepted. Like every post, they refuse a tool number above the
 `tooling.max_tool_number` of the machine (254 on the Fehlmann Picomax 55).
 
 ### Heidenhain Klartext on the Fehlmann Picomax 55

@@ -87,7 +87,7 @@ pub(super) fn finish_envelope(
                 // and lets a rough's own leave stand.
                 crate::stock_sim::envelope_scan_turned(facets, &path.moves, r, tol, (cx.lathe_axis, cx.stock_to_leave))
             } else {
-                crate::stock_sim::envelope_scan(facets, &path.moves, r, tol)
+                crate::stock_sim::envelope_scan_with_stock(facets, cx.stock_model, &path.moves, r, tol)
             } {
                 Ok(rep) => {
                     // The hidden half unjudged (M13.1): said by name,

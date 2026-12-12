@@ -1,8 +1,9 @@
 //! The Checks rows' cache (#5504, review of #5700; the #2238 frame-cost
 //! rule in `crates/ui/AGENTS.md`). The machine's limit check walks every
-//! move, so the rows are computed only when their inputs change. The key
+//! move and the collision row may run the stock sim (#6238), so the rows
+//! are computed only when their inputs change. The key
 //! is the inputs themselves, read cheaply each frame: for each operation
-//! its name, state word, stored generation stamp, warning counts and the
+//! its name, state word, stored generation stamp, whether it is suppressed, warning counts and the
 //! live work offset the machine check judges it in (the WCS index, origin
 //! and axis flips: `machine::check_ops` reads them, and moving the offset
 //! changes no stamp); for each setup its machine; and the document's edit
@@ -26,6 +27,8 @@ struct OpKey {
     name: String,
     word: Word,
     stamp: Option<GenStamp>,
+    /// Out of the program: the rows count it as not judged (#6583).
+    suppressed: bool,
     warnings: usize,
     refusing: usize,
     /// The work offset its travel is judged in: (index, origin), flips.
@@ -57,6 +60,7 @@ impl Key {
                     name,
                     word: st.word,
                     stamp: op.as_ref().and_then(|o| o.stamp),
+                    suppressed: op.as_ref().is_some_and(|o| o.suppressed),
                     warnings: st.warnings,
                     refusing: st.refusing,
                     wcs: posting::wcs_context(w, setup),
@@ -76,6 +80,17 @@ impl Key {
 pub(crate) struct ChecksCache {
     key: Option<Key>,
     rows: Vec<CheckRow>,
+    /// The Stale rows' warning lines (#6185): the same owner, no new field
+    /// on `State`.
+    pub(crate) stale_lines: super::stale_lines::StaleLines,
+    /// The trunnion and rotary refusal rows (#6185): one slot, replaced when
+    /// the edit revision moves.
+    pub(crate) setup_refusals: super::setup_refusals::SetupRefusals,
+    /// The Threading insert-wider-than-pitch rows (#6383): one entry for each
+    /// Threading operation, rebuilt only when that operation's own inputs
+    /// (tool width and kind, pitch, tolerance) change; not keyed on the
+    /// edit revision.
+    pub(crate) thread_fit: super::thread_fit_rows::ThreadFitRows,
     /// How many times the rows were computed (the counter test reads it).
     #[cfg_attr(not(test), allow(dead_code))]
     computed: usize,

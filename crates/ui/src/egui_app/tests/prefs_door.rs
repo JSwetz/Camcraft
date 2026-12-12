@@ -71,6 +71,25 @@ fn a_corrupt_preferences_file_starts_dark_and_says_why() {
     assert!(state.status.contains("preferences ignored"), "{}", state.status);
 }
 
+/// #6303: a pick whose write fails is named on the status line; the pick
+/// stays in force, and the next pick writes the file again.
+#[test]
+fn a_failed_preferences_write_is_named_and_the_next_pick_tries_again() {
+    let dir = temp_dir("write-fails");
+    // The file's folder is a plain file: no write can make it.
+    let blocker = dir.join("blocker");
+    std::fs::write(&blocker, b"not a folder").expect("write the blocker");
+    let mut state = State::new();
+    state.load_prefs_from(blocker.join(FILE_NAME));
+    run(&mut state, CommandKind::SelectTheme(light()));
+    assert_eq!(theme_of(&state.world), light(), "the pick stays in force this session");
+    assert!(state.status.contains("preferences not saved"), "named: {}", state.status);
+    let store = dir.join(FILE_NAME);
+    state.prefs_store = Some(store.clone());
+    run(&mut state, CommandKind::SelectColorVision(ColorVision::Deutan));
+    assert_eq!(prefs::load(&store).0.color_vision, ColorVision::Deutan, "the next save tries again and lands");
+}
+
 #[test]
 fn a_headless_state_keeps_its_picks_in_memory() {
     let mut state = State::new();

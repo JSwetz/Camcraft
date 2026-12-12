@@ -46,3 +46,5 @@ Arc 40346 -2980 -4000 F500000 I40000 J0 S-1
 Arc 36833 -7414 -4000 F500000 I40807 J-6953 S1
 Rapid 36833 -7414 5000
 ; note: entry: oblique vertical arc posted as chords - no standard plane
+; note: entry: the Arc entry is not taken on the link to Z -2.000 - axial dive into uncut stock instead at (44.828, -11.207) at the plunge feed
+; note: entry: the selected entry did not fit at one or more levels; each axial dive into the stock that stands in for it is named

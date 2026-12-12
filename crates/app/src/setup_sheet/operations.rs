@@ -74,6 +74,9 @@ pub(super) fn render_operations(world: &World, target: Option<&String>, out: &mu
             cells[2],
             cells[3],
         ));
+        if let Some(stock) = op.params.floor_stock().filter(|stock| *stock != 0.0) {
+            out.push_str(&format!("      Floor stock {} mm\n", signed(stock)));
+        }
         for n in notes {
             out.push_str(&n);
             out.push('\n');

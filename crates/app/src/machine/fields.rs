@@ -259,6 +259,9 @@ pub fn groups(raw: &Value) -> Vec<FieldGroup> {
         }
     }
     out.push(g.group);
+    if let Some(mh) = super::marking_head_grid::field_group(raw) {
+        out.push(mh);
+    }
 
     let mut g = Grid::new(raw, "Coolant codes");
     let mut lists: Vec<String> = heads.iter().map(|h| format!("{h}/tool_station/coolants")).collect();

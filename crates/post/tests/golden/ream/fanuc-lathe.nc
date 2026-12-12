@@ -1,6 +1,7 @@
 (synthetic program, posted for syntax conformance)
 %
 O0001 (CAMCRAFT)
+(G CODE SYSTEM A, PARAMETER 3401 BITS 6 AND 7 = 0)
 G21 G18 G40 G80 G99
 (OPERATION: Ream - G54)
 G54

@@ -226,6 +226,7 @@ pub const NO_MILL_DRILL_CYCLE: [&str; 12] = [
     "fanuc-lathe",
     "g-edm",
     "grbl-laser",
+    "haas-lathe",
     "sinker-iso",
     "sodick-ln2w",
     "sodick-wire",

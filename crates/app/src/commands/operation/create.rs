@@ -347,6 +347,10 @@ impl DeleteOperation {
 }
 
 impl Command for DeleteOperation {
+    fn undo_refusal(&self) -> Option<&'static str> {
+        self.operation.params.face_floor_stock_refusal()
+    }
+
     fn apply(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             model::remove(world, &entity);

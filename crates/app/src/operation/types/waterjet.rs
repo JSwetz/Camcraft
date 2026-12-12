@@ -121,6 +121,9 @@ pub struct WaterjetOp {
     /// The pierce dwell and the abrasive's delay before it, s.
     pub pierce_time: f64,
     pub abrasive_delay: f64,
+    /// Take the kerf, the feed and the two dwells from the nozzle's
+    /// recipe for the stock material and the sheet thickness (#3047).
+    pub use_recipe: bool,
     /// Arcs sent as chords within this tolerance, mm; `None` keeps them.
     pub linearize: Option<f64>,
     /// The operation's start and exit picks (#3339).

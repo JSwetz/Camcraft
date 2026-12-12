@@ -42,6 +42,7 @@ pub(super) fn seed_waterjet_profile(c: &Carried) -> OpParams {
         feed: 100.0,
         pierce_time: 1.0,
         abrasive_delay: 0.0,
+        use_recipe: false,
         linearize: None,
         picks: crate::path_picks::PathPicks::default(),
         finish: crate::sheet::ContourFinish::default(),

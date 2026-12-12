@@ -75,3 +75,6 @@ fn the_per_operation_refusal_says_only_that_nothing_was_written() {
     assert!(!why.contains("earlier") && !why.contains("unchanged"), "{why}");
     assert_eq!(std::fs::read_to_string(&kept).expect("read"), OLD, "the file in the folder stays");
 }
+// #6126: a long warning list of a blocked post, grouped.
+#[path = "post_refusal_groups.rs"]
+mod groups;

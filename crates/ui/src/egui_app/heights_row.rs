@@ -111,9 +111,10 @@ pub(super) fn height_row(
         let mut idx = h.reference.kind_index().min(HeightReference::KIND_LABELS.len().saturating_sub(1));
         let before = idx;
         prop_row_wide(ui, label, CTRL_W, |ui| {
-            num_narrow(ui, u, &mut h.offset);
+            // Left to right (#5962): the reference, then its offset.
             combo(ui, "h_kind", &mut idx, &HeightReference::KIND_LABELS)
                 .on_hover_text(format!("{} - {SETUP_OFFSET_HINT}", setup_offset_text(world, setup)));
+            num_narrow(ui, u, &mut h.offset);
         });
         if let Some(text) = hover {
             super::layout::hint(ui, text);

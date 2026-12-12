@@ -387,6 +387,13 @@ pub fn tool_problem(world: &World, op_name: &str, op: &Operation) -> Option<Stri
     if let Some(why) = dovetail_hold(&def) {
         return Some(format!("{op_name}'s tool '{tool}' is held because {why}"));
     }
+    // #3372: control compensation with a tip-formed tool, before the
+    // kind fit - it holds whatever the operation learns to read (Wear
+    // has no such refusal).
+    let control = op.params.links().is_some_and(|l| l.approach.compensation == crate::links::Compensation::Control);
+    if control && let Some(why) = camcraft_tools::tip_post::control_comp_refusal(&def) {
+        return Some(format!("{op_name}'s tool '{tool}' {why}"));
+    }
     if info.accepts(def.kind) {
         return unread_tip_refusal(&def, tool, info)
             .map(|why| format!("{op_name}'s tool {why}"))

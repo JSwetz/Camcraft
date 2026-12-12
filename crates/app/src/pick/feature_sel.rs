@@ -17,7 +17,7 @@ use crate::model;
 use crate::operation::{FeatureSel, GeoSel};
 
 use super::feature_graph::{FeatureGraph, feature_graph_shared};
-use super::feature_pick::{FeaturePick, PickQuery, PickTarget, pick_feature};
+use super::feature_pick::{FeaturePick, PickKinds, PickQuery, PickTarget, pick_bodies_of, pick_feature};
 
 /// What an edge pick selects.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -163,4 +163,46 @@ pub fn check_pickable(world: &World, g: &GeoSel) -> Result<(), String> {
 pub fn tangent_selection(graph: &FeatureGraph, pick: &FeaturePick) -> Option<FeatureSel> {
     let PickTarget::Face { face, sel, .. } = &pick.target else { return None };
     graph.faces.get(*face as usize).and_then(|w| w.tangent.clone()).or_else(|| sel.clone())
+}
+
+/// Every pickable feature of the requested `kinds` across the visible part
+/// bodies (never stock, never fixtures, respecting `skip`), in body order,
+/// each once (#6099). Edge picks use individual runs (`EdgeUnit::Run`) so a
+/// modifier-click on one edge removes only that edge.
+#[must_use]
+pub fn all_pickable(world: &World, kinds: PickKinds, skip: impl Fn(&str) -> bool) -> Vec<GeoSel> {
+    let bodies = pick_bodies_of(world, skip);
+    let mut out: Vec<GeoSel> = Vec::new();
+    let mut push = |entity: &str, feature: FeatureSel| {
+        if !out.iter().any(|g| g.entity == entity && g.feature == feature) {
+            out.push(GeoSel { entity: entity.to_string(), feature });
+        }
+    };
+    for b in &bodies {
+        let is_part = !b.stock
+            && model::find_by_name(world, &b.name)
+                .is_some_and(|e| model::is_model(world, &e) && !model::is_fixture(world, &e));
+        if !is_part {
+            continue;
+        }
+        let g = &b.graph;
+        if kinds.faces {
+            for f in &g.faces {
+                if let Some(ref sel) = f.sel {
+                    push(&b.name, sel.clone());
+                }
+            }
+        }
+        if kinds.edges {
+            for c in g.runs().iter().filter(|c| is_feature_chain(g, c)) {
+                push(&b.name, FeatureSel::Chain(c.id));
+            }
+        }
+        if kinds.points {
+            for p in &g.points {
+                push(&b.name, FeatureSel::Vertex(p.id));
+            }
+        }
+    }
+    out
 }

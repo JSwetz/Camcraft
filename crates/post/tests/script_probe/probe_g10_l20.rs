@@ -10,6 +10,10 @@
 //!   different origins, active `G43` tool length offset, and `G92`, sets
 //!   `target_new = active_origin + shift` on the probed axes in both mm and
 //!   inch.
+//! - #6172: a measure-only `linuxcnc.cps` program (no offset to write)
+//!   shows each axis's deviation in a `#<_task>`-guarded DEBUG line before
+//!   that axis's out-of-tolerance `M2`, and its closing MSG names no `#`
+//!   parameter (a MSG comment puts in no values).
 //!
 //! Provenance: LinuxCNC G-code reference (`G10 L20`, `G38.2`, `G38.3`, `G43`,
 //! `G92`, `#<_task>`, `#5061-#5063`, `#5420-#5422`); Tormach PathPilot G-code
@@ -24,6 +28,8 @@ use crate::recorded;
 use camcraft_post::post::engine;
 use serde_json::{json, Value};
 use std::collections::HashMap;
+
+mod measure_only; // #6172: the measure-only programs of linuxcnc.cps
 
 const LINUXCNC: &str = include_str!("../../../../assets/posts/linuxcnc.cps");
 const TORMACH: &str = include_str!("../../../../assets/posts/tormach.cps");
@@ -250,19 +256,6 @@ fn preview_mode_skips_g10_l20_and_keeps_target_offset_unchanged() {
             assert_eq!(bad.debug_lines.len(), c.found.len(), "{name} {}: unguarded DEBUG runs in preview", c.name);
             assert_ne!(bad.offsets[1], G55, "{name} {}: unguarded G10 L20 mutates G55 in preview", c.name);
         }
-    }
-}
-
-#[test]
-fn linuxcnc_measure_only_probe_has_no_offset_write_or_extra_task_guard() {
-    let opts = json!({ "retractMode": "g28" });
-    for input in ["probe_t99_face_none.cnc", "probe_t99_bore_none.cnc"] {
-        let prog = post(LINUXCNC, &recorded::input(input), &opts);
-        assert!(!prog.contains("G10"), "{input} writes no offset:\n{prog}");
-        assert!(prog.contains("(MSG, CHECK PROBE RESULT #190..)\nM0\n"), "{input}:\n{prog}");
-        let task_ifs = prog.matches("#<_task> EQ 1").count();
-        let out_of_tol = prog.matches("OUT OF TOLERANCE)").count();
-        assert_eq!(task_ifs, out_of_tol, "{input}: no extra #<_task> guard added:\n{prog}");
     }
 }
 

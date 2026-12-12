@@ -14,7 +14,6 @@
 
 use egui::Ui;
 
-use crate::egui_app::layout;
 use crate::state::State;
 
 /// The row's label and the field's accessible name.
@@ -26,7 +25,7 @@ Leave it empty to search PATH.";
 
 /// Draw the row, and keep a changed path when the field is left.
 pub(crate) fn row(ui: &mut Ui, state: &mut State) {
-    crate::egui_app::settings_rows::row(ui, CADMPEG_PATH, Some(HELP), |ui| field(ui, state));
+    crate::egui_app::settings_rows::block(ui, CADMPEG_PATH, Some(HELP), |ui| field(ui, state));
 }
 
 fn field(ui: &mut Ui, state: &mut State) {
@@ -35,7 +34,7 @@ fn field(ui: &mut Ui, state: &mut State) {
     // is kept when the field is left, the page changes, or OK / Apply is
     // pressed, and it goes with the window on Cancel.
     let mut text = state.prefs_hold.cadmpeg_draft.clone().unwrap_or_else(|| stored.clone());
-    let r = layout::text_row(ui, CADMPEG_PATH, &mut text, "settings-cadmpeg-path", 260.0).on_hover_text(HELP);
+    let (_, r) = solidcraft_ui_kit::named_control(ui, CADMPEG_PATH, |ui| solidcraft_ui_kit::text_field_reserving(ui, &mut text, "", 0.0));
     // The window sends typing to its search, and Esc to Cancel, unless a
     // field that holds the keys says so.
     state.prefs_hold.keys = r.has_focus();

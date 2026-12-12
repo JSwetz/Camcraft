@@ -125,7 +125,7 @@ pub(in crate::egui_app) fn toggle_pin(state: &mut State, i: usize) {
         // silently dropped (Prime Directive - the gesture asked for
         // something the law declines, so the law says so).
         None if pins.len() >= MAX_PINS => {
-            state.status = format!(
+            *state.status = format!(
                 "the ribbon keeps {MAX_PINS} pins - unpin one first (right-click a pinned cell)"
             );
             return;
@@ -138,10 +138,10 @@ pub(in crate::egui_app) fn toggle_pin(state: &mut State, i: usize) {
     match camcraft_app::commands::SetRibbonPins::new(&state.world, &pins) {
         Ok(command) => {
             state.history.execute(&state.world, command);
-            state.status = format!("{verb} {} on the ribbon", k.caption);
+            *state.status = format!("{verb} {} on the ribbon", k.caption);
         }
         // Unreachable from the toggle (it always changes the list), but a
         // refusal is named, never swallowed.
-        Err(err) => state.status = format!("ribbon pin not changed: {err}"),
+        Err(err) => *state.status = format!("ribbon pin not changed: {err}"),
     }
 }

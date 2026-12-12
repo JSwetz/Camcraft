@@ -100,25 +100,40 @@ to -X. A microARC 4 can also sit on the right side of the table. Then the chuck
 is at the +X end and the bar runs to +X from X0. What changes:
 
 1. **Machine file.** The sign of the rotary `axis` vector is the direction
-   sense of A (`assets/machines/AGENTS.md`). `tormach-770mx-microarc4.mch`
-   states `[1.0, 0.0, 0.0]`. No machine file with `[-1.0, 0.0, 0.0]` ships.
-   If your table turns the other way for a positive A, make a copy of the
-   file and state `"axis": [-1.0, 0.0, 0.0]` on the `arc4` part. The Tormach
-   post then negates its A words: a 90 degree tilt posts as `G0 A-90`
-   (pinned by `a_reversed_a_vector_posts_the_angle_negated` in
+   sense of A (`assets/machines/AGENTS.md`). On the right side the unit is
+   turned end for end, so a positive A turns the part the other way about
+   machine +X. Mount **Tormach 770MX + microARC 4 (right side)**
+   (`tormach-770mx-microarc4-right.mch`). It is the left-side file
+   `tormach-770mx-microarc4.mch` with `"axis": [-1.0, 0.0, 0.0]` on the
+   `arc4` part. The Tormach post negates its A words for this file: a
+   90 degree tilt posts as `G0 A-90` (pinned by
+   `a_reversed_a_vector_posts_the_angle_negated` in
    `crates/app/tests/tormach_fourth_axis.rs`). Do not decide by the side of
-   the table: decide by the MDI check below.
+   the table alone: decide by the MDI check below.
 2. **Part orientation.** Put the free end face of the bar at G54 X0 and the
-   chuck-side end at +X. Y0 and Z0 stay on the A centreline as before. Rotary
+   chuck-side end at +X. Y0 and Z0 stay on the A centreline as before. Place
+   the model and the stock so that the bar runs to +X from X0, as it sits on
+   the machine. Rotary
    Parallel leaves the chuck-side end face of the model, now the +X end,
    when the stock goes on past it by more than one tool diameter; the note
    on the operation names the end. Make the stock as long as the real bar.
 3. **Check the A sense on the machine.** In MDI, with the tool well clear,
-   run `G0 A90` from A0. The side that faces the front of the machine (-Y) must come to the top. If
-   the back comes up, the sense is reversed: use the other sign of `axis`
-   and post again. Do not run the program before this passes.
+   run `G0 A90` from A0. If the side that faces the front of the machine
+   (-Y) comes to the top, use `tormach-770mx-microarc4.mch`. If the back
+   (+Y) comes up, use the right-side file. Post again after a change. Do not
+   run the program before this check passes.
 
-This page has no simulator reading for a right-side program, and none for a
+**What the post gives.** The [indexed walkthrough](@/guide/getting-started/first-4axis-part.md)
+part, turned end for end onto the right side with the right-side file, posts
+the left-side program with the sign of each X, Y, I and J word changed. The Z
+words do not change. The left-side A words are `G0 A-90`, `G0 A0`, `G0 A90`,
+`G0 A180`, `G0 A0`. On the right side they are the same, but the face under
+the bar posts `G0 A-180`. That is the same position as A180, but from A90 the
+rotary turns 270 degrees the other way, not 90 degrees. Z is at `G53 G0 Z0`
+before each index. The test `the_first_4axis_part_on_the_right_side_posts_the_turned_program`
+(`crates/app/tests/first_4axis_part_right_side.rs`) pins this.
+
+This page has no simulator reading for a right-side program yet, and none for a
 PathPilot setting that also reverses A. If you set such a setting on the
 control, A is reversed two times (once in the post, once in the control), so
 use one of the two only, and prove it with the MDI check above and an air cut.

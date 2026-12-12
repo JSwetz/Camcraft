@@ -206,9 +206,9 @@ pub(crate) fn shell_layout(
     // stands). None on a fresh State, closed by ✖, reopened by the next
     // successful post, so the snapshot never moves until a post happens.
     super::gcode_view::gcode_window(ui.ctx(), state);
-    // #265: a refused post's reason, kept on screen past the status
-    // line's next write. None on a fresh State, so no snapshot moves.
-    post_refusal::window(ui.ctx(), state);
+    // #265, #5955: the post's Details and a failed import's notice (None on a fresh State).
+    post_refusal::details(ui.ctx(), state);
+    super::import_failure::notice(ui.ctx(), state);
     // M3.3 stage C: the machine editor - same window law as both above
     // (in-app egui::Window over the dock, None on a fresh State, so
     // snapshots never move until the Setup pane opens it).
@@ -232,6 +232,8 @@ pub(crate) fn shell_layout(
     super::dxf_units_dialog::window(ui.ctx(), state);
     // #3608: the changed-on-disk prompt of a held Save (None on a fresh State).
     super::overwrite_prompt::window(ui.ctx(), state);
+    // #5489: the machine-mode prompt (None on a fresh State).
+    super::machine_mode_prompt::window(ui.ctx(), state);
     // #107: the unsaved-changes prompt, last so it sits over everything.
     unsaved_prompt::window(ui.ctx(), state);
     drop(windows);
@@ -319,13 +321,13 @@ impl PaneBody for ShellTabs<'_> {
 /// gesture table), an LMB drag past the click-travel threshold orbits (a
 /// Ctrl/Shift drag in Edge/Face mode with an op open draws a pick box
 /// instead, #979 - `crate::box_pick`), MMB
-/// orbits, RMB pans, wheel dollies toward the cursor. A direct touch uses
-/// one finger as the mouse emulation path; `viewport_touch` takes ownership
-/// when two fingers appear, so their midpoint pans and pinch zooms without
-/// also orbiting or releasing a pick. egui's press/drag bookkeeping differs
-/// from winit's raw stream, so the gestures are read off `ui.input`
-/// directly, the same CLICK_TRAVEL_PX law applied by hand; the spike's
-/// simplified mapping is retired.
+/// orbits, RMB pans, wheel dollies toward the cursor. Direct touch keeps its
+/// tap/one-finger-orbit law even when a mouse nav tool is latched;
+/// `viewport_touch` takes ownership when two fingers appear, so their
+/// midpoint pans and pinch zooms without also orbiting or releasing a pick.
+/// egui's press/drag bookkeeping differs from winit's raw stream, so the
+/// gestures are read off `ui.input` directly, the same CLICK_TRAVEL_PX law
+/// applied by hand; the spike's simplified mapping is retired.
 fn viewport_panel(
     ui: &mut egui::Ui,
     state: &mut State,
@@ -357,7 +359,8 @@ fn viewport_panel(
         // through material. Held while the stock removal is calculated.
         crate::play_precalc::advance_playhead(state, f64::from(ui.input(|i| i.stable_dt).clamp(0.0, 0.1)), sc.total.max(0.0));
         let top = ui.cursor().min.y;
-        crate::play_precalc::transport_row(ui, state);
+        // #5741: the strip also says a truncated timeline, so it reads the frame's script.
+        crate::play_precalc::transport_row(ui, state, &sc);
         if ui.cursor().min.y > top {
             ui.separator();
         }
@@ -457,10 +460,8 @@ fn viewport_panel(
     }
     let pal = theme::current();
     super::file_drop::paint_hint(ui, resp.rect, &pal);
-    // #2257: the progress overlay while a toolpath generates.
-    // A press on it (Cancel) is the overlay's, never a viewport pick.
-    let overlay = super::gen_overlay::paint(ui, resp.rect, state, &pal);
-    let over_overlay = overlay.is_some_and(|r| ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| r.contains(p)));
+    // #2257, #5955: a press on a notice over the view is the notice's, never a pick.
+    let over_overlay = ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| super::view_notices::covers(ui.ctx(), p));
     let hot = resp.hovered() && !over_overlay;
     state.viewport_hot = hot;
     let (rw, rh) = (rx1 - rx0, ry1 - ry0);
@@ -490,6 +491,7 @@ fn viewport_panel(
         scroll,
         touch,
         any_touches,
+        touch_input,
     ) = ui.input(|a| {
         let p = &a.pointer;
         (
@@ -511,6 +513,7 @@ fn viewport_panel(
             a.smooth_scroll_delta,
             a.multi_touch(),
             a.any_touches(),
+            super::viewport_touch::owns_input(a),
         )
     });
     let touch_can_start = touch.is_some_and(|touch| {
@@ -524,7 +527,7 @@ fn viewport_panel(
         crate::move_drag::cancel(state);
         crate::turn_drag::cancel(state);
     }
-    let touch_owns_input = any_touches || touch_frame.active;
+    let touch_owns_input = touch_input || touch_frame.active;
     if mid_press || right_press || left_pressed {
         state.trackpad_navigation = false;
     }
@@ -560,10 +563,9 @@ fn viewport_panel(
                 // #2818: the armed "Look at" takes this one press. It is
                 // never remembered, so the release picks nothing.
                 crate::look_at::click(state, parr(p));
-            } else if let Some(tool) = state.nav_tool {
-                // A nav tool owns the drag whatever the button is;
-                // a press remembers nothing, so the release's pick
-                // law sees no press to resolve.
+            } else if !touch_owns_input && let Some(tool) = state.nav_tool {
+                // A nav tool owns every mouse button. Direct touch keeps
+                // the tap/orbit law and leaves the latched mouse tool intact.
                 if left_pressed || mid_press || right_press {
                     state.drag = Some(tool);
                 }
@@ -993,6 +995,8 @@ fn viewport_panel(
             super::display_menu::draw(ui, state, h.nav_rect(viewport_hud::Nav::Display), resp.rect);
         }
     }
+    // #5955: the progress card and the toasts, over everything the view draws.
+    super::view_notices::paint(ui, resp.rect, hud.as_ref().map(|h| h.bar), toolbar.len(), state);
     // The furniture asks for the pointer's hand, not the crosshair.
     if hot && hud.as_ref().is_some_and(|h| pos.is_some_and(|p| h.nav_contains(p))) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);

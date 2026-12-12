@@ -16,6 +16,11 @@ fn delete_from_menu(harness: &mut Harness<'static, ShellUi>, name: &str) {
     harness.get_all_by_role_and_label(egui::accesskit::Role::Button, "Delete")
         .last().expect("the menu Delete button").click();
     harness.run_steps(2);
+    // A tool's Delete is a decision: its first pick only arms it (#5952).
+    if let Some(confirm) = harness.query_by_label(&format!("Confirm delete {name}")) {
+        confirm.click();
+        harness.run_steps(2);
+    }
 }
 
 fn exists(harness: &Harness<'static, ShellUi>, name: &str) -> bool {

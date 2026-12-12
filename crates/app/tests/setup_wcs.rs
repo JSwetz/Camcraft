@@ -32,6 +32,7 @@ const TOOL: &str = "EM-0400-2FL";
 
 fn face_params() -> OpParams {
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,
         tilt: None,
@@ -295,15 +296,17 @@ fn the_setup_sheet_says_where_the_origin_is_in_words() {
     let b = camcraft_app::model::stock_world_aabb_for(&world, Some("Setup1")).expect("stock box");
     place(&world, &mut h, b.min.x, b.min.y, b.max.z);
     let sheet = setup_sheet::render(&world, Some("Setup1")).expect("sheet");
-    assert!(sheet.contains("  origin: top of stock, front-left corner (X0 Y0 Z0)\n"), "{sheet}");
+    assert!(sheet.contains("  origin: top of stock, front-left corner - the program's zero point\n"), "{sheet}");
     place(&world, &mut h, (b.min.x + b.max.x) * 0.5, (b.min.y + b.max.y) * 0.5, b.max.z);
     let sheet = setup_sheet::render(&world, Some("Setup1")).expect("sheet");
-    assert!(sheet.contains("  origin: top of stock, centre (X0 Y0 Z0)\n"), "{sheet}");
+    assert!(sheet.contains("  origin: top of stock, centre - the program's zero point\n"), "{sheet}");
     // Off every anchor point: distances, never a corner it is not on.
     place(&world, &mut h, b.min.x + 12.0, b.min.y, b.max.z + 1.5);
     let sheet = setup_sheet::render(&world, Some("Setup1")).expect("sheet");
     assert!(
-        sheet.contains("  origin: off the stock's corners: X +12.000 mm from its left side, Y 0.000 mm from its front, Z +1.500 mm from its top (X0 Y0 Z0)\n"),
+        sheet.contains("  origin: off the stock's corners: X +12.000 mm from its left side, Y 0.000 mm from its front, Z +1.500 mm from its top - the program's zero point\n"),
         "{sheet}"
     );
+    // #2501: plain words, no coordinate notation.
+    assert!(!sheet.contains("X0 Y0 Z0"), "{sheet}");
 }

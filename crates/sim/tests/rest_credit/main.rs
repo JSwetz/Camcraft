@@ -7,6 +7,7 @@ mod edge_volume_credit;
 mod hidden_rest_banded;
 mod mark_credit;
 mod mark_retract;
+mod mill_hidden_rest;
 mod ridge_reach;
 mod ridge_rest;
 mod spot_drill_radius;

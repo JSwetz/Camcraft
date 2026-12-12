@@ -44,6 +44,27 @@ refuses by name rather than silently picking another.
 A flag with no value (`--gpu-backend needs a value ...`, `--gpu needs an
 adapter name ...`) is refused the same way: give it one.
 
+## The desktop freezes or restarts when CamCraft opens (Linux, two GPUs)
+
+**Means.** You have more than one graphics card, and CamCraft drew its
+window on a discrete card that has no monitor plugged in, while your
+monitors are on the other card (often the one built into the processor).
+Some Wayland desktops fail to take the picture from a card that drives no
+monitor. It was seen with KDE Plasma 6.8 and an Intel Arc card on a desktop:
+the desktop logs `Vulkan device lost` and can crash, which closes every open
+window. Other programs on the same card do the same, for example `vkcube`,
+so the cause is the desktop and the graphics driver, not CamCraft.
+
+The log (`camcraft.log`) says which card was used. When a second card was
+available it also holds a line that starts `gpu: drawing on the discrete`.
+
+**Fix.** Pick the card your monitors are plugged into:
+1. Start CamCraft with `--gpu <part of its name>`, for example
+   `--gpu "UHD Graphics 630"`, or set `CAMCRAFT_GPU` to the same text. The
+   names are in the `gpu: seen` lines of the log.
+2. Or run it through X11 instead of Wayland, which keeps the discrete card:
+   `env -u WAYLAND_DISPLAY WINIT_UNIX_BACKEND=x11 camcraft`.
+
 ## GPU compute falls back to the CPU
 
 The log can report `uncaptured GPU error` or `GPU compute device lost`.
@@ -179,6 +200,12 @@ regenerate.
 uncut stock.
 
 **Fix.** The same as above: more stickout or a smaller holder.
+
+The NC simulation of an external program (a program that CamCraft did not
+generate) reads the tool as it is installed too: its stick-out, its drawn
+neck and its holder body, judged against the part, not a plain cylinder.
+So a holder collar that strikes the part in such a program is reported
+as a body finding of the simulation, and is not a silent pass.
 
 ### `rapid move <n> travels through stock (below the clearance plane, or at it below the stock top)`
 
@@ -401,6 +428,24 @@ to another extension; an export that wrote something other than a model.
 
 **Fix.** Re-export from the CAD program, and check the file opens there.
 
+### `STEP model not meshed: <reason>`
+
+**Means.** The STEP file was read, but CamCraft could not make a mesh of
+one body that stays within the import tolerance. The reason names the body
+and what stopped the mesh. Nothing was imported: a mesh that is off its
+tolerance is never used for a toolpath.
+
+**Causes.** Most often a limit of the mesher, not a fault in the file. For
+example `face 0 capped at 2.702e-1 mm sag, tolerance 5e-3 mm` says that the
+mesher stopped refining face 0 while its triangles were still 0.27 mm off
+the surface, and the import needs 0.005 mm. Other reasons name a body that
+is too large for the tolerance, or a mesh that does not close.
+
+**Fix.** For a face or an edge that was `capped`, export that surface or
+curve again in a simpler form (for example as a degree 3 B-spline), or
+import an STL of the part. For the other reasons, re-export the model, or
+import an STL.
+
 ### STEP curve subdivision refused
 
 **Means.** An edge or swept curve is discontinuous, produces non-finite
@@ -415,6 +460,26 @@ A shell that lists the same face more than once is refused when the
 shell is read, before any face is meshed. The message names the face, for
 example "face #53 is used twice". Fix the source model; do not widen a
 tolerance to get past it.
+
+### `open sides inside the sheet: the free edges of <the faces> run side by side within <d> mm, not stitched (a crack in the mesh)`
+
+**Means.** A note, not a refusal. A surface model (a sheet, not a closed
+solid) has two faces whose open edges run side by side but are not
+joined: a crack inside the sheet. The note names each pair of faces once
+(the first eight, then "and N more") and the widest gap. The sheet is
+imported as before. A very large sheet gets "the free edges of the sheet
+were not checked for gaps between its faces" instead.
+
+**Fix.** If the crack matters to the toolpath, stitch or sew those faces
+in the CAD program and import the file again.
+
+### `the partial mesh left out no face, though the strict mesh left one out: the missing faces cannot be named`
+
+**Means.** A solid could not be meshed closed, and CamCraft could not name
+the faces that stay open. It refuses the import rather than give a model
+with a hole that no message points to.
+
+**Fix.** Repair or re-export the solid in the CAD program.
 
 ### STEP import refused for a vertex off its edges
 
@@ -459,8 +524,12 @@ OBJ.
 
 ### `'<ext>' import is not supported yet; import a STEP, STL, or OBJ file instead`
 
-**Means.** IGES files (`.iges`, `.igs`) are refused by name: CamCraft has no
-reader for them.
+**Means.** IGES files (`.iges`, `.igs`) and native CAD files (for example
+`.sldprt`, `.f3d`, `.ipt`, `.iam`, `.catpart`, `.prt`, `.3dm`, `.sat`) are
+refused by name: CamCraft has no reader for them. The desktop app has a
+**cadmpeg program** row in **Settings > Tools and import** for a converter
+from native files to STEP, but no native format is converted through it yet.
+In the browser build, the same files are refused before the import starts.
 
 **Fix.** Re-export the model from your CAD program as STEP.
 
@@ -517,17 +586,24 @@ accept a looser tolerance only if the part allows it.
 to stay within the facet budget, and the model page says so.
 
 **Fix.** If you need tighter checks, raise the **STEP facet budget** on the
-model page and import again.
+model page and import again. Where a face hit the refinement evaluation cap,
+or a curved face could not be measured, a larger budget does not help:
+export the model again, or import an STL.
 
 ### `<operation>: model '<model>' was imported at reduced fidelity (...) and this kind of operation cannot be verified against it; ...`
 
 **Means.** The operation's safety checks need a finer model than the one
 imported, so the post is blocked rather than passed unjudged. A related
 form ends `imported too coarsely to verify; re-import with a larger STEP
-facet budget`.
+facet budget`. Two other forms name their cause: `imported too coarsely to
+verify because a face hit the refinement evaluation cap` and `imported too
+coarsely to verify because a curved face could not be measured`. The cause
+is kept with the model through edits, undo and the project file.
 
-**Fix.** Re-import the model with a larger **STEP facet budget**, then
-regenerate.
+**Fix.** Do what the message says. For the general form, re-import the model
+with a larger **STEP facet budget**, then regenerate. For the evaluation cap
+or an unmeasured curved face, a larger budget does not help: export the
+model again from your CAD program, or import an STL, then regenerate.
 
 ## Turning
 

@@ -28,7 +28,7 @@ impl State {
                 self.history.execute(&self.world, command);
                 self.last_pick_entry = self.history.top_id().map(|id| (name.to_owned(), id));
                 self.doc_version += 1;
-                self.status = format!("geometry selection updated for {name}");
+                *self.status = format!("geometry selection updated for {name}");
             }
             Err(err) => {
                 self.refuse(ErrorScope::Operation, format!("geometry selection not updated: {err}"));

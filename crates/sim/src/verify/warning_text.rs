@@ -172,6 +172,11 @@ impl core::fmt::Display for Warning {
                 "clean-up engagement measured {measured_deg:.1} deg from move {at}, above the {limit_deg:.1} deg limit - \
                  reduce optimal load or increase the engagement limit (the post is not held: the risk is the tool load)"
             ),
+            Warning::RestMaterialLeft { at, area_mm2 } => write!(
+                f,
+                "rest Adaptive leaves {area_mm2:.2} mm2 of rest material near move {at} where no pass holds the optimal \
+                 load: a finishing pass takes it (the post is not held)"
+            ),
         }
     }
 }

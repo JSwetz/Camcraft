@@ -301,6 +301,7 @@ fn taper(diameter: f64, tip_angle: f64, flute_len: f64) -> Tool {
         diameter,
         corner_r: 0.0,
         tip_angle,
+        thread_form: Default::default(),
         pitch: 0.0,
         nose_radius: 0.0,
         width: 0.0,
@@ -325,6 +326,7 @@ fn taper(diameter: f64, tip_angle: f64, flute_len: f64) -> Tool {
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
     }
 }
 

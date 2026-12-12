@@ -22,7 +22,7 @@ use super::theme::{Tokens, clamp};
 /// the platform command key (Cmd on macOS), the one the pick reads
 /// (`mods.command`, #1238).
 pub fn edge_hint() -> String {
-    format!("{} adds an edge · Shift+click picks the whole loop", chord("click"))
+    format!("{} adds or removes an edge · Shift+click picks the whole loop", chord("click"))
 }
 
 /// The Face mode's one-line hint (#5890): what a plain and a double click take.
@@ -33,7 +33,7 @@ pub fn face_hint() -> String {
 /// The "Click selects" hover: what each modifier does to a viewport pick.
 pub fn click_selects_hint() -> String {
     format!(
-        "Click in the viewport - {key} adds; in Edge mode Shift takes the whole loop and Alt one edge; a double-click on a face takes the tangent faces. \
+        "Click in the viewport - {key} adds or removes; in Edge mode Shift takes the whole loop and Alt one edge; a double-click on a face takes the tangent faces. \
          {key}+drag adds every visible edge (Edge) or face (Face) in a box - hidden ones too with Pick through on: drag right for what lies inside it, left for what it touches.",
         key = command_key()
     )
@@ -75,6 +75,22 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
             3 => GeoPick::Vertex,
             _ => GeoPick::Model,
         };
+        if state.geo_pick != GeoPick::Model
+            && small_button(ui, "Select all")
+                .on_hover_text(format!(
+                    "select every visible {} - {}+click one to remove it",
+                    match state.geo_pick {
+                        GeoPick::Face => "face",
+                        GeoPick::Edge => "edge",
+                        GeoPick::Vertex => "vertex",
+                        GeoPick::Model => "item",
+                    },
+                    command_key()
+                ))
+                .clicked()
+        {
+            crate::geo_pick_toggle::select_all(state);
+        }
     });
     if state.geo_pick == GeoPick::Edge {
         // Multi-select was there but nobody could find it (user hand

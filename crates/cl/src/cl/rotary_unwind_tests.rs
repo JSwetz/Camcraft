@@ -2,7 +2,9 @@
 //! link): the whole-turn rewind at clear links - axial, and on the
 //! retract cylinder the flow kernel retracts to by feed - the
 //! stretch wider than the travel, the broken chain, the non-finite
-//! point, all refused by name. Our own fixtures; no vendor material.
+//! point, all refused by name; #6323 the closing exit feed at rest
+//! and its mirror, a closing cut feed inside the rapid radius. Our
+//! own fixtures; no vendor material.
 
 use super::*;
 use crate::cl::stamp_c;
@@ -145,6 +147,41 @@ fn a_feed_retracts_arrival_at_rest_stays_a_clearance() {
     // name, as the contour's own law answers it.
     let e = unwind_c(&raw, [0.0, 0.0], (-360.0, 360.0), 0.01, false).err().unwrap_or_default();
     assert!(e.contains("no clear link stands inside it") && e.contains("radial links are not taken for this kind"), "{e}");
+}
+
+/// #6323: the flow exit feeds out to the link cylinder and the
+/// program ends there - no rapid follows. That arrival is at rest
+/// too (before #6323 it read as cut reach, so the cylinder stood no
+/// farther out than the cut and no link was clear).
+#[test]
+fn a_program_ending_on_its_exit_feed_keeps_the_cylinder_a_clearance() {
+    let mut moves = feed_retract_rings(20.0).moves;
+    let end = moves.last().map(|m| m.to).expect("moves");
+    let out = Point3::new(20.0, 0.0, end.z);
+    moves.push(Move::new(MoveKind::Feed, end, out, Some(400.0)).with_axis([1.0, 0.0, 0.0]));
+    let raw = stamp_c(&Toolpath::new(moves), [0.0, 0.0], 0.01).unwrap_or_else(|e| panic!("stamps: {e}"));
+    let t = unwind_c(&raw, [0.0, 0.0], (-360.0, 360.0), 0.01, true).unwrap_or_else(|e| panic!("{e}"));
+    let (l, h) = c_range(&t);
+    assert!(l >= -360.0 - 1e-9 && h <= 360.0 + 1e-9, "every C inside the travel: {l}..{h}");
+    assert_eq!(t.moves.last().map(|m| m.kind), Some(MoveKind::Feed), "the exit feed stays the last move");
+}
+
+/// #6323, the mirror: a program whose last move is a CUT feed that
+/// climbs to the rapid plane (z 5) inside the rapid radius (r 5 < 10)
+/// has not fed out to a clearance. Its end stays cut reach, so the
+/// plane stands no higher than the cut and no link on it is clear.
+#[test]
+fn a_program_ending_on_a_cut_feed_inside_the_rapid_radius_keeps_its_end_as_cut_reach() {
+    let raw = rings(3);
+    // The control: the same rings unwind at their z 5 links.
+    assert!(unwind_c(&raw, [0.0, 0.0], (-360.0, 360.0), 0.01, false).is_ok(), "the rings alone unwind");
+    let mut moves = raw.moves;
+    let end = moves.last().map(|m| m.to).expect("moves");
+    let top = Point3::new(5.0, 0.0, 5.0);
+    moves.push(Move::new(MoveKind::Feed, end, top, Some(400.0)).with_axis([1.0, 0.0, 0.0]));
+    let raw = stamp_c(&Toolpath::new(moves), [0.0, 0.0], 0.01).unwrap_or_else(|e| panic!("stamps: {e}"));
+    let e = unwind_c(&raw, [0.0, 0.0], (-360.0, 360.0), 0.01, false).err().unwrap_or_default();
+    assert!(e.contains("no clear link stands inside it"), "the cut end at z 5 leaves no link clear: {e}");
 }
 
 #[test]

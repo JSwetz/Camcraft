@@ -25,8 +25,11 @@ use camcraft_post::post::{cnc, dump, engine, Dump};
 use std::path::{Path, PathBuf};
 
 /// Every shipped lathe post that posts an axial ream, with the shipped machine file it posts on.
-const LATHE_POSTS: [(&str, &str); 2] =
-    [("fanuc-lathe", "lathe.mch"), ("tormach-lathe", "tormach-15l-slant-pro.mch")];
+const LATHE_POSTS: [(&str, &str); 3] = [
+    ("fanuc-lathe", "lathe.mch"),
+    ("haas-lathe", "lathe.mch"),
+    ("tormach-lathe", "tormach-15l-slant-pro.mch"),
+];
 
 /// Shipped lathe posts that refuse axial ream cycles by name (e.g. G85 out of first scope).
 const REFUSED_LATHE_POSTS: [(&str, &str); 1] = [("doosan-puma-lathe", "lathe.mch")];

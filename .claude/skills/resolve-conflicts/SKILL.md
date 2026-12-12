@@ -184,8 +184,8 @@ reports `CONFLICTING` without the label - add the label to those):
    Run `cargo xtask merge-plan --delta <PR> --reviewed <sha>`, where the sha
    is the last reviewed head: the one in the `<!-- pr-reviewer: ... -->`
    marker of the last counted review (AGENTS.md "Only collaborators' reviews
-   count": a collaborator posted it and it has the `Agent:` line; a marker
-   alone does not count).
+   count", condition 1: an account posted it and it has the `Agent:` line; a
+   marker alone does not count).
    - **SAME** (head unchanged, or only merges of main with an empty
      remerge-diff - AGENTS.md "A clean merge of main keeps its review"): the
      tree is what merging the reviewed head would give. Restore `clean-head`

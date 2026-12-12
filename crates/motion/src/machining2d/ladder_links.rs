@@ -83,7 +83,7 @@ pub(super) fn descend(
                 // serve this start - "pre-drilled only" refuses it.
                 b.note_once(&super::predrilled::only_restart(*e, lv.z));
             }
-            if !m.links.approach.center_cutting {
+            if !m.links.approach.center_cutting && m.over_stock(*e) {
                 // Nothing certified, so no helix or ramp can stand in: a
                 // tool that may not plunge into solid refuses the op.
                 b.note_once(&format!(
@@ -91,6 +91,9 @@ pub(super) fn descend(
                     e.x, e.y
                 ));
             }
+            // #5784: a centre-cutting tool's dive here stands in for the
+            // selected helix, ramp or arc: named and warned, not a note only.
+            super::entry_warn::no_room_dive(b, m, arm, *e, lv.z, lv.mat_top);
             b.push(MoveKind::Rapid, Point3::new(e.x, e.y, tz), None);
             feed_down(b, *e, lv.z, lv.mat_top, m, m.links.approach.plunge(m.plunge_feed));
             Vec::new()
@@ -171,6 +174,9 @@ pub(super) fn pass_link(b: &mut PathBuilder, lv: &LevelWalk, m: &Motion, cert: O
     // link: a lift needs a named reason (`ring_links`). #3824: the link
     // tries the edge of the area too, before it lifts.
     let proof = match (&m.ring_links, m.links.pass) {
+        (Some(rl), _) if rl.circular.is_some() => {
+            Some(super::circular::circular_flat::ring_link(b, rl, m, cert, passes, &st.level, e, z))
+        }
         (Some(rl), _) => Some(super::ring_links::link(b, rl, m, cert, &[passes, &st.level], e, z)),
         (None, Link::KeepDown) => Some(
             cert.map_or(Err(NOT_PROVED), |c| link_proof(c, &[passes, &st.level], at, e, &m.links))
@@ -222,8 +228,9 @@ pub(super) fn pass_link(b: &mut PathBuilder, lv: &LevelWalk, m: &Motion, cert: O
     }
     let cc = m.links.approach.center_cutting;
     let asked = !cc || (m.solid_restart && m.entry != Entry3D::Plunge);
+    let in_stock = m.over_stock(e) && plunge_law::into_solid(b, e, z, mat_top, m.tool_r());
     if asked
-        && plunge_law::into_solid(b, e, z, mat_top, m.tool_r())
+        && in_stock
         && let Some(cen) = cert
     {
         let l = Lvl { cen, passes, pass: lv.pass, walk: lv.walk, mat_top, lift_mat_top: lv.lift_mat_top };
@@ -234,7 +241,7 @@ pub(super) fn pass_link(b: &mut PathBuilder, lv: &LevelWalk, m: &Motion, cert: O
     }
     // #3884: a start-side pass start in material that the feed below
     // plunges into is named, never silent.
-    if cc && m.solid_restart && m.cleared_links && plunge_law::into_solid(b, e, z, mat_top, m.tool_r()) {
+    if cc && m.solid_restart && m.cleared_links && in_stock {
         super::entry_warn::plunge_into_stock(b, m, e, z);
     }
     // #1665: a pass that starts where the last one ended (the bore's ring
@@ -254,7 +261,7 @@ pub(super) fn pass_link(b: &mut PathBuilder, lv: &LevelWalk, m: &Motion, cert: O
     // cut has cleared, it is a stand-in entry into uncut stock, and the op
     // warns (`entry_warn::entry_warnings`), not a note only.
     if m.ring_zig && m.ring_links.is_some() && m.entry != Entry3D::Plunge {
-        let solid = plunge_law::into_solid(b, e, z, mat_top, m.tool_r());
+        let solid = in_stock;
         b.note(format!(
             "entry: lifted Circular ring link at ({:.3}, {:.3}), Z {z:.3} - used Plunge in place of {:?}{}",
             e.x,
@@ -265,6 +272,17 @@ pub(super) fn pass_link(b: &mut PathBuilder, lv: &LevelWalk, m: &Motion, cert: O
         if solid {
             b.note_once(super::entry_warn::ENTRY_STAND_IN_NOTE);
         }
+    } else if cert.is_none() && !m.cleared_links {
+        // #5784: no certified area to plan an entry in. A tool that may not
+        // plunge into solid refuses the op by name; a centre-cutting tool's
+        // dive stands in for the selected entry, named and warned.
+        if !cc && in_stock {
+            b.note_once(&format!(
+                "{CENTER_CUT_REFUSAL} - the dive at the pass start ({:.3}, {:.3}) has no certified room for a helix or ramp",
+                e.x, e.y
+            ));
+        }
+        super::entry_warn::no_room_dive(b, m, m.entry, e, z, mat_top);
     }
     b.push(MoveKind::Rapid, Point3::new(e.x, e.y, plane), None);
     feed_down(b, e, z, mat_top, m, m.plunge_feed);
@@ -305,3 +323,7 @@ fn link_proof(
         Err(NOT_PROVED)
     }
 }
+
+#[cfg(test)]
+#[path = "ladder_links_tests.rs"]
+mod tests;

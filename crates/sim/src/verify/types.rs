@@ -114,6 +114,11 @@ pub struct VerifyContext<'a> {
     /// sections' walls as the islands they are. Every 2.5-D op passes
     /// `None` - its laws are byte-identical to what they always were.
     pub model: Option<&'a [crate::geometry::Triangle]>,
+    /// The setup stock solid for milling hidden-rest verification (#5617):
+    /// hidden part surfaces under an overhang only count rest up to the
+    /// stock thickness standing in their recess. `None` keeps the
+    /// stock-free envelope verdict byte-identical.
+    pub stock_model: Option<&'a [crate::geometry::Triangle]>,
     pub tool: &'a ToolGeom,
     /// The real tip of `tool` (M13.7): flat, ball, bull corner or point
     /// cone, read by the solid law (b2). `None` judges with the square
@@ -235,6 +240,7 @@ impl Default for VerifyContext<'_> {
             region: &NO_REGION,
             stock: None,
             model: None,
+            stock_model: None,
             tool: &NO_TOOL,
             cutter: None,
             mode: Mode::Area,

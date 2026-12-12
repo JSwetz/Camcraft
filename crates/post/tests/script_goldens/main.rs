@@ -19,6 +19,7 @@ mod script_grbl;
 mod script_grbl_laser;
 mod script_grblhal;
 mod script_haas;
+mod script_haas_lathe;
 mod script_heidenhain;
 mod script_heidenhain_klartext;
 mod script_linuxcnc;

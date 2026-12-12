@@ -115,18 +115,18 @@ pub(super) fn assert_shell_layout(h: &H) {
     let caption = at(&texts, "G54 \u{b7} Top front right");
     assert!(caption.x > v.x && caption.x < p.x, "shell: the view compass's caption belongs to the viewport");
     assert!(h.get_by_label("Operation: Contour1").rect().min.x > v.x, "shell: the page is the right leaf");
-    // The status strip is the lowest painted row: under the dock, and the
-    // Debug info door on it.
+    // The status strip is the lowest painted row (Debug info door, units chip);
+    // #5955: the status is a kit toast over the view, found by its start.
     let status = h.state().state.status.clone();
-    let s = at(&texts, &status);
+    let s = texts.iter().find(|(t, _)| t.starts_with(&status.chars().take(40).collect::<String>())).map(|(_, p)| *p).expect("the status toast is painted");
     let props = super::layout::leaf_rect(&h.state().dock, &Tab::Properties);
     let Some(props) = props else { panic!("shell: the Properties leaf is not laid out") };
-    assert!(s.y >= props.bottom() - 1.0, "shell: the status line {s:?} sits under the dock {props:?}");
+    assert!(view.contains(s) && s.y < props.bottom(), "shell: the status toast {s:?} lies over the view {view:?}");
     let door = h.get_by_label("Debug info").rect();
     assert!(door.top() >= props.bottom() - 1.0, "shell: Debug info {door:?} is on the status strip");
-    // #5233: the units chip is on the strip, right of the status line.
+    // #5233: the units chip is on the strip.
     let units = at(&texts, h.state().state.units().suffix());
-    assert!(units.y >= props.bottom() - 1.0 && units.x > s.x, "shell: the units chip {units:?} is right of the status line {s:?}");
+    assert!(units.y >= props.bottom() - 1.0, "shell: the units chip {units:?} is on the status strip");
     super::issues_card::assert_issues_pill_layout(h);
 }
 

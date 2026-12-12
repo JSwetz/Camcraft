@@ -12,22 +12,24 @@
 mod checks;
 #[cfg(test)]
 mod checks_tests;
+mod comp;
 mod frame;
 mod fidelity;
 mod tools;
 
+pub use comp::NO_READING;
 pub use frame::{frame_for, NcFrame};
 pub use tools::{map_tools, Installed, NcTool, NcToolMap, NcToolSource};
 
 use flecs_ecs::prelude::World;
 
-use camcraft_gcode::{GcodeError, ParseOptions, ParsedProgram, ParsedSection};
+use camcraft_gcode::{ParseOptions, ParsedProgram, ParsedSection};
 use camcraft_sim::fixture::FixtureBox;
 
 use crate::cl::Move;
 use crate::geometry::Triangle;
 use crate::machine::Machine;
-use crate::stock_sim::{Deviation, Planned, SimOp, DEV_TOL};
+use crate::stock_sim::{Deviation, Planned, SimOp};
 use crate::tool_library::LibraryTool;
 
 /// The caller's inputs. Optional document overrides read the active setup,
@@ -56,6 +58,8 @@ pub struct NcSimOptions {
     /// The gouge and deviation tolerance, mm (default `DEV_TOL`).
     /// Reduced mesh fidelity tightens it; an override cannot bypass that guard.
     pub tol: Option<f64>,
+    /// What the program's `D` register holds (#4784); `None` refuses a `G41`/`G42` program.
+    pub comp: Option<camcraft_gcode::DReading>,
 }
 
 /// Why an NC program was not simulated.
@@ -251,33 +255,23 @@ fn prepare<'a>(world: &World, program: &'a ParsedProgram, opts: &NcSimOptions, m
             "the initial tool position is unknown - supply the actual parser start and confirm initial_position_known before judging the approach".into(),
         ));
     }
-    let tol = fidelity::prepare(world, opts, tol_of(opts)?).map_err(NcSimError::Refused)?;
+    let tol = fidelity::prepare(world, opts, fidelity::tol_of(opts)?).map_err(NcSimError::Refused)?;
     let machine = machine_of(world, opts)?;
     let sections = sections(world, program, opts, map, machine.as_ref())?;
     let planned = planned(&sections, opts.setup.as_deref())?;
     Ok(Prepared { sections, planned, machine, tol })
 }
 
-fn tol_of(opts: &NcSimOptions) -> Result<f64, NcSimError> {
-    let tol = opts.tol.unwrap_or(DEV_TOL);
-    if tol.is_finite() && tol > 0.0 {
-        Ok(tol)
-    } else {
-        Err(NcSimError::Refused(format!("the simulation tolerance must be a positive number, not {tol}")))
-    }
-}
-
 fn target_of(world: &World, opts: &NcSimOptions) -> Vec<Triangle> {
     opts.target.clone().unwrap_or_else(|| crate::setup_align::parts_facets_in(world, opts.setup.as_deref()))
 }
 
-/// Parse `text` and simulate it ([`simulate_nc`]).
+/// Parse `text`, with the cutter radii of the stated D reading, and simulate it ([`simulate_nc`]).
 ///
 /// # Errors
-/// Returns the parser's line-numbered error, or a refusal of [`simulate_nc`].
+/// Returns the parser's line-numbered error, a compensation refusal, or a refusal of [`simulate_nc`].
 pub fn simulate_nc_text(world: &World, text: &str, parse: &ParseOptions, opts: &NcSimOptions) -> Result<NcSimReport, NcSimError> {
-    let program = camcraft_gcode::parse_with(text, parse).map_err(|e: GcodeError| NcSimError::Parse(e.to_string()))?;
-    simulate_nc(world, &program, opts)
+    simulate_nc(world, &comp::parse(world, text, parse, opts)?, opts)
 }
 
 /// Cut the program from the setup's stock, measure the deviation from the

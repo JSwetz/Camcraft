@@ -9,6 +9,11 @@
 //! whose top face is a bilinear B-spline tilted by the gap along x while
 //! its top edges stay flat, so its edges at the far side lie the gap off
 //! the top surface.
+//! #6304 (the proved reading of a raised edge): `rim_0p009_inside_wall.step`
+//! and `rim_0p030_far_side.step` are the same made-up cylinder with its top
+//! rim, in its 3D curve and its pcurve on the top plane, drawn off the wall:
+//! 0.009 mm inside it all round, and, through the seam vertex on the wall,
+//! 0.030 mm inside it on the far side (centre (0.015, 0), radius 9.985 mm).
 //! Provenance: our own fixtures, written from ISO 10303-21/-42.
 //!
 //! Gate map (#2976): covers camcraft_kernel::step_edge_gap,
@@ -178,5 +183,85 @@ fn the_tracked_fixtures_keep_a_tight_gap_and_no_looser_mesh() {
         assert!(i.edge_gap.widest_mm < 1e-3, "{file}: {:?}", i.edge_gap);
         assert_eq!(i.edge_gap.loose_chord_mm(CHORD), None, "{file}");
         assert!(!i.notes.iter().any(|n| n.contains("an edge lies")), "{file}: {:?}", i.notes);
+    }
+}
+
+/// #6304: the proved reading of a raised edge is never under the edge's
+/// true gap. Each fixture's gap is known by construction: the two rims are
+/// drawn 0.009 mm and 0.030 mm inside the wall with the file's own pcurves,
+/// and the two boxes tilt their top by 0.018 mm and 0.009 mm with no pcurve
+/// in the file, so the kernel makes the trims.
+#[test]
+fn the_proved_reading_is_never_under_the_true_gap() {
+    use camcraft_kernel::step_edge_gap::proved_raised_edge_gap;
+    for (file, gap) in [
+        ("edge_gap/rim_0p009_inside_wall.step", 0.009),
+        ("edge_gap/rim_0p030_far_side.step", 0.030),
+        ("edge_gap/edge_gap_018_stated_010.step", 0.018),
+        ("edge_gap/edge_gap_009_unstated.step", 0.009),
+    ] {
+        let i = import(file).unwrap_or_else(|e| panic!("{file} reads: {e}"));
+        let stop = solidcore::kernel::CancelToken::new();
+        let proved = i
+            .solids
+            .iter()
+            .map(|s| proved_raised_edge_gap(&s.record, 0.0, &stop))
+            .fold(0.0, f64::max);
+        assert!(proved >= gap - 1e-6, "{file}: proved {proved} mm, under the true gap of {gap} mm");
+        assert!(
+            i.edge_gap.widest_mm >= gap - 1e-6,
+            "{file}: read {} mm, under the true gap of {gap} mm",
+            i.edge_gap.widest_mm
+        );
+    }
+}
+
+/// #6304: a rim edge with its own pcurves that lies 0.030 mm inside the
+/// wall, over the 0.02 mm cap, reads (its vertex is on the wall), and its
+/// reading is over the cap. The machining mesh refuses its face at the
+/// chord and again at the looser chord: no reading of the gap lets the
+/// model pass.
+#[test]
+fn a_trimmed_edge_over_the_cap_is_refused_by_the_mesh_at_each_chord() {
+    let i = import("edge_gap/rim_0p030_far_side.step").expect("the rim's vertex is on the wall, so the file reads");
+    assert_eq!(i.solids.len(), 1);
+    assert!(i.edge_gap.widest_mm > EDGE_GAP_LIMIT_MM, "read {} mm", i.edge_gap.widest_mm);
+    assert_eq!(i.edge_gap.loose_chord_mm(CHORD), Some(EDGE_GAP_LIMIT_MM));
+    let stop = solidcore::kernel::CancelToken::new();
+    for chord in [CHORD, EDGE_GAP_LIMIT_MM] {
+        match machining_mesh(&i.solids[0], chord, &stop) {
+            Err(MeshRefusal::FaceCapped { face: 0, sag, tol }) => {
+                assert!(sag > EDGE_GAP_LIMIT_MM, "chord {chord}: sag {sag} mm");
+                assert!(near(tol, chord), "chord {chord}: tolerance {tol} mm");
+            }
+            Err(e) => panic!("chord {chord}: the rim face must be refused as capped, got {e}"),
+            Ok(_) => panic!("chord {chord}: the rim must not mesh"),
+        }
+    }
+}
+
+/// #2903 item 4: the bowed seam of the #5175 fixture past the cap is never
+/// meshed. The same cylinder with its top rim circle drawn at radius 9.979
+/// mm (3D curve and pcurve): 0.021 mm inside the wall, past twice the
+/// stated 0.01 mm and past the 0.02 mm cap.
+#[test]
+fn a_curved_edge_bowed_past_twice_the_stated_tolerance_is_never_meshed() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/edge_gap/rim_0p009_inside_wall.step");
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    assert_eq!(text.matches(",9.991);").count(), 2, "fixture layout changed");
+    let bytes = text.replace(",9.991);", ",9.979);").into_bytes();
+    let read = bounded_cancel("rim 0.021 mm inside", CASE_TIMEOUT, move |stop| {
+        import_step(&mut SolidcoreKernel::default(), &bytes, stop)
+    });
+    // Observed (#2903): refused at the read. The rim's vertex stays on the
+    // wall (radius 10), so it sits the bow off its own edges, over the
+    // vertex limit the file's tolerance gives.
+    match read {
+        Ok(i) => panic!("a rim bowed 0.021 mm off its wall must be refused, read {} solid(s)", i.solids.len()),
+        Err(e) => {
+            let s = e.to_string();
+            assert!(s.contains("first #15 at check: a vertex sits 2.100e-2 mm off its edges"), "refusal: {s}");
+            assert!(s.contains("(limit 0.01 mm; the file states a tolerance of 0.01 mm)"), "refusal: {s}");
+        }
     }
 }

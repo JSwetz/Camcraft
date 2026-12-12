@@ -205,7 +205,7 @@ impl PathLineCache {
 /// eye hides it; the selected path always, the others under "Show all
 /// toolpaths". One predicate for the lines and for the move-type key
 /// (#5505), so the key never lists a kind that is not drawn.
-fn path_shown(state: &State, name: &str, entity: &Entity) -> bool {
+pub(crate) fn path_shown(state: &State, name: &str, entity: &Entity) -> bool {
     !(state.hidden_paths.iter().any(|h| h == name) || state.op_hidden_by_setup(name))
         && (state.show_all_paths || model::is_selected(&state.world, entity))
 }

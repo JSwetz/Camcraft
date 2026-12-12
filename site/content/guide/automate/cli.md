@@ -32,7 +32,7 @@ normal import command; a project goes through the normal open command.
 An option's value is not treated as a file path.
 
 More than one file, an unknown extension or a path that is not a file is
-refused by name on the status line (`open refused: ...`). The window
+refused by name in a message (`open refused: ...`). The window
 still starts with an empty project. This does not forward files to an
 already running window. On macOS, passing the path to the binary works;
 `open -a` file events are not supported by this startup argument path.

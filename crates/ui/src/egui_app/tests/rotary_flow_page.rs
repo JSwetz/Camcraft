@@ -173,6 +173,40 @@ fn the_flow_geometry_tab_shows_no_align_wcs_button_for_its_chain_picks() {
     );
 }
 
+/// #6076: the flow's guide chips read as the grouped sides. The
+/// cylinder's two rims sit apart, so the grouping gives them Side A
+/// and Side B - the two guide slots, named in the grouping order -
+/// asserted on the painted chip labels (behaviour, not layout).
+#[test]
+fn the_flow_guide_chips_read_as_the_grouped_sides() {
+    use camcraft_app::geometry::{cylinder, feature};
+    use camcraft_app::operation::{FeatureSel, GeoSel};
+
+    let mut state = opened_flow();
+    state.history.execute(&state.world, ImportModel::from_mesh("bar", cylinder(12.0, 32.0, 64)));
+    let bar = model::find_by_name(&state.world, "bar").expect("the turned model");
+    let features = model::features_of(&state.world, &bar).expect("model features");
+    state.op_ui.src_kind = 2;
+    state.op_ui.geo = feature::chains(&features)
+        .into_iter()
+        .filter(|chain| chain.closed)
+        .map(|chain| GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(chain.id) })
+        .collect();
+    assert_eq!(state.op_ui.geo.len(), 2, "the cylinder's two rims are the two guide slots");
+    state.op_tab = super::super::op_tabs::SEC_GEO;
+    let mut h = page(state);
+    h.run();
+    let texts = painted_texts(&h);
+    assert!(
+        texts.iter().any(|t| t.starts_with("Side A ·")),
+        "Side A's chip is painted: {texts:?}"
+    );
+    assert!(
+        texts.iter().any(|t| t.starts_with("Side B ·")),
+        "Side B's chip is painted: {texts:?}"
+    );
+}
+
 /// The draft's optional retract radius, the flow's own field.
 fn draft_retract(h: &Harness<'static, State>) -> Option<camcraft_app::operation::Height> {
     match &h.state().op_ui.params {

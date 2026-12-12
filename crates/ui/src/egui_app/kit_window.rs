@@ -77,6 +77,9 @@ pub(crate) fn editor(
 /// closing one and an optional third stay in the kit's footer, so a long
 /// body scrolls and its buttons never do. Enter picks nothing (the kit's
 /// `fields` form); Escape closes only while the window is the top one.
+/// The footer is `(primary, closing, third)`, and the kit sets its order
+/// (#6301, the kit order OK / Cancel / Apply as in `kit_prompt`): a caller
+/// passes labels, never an order, and draws no buttons of its own.
 /// Returns whether the title row's close was clicked, and the footer answer.
 pub(crate) fn dialog(
     ctx: &Context,

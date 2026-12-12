@@ -45,6 +45,12 @@ pub enum MillingError {
     /// spindle axis: `what` is "frame", "radius", "height" or
     /// "orientation".
     SeatOff { name: String, port: String, what: &'static str, why: String },
+    /// A seat has no insert assigned (incomplete) or names an unknown seat port.
+    IncompleteSeat { name: String, port: String },
+    /// The maximum ramp angle is outside [0, 90] degrees.
+    BadRampAngle { name: String, deg: f64 },
+    /// The engaged edges per insert is 0 or exceeds the flute limit.
+    BadEngagedEdges { name: String, count: u32 },
 }
 
 impl core::fmt::Display for MillingError {
@@ -87,6 +93,15 @@ impl core::fmt::Display for MillingError {
             Self::Mismatch { name, why } => write!(f, "the assembly does not match the cutter '{name}': {why}"),
             Self::SeatOff { name, port, why, .. } => {
                 write!(f, "the seat {port} of the cutter '{name}' is refused: {why}")
+            }
+            Self::IncompleteSeat { name, port } => {
+                write!(f, "the seat '{port}' of the cutter '{name}' is incomplete - assign a compatible insert")
+            }
+            Self::BadRampAngle { name, deg } => {
+                write!(f, "the cutter '{name}' has a maximum ramp angle of {deg} degrees - it must be in 0 to 90")
+            }
+            Self::BadEngagedEdges { name, count } => {
+                write!(f, "the cutter '{name}' states {count} engaged edges per insert - it must be at least 1")
             }
         }
     }

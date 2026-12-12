@@ -197,7 +197,7 @@ fn apply(state: &mut State, act: Act) {
             Ok("Boundary settings reset in the draft".to_owned())
         }
     };
-    state.status = match said {
+    *state.status = match said {
         Ok(s) => format!("{s} - Apply commits it"),
         Err(why) => format!("boundary not changed: {why}"),
     };
@@ -235,10 +235,11 @@ fn entry_row(ui: &mut Ui, state: &State, n: usize, e: &Entry, acts: &mut Vec<Act
         consequence(ui, &boundary_summary::side_caption(state, e.role));
         let other = if e.role == Role::OpenA { Role::OpenB } else { Role::OpenA };
         prop_row(ui, "Machined side", |ui| {
+            // Left to right (#5962): the side, then the flip beside it.
+            list_row(ui, if e.role == Role::OpenA { "A" } else { "B" });
             if small_button(ui, "Machine the other side").on_hover_text(format!("switch to {}", other.label())).clicked() {
                 acts.push(Act::Role(e.at, other));
             }
-            list_row(ui, if e.role == Role::OpenA { "A" } else { "B" });
         });
     }
     ui.horizontal_wrapped(|ui| {

@@ -246,8 +246,10 @@ The holder library now has more tapers and holders:
 
 The **Holders** tab of the Tool library window opens the **Holders**
 page. Its search box, **Search taper, clamp, size or name**, reads the
-taper, the clamp, a size and the name. Click a holder to see its facts and
-the tools that use it. A built-in holder cannot be edited. Choose **Copy
+taper, the clamp, a size and the name. The library holders stand in one
+folding section for each taper; your own holders are in a list of their
+own. Click a holder, or press Enter or Space on the focused row, to see
+its facts and the tools that use it. A built-in holder cannot be edited. Choose **Copy
 as user holder** to make a holder that you can edit. A user holder opens
 in a form: taper, clamp, clamping range, gauge length and diameters. A
 drawing shows the spindle nose and the shank range. **Apply** updates
@@ -269,9 +271,15 @@ user holders of the document, in one undo step. The MCP tools
 `export_holders` and `import_holders` do the same.
 
 A user holder form can also edit the outline point by point. **Edit
-outline…** opens a table of heights and radii with **Add point** and
-**Remove point**; **Apply outline** is one undo step and updates each tool
-that uses the holder. **Import model (STEP)…** takes the outline from a
+outline…** opens the **Outline points** grid: one row for each point, with
+its **Height** and **Radius** in mm, and a bin to remove it. **Add point**
+adds a row, and **Cancel outline** drops the edit. Each cell takes a
+length from 0 to 1000 mm; a value that is not a length, or is out of that
+range, is refused with the cell's name (for example "Point 3 radius must
+be from 0 to 1000 mm") and changes nothing. The two points on the axis,
+and any point whose removal would leave fewer than three, have no bin.
+**Apply outline** also takes a value that you are still typing; it is one
+undo step and updates each tool that uses the holder. **Import model (STEP)…** takes the outline from a
 `.step` or `.stp` file. For a holder that clamps (an ER collet, a Weldon
 bore or a shrink-fit bore), the outline must cover the holder from the
 nose face up to the gauge line, and over that span its radius must be
@@ -365,6 +373,15 @@ shank past the bore stop is refused by name. A bore that does not
 run along the sleeve's axis, a VDI block, and a stack in which one
 component has a lathe body and another has none are refused by name; see
 [Reading a refusal](@/guide/reference/refusals.md).
+
+CamCraft also warns, without blocking anything, when a bar or adapter in a
+round or Weldon bore stands out more than 4 x its shank diameter (D), or
+when less than 3 x D of its shank is gripped in the bore. These are the
+recommended limits that CamCraft states for a steel boring bar. The stack
+shows the warning (for example "overhang 4.6 x D exceeds 4 x D"), and the
+MCP `get_tool_assembly` reply gives a `warnings` list on that seat. A
+shank with no known diameter gets no warning. Check the real bar maker's
+limits for your bar.
 
 A turning tool can be built from a lathe holder or boring bar and an
 insert. The **Component stack** offers the lathe holders and the inserts
@@ -466,6 +483,11 @@ mode, clearing it keeps an existing document holder; a file with no body
 also keeps that holder. The retained holder must fit the incoming tool.
 An imported body change can make operations stale.
 
+The same section of the desktop app has a **cadmpeg program** row: the full
+path of the cadmpeg converter for native CAD files. Leave it empty to search
+PATH. A path must be absolute; a path that is refused is named on the status
+line and changes nothing. No native format is converted through it yet.
+
 The whole file and the planned import are checked before any change.
 An import is one undo step. The result states which tools were added,
 renamed, skipped, updated, replaced or removed, and which holders arrived.
@@ -538,8 +560,10 @@ WinMax 9.01 control still requires verification on the machine.
 
 **Tool number** sets the machine's controller number.
 Zero means the tool's position in the document tool list, starting at one.
-An explicit number must be between 1 and 99999. A post can impose a smaller
-controller limit. The tool number supplies the posted `T` word and the
+An explicit number must be between 1 and 99999. A machine can state a smaller
+controller limit (`tooling.max_tool_number`, see
+[Machines](@/guide/check-and-post/machines.md)); every post refuses a tool
+number above it. The tool number supplies the posted `T` word and the
 length-offset number where that post uses one. Tools imported from a
 PathPilot `.csv` or Hurco `.TCM` table keep their file's controller
 numbers (`T<n>`), and importing is one undoable step.

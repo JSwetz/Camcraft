@@ -113,6 +113,9 @@ fn a_tab_click_shows_its_groups_and_the_mode_list_switches_the_machine() {
     h.run_steps(2);
     h.get_by_role_and_label(Role::MenuItem, "Turning").click();
     h.run_steps(3);
+    // #5489: the seed has Contour1, so the row asks before it mounts.
+    h.get_by_label("Switch").click();
+    h.run_steps(3);
     assert_eq!(camcraft_app::machine::kind_of(&h.state().state.world), camcraft_app::machine::Kind::Lathe);
     h.get_by_role_and_label(Role::Tab, "Turn");
     assert!(h.query_by_role_and_label(Role::Tab, "3D").is_none(), "the lathe has no 3D tab");
@@ -166,6 +169,8 @@ fn every_tab_is_reachable(kind: camcraft_app::machine::Kind, width: f32) -> usiz
     h.run();
     if kind != camcraft_app::machine::Kind::Mill {
         crate::machine_modes::set_machine_mode(&mut h.state_mut().state, kind);
+        // #5489: the seed has operations, so the switch asks first.
+        crate::machine_modes::resolve_machine_mode(&mut h.state_mut().state, true);
         h.run_steps(3);
     }
     let tabs = tabs_for(kind);

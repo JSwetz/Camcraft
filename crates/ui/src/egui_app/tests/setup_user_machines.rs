@@ -140,7 +140,12 @@ fn a_refused_user_machine_is_listed_with_its_reason_and_cannot_be_picked() {
     open_library(&mut h);
     let bad = entry(&dir, "backwards.mch");
     let label = library_label(&bad);
-    assert!(label.contains("refused: X travel: min 10 must be below max 5"), "{label}");
+    // #6185: the row says only the word. Viewing a refused file is not an
+    // issue (UI owner), so the card has no row for it; the machine in use is
+    // reported by `machine_reasons::rows` (#6300).
+    assert!(label.ends_with(" - refused") && !label.contains("X travel"), "{label}");
+    let rows = crate::egui_app::issues_card::rows::collect(&h.state().state);
+    assert!(rows.iter().all(|r| !r.cause.contains("backwards.mch")), "a listed file raises no issue: {rows:?}");
     let node = h.get_by_label(&label);
     assert!(node.accesskit_node().is_disabled(), "a refused machine cannot be picked");
     node.click();

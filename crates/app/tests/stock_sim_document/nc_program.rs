@@ -36,6 +36,10 @@ mod g10_frame;
 #[path = "nc_hole_kinds.rs"]
 mod hole_kinds;
 
+// #4784: the stated D reading of a G41 program.
+#[path = "nc_comp_reading.rs"]
+mod comp_reading;
+
 const TOOL: &str = "EM-0400-2FL";
 
 fn tool(name: &str) -> camcraft_app::tools::Tool {

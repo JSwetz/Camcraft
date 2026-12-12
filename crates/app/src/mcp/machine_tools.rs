@@ -119,6 +119,9 @@ fn edit_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     if let Some(r) = next.edm.as_ref().and_then(|e| e.refusal()) {
         return Err(format!("patch refused: {r}"));
     }
+    if let Some(r) = camcraft_post::machine::marking_head::refusal(&next) {
+        return Err(format!("patch refused: {r}"));
+    }
     let k = machine::kind(Some(&next));
     // A kind edit cannot establish a work spindle; load its machine definition instead.
     let turning = |kind| matches!(kind, machine::Kind::Lathe | machine::Kind::MillTurn);

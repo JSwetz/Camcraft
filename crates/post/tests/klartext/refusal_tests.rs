@@ -238,3 +238,15 @@ fn contour_feed_above_picomax_maximum_is_refused_and_at_limit_posts() {
         "within the machine maximum",
     );
 }
+
+#[test]
+fn a_tip_formed_tool_is_refused_by_name() {
+    // #3372: this post's TOOL DEF states one diameter and corner radius,
+    // so the tip data of a flat or ball tipped chamfer mill or a form
+    // mill refuses the program by name instead of riding as a plain cutter.
+    for param in ["PARAM ToolTipForm flat", "PARAM ToolTipDiameter 2", "PARAM ToolFormPreset Roundover"] {
+        let stream = STREAM.replace("PARAM ToolDiameter 6\n", &format!("PARAM ToolDiameter 6\n{param}\n"));
+        let err = post(MCH, &stream, &Value::Null).unwrap_err();
+        assert!(err.contains("tip-formed tool") && err.contains("TOOL DEF"), "{param}: {err}");
+    }
+}

@@ -130,8 +130,10 @@ fn a_different_same_name_drop_preserves_the_setup_files_and_history() {
 
     let st = &mut h.state_mut().state;
     st.history.undo(&st.world);
-    assert_eq!(posting::post_of(&st.world), before_post);
+    // #6542: the machine drop selected the machine's post; undoing the post drop returns to it.
+    assert_eq!(posting::post_of(&st.world), PostRef::Named("Tormach PathPilot".into()));
     st.history.undo(&st.world);
+    assert_eq!(posting::post_of(&st.world), before_post);
     assert_eq!(machine_path(&h), before_mount, "refused drops add no history steps");
 }
 

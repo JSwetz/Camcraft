@@ -4,7 +4,9 @@
 //! Provenance: our own tests over our own shell; no vendor material.
 //!
 //! Gate map (#5958): covers ui::egui_app::kit_prompt,
-//! ui::egui_app::overwrite_prompt, ui::egui_app::dxf_units_dialog.
+//! ui::egui_app::overwrite_prompt, ui::egui_app::dxf_units_dialog,
+//! ui::egui_app::step_units_prompt, ui::egui_app::unsaved_prompt,
+//! ui::egui_app::machine_mode_prompt.
 
 use super::*;
 use crate::state::CommandKind;
@@ -185,4 +187,102 @@ fn only_the_top_prompt_takes_escape() {
     assert_eq!(step_answers(&h), 0, "the buried unit prompt answered nothing");
     assert!(h.state().state.step_units_ask.is_some(), "one Escape closes one prompt");
     assert!(h.state().state.unsaved_prompt.is_none(), "the top prompt took Escape");
+}
+
+fn held_machine_mode() -> Harness<'static, ShellUi> {
+    let mut h = shell_harness();
+    h.run_steps(2);
+    crate::machine_modes::set_machine_mode(&mut h.state_mut().state, camcraft_app::machine::Kind::WireEdm);
+    h.run_steps(3);
+    h
+}
+
+#[test]
+fn enter_on_the_machine_mode_prompt_answers_nothing() {
+    let mut h = held_machine_mode();
+    press_enter_once(&mut h);
+    let st = &h.state().state;
+    assert!(st.mode_prompt.is_some(), "Enter keeps the question");
+    assert!(st.pending.is_empty(), "Enter queues no mode switch");
+    assert_eq!(camcraft_app::machine::kind_of(&st.world), camcraft_app::machine::Kind::Mill);
+}
+
+#[test]
+fn escape_and_new_document_clear_the_machine_mode_prompt() {
+    let mut h = held_machine_mode();
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(h.state().state.mode_prompt.is_none(), "Escape closes the prompt");
+    assert_eq!(camcraft_app::machine::kind_of(&h.state().state.world), camcraft_app::machine::Kind::Mill);
+
+    let mut h = held_machine_mode();
+    h.state_mut().state.pending.push_back(CommandKind::NewDocument);
+    h.run_steps(2);
+    // Seeded shell has unsaved history, so NewDocument asks first; Don't Save runs NewDocument.
+    h.get_by_label("Don't Save").click();
+    h.run_steps(2);
+    assert!(h.state().state.mode_prompt.is_none(), "NewDocument retires any held mode prompt");
+}
+
+/// #6301: one pin per prompt of the kit order (the confirm, Cancel, then the
+/// left action) and of the keys (Enter answers nothing, Escape is Cancel).
+fn kit_order(h: &Harness<'static, ShellUi>, id: &str, order: &[&str]) {
+    use crate::egui_app::kit_prompt::pin::{assert_kit_order, prompt_rect};
+    assert_kit_order(prompt_rect(&h.ctx, id), h.get_all_by_role(egui::accesskit::Role::Button), order);
+}
+
+#[test]
+fn the_overwrite_prompt_keeps_the_kit_order_and_keys() {
+    let mut h = held_overwrite();
+    kit_order(&h, "overwrite-prompt", &["Save As", "Cancel", "Overwrite"]);
+    press_enter_once(&mut h);
+    assert!(h.state().state.save_guard.held.is_some() && h.state().state.pending.is_empty(), "Enter answers nothing");
+    h.key_press(egui::Key::Escape);
+    h.step();
+    assert!(h.state().state.save_guard.held.is_none() && h.state().state.pending.is_empty(), "Escape cancels and saves nothing");
+}
+
+#[test]
+fn the_dxf_prompt_keeps_the_kit_order_and_keys() {
+    let mut h = dxf_prompt();
+    kit_order(&h, "dxf-units-prompt", &["Millimeters", "Cancel", "Inches"]);
+    press_enter_once(&mut h);
+    assert!(!h.state().state.pending.iter().any(|c| matches!(c, CommandKind::ResolveDxfUnits(_))), "Enter picks no unit");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    let st = &h.state().state;
+    assert!(st.dxf_units_prompt.is_none(), "Escape answers the question");
+    assert!(!st.pending.iter().any(|c| matches!(c, CommandKind::ResolveDxfUnits(Some(_)))), "Escape picks no unit");
+}
+
+#[test]
+fn the_step_units_prompt_keeps_the_kit_order_and_keys() {
+    use crate::egui_app::step_units_prompt::{CANCEL, INCHES, MILLIMETERS};
+    let mut h = shell_harness();
+    h.state_mut().state.step_units_ask =
+        Some(crate::state::StepUnitsAsk { path: std::path::PathBuf::from("no-such-dir/plate.step"), as_fixture: None });
+    h.run_steps(3);
+    kit_order(&h, "step-units-prompt", &[MILLIMETERS, CANCEL, INCHES]);
+    press_enter_once(&mut h);
+    assert_eq!(step_answers(&h), 0, "Enter picks no unit");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    let st = &h.state().state;
+    assert!(st.step_units_ask.is_none(), "Escape answers the question");
+    assert!(!st.pending.iter().any(|c| matches!(c, CommandKind::ResolveStepUnits(Some(_)))), "Escape picks no unit");
+}
+
+#[test]
+fn the_unsaved_prompt_keeps_the_kit_order_and_keys() {
+    let mut h = shell_harness();
+    h.state_mut().state.unsaved_prompt = Some(CommandKind::NewDocument);
+    h.run_steps(3);
+    kit_order(&h, "unsaved-prompt", &["Save", "Cancel", "Don't Save"]);
+    press_enter_once(&mut h);
+    assert!(h.state().state.unsaved_prompt.is_some(), "Enter answers nothing");
+    h.key_press(egui::Key::Escape);
+    h.step();
+    let st = &h.state().state;
+    assert!(st.unsaved_prompt.is_none(), "Escape cancels the question");
+    assert!(!st.pending.iter().any(|c| matches!(c, CommandKind::NewDocument)), "Cancel starts no new document");
 }

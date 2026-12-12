@@ -1,10 +1,11 @@
-//! #5636: Multi-Axis Deburr is stamped with a scoped salt so a cache saved
-//! before the loop-pass change reads Stale after load and cannot post until
-//! regenerated, while every other operation kind (including 3D Deburr) keeps
-//! its stamp unchanged. Provenance: our own staleness design (`stamp`), the
+//! #5636 / #5638: Multi-Axis Deburr is stamped with a scoped salt so a cache
+//! saved before the loop-pass change, or before the run-out breaks (#5638),
+//! reads Stale after load and cannot post until regenerated, while every
+//! other operation kind (including 3D Deburr) keeps its stamp unchanged. Provenance: our own staleness design (`stamp`), the
 //! #3704 / #5766 / #5681 scoped-salt pattern.
 
-use super::*;
+use crate::operation::stamp::*;
+use crate::operation::*;
 
 use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use crate::finishing3d::{DeburrBreak, UnreachableEdges};
@@ -16,11 +17,13 @@ use crate::tools::catalog;
 
 const CONE: &str = "CM-0600-90";
 
-fn stamp_before_5636(world: &World, op: &crate::schema::Operation, name: &str) -> GenStamp {
-    SKIP_DEBURR_LOOP_5636_SALT.with(|c| c.set(true));
-    let old = current_stamp(world, &op.tool, &op.src, &op.params, name, op.setup.as_deref());
-    SKIP_DEBURR_LOOP_5636_SALT.with(|c| c.set(false));
-    old.expect("pre-#5636 stamp digests")
+/// The saved eras before the deburr version in force: none before #5636,
+/// the #5636 loop salt, the #5638 run-out salt.
+const ERAS: [usize; 3] = [0, 1, 2];
+
+fn stamp_in_era(world: &World, op: &crate::schema::Operation, name: &str, era: usize) -> GenStamp {
+    let old = super::at_version(era, || current_stamp(world, &op.tool, &op.src, &op.params, name, op.setup.as_deref()));
+    old.expect("an older era's stamp digests")
 }
 
 fn deburr_world() -> World {
@@ -40,7 +43,7 @@ fn deburr_world() -> World {
 }
 
 #[test]
-fn unrelated_operations_keep_their_stamps_across_the_5636_salt() {
+fn unrelated_operations_keep_their_stamps_across_the_deburr_salts() {
     let world = deburr_world();
     let mut h = History::default();
     let d3 = OpParams::Deburr {
@@ -66,13 +69,15 @@ fn unrelated_operations_keep_their_stamps_across_the_5636_salt() {
         let e = crate::model::find_by_name(&world, name).expect("op");
         let op = crate::model::operation_of(&world, &e).expect("op");
         let now = current_stamp(&world, &op.tool, &op.src, &op.params, name, op.setup.as_deref()).expect("digest");
-        let old = stamp_before_5636(&world, &op, name);
-        assert_eq!(now, old, "{name} stamp must not move across the #5636 salt");
+        for era in ERAS {
+            let old = stamp_in_era(&world, &op, name, era);
+            assert_eq!(now, old, "{name} stamp must not move across the Multi-Axis Deburr salts");
+        }
     }
 }
 
 #[test]
-fn a_multiaxis_deburr_cache_saved_before_5636_reads_stale_and_does_not_post() {
+fn a_multiaxis_deburr_cache_saved_before_5636_or_5638_reads_stale_and_does_not_post() {
     let world = deburr_world();
     let mut h = History::default();
     let params = OpParams::MultiAxisDeburr {
@@ -102,22 +107,28 @@ fn a_multiaxis_deburr_cache_saved_before_5636_reads_stale_and_does_not_post() {
     assert_eq!(status_of(&world, &e), OpStatus::Ok, "the generated cache is current");
     let op = crate::model::operation_of(&world, &e).expect("op");
     let current = op.stamp.expect("generated").0;
-    let old = stamp_before_5636(&world, &op, "MAD").0;
-    assert_ne!(current, old, "the #5636 salt separates a pre-change cache from a fresh one");
+    for era in ERAS {
+        stale_once(&world, current, stamp_in_era(&world, &op, "MAD", era).0);
+    }
+}
 
-    let path = std::env::temp_dir().join(format!("camcraft-5636-pre-salt-{}.camproj", std::process::id()));
+/// Save `world` with its Multi-Axis Deburr stamp `current` replaced by
+/// `old`: the loaded cache reads Stale, never posts, and clears on generate.
+fn stale_once(world: &World, current: u64, old: u64) {
+    assert_ne!(current, old, "the salt separates an older era's cache from a fresh one");
+    let path = std::env::temp_dir().join(format!("camcraft-5636-pre-salt-{}-{old}.camproj", std::process::id()));
     let _ = std::fs::remove_file(&path);
-    crate::project::save(&world, &path).expect("save");
+    crate::project::save(world, &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("read");
     let from = format!("\"stamp\": {current}");
     assert_eq!(text.matches(&from).count(), 1, "one stamp on Multi-Axis Deburr");
     std::fs::write(&path, text.replace(&from, &format!("\"stamp\": {old}"))).expect("rewrite");
 
     let back = crate::world::new_world();
-    crate::project::load(&back, &path).expect("load pre-#5636 file");
+    crate::project::load(&back, &path).expect("load an older era's file");
     let _ = std::fs::remove_file(&path);
     let e = crate::model::find_by_name(&back, "MAD").expect("the op loads");
-    assert_eq!(status_of(&back, &e), OpStatus::Stale, "the cache saved before #5636 reads stale");
+    assert_eq!(status_of(&back, &e), OpStatus::Stale, "the cache of an older era reads stale");
     let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("a stale cache never posts");
     assert!(err.contains("MAD: inputs moved since generation"), "{err}");
 

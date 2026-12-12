@@ -51,7 +51,8 @@ pub use feature_pick::{
     pick_feature,
 };
 pub use feature_sel::{
-    EdgeUnit, check_pickable, feature_chains, graph_of, is_feature_chain, pick_selection, selection_of, tangent_selection,
+    EdgeUnit, all_pickable, check_pickable, feature_chains, graph_of, is_feature_chain, pick_selection, selection_of,
+    tangent_selection,
 };
 pub use mate::{MateDatum, mate_datum};
 pub use names::{

@@ -30,6 +30,9 @@ pub(super) struct Ahead {
     pub(super) cone: Option<f64>,
     /// #2441: true when `cone` is a twist drill with a cylindrical flute above it.
     pub(super) drill: bool,
+    /// #3902: true when the tool is a 180-degree flat-bottom drill (an
+    /// explicit flat point, distinct from an unstated tip angle 0).
+    pub(super) flat_drill: bool,
     /// The bull nose's corner radius (M13.1, `stock_sim::bull_corner`):
     /// the rest grid sweeps the same corner the program sim does, so a
     /// bull predecessor's fillet ring reads as the rest it is.
@@ -127,10 +130,13 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
                 })
                 .unwrap_or((false, 0, Vec::new()))
         };
+        let flat_drill = tool.as_ref().is_some_and(|t| {
+            t.kind == crate::tools::ToolKind::Drill && (t.tip_angle - 180.0).abs() <= 1e-9
+        });
         let cone = tool
             .as_ref()
             .filter(|t| matches!(t.kind, crate::tools::ToolKind::Taper | crate::tools::ToolKind::Drill))
-            .filter(|t| t.tip_angle.is_finite() && t.tip_angle > 0.0 && t.tip_angle < 180.0)
+            .filter(|t| !flat_drill && t.tip_angle.is_finite() && t.tip_angle > 0.0 && t.tip_angle < 180.0)
             .map(|t| (t.tip_angle.to_radians() * 0.5).tan())
             .filter(|x| x.is_finite() && *x > 0.0)
             .map(|x| 1.0 / x);
@@ -146,6 +152,7 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
                 .is_some_and(|t| t.kind == crate::tools::ToolKind::BallNose),
             cone,
             drill,
+            flat_drill,
             // A nonsense corner falls back to the disc: over-reported
             // removal, the side `Tool::is_sane` keeps unreachable.
             corner: tool
@@ -218,6 +225,11 @@ pub(super) fn digest_of(ahead: &[Ahead]) -> u64 {
             if a.band > 0.0 {
                 h.write_u8(4);
                 h.write(&a.band.to_bits().to_le_bytes());
+            }
+            // #3902: a 180-degree flat-bottom drill credits a flat cylinder
+            // rather than the 118-degree fallback for an unstated point.
+            if a.flat_drill {
+                h.write_u8(5);
             }
         } else {
             h.write_u8(0);
