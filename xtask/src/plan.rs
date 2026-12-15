@@ -17,16 +17,16 @@ pub const SLOW_BINARIES: &[&str] = &[
 /// Crate dirs in dependency order. kernel builds a C chain (truck dev-dep) and its debug suites take
 /// about 3 min: batch runs them since #1702, so the post-merge gate finds a kernel failure before a cut.
 pub const BATCH_CRATES: &[&str] = &[
-    "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit",
+    "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "i18n",
 ];
 pub const ALL_CRATES: &[&str] = &[
     "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit",
-    "ui",
+    "i18n", "ui",
 ];
 /// A touch to a shared crate (or the workspace manifest) makes quick a batch.
 pub const SHARED: &[&str] = &["geometry", "cl"];
 pub const CLIPPY: &[&str] = &[
-    "geometry", "pathkernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "ui",
+    "geometry", "pathkernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "i18n", "ui",
 ];
 pub const J: &str = "6";
 pub const T: &str = "--test-threads=6";
@@ -182,15 +182,21 @@ pub fn clippy() -> Step {
 pub fn batch(root: &Path) -> Plan {
     let mut plan = Plan::default();
     plan.notes.push(format!(
-        "batch: debug suites (kernel included) minus SLOW_BINARIES ({}), ui, clippy, site tests (a missing tool is a SKIP row)",
+        "batch: debug suites (kernel included) minus SLOW_BINARIES ({}), ui, xtask, clippy, site tests (a missing tool is a SKIP row)",
         SLOW_BINARIES.join(", ")
     ));
     plan.notes.push("per-crate prebuilds (--no-run), then one step for each test target in parallel lanes (#1941, #2727)".into());
     for &d in BATCH_CRATES.iter().chain(&["ui"]) {
         plan.steps.push(debug_build_crate(d));
     }
+    plan.steps.push(Step::new(
+        "debug build: xtask (--no-run)",
+        &["test", "-j", J, "-p", "xtask", "--no-run", crate::direct::JSON],
+        "",
+    ));
     plan.steps.extend(run_suites(root, BATCH_CRATES, true));
     plan.steps.extend(run_suites(root, &["ui"], false));
+    plan.steps.push(Step::new("xtask unit tests", &["test", "-j", J, "-p", "xtask", "--", T], ""));
     plan.steps.push(clippy());
     plan.steps.push(crate::site_step::step(crate::site_step::Missing::Skip));
     plan
