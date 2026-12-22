@@ -96,8 +96,8 @@ impl State {
     /// - the same gate as the desktop post, which offers nothing on refusal.
     pub(crate) fn download_program(&mut self) {
         let name = browser_files::file_name(&crate::post_file::for_document(self).file_name, "nc");
-        let posted = posting::post_setup_unwritten(&self.world)
-            .and_then(|p| browser_files::offer(&name, p.program.as_bytes(), "text/plain").map(|()| p));
+        let posted = posting::refusal::post_setup_unwritten(&self.world)
+            .and_then(|p| Ok(browser_files::offer(&name, p.program.as_bytes(), "text/plain").map(|()| p)?));
         match posted {
             Ok(posted) => {
                 self.post_refusal = None;

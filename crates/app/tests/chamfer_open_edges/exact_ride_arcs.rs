@@ -162,8 +162,9 @@ fn solid(rim: Rim, gap: f64) -> Doc {
     let bodies = vec![BodySpan { kind: BodyKind::Solid, facets: 0..facets.len(), faces: 0..faces.len(), edges: 0..edges.len() }];
     let table = BrepFaces { ranges, faces: rows, edges, bodies, chord_mm: 0.012 };
     let (w, mut h) = (camcraft_app::world::new_world(), History::default());
-    let mut cmd = ImportModel::from_mesh("part", Mesh::from_facets(facets)).with_fidelity(Some(0.012));
-    cmd.brep_faces = Some(Arc::new(table));
+    let cmd = ImportModel::from_mesh("part", Mesh::from_facets(facets))
+        .with_fidelity(Some(0.012))
+        .with_brep_faces(Some(Arc::new(table)));
     h.execute(&w, cmd);
     h.execute(&w, SetStock::new(&w, StockShape::FromModel { source: "part".into() }, Default::default()).expect("stock"));
     let tool = catalog().into_iter().find(|(n, _)| *n == CONE).map(|(_, t)| t).expect("catalog cone");

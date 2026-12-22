@@ -13,7 +13,8 @@
 //!
 //! Gate map (#317): covers app::stock_sim, sim::stock_sim (simulate_document, carry,
 //! incoming_body), app::setup_relative (transform_between),
-//! app::setup_align, app::commands (AlignPartToSetup, SetSetupRelative,
+//! app::setup_align, app::setup_stock, app::operation (material),
+//! app::commands (AlignPartToSetup, SetSetupRelative,
 //! CreateSetup, SetSetupMachine), app::setup_mount (machine_of).
 //! Lane shape (M4.4): all tests here run in seconds.
 

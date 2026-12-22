@@ -10,10 +10,11 @@ use crate::entry::Entry3D;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::links::Links;
+use camcraft_pathkernel::boundary::corner_places;
 use camcraft_pathkernel::finish::{FINISH_SWEPT_NOT_CUT, FINISH_UNCLEARED, LeadIn, LeadKind};
-use camcraft_pathkernel::fit::FitArc;
+use camcraft_pathkernel::fit::{FitArc, FitPart};
 use camcraft_pathkernel::recipe_contour::{ContourCleared, ContourLeads, ContourPlan, ContourRecipe, contour_recipe};
-use camcraft_pathkernel::{Bounds, MaterialSide, PlannerEngine, Selection, ToolShape, Verdict, WorkPlane};
+use camcraft_pathkernel::{Bounds, MaterialSide, PlannerEngine, Selection, ToolShape, Verdict, WorkPlane, region};
 
 use super::contour_params::{ContourParams, Lead, Side};
 use super::face::GenError;
@@ -255,16 +256,22 @@ fn level(
     let swept = geometry(Region::sweep(&cuts, r).and_then(|u| u.offset(-r)))?;
     let tool = geometry(ToolShape::disc(r, 0.0, false, cp.top_z - cp.bottom_z + r))?;
     let bounds = geometry(Bounds::new(None, Region::empty(), cp.top_z, cp.bottom_z))?;
+    let plane = geometry(WorkPlane::setup_xy(0.0))?;
+    // The corner places of the clearing region at this leave (#7776): each
+    // sharp convex vertex the finish lap must reach, with its exact round of
+    // `leave`, the rounding an earlier pass may have left on the corner.
+    let clearing = geometry(region(selection, MaterialSide::Inside, &bounds, plane, tool, leave))?;
+    let places = geometry(corner_places(&clearing, leave, cp.tolerance))?;
     let recipe = ContourRecipe {
         engine: PlannerEngine::New,
         selection,
         bounds: &bounds,
-        plane: geometry(WorkPlane::setup_xy(0.0))?,
+        plane,
         tool,
         side: MaterialSide::Inside,
         leave,
         tol: cp.tolerance,
-        cleared: ContourCleared { cuts: &cuts, swept: &swept, places: &[] },
+        cleared: ContourCleared { cuts: &cuts, swept: &swept, places: &places },
         leads: ContourLeads {
             lead_in: geometry(match lead {
                 comp::LapLead::Arc(r) => LeadIn::new(LeadKind::Arc, r, std::f64::consts::FRAC_PI_2),
@@ -288,6 +295,21 @@ pub(super) fn arcs(b: &mut PathBuilder, run: &[FitArc], z: f64, feed: f64) {
     for a in run {
         let (to, c) = (a.to(), a.centre());
         b.push_arc(MoveKind::Feed, Point3::new(to.x, to.y, z + a.end_depth()), Some(feed), c, a.ccw());
+    }
+}
+
+/// The moves of one lap of fit parts (#7776): each arc part as its G2/G3,
+/// each line part as one G1 to its end point. The lap points are flat (the
+/// recipe flattens them), so a line part sits at `z`.
+pub(super) fn parts(b: &mut PathBuilder, run: &[FitPart], z: f64, feed: f64) {
+    for p in run {
+        match *p {
+            FitPart::Arc(a) => {
+                let (to, c) = (a.to(), a.centre());
+                b.push_arc(MoveKind::Feed, Point3::new(to.x, to.y, z + a.end_depth()), Some(feed), c, a.ccw());
+            }
+            FitPart::Line(_, to) => b.push(MoveKind::Feed, Point3::new(to.x, to.y, z), Some(feed)),
+        }
     }
 }
 
@@ -328,9 +350,9 @@ pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Re
             match &prog {
                 Some(prog) => comp::span(b, lap, run, z, cp, prog)?,
                 None => {
-                    for part in [&run.lead_in, &run.lap, &run.lead_out] {
-                        arcs(b, part, z, cp.feed);
-                    }
+                    arcs(b, &run.lead_in, z, cp.feed);
+                    parts(b, &run.lap, z, cp.feed);
+                    arcs(b, &run.lead_out, z, cp.feed);
                 }
             }
             cleared.push(lap.lead_in().iter().chain(lap.lap()).copied().chain(lap.lead_out().iter().map(|q| q.0)).collect());

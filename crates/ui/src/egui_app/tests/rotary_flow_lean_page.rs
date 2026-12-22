@@ -16,6 +16,10 @@ use super::super::dialog_tests::page;
 use super::super::rotary_flow_lean::{BOTH, LEAN_OFF, SHIFT_OFF, lean_lock};
 use super::rotary_flow_page::opened_flow;
 
+// #8075: each multi-axis page names the lean across the feed a side tilt.
+#[path = "side_tilt_rows.rs"]
+mod side_tilt_rows;
+
 /// The flow page with the draft's lead, lag and shift set.
 fn flow_with(lead: f64, lag: f64, shift: f64) -> State {
     let mut state = opened_flow();
@@ -55,7 +59,7 @@ fn a_stated_lean_disables_the_shift_row_with_its_reason() {
         let mut h = page(flow_with(lead, lag, 0.0));
         h.run();
         assert!(!enabled(&h, "Lateral shift"), "lead {lead} lag {lag}: the shift row is off");
-        for label in ["Tool lead angle", "Tool lag angle", "Max tilt"] {
+        for label in ["Tool lead angle", "Side tilt angle", "Max tilt"] {
             assert!(enabled(&h, label), "{label} stays on");
         }
         assert!(shows(&h, SHIFT_OFF) && !shows(&h, LEAN_OFF) && !shows(&h, BOTH), "the shift's reason only");
@@ -67,7 +71,7 @@ fn a_stated_shift_disables_the_lead_and_lag_rows_with_its_reason() {
     let mut h = page(flow_with(0.0, 0.0, 1.0));
     h.run();
     assert!(enabled(&h, "Lateral shift"), "the shift row stays on");
-    assert!(!enabled(&h, "Tool lead angle") && !enabled(&h, "Tool lag angle"), "the lean rows are off");
+    assert!(!enabled(&h, "Tool lead angle") && !enabled(&h, "Side tilt angle"), "the lean rows are off");
     assert!(enabled(&h, "Max tilt"), "the max tilt is not a lean");
     assert!(shows(&h, LEAN_OFF) && !shows(&h, SHIFT_OFF) && !shows(&h, BOTH), "the lean's reason only");
 }
@@ -76,7 +80,7 @@ fn a_stated_shift_disables_the_lead_and_lag_rows_with_its_reason() {
 fn a_project_with_both_keeps_both_open_and_says_generate_refuses() {
     let mut h = page(flow_with(10.0, 0.0, 1.0));
     h.run();
-    for label in ["Lateral shift", "Tool lead angle", "Tool lag angle"] {
+    for label in ["Lateral shift", "Tool lead angle", "Side tilt angle"] {
         assert!(enabled(&h, label), "{label} stays open so it can be cleared");
     }
     assert!(shows(&h, BOTH) && !shows(&h, LEAN_OFF) && !shows(&h, SHIFT_OFF), "the both line only");
@@ -86,7 +90,7 @@ fn a_project_with_both_keeps_both_open_and_says_generate_refuses() {
 fn nothing_stated_keeps_every_row_open_and_silent() {
     let mut h = page(flow_with(0.0, 0.0, 0.0));
     h.run();
-    for label in ["Lateral shift", "Tool lead angle", "Tool lag angle", "Max tilt"] {
+    for label in ["Lateral shift", "Tool lead angle", "Side tilt angle", "Max tilt"] {
         assert!(enabled(&h, label), "{label} is open");
     }
     assert!(!shows(&h, LEAN_OFF) && !shows(&h, SHIFT_OFF) && !shows(&h, BOTH), "no reason line");

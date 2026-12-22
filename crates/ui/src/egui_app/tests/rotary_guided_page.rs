@@ -130,7 +130,7 @@ fn the_guided_passes_tab_draws_its_rows_and_says_the_guides_steer() {
     for label in ["Stated rotation axis", "Lateral shift", "Stepover", "Cusp height", "Axial window"] {
         h.get_by_role_and_label(Role::Label, label);
     }
-    // The pose is radial on this kind: no lead or lag rows to set.
+    // The pose is radial on this kind: no lead or side tilt rows to set.
     assert!(h.query_by_label("Tool lead angle").is_none(), "no lead row");
     assert!(h.query_by_label("Link style").is_none(), "Lift links only");
     h.ctx.style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
@@ -299,7 +299,7 @@ fn a_stated_lead_shows_the_lead_and_lag_rows() {
     let mut h = page(state);
     h.run();
     h.get_by_role_and_label(Role::Label, "Tool lead angle");
-    h.get_by_role_and_label(Role::Label, "Tool lag angle");
+    h.get_by_role_and_label(Role::Label, "Side tilt angle");
 }
 
 /// #6463 evidence for the PR body: the properties panel on the Geometry

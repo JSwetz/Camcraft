@@ -60,7 +60,7 @@ fn every_tangent_seam_in_every_unit_stores_a_pickable_named_selection() {
 #[test]
 fn a_unit_that_is_already_a_feature_chain_keeps_its_id() {
     let step = import("filleted_block.step");
-    let bare = ImportModel::from_mesh("part", step.mesh.clone());
+    let bare = ImportModel::from_mesh("part", step.mesh().clone());
     for cmd in [step, import("filleted_block.sc"), bare] {
         let (world, _h) = world_with(cmd);
         let g = graph(&world);
@@ -91,9 +91,8 @@ fn square(lift: f64) -> ImportModel {
         Triangle::new(p(0.0, 0.0, 0.0), p(100.0, 100.0, 0.0), p(0.0, 100.0, lift)),
     ];
     let names = (0..2).map(|f| FaceName { name: format!("F{f}"), verified: true, former: None }).collect();
-    let mut cmd = ImportModel::from_mesh("part", Mesh::from_facets(tris));
-    cmd.source_faces = SourceFaces::from_tri_face(&[0, 1], names).map(std::sync::Arc::new);
-    cmd
+    ImportModel::from_mesh("part", Mesh::from_facets(tris))
+        .with_source_faces(SourceFaces::from_tri_face(&[0, 1], names).map(std::sync::Arc::new))
 }
 
 #[test]
@@ -126,9 +125,7 @@ fn shallow_band(n: usize) -> ImportModel {
     }
     let names = (0..2).map(|f| FaceName { name: format!("F{f}"), verified: true, former: None }).collect();
     let record = SourceFaces::from_tri_face(&faces, names).expect("every face is named");
-    let mut cmd = ImportModel::from_mesh("part", Mesh::from_facets(tris));
-    cmd.source_faces = Some(std::sync::Arc::new(record));
-    cmd
+    ImportModel::from_mesh("part", Mesh::from_facets(tris)).with_source_faces(Some(std::sync::Arc::new(record)))
 }
 
 /// #6930: the joined shallow source line is one pick; an operation takes

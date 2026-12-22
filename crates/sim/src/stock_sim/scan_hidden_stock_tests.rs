@@ -31,15 +31,17 @@ fn banded_hidden_rest_with_stock_matches_whole_lattice_bit_for_bit() {
     let top = part_surface(&part, x0, y0, cell, nx, ny);
     let whole = hidden_rest(
         &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0),
-        ScanBudget::SHIPPED, None, Some(&stock), None,
+        ScanBudget::SHIPPED, None, Some(&stock), None, None,
     )
-    .expect("whole");
+    .expect("whole")
+    .rest;
     let tight = ScanBudget { cells: 300, claims: 600, work: usize::MAX };
     let banded = hidden_rest(
         &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0),
-        tight, None, Some(&stock), None,
+        tight, None, Some(&stock), None, None,
     )
-    .expect("banded");
+    .expect("banded")
+    .rest;
     assert!((whole.0 - 0.7).abs() < 1e-9, "residual thickness 0.7 mm, got {}", whole.0);
     assert_eq!(banded.0.to_bits(), whole.0.to_bits(), "bit-for-bit parity");
     assert_eq!((banded.1.x, banded.1.y), (whole.1.x, whole.1.y));
@@ -66,22 +68,22 @@ fn scoped_boundary_cell_catches_narrow_pick_and_filters_out_of_scope_witnesses()
     let narrow_scope = rect(0.02, -0.4, 0.18, 0.4);
     let mut rib_in = box_tris(p(-6.0, -6.0, 0.0), p(6.0, 6.0, 2.0));
     rib_in.extend(box_tris(p(0.04, -0.4, 1.9), p(0.16, 0.4, 4.0)));
-    let r1 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, Some(&rib_in), Some(&narrow_scope)).expect("judged");
+    let r1 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, Some(&rib_in), None, Some(&narrow_scope)).expect("judged").rest;
     assert!(r1.0 > 1.5, "rib inside narrow off-center scope must report rest, got {}", r1.0);
 
     // 2. Full block stock with the same narrow off-center scope still reports rest via sub-scope witness.
     let full_stock = box_tris(p(-6.0, -6.0, 0.0), p(6.0, 6.0, 10.3));
-    let r2 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, Some(&full_stock), Some(&narrow_scope)).expect("judged");
+    let r2 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, Some(&full_stock), None, Some(&narrow_scope)).expect("judged").rest;
     assert!(r2.0 > 5.0, "full stock under narrow off-center scope must report rest, got {}", r2.0);
 
     // 3. Cell center (0.25, 0.25) inside scope [0.20, 0.48], but stock rib [0.04, 0.16] is outside scope -> 0.0.
     let other_half = rect(0.20, -0.4, 0.48, 0.4);
-    let r3 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, Some(&rib_in), Some(&other_half)).expect("judged");
+    let r3 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, Some(&rib_in), None, Some(&other_half)).expect("judged").rest;
     assert_eq!(r3.0, 0.0, "out-of-scope witness in same cell must not trigger rest, got {}", r3.0);
 
     // 4. Empty scope fails closed with OverBudget (never silent 0.0).
     let empty = Region::empty();
-    let r4 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, Some(&full_stock), Some(&empty));
+    let r4 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, Some(&full_stock), None, Some(&empty));
     assert!(matches!(r4, Err(HiddenRest::OverBudget { .. })), "empty scope must fail closed, got {r4:?}");
 }
 
@@ -96,7 +98,7 @@ fn unscope_tangent_rib_keeps_the_cell_centre_rest() {
     let path_x = 0.25 - (3.0 + 0.04 + 0.15);
     let segs = vec![(p(path_x, -2.0, 2.0), p(path_x, 2.0, 2.0))];
     let arcs = vec![None];
-    let r = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, Some(&stock), None).expect("judged");
+    let r = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, Some(&stock), None, None).expect("judged").rest;
     assert!(r.0 > 0.12, "no-scope tangent rib must keep the cell-centre rest, got {}", r.0);
 }
 
@@ -135,7 +137,7 @@ fn hidden_rest_skips_vertical_curved_wall_chord_sliver() {
     let part = closed_cyl(5.0, 0.0, 10.0, 0.0, 4, 72);
     let (x0, y0, cell, nx, ny) = (4.99, -0.02, 0.002, 10, 20);
     let top = part_surface(&part, x0, y0, cell, nx, ny);
-    let (rest, _) = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, None, None).expect("judged");
+    let (rest, _) = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, None, None, None).expect("judged").rest;
     assert_eq!(rest, 0.0, "vertical curved-wall sliver must not trigger hidden rest, got {rest}");
 
     // Counter-test: real steep overhang (0.5 mm run >= 0.02 mm) stays reported.
@@ -143,7 +145,7 @@ fn hidden_rest_skips_vertical_curved_wall_chord_sliver() {
     with_real.push(Triangle::new(p(-2.0, -0.25, 3.0), p(2.0, -0.25, 3.0), p(0.0, 0.25, 7.0)));
     with_real.push(Triangle::new(p(-2.0, -0.25, 4.0), p(2.0, -0.25, 4.0), p(0.0, 0.25, 8.0)));
     let top_real = part_surface(&with_real, -0.05, -0.05, 0.02, 5, 5);
-    let (rest_real, _) = hidden_rest(&with_real, &segs, &arcs, &top_real, (-0.05, -0.05, 0.02), 5, 5, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, None, None).expect("judged");
+    let (rest_real, _) = hidden_rest(&with_real, &segs, &arcs, &top_real, (-0.05, -0.05, 0.02), 5, 5, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, None, None, None).expect("judged").rest;
     assert!(rest_real > 1.0, "real 0.5 mm-run steep overhang must still report hidden rest, got {rest_real}");
 }
 
@@ -153,7 +155,7 @@ fn hidden_rest_keeps_finely_subdivided_leaning_overhang() {
     let arcs = vec![None];
     let check = |part: &[Triangle], (x0, y0, cell, nx, ny): (f64, f64, f64, usize, usize), label: &str| {
         let top = part_surface(part, x0, y0, cell, nx, ny);
-        let (rest, _) = hidden_rest(part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, None, None).expect("judged");
+        let (rest, _) = hidden_rest(part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, None, None, None).expect("judged").rest;
         assert!(rest > 1.0, "{label}: occluded floor must report hidden rest, got {rest}");
     };
     for &(n, t_junc, z_gap, label) in &[

@@ -92,8 +92,8 @@ impl State {
 
     fn show_post_error(&mut self, request: PostRequest, why: String) -> bool {
         match request {
-            PostRequest::Program(path) => self.show_program_post(path, Err(why)),
-            PostRequest::PerOp { dir, .. } => self.show_per_op_post(dir, Err(why)),
+            PostRequest::Program(path) => self.show_program_post(path, Err(why.into())),
+            PostRequest::PerOp { dir, .. } => self.show_per_op_post(dir, Err(why.into())),
         }
     }
 
@@ -120,11 +120,11 @@ impl State {
         count_read();
         let out = match request {
             PostRequest::Program(path) => {
-                let result = posting::post_mounts(&self.world, &path);
+                let result = posting::refusal::post_mounts(&self.world, &path);
                 self.show_program_post(path, result)
             }
             PostRequest::PerOp { dir, program } => {
-                let result = posting::post_per_op(&self.world, &dir, &program).map(|files| {
+                let result = posting::refusal::post_per_op(&self.world, &dir, &program).map(|files| {
                     let left = posting::leftover_files(&dir, &program, &files);
                     (files, left)
                 });

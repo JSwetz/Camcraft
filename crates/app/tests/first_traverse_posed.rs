@@ -154,6 +154,8 @@ fn laid_bar_on(rig: Rig, clearance: f64) -> Result<(World, OpStatus, Vec<Warning
         stated_axis: None,
         picks: Default::default(),
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     };
     h.execute(&world, CreateOperation::new(&world, "OP", BALL, SrcRef::Entity("bar".into()), p).expect("create"));
     let cmd = GenerateOperation::new(&world, "OP").map_err(|e| format!("{e:?}"))?;

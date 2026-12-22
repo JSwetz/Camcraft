@@ -10,6 +10,10 @@ use camcraft_app::post::{engine, ProgramId, WarnInfo};
 use camcraft_app::post_refusal_groups::warning_list;
 use camcraft_app::verify::Warning;
 
+/// #5859 I3: the window's posts carry this data in their refusal.
+#[path = "refusal_findings.rs"]
+mod refusal_findings;
+
 /// An operation name with the join separator and the count words of the
 /// refusal text in it.
 const HOSTILE: &str = "Contour; 2 warning(s): Plain";
@@ -51,7 +55,7 @@ fn engine_output(world: &World, cps: &str) -> engine::PostOutput {
 }
 
 fn gouge_info(op: &str) -> WarnInfo {
-    WarnInfo { op: op.into(), kind: "gouge", at: Some(3), blocks_post: true }
+    WarnInfo { op: op.into(), kind: "gouge", at: Some(3), blocks_post: true, finding: serde_json::json!({ "gouge": { "at": 3 } }) }
 }
 
 #[test]
@@ -72,7 +76,7 @@ fn each_verifier_warning_reaches_the_refusal_with_its_own_operation_kind_and_mov
         vec![
             Some(gouge_info(HOSTILE)),
             Some(gouge_info(PLAIN)),
-            Some(WarnInfo { op: PLAIN.into(), kind: "rapid_in_part", at: Some(5), blocks_post: true }),
+            Some(WarnInfo { op: PLAIN.into(), kind: "rapid_in_part", at: Some(5), blocks_post: true, finding: serde_json::json!({ "rapid_in_part": { "at": 5 } }) }),
         ],
         "{:#?}",
         out.findings

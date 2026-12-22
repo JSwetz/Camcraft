@@ -31,14 +31,16 @@ fn mesh_from_boxes(boxes: &[(Point3, Point3)]) -> Mesh {
     Mesh::from_facets(tris)
 }
 
+/// Ball on a narrow shank (< diameter) with short flutes so 25 mm I-bar
+/// overhangs stay within upright reach (#7588) while testing #7262 scoping.
 fn ball_tool(diameter: f64) -> Tool {
     let base = catalog().into_iter().next().map(|(_, t)| t).expect("catalog tool");
     Tool {
         kind: ToolKind::BallNose,
         diameter,
         flutes: Some(2),
-        flute_len: 12.0,
-        shank_d: diameter.max(6.0),
+        flute_len: 9.0,
+        shank_d: diameter * 0.8,
         shank_len: 36.0,
         holder_d: 44.0,
         holder_len: 35.0,
@@ -304,4 +306,48 @@ fn finish3d_avoid_only_and_disjoint_area_pick_behave_safely() {
             "empty target surface with surviving cuts must block post, got: {ws:?}"
         ),
     }
+}
+
+#[test]
+fn finish3d_scoped_inside_web_ignores_overhang_outside_picked_face() {
+    // I-bar with a raised center pad over the solid web (X -8..8, Z 40..42)
+    // and full rectangular block stock enclosing outer overhangs (|X| > 10).
+    let part = mesh_from_boxes(&[
+        (Point3::new(-40.0, -20.0, 0.0), Point3::new(40.0, 20.0, 5.0)),
+        (Point3::new(-10.0, -20.0, 5.0), Point3::new(10.0, 20.0, 30.0)),
+        (Point3::new(-40.0, -20.0, 30.0), Point3::new(40.0, 20.0, 40.0)),
+        (Point3::new(-8.0, -18.0, 40.0), Point3::new(8.0, 18.0, 42.0)),
+    ]);
+    let stock = cube(Point3::new(-40.0, -20.0, 0.0), Point3::new(40.0, 20.0, 42.3));
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("PART", part));
+    h.execute(&world, ImportModel::from_mesh("STK", stock));
+    h.execute(
+        &world,
+        SetStock::new(&world, StockShape::FromModel { source: "STK".into() }, Location::default())
+            .expect("stock from model"),
+    );
+    h.execute(&world, AddTool::new(&world, TOOL, ball_tool(6.0)).expect("ball"));
+    let part_e = model::find_by_name(&world, "PART").expect("part");
+    let feats = model::features_of(&world, &part_e).expect("features");
+    let pad_top = feats
+        .faces
+        .iter()
+        .find(|f| matches!(f.kind, FaceKind::Planar) && f.normal[2] > 0.9 && (f.offset - 42.0).abs() < 1e-3)
+        .map(|f| f.id)
+        .expect("center pad top face");
+    let op = finish_op(SrcRef::Selection(vec![GeoSel { entity: "PART".into(), feature: FeatureSel::Face(pad_top) }]), 43.0, 41.0);
+    let (_path, warns) = operation::generate(&world, &op, "Scoped web finish").expect("generate scoped 3D Finish");
+    let blocking: Vec<&Warning> = warns.iter().filter(|w| w.blocks_post()).collect();
+    assert!(blocking.is_empty(), "overhangs outside the picked face must not block post, got: {blocking:?}");
+
+    // Complementary pin: unscoped Finish3D on the same part still catches outer flange overhangs.
+    let mut unscoped = op.clone();
+    unscoped.src = SrcRef::Entity("PART".into());
+    let (_u_path, u_warns) = operation::generate(&world, &unscoped, "Unscoped finish").expect("generate unscoped 3D Finish");
+    assert!(
+        u_warns.iter().any(|w| w.blocks_post()),
+        "unscoped Finish3D over the outer overhangs must still block post, got: {u_warns:?}"
+    );
 }

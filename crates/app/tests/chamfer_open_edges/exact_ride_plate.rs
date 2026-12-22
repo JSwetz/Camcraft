@@ -29,12 +29,13 @@ fn plate() -> Doc {
     let (mesh, chord, file_tolerance, faces) = READ.get_or_init(|| {
         let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step");
         let read = ImportModel::new(&file).expect("the plate reads");
-        (read.mesh, read.coarse_mm, read.file_tolerance, read.brep_faces)
+        (read.mesh().clone(), read.coarse_mm(), read.file_tolerance(), read.brep_faces())
     });
     let (w, mut h) = (camcraft_app::world::new_world(), History::default());
-    let mut cmd = ImportModel::from_mesh("part", mesh.clone()).with_fidelity(*chord);
-    cmd.file_tolerance = *file_tolerance;
-    cmd.brep_faces = faces.clone();
+    let cmd = ImportModel::from_mesh("part", mesh.clone())
+        .with_fidelity(*chord)
+        .with_file_tolerance(*file_tolerance)
+        .with_brep_faces(faces.clone());
     h.execute(&w, cmd);
     h.execute(&w, SetStock::new(&w, StockShape::FromModel { source: "part".into() }, Default::default()).expect("stock"));
     let tool = catalog().into_iter().find(|(n, _)| *n == CONE).map(|(_, t)| t).expect("catalog cone");

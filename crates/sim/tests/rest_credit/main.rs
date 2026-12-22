@@ -2,6 +2,7 @@
 //! Provenance: our own test layout (AGENTS.md "New tests join a directory suite", #919); each
 //! module keeps its own provenance and Gate map.
 
+mod cross_bore_reach;
 mod edge_break_credit;
 mod edge_volume_credit;
 mod hidden_rest_banded;

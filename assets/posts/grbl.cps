@@ -10,7 +10,9 @@
 // used; original work. The goldens lock this file's decisions.
 // #7321: the Carbide Motion refusals cite Carbide 3D's public guide
 // "Supported G-codes" (behaviour only).
-description = "Grbl 1.1 (3-axis mill, G20/G21 from the document, G2/G3, drill cycles written as G0/G1/G4 moves, M0 tool change; no G41/G42, no tapping, no probing)";
+// #8076: the indexed A is the design of our own linuxcnc.cps (#6743) and
+// grblhal.cps (#714), for Grbl builds that have an A axis.
+description = "Grbl 1.1 (3-axis mill, G20/G21 from the document, G2/G3, drill cycles written as G0/G1/G4 moves, M0 tool change; no G41/G42, no tapping, no probing; indexes the A of a Grbl 4-axis machine, not verified on a machine)";
 vendor = "Camcraft";
 legal = "Original clean-room work; public documentation only";
 certificationLevel = 1;
@@ -22,6 +24,7 @@ workOffsetIndex = true; // reads the 1-based WorkOffset number (#1385)
 workOffsetMax = 6;      // G54..G59, per the Grbl 1.1 command list
 coolantModes = true; // reads PARAM Coolant (#112/#150)
 millSpindleReverse = true; // #4292: reads PARAM MillSpindle (#988): M4 only for a machine that states a spindle direction output
+uprightReturn = true; // #8076: on a Grbl 4-axis machine, every section starts with a machine-Z retract and an absolute index
 afterModes = true;   // reads PARAM AfterOperation (#110)
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #2189: switches end units before M30 when asked
@@ -174,7 +177,11 @@ function writeHeaderExtras() {
     }
   }
 }
-function xyz(p) { return [wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ)]; }
+function xyz(p) {
+  if (!aSection) return [wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ)];
+  var q = turnedTip(p.X, p.Y, p.Z);  // #8076: the frame of the indexed A
+  return [w("X", q[0]), w("Y", q[1]), w("Z", q[2])];
+}
 function wo(letter, v, o) { return has(v) ? letter + fu(v - o) : ""; }  // axis word, origin-relative
 function arcWord(k, v) { return wo(k, v, k === "X" ? orgX : (k === "Y" ? orgY : orgZ)); }  // #3442: a position word as written, for arcFate
 function msg(s) {  // counted warning where the host offers message()
@@ -237,8 +244,112 @@ var tapRefused = false;   // the tapping refusal, once per program
 var tiltRefused = false;  // one named refusal per program, not per line
 function tiltOk(p) {  // this post is 3-axis: a tilted record is refused
   if (!has(p.A)) return true;
-  if (!tiltRefused) { tiltRefused = true; msg("tilted move - the Grbl 1.1 post is 3-axis and has no rotary or RTCP output"); }
+  if (!tiltRefused) { tiltRefused = true; msg(aWhy ? "tilted move - the Grbl 1.1 post indexes one A about +X that turns the part; the A of this machine cannot be used: " + aWhy : "tilted move - the Grbl 1.1 post is 3-axis and has no rotary or RTCP output"); }
   return false;
+}
+
+// ------------------------------------------------------ the 4th axis
+// #8076: on the machine model "Grbl 4-axis" (as grblhal.cps reads
+// "grblHAL 4-axis", #714) its one work-turning A about +X is INDEXED. Stock
+// Grbl 1.1 has three axes; the machine needs a build with an A. What turns
+// the A on is open, and the model name is the narrow reading of it. Sources:
+// docs/decisions/8076-grbl-indexed-a.md.
+// - Every section states its A at its first motion, 0 for an upright one:
+//   Z to the machine's stated safe height (G53), then `G0 A..` alone on its
+//   line, then X Y at that height. No section assumes where the last one,
+//   a jog or the last program left the table.
+// - Then the moves are 3-axis, in the turned frame: the tip relative to
+//   the work offset turned by -A about X. So Y0 Z0 is the A centerline.
+// - What it cannot write is refused by name: see indexFor.
+// On any other machine, a stated A included, tiltOk judges a tilt as before.
+// A "Grbl 4-axis" whose A this post cannot turn gets the reason in the refusal.
+var A_MODEL = "Grbl 4-axis";
+var A_EPS = 1e-6;
+var aAxis;               // undefined: not judged; null: no A this post can turn
+var aWhy = "";           // why the A of an A_MODEL machine cannot be turned
+var aSection = null;     // the angle this section is indexed to, degrees
+var previousA = 0;       // the last section's angle
+var sectionMode = "";    // PARAM SectionMode
+var partTurned = false;  // PARAM PartTurn: the setup turns the part
+var wcsYaw = 0;          // PARAM WcsYaw
+var statedStart = {};    // the PARAM StartX/Y/Z this section states itself
+var aRefused = false;    // one named refusal per program; nothing posts after it
+function fa(v) { return trim(Number(v).toFixed(3)); }  // degrees, never scaled
+function aRotary() {
+  if (aAxis !== undefined) return aAxis;
+  aAxis = null;
+  var m = typeof machine !== "undefined" && machine ? machine : {};
+  if (m.model !== A_MODEL) return null;
+  var rs = m.rotaries || [], r = rs[0] || {}, d = r.direction || [];
+  if (rs.length !== 1 || String(r.name || "").toUpperCase() !== "A") aWhy = "the machine does not state one rotary, an A";
+  else if (!(d[0] > 0) || Math.abs(d[1]) > A_EPS || Math.abs(d[2]) > A_EPS) aWhy = "its axis is not +X";
+  else if (r.turnsPart !== true) aWhy = "it does not turn the part";
+  else if (r.signConvention !== "tool_rh") aWhy = "its sign convention is " + r.signConvention + ", not tool_rh";
+  else if (r.rollover === true) aWhy = "it rolls over";
+  else if (r.parent || r.pivot || r.offset || r.zeroOffset || m.rtcp) aWhy = "it states a parent, a pivot, an offset or RTCP";
+  else aAxis = { travel: r.travel };
+  return aAxis;
+}
+function aRefuse(s) {
+  if (!aRefused) msg(coolantWho() + s);
+  aRefused = true;
+  return false;
+}
+// The angle about X a stated pose stands for, null when no A about X
+// reaches it. The tool axis is Rz(C) Ry(B) Rx(A) Z; an A about X reaches
+// (0, -sin a, cos a) only.
+function toolAngle(a0, b0, c0) {
+  if (Math.abs(c0) > A_EPS) return null;
+  var r = Math.PI / 180, ca = Math.cos(a0 * r);
+  if (Math.abs(ca * Math.sin(b0 * r)) > 1e-9) return null;
+  var a = Math.atan2(Math.sin(a0 * r), ca * Math.cos(b0 * r)) / r;
+  return a <= -180 + A_EPS ? 180 : a;  // one name for the face underneath
+}
+// Before every motion: true when the record may post. The section's first
+// motion indexes A. `what` names a record that is no straight move.
+function indexFor(p, what) {
+  var ax = aRotary();
+  if (ax === null) return tiltOk(p);
+  if (aRefused) return false;
+  if (partTurned) {
+    return aRefuse("the setup turns the part - this post does not index a turned setup; tilt the operations of one setup instead, or post the setup on a machine file without an A and clamp the part again");
+  }
+  if (Math.abs(wcsYaw) > A_EPS) return aRefuse("a work offset turned about Z on a machine with an A about X - the A centerline would leave the X axis");
+  if (sectionMode === "simultaneous 5-axis") return aRefuse("A turns inside the operation - the Grbl 1.1 post writes an indexed A only");
+  var tilted = has(p.A) || has(p.B) || has(p.C), a = 0;
+  if (tilted) {
+    var a0 = Number(p.A) || 0, b0 = Number(p.B) || 0, c0 = Number(p.C) || 0;
+    a = toolAngle(a0, b0, c0);
+    if (a === null) return aRefuse("tilt A" + fa(a0) + " B" + fa(b0) + " C" + fa(c0) + " - an A about X cannot reach it, and the Grbl 1.1 post writes no B or C word");
+    a = Number(fa(a));     // the frame turns by the angle that is written
+  } else if (aSection !== null ? aSection !== 0 : (sectionMode === "3+2 indexed" || (previousA !== 0 && sectionMode !== "3-axis"))) {
+    return aRefuse((what || "move") + " without an A angle in or after an indexed section - its pose is not stated");
+  }
+  if (aSection !== null && a !== aSection) return aRefuse("A turns inside the operation - the Grbl 1.1 post writes an indexed A only");
+  if (a !== 0 && what) return aRefuse("indexed " + what + " - the Grbl 1.1 post writes straight moves only on an indexed A");
+  if (aSection !== null) return true;
+  var t = ax.travel;
+  if (!t || !has(t[0]) || !has(t[1])) return aRefuse("the machine states no A travel - the post cannot check A" + fa(a));
+  if (a < t[0] || a > t[1]) return aRefuse("A" + fa(a) + " is outside the stated A travel " + fa(t[0]) + " to " + fa(t[1]));
+  var z = machineSafeZ();
+  if (z === null) return aRefuse("the machine states no safe Z - A turns only at the Z axis's safe_retract (machine coordinates) of a machine that homes");
+  block(["G53", "G0", "Z" + fu(z)]);
+  block(["G0", "A" + fa(a)]);
+  aSection = a;
+  xyUnknown = true;        // the turned frame has its own X Y
+  return true;
+}
+// The tip in the turned frame, relative to the work offset (mm).
+function turnedTip(x, y, z) {
+  var t = aSection * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+  return [x - orgX, (y - orgY) * c + (z - orgZ) * s, (z - orgZ) * c - (y - orgY) * s];
+}
+function indexNotes() {  // the header, only on a machine this post indexes
+  if (aRotary() === null) return;
+  note("4TH AXIS OUTPUT NOT VERIFIED ON A MACHINE - AIR CUT FIRST");
+  note("NEEDS A GRBL BUILD WITH AN A AXIS - STOCK GRBL 1.1 HAS THREE");
+  note("HOME FIRST - A0 = PART UPRIGHT, +A TURNS ITS -Y FACE UP");
+  note("WORK ZERO: Y0 Z0 ON THE A CENTERLINE");
 }
 
 // ------------------------------------------------------------ coolant
@@ -395,6 +506,7 @@ function onOpen() {
   inch = typeof postOptions !== "undefined" && postOptions && postOptions.Units === "inch"; // #902: the document's unit, never the machine file's
   var nm = (typeof machine !== "undefined" && machine.name) || "CAMCRAFT";
   note(clean(nm) || "CAMCRAFT");
+  indexNotes();
   writeHeaderExtras();
   block([inch ? "G20" : "G21", "G17", "G90", "G91.1", "G94", "G40", "G80", optBool("clearG92", false) ? "G92.1" : ""]);  // #4292
 }
@@ -455,6 +567,10 @@ function onParameter(name, value) {
   if (name === "AfterOperation") { afterAsk = String(value || ""); return; }
   if (name === "SetupChange") { setupNext = clean(value); return; }
   if (name === "Smoothing") { smoothTol = Number(value) || 0; return; }
+  if (name === "SectionMode") { sectionMode = String(value || ""); return; }  // #8076
+  if (name === "PartTurn") { partTurned = true; return; }
+  if (name === "WcsYaw") { wcsYaw = Number(value) || 0; return; }
+  if (name === "StartX" || name === "StartY" || name === "StartZ") { statedStart[name] = has(value); return; }
   if (name === "SmoothingMode") { smoothMode = String(value || ""); return; }
   if (name === "WorkOffset" && value) wcsWord = workOffsetName(Number(value));
   else if (name === "OriginX" && has(value)) orgX = Number(value);
@@ -576,6 +692,12 @@ function endPreamble() {
   if (!sectionOpen) return;
   restorePlane();            // the plane never leaks past its section
   sectionOpen = false;
+  previousA = aSection || 0; // #8076: the next section states its own pose
+  aSection = null;
+  sectionMode = "";
+  partTurned = false;
+  wcsYaw = 0;
+  statedStart = {};
   smoothOff();
   owedDwell();
   if (coolant) block(["M9"]);
@@ -627,6 +749,12 @@ function traverseZ(z) {
 function xyFirst(x, y, z) {
   if (!xyUnknown || !has(x) || !has(y)) return true;
   traversedAt = null;
+  if (aSection !== null) {   // #8076: at the machine Z where A was turned
+    var q = turnedTip(x, y, z);
+    block(["G0", w("X", q[0]), w("Y", q[1])]);
+    xyUnknown = false;
+    return true;
+  }
   var tz = traverseZ(z);
   if (tz === null) {
     if (!traverseRefused) {
@@ -649,6 +777,13 @@ function xyFirst(x, y, z) {
 // the feed runs only the stretch it planned.
 function startXY(p) {  // false: refused (#1682), the caller writes nothing
   if (!xyUnknown) return true;
+  if (aSection !== null) {   // #8076: the engine's modal start is in the last section's frame
+    if (!(statedStart.StartX && statedStart.StartY && statedStart.StartZ)) return aRefuse("the first move after the index is a feed, and the section states no start point");
+    if (!(p.FeedRate > 0)) return aRefuse("the first move after the index is a feed with no feed rate");
+    xyFirst(p.StartX, p.StartY, p.StartZ);
+    block(["G1", w("Z", turnedTip(p.StartX, p.StartY, p.StartZ)[2]), fw(p.FeedRate)]);
+    return true;
+  }
   var ok = (has(p.StartX) && has(p.StartY)) ? xyFirst(p.StartX, p.StartY, p.StartZ) : xyFirst(p.X, p.Y, p.Z);
   if (!ok) return false;
   // #1616: not when the stated traverse height already is it.
@@ -663,14 +798,14 @@ function startXY(p) {  // false: refused (#1682), the caller writes nothing
 function onRapid() {
   startPreamble();
   seeZ(properties.Z);
-  if (!tiltOk(properties)) return;
+  if (!indexFor(properties, "")) return;
   if (!xyFirst(properties.X, properties.Y, properties.Z)) return;  // #1682: refused - the move is not written
   block(["G0"].concat(xyz(properties)));
 }
 function onLinear() {
   startPreamble();
   seeZ(properties.Z); seeZ(properties.StartZ);
-  if (!tiltOk(properties)) return;
+  if (!indexFor(properties, "")) return;
   if (spindleStopped("feed move G1")) return;
   if (!startXY(properties)) return;  // #1682: refused - the move is not written
   block(["G1"].concat(xyz(properties), [fw(properties.FeedRate)]));
@@ -681,7 +816,7 @@ function onCircular() {
   // #3442: an arc whose written ends coincide is no arc block (arcFate, PRELUDE).
   var fate = arcFate(arcWord, arcIncOf(fu));  // #3474: I J K are increments from the start
   if (fate !== "arc") { if (fate === "linear") onLinear(); return; }
-  if (!tiltOk(properties)) return;
+  if (!indexFor(properties, "arc")) return;
   if (spindleStopped("arc move " + (properties.CircularDirection === "CW" ? "G2" : "G3"))) return;
   var p = properties;
   seeZ(p.Z); seeZ(p.StartZ);
@@ -782,6 +917,7 @@ var pendingDwell = null; // {z, s}: the open hole's dwell, owed at its bottom
 function onCycle() {
   startPreamble();
   owedDwell();
+  if (aRotary() !== null && (sectionMode === "3+2 indexed" || aSection)) { aRefuse("indexed drill cycle - the Grbl 1.1 post writes straight moves only on an indexed A"); return; }
   var p = properties;
   seeZ(p.R);
   if (p.CycleType === "BORE") {

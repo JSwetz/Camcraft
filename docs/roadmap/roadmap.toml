@@ -1,6 +1,6 @@
 [roadmap]
 version = 1
-updated = "2026-12-07"
+updated = "2026-12-22"
 rule = "Core issues of an area are the issues listed in its milestones (not parked, not in close) that carry label P1, P2, P3 or P4 when the board runs; if an area has fewer than 10 such issues, every issue listed in its milestones is a core issue. An issue counts as done when it is closed on GitHub (completed or not planned). Area percent = done core issues / all core issues x 100, rounded down. An area is 80% functional when (1) area percent >= its target_percent, (2) no open issue with label P1 is listed in its milestones, and (3) a person has checked its exit_criteria and at most two of them fail; the check is recorded, one line per criterion with pass or fail, in the roadmap PR that moves the area to status later and the next area by order to status active. The board computes (1) and (2); (3) is the only manual step. A new core issue filed into an active area lowers the percent; that is intended."
 open_areas = 1
 
@@ -12,7 +12,7 @@ order = 1
 status = "active"
 target_percent = 80
 labels = ["area:2d", "pathkernel.v2"]
-summary = "Correct, gouge-free toolpaths for the everyday 2D/2.5D jobs (Pocket, Contour, Face, Drill, Slot, Chamfer, Bore, Thread) and the path kernel foundation that every later area waits on: land the in-review kernel and entry fixes, close the open 2D safety defects, unblock the refusals users hit, then move the 2D operations onto the kernel."
+summary = "Correct, gouge-free toolpaths for the everyday 2D/2.5D jobs (Pocket, Contour, Face, Drill, Slot, Chamfer, Bore, Thread) on one path kernel (Pathplanner V2, #4023). Order since 2026-12-22: land the fixes in review, then the V2 steps 1 to 10 (land the V2 work in review, wire V2 through the application, give 2D Contour, 2D Pocket, 2D Adaptive and 2D Offset each feature of today, then the other phase-1 kinds, then each other family), then the open 2D safety defects and refusals of the old planners. Each open P1 and P2 is still picked first. A V2 path stays behind DEBUGGING V2 PATHS (off by default) and is not posted until the maintainer switches its kind. Since the maintainer's decision of 2026-12-22 (record on #4023), the V2 work of all families is in this area, in dependency order: step 1 in review; step 2 application wiring; step 3 the four kinds of #4895; step 4 the other 2D phase-1 kinds; step 5 3D Pocket; step 6 Drill, Probe, Center Punch and the sheet profiles; step 7 turning; step 8 3D Finish and Deburr; step 9 wire and sinker EDM; step 10 multi-axis and rotary."
 why_here = "A machinist buys a CAM program for 2D pockets, contours and holes first; a gouge or wrong plunge here hurts the most users.\nThe path kernel (4023, 4878-4881) blocks the 3D, lathe, multi-axis and sheet waves, so it must land before any of those areas."
 exit_criteria = [
   "A 2D pocket with two islands and a helix entry generates, simulates with zero gouge findings and posts for Haas, Fanuc and LinuxCNC without a manual edit.",
@@ -31,6 +31,72 @@ goal = "Merge the fixes that already wait on side branches, safety first; their 
 issues = [4555, 4615, 4636, 4556, 4557, 4629, 4648, 4652, 4800, 4619, 4679, 4745, 4852, 5003, 5608, 5611, 5612, 5641, 5671, 5781, 5826, 4879, 4714, 4715, 5603, 1449, 3325, 3868, 3933, 4308, 4444, 4718, 4878, 3753, 4634, 4801, 4819, 4881, 5035]
 
 [[area.milestone]]
+id = "pathkernel-2d-v2-s01"
+name = "Path kernel V2, step 1: land the V2 work that is in review"
+goal = "Merge the open V2 pull requests in the order of their stacks, each with its counted review: the guides and recipes of #4895 step c and the finish step (#7689, #7701, #7709, #7718); the kernel stage fixes; 2D Contour outside and conventional (#8051, #8176); then 2D Pocket (#7797) and 2D Adaptive (#7894) on V2 with their first feature slices (#7952, #7957). #5332 is closed without a merge; what is missing comes in small PRs."
+issues = [4895, 7613, 7378, 7646, 7656, 7753, 7783, 7941, 7990, 7944, 7775, 7786, 7798, 7796, 7793]
+
+[[area.milestone]]
+id = "pathkernel-2d-v2-s02"
+name = "Path kernel V2, step 2: V2 wired through the application"
+goal = "A V2 path is handled correctly in each layer, for each kind that V2 plans now or later: one parity table for the features of each kind (#8186), the experimental mark in the status line and the operation list (#8179), no path of the other planner shown as current (#8181), planner choice and planner report on MCP, CLI and script (#8180), one file set for each operation (#4880), and the post-merge gate inside its time limit with the kernel tests (#4883, #4743). The post hold on app, script, CLI and MCP is on main already; #8193 adds one test for each route. #8193, #8194 and #8195 come from the comparison of side/path-kernel with main (#5332 does not merge)."
+issues = [8186, 8179, 8193, 8181, 8180, 8194, 8195, 4880, 7710, 4883, 4743, 7382]
+
+[[area.milestone]]
+id = "pathkernel-2d-m4"
+name = "Path kernel V2, step 3: 2D Contour, 2D Pocket, 2D Adaptive and 2D Offset with each feature of today"
+goal = "Each feature that the old planner of these four kinds has works on V2 or is refused by name with an issue: first 2D Contour (#7778, #7780, #7782, #8182 to #8185, #7928, #7537), then 2D Pocket (#7790 to #7792, #7794, #7795, #7945, #7494, #7438), then 2D Adaptive (#7799 to #7802; the old-planner defects #7374 to #7376 close as fixed by the core, #7377 stays P1), then 2D Offset (#4884). The two-planner comparison test reads each feature. The three controls of #4895 pass as law tests. Then the maintainer has the readings to decide the switch of each kind."
+issues = [4023, 4886, 7778, 7780, 7782, 8182, 8183, 8184, 8185, 7928, 7537, 7790, 7791, 7792, 7794, 7795, 7945, 7494, 7438, 7799, 7800, 7801, 7802, 7377, 7374, 7375, 7376, 4884, 3750, 3752, 3754, 3756, 4574, 4610, 5356, 4558, 4241, 4260, 4236, 4760]
+
+[[area.milestone]]
+id = "pathkernel-2d-v2-s04"
+name = "Path kernel V2, step 4: the other 2D phase-1 kinds"
+goal = "One kind at a time, in this order: Face, Circular, Bore, Thread, Trace, Engrave, 2D Chamfer, V-Carve, Slot, Trochoidal slot, Slot Undercut. Each kind: record the baseline (on main for each kind), add the recipe behind DEBUGGING V2 PATHS, add the kind to the two-planner comparison test, file one issue for each refused feature group. 3D Pocket (#4887) is step 5."
+issues = [4885, 4888, 4889, 4890, 4891, 4892, 4893, 4894, 4896, 4897, 4898]
+
+[[area.milestone]]
+id = "pathkernel-2d-v2-s05"
+name = "Path kernel V2, step 5: 3D Pocket"
+goal = "3D Pocket planned on the kernel behind DEBUGGING V2 PATHS, with the reach judge of the old side, each feature of today or a refusal by name, and the two-planner comparison test."
+issues = [4887]
+
+[[area.milestone]]
+id = "pathkernel-2d-v2-s06a"
+name = "Path kernel V2, step 6a: Drill, Probe and Center Punch"
+goal = "Point sites, cycle steps and cycle linking in the kernel, then axial Drill, Probe and Center Punch behind the planner choice. The baseline and the safety matrix (#4946) come first."
+issues = [4946, 4947, 4948, 4949, 4950, 8187]
+
+[[area.milestone]]
+id = "pathkernel-2d-v2-s06b"
+name = "Path kernel V2, step 6b: sheet profiles (plasma, waterjet, laser)"
+goal = "First the baseline and the safety matrix (#4907), then the kerf, containment, process-off travel and pierce stages (#4908 to #4911), then Plasma, Waterjet and Laser Profile behind the planner choice. #4914 (Laser Profile) waits for #4081 (the Laser Profile operation), which is in sheet-edm-m3."
+issues = [4907, 4908, 4909, 4910, 4911, 4912, 4913, 4914]
+
+[[area.milestone]]
+id = "pathkernel-2d-v2-s07"
+name = "Path kernel V2, step 7: turning"
+goal = "First the lathe Z-X plan and the list of the 12 turning kinds on the switch (#4934), then the nose offset (#4938), then one kind at a time, in the order of the blocked-by links: Profile Finish, Profile Rough, Facing, Groove, Chamfer, Taper and Multi-Pass, Parting, Boring, Threading, Form, the start and exit picks, and the live-tooling cross Drill."
+issues = [4934, 4938, 4936, 4935, 4937, 4939, 4940, 4941, 4942, 4944, 4945, 4943, 4951]
+
+[[area.milestone]]
+id = "pathkernel-2d-v2-s08"
+name = "Path kernel V2, step 8: 3D Finish and Deburr"
+goal = "First the baseline and the safety matrix (#4953), then the ball contact (#4954), then each guide stage with its recipes: Waterline, Parallel and its family, Pencil and Corner, Flow, Geodesic, then Deburr."
+issues = [4953, 4954, 4955, 4956, 4957, 4958, 4959, 4960, 4961, 4962, 4963, 4964, 4965, 4966, 4968, 4969, 4970, 4971, 4972]
+
+[[area.milestone]]
+id = "pathkernel-2d-v2-s09"
+name = "Path kernel V2, step 9: wire and sinker EDM"
+goal = "First the checked motion contracts for EDM and multi-axis (#4915), then vertical and tapered Wire Contour, Sinker Burn and Sinker Side Burn, off by default."
+issues = [4915, 4916, 4917, 4918, 4919]
+
+[[area.milestone]]
+id = "pathkernel-2d-v2-s10"
+name = "Path kernel V2, step 10: multi-axis and rotary"
+goal = "First the oriented links and tool sweeps (#4920), then 5-axis Contour, Parallel and Flow, Multi-Axis Contour, Swarf and Advanced Swarf, the rotary kinds with Rotary Guided (#8188), Multi-Axis Rough and Multi-Axis Deburr, off by default."
+issues = [4920, 4921, 4922, 4923, 4924, 4925, 4926, 4927, 4928, 4929, 4930, 4931, 4932, 8188]
+
+[[area.milestone]]
 id = "pathkernel-2d-m2"
 name = "2D safety defects"
 goal = "No open 2D defect can post a gouge, a plunge into solid or a wrong depth."
@@ -41,12 +107,6 @@ id = "pathkernel-2d-m3"
 name = "2D jobs a user cannot finish"
 goal = "Legal 2D jobs that are refused today generate and post."
 issues = [5811, 4324, 2734, 5621, 2108, 3702, 2884, 2912, 987, 6869]
-
-[[area.milestone]]
-id = "pathkernel-2d-m4"
-name = "2D operations on the path kernel"
-goal = "First #5332 (side branch sync to main), then the K0 revision 3 design PR (boundary field, distance field, hairpin turns), then #4895 milestone a (helix, flat circle, morphing spiral, finish: controls 1 and 2), milestone b (edge-walking fronts, #7378: control 3) and milestone c (offset rings and zigzag rows), each in its own PR; then each 2D operation planned on the kernel behind the setting. The old-planner defects #7374 to #7376 close as fixed by the core; #7377 stays P1; #7382 is the v1/v2 planner switch."
-issues = [5332, 4895, 7378, 7382, 7377, 7374, 7375, 7376, 4023, 4880, 4743, 4883, 4574, 4610, 5356, 4558, 4241, 4260, 4236, 4760, 3750, 3752, 3754, 3756, 4884, 4885, 4886, 4888, 4889, 4890, 4891, 4892, 4893, 4894, 4896, 4897, 4898, 4946, 4947, 4948, 4949, 4950, 7613]
 
 [[area.milestone]]
 id = "pathkernel-2d-m5"
@@ -257,8 +317,8 @@ order = 5
 status = "later"
 target_percent = 80
 labels = ["area:3d"]
-summary = "3D Pocket (rings and Adaptive) and 3D Finish (waterline, parallel, scallop and the other kinds) rough and finish mould and part surfaces without plunges, silent fallbacks or unreported rest stock, then move onto the path kernel."
-why_here = "3D work is the first breadth step a mill shop needs after 2D, and it depends on the kernel, posts and verify being right.\nIts kernel wave (4887, 4953-4972) waits on the area 1 foundation."
+summary = "3D Pocket (rings and Adaptive) and 3D Finish (waterline, parallel, scallop and the other kinds) rough and finish mould and part surfaces without plunges, silent fallbacks or unreported rest stock. The path kernel work of this family is in area pathkernel-2d since 2026-12-22."
+why_here = "3D work is the first breadth step a mill shop needs after 2D, and it depends on the kernel, posts and verify being right."
 exit_criteria = [
   "A mould core roughs with 3D Pocket Adaptive in under 2 minutes and reports any fallback to rings.",
   "No 3D Pocket pass-end lift or first pass runs through stock, and verify catches it if it does.",
@@ -292,12 +352,6 @@ name = "3D quality"
 goal = "Fewer extra levels and laps, logged fallbacks, faster finishing."
 issues = [5445, 5446, 3621, 3877, 1851, 6, 3624, 3634, 2467, 5591, 3511, 3512, 4671, 2743, 3760, 2371, 5837, 5864, 5865, 5875, 5907, 7854]
 
-[[area.milestone]]
-id = "3d-milling-m5"
-name = "3D on the path kernel"
-goal = "3D Pocket and each 3D Finish kind planned on the kernel behind the setting."
-issues = [4887, 4953, 4954, 4955, 4956, 4957, 4958, 4959, 4960, 4961, 4962, 4963, 4964, 4965, 4966, 4968, 4969, 4970, 4971, 4972]
-
 [[area.parked]]
 issues = [27, 939, 2922, 1893, 3374]
 reason = "later"
@@ -310,7 +364,7 @@ order = 6
 status = "later"
 target_percent = 80
 labels = ["area:turning"]
-summary = "Lathe jobs (face, turn, groove, bore, thread, part-off) post verified code for Tormach, LinuxCNC and Fanuc lathes; part-in-spindle and sub-spindle setups can be programmed without hand edits; turning moves onto the kernel."
+summary = "Lathe jobs (face, turn, groove, bore, thread, part-off) post verified code for Tormach, LinuxCNC and Fanuc lathes; part-in-spindle and sub-spindle setups can be programmed without hand edits. The path kernel work of this family is in area pathkernel-2d since 2026-12-22."
 why_here = "Turning is the second machine family most shops own; it needs its own posts and tool models but reuses the core.\nIts unverified G76 and collet checks are safety items, so it comes before the advanced areas."
 exit_criteria = [
   "A face, turn, drill and thread part on a Tormach 8L posts code that runs on PathPilot without a manual edit.",
@@ -339,12 +393,6 @@ name = "Lathe tools and quality"
 goal = "Insert shapes, thread data and lathe examples."
 issues = [4351, 892, 893, 5564, 5565, 1039, 1468, 3201, 5828, 2470, 2226, 3434, 1906, 6383]
 
-[[area.milestone]]
-id = "turning-m4"
-name = "Turning on the path kernel"
-goal = "Each turning kind planned on the kernel behind the setting."
-issues = [4934, 4935, 4936, 4937, 4938, 4939, 4940, 4941, 4942, 4943, 4944, 4945, 4951]
-
 [[area.parked]]
 issues = [3200, 4740]
 reason = "later"
@@ -358,7 +406,7 @@ status = "later"
 target_percent = 80
 labels = ["area:2d"]
 summary = "Plasma, laser and waterjet profiles, nesting of many parts on a sheet, and wire and sinker EDM posts that accept the ordinary words of their controls."
-why_here = "Profile cutting and EDM serve a separate set of shops; the mill core must be right first.\nIts kernel sheet recipes (4907-4914) wait on the area 1 foundation."
+why_here = "Profile cutting and EDM serve a separate set of shops; the mill core must be right first.\nIts kernel sheet recipes (4907-4914) are in area pathkernel-2d since 2026-12-22."
 exit_criteria = [
   "A DXF plate with holes cuts on plasma, laser and waterjet with pierce data for each process.",
   "Rapids never cross freed parts on a nested sheet.",
@@ -394,9 +442,9 @@ issues = [4578, 2160, 2163, 2161, 2166, 2398, 4579, 4725, 4987]
 
 [[area.milestone]]
 id = "sheet-edm-m5"
-name = "Sheet quality and kernel recipes"
-goal = "Lead rules, job reports, wire healing and the sheet recipes on the kernel."
-issues = [4590, 1884, 3047, 4589, 4595, 5052, 5053, 5054, 5107, 5318, 5060, 5102, 1905, 2873, 2695, 2696, 2692, 3842, 2703, 3179, 3183, 3218, 3613, 3983, 2871, 4907, 4908, 4909, 4910, 4911, 4912, 4913, 4914, 5858, 6384, 7811]
+name = "Sheet quality"
+goal = "Lead rules, job reports and wire healing. The sheet recipes on the path kernel (#4907 to #4914) are in area pathkernel-2d since 2026-12-22."
+issues = [4590, 1884, 3047, 4589, 4595, 5052, 5053, 5054, 5107, 5318, 5060, 5102, 1905, 2873, 2695, 2696, 2692, 3842, 2703, 3179, 3183, 3218, 3613, 3983, 2871, 5858, 6384, 7811]
 
 [[area.parked]]
 issues = [2164, 2399, 2402, 2404, 2405, 2406, 2408, 2409, 2613, 2614, 2615, 2616, 2617, 4580, 4592, 4593, 4594, 5101, 5103, 2702, 3941]
@@ -410,7 +458,7 @@ order = 8
 status = "later"
 target_percent = 80
 labels = ["area:multiaxis"]
-summary = "3+2 indexing, 4th-axis rotary strategies, 5-axis contour and swarf, and multi-axis deburr generate, verify and post on the common trunnion and rotary machines, then move onto the kernel."
+summary = "3+2 indexing, 4th-axis rotary strategies, 5-axis contour and swarf, and multi-axis deburr generate, verify and post on the common trunnion and rotary machines. The path kernel work of this family is in area pathkernel-2d since 2026-12-22."
 why_here = "Multi-axis is the advanced tier: fewer buyers, the hardest checks, and it leans on every earlier area.\nIts open safety items (kinematics mismatch, deburr that cuts 28 percent and says ok) are taken at once through the P1 exception."
 exit_criteria = [
   "A 3+2 job on a Haas TR trunnion and on a non-RTCP AC trunnion posts and verifies.",
@@ -444,12 +492,6 @@ id = "multiaxis-m4"
 name = "Multi-axis quality"
 goal = "Fewer air cuts, clearer notes, pinned tests."
 issues = [5009, 3658, 763, 5216, 5585, 5465, 5666, 2495, 3067, 3123, 3580, 3794, 4618, 6919, 7852, 7857]
-
-[[area.milestone]]
-id = "multiaxis-m5"
-name = "Multi-axis and EDM on the path kernel"
-goal = "EDM, 5-axis, swarf, rotary and deburr migrated to the kernel, off by default."
-issues = [4915, 4916, 4917, 4918, 4919, 4920, 4921, 4922, 4923, 4924, 4925, 4926, 4927, 4928, 4929, 4930, 4931, 4932]
 
 [[area.parked]]
 issues = [821, 1955, 1974, 2592, 2628, 2824, 2826, 3015, 3376, 5116, 5314, 5557]

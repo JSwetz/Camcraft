@@ -95,6 +95,8 @@ fn opened_with_stock(stock: bool) -> State {
         stated_axis: None,
         picks: Default::default(),
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     };
     state.history.execute(
         &state.world,

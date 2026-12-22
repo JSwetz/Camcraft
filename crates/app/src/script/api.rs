@@ -94,7 +94,7 @@ pub(crate) fn v_import(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
         Some(u) => Some(crate::units::Unit::parse(&u).ok_or_else(|| format!("the length unit must be \"mm\" or \"in\", got \"{u}\""))?),
     };
     let imp = ImportModel::within_in(&path, budget, units).map_err(|e| e.to_string())?;
-    let notes = imp.notes.clone();
+    let notes = imp.notes().to_vec();
     let landed =
         super::model_import::land(env, &path, imp, given_name.as_deref())?;
     let entity = model::find_by_name(&env.world, &landed.name);

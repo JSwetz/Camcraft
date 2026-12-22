@@ -140,6 +140,7 @@ pub fn rows() -> Vec<Row> {
         row!(SourceFaces, entity),
         row!(BrepFaces, entity),
         row!(StockDef, entity),
+        row!(CopiedStock, tag),
         row!(StockSourceOnly, Collected, Some(ACKNOWLEDGEMENT), Some(|l: &World, c: &World| by_entity("StockSourceOnly", l, c, |w, e| {
             e.entity_view(w).try_get::<&StockSourceOnly>(|v| format!("{v:?}"))
         }))),

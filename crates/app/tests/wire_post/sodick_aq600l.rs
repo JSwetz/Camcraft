@@ -111,7 +111,7 @@ fn cut_on(machine: &str, step: &str, stock: (f64, f64), top: f64, on: impl Fn(f6
     h.execute(&world, AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25)).expect("wire"));
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/edm").join(step);
     let imp = ImportModel::new(&path).expect("the test part imports");
-    let name = imp.name.clone();
+    let name = imp.name().to_string();
     h.execute(&world, imp);
     let (dx, dy) = stock;
     let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Default::default() };

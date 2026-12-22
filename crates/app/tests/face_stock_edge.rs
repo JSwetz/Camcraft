@@ -78,7 +78,7 @@ fn nc(tag: &str) -> std::path::PathBuf {
 fn a_face_row_tangent_to_the_stock_edge_in_air_with_no_part_is_clean_and_posts() {
     let (world, mut h) = job(None);
     let (warns, last) = face_on_stock(&world, &mut h);
-    assert_eq!(last, 42, "the issue's move 42");
+    assert_eq!(last, 43, "the issue's move 42, one later since #6549 adds the rapid to the feed height");
     assert!(warns.iter().all(|w| !w.blocks_post()), "no part, no material in the way: {warns:?}");
     let out = nc("clean");
     let _ = std::fs::remove_file(&out);

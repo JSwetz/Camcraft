@@ -129,6 +129,10 @@ pub(super) fn finish_envelope(
                 // #7409: a rotary ball program that keeps an allowance
                 // answers to the part grown by it (`scan_leave`).
                 crate::stock_sim::envelope_scan_leave(facets, cx.stock_model, &path.moves, r, leave, tol)
+            } else if let Some(reach) = cx.cutter.filter(|_| cx.mode == Mode::Envelope).and_then(|c| super::upright_reach::reach(&c, r)) {
+                // A plain ball: what hides under the part's own roof beyond
+                // its upright reach is not this pass's rest (`scan_reach`).
+                crate::stock_sim::envelope_scan_upright_scope(facets, cx.stock_model, cx.finish_scope, &path.moves, r, tol, reach)
             } else {
                 crate::stock_sim::envelope_scan_with_stock_scope(facets, cx.stock_model, cx.finish_scope, &path.moves, r, tol)
             } {
@@ -168,6 +172,16 @@ pub(super) fn finish_envelope(
                             at: nearest(rep.scallop_at),
                             mm: rep.scallop_mm.clamp(0.0, 1e9),
                             gate_mm: sampled_gate,
+                        });
+                    }
+                    // Material no upright pose of the ball can touch: named
+                    // where it stands, its own advisory kind, never rest.
+                    if rep.beyond_reach_mm > sampled_gate {
+                        warns.push(Warning::BeyondReach {
+                            at: nearest(rep.beyond_reach_at),
+                            mm: rep.beyond_reach_mm.clamp(0.0, 1e9),
+                            x: rep.beyond_reach_at.x,
+                            y: rep.beyond_reach_at.y,
                         });
                     }
                     // #864: the gouge half answers to the tolerance

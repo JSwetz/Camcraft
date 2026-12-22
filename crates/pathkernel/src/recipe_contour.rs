@@ -20,7 +20,7 @@ use carry::Carry;
 
 use crate::boundary::CornerPlace;
 use crate::finish::{Finish, FinishInput, LEAD_OUT_SWEEP, LeadIn, LeadKind, LeadOut, finish};
-use crate::fit::{FitArc, fit_round};
+use crate::fit::{FitArc, FitPart, fit_lap, fit_round};
 use crate::verdict::{Refusal, Stage, Verdict};
 use crate::{Bounds, MaterialSide, PlannerEngine, Point2, Region, Selection, ToolShape, WorkPlane, region};
 
@@ -80,10 +80,12 @@ pub struct ContourRecipe<'a> {
 /// read from the finish lap), and `lap` is the fit from the second point
 /// of the lap to its last but one: the half edges at the seam stay lines,
 /// so that compensation starts and cancels square to a straight cut.
+/// The lap holds the fit parts of #7776: an arc where the wall proves
+/// round, and a line where it is exactly straight or not analytic.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ContourArcs {
     pub lead_in: Vec<FitArc>,
-    pub lap: Vec<FitArc>,
+    pub lap: Vec<FitPart>,
     pub lead_out: Vec<FitArc>,
 }
 
@@ -93,6 +95,26 @@ pub struct ContourPlan {
     pub finish: Finish,
     /// The arcs of each lap, in the order of the laps.
     pub arcs: Vec<ContourArcs>,
+}
+
+/// One fit a run can take: `fit_round` for a round run, `fit_lap` for a lap.
+type RunFit<T> = fn(&[(Point2, f64)]) -> Result<Verdict<T>, Refusal>;
+
+/// One fit run of the recipe: the fit of one run of points, its verdict
+/// carried, and its refusal named with its part and its lap. A free
+/// function, so each call takes the carry for itself (a closure over it
+/// would borrow it twice).
+fn fit_run<T>(
+    c: &mut Carry,
+    run: &[(Point2, f64)],
+    what: &str,
+    k: usize,
+    fit: RunFit<T>,
+) -> Result<T, ContourRefusal> {
+    fit(run)
+        .map_err(ContourRefusal::from)
+        .and_then(|v| c.take(Stage::Fit, v))
+        .map_err(|e| e.of(&format!("the fit of {what} of contour lap {}", k + 1)))
 }
 
 /// The recipe of 2D Contour: pure in its inputs. Each input is checked
@@ -116,22 +138,17 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
     let flat = |pts: &[Point2]| pts.iter().map(|q| (*q, 0.0)).collect::<Vec<_>>();
     let mut arcs = Vec::with_capacity(fin.laps.len());
     for (k, lap) in fin.laps.iter().enumerate() {
-        let mut fit = |run: &[(Point2, f64)], what: &str| {
-            fit_round(run)
-                .map_err(ContourRefusal::from)
-                .and_then(|v| c.take(Stage::Fit, v))
-                .map_err(|e| e.of(&format!("the fit of {what} of contour lap {}", k + 1)))
-        };
         if line {
             let pts = lap.lap();
             let mid = pts.get(1..pts.len().saturating_sub(1)).unwrap_or_default();
-            arcs.push(ContourArcs { lead_in: Vec::new(), lap: fit(&flat(mid), "the lap")?, lead_out: Vec::new() });
+            let lap_parts = fit_run(&mut c, &flat(mid), "the lap", k, fit_lap)?;
+            arcs.push(ContourArcs { lead_in: Vec::new(), lap: lap_parts, lead_out: Vec::new() });
             continue;
         }
-        let lead_in = fit(&flat(lap.lead_in()), "the lead in")?;
-        let round = fit(&flat(lap.lap()), "the lap")?;
-        let lead_out = fit(lap.lead_out(), "the lead out")?;
-        arcs.push(ContourArcs { lead_in, lap: round, lead_out });
+        let lead_in = fit_run(&mut c, &flat(lap.lead_in()), "the lead in", k, fit_round)?;
+        let lap_parts = fit_run(&mut c, &flat(lap.lap()), "the lap", k, fit_lap)?;
+        let lead_out = fit_run(&mut c, lap.lead_out(), "the lead out", k, fit_round)?;
+        arcs.push(ContourArcs { lead_in, lap: lap_parts, lead_out });
     }
     c.close(ContourPlan { finish: fin, arcs })
 }

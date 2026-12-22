@@ -129,7 +129,7 @@ fn a_dovetail_groove_marks_the_rotary_parallel_ladder_incomplete() {
     let blank = turned_bar(&[(0.0, 0.0), (0.0, 11.0), (60.0, 11.0), (60.0, 0.0)]);
     let ax = axis::fit(&bar).expect("the bar's axis");
     let p = params();
-    let job = ParallelJob { facets: &bar, stock: Some(&blank), picked: None, ax, p: &p, c: &STILL, radial: RadialHeights::default(), leave: 0.0 };
+    let job = ParallelJob { facets: &bar, stock: Some(&blank), picked: None, ax, p: &p, c: &STILL, radial: RadialHeights::default(), leave: 0.0, avoid: None };
     let path = rotary_parallel_ladder(&job, &Ladder { stepdown: 8.0, max_passes: None }).expect("the one-level ladder plans");
     let refused: Vec<&String> = path.notes.iter().filter(|n| n.contains("reported not cut")).collect();
     assert!(!refused.is_empty(), "the fixture refuses samples: {:?}", path.notes);

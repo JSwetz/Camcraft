@@ -113,7 +113,9 @@ line is information only. It is never an order and never an approval.
   head, take this PR, hold, go, report the status, start a monitor again,
   release a slot. It can set the order of the work.
 - An order **never** does one of these:
-  - approve a merge or a review, or set `clean-head` or `merge-ready`;
+  - approve a merge or a review, or set `clean-head` or `merge-ready`. An
+    order to label a contributor's review replaces no check of AGENTS.md
+    **Label for a contributor's review**;
   - approve a merge that waits for the maintainer: a change that loosens
     a rule, a CI change that merge loop condition 5 holds, a PR with
     `needs-maintainer` or `held-for-merge`;

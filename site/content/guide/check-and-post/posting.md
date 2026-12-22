@@ -31,7 +31,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | grblHAL | `grblhal.cps` | grblHAL | `grblhal-3axis.mch`, `grblhal-4axis.mch`, `sienci-altmill-2x4.mch`, `sienci-altmill-4x4.mch`, `sienci-altmill-4x8.mch` |
 | TinyG | `tinyg.cps` | Synthetos TinyG | `tinyg-3axis.mch` |
 | LinuxCNC | `linuxcnc.cps` | LinuxCNC RS274NGC | `linuxcnc-3axis.mch`, `linuxcnc-4axis.mch` |
-| Grbl 1.1 | `grbl.cps` | Grbl 1.1 | `grbl-3axis.mch` |
+| Grbl 1.1 | `grbl.cps` | Grbl 1.1 | `grbl-3axis.mch`, `grbl-4axis.mch` (needs a Grbl build with an A axis; not verified on a machine) |
 | FluidNC | `fluidnc.cps` | FluidNC; not verified on a machine | `fluidnc-3040.mch` (typical 3040 router values; confirm them for your machine) |
 | Grbl 1.1 Laser | `grbl-laser.cps` | Grbl 1.1 laser mode; not verified on a control | `grbl-laser.mch` |
 | Doosan DNM | `doosan-dnm.cps` | Fanuc 0i/31i-M on Doosan DNM | `doosan-dnm-3axis.mch`, `doosan-dnm.mch` |
@@ -256,6 +256,18 @@ path in the label. Check this path when two scripts have similar names.
   without a starting angle or without X Y Z, and a simultaneous (wrapped) A
   move are refused by name. The three-axis grblHAL machine refuses a tilted
   move by name.
+- **Grbl 1.1 indexed A:** stock Grbl 1.1 has three axes. For a Grbl build
+  with an A axis, `grbl-4axis.mch` states one A table about +X. The post
+  writes A only for the machine model "Grbl 4-axis", so keep that name when
+  you change the file. The post
+  lifts to the machine's Z, writes `G0 A` alone on its line, traverses X Y,
+  and cuts the tilted operation in G94. An upright operation writes `G0 A0`
+  the same way. An A that turns during an operation, a B or C tilt, an angle
+  past the stated A travel, a drill cycle or an arc on a turned side, a setup
+  that turns the part, and a machine with no safe Z are refused by name. The
+  program ends with A at the angle of its last operation; the next program
+  states its own A first. Every other machine file refuses a tilted move, as
+  before. This output is not verified on a machine: run an air cut first.
 - **Tormach indexed A:** after an index, a section that does not state its
   first A angle is refused, unless the section declares fixed vertical
   milling.

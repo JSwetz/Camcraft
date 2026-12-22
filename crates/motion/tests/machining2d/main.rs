@@ -18,6 +18,7 @@ mod face_concave_holes;
 mod face_holes;
 mod face_keep;
 mod face_keep_swept;
+mod face_stage;
 mod face_start_exit;
 mod generation_cancel_2d;
 mod golden_undercut;

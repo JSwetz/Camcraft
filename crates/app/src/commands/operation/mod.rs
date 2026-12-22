@@ -18,6 +18,7 @@ mod edit_links;
 mod field_refusal;
 mod gates;
 mod gates_heights;
+mod gates_tool;
 mod generate;
 mod geometry;
 mod spindle_gate;

@@ -38,7 +38,7 @@ fn section(keyway: bool) -> Vec<(f64, f64)> {
 
 /// The section swept along +x from 0 to `LEN`, its ends capped by fans
 /// from the axis (the keyway's ends by three triangles under it).
-fn bar(keyway: bool) -> Vec<Triangle> {
+pub(super) fn bar(keyway: bool) -> Vec<Triangle> {
     let s = section(keyway);
     let at = |x: f64, (y, z): (f64, f64)| Point3::new(x, y, z);
     let mut t = Vec::new();
@@ -53,7 +53,7 @@ fn bar(keyway: bool) -> Vec<Triangle> {
     t
 }
 
-fn blank() -> Vec<Triangle> {
+pub(super) fn blank() -> Vec<Triangle> {
     let r = 8.0;
     let n = 48;
     let pt = |j: usize, x: f64| {
@@ -68,7 +68,7 @@ fn blank() -> Vec<Triangle> {
     t
 }
 
-fn finish() -> Finish3DParams {
+pub(super) fn finish() -> Finish3DParams {
     Finish3DParams {
         gap_link: GapLink::Jump,
         pattern: FinishPattern::Waterline,
@@ -100,7 +100,7 @@ fn a_level_held_into_a_keyways_side_is_refused_by_name() {
     let l = Ladder { stepdown: 1.0, max_passes: None };
     let run = |keyway: bool| {
         let facets = bar(keyway);
-        let job = ParallelJob { facets: &facets, stock: Some(&stock), picked: None, ax, p: &p, c: &c, radial: RadialHeights::default(), leave: 0.0 };
+        let job = ParallelJob { facets: &facets, stock: Some(&stock), picked: None, ax, p: &p, c: &c, radial: RadialHeights::default(), leave: 0.0, avoid: None };
         rotary_parallel_ladder(&job, &l)
     };
     let plain = run(false).expect("the round bar roughs in levels");
@@ -128,7 +128,7 @@ fn a_one_level_plunge_into_a_keyways_side_is_refused_by_the_program_guard() {
     let ax = Axis { origin: Point3::ZERO, dir: Point3::new(1.0, 0.0, 0.0) };
     let l = Ladder { stepdown: 10.0, max_passes: None };
     let facets = bar(true);
-    let job = ParallelJob { facets: &facets, stock: Some(&stock), picked: None, ax, p: &p, c: &c, radial: RadialHeights::default(), leave: 0.0 };
+    let job = ParallelJob { facets: &facets, stock: Some(&stock), picked: None, ax, p: &p, c: &c, radial: RadialHeights::default(), leave: 0.0, avoid: None };
     match rotary_parallel_ladder(&job, &l) {
         Err(GenError::Invalid(m)) | Err(GenError::At { msg: m, .. }) => assert!(
             m.starts_with("Rotary Parallel: move ") && m.contains("(a plunge) sweeps the ball") && m.contains("the proof demands") && m.contains("(ball 2.000)"),
