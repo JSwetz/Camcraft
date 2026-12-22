@@ -62,8 +62,8 @@ clarification comment
 - `goldens`: in CamCraft, `crates/app/tests/golden/nc` always exists. A missing directory is
   now a failure. The Labs form skipped the test unless `CAMCRAFT_REQUIRE_GOLDENS` was set.
 
-**8. The gate registration is not in this PR.**
-- `cargo xtask gate quick` selects only the crates in `ALL_CRATES` (`xtask/src/plan.rs`).
-  `xtask/` is a process file (AGENTS.md **Process files**), so this PR does not change it.
-  The PR asks for the registration with an `ASK:`. Until then, the tests of the crate run with
-  `cargo test -p camcraft-nclint` and clippy runs with `-p camcraft-nclint`.
+**8. The gate registration is part of this PR.**
+- `cargo xtask gate quick` selects only the crates in `ALL_CRATES` (`xtask/src/plan.rs`), so
+  the PR adds `nclint` to `BATCH_CRATES`, `ALL_CRATES` and `CLIPPY` (a correction of the first
+  draft of this text, which said that `xtask/` was not changed; #7596). The gate lists include
+  `nclint`; the tests of the crate also run with `cargo test -p camcraft-nclint`.

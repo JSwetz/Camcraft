@@ -15,6 +15,10 @@
 //! move for move ([`AirRead::Stations`]); [`AirRead::Cylinder`] keeps
 //! #7470's read, for the pins that hold the two side by side.
 //!
+//! #7511: the station read is lowered by what the setup's earlier
+//! operations surely removed ([`PriorCut`], `rotary_ladder_carve`),
+//! which the caller hands in; with none, the program is as it was.
+//!
 //! Provenance: radial stepdown roughing of 4-axis rotary work from
 //! general machining practice; our own composition over the kernel's
 //! own laws. No vendor material consulted.
@@ -34,7 +38,7 @@ use super::rotary_flow_pass::boxes_of;
 use super::rotary_flow_plan::PatternMemo;
 use super::rotary_flow_unwrap;
 use super::rotary_ladder::{check_ladder, AirSpec, Ladder};
-use super::rotary_ladder_field::{Column, StockField, StockRead};
+use super::rotary_ladder_field::{Column, PriorCut, StockField, StockRead};
 pub use super::rotary_ladder_run::Levels;
 use super::rotary_ladder_run::{hop_of, join, run_levels, said_once, stock_of, stock_radius, Rungs};
 use super::rotary_leave::{check_leave, grown, lay_down, leave_note, named};
@@ -86,8 +90,31 @@ pub fn rotary_flow_ladder_by(
     l: &Ladder,
     read: AirRead,
 ) -> Result<Toolpath, GenError> {
-    let r = validate_numbers_as(KIND, p)?;
     let lv = rotary_flow_levels_by(chains, facets, stock, ax, p, c, s, l, read)?;
+    joined(lv, facets, ax, p, c)
+}
+
+/// [`rotary_flow_ladder`] after the setup's earlier operations (#7511):
+/// each level also skips the air that `prior` surely left.
+#[allow(clippy::too_many_arguments)] // the kernel's own reads, plus the ladder
+pub fn rotary_flow_ladder_after(
+    chains: &[Vec<Point3>],
+    facets: &[Triangle],
+    stock: Option<&[Triangle]>,
+    ax: &Axis,
+    p: &RotaryFlowParams<'_>,
+    c: &AxisControl,
+    s: f64,
+    l: &Ladder,
+    prior: &[PriorCut],
+) -> Result<Toolpath, GenError> {
+    let lv = rotary_flow_levels_after(chains, facets, stock, ax, p, c, s, l, prior)?;
+    joined(lv, facets, ax, p, c)
+}
+
+/// The levels joined on the hop cylinder into one proved program.
+fn joined(lv: Levels, facets: &[Triangle], ax: &Axis, p: &RotaryFlowParams<'_>, c: &AxisControl) -> Result<Toolpath, GenError> {
+    let r = validate_numbers_as(KIND, p)?;
     let hop = lv.hop;
     let (cut, notes) = said_once(lv);
     let path = join(KIND, ax, p, (c, None), r, hop, cut, notes)?;
@@ -132,6 +159,39 @@ pub fn rotary_flow_levels_by(
     l: &Ladder,
     read: AirRead,
 ) -> Result<Levels, GenError> {
+    levels(chains, facets, stock, ax, p, c, s, l, read, &[])
+}
+
+/// [`rotary_flow_levels`] after the setup's earlier operations (#7511,
+/// [`rotary_flow_ladder_after`]).
+#[allow(clippy::too_many_arguments)] // the kernel's own reads, plus the ladder
+pub fn rotary_flow_levels_after(
+    chains: &[Vec<Point3>],
+    facets: &[Triangle],
+    stock: Option<&[Triangle]>,
+    ax: &Axis,
+    p: &RotaryFlowParams<'_>,
+    c: &AxisControl,
+    s: f64,
+    l: &Ladder,
+    prior: &[PriorCut],
+) -> Result<Levels, GenError> {
+    levels(chains, facets, stock, ax, p, c, s, l, AirRead::Stations, prior)
+}
+
+#[allow(clippy::too_many_arguments)] // the kernel's own reads, plus the ladder
+fn levels(
+    chains: &[Vec<Point3>],
+    facets: &[Triangle],
+    stock: Option<&[Triangle]>,
+    ax: &Axis,
+    p: &RotaryFlowParams<'_>,
+    c: &AxisControl,
+    s: f64,
+    l: &Ladder,
+    read: AirRead,
+    prior: &[PriorCut],
+) -> Result<Levels, GenError> {
     check_leave(KIND, s)?;
     check_ladder(KIND, l)?;
     let r = validate_numbers_as(KIND, p)?;
@@ -142,13 +202,41 @@ pub fn rotary_flow_levels_by(
     let hop = hop_of(stock_r, r, rho_mesh, s, p.retract.unwrap_or(p.clearance));
     let by_station = read == AirRead::Stations;
     let sr = by_station.then(|| StockField::build(ax, stock).zip(Column::of(p.tool, r))).flatten();
-    let sr = sr.map(|(field, column)| StockRead { field, column });
+    let mut sr = sr.map(|(field, column)| StockRead { field, column });
+    // The flute (leaned by the lead and the lag), less the level it cuts:
+    // a cell is never read lower than that under the stock's own skin.
+    let lean = (c.lead_deg.abs() + c.lag_deg.abs()).to_radians().min(std::f64::consts::FRAC_PI_2);
+    let reach = p.tool.flute_len * crate::det_trig::sin_cos(lean).1 - l.stepdown;
+    let ahead = match &mut sr {
+        Some(q) => q.field.carve(prior, reach)?,
+        None => 0,
+    };
+    let mut plan = |spec: AirSpec<'_>| level(chains, facets, stock, ax, p, c, s, hop, spec, Some(&memo));
+    let mut said = None;
+    if ahead > 0 {
+        let count = Cell::new(0usize);
+        let spec = AirSpec { read: sr.as_ref(), ..AirSpec::cylinder(stock_r, r, None, None, &count) };
+        said = Some(if plan(spec)?.is_some() {
+            format!("{KIND}: the stepdown skips the air that {ahead} earlier operation(s) of the setup left")
+        } else {
+            // Nothing is left for the finishing level: the plan is the
+            // one without the earlier cuts, never an empty program.
+            if let Some(q) = &mut sr {
+                q.field = StockField::build(ax, stock).ok_or_else(|| GenError::Invalid(format!("{KIND}: the stock cannot be read again")))?;
+            }
+            format!(
+                "{KIND}: the setup's earlier operations already cut all that this stepdown would - it is planned \
+                 against the setup's stock, in air"
+            )
+        });
+    }
     let leaned = by_station && (c.lead_deg != 0.0 || c.lag_deg != 0.0);
     let rungs = Rungs {
         kind: KIND, ax, stock_r, r, s, l, hop, user: (p.clearance, p.retract), reach: "the band", read: sr.as_ref(), leaned,
     };
-    let mut lv = run_levels(&rungs, &mut |spec| level(chains, facets, stock, ax, p, c, s, hop, spec, Some(&memo)))?;
+    let mut lv = run_levels(&rungs, &mut plan)?;
     lv.plans = memo.plans();
+    lv.notes.extend(said);
     if by_station && sr.is_none() {
         lv.notes.push(format!(
             "{KIND}: the stock is not a closed mesh (or the cutter's lengths are not numbers) - the stepdown \

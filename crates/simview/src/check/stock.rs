@@ -38,21 +38,26 @@ const MAX_SAMPLES: usize = 20_000;
 const MAX_DISC_READS: usize = 2_000_000;
 
 /// The sample points of the tool tip along `mv`, about `step` apart,
-/// the two ends exact.
-pub fn samples(mv: &Move, step: f64) -> Vec<Point3> {
+/// the two ends exact. `false`: the limit is reached, and the points
+/// stop before the end of the move or are more than `step` apart.
+pub fn samples(mv: &Move, step: f64) -> (Vec<Point3>, bool) {
     let mut out = vec![mv.from];
-    for (a, b) in mv.segments3(step * 0.25) {
+    let mut whole = true;
+    let mut segments = mv.segments3(step * 0.25).into_iter().peekable();
+    while let Some((a, b)) = segments.next() {
         let len = ((b.x - a.x).powi(2) + (b.y - a.y).powi(2) + (b.z - a.z).powi(2)).sqrt();
-        let n = (len / step).ceil().clamp(1.0, MAX_SAMPLES as f64) as usize;
+        let need = (len / step).ceil();
+        whole &= need <= MAX_SAMPLES as f64;
+        let n = need.clamp(1.0, MAX_SAMPLES as f64) as usize;
         for k in 1..=n {
             let f = k as f64 / n as f64;
             out.push(Point3::new(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f));
         }
-        if out.len() > MAX_SAMPLES {
-            break;
+        if out.len() > MAX_SAMPLES && segments.peek().is_some() {
+            return (out, false);
         }
     }
-    out
+    (out, whole)
 }
 
 /// Whether the disc of radius `r` about `(x, y)` at height `z` holds
@@ -196,6 +201,8 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
     let mut spindle_open = false;
     // The NC line of the last move that the stopped-spindle probe could not decide.
     let mut spindle_near: Option<usize> = None;
+    // The NC line of the last rapid, and of the last holder-law move, that was sampled in part.
+    let (mut stock_part, mut holder_part): (Option<usize>, Option<usize>) = (None, None);
     let mut holder_unstated: Vec<u32> = Vec::new();
     // Whether a move with a tool axis (#5120) has been cut: then material can stand past air
     // on any column, and each probe reads its whole column.
@@ -252,7 +259,7 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
                 continue;
             }
             let mv = shifted(mv, shift);
-            let pts = samples(&mv, cell);
+            let (pts, whole) = samples(&mv, cell);
             // The upright probe for an upright move on a stock that only upright moves cut.
             let column = match (mv.axis, posed_cut) {
                 (None, false) => None,
@@ -323,6 +330,21 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
                 report.not_judged(HOLDER, &why);
                 return spindle_gap(report, &why);
             }
+            // The findings above stand; the points that were not read prove nothing (#8015).
+            if !whole {
+                let why = format!("line {line}: the move needs more than {MAX_SAMPLES} sample points at cell {cell:.4} mm and is read in part only: this move is not judged");
+                let watched = matches!(mode, ProbeMode::WatchedFeed { .. });
+                spindle_open |= watched;
+                for (uses, check, last) in [
+                    (mv.kind == MoveKind::Rapid, CHECK, &mut stock_part),
+                    (stack.is_some(), HOLDER, &mut holder_part),
+                    (watched, SPINDLE, &mut spindle_near),
+                ] {
+                    if uses && last.replace(*line) != Some(*line) {
+                        report.not_judged(check, &why);
+                    }
+                }
+            }
             posed_cut |= mv.axis.is_some();
             pending.push(mv);
             judged += 1;
@@ -341,7 +363,7 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
         }
         return;
     }
-    if found == 0 {
+    if found == 0 && stock_part.is_none() {
         report.pass(CHECK, &format!("{judged} moves cut, {rapids} rapids clear of material (cell {cell:.4} mm)"));
     }
     if spindle_found == 0 && !spindle_open {
@@ -350,7 +372,7 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
     for t in &holder_unstated {
         report.not_judged(HOLDER, &format!("T{t}: the T map states no flute length and holder (flute=, holder=)"));
     }
-    if holder_found == 0 && judged > 0 && holder_unstated.is_empty() {
+    if holder_found == 0 && judged > 0 && holder_unstated.is_empty() && holder_part.is_none() {
         report.pass(HOLDER, "no shank or holder band meets material");
     }
 }

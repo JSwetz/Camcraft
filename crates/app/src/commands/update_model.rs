@@ -49,8 +49,8 @@ fn stock_copies(world: &World, name: &str) -> Vec<Entity> {
 }
 
 pub struct UpdateModel {
-    pub name: String,
-    pub mesh: Mesh,
+    name: String,
+    mesh: Mesh,
     /// The component as it stood: `None` means the entity had no geometry
     /// at all (a spawned-empty model), and undo must not leave an empty
     /// `Facets` behind where there was no component.
@@ -105,7 +105,22 @@ pub struct UpdateModel {
     /// `with_source_faces` and traded in this same undo step.
     follow: super::update_model_follow::Follow,
     /// #6374: the modeled threads of each mesh, traded with the facets (`with_threads`).
-    pub(crate) threads: crate::modeled_threads::Swap,
+    threads: crate::modeled_threads::Swap,
+}
+
+impl UpdateModel {
+    /// State the modeled threads of the new mesh (#6374,
+    /// `ImportModel::threads`); unstated, the update drops the model's
+    /// record, so a mesh from another file never keeps the finds of old
+    /// facets. An update that keeps the fidelity (a repair) keeps the record.
+    #[must_use]
+    pub fn with_threads(
+        mut self,
+        threads: Option<Arc<crate::modeled_threads::ThreadRecord>>,
+    ) -> Self {
+        self.threads = self.threads.with(threads);
+        self
+    }
 }
 
 impl UpdateModel {

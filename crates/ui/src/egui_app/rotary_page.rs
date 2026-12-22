@@ -100,19 +100,16 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             stated_axis,
             picks: _,
         } => {
+            if tab == SEC_HEIGHTS {
+                super::heights_page::rotary_z_rows(ui, world, op_ctx.as_deref(), clearance_r.is_some(), (clearance_z, retract_z, top_z, bottom_z));
+            }
             rotary_editor(
                 ui,
-                world,
-                op_ctx.as_deref(),
                 u,
                 tab,
                 tolerance,
                 chord_tolerance,
                 None,
-                clearance_z,
-                retract_z,
-                top_z,
-                bottom_z,
                 feed,
                 plunge_feed,
                 climb,
@@ -153,19 +150,16 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             picks: _,
             stock_to_leave,
         } => {
+            if tab == SEC_HEIGHTS {
+                super::heights_page::rotary_z_rows(ui, world, op_ctx.as_deref(), clearance_r.is_some(), (clearance_z, retract_z, top_z, bottom_z));
+            }
             rotary_editor(
                 ui,
-                world,
-                op_ctx.as_deref(),
                 u,
                 tab,
                 tolerance,
                 chord_tolerance,
                 Some(stepover),
-                clearance_z,
-                retract_z,
-                top_z,
-                bottom_z,
                 feed,
                 plunge_feed,
                 climb,
@@ -223,14 +217,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 rotary_stated_axis_editor(ui, stated_axis);
             }
             if tab == SEC_HEIGHTS {
-                height_editor(
-                    ui,
-                    "Clearance Z",
-                    world,
-                    op_ctx.as_deref(),
-                    clearance_z,
-                    "rotary_offset.clearance",
-                );
+                if clearance_r.is_none() || !super::heights_page::height_resolves(ui, world, op_ctx.as_deref(), clearance_z) {
+                    height_editor(ui, "Clearance Z", world, op_ctx.as_deref(), clearance_z, "rotary_offset.clearance");
+                }
                 height_editor(
                     ui,
                     "Top Z",

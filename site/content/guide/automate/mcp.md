@@ -481,7 +481,9 @@ On the offline Classic 2S, the formal check of the work reports undefined techno
 `.camtools` files as well as Tormach PathPilot `.csv` tool tables and
 Hurco WinMax `.TCM` libraries. Pass optional `format` (`"auto"`,
 `"camtools"`, `"pathpilot"` or `"hurco"`) and `units` (`"mm"` or
-`"inch"`, defaulting to document units for controller tables). See
+`"inch"`, defaulting to document units for controller tables). The
+export's `warnings` names each tool that a Hurco `.TCM` file leaves the
+gauge length out for. See
 [Tools and tool libraries](@/guide/set-up/tools.md#machine-tool-tables-tormach-pathpilot-and-hurco-winmax)
 for field mapping and refusals.
 

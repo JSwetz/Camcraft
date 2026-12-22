@@ -13,6 +13,8 @@
 //! incoming_body), app::operation (stamp), app::project (stock_source),
 //! app::setup_sheet (STOCK source).
 //! Lane shape (M4.4): all tests here run in seconds.
+#[path = "setup_stock_source/carried_heights.rs"]
+mod carried_heights;
 
 use flecs_ecs::prelude::World;
 

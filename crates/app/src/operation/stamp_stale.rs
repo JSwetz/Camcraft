@@ -203,8 +203,8 @@ mod tests {
         }
         let names = (0..2).map(|f| FaceName { name: format!("F{f}"), verified: true, former: None }).collect();
         let record = SourceFaces::from_tri_face(&faces, names).expect("named");
-        let mut cmd = ImportModel::from_mesh("band", Mesh { facets: tris.into(), solids: Arc::from(Vec::new()) });
-        cmd.source_faces = Some(Arc::new(record));
+        let cmd = ImportModel::from_mesh("band", Mesh { facets: tris.into(), solids: Arc::from(Vec::new()) })
+            .with_source_faces(Some(Arc::new(record)));
         let world = crate::world::new_world();
         let mut h = History::default();
         h.execute(&world, cmd);

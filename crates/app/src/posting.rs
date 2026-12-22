@@ -458,7 +458,7 @@ pub fn program_options_for_script(
             overrides.insert(k.clone(), v.clone());
         }
     }
-    crate::operation::exact_ride::posted(world, cps, options::merge_post_options(&schema, &host, &overrides)?, setup)
+    crate::rest::ahead::posted(world, cps, options::merge_post_options(&schema, &host, &overrides)?, setup)
 }
 
 /// Convert a JSON `{ key: scalar }` map into post script overrides (#258).

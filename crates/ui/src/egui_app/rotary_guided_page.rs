@@ -47,7 +47,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         return;
     };
     if tab == SEC_HEIGHTS {
-        height_editor(ui, "Clearance radius", world, op_ctx.as_deref(), clearance_z, "rotary_guided.clearance");
+        radius_editor(ui, "Clearance radius", world, op_ctx.as_deref(), clearance_z, "rotary_guided.clearance");
         hint(ui, "a ball-center radius about the rotation axis: the program opens, links between passes and exits on that cylinder");
         group(ui, LEVELS, None, |ui| {
             retract_radius_hop(ui, world, op_ctx.as_deref(), retract_z, clearance_z, "rotary_guided.retract");

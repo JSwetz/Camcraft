@@ -277,7 +277,7 @@ fn the_retract_hop_seeds_a_radius_below_the_clearance_radius() {
     assert!(!field.accesskit_node().is_disabled(), "the radius is editable");
     // The toggle and the displayed text: the row reads as a radius on
     // the shared reference, its readout one step of radius below the
-    // clearance's (= Z 45.000) readout above.
+    // clearance's (= R 45.000) readout above.
     let (draft_c, draft_r) = match &h.state().op_ui.params {
         OpParams::RotaryFlow { clearance_z, retract_z, .. } => (*clearance_z, *retract_z),
         _ => panic!("the draft is not a Rotary Flow"),
@@ -291,7 +291,7 @@ fn the_retract_hop_seeds_a_radius_below_the_clearance_radius() {
         "the radial row is named for the radius; painted: {texts:?}"
     );
     assert!(
-        texts.iter().any(|t| t.contains("(= Z 44.000)")),
+        texts.iter().any(|t| t.contains("(= R 44.000)")),
         "the seeded readout sits below the clearance's readout; painted: {texts:?}"
     );
     // Apply commits the hop; one undo restores the open band.

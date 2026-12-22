@@ -3100,7 +3100,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // down, skipping its air; unset is the kind as it was.
                 Some(step) => {
                     let ladder = crate::multiaxis::Ladder { stepdown: *step, max_passes: *max_passes };
-                    crate::multiaxis::rotary_flow_ladder(&chains, &material.facets, stock_facets.as_deref(), &ax, &fp, &axis, *stock_to_leave, &ladder)?
+                    crate::multiaxis::rotary_flow_ladder_after(&chains, &material.facets, stock_facets.as_deref(), &ax, &fp, &axis, *stock_to_leave, &ladder, &planner.prior_cuts)?
                 }
                 None => crate::multiaxis::rotary_flow_leave(&chains, &material.facets, &ax, &fp, &axis, *stock_to_leave)?,
             };

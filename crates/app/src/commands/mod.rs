@@ -382,20 +382,17 @@ impl History {
         self.bump_revision();
     }
 
-    /// Undo the newest step only when it is the step `id`; `false` and no
-    /// change otherwise.
+    /// Undo the newest step only when it is the step `id`; `false` and no change otherwise.
     pub fn undo_if_top(&mut self, world: &World, id: u64) -> bool {
         self.top_id() == Some(id) && self.undo(world)
     }
 
-    /// Run a command without touching either stack. The selection no longer
-    /// goes through here: it is session view state (#6894, `SelectEntity`).
+    /// Run a command without touching either stack (the selection is session state, #6894).
     pub fn execute_ephemeral(world: &World, command: impl Command) {
         command.apply(world);
     }
 
-    /// Drop all history; used when a document replaces the current one.
-    /// The replacing document (blank or loaded) starts clean.
+    /// Drop all history when a document (blank or loaded) replaces this one; it starts clean.
     pub fn clear(&mut self) {
         self.identity = next_history_id();
         self.done.clear();
@@ -410,6 +407,9 @@ impl History {
     pub fn mark_clean(&mut self) {
         self.saved = Some(self.done.len());
     }
+    /// The saved point (#107), and its give-back after a save to a file that the holder does not keep (#6881).
+    #[must_use] pub fn saved_point(&self) -> Option<usize> { self.saved }
+    pub fn restore_saved_point(&mut self, point: Option<usize>) { self.saved = point; }
 }
 
 /// A command's short type name for the dispatch log (#163):

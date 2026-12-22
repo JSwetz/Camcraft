@@ -64,6 +64,14 @@ cannot see a clamp you forgot to enter or a wrong tool length.
   instead, without this rest warning. (3D Finish takes a flat end mill or
   bull-nose in its Waterline pattern only; the other milling Envelope
   operations still require ball-nose tools.)
+- **Stock a ball cannot reach.** On an upright ball pass, stock hidden under
+  the part's own material - a closed cross bore, an undercut - that no
+  top-down pose of the ball can touch without cutting the part above it is
+  named with its depth and place (MCP kind `beyond_reach`) and does not hold
+  the post: another setup or an undercut cutter must cut it. On a tilted
+  pass that stock stays the pass's remaining stock and holds the post; on a
+  necked ball the reach ends at the neck, so stock under a roof the neck
+  could pass under holds the post too.
 - **Setup sheets** list each setup's tools in change order, with estimated
   time, for the operator.
 

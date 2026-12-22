@@ -125,6 +125,16 @@ pub(super) fn write(
             }
         }
     }
+    // #7859: a FromPrevious setup whose carry resolves stands its heights
+    // on the carried box, own block or not (`effective_stock_aabb`). A
+    // cache made before holds the own-block heights - the same fault as on
+    // main, not a new one - so this salt reads those caches Stale once.
+    // The stock-sourced term mirrors the reading itself
+    // (`stamp_stock::write_stock_or_carried_source`), so the salt stays
+    // off that source: its bytes already move for its own population.
+    if !matches!(src, SrcRef::Stock) && super::super::stamp_stock::carried_heights_salt(world, setup) {
+        h.write(b"carried-heights-7859");
+    }
     Some(())
 }
 

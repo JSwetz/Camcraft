@@ -357,17 +357,11 @@ pub(super) fn swarf_editor(
 #[allow(clippy::too_many_arguments)] // flat panel args, same shape as `swarf_editor`
 pub(super) fn rotary_editor(
     ui: &mut Ui,
-    world: &flecs_ecs::prelude::World,
-    setup: Option<&str>,
     u: Unit,
     tab: usize,
     tolerance: &mut f64,
     chord_tolerance: &mut Option<f64>,
     stepover: Option<&mut Option<f64>>,
-    clearance_z: &mut Height,
-    retract_z: &mut Option<Height>,
-    top_z: &mut Height,
-    bottom_z: &mut Height,
     feed: &mut f64,
     plunge_feed: &mut f64,
     climb: &mut bool,
@@ -376,15 +370,6 @@ pub(super) fn rotary_editor(
     max_tilt_deg: &mut f64,
     stated_axis: &mut Option<[f64; 3]>,
 ) {
-    if tab == SEC_HEIGHTS {
-        height_editor(ui, "Clearance Z", world, setup, clearance_z, "rotary.clearance");
-        height_editor(ui, "Top Z", world, setup, top_z, "rotary.top");
-        height_editor(ui, "Bottom Z", world, setup, bottom_z, "rotary.bottom");
-        hint(ui, "the world planes map onto stations along the fitted axis - Top where the run starts, Bottom where it ends");
-        group(ui, LEVELS, None, |ui| {
-            retract_hop(ui, world, setup, retract_z, top_z, clearance_z, "rotary.retract");
-        });
-    }
     if tab == SEC_PASSES {
         // #2772: the op's own stated rotation axis, above the pose
         // trio it stands in for.

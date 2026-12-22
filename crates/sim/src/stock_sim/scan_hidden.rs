@@ -30,14 +30,18 @@
 
 use super::dexel::fy0;
 use super::scan_arc::{seg_dist, ScanArc};
-use super::scan_hidden_scope::{BoundaryScope, CellScope, ScopeGrid};
+use super::scan_hidden_scope::ScopeGrid;
 use super::scan_hidden_stock::StockGrid;
 use super::scan_near::SegGrid;
+use super::scan_reach::Split;
 use super::scan_turned::TurnedBand;
 
-use crate::geo2d::{Point2, Region};
+#[path = "scan_hidden_rows.rs"]
+mod rows;
+use rows::judge_rows;
+
+use crate::geo2d::Region;
 use crate::geometry::{Point3, Triangle};
-use crate::solid_rest::Claim;
 
 /// What the hidden-rest scan may spend: lattice cells held at once
 /// (the bin headers, ~30 MB at the shipped 1.2 M), plane claims held
@@ -103,6 +107,10 @@ struct Frame<'a> {
     /// Setup stock solid for milling hidden-rest (#5617); `None` when
     /// absent or unjudged.
     stock: Option<StockGrid<'a>>,
+    /// An upright ball's body length at least `r` wide (`scan_reach`):
+    /// a hidden top beyond its reach reads apart from the rest. `None`
+    /// keeps every hidden top as rest.
+    reach: Option<f64>,
     /// Target XY region for scoped finishing; `None` checks every column.
     scope: Option<ScopeGrid<'a>>,
 }
@@ -159,6 +167,11 @@ impl Frame<'_> {
 /// row bands when it does not (the module law); past the work
 /// budget the answer is `Err(HiddenRest::OverBudget)` - not judged,
 /// said by name.
+///
+/// With an upright ball's `reach` (`scan_reach`), the hidden tops
+/// beyond it read in [`Split::beyond`], every other one in
+/// [`Split::rest`] by the same law; `reach: None` keeps every hidden
+/// top as rest, the law before it.
 #[allow(clippy::too_many_arguments)] // the scan's whole geometry frame, threaded once from envelope_scan
 pub(super) fn hidden_rest(
     facets: &[Triangle],
@@ -167,11 +180,17 @@ pub(super) fn hidden_rest(
     part: &[f64],
     (x0, y0, cell): (f64, f64, f64),
     nx: usize,
-    ny: usize, r: f64, (floor, skin): (f64, f64), budget: ScanBudget,
-    band: Option<&TurnedBand<'_>>, stock: Option<&[Triangle]>, scope: Option<&Region>,
-) -> Result<(f64, Point2), HiddenRest> {
+    ny: usize,
+    r: f64,
+    (floor, skin): (f64, f64),
+    budget: ScanBudget,
+    band: Option<&TurnedBand<'_>>,
+    stock: Option<&[Triangle]>,
+    reach: Option<f64>,
+    scope: Option<&Region>,
+) -> Result<Split, HiddenRest> {
     if segs.is_empty() || facets.is_empty() || nx == 0 || ny == 0 {
-        return Ok((0.0, Point2::new(0.0, 0.0))); // nothing swept, or nothing to hide: judged
+        return Ok(Split::default()); // nothing swept, or nothing to hide: judged
     }
     let cells = nx.saturating_mul(ny);
     if part.len() < cells {
@@ -183,7 +202,7 @@ pub(super) fn hidden_rest(
     };
     let grid = SegGrid::new(segs, arcs, r.max(cell * 4.0));
     let stock = stock.and_then(|s| StockGrid::new(s, (x0, y0, cell), nx, ny));
-    let f = Frame { facets, segs, arcs, grid, part, x0, y0, cell, nx, ny, r, floor, skin, band, stock, scope };
+    let f = Frame { facets, segs, arcs, grid, part, x0, y0, cell, nx, ny, r, floor, skin, band, stock, reach, scope };
     let skip = band.is_none().then(|| crate::verify::wall_sliver::vertical_wall_sliver_mask(facets));
     let spans: Vec<Span> = facets.iter().enumerate().map(|(k, t)| {
         if skip.as_ref().is_some_and(|m| m[k]) { None } else { f.span(t) }
@@ -204,7 +223,12 @@ pub(super) fn hidden_rest(
 
 /// The streamed scan (module law): count each row's claims, cut the
 /// rows into bands that fit both holding budgets, judge them in order.
-fn banded(f: &Frame, spans: &[Span], budget: ScanBudget, work: &mut usize) -> Result<(f64, Point2), HiddenRest> {
+fn banded(
+    f: &Frame,
+    spans: &[Span],
+    budget: ScanBudget,
+    work: &mut usize,
+) -> Result<Split, HiddenRest> {
     let cells = f.nx.saturating_mul(f.ny);
     let over = |claims| HiddenRest::OverBudget { cells, claims };
     let rows_cap = budget.cells / f.nx.saturating_mul(if f.stock.is_some() { 3 } else { 1 });
@@ -241,7 +265,7 @@ fn banded(f: &Frame, spans: &[Span], budget: ScanBudget, work: &mut usize) -> Re
     let s_order = f.stock.as_ref().map(StockGrid::order_by_row).unwrap_or_default();
     let (mut next, mut active) = (0usize, Vec::<usize>::new());
     let (mut s_next, mut s_active) = (0usize, Vec::<usize>::new());
-    let (mut best, mut at) = (0.0f64, Point2::new(0.0, 0.0));
+    let mut out = Split::default();
     let mut ja = 0usize;
     while ja < f.ny {
         let (mut jb, mut held) = (ja, 0usize);
@@ -268,133 +292,10 @@ fn banded(f: &Frame, spans: &[Span], budget: ScanBudget, work: &mut usize) -> Re
             s_active.retain(|&k| sg.span(k).is_some_and(|s| s.3 >= ja));
         }
         match judge_rows(f, spans, &active, &s_active, (ja, jb), budget, work) {
-            Ok((rest, p)) => {
-                if rest > best {
-                    best = rest;
-                    at = p;
-                }
-            }
+            Ok(s) => out.merge(s),
             Err(_) => return Err(over(total)),
         }
         ja = jb;
     }
-    Ok((best, at))
-}
-
-/// Bin and judge the rows `ja..jb` from the facets `active` - the one
-/// body the whole lattice and every band run (module law).
-fn judge_rows(
-    f: &Frame,
-    spans: &[Span],
-    active: &[usize],
-    stock_active: &[usize],
-    (ja, jb): (usize, usize),
-    budget: ScanBudget,
-    work: &mut usize,
-) -> Result<(f64, Point2), Stop> {
-    let nx = f.nx;
-    let mut bins: Vec<Vec<Claim>> = (0..nx * (jb - ja)).map(|_| Vec::new()).collect();
-    let mut claims = 0usize;
-    for &k in active {
-        let (Some(t), Some(Some((i0, i1, j0, j1)))) = (f.facets.get(k), spans.get(k)) else {
-            continue;
-        };
-        for iy in (*j0).max(ja)..=(*j1).min(jb.saturating_sub(1)) {
-            for ix in *i0..=*i1 {
-                *work = work.saturating_add(1);
-                let (cx, cy) = f.center(ix, iy);
-                if let Some(cl) = crate::solid_rest::plane_claim(&t.a, &t.b, &t.c, cx, cy) {
-                    bins[ix + (iy - ja) * nx].push(cl);
-                    claims += 1;
-                    if claims > budget.claims {
-                        return Err(Stop::Claims);
-                    }
-                }
-            }
-            if *work > budget.work {
-                return Err(Stop::Work(claims));
-            }
-        }
-    }
-    let stock_bins = f
-        .stock
-        .as_ref()
-        .map(|sg| sg.bin_rows(stock_active, (f.x0, f.y0, f.cell), nx, (ja, jb), budget, &mut claims, work))
-        .transpose()?;
-    let scope_bdy = f.scope.as_ref().map(|sg| sg.boundary_mask((f.x0, f.y0, f.cell), nx, (ja, jb)));
-    let mut best = 0.0;
-    let mut at = Point2::new(0.0, 0.0);
-    let mut hint = None;
-    for iy in ja..jb {
-        for ix in 0..nx {
-            let idx = ix + (iy - ja) * nx;
-            let bin = &bins[idx];
-            if bin.is_empty() {
-                continue;
-            }
-            let (cx, cy) = f.center(ix, iy);
-            let cell_scope = f.scope.as_ref().map(|sg| {
-                sg.classify_cell((f.x0, f.y0, f.cell), (ix, iy), (cx, cy), scope_bdy.as_ref().is_some_and(|m| m[idx]))
-            });
-            if matches!(cell_scope, Some(CellScope::Outside)) {
-                continue;
-            }
-            let t = f.part[ix + iy * nx];
-            if !t.is_finite() {
-                continue; // the field sees nothing here; nor has this scan's ground
-            }
-            let crate::solid_rest::Crossings::Paired(z) =
-                crate::solid_rest::crossings_from_claims(bin)
-            else {
-                continue; // open shell: unknown never reports material
-            };
-            let bscope = match (&cell_scope, &f.scope) {
-                (Some(CellScope::Boundary { center_in, sub, bounds, witnesses }), Some(sg)) => Some(BoundaryScope {
-                    scope: sg.scope(), sub, sub_bounds: *bounds, center_in: *center_in, witnesses,
-                }),
-                _ => None,
-            };
-            // Interval tops, high to low: the highest is the visible
-            // surface; every lower one hides under a top above it.
-            let chunks = z.as_chunks::<2>().0;
-            for (k, c) in chunks.iter().enumerate() {
-                let hi = c[1];
-                let roof = chunks.get(k + 1).map_or(f64::INFINITY, |n| n[0]);
-                if hi >= t - f.floor {
-                    continue; // not occluded: the ridge law already owns this top
-                }
-                let stock_read = f.stock.as_ref().zip(stock_bins.as_ref()).and_then(|(sg, sb)| {
-                    sg.recess_thickness(sb, idx, (ix, iy), (hi, roof), f.facets, spans, active, stock_active, bscope.as_ref(), work)
-                });
-                if stock_read.is_some_and(|(cap, _)| cap <= best) {
-                    continue;
-                }
-                let (px, py) = stock_read.and_then(|(_, pt)| pt).or_else(|| {
-                    bscope.as_ref().filter(|b| !b.center_in).and_then(|b| b.witnesses.first().copied())
-                }).unwrap_or((cx, cy));
-                let p = Point3::new(px, py, hi);
-                if f.band.is_some_and(|b| b.excuses(p, roof)) {
-                    continue;
-                }
-                let mut dmin = f.nearest(super::scan_leave::lift_top(p, bin, f.skin), best, &mut hint, work);
-                for q in f.band.map(|b| b.turned(p)).unwrap_or_default() {
-                    dmin = dmin.min(f.nearest(q, best, &mut hint, work));
-                }
-                let leave = f.band.map_or(0.0, TurnedBand::leave);
-                let rest = (dmin - (f.r - f.skin) - f.floor - leave).max(0.0);
-                let rest = stock_read.map_or(rest, |(cap, _)| rest.min(cap));
-                if rest > best && f.band.is_some_and(|b| !b.touchable(p)) {
-                    continue;
-                }
-                if rest > best {
-                    best = rest;
-                    at = Point2::new(px, py);
-                }
-            }
-            if *work > budget.work {
-                return Err(Stop::Work(claims));
-            }
-        }
-    }
-    Ok((best, at))
+    Ok(out)
 }

@@ -60,7 +60,7 @@ fn pipeline(model_path: &Path, op_name: &str, stock: StockShape, cut_z: f64, ste
 
     let imp =
         ImportModel::new(model_path).unwrap_or_else(|e| panic!("{op_name}: import door refused: {e}"));
-    let model_name = imp.name.clone();
+    let model_name = imp.name().to_string();
     history.execute(&world, imp);
     let facets = model::find_by_name(&world, &model_name)
         .and_then(|e| model::facets_of(&world, &e))

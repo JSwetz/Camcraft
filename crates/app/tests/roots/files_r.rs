@@ -51,12 +51,18 @@ mod f0_rotary_feed_cap;
 mod f0_rotary_field_parity;
 #[path = "../rotary_fixtures.rs"]
 mod f0_rotary_fixtures;
+#[path = "../rotary_height_rows_8034.rs"]
+mod f0_rotary_height_rows_8034;
 #[path = "../rotary_flow_band.rs"]
 mod f0_rotary_flow_band;
 #[path = "../rotary_flow_closed_loops.rs"]
 mod f0_rotary_flow_closed_loops;
 #[path = "../rotary_flow_lap.rs"]
 mod f0_rotary_flow_lap;
+#[path = "../rotary_flow_prior_cuts.rs"]
+mod f0_rotary_flow_prior_cuts;
+#[path = "../rotary_flow_prior_reads.rs"]
+mod f0_rotary_flow_prior_reads;
 #[path = "../rotary_flow_sides.rs"]
 mod f0_rotary_flow_sides;
 #[path = "../rotary_flow_stepdown.rs"]

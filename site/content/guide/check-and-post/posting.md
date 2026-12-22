@@ -260,8 +260,12 @@ path in the label. Check this path when two scripts have similar names.
   first A angle is refused, unless the section declares fixed vertical
   milling.
 - **Haas work offsets:** offsets 7 to 105 are written as `G154 P1` to
-  `G154 P99`, on a line of their own. A probe result that is measured in a
-  G154 offset is refused until the variables of that offset are built.
+  `G154 P99`, on a line of their own. In a setup at a G154 offset, a probe
+  that reports and stops (measure only) posts. A probe that sets a work
+  offset is refused by name: it can write only G54 to G59, so it would move
+  one of those (perhaps another fixture's zero) and leave the G154 offset
+  uncorrected. Set the probe to report and stop, or use a setup in G54 to
+  G59.
 - **Haas feeds:** a stated feed that rounds to zero in the output unit, is
   not positive or is not finite is refused by name, and the post writes no
   `F0`. Later moves and checks of that program are not written.

@@ -58,6 +58,8 @@ thread_local! {
     static SKIP_R_PLANE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Test seam (#5617): digest as a document saved before the hidden-rest salt did.
     static SKIP_HIDDEN_REST_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test seam: digest as a document saved before the upright-reach salt did.
+    static SKIP_UPRIGHT_REACH_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Test seam (#7262): digest as a document saved before Finish3D scope verification.
     static SKIP_FINISH_SCOPE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -79,6 +81,16 @@ fn skip_hidden_rest_salt() -> bool {
 
 #[cfg(not(test))]
 const fn skip_hidden_rest_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+fn skip_upright_reach_salt() -> bool {
+    SKIP_UPRIGHT_REACH_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_upright_reach_salt() -> bool {
     false
 }
 
@@ -206,6 +218,15 @@ fn stamp_full(
     if matches!(params, OpParams::Thread { external: false, .. }) {
         h.write(b"thread-wall-grant-edge-on-arc-7461");
     }
+    // A ball's hidden rest beyond its upright reach (a closed cross bore, an
+    // undercut) no longer holds the post: it is named as an advisory
+    // (`stock_sim::scan_reach`). A cache saved before can hold the old blocking
+    // Envelope warning, so it reads Stale until regenerated: every milling
+    // Envelope kind, the verify's scope (a multi-axis pass may stand upright).
+    // Rotary passes and turning noses keep the old law and their stamps.
+    if kind.mode == crate::verify::Mode::Envelope && kind.section != Section::Turning && !skip_upright_reach_salt() {
+        h.write(b"finish-envelope-upright-reach");
+    }
     // Closed model chamfers now verify the arcs that will post (#6382: Auto on picked rings is salted too).
     if super::contour_auto_pick::chamfer_stamp_salt(src, params, &mut h) {
         h.write(b"closed-model-chamfer-arcs-4411");
@@ -237,7 +258,6 @@ fn stamp_full(
     super::stamp_6168::write(params, &mut h); super::stamp_7026::write(params, &mut h); super::stamp_7117::write(params, &mut h); super::stamp_7342::write(params, &mut h); super::stamp_7346::write(params, &mut h); // #6168: Rotary Offset uncut stock; #7026: contour seam arc; #7117: tab rides; #7342: lean and shift; #7346: contour travel reach
     super::stamp_7498::write(params, &mut h); super::stamp_6594::write(world, src, params, &mut h); // #7498: the ladder's entry descent at the plunge feed; #6594: exact edge loops
     super::failure::lost_salt(params, &mut h); super::stamp_7442::write(params, &mut h); // #7072: lost-coverage notes; #7442: the 2D Chamfer entry from its retract plane
-    let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
     if crate::part_in_spindle::of(world, setup).is_some() {
@@ -247,48 +267,7 @@ fn stamp_full(
     if let OpParams::WireContour(op) = params {
         super::wire_op::stamp_condition(world, setup, tool_name, op, &mut h);
     }
-    // #541: the sinker burn places its tip one spark gap above the floor,
-    // read from the setup machine's condition - a re-stated gap (or a
-    // condition gone) is a different burn, marked Stale through here.
-    // (The electrode itself - kind and face width - is `stamp_tool`'s.)
-    // #544: so is a re-stated orbit list or maximum orbit radius.
-    if let OpParams::SinkerBurn(p) = params {
-        h.write(b"sinker-gap");
-        match super::sinker_op::burn_gap(world, setup, p) {
-            Ok(g) => w(&mut h, g),
-            Err(e) => h.write(e.as_bytes()),
-        }
-        // #543: a rough or finish reads its condition's undersize, and a
-        // finish the rough it follows - a re-stated undersize, or a
-        // rough added, removed or re-sized, is a different judgement.
-        if let Some(read) = super::sinker_pass::read_pass(world, op_name, setup, p) {
-            h.write(b"sinker-pass");
-            match read {
-                Ok(r) => {
-                    w(&mut h, r.undersize);
-                    if let Some((name, u)) = r.rough {
-                        h.write(name.as_bytes());
-                        w(&mut h, u);
-                    }
-                }
-                Err(e) => h.write(e.as_bytes()),
-            }
-        }
-        // #546: and the condition's stated wear rate - a re-stated rate
-        // is a different (compensated) burn. Nothing when unstated.
-        if let Some(r) = super::sinker_wear_op::condition_wear(world, setup, p) {
-            h.write(b"sinker-wear");
-            w(&mut h, r);
-        }
-    }
-    // #545: the side burn's gap too, behind its allowance law.
-    if let OpParams::SinkerSideBurn(p) = params {
-        h.write(b"sinker-side-gap");
-        match super::sinker_side_op::side_gap(world, setup, p) {
-            Ok(g) => w(&mut h, g),
-            Err(e) => h.write(e.as_bytes()),
-        }
-    }
+    sinker::write(world, op_name, setup, params, &mut h);
     params.stamp_with(world, setup, Some(src), &mut h);
     super::contour_sketch_pick::stamp_authored_direction(world, src, params, &mut h);
     if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
@@ -342,7 +321,7 @@ fn stamp_full(
     // #319: a posed op in a setup entered with a carried body judges the
     // stock that body spans, so it digests the same chain - only then.
     let digest = super::boundary_ctx::rest_term::term(world, op_name, setup, || {
-        if super::drill_prior::reads_prior(params) { crate::rest::prior_digest(world, op_name, setup) } else { crate::rest::carried_digest(world, op_name, setup) }
+        if super::drill_prior::reads_prior(params) { crate::rest::ahead::stepdown_digest(world, op_name, setup, params) } else { crate::rest::carried_digest(world, op_name, setup) }
     });
     if let Some(digest) = digest {
         h.write_u8(b'R');
@@ -364,6 +343,9 @@ fn stamp_full(
 
 #[path = "stamp_setup.rs"]
 mod setup_frame;
+
+#[path = "stamp_sinker.rs"]
+mod sinker;
 
 #[path = "stamp_source.rs"]
 mod source;
@@ -396,6 +378,9 @@ mod thin_stock_tests;
 #[cfg(test)]
 #[path = "stamp_5617_tests.rs"]
 mod hidden_rest_5617_tests;
+#[cfg(test)]
+#[path = "stamp_upright_reach_tests.rs"]
+mod upright_reach_tests;
 #[cfg(test)]
 #[path = "stamp_7262_tests.rs"]
 mod finish_scope_7262_tests;

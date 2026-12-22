@@ -308,8 +308,14 @@ pub fn answer_live_with(
         bg: None,
         gate: None,
     };
+    let saved = server.env.history.saved_point();
     let reply = server.handle_line(line);
     *history = std::mem::take(&mut server.env.history);
+    // #6881 review: the window keeps its own file. A save to another file is
+    // a copy for the window, so its unsaved changes stay unsaved (#107).
+    if server.env.doc_path.as_deref() != doc_path {
+        history.restore_saved_point(saved);
+    }
     LiveAnswer { reply, tool, doc_stamp: server.env.doc_stamp.take() }
 }
 

@@ -246,6 +246,11 @@ pub(super) fn digest_of(ahead: &[Ahead]) -> u64 {
 mod wall_passes;
 pub use wall_passes::wall_passes;
 
+#[path = "prior_cuts.rs"]
+mod prior_cuts;
+pub use prior_cuts::{prior_cuts, stepdown_digest};
+pub(crate) use prior_cuts::posted;
+
 #[cfg(test)]
 #[path = "ahead_tests.rs"]
 mod tests;

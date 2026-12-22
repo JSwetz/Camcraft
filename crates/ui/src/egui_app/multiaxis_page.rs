@@ -274,7 +274,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             stated_axis,
         } => {
             if tab == SEC_HEIGHTS {
-                height_editor(
+                radius_editor(
                     ui,
                     "Clearance radius",
                     world,

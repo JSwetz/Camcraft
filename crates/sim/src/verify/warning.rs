@@ -181,6 +181,14 @@ pub enum Warning {
     /// "M13.8 B" (3)): shown and named everywhere a warning is, and
     /// the one kind that never blocks the post.
     Scallop { at: usize, mm: f64, gate_mm: f64 },
+    /// A 3-D finish's upright ball leaves `mm` (worst) of material hidden
+    /// under the part's own roof at `(x, y)` - a closed cross bore, an
+    /// undercut - where no upright pose of the ball can touch it
+    /// (`stock_sim::envelope_scan_upright`): the body would cut the part
+    /// above first. Not this pass's rest; another setup, an undercut
+    /// cutter or a lean must cut it. Reported at the cutting move nearest
+    /// it; advisory, it does not hold the post.
+    BeyondReach { at: usize, mm: f64, x: f64, y: f64 },
     /// A probe op's search limit (#570): the seek at move `at` may run
     /// `mm` past the expected contact before the control alarms, more
     /// than the `limit_mm` a touch probe's stylus is trusted to take. A
@@ -304,6 +312,7 @@ impl Warning {
     #[must_use]
     pub fn blocks_post(&self) -> bool {
         !matches!(self, Warning::Scallop { .. }
+                | Warning::BeyondReach { .. }
                 | Warning::ProbeSearch { .. }
                 | Warning::SinkerFinishOrder { .. }
                 | Warning::DrillUndersize { .. }

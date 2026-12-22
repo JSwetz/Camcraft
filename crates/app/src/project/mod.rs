@@ -244,6 +244,12 @@ pub use read_only::refuse_read_only_save;
 // #3608: the project file's size and modification time, for the overwrite guard of a save.
 mod disk_stamp;
 pub use disk_stamp::DiskStamp;
+// #6881: the one Open and Save sequence of the window, MCP, scripts and the CLI.
+mod document_io;
+pub use document_io::{
+    DocumentSlots, LoadedDocument, SaveError, Saved, install_document, load_document_path, load_document_text,
+    save_document,
+};
 mod json;
 pub use json::*;
 // #3645: the component table and the tool stacks on file.

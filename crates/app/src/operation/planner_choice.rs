@@ -147,13 +147,15 @@ pub fn check_world(world: &World, kind: OpType) -> Result<(), GenError> {
     check_choice(kind, planner_env_override(), planner_choice(world))
 }
 
-/// The planner of one generation job (#7754), and the earlier passes that
-/// a 2D Contour reads as its cleared material under the V2 planner (#7774;
-/// empty otherwise).
+/// The planner of one generation job (#7754), the earlier passes that a
+/// 2D Contour reads as its cleared material under the V2 planner (#7774;
+/// empty otherwise), and the earlier cuts that Rotary Flow's stepdown
+/// skips as air (#7511; empty otherwise).
 #[derive(Debug, Clone, Default)]
 pub struct JobPlanner {
     pub planner: Planner,
     pub wall_passes: Vec<crate::machining2d::WallPass>,
+    pub prior_cuts: Vec<crate::multiaxis::PriorCut>,
 }
 
 impl JobPlanner {
@@ -166,7 +168,7 @@ impl JobPlanner {
         } else {
             Vec::new()
         };
-        Self { planner, wall_passes }
+        Self { planner, wall_passes, prior_cuts: crate::rest::ahead::prior_cuts(world, op_name, setup, &op.params) }
     }
 
     /// The effective engine of the job.

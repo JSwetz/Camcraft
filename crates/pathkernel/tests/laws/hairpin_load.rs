@@ -62,16 +62,21 @@ fn hairpin_load_control_4_and_the_diamond_take_at_most_the_limit_of_new_material
     within(&diamond().plan, "diamond R25");
 }
 
-/// The list of the plan is not a cut order (#7937, `docs/decisions/7937-hairpin-list-order.md`): on the diamond the rank of a branch changes between two fronts, so the list has a stroke before a stroke of the front before it. Cut in the order of the list, a cut takes about two steps of new material; cut in front order, no cut is above the limit. The link stage (b4) orders the strokes.
+/// The list of the plan is not a front order (#8082, `docs/decisions/8082-hairpin-list-reading.md`). The branches of one diamond front have one width, so the rank is the polar angle of the chosen start. That tie has two readings. The list still puts a later front before an earlier front. The front order stays at or under the limit. The list order stays at or under the limit when each branch keeps its rank, and it goes above the limit when a rank changes (`docs/decisions/7937-hairpin-list-order.md`). The link stage (b4) orders the strokes.
 #[test]
 fn hairpin_load_the_list_of_the_diamond_is_not_a_cut_order_and_the_front_order_is() {
     let plan = &diamond().plan;
     let swaps = plan.strokes().iter().any(|s| plan.strokes().iter().any(|o| o.front() == s.front() + 1 && o.branch() == s.branch() && o.rank() != s.rank()));
-    assert!(swaps, "the rank of a branch changes between two fronts of the diamond");
+    let not_front = plan.strokes().windows(2).any(|w| w[1].front() < w[0].front());
+    assert!(not_front, "the list puts a later front before an earlier front");
     let listed = deepest_with(plan, MoveKind::Cut, |(i, _), (at, _)| i < at);
-    assert!(listed > CUT_LIMIT + 0.5, "the list as a cut order takes {listed:.3} mm in one cut");
     let fronts = deepest(plan, MoveKind::Cut);
     assert!(fronts <= CUT_LIMIT + 1.0e-6, "the front order takes {fronts:.3} mm in one cut");
+    if swaps {
+        assert!(listed > CUT_LIMIT + 0.5, "a rank change makes the list order take {listed:.3} mm in one cut");
+    } else {
+        assert!(listed <= CUT_LIMIT + 1.0e-6, "stable ranks keep the list order at {listed:.3} mm");
+    }
 }
 
 /// The round pocket R50 with a round pin of the radius `pin`, planned from (28, 0) with the first front 12.

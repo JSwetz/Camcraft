@@ -201,12 +201,20 @@ pub fn carried_origin_stock(
 }
 
 /// The stock box a setup's height references, stock-sourced ops, and reports
-/// stand on: the setup's own stock when present, else the carried origin stock
-/// box when the setup uses `StockSource::FromPrevious`.
+/// stand on: the carried origin stock box when the setup uses
+/// `StockSource::FromPrevious` and a carry resolves, else the setup's own
+/// stock when present.
 #[must_use]
 pub fn effective_stock_aabb(world: &World, setup: Option<&str>) -> Option<crate::geometry::Aabb> {
+    // #7859: a `FromPrevious` setup reads the origin box, not its own saved
+    // block - the sim ignores the own block there. A resolved carry is only
+    // returned when the setup uses `FromPrevious`, so the own block stands
+    // only when no carry resolves (a refused carry or `Own`), and an `Own`
+    // setup reads its own block as before.
+    if let Some((_, b, _)) = carried_origin_stock(world, setup) {
+        return Some(b);
+    }
     crate::model::stock_world_aabb_for(world, setup)
-        .or_else(|| carried_origin_stock(world, setup).map(|(_, b, _)| b))
 }
 
 /// What a setup starts from, measured: the box that holds the incoming
