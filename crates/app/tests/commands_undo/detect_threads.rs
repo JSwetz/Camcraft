@@ -129,7 +129,7 @@ fn plate_with_ready_threads() -> (World, History) {
 fn plate_with_record(state: ScanState) -> (World, History) {
     let world = new_world();
     let first = ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part");
-    let rec = first.threads.clone().expect("the import scanned");
+    let rec = first.threads().expect("the import scanned");
     let finds = rec
         .threads
         .iter()
@@ -140,8 +140,10 @@ fn plate_with_record(state: ScanState) -> (World, History) {
             f
         })
         .collect();
-    let mut cmd = ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part");
-    cmd.threads = Some(Arc::new(ThreadRecord::of_scan(&ThreadScan { state, assumed_mm: None, finds })));
+    let cmd = ImportModel::new(Path::new(&plate()))
+        .expect("the plate reads")
+        .renamed("part")
+        .with_threads(Some(Arc::new(ThreadRecord::of_scan(&ThreadScan { state, assumed_mm: None, finds }))));
     let mut h = History::default();
     h.execute(&world, cmd);
     (world, h)

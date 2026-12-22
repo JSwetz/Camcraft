@@ -306,15 +306,3 @@ impl Swap {
         put_raw(world, entity, self.prev.as_ref());
     }
 }
-
-impl crate::commands::UpdateModel {
-    /// State the modeled threads of the new mesh (#6374,
-    /// `ImportModel::threads`); unstated, the update drops the model's
-    /// record, so a mesh from another file never keeps the finds of old
-    /// facets. An update that keeps the fidelity (a repair) keeps the record.
-    #[must_use]
-    pub fn with_threads(mut self, threads: Option<Arc<ThreadRecord>>) -> Self {
-        self.threads = self.threads.with(threads);
-        self
-    }
-}

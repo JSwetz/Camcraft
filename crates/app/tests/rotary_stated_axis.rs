@@ -157,6 +157,8 @@ fn parallel_at(stated_axis: Option<[f64; 3]>, clearance: f64) -> OpParams {
         stated_axis,
         picks: Default::default(),
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     }
 }
 
@@ -190,15 +192,9 @@ fn contour_at(stated_axis: Option<[f64; 3]>, clearance: f64) -> OpParams {
     }
 }
 
-/// Every vertex of `facets` moved by `off`: a common model or WCS
-/// translation (the review of PR #3674).
-fn moved(facets: &[Triangle], off: [f64; 3]) -> Vec<Triangle> {
-    let at = |p: Point3| Point3::new(p.x + off[0], p.y + off[1], p.z + off[2]);
-    facets
-        .iter()
-        .map(|t| Triangle::new(at(t.a), at(t.b), at(t.c)))
-        .collect()
-}
+#[path = "rotary_stated_axis/moved.rs"]
+mod moved_facets; // #7472: split out (the 400-line law).
+use moved_facets::moved;
 
 /// [`world_on`] with the box stock moved to `stock` as well - a
 /// common translation of the whole setup (the review of PR #3674

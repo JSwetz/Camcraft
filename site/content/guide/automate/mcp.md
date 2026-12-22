@@ -290,6 +290,7 @@ time. The current, authoritative tool list is whatever the client's
 | Operations | `list_operation_types`, `add_operation`, `face_to_size`, `edit_operation`, `delete_operation`, `rename_operation`, `reorder_operation`, `add_program_entry`, `edit_program_entry`, `set_operation_coolant`, `set_operation_suppressed`, `get_thread_infeed`, `set_thread_infeed`, `mark_operation_reviewed`, `electrode_from_faces`, `save_cut_recipe`, `list_cut_recipes`, `rename_cut_recipe`, `delete_cut_recipe`, `apply_cut_recipe` |
 | Pattern folders | `create_pattern_folder`, `edit_pattern_folder`, `set_pattern_members`, `set_pattern_instance_enabled`, `delete_pattern_folder` |
 | Hole patterns from numbers (no model) | `add_hole_pattern` |
+| Sheet nesting (stateless layout) | `nest_sheet` |
 | One picked hole in or out of a hole list | `add_picked_hole`, `remove_picked_hole` |
 | A planar operation's Tilted plane (3+2) from one picked flat face | `set_tilt_from_face` |
 | Picking geometry | `list_features`, `get_operation_geometry`, `set_operation_geometry`, `set_operation_area`, `get_operation_do_not_touch`, `set_operation_do_not_touch`, `detect_holes`, `detect_pockets`, `pick_in_box`, `measure`, `pick_sheet_tab`, `list_sheet_tabs` |
@@ -481,7 +482,9 @@ On the offline Classic 2S, the formal check of the work reports undefined techno
 `.camtools` files as well as Tormach PathPilot `.csv` tool tables and
 Hurco WinMax `.TCM` libraries. Pass optional `format` (`"auto"`,
 `"camtools"`, `"pathpilot"` or `"hurco"`) and `units` (`"mm"` or
-`"inch"`, defaulting to document units for controller tables). See
+`"inch"`, defaulting to document units for controller tables). The
+export's `warnings` names each tool that a Hurco `.TCM` file leaves the
+gauge length out for. See
 [Tools and tool libraries](@/guide/set-up/tools.md#machine-tool-tables-tormach-pathpilot-and-hurco-winmax)
 for field mapping and refusals.
 

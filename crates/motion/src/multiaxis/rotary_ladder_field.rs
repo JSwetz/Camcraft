@@ -371,6 +371,11 @@ fn index(x: f64, lo: isize, hi: isize) -> Option<isize> {
     (!x.is_nan()).then(|| x.floor().clamp(lo as f64, hi as f64) as isize)
 }
 
+/// #7511: the envelope lowered by the cuts of earlier operations.
+#[path = "rotary_ladder_carve.rs"]
+mod carve;
+pub use carve::PriorCut;
+
 #[cfg(test)]
 #[path = "rotary_ladder_field_tests.rs"]
 mod tests;

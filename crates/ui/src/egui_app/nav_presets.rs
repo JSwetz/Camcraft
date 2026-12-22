@@ -76,6 +76,8 @@ pub(crate) struct NavPreset {
     pub(crate) help: &'static str,
     /// Dragging down zooms in instead of out.
     pub(crate) reverse_drag_zoom: bool,
+    /// #7558: choosing this mapping turns the wheel's zoom direction on.
+    pub(crate) reverse_wheel: bool,
     bindings: &'static [NavBinding],
     /// While the middle button drags, holding one of these buttons too does
     /// its mode instead (NX: middle + right pans, middle + left zooms).
@@ -162,7 +164,7 @@ const fn row(
     help: &'static str,
     bindings: &'static [NavBinding],
 ) -> NavPreset {
-    NavPreset { id, label, help, reverse_drag_zoom: false, bindings, chords: &[], chord_release: None }
+    NavPreset { id, label, help, reverse_drag_zoom: false, reverse_wheel: false, bindings, chords: &[], chord_release: None }
 }
 
 /// CamCraft's own mapping, as it was before #7549.
@@ -196,17 +198,20 @@ pub(crate) const NAV_PRESETS: &[NavPreset] = &[
         "Right drag orbits; middle drag or Ctrl/Cmd+right drag pans; wheel zooms",
         &[bind(Right, NavKeys::CTRL, Pan), bind(Right, NavKeys::NONE, Orbit), bind(Middle, NavKeys::NONE, Pan)],
     ),
-    row(
-        "solidworks",
-        "SolidWorks (Middle orbit, Shift zoom)",
-        "Middle drag orbits, Ctrl+middle pans, Shift+middle zooms, right drag orbits",
-        &[
-            bind(Middle, NavKeys::CTRL, Pan),
-            bind(Middle, NavKeys::SHIFT, Zoom),
-            bind(Middle, NavKeys::NONE, Orbit),
-            bind(Right, NavKeys::NONE, Orbit),
-        ],
-    ),
+    NavPreset {
+        reverse_wheel: true,
+        ..row(
+            "solidworks",
+            "SolidWorks (Middle orbit, Shift zoom)",
+            "Middle drag orbits, Ctrl+middle pans, Shift+middle zooms, right drag orbits",
+            &[
+                bind(Middle, NavKeys::CTRL, Pan),
+                bind(Middle, NavKeys::SHIFT, Zoom),
+                bind(Middle, NavKeys::NONE, Orbit),
+                bind(Right, NavKeys::NONE, Orbit),
+            ],
+        )
+    },
     NavPreset {
         reverse_drag_zoom: true,
         ..row(

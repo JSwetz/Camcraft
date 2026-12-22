@@ -52,6 +52,7 @@
 //! No vendor strategy consulted.
 
 use crate::verify::Warning;
+use super::revolve_blade::{floor_at, push_lattice, scan_peaks};
 
 type SR = (f64, f64);
 
@@ -77,6 +78,9 @@ pub enum Floor {
     /// `R - sqrt(R^2 - d^2)` from the center - the wave clause's
     /// curved sibling, and its own limit as `R` grows.
     Crown(f64),
+    /// A corner-radiused grooving blade (#5566): flat across `+-flat_half`
+    /// from the center, then rising along corner arcs of radius `corner_r`.
+    BladeCorner { flat_half: f64, corner_r: f64 },
 }
 
 /// The blade moves the verdict reads: a station span (`a` and `b` -
@@ -107,20 +111,6 @@ pub struct BandMove {
     /// judges passes of different blades together (M5.3 D), and the
     /// tangency promise reads per move exactly as it did per call.
     pub half: f64,
-}
-
-/// The floor a move holds at a station: its tip, plus the steel's
-/// climb where the move carries a form. A crown reads only inside
-/// its own reach - past `R` from the center the arc has no steel,
-/// and the door's band law says no scan asks; the clamp is the
-/// rounding's, not a license for an over-wide band.
-fn floor_at(m: &BandMove, s: f64) -> f64 {
-    let d = (s - (m.a + m.b) * 0.5).abs();
-    m.tip + match m.floor {
-        Floor::Flat => 0.0,
-        Floor::Wave(cot) => d * cot,
-        Floor::Crown(r) => r - (r * r - (d.min(r) * d.min(r))).max(0.0).sqrt(),
-    }
 }
 
 /// The silhouette read as chord windows: (s0, s1, r0, slope) per
@@ -213,6 +203,7 @@ pub fn lattice(pts: &[SR], moves: &[BandMove]) -> (Option<(f64, f64)>, Vec<f64>)
         lat.push(hi);
         lat.push(m.a.min(m.b));
         lat.push(m.a.max(m.b));
+        push_lattice(m, &mut lat);
         if m.tip > 0.0 && hi - lo > HAIR {
             window = match window {
                 None => Some((lo, hi)),
@@ -359,6 +350,7 @@ pub fn scan(
                     if floor_u - e_u >= floor_v - e_v { (u, e_u, at_u) } else { (v, e_v, at_v) };
                 keep(&mut rest, Alert { mm: r, at: (x, e), move_i });
             }
+            scan_peaks(moves, &heap, (u, v), (e_u, e_v), clip_shell.then_some(&cap), gouge_gate, &mut gouge);
         } else if window.is_some_and(|(w0, w1)| w0 < v && u < w1) {
             // A floor no band reached rests by the window shell -
             // the over-report law: a pass missing entirely must not
@@ -378,7 +370,7 @@ pub fn scan(
 }
 
 /// Keep the worst alert of a clause.
-fn keep(slot: &mut Option<Alert>, a: Alert) {
+pub(crate) fn keep(slot: &mut Option<Alert>, a: Alert) {
     if slot.as_ref().is_none_or(|w| a.mm > w.mm) {
         *slot = Some(a);
     }

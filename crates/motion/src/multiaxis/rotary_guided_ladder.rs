@@ -170,7 +170,7 @@ fn level(
         retract: Some(hop),
         ..*p
     };
-    let Some(mut path) = planned(guides, (facets, ax), &q, (c, keep), Some(spec)).map_err(|e| named(KIND, s, e))? else {
+    let Some(mut path) = planned(guides, (facets, ax), &q, (c, keep), (Some(spec), s)).map_err(|e| named(KIND, s, e))? else {
         return Ok(None);
     };
     if s > 0.0 {

@@ -105,6 +105,7 @@ pub struct ViewPrefs {
     /// #7549: the mouse mapping's id, as the UI crate names them. `None`:
     /// the default mapping. The UI crate checks the id when it reads it.
     pub mouse_mapping: Option<String>,
+    pub wheel: WheelPrefs,
     /// #6721: after a linked model's file changes and is imported again,
     /// regenerate the operations that the update left Stale. Off by default.
     pub regenerate_linked: bool,
@@ -135,6 +136,7 @@ impl Default for ViewPrefs {
             external_mcp_servers_stated: None,
             viewport_toolbar: None,
             mouse_mapping: None,
+            wheel: WheelPrefs::default(),
             regenerate_linked: false,
             library: LibraryPrefs::default(),
             debug_v2_paths: false,
@@ -194,6 +196,8 @@ struct OnDisk {
     /// #7549: written only when the person chose a mouse mapping.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mouse_mapping: Option<String>,
+    #[serde(default, skip_serializing_if = "WheelPrefs::is_default")]
+    wheel: WheelPrefs,
     /// #6721: written only when true (regenerate after a linked change).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     regenerate_linked_models: Option<bool>,
@@ -252,6 +256,7 @@ impl ViewPrefs {
             ),
             viewport_toolbar: self.viewport_toolbar.clone(),
             mouse_mapping: self.mouse_mapping.clone(),
+            wheel: self.wheel.clone().clamped(),
             regenerate_linked_models: self.regenerate_linked.then_some(true),
             library: self.library.to_disk(),
             debug_v2_paths: self.debug_v2_paths.then_some(true),
@@ -336,6 +341,7 @@ impl ViewPrefs {
                 external_mcp_servers_stated,
                 viewport_toolbar: disk.viewport_toolbar,
                 mouse_mapping: disk.mouse_mapping.filter(|id| !id.trim().is_empty()),
+                wheel: disk.wheel.clamped(),
                 regenerate_linked: disk.regenerate_linked_models == Some(true),
                 library: LibraryPrefs::from_disk(disk.library),
                 debug_v2_paths: disk.debug_v2_paths == Some(true),
@@ -396,3 +402,31 @@ pub use crate::prefs_setups::{
     PanelSetups, SETUP_NAME_MAX, SETUPS_FILE_NAME, SETUPS_FORMAT, SavedSetup, load_setups,
     save_setups, setup_name, setups_path,
 };
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WheelPrefs {
+    /// Flip the zoom direction of the wheel, pinch and drag zoom.
+    pub zoom_reverse: bool,
+    /// Zoom about the cursor (on) or the view centre (off).
+    pub zoom_to_cursor: bool,
+    /// Wheel notch multiplier, 0.25 to 4.0.
+    pub wheel_zoom_speed: f32,
+    /// Spread each wheel notch over later frames (on).
+    pub smooth_wheel_zoom: bool,
+}
+impl Default for WheelPrefs {
+    fn default() -> Self {
+        Self { zoom_reverse: false, zoom_to_cursor: true, wheel_zoom_speed: 1.0, smooth_wheel_zoom: true }
+    }
+}
+impl WheelPrefs {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+    pub fn clamped(self) -> Self {
+        Self { wheel_zoom_speed: clamp_wheel_speed(self.wheel_zoom_speed), ..self }
+    }
+}
+pub fn clamp_wheel_speed(speed: f32) -> f32 {
+    if speed.is_nan() { 1.0 } else { speed.clamp(0.25, 4.0) }
+}

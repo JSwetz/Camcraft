@@ -57,18 +57,18 @@ fn face_to_size(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
         Some(Value::Bool(b)) => *b,
         Some(other) => return Err(format!("\"climb\" must be true or false, got {other}")),
     };
-    let spec = FaceToSizeSpec {
-        name: word(a, "name")?,
-        tool: word(a, "tool")?.unwrap_or_default(),
-        stock: stock(a)?,
-        top_z: need(a, "top_z")?,
-        final_z: need(a, "final_z")?,
-        stepdown: need(a, "stepdown")?,
-        stepover: need(a, "stepover")?,
+    let spec = FaceToSizeSpec::new(
+        word(a, "name")?,
+        word(a, "tool")?.unwrap_or_default(),
+        stock(a)?,
+        need(a, "top_z")?,
+        need(a, "final_z")?,
+        need(a, "stepdown")?,
+        need(a, "stepover")?,
         climb,
-        feed: num(a, "feed")?.unwrap_or(FEED),
-        plunge_feed: num(a, "plunge_feed")?.unwrap_or(PLUNGE_FEED),
-    };
+        num(a, "feed")?.unwrap_or(FEED),
+        num(a, "plunge_feed")?.unwrap_or(PLUNGE_FEED),
+    );
     let cmd = FaceToSize::new(&env.world, &spec).map_err(cmd_err)?;
     let (operation, stock_set) = (cmd.operation().to_owned(), cmd.stock_set());
     env.history.execute(&env.world, cmd);

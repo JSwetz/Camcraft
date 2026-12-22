@@ -136,19 +136,11 @@ impl OpParams {
                     let control = p.comp == super::PlasmaComp::Control;
                     p.finish.refusal_under(control).map(|why| format!("Plasma Profile: {why}"))
                 }),
-            // #5107: then the lead plan's numbers, in the generator's words.
-            // #3983: first an exit pick under G41/G42, by name.
-            OpParams::WaterjetProfile(p) => p
-                .pick_refusal()
-                .or_else(|| p.tabs.as_ref().and_then(|t| t.refusal(camcraft_motion::sheet::Voice::WATERJET)))
-                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Waterjet Profile: {why}")))
-                .or_else(|| p.leads_refusal_with(None)),
-            OpParams::LaserProfile(p) => p
-                .tabs
-                .as_ref()
-                .and_then(|t| t.refusal(camcraft_motion::sheet::Voice::LASER))
-                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Laser Profile: {why}")))
-                .or_else(|| p.leads_refusal_with(None)),
+            // #3983: first an exit pick under G41/G42 (waterjet), by name;
+            // #5107: then the lead plan's numbers, in the generator's
+            // words; #5052: then the path rules, by name.
+            OpParams::WaterjetProfile(p) => p.refusal(),
+            OpParams::LaserProfile(p) => p.refusal(),
             // #4587: a band or a dwell the mark cannot mean.
             OpParams::CenterPunch(p) => p.refusal(),
             OpParams::Pocket { corner_relief, .. }
@@ -920,63 +912,22 @@ impl OpParams {
                         _ => true,
                     })
                     // #7409: the radial stock to leave, 0 or more.
+                    // #7472: the same door as Rotary Flow's (#7470): a radial
+                    // depth above 0, a cap of 1 or more, and a cap only
+                    // on a stepdown (it caps nothing else).
                     && (match self {
-                        OpParams::RotaryParallel { stock_to_leave, .. } => {
-                            stock_to_leave.is_finite() && *stock_to_leave >= 0.0
+                        OpParams::RotaryParallel { stock_to_leave, stepdown, max_passes, .. } => {
+                            stock_to_leave.is_finite()
+                                && *stock_to_leave >= 0.0
+                                && stepdown.is_none_or(pos)
+                                && max_passes.is_none_or(|m| m >= 1)
+                                && (max_passes.is_none() || stepdown.is_some())
                         }
                         _ => true,
                     })
             }
-            // The flow band's door (#2826): the twins' shape minus the
-            // station window the picks replace - the same pose door,
-            // the same stated-direction law, the raster's derived
-            // stepover, and heights read as radii (their own guard
-            // lives in the kernel, against the work's true radius).
-            OpParams::RotaryFlow {
-                tolerance,
-                stepover,
-                clearance_z,
-                retract_z,
-                feed,
-                plunge_feed,
-                climb: _,
-                link_style: _,
-                lateral_shift,
-                stock_to_leave,
-                stepdown,
-                max_passes,
-                lead_deg,
-                lag_deg,
-                max_tilt_deg,
-                stated_axis,
-            } => {
-                let angle = |v: &f64| v.is_finite() && v.abs() <= 90.0;
-                let direction = |v: &Option<[f64; 3]>| {
-                    v.is_none_or(|d| d.iter().all(|x| x.is_finite()) && d.iter().map(|x| x * x).sum::<f64>() > 0.0)
-                };
-                pos(*tolerance)
-                    && stepover.is_none_or(pos)
-                    && clearance_z.is_sane()
-                    && retract_z.is_none_or(|r| r.is_sane())
-                    && pos(*feed)
-                    && pos(*plunge_feed)
-                    && angle(lead_deg)
-                    && angle(lag_deg)
-                    && *max_tilt_deg > 0.0
-                    && *max_tilt_deg <= 180.0
-                    && direction(stated_axis)
-                    // #6037: any finite shift; its reach against the
-                    // work is the kernel's own refusal, by name.
-                    && lateral_shift.is_finite()
-                    // #7409: the radial stock to leave, 0 or more.
-                    && stock_to_leave.is_finite()
-                    && *stock_to_leave >= 0.0
-                    // #7470: a radial depth above 0, a cap of 1 or more,
-                    // and a cap only on a stepdown (it caps nothing else).
-                    && stepdown.is_none_or(pos)
-                    && max_passes.is_none_or(|m| m >= 1)
-                    && (max_passes.is_none() || stepdown.is_some())
-            }
+            // The flow band's door (#2826): `sane.rs`'s sibling `flow`.
+            OpParams::RotaryFlow { .. } => flow::is_sane(self),
             // The guided passes' door (#6462): `sane_rotary_guided`.
             OpParams::RotaryGuided { .. } => super::sane_rotary_guided::is_sane(self),
             // The wrap ladder's door (M5.1 stage E2): the Pocket3D
@@ -1638,3 +1589,7 @@ impl OpParams {
         })
     }
 }
+
+// #7472: the Rotary Flow door lives in its own file (the 400-line law).
+#[path = "sane_rotary_flow.rs"]
+mod flow;

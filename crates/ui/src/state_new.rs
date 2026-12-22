@@ -144,6 +144,7 @@ impl State {
             op_graph_layout: crate::egui_app::operation_graph::Layout::default(),
             viewport_toolbar: None,
             mouse_mapping: None,
+            wheel: camcraft_app::prefs::WheelPrefs::default(),
             last_update_check_utc: None,
             update_available: None,
             update_watcher: crate::update_check::UpdateWatcher::default(),

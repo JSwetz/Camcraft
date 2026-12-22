@@ -20,6 +20,10 @@ pub struct WarnInfo {
     pub at: Option<usize>,
     /// The finding's own blocking state (`Warning::blocks_post`).
     pub blocks_post: bool,
+    /// The whole finding as the app's own verdict writes itself (its
+    /// project-file form), for a reader that groups findings by what they
+    /// measured. This crate and [`PostWarning::to_json`] do not read it.
+    pub finding: Value,
 }
 
 /// One warning of a post: the text that the refusal shows, and its data

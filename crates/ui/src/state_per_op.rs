@@ -96,7 +96,7 @@ impl State {
     /// the earlier ones left there, or the refusal by name - writing nothing
     /// (posting's own law). The viewer shows the first file; the status line
     /// names how many were written and where. Returns whether files went out.
-    pub(crate) fn show_per_op_post(&mut self, dir: PathBuf, result: Result<(Vec<posting::PostedFile>, Vec<PathBuf>), String>) -> bool {
+    pub(crate) fn show_per_op_post(&mut self, dir: PathBuf, result: Result<(Vec<posting::PostedFile>, Vec<PathBuf>), posting::Refusal>) -> bool {
         match result {
             Ok((files, leftover)) => {
                 // #5955: a program went out; an earlier refusal is retired.

@@ -52,14 +52,18 @@ pub(super) fn chamfer_pick_source_gate(world: &World, src: &SrcRef, params: &OpP
 
 fn src_exists(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<(), CommandError> {
     match src {
+        SrcRef::Stock if crate::setup_stock::uses_carried_stock(world, setup) => {
+            if crate::setup_stock::carried_origin_has_stock(world, setup) {
+                Ok(())
+            } else {
+                Err(CommandError::Invalid("no stock: set up stock first".into()))
+            }
+        }
         SrcRef::Stock => {
             let name = crate::setup::stock_entity_name(world, setup);
             match model::find_by_name(world, &name) {
                 Some(e) if model::is_stock(world, &e) => Ok(()),
-                Some(_) => {
-                    Err(CommandError::Invalid(format!("'{name}' exists but is not stock")))
-                }
-                None if crate::setup_stock::carried_origin_stock(world, setup).is_some() => Ok(()),
+                Some(_) => Err(CommandError::Invalid(format!("'{name}' exists but is not stock"))),
                 None => Err(CommandError::Invalid("no stock: set up stock first".into())),
             }
         }
@@ -382,8 +386,13 @@ pub(super) fn infeed_plan_gate(world: &World, params: &OpParams, tool: &str) -> 
     };
     let angle = model::find_by_name(world, tool)
         .and_then(|e| model::tool_of(world, &e))
-        .filter(|t| t.kind == crate::tools::ToolKind::Thread)
-        .map_or(180.0, |t| t.tip_angle);
+        .map_or(180.0, |t| match t.kind {
+            crate::tools::ToolKind::Thread => t.tip_angle,
+            // #5566: a grooving blade has vertical flanks (0 deg half-angle),
+            // so flank/alternating infeed would gouge the groove wall.
+            crate::tools::ToolKind::Groove => 0.0,
+            _ => 180.0,
+        });
     match infeed_plan.refusal(*depth, *infeed, angle) {
         Some(why) => Err(CommandError::Invalid(format!("threading: {why}"))),
         None => Ok(()),

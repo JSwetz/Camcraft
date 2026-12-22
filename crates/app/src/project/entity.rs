@@ -119,60 +119,9 @@ fn is_zero(n: &u32) -> bool {
     *n == 0
 }
 
-/// One cached control-compensated span: the engage / cancel move
-/// indices, the side, the register's radius, and the programmed
-/// moves the post writes in place of the centre ones - written
-/// exact, as `MoveDto` writes every coordinate (#5790), so a span
-/// round-trips byte-identically with its moves.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct CompSpanDto {
-    pub side: CompSideDto,
-    pub radius: f64,
-    /// Wear compensation (#38): written only when on; absent is the
-    /// control variant, every cache before the option.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub wear: bool,
-    pub first: u64,
-    pub last: u64,
-    pub programmed: Vec<MoveDto>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum CompSideDto {
-    Left,
-    Right,
-}
-
-impl CompSpanDto {
-    fn from_span(c: &crate::cl::CompSpan) -> Self {
-        CompSpanDto {
-            side: match c.side {
-                crate::cl::CompSide::Left => CompSideDto::Left,
-                crate::cl::CompSide::Right => CompSideDto::Right,
-            },
-            radius: c.radius,
-            wear: c.wear,
-            first: c.first as u64,
-            last: c.last as u64,
-            programmed: c.programmed.iter().map(MoveDto::from_move).collect(),
-        }
-    }
-
-    fn to_span(&self) -> crate::cl::CompSpan {
-        crate::cl::CompSpan {
-            side: match self.side {
-                CompSideDto::Left => crate::cl::CompSide::Left,
-                CompSideDto::Right => crate::cl::CompSide::Right,
-            },
-            radius: self.radius,
-            wear: self.wear,
-            first: usize::try_from(self.first).unwrap_or(usize::MAX),
-            last: usize::try_from(self.last).unwrap_or(usize::MAX),
-            programmed: self.programmed.iter().map(|m| m.to_move()).collect(),
-        }
-    }
-}
+#[path = "comp_dto.rs"]
+mod comp_dto;
+pub use comp_dto::{CompSideDto, CompSpanDto};
 
 /// One cached cycle: the post's source of truth for a hole, stored beside
 /// (not instead of) the moves it expands to. Floats are written exact,
@@ -704,6 +653,10 @@ pub struct EntityDto {
     /// Stock parameters; present exactly when `kind == Some(Stock)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock: Option<StockDto>,
+    /// #7741: additive (no version step): true on a setup stock cloned by
+    /// `CreateSetup` before any explicit `SetStock` on that setup.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub copied_stock: bool,
     /// #1094: a from-model stock's source model is raw stock only, not
     /// judged as the part. Absent is false - every older file judges it,
     /// and an older reader that drops the key judges more, never less.

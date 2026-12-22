@@ -188,7 +188,8 @@ mode `"add"`, `"update"` or `"replace"`, optional `holders`, optional
 `format` (`"auto"`, `"camtools"`, `"pathpilot"` or `"hurco"`), and
 optional `units` (`"mm"` or `"inch"`). `exportTools` also takes optional
 `format` and `units` (or detects PathPilot `.csv` and Hurco `.TCM` from
-the path extension).
+the path extension). Its result has `warnings`: each tool that a Hurco
+`.TCM` file leaves the gauge length out for.
 Read [Tools and tool libraries](@/guide/set-up/tools.md) before replacing a
 library. That page explains the supported formats, tool numbers and
 import refusals. Export a copy before a replacement when you need to

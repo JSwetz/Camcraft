@@ -172,6 +172,8 @@ mod scan_hidden_stock;
 // #7409: the rotary ball kinds' envelope against the part grown by their allowance.
 mod scan_leave;
 mod scan_near;
+// The reach of an upright ball under the part's own roof.
+mod scan_reach;
 mod scan_turned;
 // #6224: the sure cut, a column grid that bounds each whole cell from above.
 mod sure;
@@ -238,5 +240,6 @@ pub use scan::{
     envelope_scan, envelope_scan_centers, envelope_scan_turned, envelope_scan_with_stock,
     envelope_scan_with_stock_scope, envelope_scan_within, EnvelopeReport,
 };
+pub use scan_reach::{envelope_scan_upright, envelope_scan_upright_scope};
 pub use scan_hidden::{HiddenRest, ScanBudget};
 pub use scan_leave::envelope_scan_leave;

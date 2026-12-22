@@ -234,6 +234,8 @@ mod contour_auto_pick;
 pub use selection::*;
 mod picks;
 pub use picks::*;
+mod pick_door;
+pub use pick_door::{PickDoor, pick_door};
 mod stitch;
 use stitch::*;
 mod patch_ring;
@@ -252,6 +254,8 @@ use area::*;
 pub mod avoid;
 // #5747: the opening traverse against each 'Do not touch' item, through every pose.
 mod avoid_approach;
+mod avoid_overlap;
+pub use avoid_overlap::ProtectedPicks;
 pub use avoid::{overlap_issue as avoid_overlap_issue, route_links as route_avoid_links, verify_avoid};
 mod pocket_memo;
 pub use pocket_memo::pocket_slices;
@@ -384,7 +388,7 @@ mod first_traverse_entry;
 mod first_traverse_live;
 mod post_hold;
 pub use post_hold::{hold_inputs, post_hold, status_word, HoldInputs, PostHold};
-pub use first_traverse_live::{effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings, post_warning};
+pub use first_traverse_live::{effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings, post_warning, finding_of};
 mod first_traverse_posed;
 mod first_traverse_table;
 // #5798: the stock and part top in a tilted frame.

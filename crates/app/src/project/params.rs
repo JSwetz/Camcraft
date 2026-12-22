@@ -1030,6 +1030,15 @@ pub enum ParamsDto {
         /// program on the part. Written only when it is not 0.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stock_to_leave: Option<f64>,
+        /// #7472, additive (no version step-up, the GapLink law; Rotary
+        /// Flow's keys of #7470): the radial stepdown, mm. Absent (every
+        /// older file) is one level at full depth. Written only when set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stepdown: Option<f64>,
+        /// #7472, additive: the cap on the stepdown's levels. Absent is
+        /// no cap. Written only when it is set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_passes: Option<u32>,
     },
     /// Declared at v27 with the wrap ladder (M5.1 stage E2). The
     /// pocket's shape, read the wrap's way - and deliberately no
@@ -1704,45 +1713,11 @@ pub enum GapLinkDto {
     Straight,
 }
 
-/// The file mirror of the Rotary Flow link style (#5084); `default`
-/// is `lift`, the hop every pre-spiral file ran. `spiral` and
-/// `spiral_lap` are new words in an existing grammar - older files
-/// never carried them and still read unchanged, so no version step-up.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum RotaryLinkStyleDto {
-    #[default]
-    Lift,
-    Spiral,
-    /// The #5084 lap+link ramp kept selectable (#5584).
-    SpiralLap,
-}
-
-impl RotaryLinkStyleDto {
-    fn is_default(&self) -> bool {
-        *self == Self::default()
-    }
-}
-
-impl From<RotaryLinkStyleDto> for crate::multiaxis::RotaryLinkStyle {
-    fn from(v: RotaryLinkStyleDto) -> Self {
-        match v {
-            RotaryLinkStyleDto::Lift => crate::multiaxis::RotaryLinkStyle::Lift,
-            RotaryLinkStyleDto::Spiral => crate::multiaxis::RotaryLinkStyle::Spiral,
-            RotaryLinkStyleDto::SpiralLap => crate::multiaxis::RotaryLinkStyle::SpiralLap,
-        }
-    }
-}
-
-impl From<crate::multiaxis::RotaryLinkStyle> for RotaryLinkStyleDto {
-    fn from(v: crate::multiaxis::RotaryLinkStyle) -> Self {
-        match v {
-            crate::multiaxis::RotaryLinkStyle::Lift => RotaryLinkStyleDto::Lift,
-            crate::multiaxis::RotaryLinkStyle::Spiral => RotaryLinkStyleDto::Spiral,
-            crate::multiaxis::RotaryLinkStyle::SpiralLap => RotaryLinkStyleDto::SpiralLap,
-        }
-    }
-}
+// #7472: the Rotary Flow link-style record lives in its own file (the
+// 400-line law).
+#[path = "rotary_link_style_dto.rs"]
+mod rotary_link_style_dto;
+pub use rotary_link_style_dto::RotaryLinkStyleDto;
 
 impl From<GapLinkDto> for crate::finishing3d::GapLink {
     fn from(v: GapLinkDto) -> Self {

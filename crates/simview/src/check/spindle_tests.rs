@@ -3,7 +3,10 @@
 
 use super::args::{self, Parsed};
 use super::judge;
+use super::stock::samples;
 use crate::{EXIT_FAILED, EXIT_NOT_JUDGED};
+use camcraft_sim::cl::{Move, MoveKind};
+use camcraft_sim::geometry::Point3;
 
 fn judge_text(tag: &str, text: &str, tools: &str) -> super::report::Report {
     let path = std::env::temp_dir().join(format!("camcraft-7966-{tag}-{}.nc", std::process::id()));
@@ -161,4 +164,87 @@ fn a_touch_probe_with_the_spindle_stopped_is_exempt() {
     assert!(text.contains("PASS        spindle"), "{text}");
     assert!(!text.contains("FAIL        spindle"), "{text}");
     assert_eq!(report.exit_code(), EXIT_NOT_JUDGED, "{text}");
+}
+
+// #8015: a move that needs more sample points than the limit is read in part only.
+
+/// A 1 mm tool: the cell is small, and a move of some metres is past the limit.
+const SMALL: &str = "T1=1:flute=20:holder=40x50";
+
+/// Whether a line of kind `kind` of `check` names NC line `n`.
+fn names(text: &str, kind: &str, check: &str, n: usize) -> bool {
+    let start = format!("{kind:<12}{check}: line {n}:");
+    text.lines().any(|l| l.starts_with(&start))
+}
+
+/// Review of #7979: a helical arc, R300, 350 degrees, Z8 to Z-2, with the spindle stopped.
+/// It puts the 1 mm tool 0.3 mm into the stock side X-40 near 322 degrees, Z-1.2: past
+/// the last sample point.
+#[test]
+fn a_long_arc_with_the_spindle_stopped_is_not_judged_on_its_line() {
+    let nc = cut_with("G0 X23.397 Y-184.698 Z10.", "G0 Z8.", "G3 X-5.084 Y-140.841 Z-2. I236.403 J184.698 F600.");
+    let report = judge_text("longarc", &nc, SMALL);
+    let text = report.text();
+    assert!(names(&text, "NOT JUDGED", "spindle", 8), "{text}");
+    assert!(names(&text, "NOT JUDGED", "holder law", 8), "{text}");
+    assert!(!text.contains("PASS        spindle"), "{text}");
+    assert!(!text.contains("PASS        holder law"), "{text}");
+    assert!(text.contains("PASS        stock"), "{text}");
+    assert_eq!(report.exit_code(), EXIT_NOT_JUDGED, "{text}");
+}
+
+/// One straight feed of 2030 mm: its points are more than one cell apart. The cut that
+/// they show still fails.
+#[test]
+fn a_cut_found_on_a_move_read_in_part_still_fails() {
+    let nc = cut_with("G0 X-30. Y0. Z10.", "G1 Z-2. F300.", "G1 X2000. F600.");
+    let report = judge_text("longcut", &nc, SMALL);
+    let text = report.text();
+    assert!(names(&text, "FAIL", "spindle", 8), "{text}");
+    assert!(names(&text, "NOT JUDGED", "spindle", 8), "{text}");
+    assert!(!text.contains("PASS        spindle"), "{text}");
+    assert_eq!(report.exit_code(), EXIT_FAILED, "{text}");
+}
+
+#[test]
+fn a_long_rapid_is_not_judged_for_the_stock_and_the_holder() {
+    let nc = cut_with("G0 X-30. Y0. Z10.", "G0 X2000.", "G0 X-30.");
+    let report = judge_text("longrapid", &nc, SMALL);
+    let text = report.text();
+    for n in [7, 8] {
+        assert!(names(&text, "NOT JUDGED", "stock", n), "{text}");
+        assert!(names(&text, "NOT JUDGED", "holder law", n), "{text}");
+    }
+    assert!(!text.contains("PASS        stock"), "{text}");
+    assert!(!text.contains("PASS        holder law"), "{text}");
+    assert!(text.contains("PASS        spindle"), "{text}");
+    assert_eq!(report.exit_code(), EXIT_NOT_JUDGED, "{text}");
+}
+
+/// With the spindle running, only the holder law reads the points of a feed.
+#[test]
+fn a_long_feed_is_not_judged_for_the_holder_law() {
+    let nc = cut_with("S8000 M3\nG0 X-30. Y0. Z10.", "G1 Z2. F300.", "G1 X2000. F600.");
+    let report = judge_text("longfeed", &nc, SMALL);
+    let text = report.text();
+    assert!(names(&text, "NOT JUDGED", "holder law", 9), "{text}");
+    assert!(!text.contains("PASS        holder law"), "{text}");
+    assert!(text.contains("PASS        stock"), "{text}");
+    assert!(text.contains("PASS        spindle"), "{text}");
+}
+
+#[test]
+fn a_move_within_the_sample_limit_is_judged_whole() {
+    let nc = cut_with("G0 X-30. Y0. Z10.", "G0 X1400.", "G0 X-30.");
+    let report = judge_text("within", &nc, SMALL);
+    let text = report.text();
+    assert!(!text.contains("sample points"), "{text}");
+    assert!(text.contains("PASS        stock"), "{text}");
+    assert!(text.contains("PASS        holder law"), "{text}");
+    assert!(text.contains("PASS        spindle"), "{text}");
+
+    let step = 0.5;
+    let line = |len: f64| Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(len, 0.0, 0.0), None);
+    assert!(samples(&line(10_000.0), step).1);
+    assert!(!samples(&line(10_000.5), step).1);
 }

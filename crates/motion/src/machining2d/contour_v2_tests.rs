@@ -114,6 +114,75 @@ fn a_roughed_round_wall_gets_a_lap_to_the_wall_on_each_level() {
     }
 }
 
+fn square_walls() -> Region {
+    let h = 20.0;
+    Region::new(vec![Loop::new(vec![Point2::new(-h, -h), Point2::new(h, -h), Point2::new(h, h), Point2::new(-h, h)]).expect("loop")]).expect("region")
+}
+
+/// A square loop of half-width `h` at `z`, closed, counter-clockwise.
+fn square_ring(h: f64, z: f64) -> Vec<Move> {
+    let pts = [
+        Point2::new(-h, -h),
+        Point2::new(h, -h),
+        Point2::new(h, h),
+        Point2::new(-h, h),
+        Point2::new(-h, -h),
+    ];
+    let at = |q: &Point2| Point3::new(q.x, q.y, z);
+    let mut b = PathBuilder::new(at(&pts[0]));
+    for q in &pts[1..] {
+        b.push(MoveKind::Feed, at(q), Some(500.0));
+    }
+    b.finish().moves
+}
+
+/// A square roughing that leaves `leave` on the walls at `z`.
+fn square_roughing(leave: f64, z: f64) -> WallPass {
+    let outer = 20.0 - R_TOOL - leave;
+    WallPass { moves: [2.5, 7.0, 12.0, outer].iter().flat_map(|&h| square_ring(h, z)).collect(), leave }
+}
+
+#[test]
+fn a_roughed_square_wall_gets_line_moves_and_reaches_its_walls() {
+    // #7776: a square wall plans. Its lap is line moves (G1) on the straight
+    // walls and it comes to each wall. The sharp corners keep the physical
+    // rest of a round tool at a corner (`docs/decisions/7776-straight-walls.md`).
+    let cp = ContourParams { stepdown: 2.5, ..params() };
+    let path = contour_v2(&cp, &square_walls(), &[square_roughing(0.2, -5.0)]).expect("roughed");
+    let lines = |z: f64| {
+        path.moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Feed && m.arc.is_none() && (m.to.z - z).abs() < 1e-9 && (m.from.z - z).abs() < 1e-9)
+            .count()
+    };
+    // The cut points at `z`, the line moves sampled along their chords.
+    let dense = |z: f64| {
+        let mut pts = cut_points(&path, z);
+        for m in path.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.arc.is_none() && (m.to.z - z).abs() < 1e-9) {
+            let n = ((m.to.x - m.from.x).hypot(m.to.y - m.from.y) / 0.5).ceil().max(1.0) as usize;
+            for k in 0..=n {
+                let t = k as f64 / n as f64;
+                pts.push(Point2::new(m.from.x + (m.to.x - m.from.x) * t, m.from.y + (m.to.y - m.from.y) * t));
+            }
+        }
+        pts
+    };
+    for z in [-2.5, -5.0] {
+        let pts = dense(z);
+        // No gouge: no tool centre past the wall band.
+        let far = pts.iter().map(|q| q.x.abs().max(q.y.abs())).fold(0.0_f64, f64::max);
+        assert!(far <= 20.0 - R_TOOL + 0.005, "no gouge: the tool centre reaches {far}");
+        // The straight walls are line moves.
+        assert!(lines(z) >= 4, "G1 moves on the straight walls at {z}");
+        // No rest at the wall midpoints: the lap comes to each wall. The sharp
+        // corners keep their physical rest and are not checked.
+        for wall in [Point2::new(0.0, -20.0), Point2::new(20.0, 0.0), Point2::new(0.0, 20.0), Point2::new(-20.0, 0.0)] {
+            let near = pts.iter().map(|q| (q.x - wall.x).hypot(q.y - wall.y)).fold(f64::INFINITY, f64::min);
+            assert!(near <= R_TOOL + 0.01, "rest at {wall:?}: {near}");
+        }
+    }
+}
+
 #[test]
 fn a_wall_that_no_earlier_pass_cleared_is_refused() {
     let cp = params();

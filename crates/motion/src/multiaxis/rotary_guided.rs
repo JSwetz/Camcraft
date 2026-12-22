@@ -151,7 +151,7 @@ fn validate_own(p: &RotaryGuidedParams<'_>, c: &AxisControl) -> Result<(), GenEr
     if c.lead_deg != 0.0 || c.lag_deg != 0.0 {
         return Err(GenError::Invalid(format!(
             "{KIND} poses the tool on the radial only: the axis control states {} degrees of lead \
-             and {} degrees of lag - set both to 0 (a tilted tool carries the shank off the radial \
+             and {} degrees of side tilt - set both to 0 (a tilted tool carries the shank off the radial \
              the gouge proof covers)",
             c.lead_deg, c.lag_deg
         )));
@@ -183,15 +183,18 @@ fn validate_own(p: &RotaryGuidedParams<'_>, c: &AxisControl) -> Result<(), GenEr
 
 /// The Rotary Guided program over `facets` about the stated axis `ax`:
 /// passes end to end, steered by the picked `guides` (3D polylines,
-/// on or off the model), kept clear of `keep` (#7407, `rotary_avoid`).
+/// on or off the model), kept clear of `keep` (#7407, `rotary_avoid`);
+/// `leave` the stock to leave `p.tool` is already grown by (0: none),
+/// which the leads' column reads under each flat foot (#8018).
 pub(super) fn guided(
     guides: &[Vec<Point3>],
     (facets, ax): (&[Triangle], &Axis),
     p: &RotaryGuidedParams<'_>,
     (c, keep): (&AxisControl, Option<&super::rotary_keepout::Keepout>),
+    leave: f64,
 ) -> Result<Toolpath, GenError> {
     let all_air = || GenError::Empty(format!("{KIND} found no solid station under its passes - the area holds only air"));
-    planned(guides, (facets, ax), p, (c, keep), None)?.ok_or_else(all_air)
+    planned(guides, (facets, ax), p, (c, keep), (None, leave))?.ok_or_else(all_air)
 }
 
 /// [`guided`], each stretch held and cut on its stock spans as `air`
@@ -201,7 +204,7 @@ pub(super) fn planned(
     (facets, ax): (&[Triangle], &Axis),
     p: &RotaryGuidedParams<'_>,
     (c, keep): (&AxisControl, Option<&super::rotary_keepout::Keepout>),
-    air: Option<AirSpec<'_>>,
+    (air, leave): (Option<AirSpec<'_>>, f64),
 ) -> Result<Option<Toolpath>, GenError> {
     let flow = p.flow();
     let r = validate_numbers_as(KIND, &flow)?;
@@ -307,7 +310,7 @@ pub(super) fn planned(
         links: p.links,
         climb: p.climb,
         hop,
-        lead: (p.pass_lead, super::rotary_lead::Body::of(p.tool)),
+        lead: (p.pass_lead, super::rotary_lead::Body::of(p.tool).leaving(leave)),
         tol,
         band: &band,
         keep,

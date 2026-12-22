@@ -184,7 +184,7 @@ fn a_tilted_tool_axis_is_refused() {
             .expect_err("a lead or a lag is refused")
             .to_string();
         assert!(e.contains("Rotary Guided poses the tool on the radial only"), "{e}");
-        assert!(e.contains(&format!("states {lead} degrees of lead and {lag} degrees of lag")), "{e}");
+        assert!(e.contains(&format!("states {lead} degrees of lead and {lag} degrees of side tilt")), "{e}");
     }
 }
 

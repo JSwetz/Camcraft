@@ -582,6 +582,8 @@ role. A review counts by its evidence and by the independence of its agent
    as its contributor set it.
    Immediately before any label change, re-read ownership and the exact
    head. Stop if either changed. Do not relabel a head you did not review.
+   The one exception is AGENTS.md **Label for a contributor's review**:
+   do its checks first.
    A contributor pre-check never changes review labels.
 9. **Clean up** - always, also after a failure or a skip:
    Append an ownership release referencing the exact record URL, identity,

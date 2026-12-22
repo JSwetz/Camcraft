@@ -180,6 +180,9 @@ name = "pocket3d_hsm"
 name = "pocket_pass_start"
 
 [[test]]
+name = "select_all_filter"
+
+[[test]]
 name = "shoulder_adaptive"
 
 [[test]]

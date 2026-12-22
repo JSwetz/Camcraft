@@ -34,7 +34,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let Some(request) = state.live_approval.pending() else {
         return;
     };
-    let title = format!("Approve {}?", request.tool());
+    let title = camcraft_app::mcp::approval_dialog_title(request.tool());
     let labels = super::Labels { ok: "Approve", left: None, cancel: "Refuse" };
     let answer = super::ask(ctx, Id::unique("live-approval-prompt"), ("status_warning", &title, Tone::Warning), &labels, keys, |ui| {
         super::message(ui, "A program outside this window asks to run one call. Check each line.");

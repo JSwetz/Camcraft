@@ -23,7 +23,7 @@ pub use hold::{post_hold, post_hold_in, AGIE_NOT_RUN};
 #[path = "posting_job.rs"]
 pub mod job;
 use super::{
-    mounts::posted_machine_for, op_streams_through, post_of_setup, script_of, script_source, viewer_map, Posted,
+    mounts::posted_machine_for, op_streams_through, post_of_setup, script_of, script_source, viewer_map, Posted, Refusal,
 };
 use crate::post::{engine, options::OptionValue};
 use crate::schema::PostRef;
@@ -97,25 +97,25 @@ pub fn post_per_op_with_script_options(
     program: &str,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Vec<PostedFile>, String> {
-    per_op_by_setup(world, dir, program, extra, PerOpMode::Write)
+    Ok(per_op_by_setup(world, dir, program, extra, PerOpMode::Write)?)
 }
 
 /// The hold leaves out destination checks. A post job keeps the same
 /// preflight as a synchronous post and leaves publication to its caller.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum PerOpMode {
+pub(super) enum PerOpMode {
     Hold,
     Check,
     Write,
 }
 
-fn per_op_by_setup(
+pub(super) fn per_op_by_setup(
     world: &World,
     dir: &Path,
     program: &str,
     extra: Option<&BTreeMap<String, OptionValue>>,
     mode: PerOpMode,
-) -> Result<Vec<PostedFile>, String> {
+) -> Result<Vec<PostedFile>, Refusal> {
     // Every mount's script first: a post that cannot be read refuses
     // before anything is judged.
     let mounts = crate::setup_mount::program_mounts(world, true);
@@ -155,7 +155,7 @@ pub fn post_per_op_script_with_options(
     cps: &str,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Vec<PostedFile>, String> {
-    post_per_op_with(world, (dir, PerOpMode::Write), program, ScriptPost::Anonymous, extra, |_| Some((None, cps.to_owned())))
+    Ok(post_per_op_with(world, (dir, PerOpMode::Write), program, ScriptPost::Anonymous, extra, |_| Some((None, cps.to_owned())))?)
 }
 
 /// Post every operation through a resolved post, retaining its identity so
@@ -168,14 +168,8 @@ pub fn post_per_op_for_post_with_options(
     cps: &str,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Vec<PostedFile>, String> {
-    post_per_op_with(
-        world,
-        (dir, PerOpMode::Write),
-        program,
-        ScriptPost::Explicit(post),
-        extra,
-        |_| Some((Some(super::post_ref_label(post)), cps.to_owned())),
-    )
+    let script = |_: &str| Some((Some(super::post_ref_label(post)), cps.to_owned()));
+    Ok(post_per_op_with(world, (dir, PerOpMode::Write), program, ScriptPost::Explicit(post), extra, script)?)
 }
 
 /// The per-op post with each op's script chosen by its effective setup
@@ -190,9 +184,9 @@ fn post_per_op_with(
     script_post: ScriptPost<'_>,
     extra: Option<&BTreeMap<String, OptionValue>>,
     script: impl Fn(&str) -> Option<Script>,
-) -> Result<Vec<PostedFile>, String> {
+) -> Result<Vec<PostedFile>, Refusal> {
     if mode != PerOpMode::Hold && !dir.is_dir() {
-        return Err(format!("{} is not a folder", dir.display()));
+        return Err(format!("{} is not a folder", dir.display()).into());
     }
     // #5769: each op's first traverse is judged in the order of the
     // script that writes its file.
@@ -204,7 +198,8 @@ fn post_per_op_with(
     if let Some((dup, _)) = streams.iter().enumerate().find_map(|(i, (n, _))| streams[..i].iter().find(|(m, _)| m == n)) {
         return Err(format!(
             "{dup}: a by-part pattern folder posts it once per copy - post one program, or set the folder to by tool"
-        ));
+        )
+        .into());
     }
     // Each op's setup and script, resolved once - and the lathe door
     // (#1190) before anything else is judged: a turning dialect opens
@@ -254,7 +249,7 @@ fn post_per_op_with(
     }));
     report.add_first(crate::posting::GateProblemKind::PostServes, unserved);
     if !report.problems.is_empty() {
-        return Err(format!("post blocked - {}", report.problems.join("; ")));
+        return Err(format!("post blocked - {}", report.problems.join("; ")).into());
     }
     let mut files = Vec::with_capacity(streams.len());
     for (k, ((name, records), (setup, cps))) in streams.iter().zip(resolved).enumerate() {
@@ -282,13 +277,10 @@ fn post_per_op_with(
         let out = engine::run_program_with(&cps, &mch, records, &options, &id)
             .map_err(|e| format!("{name}: post engine: {e}"))?;
         if out.swallowed > 0 {
-            return Err(crate::post_refusal_groups::block_swallowed(name, out.swallowed, &out.warnings));
+            return Err(crate::post_refusal_groups::block_swallowed(name, out.swallowed, &out.warnings).into());
         }
         if !out.warnings.is_empty() {
-            return Err(format!(
-                "post blocked - {name}: {}",
-                crate::post_refusal_groups::warning_list(&out.warnings)
-            ));
+            return Err(Refusal::by_warnings(name, &out, String::new()));
         }
         let line_pos = viewer_map(records, &out);
         let bake = super::wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &setups, post_ref.as_ref(), Some(&cps));

@@ -128,28 +128,50 @@ pub fn tokenize_with(text: &str, keywords: &[String]) -> Vec<Block> {
 /// Like [`tokenize_with`]; a line that starts with `mark` (the Okuma OSP `$`) adds
 /// its words to the block before it. The block keeps the number of its first line.
 pub fn tokenize_joined(text: &str, keywords: &[String], mark: Option<char>) -> Vec<Block> {
-    let blocks = tokenize_with(text, keywords);
+    join_continuations(tokenize_with(text, keywords), mark, &mut 0)
+}
+
+/// The join of [`tokenize_joined`]. `looked` counts the blocks that the search for the block
+/// before a continuation line looked at (a test pins that it stays linear in the lines).
+fn join_continuations(blocks: Vec<Block>, mark: Option<char>, looked: &mut usize) -> Vec<Block> {
     let Some(mark) = mark else { return blocks };
     let mut out: Vec<Block> = Vec::with_capacity(blocks.len());
+    // The last block that holds words, a macro or `%`: an empty line or a comment between
+    // the two lines is not the block.
+    let mut last: Option<usize> = None;
     for b in blocks {
-        // An empty line or a comment between the two lines is not the block.
-        let holds = |p: &&mut Block| p.is_percent || p.is_macro || !p.words.is_empty();
-        match out.iter_mut().rev().find(holds) {
-            Some(prev) if b.text.starts_with(mark) && !prev.is_percent => {
-                prev.text = format!("{} {}", prev.text, b.text);
-                prev.words.extend(b.words);
-                prev.is_macro |= b.is_macro;
-                for (issue, raw) in b.format_issues {
-                    let rest = raw.trim_start_matches(mark).trim();
-                    if !rest.is_empty() {
-                        prev.format_issues.push((issue, rest.to_string()));
-                    }
+        let holds = b.is_percent || b.is_macro || !b.words.is_empty();
+        if b.text.starts_with(mark)
+            && let Some(i) = last
+            && !out[i].is_percent
+        {
+            *looked += 1;
+            let prev = &mut out[i];
+            prev.text = format!("{} {}", prev.text, b.text);
+            prev.words.extend(b.words);
+            prev.is_macro |= b.is_macro;
+            for (issue, raw) in b.format_issues {
+                let rest = raw.trim_start_matches(mark).trim();
+                if !rest.is_empty() {
+                    prev.format_issues.push((issue, rest.to_string()));
                 }
             }
-            _ => out.push(b),
+        } else {
+            if holds {
+                last = Some(out.len());
+            }
+            out.push(b);
         }
     }
     out
+}
+
+/// The number of blocks that the join looked at for a program (see [`join_continuations`]).
+#[cfg(test)]
+pub(crate) fn join_looked(text: &str, mark: char) -> usize {
+    let mut looked = 0;
+    join_continuations(tokenize_with(text, &[]), Some(mark), &mut looked);
+    looked
 }
 
 fn tokenize_line(line_no: usize, line: &str, keywords: &[String]) -> Block {
@@ -332,3 +354,7 @@ mod tests {
         assert!(tokenize_line(1, " % ").is_percent);
     }
 }
+
+#[cfg(test)]
+#[path = "join_tests.rs"]
+mod join_tests;

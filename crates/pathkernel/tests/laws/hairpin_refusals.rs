@@ -1,9 +1,9 @@
-//! #4895 step b3: each refusal of the hairpin stage by its name (`docs/design/path-kernel-k0-rev3.md` 4.3 and 8.1), each forced here by its own input; `HAIRPIN_DIRECTION` is forced by data in `hairpin/path.rs` (the field never gives a branch that turns both ways). A refusal names only finite numbers.
+//! #4895 step b3: each refusal of the hairpin stage by its name (`docs/design/path-kernel-k0-rev3.md` 4.3 and 8.1), each forced here by its own input; `HAIRPIN_DIRECTION` is forced by data in `hairpin/path.rs` (the field never gives a branch that turns both ways). `HAIRPIN_UNCUT` refuses one try of a stroke and the stage then takes another try (a smaller turn-back, or the start of the branch), so the last law here reads what the guard does to the plan of a real pocket, and `hairpin/fit.rs` forces the name by data (`docs/decisions/7936-hairpin-uncut-law.md`). A refusal names only finite numbers.
 
-use super::boundary_field::{STEP, TOL, p, pocket, poly};
+use super::boundary_field::{STEP, TOL, circle, p, pocket, poly};
 use super::branch_order::order_of;
 use super::distance_field::run;
-use super::hairpin_kit::{control_4, diamond, diamond_region, input};
+use super::hairpin_kit::{control_4, diamond, diamond_region, input, plan_of, uncut};
 use camcraft_pathkernel::hairpin::{BAD_HAIRPIN_INPUT, HAIRPIN_AHEAD, HAIRPIN_LEAVES, HAIRPIN_NO_ROOM, HairpinInput, hairpin};
 use camcraft_pathkernel::{Refusal, Stage};
 
@@ -66,4 +66,20 @@ fn hairpin_refuses_a_stroke_that_no_turn_back_of_the_list_fits() {
     let e = hairpin(&r, &f, &order_of(&f), &input()).unwrap_err();
     named(&e, HAIRPIN_NO_ROOM);
     assert!(e.place().is_some() && e.fix_text().is_some());
+}
+
+/// The input that forces the guard of `HAIRPIN_UNCUT`: the round pocket R40 with a round pin R3, planned from (20, 0) with the first front 13.1. On the fronts 11 and 12 the biarc lands far along branch 1, and the longest cut with the turn-back 5.0 leaves 13.28 and 14.60 mm of the front uncut. The guard refuses that cut, and the turn-back 4.0 cuts farther. Without the guard the plan is done too, and it keeps the cut that is too short.
+#[test]
+fn hairpin_refuses_a_cut_that_leaves_too_much_of_its_front_uncut_and_takes_the_next_turn_back() {
+    // Four wall stops at the step 1.6, stated here so that a change of the stage does not move the law.
+    const LIMIT: f64 = 13.2;
+    let r = pocket(circle(p(0.0, 0.0), 40.0), vec![circle(p(0.0, 0.0), 3.0)]);
+    let f = run(&r, p(20.0, 0.0), STEP, 13.1);
+    let f = plan_of(r, f);
+    for s in f.plan.strokes() {
+        let (left, total) = uncut(&f.field, s);
+        assert!(left <= LIMIT + 1e-6, "front {} branch {}: {left:.2} mm of {total:.2} uncut, above {LIMIT}", s.front(), s.branch());
+    }
+    let short: Vec<(usize, usize)> = f.plan.strokes().iter().filter(|s| (s.diameter() - 4.0).abs() <= 1e-9).map(|s| (s.front(), s.branch())).collect();
+    assert_eq!(short, [(11, 1), (12, 1)], "the strokes that the guard moves to the turn-back 4.0");
 }

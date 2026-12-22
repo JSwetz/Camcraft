@@ -154,6 +154,10 @@ impl core::fmt::Display for Warning {
                 f,
                 "scallop {mm:.3} mm over the {gate_mm:.3} mm tolerance at move {at} (surface quality - the post is not held)"
             ),
+            Warning::BeyondReach { at, mm, x, y } => write!(
+                f,
+                "{mm:.3} mm left hidden under the part at X{x:.3} Y{y:.3}, near move {at}: an upright ball cannot reach under the part above it (a closed bore or an undercut) - another setup or an undercut cutter must cut it (the post is not held)"
+            ),
             Warning::ProbeSearch { at, mm, limit_mm } => write!(
                 f,
                 "probe distance {mm:.3} mm at move {at}: the search may run that far past the expected contact, beyond the {limit_mm:.3} mm a stylus is trusted to overtravel (the post is not held)"
@@ -243,6 +247,10 @@ impl core::fmt::Display for Warning {
                 f,
                 "clean-up engagement measured {measured_deg:.1} deg from move {at}, above the {limit_deg:.1} deg limit - \
                  reduce optimal load or increase the engagement limit (the post is not held: the risk is the tool load)"
+            ),
+            Warning::GrooveThreadPattern { at } => write!(
+                f,
+                "move {at}: a Groove tool runs a thread pattern (the post is not held: the cut is verified against the groove tool shape)"
             ),
             Warning::RestMaterialLeft { at, area_mm2 } => write!(
                 f,

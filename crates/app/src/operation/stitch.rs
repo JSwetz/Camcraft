@@ -37,11 +37,11 @@ fn plane_local(w: Point3, frame: Option<&crate::cl::TiltedFrame>) -> Point3 {
 /// world XY points with the entity's transform applied (where
 /// `push_loop` expects every boundary to live), its quantized endpoints,
 /// and every item index that picked it - the same chain twice is one
-/// run picked twice.
+/// run picked twice. The chain id itself needs no field here: `opened`
+/// (#7693) is keyed by `(entity, chain)` and is what dedupes.
 pub(super) struct Run {
     pub(super) items: Vec<usize>,
     pub(super) entity: String,
-    cid: u64,
     pub(super) pts: Vec<Point2>,
     pub(super) start: (i64, i64),
     pub(super) end: (i64, i64),
@@ -69,11 +69,16 @@ pub(super) fn gather_runs(
 ) -> Vec<Run> {
     let opframe = OpFrame::new(setup.map(str::to_owned), None);
     let mut runs: Vec<Run> = Vec::new();
+    // The run a pick's (entity, chain) already opened (#7693): a map, not a
+    // walk of every run for every pick.
+    let mut opened: HashMap<(&str, u64), usize> = HashMap::new();
     for (i, g) in items.iter().enumerate() {
         let FeatureSel::Chain(cid) = g.feature else {
             continue;
         };
-        if let Some(r) = runs.iter_mut().find(|r| r.entity == g.entity && r.cid == cid) {
+        if let Some(&at) = opened.get(&(g.entity.as_str(), cid))
+            && let Some(r) = runs.get_mut(at)
+        {
             r.items.push(i);
             continue;
         }
@@ -98,10 +103,10 @@ pub(super) fn gather_runs(
         let (Some(first), Some(last)) = (pts.first().copied(), pts.last().copied()) else {
             continue;
         };
+        opened.insert((g.entity.as_str(), cid), runs.len());
         runs.push(Run {
             items: vec![i],
             entity: g.entity.clone(),
-            cid,
             pts,
             start: qkey(&first),
             end: qkey(&last),
@@ -153,11 +158,13 @@ pub(super) fn stitch_open_runs(
     // `selection_notes` can say what the stitching did.
     let mut rings: Rings = Vec::new();
     let mut consumed: HashMap<usize, usize> = HashMap::new();
+    // One flag buffer for every start (#7693).
+    let mut in_seq: Vec<bool> = Vec::new();
     for s in 0..runs.len() {
         if run_used(&runs[s], &consumed) {
             continue;
         }
-        let Some(seq) = walk_ring(&runs, s, &consumed, false)? else {
+        let Some(seq) = walk_ring_in(&runs, s, &consumed, false, &mut in_seq)? else {
             continue;
         };
         let pts = compose_ring(&runs, &seq, rings.len(), &mut consumed);
@@ -184,10 +191,25 @@ pub(super) fn walk_ring(
     consumed: &HashMap<usize, usize>,
     cross: bool,
 ) -> Result<Option<Vec<(usize, bool)>>, GenError> {
+    let mut in_seq: Vec<bool> = Vec::new();
+    walk_ring_in(runs, s, consumed, cross, &mut in_seq)
+}
+
+/// [`walk_ring`] with the "already in this walk" flags handed in, so one
+/// caller that walks every start allocates the buffer once (#7693: it was
+/// a fresh `vec![false; runs.len()]` per start).
+fn walk_ring_in(
+    runs: &[Run],
+    s: usize,
+    consumed: &HashMap<usize, usize>,
+    cross: bool,
+    in_seq: &mut Vec<bool>,
+) -> Result<Option<Vec<(usize, bool)>>, GenError> {
     let anchor = runs[s].start;
     let mut far = runs[s].end;
     let mut seq: Vec<(usize, bool)> = vec![(s, false)];
-    let mut in_seq = vec![false; runs.len()];
+    in_seq.clear();
+    in_seq.resize(runs.len(), false);
     in_seq[s] = true;
     loop {
         let closes = far == anchor;
@@ -373,40 +395,5 @@ pub(super) fn stitch(mut a: Toolpath, mut b: Toolpath) -> Toolpath {
 }
 
 #[cfg(test)]
-mod canonical_ring_tests {
-    use super::canon_ring;
-
-    fn reference(ring: &[(i64, i64)]) -> Vec<(i64, i64)> {
-        let n = ring.len();
-        if n == 0 {
-            return Vec::new();
-        }
-        let mut best = None;
-        for start in 0..n {
-            for step in [1, n - 1] {
-                let walk: Vec<_> = (0..n).map(|k| ring[(start + k * step) % n]).collect();
-                if best.as_ref().is_none_or(|old| walk < *old) {
-                    best = Some(walk);
-                }
-            }
-        }
-        best.unwrap_or_default()
-    }
-
-    #[test]
-    fn linear_canonical_ring_matches_all_short_rotations_and_mirrors() {
-        assert_eq!(canon_ring(&[]), Vec::new());
-        for len in 1..=7u32 {
-            for mut code in 0..3usize.pow(len) {
-                let ring: Vec<_> = (0..len)
-                    .map(|_| {
-                        let digit = code % 3;
-                        code /= 3;
-                        (digit as i64, 0)
-                    })
-                    .collect();
-                assert_eq!(canon_ring(&ring), reference(&ring), "{ring:?}");
-            }
-        }
-    }
-}
+#[path = "stitch_canonical_tests.rs"]
+mod canonical_ring_tests;

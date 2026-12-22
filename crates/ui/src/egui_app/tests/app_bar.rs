@@ -25,7 +25,7 @@ fn the_app_bar_names_the_document_and_the_menus() {
     let mut h = shell_harness();
     h.run_steps(3);
     let name = panes::document_name(&h.state().state);
-    assert!(name.trim_start_matches('*') == "Untitled", "a document without a file is Untitled: {name:?}");
+    assert_eq!(name, "Untitled •", "a generated seeded document is dirty and unnamed");
     assert!(h.query_by_role_and_label(Role::Tab, &name).is_some(), "the one tab names the document");
     for m in panes::Menu::ALL {
         let label = format!("{} menu", m.title());
@@ -44,7 +44,7 @@ fn the_app_bar_names_the_document_and_the_menus() {
     // An edit marks the document as changed in its tab.
     create_setup(&mut h);
     let dirty = panes::document_name(&h.state().state);
-    assert_eq!(dirty, "*Untitled", "an edit gives the tab the unsaved mark");
+    assert_eq!(dirty, "Untitled •", "an edit gives the tab the unsaved mark");
     assert!(h.query_by_role_and_label(Role::Tab, &dirty).is_some(), "the tab shows the unsaved mark");
 }
 
@@ -237,9 +237,8 @@ fn the_app_bar_menu_titles_are_13_pt_and_28_pt_apart() {
     }
 }
 
-/// revD: the document tab has a close ×. It runs the New command, so a
-/// document with unsaved changes gets the Discard prompt first and keeps its
-/// work until the answer.
+/// The active document tab has a close ×. A document with unsaved changes
+/// gets the Discard prompt first and keeps its work until the answer.
 #[test]
 fn the_document_tab_has_a_close_button_that_asks_before_discarding() {
     let mut h = shell_harness();
@@ -257,22 +256,22 @@ fn the_document_tab_has_a_close_button_that_asks_before_discarding() {
     assert!(h.state().state.history.is_dirty(), "the x kept the unsaved work until the answer");
 }
 
-/// The × on a clean document leaves a clean new document, and a second ×
-/// raises no Discard prompt. (A blank shell: the seeded shell generates
-/// toolpaths in the background, which are edits.)
+/// The × on the last clean document leaves a clean new document, and a
+/// second × raises no Discard prompt. It also opens the Start page.
 #[test]
 fn the_tab_close_button_on_a_clean_document_leaves_a_clean_one() {
     let mut h = Harness::builder().with_size(egui::Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::blank());
     h.run_steps(4);
     assert!(!h.state().state.history.is_dirty(), "the blank document starts clean");
     for round in 0..2 {
-        let version = h.state().state.doc_version;
+        let id = h.state().state.document_id();
         h.get_by_role_and_label(Role::Button, panes::CLOSE_TAB).click();
         h.run_steps(4);
-        assert!(h.state().state.doc_version > version, "round {round}: the x ran the New command");
+        assert_ne!(h.state().state.document_id(), id, "round {round}: the x replaced the document");
         assert!(h.state().state.unsaved_prompt.is_none(), "round {round}: a clean document raises no Discard prompt");
         assert!(!h.state().state.history.is_dirty(), "round {round}: the new document is clean");
         assert!(h.query_by_role_and_label(Role::Tab, "Untitled").is_some(), "round {round}: the new document's tab shows");
+        assert!(super::super::home::is_open(&mut h.state_mut().state), "round {round}: closing the last document opens Home");
     }
 }
 

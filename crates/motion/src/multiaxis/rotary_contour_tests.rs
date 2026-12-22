@@ -128,10 +128,10 @@ fn a_tilted_tool_is_refused_by_name() {
     let lead = AxisControl { lead_deg: 5.0, ..STILL };
     let e = plan(&bar(), None, &ball(), &params(0.05), &lead, RadialHeights::NONE).expect_err("a lead is refused");
     assert!(e.contains("Rotary Contour poses the tool on the radial only"), "{e}");
-    assert!(e.contains("5 degrees of lead and 0 degrees of lag"), "{e}");
+    assert!(e.contains("5 degrees of lead and 0 degrees of side tilt"), "{e}");
     let lag = AxisControl { lag_deg: 3.0, ..STILL };
     let e = plan(&bar(), None, &ball(), &params(0.05), &lag, RadialHeights::NONE).expect_err("a lag is refused");
-    assert!(e.contains("0 degrees of lead and 3 degrees of lag"), "{e}");
+    assert!(e.contains("0 degrees of lead and 3 degrees of side tilt"), "{e}");
 }
 
 #[test]

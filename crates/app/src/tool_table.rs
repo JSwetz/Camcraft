@@ -10,7 +10,7 @@ use std::path::Path;
 
 use flecs_ecs::prelude::World;
 
-pub use camcraft_tools::tool_table::{ToolTableEntry, ToolTableExportRow, ToolTableFormat, detect_format, parse_unit};
+pub use camcraft_tools::tool_table::{RowGauge, ToolTableEntry, ToolTableExportRow, ToolTableFormat, detect_format, parse_unit};
 
 use crate::model;
 use crate::tool_body;
@@ -18,6 +18,9 @@ use crate::tool_library::{self, LibraryTool};
 use crate::tool_numbers;
 use crate::tools::Tool;
 use crate::units::Unit;
+
+#[path = "tool_table_gauge.rs"]
+mod tool_table_gauge;
 
 /// Parse a tool library or controller tool table file into [`LibraryTool`] rows.
 pub fn parse_import(
@@ -68,6 +71,15 @@ pub fn export_unit(format: ToolTableFormat, explicit: Option<Unit>, document: Un
     })
 }
 
+/// An export: its format, the file's text, and a warning for each tool
+/// the file states less of than the document holds (#8035).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TableExport {
+    pub format: ToolTableFormat,
+    pub text: String,
+    pub warnings: Vec<String>,
+}
+
 /// The library text of the document's tools for a file at `path`: the
 /// explicit format, else the one `path` names, else `.camtools`; the unit
 /// by [`export_unit`]. Shared by `cam.exportTools`, MCP and the UI.
@@ -76,12 +88,14 @@ pub fn export_for_path(
     path: &Path,
     explicit_format: Option<ToolTableFormat>,
     explicit_unit: Option<Unit>,
-) -> Result<(ToolTableFormat, String), String> {
+) -> Result<TableExport, String> {
     let format = explicit_format
         .or_else(|| detect_format(path, None))
         .unwrap_or(ToolTableFormat::CamTools);
     let unit = export_unit(format, explicit_unit, crate::units::of(world));
-    Ok((format, export(world, format, unit)?))
+    let text = export(world, format, unit)?;
+    let warnings = if format == ToolTableFormat::Hurco { tool_table_gauge::unknown_gauge_warnings(world)? } else { Vec::new() };
+    Ok(TableExport { format, text, warnings })
 }
 
 /// [`parse_import`] with the document's unit when the caller names none.
@@ -113,25 +127,21 @@ pub fn export(world: &World, format: ToolTableFormat, unit: Unit) -> Result<Stri
         number: u32,
         name: String,
         tool: Tool,
-        gauge_len: Option<f64>,
+        gauge: RowGauge,
     }
     let mut items: Vec<OwnedRow> = Vec::with_capacity(assigned.len());
     for (name, number) in assigned {
         let Some(entity) = model::find_by_name(world, &name) else { continue };
         let Some(tool) = model::tool_of(world, &entity) else { continue };
-        let (tool, gauge_len) = match tool_body::body_of(world, &entity) {
+        let (tool, gauge) = match tool_body::body_of(world, &entity) {
             Some(b) => {
                 let (judged, _) = tool_body::judged(world, &entity, tool)
                     .map_err(|e| format!("tool '{name}': {e}"))?;
-                let gauge = b
-                    .library
-                    .map(|r| r.gauge_len)
-                    .or_else(|| (judged.holder_len > 0.0).then_some(judged.holder_len));
-                (judged, gauge)
+                (judged, tool_table_gauge::row_gauge(&b))
             }
-            None => (tool, None),
+            None => (tool, RowGauge::Stored),
         };
-        items.push(OwnedRow { number, name, tool, gauge_len });
+        items.push(OwnedRow { number, name, tool, gauge });
     }
     items.sort_by_key(|r| (r.number, r.name.clone()));
     let rows: Vec<ToolTableExportRow<'_>> = items
@@ -140,7 +150,7 @@ pub fn export(world: &World, format: ToolTableFormat, unit: Unit) -> Result<Stri
             number: r.number,
             name: &r.name,
             tool: &r.tool,
-            gauge_len: r.gauge_len,
+            gauge: r.gauge,
         })
         .collect();
     camcraft_tools::tool_table::export_controller_table(format, &rows, unit)
@@ -167,8 +177,8 @@ mod tests {
         let mut h = crate::commands::History::default();
         h.execute(&w, crate::commands::AddTool::new(&w, name, tool).expect("tool"));
         let path = Path::new("tools.camtools");
-        let (format, text) = export_for_path(&w, path, None, None).expect("camtools export");
-        assert_eq!(format, CamTools);
+        let TableExport { format, text, warnings } = export_for_path(&w, path, None, None).expect("camtools export");
+        assert_eq!((format, warnings), (CamTools, Vec::new()));
         assert!(export_for_path(&w, path, None, Some(Unit::Inches)).is_err());
         let (format, _) = parse_import_for(&w, &text, path, None, None).expect("camtools import");
         assert_eq!(format, CamTools);

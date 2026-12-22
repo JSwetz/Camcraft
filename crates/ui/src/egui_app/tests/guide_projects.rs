@@ -274,8 +274,8 @@ pub(super) fn build_multiaxis_world() -> World {
         holes: Default::default(), blend_turns: false, blend_radius: None,
         // Preserve the persisted legacy basis of this documented unsafe example.
         tilt: Some(Tilt { basis_version: 0, a_deg: 0.0, b_deg: 20.0, origin: [100.0, 0.0, 20.0] }),
-        stepover: 3.5, clearance_z: Height::fixed(30.0), cut_z: Height::fixed(18.0),
-        top_z: Some(Height::fixed(21.0)), stepdown: Some(1.5),
+        stepover: 3.5, clearance_z: Height::fixed(34.0), cut_z: Height::fixed(18.0),
+        top_z: Some(Height::fixed(30.0)), stepdown: Some(1.5),
         feed: 900.0, plunge_feed: 200.0, climb: true,
         picks: Default::default(),
     });

@@ -140,6 +140,60 @@ fn dwg_import_routes_mock_converter_output_through_import_dxf_and_undoes() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[cfg(unix)]
+#[test]
+fn dwg_import_resolves_a_relative_input_against_the_caller_directory() {
+    // Review of #6801: the converter runs inside a fresh temp dir, so a relative
+    // input path was looked up there. This mock refuses an input it cannot read.
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(
+        &world,
+        SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"),
+    );
+    let dir = tmp("relative");
+    // The input lives under the test's own working directory and is named by a
+    // bare relative path that does not exist from the converter's temp dir.
+    let rel_dir = format!("camcraft-7900-rel-{}", std::process::id());
+    std::fs::create_dir_all(&rel_dir).expect("rel dir");
+    let rel = Path::new(&rel_dir).join("rel.dwg");
+    std::fs::write(&rel, b"AC1032").expect("dwg");
+    let conv = write_raw_converter(
+        &dir,
+        "needs-input",
+        "[ -r \"$3\" ] || { echo \"cannot read $3\" >&2; exit 3; }\ncp \"$(dirname \"$0\")/needs-input_payload.dxf\" \"$2\"\nexit 0\n",
+        RECT_DXF,
+    );
+    let opts = DxfOptions { units: Some(Unit::Millimeters), ..Default::default() };
+    let imported = ImportDwg::new(&world, None, &rel, Some(&conv), &opts);
+    let _ = std::fs::remove_dir_all(&rel_dir);
+    let _ = std::fs::remove_dir_all(&dir);
+    imported.expect("a relative input must reach the converter");
+}
+
+#[cfg(unix)]
+#[test]
+fn dwg_import_warning_carries_the_skipped_entity_counts() {
+    // Review of #6801: the skipped-entity summary of the converted DXF was
+    // only on `ImportDxf::data()`, not in the warning.
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(
+        &world,
+        SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"),
+    );
+    let dir = tmp("skipped");
+    let dwg = dir.join("part.dwg");
+    std::fs::write(&dwg, b"AC1032").expect("dwg");
+    let dxf = RECT_DXF.replace("0\nENDSEC", "0\nHATCH\n8\n0\n0\nENDSEC");
+    let conv = write_mock_converter(&dir, "skip", Some(&dxf), 0, 0);
+    let opts = DxfOptions { units: Some(Unit::Millimeters), ..Default::default() };
+    let cmd = ImportDwg::new(&world, None, &dwg, Some(&conv), &opts).expect("import dwg");
+    let w = cmd.warning().expect("a warning");
+    assert!(w.contains("skipped 1 unsupported entities") && w.contains("HATCH x1"), "{w}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 // The two tests below pin process behaviour with `/bin/sh` scripts, so they
 // are gated to unix; the Windows branch of `write_mock_converter` covers the
 // same code path there.

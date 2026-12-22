@@ -200,7 +200,7 @@ fn an_sc_fillet_meets_its_wall_on_a_pickable_tangent_chain() {
 #[test]
 fn the_same_facets_with_no_record_have_no_tangent_edge() {
     let step = import("filleted_block.step");
-    let mesh = step.mesh.clone();
+    let mesh = step.mesh().clone();
     let (with, _h) = world_with(step);
     let seams = seams_of(&with);
     let (bare, _h2) = world_with(ImportModel::from_mesh("part", mesh));
@@ -229,9 +229,7 @@ pub(super) fn cylinder_with(split_wall: bool, split_cap: bool) -> ImportModel {
     let tri_face: Vec<u32> = mesh.facets.iter().map(face).collect();
     let names = (0..5).map(|f| FaceName { name: format!("F{f}"), verified: true, former: None }).collect();
     let record = SourceFaces::from_tri_face(&tri_face, names).expect("every face is named");
-    let mut cmd = ImportModel::from_mesh("part", mesh);
-    cmd.source_faces = Some(Arc::new(record));
-    cmd
+    ImportModel::from_mesh("part", mesh).with_source_faces(Some(Arc::new(record)))
 }
 
 /// Pin 4: one curved source face shows no tessellation edge - only its two
@@ -337,8 +335,8 @@ pub(super) fn contour_params(lo: f64, hi: f64) -> OpParams {
 #[test]
 fn the_same_facets_with_and_without_a_record_never_share_a_graph() {
     let cmd = cylinder_with(true, false);
-    let tris: Arc<[Triangle]> = Arc::clone(&cmd.mesh.facets);
-    let part = SourcePartition::of_names(cmd.source_faces.clone().expect("record"));
+    let tris: Arc<[Triangle]> = cmd.mesh().facets.clone();
+    let part = SourcePartition::of_names(cmd.source_faces().expect("record"));
     let with = pick::feature_graph_shared_in(&tris, Some(&part));
     let bare = pick::feature_graph_shared_in(&tris, None);
     assert_eq!(bare.edges.len(), 96, "no record: the two rims");

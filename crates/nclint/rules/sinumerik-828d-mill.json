@@ -131,6 +131,50 @@
       "why": "Two G codes of one group in a block contradict each other (for example G0 and G1): only one of them can act."
     },
     {
+      "fact": "G codes of one modal group (groups 10, 13, 15) must not share a block (verified ncfacts claims, sinumerik-828d-mill p.1194).",
+      "groups": [
+        [
+          "G60",
+          "G64",
+          "G641",
+          "G642",
+          "G643",
+          "G644",
+          "G645",
+          "G646"
+        ],
+        [
+          "G70",
+          "G71",
+          "G700",
+          "G710"
+        ],
+        [
+          "G93",
+          "G94",
+          "G95",
+          "G96",
+          "G97",
+          "G931",
+          "G942",
+          "G952",
+          "G961",
+          "G962",
+          "G971",
+          "G972",
+          "G973"
+        ]
+      ],
+      "id": "SINUMERIK-828D-MILL-07",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "Siemens A5E48764001B",
+        "page": 1194
+      },
+      "why": "Two G codes of one group in a block contradict each other (for example G641 and G642, or G94 and G95): only one of them can act."
+    },
+    {
       "codes": [
         "M30",
         "M17",
@@ -147,5 +191,5 @@
       "why": "A main program ends with M30 and a subprogram with M17. Only a warning: M2, which other Sinumerik controls take as a program end, is accepted too, and RET is not read."
     }
   ],
-  "title": "Siemens Sinumerik 828D (mill, ROMI D line manual, generated from ncfacts)"
+  "title": "Siemens Sinumerik 828D (mill, generated from ncfacts)"
 }

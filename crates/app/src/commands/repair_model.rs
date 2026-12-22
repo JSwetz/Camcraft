@@ -18,9 +18,9 @@ use crate::geometry::Mesh;
 use crate::model;
 
 pub struct RepairModel {
-    pub name: String,
-    pub weld_tol: f64,
-    pub max_hole_edges: usize,
+    name: String,
+    weld_tol: f64,
+    max_hole_edges: usize,
     inner: UpdateModel,
     report: RepairReport,
 }

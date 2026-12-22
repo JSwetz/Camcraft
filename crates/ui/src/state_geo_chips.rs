@@ -108,7 +108,28 @@ impl State {
     /// with new geometry) reads amber and falls back to its short id with
     /// "missing" - removing it is always safe, because the reduced list
     /// only gets shorter.
+    ///
+    /// Frame cost (#7693, crates/ui/AGENTS.md): the rows are built when
+    /// their input changes and read from the cache on every other frame.
+    /// The input is the pick list, the kind whose group walk names a chip's
+    /// side, the display unit and the two geometry revisions; describing a
+    /// six-hundred-pick list walks the world once per pick, which a still
+    /// frame must not pay.
     pub fn geo_chips(&self) -> Vec<GeoChip> {
+        let key = crate::geo_chip_cache::ChipKey {
+            geo: &self.op_ui.geo,
+            kind: std::mem::discriminant(&self.op_ui.params),
+            unit: self.units(),
+            geometry: model::geometry_revision(),
+            model: model::model_revision(),
+            doc: self.doc_version,
+        };
+        self.frame_cache.geo_chips.read(key, || self.geo_chips_fresh())
+    }
+
+    /// The chip rows read from the world as it stands: the cache's build
+    /// half, never called for a frame that changed nothing.
+    fn geo_chips_fresh(&self) -> Vec<GeoChip> {
         // Open runs are pieces of one loop the user watches get
         // completed: the "2 of 3" in a run's label counts chain picks
         // of the same entity, in pick order.

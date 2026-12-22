@@ -70,7 +70,7 @@ fn the_recorded_q02_mould_generates_a_3d_flat_finish() {
     let mut history = History::default();
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/q02_3d_mold.step");
     let import = ImportModel::new(&path).expect("the recorded q02 mould must import");
-    let part_name = import.name.clone();
+    let part_name = import.name().to_string();
     history.execute(&world, import);
     history.execute(
         &world,

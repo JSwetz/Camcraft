@@ -37,7 +37,7 @@ use crate::stepdown::{blank, ladder, oval_pair, oval_tube, tool, BALL_R, LEAVE};
 
 /// A closed solid of revolution about Z, `n` sides, through the profile
 /// `(v, r)` (a repeated `v` is a step), capped at both ends.
-fn revolved(n: usize, profile: &[(f64, f64)]) -> Vec<Triangle> {
+pub(crate) fn revolved(n: usize, profile: &[(f64, f64)]) -> Vec<Triangle> {
     let rings: Vec<Vec<Point3>> = profile.iter().map(|&(v, r)| (0..n).map(|k| gp(r, TAU * k as f64 / n as f64, v)).collect()).collect();
     let mut f = Vec::new();
     for w in rings.windows(2) {
@@ -57,7 +57,7 @@ fn revolved(n: usize, profile: &[(f64, f64)]) -> Vec<Triangle> {
     f
 }
 
-fn round() -> Vec<Triangle> {
+pub(crate) fn round() -> Vec<Triangle> {
     revolved(96, &[(-7.0, 10.5), (7.0, 10.5)])
 }
 
@@ -88,7 +88,7 @@ fn slotted() -> Vec<Triangle> {
     f
 }
 
-fn add(a: Point3, b: Point3, k: f64) -> Point3 {
+pub(crate) fn add(a: Point3, b: Point3, k: f64) -> Point3 {
     p3(a.x + b.x * k, a.y + b.y * k, a.z + b.z * k)
 }
 
@@ -167,7 +167,7 @@ fn tool_meets(from: Point3, p0: [f64; 3], to: Point3, p1: [f64; 3], stock: &[Tri
 }
 
 /// The ball centres of one move, keyed to the nanometre.
-type Chord = [i64; 6];
+pub(crate) type Chord = [i64; 6];
 
 fn chord(a: Point3, b: Point3) -> Chord {
     let q = |x: f64| (x * 1e6).round() as i64;
@@ -176,15 +176,15 @@ fn chord(a: Point3, b: Point3) -> Chord {
 
 /// Each feed move: its motion (from tip, start pose, to tip, end pose)
 /// and its ball centres.
-struct Feed {
-    from: Point3,
-    p0: [f64; 3],
-    to: Point3,
-    p1: [f64; 3],
-    chord: Chord,
+pub(crate) struct Feed {
+    pub(crate) from: Point3,
+    pub(crate) p0: [f64; 3],
+    pub(crate) to: Point3,
+    pub(crate) p1: [f64; 3],
+    pub(crate) chord: Chord,
 }
 
-fn feeds(path: &Toolpath) -> Vec<Feed> {
+pub(crate) fn feeds(path: &Toolpath) -> Vec<Feed> {
     let mut out = Vec::new();
     let mut held: Option<[f64; 3]> = None;
     for m in &path.moves {
@@ -206,7 +206,7 @@ fn bits(f: &Feed) -> [u64; 12] {
 }
 
 /// The air moves each level of `lv` skipped, by its note.
-fn skipped(lv: &Levels) -> Vec<usize> {
+pub(crate) fn skipped(lv: &Levels) -> Vec<usize> {
     lv.notes
         .iter()
         .filter_map(|n| n.split(" skipped ").nth(1)?.split(' ').next()?.parse().ok())

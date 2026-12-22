@@ -111,6 +111,9 @@ mod source_face_picks;
 // #5617: 3D Finish envelope hidden-rest check against the setup stock solid.
 #[path = "operations/finish_hidden_rest.rs"]
 mod finish_hidden_rest;
+// A ball's 3D Finish over a closed cross bore: the stock in the bore is beyond its reach.
+#[path = "operations/finish_cross_bore.rs"]
+mod finish_cross_bore;
 #[path = "operations/finish_hidden_rest_scope.rs"]
 mod finish_hidden_rest_scope;
 // #5837: the 3D Finish split and floors through the operation layer.
@@ -5750,30 +5753,10 @@ fn rotary_contour_params(top_z: f64, bottom_z: f64) -> OpParams {
     }
 }
 
-fn rotary_parallel_params(top_z: f64, bottom_z: f64) -> OpParams {
-    OpParams::RotaryParallel {
-        tolerance: 0.1,
-        chord_tolerance: None,
-        stepover: Some(2.0),
-        clearance_z: Height::fixed(25.0),
-        retract_z: None,
-        top_z: Height::fixed(top_z),
-        bottom_z: Height::fixed(bottom_z),
-        clearance_r: None,
-        retract_r: None,
-        top_r: None,
-        bottom_r: None,
-        feed: 500.0,
-        plunge_feed: 100.0,
-        climb: true,
-        lead_deg: 0.0,
-        lag_deg: 0.0,
-        max_tilt_deg: 60.0,
-        stated_axis: None,
-        picks: Default::default(),
-        stock_to_leave: 0.0,
-    }
-}
+// #7472: the Rotary Parallel fixture in its own file (the 400-line law).
+#[path = "operations/rotary_parallel_params.rs"]
+mod rotary_parallel_fixture;
+use rotary_parallel_fixture::rotary_parallel_params;
 
 fn rotary_offset_params(top_z: f64, bottom_z: f64) -> OpParams {
     // The wrap ladder's numbers (M5.1 stage E2): the spacing is the

@@ -32,7 +32,7 @@ pub(super) fn channel_state() -> State {
     let w = &state.world;
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/Milling-test.step");
     let imp = ImportModel::new(&path).expect("the user's STEP imports");
-    let model_name = imp.name.clone();
+    let model_name = imp.name().to_string();
     state.history.execute(w, imp);
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     // The one level is 25 mm deep: a 30 mm flute keeps the shank out of the wall.

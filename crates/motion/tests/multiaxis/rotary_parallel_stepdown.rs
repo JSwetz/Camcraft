@@ -131,7 +131,7 @@ const STEP: Ladder = Ladder { stepdown: 1.0, max_passes: None };
 fn run<T>(stock: &[Triangle], p: &Finish3DParams, c: &AxisControl, leave: f64, f: impl FnOnce(&ParallelJob<'_>) -> T) -> T {
     let facets = bar();
     let ax = axis::fit(&facets).expect("the laid bar's axis");
-    f(&ParallelJob { facets: &facets, stock: Some(stock), picked: None, ax, p, c, radial: RadialHeights::default(), leave })
+    f(&ParallelJob { facets: &facets, stock: Some(stock), picked: None, ax, p, c, radial: RadialHeights::default(), leave, avoid: None })
 }
 
 /// The quiet ladder's levels at a 1 mm stepdown in the r 8 blank.
@@ -351,7 +351,7 @@ fn refusal(stock: Option<&[Triangle]>, p: &Finish3DParams, radial: RadialHeights
     let facets = bar();
     let ax = axis::fit(&facets).expect("axis");
     let c = AxisControl::default();
-    let job = ParallelJob { facets: &facets, stock, picked: None, ax, p, c: &c, radial, leave: 0.0 };
+    let job = ParallelJob { facets: &facets, stock, picked: None, ax, p, c: &c, radial, leave: 0.0, avoid: None };
     match rotary_parallel_ladder(&job, l) {
         Err(GenError::Invalid(m)) => m,
         other => panic!("a refusal by name, not {:?}", other.map(|p| p.moves.len())),

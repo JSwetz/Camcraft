@@ -3,8 +3,8 @@
 use super::boundary_field::p;
 use super::branch_order::order_of;
 use super::distance_field::run;
-use super::hairpin_kit::{closed_4, control_4, diamond, diamond_region, dist, input, wall_dist};
-use camcraft_pathkernel::hairpin::{Arc2, HairpinInput, MoveKind, hairpin};
+use super::hairpin_kit::{closed_4, control_4, diamond, diamond_region, dist, input, uncut, wall_dist};
+use camcraft_pathkernel::hairpin::{Arc2, HairpinInput, hairpin};
 use camcraft_pathkernel::{Point2, Verdict};
 use std::f64::consts::TAU;
 
@@ -83,11 +83,9 @@ fn hairpin_cover_each_stroke_leaves_at_most_the_limit_of_its_front_uncut() {
     let mut worst = 0.0_f64;
     for f in [control_4(), diamond()] {
         for s in f.plan.strokes() {
-            let branch = &f.field.fronts()[s.front()].branches()[s.branch()];
-            let total: f64 = branch.pieces().iter().map(|p| p.radius() * p.sweep().abs()).sum();
-            let cut: f64 = s.moves().iter().filter(|m| m.kind() == MoveKind::Cut).map(|m| m.arc().len()).sum();
-            worst = worst.max(total - cut);
-            assert!(total - cut <= limit + 1e-6, "front {} branch {}: {:.2} mm of {total:.2} uncut, above {limit}", s.front(), s.branch(), total - cut);
+            let (left, total) = uncut(&f.field, s);
+            worst = worst.max(left);
+            assert!(left <= limit + 1e-6, "front {} branch {}: {left:.2} mm of {total:.2} uncut, above {limit}", s.front(), s.branch());
         }
     }
     assert!(worst > 1.0, "the measure sees the uncut ends ({worst})");

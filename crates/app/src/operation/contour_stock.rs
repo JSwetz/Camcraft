@@ -72,8 +72,12 @@ pub(super) fn carried_cover(
     let origin = allowance(world, incoming.origin.as_deref());
     let allowance = declared.zip(origin).map(|(declared, origin)| declared.max(origin));
     let base = judged.map(<[Triangle]>::to_vec).or_else(|| {
-        crate::model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
-            .and_then(|e| crate::model::world_facets(world, &e))
+        if crate::setup_stock::has_declared_stock(world, setup) {
+            crate::model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
+                .and_then(|e| crate::model::world_facets(world, &e))
+        } else {
+            crate::setup_stock::effective_stock_facets(world, setup)
+        }
     });
     let (lo, hi) = incoming.block;
     let facets = base.map(|mut facets| {
