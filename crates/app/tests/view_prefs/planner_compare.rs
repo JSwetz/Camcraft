@@ -117,7 +117,6 @@ fn one_job_on_both_planners_gives_the_v1_path_and_the_v2_refusal() {
 mod frames;
 #[path = "planner_compare_sources.rs"]
 mod sources;
-
 #[path = "planner_compare_square.rs"]
 mod square;
 

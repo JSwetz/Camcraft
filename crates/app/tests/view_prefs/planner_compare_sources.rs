@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use super::{FACETS, FLOOR, OP, POCKET_R, TOOL, floor_cuts, pocket_job, to_segment, wall_point};
+use super::{FACETS, FLOOR, OP, POCKET_R, TOOL, floor_cuts, pocket_block, pocket_job, to_segment, wall_point};
 use camcraft_app::commands::{
     AddTool, CreateOperation, DxfOptions, EditOperationParams, GenerateOperation, History, ImportDxf, SetStock,
 };
@@ -117,7 +117,7 @@ fn v2_contour_plans_closed_inside_dxf_sketch_and_refuses_open_or_outside() {
 #[test]
 fn v2_contour_plans_boundary_offset_and_refuses_open_boundary() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let (w_ref, _) = pocket_job(None);
+    let (w_ref, _) = pocket_job(None, pocket_block());
     let base_e = model::find_by_name(&w_ref, OP).expect("op");
     let base = model::operation_of(&w_ref, &base_e).expect("operation");
     let part_e = model::find_by_name(&w_ref, "part").expect("part");
@@ -229,7 +229,7 @@ fn pocket_wall_face(world: &World) -> GeoSel {
 #[test]
 fn v2_contour_plans_clear_do_not_touch_and_refuses_blocking_item() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let (world, mut h) = pocket_job(Some(TOOL));
+    let (world, mut h) = pocket_job(Some(TOOL), pocket_block());
     let outer = outer_wall_face(&world);
     let dnt_far = DoNotTouch { picks: vec![outer], clearance: 1.0 };
     h.execute(&world, camcraft_app::commands::SetOperationDoNotTouch::new(&world, OP, dnt_far).expect("dnt"));
@@ -258,7 +258,7 @@ fn v2_contour_plans_clear_do_not_touch_and_refuses_blocking_item() {
 #[test]
 fn whole_model_stock_and_open_chain_sources_plan_on_v1_and_refuse_on_v2() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let (world, _h) = pocket_job(Some(TOOL));
+    let (world, _h) = pocket_job(Some(TOOL), pocket_block());
     let e = model::find_by_name(&world, OP).expect("op");
     let base = model::operation_of(&world, &e).expect("op");
 
@@ -275,4 +275,73 @@ fn whole_model_stock_and_open_chain_sources_plan_on_v1_and_refuse_on_v2() {
         let text = why.to_string();
         assert!(text.contains("not a whole model") && text.contains("DEBUGGING V2 PATHS"), "{label}: {text}");
     }
+}
+
+fn shifted_block(dx: f64) -> camcraft_app::geometry::Mesh {
+    let tris = pocket_block()
+        .facets
+        .into_iter()
+        .map(|t| {
+            let mv = |p: Point3| Point3::new(p.x + dx, p.y, p.z);
+            camcraft_app::geometry::Triangle::new(mv(t.a), mv(t.b), mv(t.c))
+        })
+        .collect();
+    camcraft_app::geometry::Mesh::from_facets(tris)
+}
+
+fn face_at_z(world: &World, entity: &str, z: f64) -> GeoSel {
+    let e = model::find_by_name(world, entity).expect("entity");
+    let f = model::features_of(world, &e).expect("features");
+    let id = f
+        .faces
+        .iter()
+        .find(|fa| matches!(fa.kind, FaceKind::Planar) && fa.normal[2].abs() > 0.5 && (fa.offset.abs() - z.abs()).abs() < 1e-3)
+        .map(|fa| fa.id)
+        .expect("planar face at z");
+    GeoSel { entity: entity.into(), feature: FeatureSel::Face(id) }
+}
+
+/// #7780: a Limit boundary enclosing only one of two selected rings excludes
+/// the outside ring on V2 so the toolpath stays strictly inside the Limit.
+#[test]
+fn v2_contour_limit_boundary_excludes_ring_outside_limit() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let world = new_world();
+    let mut h = History::default();
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
+    h.execute(&world, camcraft_app::commands::ImportModel::from_mesh("left", shifted_block(-25.0)));
+    h.execute(&world, camcraft_app::commands::ImportModel::from_mesh("right", shifted_block(25.0)));
+    let at = Location { pos: Point3::new(-45.0, -20.0, 0.0), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 90.0, dy: 40.0, dz: 8.0 }, at).expect("stock"));
+
+    let both_floors = SrcRef::Selection(vec![face_at_z(&world, "left", FLOOR), face_at_z(&world, "right", FLOOR)]);
+    let mut rough = operation::seed_params(OpType::Pocket.ordinal());
+    if let OpParams::Pocket { clearance_z, retract_z, top_z, bottom_z, stepdown, stock_to_leave, stepover, .. } = &mut rough {
+        (*clearance_z, *top_z, *bottom_z) = (Height::fixed(20.0), Height::fixed(8.0), Height::fixed(FLOOR));
+        *retract_z = Some(Height::fixed(10.0));
+        (*stepdown, *stock_to_leave, *stepover) = (5.0, 0.2, 2.0);
+    }
+    h.execute(&world, CreateOperation::new(&world, "Op0", TOOL, both_floors.clone(), rough).expect("rough"));
+    h.execute(&world, GenerateOperation::new(&world, "Op0").expect("gen rough"));
+
+    let mut cp = operation::seed_params(OpType::Contour.ordinal());
+    if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, stepdown, side, lead, .. } = &mut cp {
+        (*clearance_z, *retract_z) = (Height::fixed(20.0), Height::fixed(10.0));
+        (*top_z, *bottom_z, *stepdown) = (Height::fixed(8.0), Height::fixed(FLOOR), 5.0);
+        (*side, *lead) = (Side::Inside, Lead::Arc { radius: 3.0 });
+    }
+    let left_limit = AreaControls {
+        extra: vec![ExtraBoundary { mode: BoundaryMode::Limit, shape: BoundaryShape::Picks(vec![face_at_z(&world, "left", 0.0)]) }],
+        ..AreaControls::default()
+    };
+    h.execute(&world, CreateOperation::new(&world, OP, TOOL, both_floors, cp.clone()).expect("contour"));
+    h.execute(&world, EditOperationParams::with_area(&world, OP, cp, left_limit).expect("area"));
+
+    set_planner_choice(&world, true);
+    h.execute(&world, GenerateOperation::new(&world, OP).expect("v2 plans limited contour"));
+    let e = model::find_by_name(&world, OP).expect("op");
+    let cuts = floor_cuts(&model::toolpath_of(&world, &e).expect("path").path);
+    assert!(!cuts.is_empty(), "left ring is cut");
+    assert!(cuts.iter().all(|&(x, _)| x < -5.0), "Limit excludes the right ring: max x = {:?}", cuts.iter().map(|p| p.0).fold(f64::NEG_INFINITY, f64::max));
 }

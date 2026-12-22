@@ -8,11 +8,11 @@ use crate::approach::Approach;
 use crate::geo2d::Loop;
 use crate::links::Link;
 
-const R_WALL: f64 = 20.0;
-const R_TOOL: f64 = 3.0;
+pub(super) const R_WALL: f64 = 20.0;
+pub(super) const R_TOOL: f64 = 3.0;
 const N: usize = 360;
 
-fn circle(r: f64) -> Vec<Point2> {
+pub(super) fn circle(r: f64) -> Vec<Point2> {
     (0..N)
         .map(|k| {
             let a = std::f64::consts::TAU * (k as f64) / (N as f64);
@@ -21,7 +21,7 @@ fn circle(r: f64) -> Vec<Point2> {
         .collect()
 }
 
-fn walls() -> Region {
+pub(super) fn walls() -> Region {
     Region::new(vec![Loop::new(circle(R_WALL)).expect("loop")]).expect("region")
 }
 
@@ -40,13 +40,13 @@ fn ring(r: f64, z: f64, upto: usize) -> Vec<Move> {
 
 /// A roughing that leaves `leave` on the wall at `z`: rings at most one
 /// tool diameter apart, the innermost over the centre.
-fn roughing(leave: f64, z: f64) -> WallPass {
+pub(super) fn roughing(leave: f64, z: f64) -> WallPass {
     let outer = R_WALL - R_TOOL - leave;
     let moves = [2.5, 7.0, 12.0, outer].iter().flat_map(|&r| ring(r, z, N + 1)).collect();
     WallPass { moves, leave }
 }
 
-fn params() -> ContourParams {
+pub(super) fn params() -> ContourParams {
     ContourParams {
         tool_diameter: 2.0 * R_TOOL,
         stock_to_leave: 0.0,
@@ -311,13 +311,13 @@ fn a_compensated_lap_without_a_proved_straight_lead_is_refused_by_name() {
 }
 
 /// `params()` with two levels and the level link `level`.
-fn two_levels(level: Link, max_stay_down: f64) -> ContourParams {
+pub(super) fn two_levels(level: Link, max_stay_down: f64) -> ContourParams {
     ContourParams { stepdown: 2.5, links: Links { level, max_stay_down, ..Links::PLANAR }, ..params() }
 }
 
 /// The moves between the last cut of the first level and the first cut of
 /// the second.
-fn between_levels(path: &Toolpath) -> Vec<Move> {
+pub(super) fn between_levels(path: &Toolpath) -> Vec<Move> {
     let cuts = |m: &&Move| m.kind == MoveKind::Feed && m.from.z == m.to.z;
     let last_up = path.moves.iter().rposition(|m| cuts(&m) && (m.to.z + 2.5).abs() < 1e-9).expect("a cut at Z-2.5");
     let next = path.moves.iter().position(|m| cuts(&m) && (m.to.z + 5.0).abs() < 1e-9).expect("a cut at Z-5");
@@ -379,51 +379,5 @@ fn a_keep_down_link_across_uncut_material_lifts_by_name() {
         let near = [-30.0, 30.0].iter().map(|dx| (m.to.x - dx).hypot(m.to.y)).fold(f64::INFINITY, f64::min);
         assert!(near <= R_WALL - R_TOOL + 0.005, "no cut across the wall: {m:?}");
     }
-}
-
-fn avoid_post(label: &str, x: f64, y: f64, z_lo: f64, z_hi: f64, clearance: f64) -> camcraft_sim::verify::AvoidSpec {
-    use camcraft_sim::verify::{AvoidItem, AvoidSpec, Cutter};
-    AvoidSpec {
-        items: vec![AvoidItem { label: label.into(), tris: Vec::new(), edges: vec![([x, y, z_lo], [x, y, z_hi])] }],
-        cutter: Cutter {
-            radius: R_TOOL,
-            corner_r: 0.0,
-            tip_angle: 0.0,
-            flute_len: 30.0,
-            shank_radius: R_TOOL,
-            shank_len: 20.0,
-            holder_radius: R_TOOL,
-            holder_len: 0.0,
-            body: None,
-            neck: None,
-            undercut: None,
-            pilot: None,
-        },
-        clearance,
-    }
-}
-
-/// #7780: 'Do not touch' protection on V2 2D Contour: a distant protected item
-/// plans cleanly, a keep-down link across a protected item lifts to the retract
-/// plane, and a protected item that the lap cannot clear is refused by name.
-#[test]
-fn do_not_touch_clears_lifts_links_and_refuses_by_name_when_blocked() {
-    let rough = [roughing(0.2, -5.0)];
-    let far = avoid_post("clamp#1", 40.0, 0.0, -5.0, 15.0, 1.0);
-    let clear = contour_v2_avoid(&params(), &walls(), &rough, Some(&far)).expect("distant item clears");
-    assert!(far.hits_named(&clear, camcraft_sim::verify::AVOID_VERIFY_TOL).expect("verify").is_empty());
-
-    // A protected pin on the wall intrudes into the lap: refused by item name.
-    let blocking = avoid_post("pin#2", R_WALL, 0.0, -5.0, 0.0, 1.0);
-    let Err(err) = contour_v2_avoid(&params(), &walls(), &rough, Some(&blocking)) else {
-        panic!("a lap that violates 'Do not touch' must be refused");
-    };
-    let text = err.to_string();
-    assert!(text.contains("pin#2") && text.contains("Do not touch"), "{text}");
-
-    // A protected pin between two laps blocks a keep-down link: lifts to retract.
-    let mid = avoid_post("boss#3", 0.0, 0.0, -5.0, 0.0, 1.0);
-    let two = contour_v2_avoid(&two_levels(Link::KeepDown, 0.0), &walls(), &rough, Some(&mid)).expect("clear of centre boss");
-    assert!(mid.hits_named(&two, camcraft_sim::verify::AVOID_VERIFY_TOL).expect("verify").is_empty());
 }
 

@@ -386,16 +386,15 @@ pub fn contour_v2_avoid(
 
 #[path = "contour_v2_approach.rs"]
 mod approach;
-
 #[path = "contour_v2_avoid.rs"]
 mod avoid;
-
 #[path = "contour_v2_comp.rs"]
 mod comp;
-
 #[path = "contour_v2_links.rs"]
 mod links;
-
 #[cfg(test)]
 #[path = "contour_v2_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "contour_v2_avoid_tests.rs"]
+mod avoid_tests;
