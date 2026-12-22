@@ -338,3 +338,24 @@ fn custom_code_between_two_operations_keeps_post_tracked_state_unchanged() {
         .collect();
     assert_eq!(stripped, baseline.program, "post tracked state (tool/WCS/units/spindle/coolant) must stay byte-identical");
 }
+
+#[test]
+fn one_torch_plasma_machine_admits_custom_code_without_torch_count_refusal() {
+    use camcraft_app::machine::{check_document, parse_mch};
+    use camcraft_app::operation::seed_params;
+
+    let mut m = parse_mch(posting::builtin_machine_text("Tormach 1300PL").expect("1300PL")).expect("mch");
+    m.tool_count = Some(1);
+    let (world, mut h) = new_pathpilot_world();
+    let cc = OpParams::CustomCode(CustomCodeOp { code: "M301".into(), comment: String::new(), accept_risk: false });
+    h.execute(&world, CreateOperation::new(&world, "Cam1", "", SrcRef::Stock, cc).expect("cc"));
+    h.execute(&world, GenerateOperation::new(&world, "Cam1").expect("gen cc"));
+    let _ = seed_params(OpType::PlasmaProfile.ordinal());
+
+    let check = check_document(&world, &m).expect("plasma machine check");
+    assert!(
+        !check.problems.iter().any(|p| p.contains("carries 1 torch")),
+        "toolless CustomCode must not count as a second torch: {:?}",
+        check.problems
+    );
+}

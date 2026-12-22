@@ -321,8 +321,8 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
         |name: &str| afters.as_ref().map_or(true, |a| a.get(name).is_some_and(|x| *x != crate::post::AfterOperation::None));
     let mut last_name: Option<String> = None;
     for (name, e) in ops {
+        let Some(op) = model::operation_of(world, &e).filter(|op| op.params.kind().info().mounts_tool()) else { continue };
         let after_stop = last_name.replace(name.clone()).is_some_and(|p| stops_after(&p));
-        let Some(op) = model::operation_of(world, &e) else { continue };
         // A tool change comes before each op whose tool is not the last op's.
         let changed = last_tool.as_deref() != Some(op.tool.as_str());
         last_tool = Some(op.tool.clone());

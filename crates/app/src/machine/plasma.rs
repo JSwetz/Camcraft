@@ -60,6 +60,7 @@ pub(super) fn check_plasma_ops(
         let mut names: Vec<String> = Vec::new();
         for (_, e) in ops {
             if let Some(op) = model::operation_of(world, e)
+                && op.params.kind().info().mounts_tool()
                 && !names.contains(&op.tool)
             {
                 names.push(op.tool.clone());

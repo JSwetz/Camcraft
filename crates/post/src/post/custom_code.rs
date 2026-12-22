@@ -120,10 +120,12 @@ pub(super) fn emit(script: &mut Script, rec: &CustomCodeRec) -> Result<(), PostE
     Ok(())
 }
 
-/// Strip `( ... )` and `; ...` comments from a single ASCII line, refusing unclosed `(`.
+/// Strip `( ... )` and `; ...` comments from a single ASCII line, refusing
+/// unclosed `(` comments and unbalanced `[` / `]` expressions.
 fn strip_comments(line: &str, op_name: &str, line_no: usize) -> Result<String, String> {
     let mut out = String::with_capacity(line.len());
     let mut in_paren = false;
+    let mut bracket_depth = 0usize;
     for ch in line.chars() {
         if in_paren {
             if ch == ')' {
@@ -135,12 +137,27 @@ fn strip_comments(line: &str, op_name: &str, line_no: usize) -> Result<String, S
         } else if ch == ';' {
             break;
         } else {
+            if ch == '[' {
+                bracket_depth += 1;
+            } else if ch == ']' {
+                if bracket_depth == 0 {
+                    return Err(format!(
+                        "Custom code '{op_name}' refuses line {line_no}: unmatched ']' expression"
+                    ));
+                }
+                bracket_depth -= 1;
+            }
             out.push(ch);
         }
     }
     if in_paren {
         return Err(format!(
             "Custom code '{op_name}' refuses line {line_no}: unclosed '(' comment"
+        ));
+    }
+    if bracket_depth != 0 {
+        return Err(format!(
+            "Custom code '{op_name}' refuses line {line_no}: unclosed '[' expression"
         ));
     }
     Ok(out)
@@ -164,6 +181,13 @@ fn find_tracked_words(code: &str) -> Vec<String> {
             i += 1;
         }
         let start = i;
+        // Consume optional sign and optional whitespace before dynamic expr or number.
+        if i < bytes.len() && (bytes[i] == b'+' || bytes[i] == b'-') {
+            i += 1;
+            while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') {
+                i += 1;
+            }
+        }
         let dynamic = i < bytes.len() && (bytes[i] == b'#' || bytes[i] == b'[');
         if dynamic {
             let mut depth = 0usize;
@@ -190,10 +214,7 @@ fn find_tracked_words(code: &str) -> Vec<String> {
             continue;
         }
 
-        // Parse optional sign + numeric literal (digits, optional dot, digits).
-        if i < bytes.len() && (bytes[i] == b'+' || bytes[i] == b'-') {
-            i += 1;
-        }
+        // Parse numeric literal (digits, optional dot, digits).
         let num_start = i;
         let mut saw_digit = false;
         while i < bytes.len() && bytes[i].is_ascii_digit() {
@@ -240,11 +261,11 @@ fn is_tracked_gm(letter: char, val: f64) -> bool {
     let is_int = (val - f64::from(whole)).abs() < 1e-9;
     match letter {
         'G' => {
-            if is_int && matches!(whole, 0..=3 | 17..=19 | 20 | 21 | 28 | 30 | 49 | 53) {
+            if is_int && matches!(whole, 0..=3 | 17..=19 | 20 | 21 | 49 | 53) {
                 return true;
             }
-            // G43 / G43.1 / G43.2, G54-G59 / G54.1 / G59.1-G59.3, G90 / G90.1 / G91 / G91.1
-            matches!(whole, 43 | 54..=59 | 90 | 91)
+            // G28/G28.1, G30/G30.1, G43/G43.x, G54-G59/G54.1/G59.x, G90-G92/G92.x
+            matches!(whole, 28 | 30 | 43 | 54..=59 | 90 | 91 | 92)
         }
         'M' => is_int && matches!(whole, 3 | 4 | 5 | 6 | 13 | 14 | 61 | 72 | 73),
         _ => false,
@@ -277,6 +298,7 @@ mod tests {
             "G54", "G54.1 P1", "G55", "G59", "G59.3",
             "G90", "G91", "T2", "M6", "M06", "S1000", "M3", "M03S1000", "M4", "M04", "M5", "M05",
             "N10G0X5", "(foo ; bar) G1 Z-1", "G#1", "M[3]", "M61 Q1", "M72", "M73",
+            "G+#1", "G+[0]", "G-[#1]", "M+[3]", "M+#1", "G28.1", "G30.1", "G92", "G92.1", "G92.2", "G92.3",
         ] {
             let err = validate(sample, false, "Custom 1")
                 .expect_err(&format!("'{sample}' must be refused by default"));
@@ -290,7 +312,10 @@ mod tests {
 
     #[test]
     fn control_chars_and_unclosed_parens_refused_even_with_accept_risk() {
-        for bad in ["M301 (unclosed", "M301\rM302", "M301\u{2028}G0 X0", "M301\0"] {
+        for bad in [
+            "M301 (unclosed", "M301\rM302", "M301\u{2028}G0 X0", "M301\0",
+            "P[1 G0 X10", "M301 [unclosed", "M301 ]",
+        ] {
             assert!(validate(bad, true, "Bad").is_err(), "{bad:?} must refuse");
         }
     }
