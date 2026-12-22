@@ -7,6 +7,7 @@ use super::super::contour_tab_ride::TAB_RIDE_LIFT;
 use super::*;
 use crate::approach::{Approach, Compensation};
 use crate::geo2d::Loop;
+use crate::links::Links;
 
 const R_WALL: f64 = 20.0;
 const R_TOOL: f64 = 3.0;
