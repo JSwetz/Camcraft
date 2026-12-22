@@ -27,14 +27,17 @@ kind as it was.
   `rotary.rs` is a site-step input where `rotary/laid.rs` is not.
 - **With no stepdown the moves are the same.** The split and the moved
   helpers (`grown_finish`, `rotary_links::cut_runs`) change no move.
-  Pinned: `rotary_parallel_unchanged` holds the FNV-1a digest of five
-  programs (no stock, a blank, 0.3 mm stock to leave, a 3 degree lag, the
-  sloped-entry law), recorded on plain `main` (e1ccb8036, the test file
-  copied in with no other change) before the split. The digest reads
-  each move's kind, ends, feed, arc, pose and C quantized to the CL's
-  micron lattice (`cl::lattice`), then the notes, as the Lift-off digest
-  in `rotary_flow_tests` does (#5090 review): full-precision text would
-  differ per OS where `sin`/`cos`/`sqrt` differ in the last bits.
+  Pinned inside ONE run, so it holds on every host:
+  `multiaxis::rotary::laid::unchanged_tests::with_no_stepdown_the_moves_are_those_of_main`
+  compares the head's `rotary_parallel_leave_avoiding`, on the Debug text
+  of the whole program (an `f64`'s Debug text is its shortest round-trip
+  form, so equal text is equal bits), with `main`'s own bodies of
+  `rotary_parallel_about`'s tail and of the leave entry copied into the
+  test over the same pieces (eight cases: no stock, a blank, 0.3 mm stock
+  to leave, a 3 degree lag, the sloped-entry law, no stated stepover, and
+  a "Do not touch" patch at 0 and 0.3 mm). It replaces a stored FNV-1a
+  digest of the programs, which was bound to the host's floating point:
+  red on macOS arm64 with the kernel unchanged (review of #7831).
 - **The floor holds ALONG each move, not only at its ends** (the change
   request on #7380 of 2026-12-18, 11:14Z: "stations held is not a floor
   held"). The hold moves stations. Between two held stations the straight

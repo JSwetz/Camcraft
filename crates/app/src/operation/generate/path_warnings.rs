@@ -58,3 +58,43 @@ pub fn cleanup_engagement_warning(path: &Toolpath) -> Option<Warning> {
     let (at, measured_deg, limit_deg) = crate::machining2d::cleanup_engagement_move(path)?;
     Some(Warning::EngagementExceeded { at, measured_deg, limit_deg })
 }
+
+/// #5566: threading tool form carried into both the planner and the
+/// meridian wave verdict (`VInsert` for threading inserts, `GrooveBlade`
+/// for grooving blades).
+#[must_use]
+pub(super) fn thread_tool_form(tool: &crate::tools::Tool) -> crate::turning::ThreadToolForm {
+    match tool.kind {
+        crate::tools::ToolKind::Groove => {
+            crate::turning::ThreadToolForm::GrooveBlade { corner_r: tool.corner_r }
+        }
+        _ => crate::turning::ThreadToolForm::VInsert { form_angle: tool.tip_angle },
+    }
+}
+
+/// Threading verification warnings (M5.2 D wave verdict, #629 hand
+/// verdict, and #5566 non-blocking advisory for a grooving blade).
+#[must_use]
+pub(super) fn thread_warnings(
+    material: &Material,
+    path: &Toolpath,
+    tool: &crate::tools::Tool,
+    tolerance: f64,
+    hand: crate::cl::ThreadHand,
+) -> Vec<Warning> {
+    let form = thread_tool_form(tool);
+    let mut out = crate::turning::thread_warnings_with_form_excess(
+        &material.facets,
+        path,
+        tool.width,
+        form,
+        tolerance,
+        material.excess,
+    );
+    out.extend(crate::turning::thread_hand_warnings(path, hand));
+    if tool.kind == crate::tools::ToolKind::Groove {
+        let at = path.moves.iter().position(|m| m.kind != crate::cl::MoveKind::Rapid).unwrap_or(0);
+        out.push(Warning::GrooveThreadPattern { at });
+    }
+    out
+}

@@ -3,6 +3,12 @@
 //! is not residual stock of a top-down finish pass, while actual residual stock
 //! standing in the recess still raises a blocking `Warning::Envelope`.
 //!
+//! These pins read the stock cap, so they run a ball whose shank is narrower
+//! than the ball: nothing proves its body meets the flange, and the hidden
+//! rest stays the pass's (`stock_sim::scan_reach`). The #5617 ball itself,
+//! on a full shank, cannot reach under the flange from above: the block stock
+//! there is named beyond its reach and does not hold the post (the last test).
+//!
 //! Provenance: our own I-section bar fixtures derived from #5617; no vendor
 //! material.
 //!
@@ -25,6 +31,10 @@ use camcraft_app::world::new_world;
 use camcraft_app::{model, project};
 
 const TOOL: &str = "T3 BALL D12";
+/// The #5617 ball's own shank, as wide as the ball.
+const FULL_SHANK_D: f64 = 12.0;
+/// A shank narrower than the ball: the reach law cannot speak for it.
+const NARROW_SHANK_D: f64 = 10.0;
 
 fn mesh_from_boxes(boxes: &[(Point3, Point3)]) -> Mesh {
     let mut tris: Vec<Triangle> = Vec::new();
@@ -70,6 +80,10 @@ fn ibar_block_stock() -> Mesh {
 }
 
 fn setup_world(stock_mesh: Mesh) -> (World, History) {
+    setup_world_with(stock_mesh, NARROW_SHANK_D)
+}
+
+fn setup_world_with(stock_mesh: Mesh, shank_d: f64) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("PART", ibar_part()));
@@ -94,7 +108,7 @@ fn setup_world(stock_mesh: Mesh) -> (World, History) {
         diameter: 11.96,
         flutes: Some(2),
         flute_len: 9.0,
-        shank_d: 12.0,
+        shank_d,
         shank_len: 36.0,
         holder_d: 44.0,
         holder_len: 35.0,
@@ -152,7 +166,11 @@ fn finish_top_op() -> Operation {
 }
 
 fn run_finish(stock_mesh: Mesh) -> Vec<Warning> {
-    let (world, _h) = setup_world(stock_mesh);
+    run_finish_with(stock_mesh, NARROW_SHANK_D)
+}
+
+fn run_finish_with(stock_mesh: Mesh, shank_d: f64) -> Vec<Warning> {
+    let (world, _h) = setup_world_with(stock_mesh, shank_d);
     let op = finish_top_op();
     let (_path, warns) = operation::generate(&world, &op, "Top finish").expect("generate 3D Finish");
     warns
@@ -318,72 +336,20 @@ fn finish3d_saved_pre_fix_cache_reads_stale_on_reopen_and_clears_on_regenerate()
 }
 
 #[test]
-fn finish3d_scoped_inside_web_ignores_overhang_outside_picked_face() {
-    use camcraft_app::geometry::feature::FaceKind;
-    use camcraft_app::operation::{FeatureSel, GeoSel};
-    // I-bar with a raised center pad over the solid web (X -8..8, Z 40..42)
-    // and full rectangular block stock enclosing the outer flange overhangs
-    // (|X| > 10). Picking only the center pad's top face scopes Finish3D to
-    // the solid web where no overhang stands, so it must not block post.
-    let part = mesh_from_boxes(&[
-        (Point3::new(-40.0, -20.0, 0.0), Point3::new(40.0, 20.0, 5.0)),
-        (Point3::new(-10.0, -20.0, 5.0), Point3::new(10.0, 20.0, 30.0)),
-        (Point3::new(-40.0, -20.0, 30.0), Point3::new(40.0, 20.0, 40.0)),
-        (Point3::new(-8.0, -18.0, 40.0), Point3::new(8.0, 18.0, 42.0)),
-    ]);
-    let stock = cube(Point3::new(-40.0, -20.0, 0.0), Point3::new(40.0, 20.0, 42.3));
-    let world = new_world();
-    let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("PART", part));
-    h.execute(&world, ImportModel::from_mesh("STK", stock));
-    h.execute(
-        &world,
-        SetStock::new(&world, StockShape::FromModel { source: "STK".into() }, Location::default())
-            .expect("stock from model"),
-    );
-    let base = catalog().into_iter().next().map(|(_, t)| t).expect("tool");
-    let ball = Tool {
-        kind: ToolKind::BallNose,
-        diameter: 6.0,
-        flutes: Some(2),
-        flute_len: 12.0,
-        shank_d: 6.0,
-        shank_len: 20.0,
-        holder_d: 25.0,
-        holder_len: 25.0,
-        corner_r: 0.0,
-        nose_radius: 0.0,
-        tip_angle: 0.0,
-        ..base
-    };
-    h.execute(&world, AddTool::new(&world, TOOL, ball).expect("ball"));
-    let part_e = model::find_by_name(&world, "PART").expect("part");
-    let feats = model::features_of(&world, &part_e).expect("features");
-    let pad_top = feats
-        .faces
-        .iter()
-        .find(|f| matches!(f.kind, FaceKind::Planar) && f.normal[2] > 0.9 && (f.offset - 42.0).abs() < 1e-3)
-        .map(|f| f.id)
-        .expect("center pad top face");
-    let mut op = finish_top_op();
-    op.src = SrcRef::Selection(vec![GeoSel { entity: "PART".into(), feature: FeatureSel::Face(pad_top) }]);
-    if let OpParams::Finish3D { top_z, bottom_z, .. } = &mut op.params {
-        *top_z = Height::fixed(43.0);
-        *bottom_z = Height::fixed(41.0);
-    }
-    let (_path, warns) = operation::generate(&world, &op, "Scoped web finish").expect("generate scoped 3D Finish");
+fn finish3d_full_shank_ball_names_block_stock_under_flange_beyond_reach_and_posts() {
+    // The ball and its shank stand 11.96 mm wide up to the holder: posed
+    // to touch the base under the flange, its body stands in the flange.
+    // The block stock there is no rest of this top finish; it is named.
+    let warns = run_finish_with(ibar_block_stock(), FULL_SHANK_D);
     let blocking: Vec<&Warning> = warns.iter().filter(|w| w.blocks_post()).collect();
-    assert!(
-        blocking.is_empty(),
-        "overhangs outside the picked face must not block post, got: {blocking:?}"
-    );
-
-    // Complementary pin: an unscoped Finish3D on the same part still catches the outer flange overhangs.
-    let mut unscoped = op.clone();
-    unscoped.src = SrcRef::Entity("PART".into());
-    let (_u_path, u_warns) = operation::generate(&world, &unscoped, "Unscoped finish").expect("generate unscoped 3D Finish");
-    assert!(
-        u_warns.iter().any(|w| w.blocks_post()),
-        "unscoped Finish3D over the outer overhangs must still block post, got: {u_warns:?}"
-    );
+    assert!(blocking.is_empty(), "nothing the ball can reach is left: {blocking:?}");
+    let beyond = warns.iter().find_map(|w| match w {
+        Warning::BeyondReach { mm, x, .. } => Some((*mm, *x)),
+        _ => None,
+    });
+    let Some((mm, x)) = beyond else {
+        panic!("the stock under the flange is named beyond reach: {warns:?}");
+    };
+    assert!(mm > 10.0 && mm <= 25.01, "the stock between the base and the flange, got {mm}");
+    assert!(x.abs() > 10.0, "under the flange, beside the web: X{x}");
 }

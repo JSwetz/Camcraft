@@ -51,9 +51,15 @@ fn a_gated_call_opens_one_request_and_tells_the_caller_what_to_do() {
     let path = at("a.camproj");
     let said = text(a.gate(&line(1, "save_project", &save(&path)), &WIN, now));
     assert!(said.contains("approval pending"), "{said}");
+    assert!(said.contains("in the CamCraft window"), "{said}");
+    assert!(said.contains("\"Approve save_project?\""), "{said}");
     assert!(said.contains(&path), "{said}");
     assert!(said.contains("Nothing was written"), "{said}");
-    assert!(said.contains("send this same call again"), "{said}");
+    assert!(said.contains("Approve it there, then send the same call again with the same arguments"), "{said}");
+    assert!(
+        said.contains(&format!("covers that one call and expires after {} s", LIFETIME.as_secs())),
+        "{said}"
+    );
     let request = a.pending().expect("the window has a request");
     assert_eq!(request.tool(), "save_project");
     assert_eq!(request.target(), Some(path.as_str()));
@@ -216,10 +222,25 @@ fn a_notification_or_malformed_call_opens_no_request() {
 fn when_another_prompt_covers_the_window_no_request_is_opened() {
     let mut a = LiveApproval::default();
     let busy = Window { can_ask: false, ..WIN };
-    let said = text(a.gate(&line(1, "save_project", &save(&at("a.camproj"))), &busy, Instant::now()));
+    let call = line(1, "save_project", &save(&at("a.camproj")));
+    let said = text(a.gate(&call, &busy, Instant::now()));
     assert!(said.contains("approval unavailable") && said.contains("no approval request is pending"), "{said}");
+    assert!(said.contains("Close the open CamCraft dialog first, then retry"), "{said}");
+    assert!(!said.contains("waiting for approval in the CamCraft window"), "{said}");
+    assert!(!said.contains("\"Approve save_project?\""), "{said}");
     assert!(said.contains("File > Save As"), "the window's own way is named: {said}");
     assert!(a.pending().is_none());
+
+    // Even if a request was already opened before another dialog covered it,
+    // retrying while covered reports the blocked-dialog refusal rather than
+    // claiming it is waiting cleanly in the window.
+    let now = Instant::now();
+    let opened = text(a.gate(&call, &WIN, now));
+    assert!(opened.contains("waiting for approval in the CamCraft window"), "{opened}");
+    let covered = text(a.gate(&call, &busy, now));
+    assert!(covered.contains("approval unavailable"), "{covered}");
+    assert!(covered.contains("Close the open CamCraft dialog first, then retry"), "{covered}");
+    assert!(!covered.contains("waiting for approval in the CamCraft window"), "{covered}");
 }
 
 #[test]

@@ -49,18 +49,18 @@ fn face_to_size_with_a_ticked_box_sets_the_stock_in_the_same_undo_step() {
         .find(|(_, e)| camcraft_app::model::is_tool(&st.world, e))
         .map(|(n, _)| n)
         .expect("the seed has a tool");
-    st.pending.push_back(CommandKind::FaceToSize(FaceToSizeSpec {
-        name: Some("FTS".into()),
+    st.pending.push_back(CommandKind::FaceToSize(FaceToSizeSpec::new(
+        Some("FTS".into()),
         tool,
-        stock: Some([90.0, 70.0, 30.0]),
-        top_z: 40.0,
-        final_z: 39.0,
-        stepdown: 0.5,
-        stepover: 1.0,
-        climb: true,
-        feed: 1000.0,
-        plunge_feed: 200.0,
-    }));
+        Some([90.0, 70.0, 30.0]),
+        40.0,
+        39.0,
+        0.5,
+        1.0,
+        true,
+        1000.0,
+        200.0,
+    )));
     st.drain_actions();
     let b = camcraft_app::model::stock_world_aabb(&st.world).expect("stock");
     assert!((b.max.z - 40.0).abs() < 1e-9 && (b.max.x - b.min.x - 90.0).abs() < 1e-9, "the box, top at Z40: {b:?} {}", st.status);
@@ -75,18 +75,18 @@ fn a_refused_face_to_size_names_the_number_and_adds_nothing() {
     let mut h = stock_page();
     let st = &mut h.state_mut().state;
     let before = st.history.done_len();
-    st.pending.push_back(CommandKind::FaceToSize(FaceToSizeSpec {
-        name: None,
-        tool: String::new(),
-        stock: Some([90.0, 70.0, 30.0]),
-        top_z: 0.0,
-        final_z: 0.0,
-        stepdown: 0.5,
-        stepover: 1.0,
-        climb: true,
-        feed: 1000.0,
-        plunge_feed: 200.0,
-    }));
+    st.pending.push_back(CommandKind::FaceToSize(FaceToSizeSpec::new(
+        None,
+        String::new(),
+        Some([90.0, 70.0, 30.0]),
+        0.0,
+        0.0,
+        0.5,
+        1.0,
+        true,
+        1000.0,
+        200.0,
+    )));
     st.drain_actions();
     assert!(st.status.contains("below the top Z"), "{}", st.status);
     assert_eq!(st.history.done_len(), before, "nothing entered the history");

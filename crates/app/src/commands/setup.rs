@@ -313,6 +313,7 @@ impl Command for CreateSetup {
             e.entity_view(world).set(StockDef {
                 shape: s.shape.clone(),
             });
+            e.entity_view(world).add(crate::schema::CopiedStock);
             crate::stock_material::land_entity(world, &e, s.material);
         }
         if let Some((wname, loc, flip)) = &self.wcs {

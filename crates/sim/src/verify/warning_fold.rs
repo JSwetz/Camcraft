@@ -37,6 +37,7 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         // #1531: the cutting move nearest the worst unformed rest.
         | Warning::RestUnformed { at, .. }
         | Warning::Scallop { at, .. }
+        | Warning::BeyondReach { at, .. }
         | Warning::ProbeSearch { at, .. }
         // #7133: a bore touch that cannot reach a wall.
         | Warning::ProbeReach { at, .. }
@@ -54,6 +55,8 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         | Warning::PlungeIntoStock { at }
         // #3849: clean-up pass above the engagement limit.
         | Warning::EngagementExceeded { at, .. }
+        // #5566: Groove tool running a Threading pattern.
+        | Warning::GrooveThreadPattern { at }
         // #3696: rest material held back where no pass holds the load.
         | Warning::RestMaterialLeft { at, .. } => [Some(*at), None],
         // #3035: the fallback names areas in the notes, not one move;
@@ -119,8 +122,13 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             Warning::RestUnjudged { .. } => (210, false),
             // #7036: the envelope not judged at all - its own line.
             Warning::EnvelopeUnjudged { .. } => (236, false),
+            // #5566: Groove tool running a thread pattern - advisory.
+            Warning::GrooveThreadPattern { .. } => (237, false),
             // The scallop reading (M13.9): a quality note, its own line.
             Warning::Scallop { .. } => (211, false),
+            // Material beyond an upright ball's reach: advisory, its own line
+            // (237 is held by #5447's ramp limit PR #5626).
+            Warning::BeyondReach { .. } => (240, false),
             // A probe's deep search limit (#570): advisory, its own line.
             Warning::ProbeSearch { .. } => (214, false),
             // #7133: a bore touch that cannot reach a wall - blocking,
@@ -201,6 +209,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::EnvelopeUnjudged { at, .. }
             | Warning::RestUnformed { at, .. }
             | Warning::Scallop { at, .. }
+            | Warning::BeyondReach { at, .. }
             | Warning::ProbeSearch { at, .. }
             | Warning::ProbeReach { at, .. }
             | Warning::SectionUnjudged { at, .. }
@@ -214,6 +223,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::PlungeIntoStock { at }
             | Warning::StandInDive { at, .. }
             | Warning::EngagementExceeded { at, .. }
+            | Warning::GrooveThreadPattern { at }
             | Warning::RestMaterialLeft { at, .. } => *at,
         }
     }
@@ -261,5 +271,19 @@ mod tests {
         let line = &located[0].0;
         assert!(line.contains("move 4") && line.contains("X1.000 Y2.000 Z3.000"), "{line}");
         assert!(line.contains("0.132 mm short of the standing stock") && line.contains("repeated on 2 more moves (to 6)"), "{line}");
+    }
+
+    #[test]
+    fn beyond_reach_keeps_its_own_display_group() {
+        let w = [
+            Warning::EnvelopeUnjudged { at: 1, why: crate::verify::EnvelopeUnjudgedWhy::NoModel },
+            Warning::BeyondReach { at: 2, mm: 6.0, x: 1.0, y: 2.0 },
+            Warning::ProbeReach { at: 3, touch: 1, wall_mm: None, limit_mm: 5.0 },
+            Warning::SectionUnjudged { at: 4, z_mm: 0.0 },
+            Warning::BeyondReach { at: 5, mm: 7.0, x: 2.0, y: 3.0 },
+        ];
+        let located = fold_warnings_located(&w);
+        assert_eq!(located.len(), 4, "{located:?}");
+        assert!(located[1].0.contains("an upright ball cannot reach") && located[1].0.contains("repeated on 1 more move (to 5)"), "{located:?}");
     }
 }

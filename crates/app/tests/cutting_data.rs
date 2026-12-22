@@ -314,3 +314,30 @@ fn copper_suggestion_power_turning_and_untabulated_limits_hold() {
     let err = cutting::suggest(&world, "Drill1").expect_err("the catalog drill states no tool material");
     assert!(err.contains("states no tool material"), "{err}");
 }
+
+/// #6549: a Face with a stepdown and no Top Z stages from the stock top
+/// and bites its stepdown at each level, so it has the same fixed
+/// engagement and power estimate as a Face with a Top Z.
+#[test]
+fn a_face_staged_from_the_stock_top_has_its_stepdown_engagement() {
+    let face = |top_z: Option<Height>| OpParams::Face {
+        floor_stock: 0.0,
+        holes: Default::default(),
+        blend_turns: false, blend_radius: None,
+        tilt: None,
+        stepover: 4.0,
+        clearance_z: Height::fixed(30.0),
+        cut_z: Height::fixed(14.0),
+        top_z,
+        stepdown: Some(1.5),
+        feed: 800.0,
+        plunge_feed: 200.0,
+        climb: true,
+        picks: Default::default(),
+    };
+    let staged = cutting::engagement(&face(None), 12.0);
+    assert_eq!(staged, Some((1.5, 4.0)));
+    assert_eq!(staged, cutting::engagement(&face(Some(Height::fixed(20.0))), 12.0));
+    let tool = catalog_tool("EM-0600-4FL");
+    assert!(cutting::power_of(&face(None), &tool, WorkMaterial::Aluminium6061).is_some(), "a staged Face gets a power estimate");
+}

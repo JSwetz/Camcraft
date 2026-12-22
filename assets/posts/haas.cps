@@ -2415,9 +2415,16 @@ function onProbeResult() {
     block([sizeVar[s2] + "=" + minusU("[#" + hi + "-#" + lo + "]", z.Span)]);
   }
   if (has(p.SetWorkOffset) && p.SetWorkOffset >= 0) {
-    // #5221 + 20 x (n - 1) are G54..G59's own; a G154 offset's are #14001 + 20 x (n - 7), not built here.
-    if (wcsIndex > 6) throw new Error("probe: a result measured in a G154 work offset is not built - probe in G54-G59");
-    var act = 5221 + 20 * (wcsIndex - 1);
+    // #1979: a Set writes G54..G59 only (G10 L2 P1..P6). Measured in a G154
+    // offset it would overwrite a G54..G59 offset - perhaps another fixture's
+    // zero - while the program goes on cutting in the uncorrected G154 offset,
+    // so it is refused by name. Report and stop (no G10) posts in G154.
+    if (wcsIndex > 6) {
+      throw new Error("probe" + (coolantOp ? " operation " + clean(coolantOp) : "") + ": this setup measures in G154 P" + (wcsIndex - 6) + ", but a probe Set writes only G54-G59 (G10 L2), " +
+        "which would move G" + (54 + Number(p.SetWorkOffset)) + " and leave G154 P" + (wcsIndex - 6) + " uncorrected; " +
+        "writing a G154 offset (G10 L20) is not built - set the probe to report and stop (measure only), or use a setup in G54-G59");
+    }
+    var act = 5221 + 20 * (wcsIndex - 1);  // the measured offset's own register (G54..G59)
     var words = ["G10", "L2", "P" + (Number(p.SetWorkOffset) + 1)];
     for (var j = 0; j < axes.length; j++) {
       var aj = axisIx(axes[j].Axis);

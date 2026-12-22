@@ -13,13 +13,30 @@ use std::path::{Path, PathBuf};
 /// The gaps the shipped files have today against the table, each tied to its open issue. The
 /// shipped test requires exactly these: a new disagreement fails it, and so does a fix (the fix
 /// removes its entries here, in its own change). The Haas VF-2 strokes (#7247) and the Tormach
-/// PCNC 770 spindle nose (#7251) were fixed on main; the entries below are from the second slice.
+/// PCNC 770 spindle nose (#7251) were fixed on main; the entries below are from the second and third slices.
 const OPEN_GAPS: &[(&str, &str, &str)] = &[
     // DN Solutions publishes an X travel of 1050 mm for the DNM 5700; the files state 1020 mm.
     ("doosan-dnm-3axis.mch", "travel_x", "#7921"),
     ("doosan-dnm-3axis.mch", "stroke_x", "#7921"),
     ("doosan-dnm.mch", "travel_x", "#7921"),
     ("doosan-dnm.mch", "stroke_x", "#7921"),
+    // Haas publishes the travels of these three; the files state no stroke.
+    ("haas-dt1.mch", "stroke_x", "#8057"),
+    ("haas-dt1.mch", "stroke_y", "#8057"),
+    ("haas-dt1.mch", "stroke_z", "#8057"),
+    ("haas-mini-mill.mch", "stroke_x", "#8057"),
+    ("haas-mini-mill.mch", "stroke_y", "#8057"),
+    ("haas-mini-mill.mch", "stroke_z", "#8057"),
+    ("haas-vf2ssyt.mch", "stroke_x", "#8057"),
+    ("haas-vf2ssyt.mch", "stroke_y", "#8057"),
+    ("haas-vf2ssyt.mch", "stroke_z", "#8057"),
+    // Haas prints 800 ipm rapids and 650 ipm cutting for the Mini Mill; the file states 400 ipm.
+    ("haas-mini-mill.mch", "rapid_x", "#8058"),
+    ("haas-mini-mill.mch", "rapid_y", "#8058"),
+    ("haas-mini-mill.mch", "rapid_z", "#8058"),
+    ("haas-mini-mill.mch", "max_feed_x", "#8058"),
+    ("haas-mini-mill.mch", "max_feed_y", "#8058"),
+    ("haas-mini-mill.mch", "max_feed_z", "#8058"),
 ];
 
 fn root() -> PathBuf {

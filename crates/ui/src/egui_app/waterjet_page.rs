@@ -61,6 +61,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         linearize, picks: _,
         finish,
         leads,
+        rules: _,
     } = p;
     if tab == SEC_GEO {
         auto_opt(ui, "Kerf width", "Nozzle", kerf, "the nozzle's diameter", 0.8, |ui, v| num(ui, u, v));

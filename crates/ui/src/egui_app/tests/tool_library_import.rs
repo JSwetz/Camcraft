@@ -186,3 +186,36 @@ fn state_imports_and_exports_pathpilot_csv_and_hurco_tcm_in_document_units() {
     assert!(std::fs::read_to_string(&out_tcm).expect("read").contains("<Diameter>6.35</Diameter>"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #8035: a Hurco export of tools whose drawn holders state no gauge
+/// length is written, and the status line names them: the first five,
+/// then how many more (MCP and scripts get the whole list).
+#[test]
+fn a_hurco_export_names_the_tools_with_no_gauge_length_on_the_status_line() {
+    use camcraft_app::spun::SpunPoint;
+    let dir = temp_dir("gauge");
+    let tcm = dir.join("drawn.TCM");
+    let mut state = State::new();
+    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog tool");
+    let top = tool.flute_len + tool.shank_len;
+    let drawn = vec![
+        SpunPoint { z: top, r: 0.0, arc: 0.0 },
+        SpunPoint { z: top, r: 10.0, arc: 0.0 },
+        SpunPoint { z: top + 38.0, r: 10.0, arc: 0.0 },
+        SpunPoint { z: top + 38.0, r: 0.0, arc: 0.0 },
+    ];
+    let names: Vec<String> = (1..=6).map(|i| format!("Drawn {i}")).collect();
+    for name in &names {
+        state.history.execute(&state.world, AddTool::new(&state.world, name, tool.clone()).expect("tool"));
+        state.history.execute(&state.world, SetToolBody::spun(&state.world, name, Some(drawn.clone())).expect("drawn holder"));
+    }
+    state.export_tool_library_to(&tcm);
+    let status: String = state.status.to_string();
+    assert!(status.starts_with(&format!("tool library written to {}", tcm.display())), "{status}");
+    for name in &names[..5] {
+        assert!(status.contains(&format!("tool '{name}'")), "{name}: {status}");
+    }
+    assert!(!status.contains("tool 'Drawn 6'") && status.ends_with("; and 1 more"), "{status}");
+    assert!(!std::fs::read_to_string(&tcm).expect("written").contains("AbsoluteGaugeLength"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

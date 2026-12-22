@@ -2,7 +2,7 @@
 //! against the old planner on the roughed round pocket. Provenance: our
 //! own tests over the plane geometry of a round pocket.
 
-use super::{FACETS, FLOOR, OP, POCKET_R, TOOL, floor_cuts, pocket_job, to_segment, wall_point};
+use super::{FACETS, FLOOR, OP, POCKET_R, TOOL, floor_cuts, pocket_block, pocket_job, to_segment, wall_point};
 use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::SetWcsOrigin;
 use camcraft_app::geometry::Point3;
@@ -44,7 +44,7 @@ fn to_the_wall(path: &Toolpath) {
 #[test]
 fn v2_contour_under_a_rotated_wcs_comes_to_the_wall_in_the_setup_frame() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let (world, mut h) = pocket_job(Some(TOOL));
+    let (world, mut h) = pocket_job(Some(TOOL), pocket_block());
     let half = 15.0_f64.to_radians();
     let at = Location { pos: Point3::new(10.0, 5.0, 0.0), rot: [0.0, 0.0, half.sin(), half.cos()] };
     h.execute(&world, SetWcsOrigin::new(&world, at).expect("wcs"));
@@ -60,7 +60,7 @@ fn v2_contour_under_a_rotated_wcs_comes_to_the_wall_in_the_setup_frame() {
 #[test]
 fn v2_contour_plans_each_level_link_of_the_old_planner() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let (world, _h) = pocket_job(Some(TOOL));
+    let (world, _h) = pocket_job(Some(TOOL), pocket_block());
     for link in [Link::Retract, Link::KeepDown] {
         let (old, new) = both(&world, |p| {
             if let OpParams::Contour { stepdown, links, .. } = p {

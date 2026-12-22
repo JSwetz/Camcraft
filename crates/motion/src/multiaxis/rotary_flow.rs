@@ -69,7 +69,7 @@ use super::rotary_flow_set::{
 use super::rotary_flow_spiral::{EdgeRings, band_is_full, spiral_band, spiral_range};
 use super::rotary_flow_unwrap::{self, Basis, TAU, Unwrapped};
 use super::rotary_ladder::{Air, AirSpec};
-use super::rotary_lead::RotaryLead;
+use super::rotary_lead::{Body, RotaryLead};
 pub use super::rotary_flow_style::RotaryLinkStyle;
 use super::rotary_lead_drive::Leads;
 use super::tilt::AxisControl;
@@ -173,13 +173,13 @@ pub fn rotary_flow_over(
     p: &RotaryFlowParams<'_>,
     c: &AxisControl,
 ) -> Result<Toolpath, GenError> {
-    flow_core(chains, facets, stock, ax, p, c, None, None)?
+    flow_core(chains, facets, stock, ax, p, c, None, (None, 0.0))?
         .ok_or_else(|| GenError::Empty("Rotary Flow planned no moves - no band survived the picks".into()))
 }
 
 /// [`rotary_flow_over`], its passes cut only on the stock spans when `air`
-/// is stated (#7470, `rotary_flow_family`), each band's pattern from `memo`
-/// where it holds one (#7573). `None` only where `air` found no span.
+/// is stated (#7470), each band's pattern from `memo` where it holds one
+/// (#7573), `p.tool` grown by `leave` (#8018). `None`: `air` found no span.
 #[allow(clippy::too_many_arguments)] // the kernel's own reads, plus the level's air and memo
 pub(super) fn flow_core(
     chains: &[Vec<Point3>],
@@ -189,7 +189,7 @@ pub(super) fn flow_core(
     p: &RotaryFlowParams<'_>,
     c: &AxisControl,
     air: Option<AirSpec<'_>>,
-    memo: Option<&PatternMemo>,
+    (memo, leave): (Option<&PatternMemo>, f64),
 ) -> Result<Option<Toolpath>, GenError> {
     let r = validate_numbers(p)?;
     validate_axis(ax)?;
@@ -300,7 +300,7 @@ pub(super) fn flow_core(
         .filter(|s| !s.is_empty())
         .map(|s| rotary_flow_unwrap::mesh_radius(ax, s).max(rho_mesh));
     let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).with_stock(stock_rho).leaning_about(p.lean_about_axis);
-    let mut ld = Leads::new(p.pass_lead, (facets, &boxes), hop, tol_chord, "Rotary Flow");
+    let mut ld = Leads::new(p.pass_lead, (facets, &boxes), hop, tol_chord, "Rotary Flow").with_column(Body::of(p.tool).leaving(leave)); // #7985
     // #7470: a stepdown level cuts its passes on their stock spans
     // only, linked by the Lift hop; a spiral cannot be split.
     if air.is_some() && p.link_style != RotaryLinkStyle::Lift {

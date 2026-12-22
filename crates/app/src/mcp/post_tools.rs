@@ -47,7 +47,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "get_readback",
-        description: "Post the document's program with its mounted post in memory and read it back. Returns verdict (passed, partial, not-checked or failed), blocks_post, findings and more. Each finding has rule, severity (error or not-checked), line (1-based program line, or null for the whole program) and message. Read-back can judge a single built-in Heidenhain Klartext program in a supported frame. The post answer checks the writer's actual output, including an explicit post override. The report is advisory. If the program does not post, this tool returns the refusal.",
+        description: "Post the document's program with its mounted post in memory and read it back. Returns verdict (passed, partial, not-checked or failed), blocks_post, findings and more. Each finding has rule, severity (error or not-checked), line (1-based program line, or null for the whole program), message and compared. compared is null, or for a finding that compares the plan with the program: quantity, axis, unit, planned and posted. A position is in mm. A null side means that no such word exists there. Read-back can judge a single built-in Heidenhain Klartext program in a supported frame. The post answer checks the writer's actual output, including an explicit post override. The report is advisory. If the program does not post, this tool returns the refusal.",
         schema: s_empty,
         run: get_readback,
     },

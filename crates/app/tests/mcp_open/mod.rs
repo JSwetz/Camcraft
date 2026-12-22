@@ -1,9 +1,12 @@
 //! Document-open regressions for #978, through the real MCP/script doors.
-//! Gate map (#4691): covers app::project, app::operation and app::posting.
+//! Gate map (#4691): covers app::project, app::operation and app::posting;
+//! #6881 adds app::project::document_io.
 //! Provenance: the documented replacement contract and our own fixtures.
 
 #[path = "../undercut_support/mod.rs"]
 mod undercut_support;
+// #6881: the app's one open and save, called directly.
+mod document_io;
 
 mod new_document;
 

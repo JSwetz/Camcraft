@@ -154,6 +154,8 @@ fn a_stated_band_holds_the_cut_with_the_allowance() {
         stated_axis: None,
         picks: Default::default(),
         stock_to_leave: s,
+        stepdown: None,
+        max_passes: None,
     };
     h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("key".into()), band(0.0)).expect("create"));
     for s in [0.0, 0.5] {

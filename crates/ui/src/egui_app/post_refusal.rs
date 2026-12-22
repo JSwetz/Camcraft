@@ -12,6 +12,7 @@
 
 use std::path::PathBuf;
 
+use camcraft_app::posting::Refusal;
 use egui::{Id, RichText, ScrollArea};
 use solidcraft_ui_kit::{Action, Confirm, Tone};
 
@@ -49,9 +50,10 @@ pub struct PostRefusal {
 }
 
 impl PostRefusal {
-    pub(crate) fn new(state: &State, path: PathBuf, reason: String) -> Self {
-        let summary = summary::from_reason(&state.world, &reason);
-        Self { path, reason, doc_version: state.doc_version, summary, details_open: false }
+    pub(crate) fn new(state: &State, path: PathBuf, refusal: impl Into<Refusal>) -> Self {
+        let refusal = refusal.into();
+        let summary = summary::from_refusal(&state.world, &refusal);
+        Self { path, reason: refusal.reason, doc_version: state.doc_version, summary, details_open: false }
     }
 
     /// Open the Details notice (the Issues card's "Show refusal", #5503).

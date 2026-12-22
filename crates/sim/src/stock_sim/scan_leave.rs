@@ -40,7 +40,7 @@ pub fn envelope_scan_leave(
     if !(r.is_finite() && r > 0.0) {
         return Err(StockError::Invalid(format!("envelope ball radius {r} is not finite-positive")));
     }
-    envelope_scan_lift(facets, moves, r + leave, tol, r, ScanBudget::SHIPPED, (None, 0.0, leave), stock, None)
+    envelope_scan_lift(facets, moves, r + leave, tol, r, ScanBudget::SHIPPED, (None, 0.0, leave), stock, None, None)
 }
 
 /// `q` lifted `skin` mm along the unit of `n` (its upper side: a column
@@ -140,7 +140,7 @@ mod tests {
         assert!(real.gouge_mm <= 1e-9, "the balls ride the skin: {}", real.gouge_mm);
         // The grown ball alone reads the shallow cusp the review saw,
         // inside the tolerance.
-        let grown = envelope_scan_lift(&plate, &moves, 6.0, 1.1, 3.0, ScanBudget::SHIPPED, (None, 0.0, 0.0), None, None).expect("grown");
+        let grown = envelope_scan_lift(&plate, &moves, 6.0, 1.1, 3.0, ScanBudget::SHIPPED, (None, 0.0, 0.0), None, None, None).expect("grown");
         assert!(grown.rest_mm < 1.1 && grown.scallop_mm < 1.1, "{} {}", grown.rest_mm, grown.scallop_mm);
     }
 

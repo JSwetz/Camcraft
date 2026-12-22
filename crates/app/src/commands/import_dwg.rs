@@ -59,10 +59,15 @@ impl ImportDwg {
                 path.display()
             )));
         }
+        // The converter runs with the temp dir as its working directory, so a
+        // relative input would be looked up there. Resolve it against the
+        // caller's directory first.
+        let input = std::fs::canonicalize(path)
+            .map_err(|e| CommandError::Dxf(format!("cannot read {}: {e}", path.display())))?;
         let tmp = TempDir::new()?;
         let out_dxf = tmp.path.join("converted.dxf");
         let bin = converter.unwrap_or_else(|| Path::new("dwg2dxf"));
-        let conv_warn = run_converter(bin, path, &out_dxf, &tmp.path, timeout)?;
+        let conv_warn = run_converter(bin, &input, &out_dxf, &tmp.path, timeout)?;
 
         let cap = u64::try_from(drawing::ImportLimits::default().max_bytes).unwrap_or(u64::MAX);
         let meta = std::fs::metadata(&out_dxf).map_err(|e| {
@@ -84,12 +89,11 @@ impl ImportDwg {
             opts.name = path.file_stem().and_then(|s| s.to_str()).map(str::to_owned);
         }
         let inner = ImportDxf::new(world, setup, &out_dxf, &opts)?;
-        let warning = match (conv_warn, inner.warning().map(str::to_owned)) {
-            (Some(c), Some(d)) => Some(format!("{c}; {d}")),
-            (Some(c), None) => Some(c),
-            (None, Some(d)) => Some(d),
-            (None, None) => None,
-        };
+        let parts: Vec<String> = [conv_warn, skipped_text(inner.data().summary()), inner.warning().map(str::to_owned)]
+            .into_iter()
+            .flatten()
+            .collect();
+        let warning = (!parts.is_empty()).then(|| parts.join("; "));
         Ok(Self { inner, warning })
     }
 
@@ -112,6 +116,17 @@ impl Command for ImportDwg {
     fn invert(&self, world: &World) {
         self.inner.invert(world);
     }
+}
+
+/// The skipped-entity counts of the converted DXF as warning text, or `None`
+/// when nothing was skipped.
+fn skipped_text(summary: &drawing::ImportSummary) -> Option<String> {
+    let total: usize = summary.skipped.values().sum();
+    if total == 0 {
+        return None;
+    }
+    let kinds: Vec<String> = summary.skipped.iter().map(|(kind, n)| format!("{kind} x{n}")).collect();
+    Some(format!("skipped {total} unsupported entities ({})", kinds.join(", ")))
 }
 
 fn run_converter(

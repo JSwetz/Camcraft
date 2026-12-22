@@ -4,7 +4,7 @@ use super::boundary_field::{S4, STEP, TOL, control4, p, pocket, poly};
 use super::branch_order::order_of;
 use super::distance_field::{RHO0, run};
 use camcraft_pathkernel::distance::DistanceField;
-use camcraft_pathkernel::hairpin::{Arc2, HairpinInput, HairpinPlan, hairpin};
+use camcraft_pathkernel::hairpin::{Arc2, HairpinInput, HairpinPlan, MoveKind, Stroke, hairpin};
 use camcraft_pathkernel::order::BranchOrder;
 use camcraft_pathkernel::{KernelRegion, Note, Point2, Verdict};
 use std::f64::consts::{FRAC_PI_2, TAU};
@@ -71,7 +71,14 @@ pub(super) struct Fixture {
     pub(super) notes: Vec<Note>,
 }
 
-fn plan_of(region: KernelRegion, field: DistanceField) -> Fixture {
+/// The length (mm) of the front of the stroke `s` that its cut does not reach, and the length of that front.
+pub(super) fn uncut(field: &DistanceField, s: &Stroke) -> (f64, f64) {
+    let total: f64 = field.fronts()[s.front()].branches()[s.branch()].pieces().iter().map(|p| p.radius() * p.sweep().abs()).sum();
+    let cut: f64 = s.moves().iter().filter(|m| m.kind() == MoveKind::Cut).map(|m| m.arc().len()).sum();
+    (total - cut, total)
+}
+
+pub(super) fn plan_of(region: KernelRegion, field: DistanceField) -> Fixture {
     let order = order_of(&field);
     let v = hairpin(&region, &field, &order, &input()).unwrap();
     let Verdict::Done { out, notes, .. } = v else { panic!("the hairpin plan is a done verdict") };

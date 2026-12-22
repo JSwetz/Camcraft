@@ -156,7 +156,7 @@ Add a {{ <icon name="op-rotary-parallel" /> }} **Rotary Parallel** from the **Mu
 | **Heights** | **Bottom Z** | **From** Fixed value, **Offset** -0.375 |
 | **Passes** | **Stepover** | 0.1 (turn **Auto** off) |
 | **Passes** | **Tool lead angle** | 0 |
-| **Passes** | **Tool lag angle** | 0 |
+| **Passes** | **Side tilt angle** | 0 |
 | **Passes** | **Max tilt** | 60 |
 | **Passes** | **Cusp height** | 0.02 |
 | **Feeds** | **Feed** | 8 |

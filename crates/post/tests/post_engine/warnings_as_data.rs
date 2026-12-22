@@ -25,7 +25,7 @@ function onClose() { message("custom: this post refuses the program"); }
 "#;
 
 fn info(op: &str, kind: &'static str, at: Option<usize>) -> WarnInfo {
-    WarnInfo { op: op.into(), kind, at, blocks_post: true }
+    WarnInfo { op: op.into(), kind, at, blocks_post: true, finding: Value::Null }
 }
 
 fn found(op: &str, message: &str, kind: &'static str, at: Option<usize>) -> Record {

@@ -13,7 +13,6 @@
 
 use std::path::Path;
 
-use crate::state::World;
 use super::State;
 
 #[path = "state_documents_shared.rs"]
@@ -57,8 +56,8 @@ impl State {
     pub(crate) fn new_document(&mut self) {
         self.post_jobs.stop();
         if self.reusable_blank() {
-            let blank = camcraft_app::world::blank_document();
-            self.reset_for_open(blank);
+            // #6880: the blank installs through Open's one sequence (#6881).
+            self.reset_for_open(camcraft_app::project::LoadedDocument::blank());
         } else {
             let fresh = self.fresh_state();
             self.replace_active_with(fresh);
@@ -70,7 +69,7 @@ impl State {
 
     /// Install a fully loaded `World`. It replaces an untouched blank tab, or
     /// opens beside the current project in a new tab.
-    pub(crate) fn adopt_loaded_document(&mut self, loaded: World) -> bool {
+    pub(crate) fn adopt_loaded_document(&mut self, loaded: camcraft_app::project::LoadedDocument) -> bool {
         self.post_jobs.stop();
         if !self.reusable_blank() {
             let fresh = self.fresh_state();

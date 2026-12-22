@@ -70,9 +70,21 @@ pub fn leave_note(kind: &str, s: f64) -> String {
 }
 
 /// The real ball grown by `s`: the tool the planner and the guards read.
+/// The whole stack grows with it (#7985): the flute stands `s` longer
+/// over the tip that stands `s` lower, so its top stays where the real
+/// one is, and the shank and holder are `s` wider (each when stated). The lead column
+/// (`rotary_lead::Body`) is their one reader in these kernels; the kernels
+/// state `s` to it (`Body::leaving`), so it reads each flat foot `s` lower
+/// as the grown solid's stands: the grown radii alone leave a face less
+/// than `s` under a wide band's foot unread (#8018's second review).
 pub(super) fn grown(tool: &Tool, s: f64) -> Tool {
     let mut t = tool.clone();
     t.diameter += 2.0 * s;
+    for (v, by) in [(&mut t.flute_len, s), (&mut t.shank_d, 2.0 * s), (&mut t.holder_d, 2.0 * s)] {
+        if *v > 0.0 {
+            *v += by;
+        }
+    }
     // No rotary kernel reads the corner radius today (an equivalent
     // mutant); it grows with the radius so the grown tool stays a true
     // ball for any reader that later tells a ball by it.
@@ -178,7 +190,9 @@ pub fn rotary_flow_leave(
         stepover: Some(p.stepover.unwrap_or_else(|| scallop_stepover(r, p.tolerance))),
         ..*p
     };
-    with_leave(KIND, s, || super::rotary_flow(chains, facets, ax, &q, c))
+    // The leads read the grown tool's flat feet `s` lower (#8018).
+    let none = || GenError::Empty("Rotary Flow planned no moves - no band survived the picks".into());
+    with_leave(KIND, s, || super::rotary_flow::flow_core(chains, facets, None, ax, &q, c, None, (None, s))?.ok_or_else(none))
 }
 
 /// [`super::rotary_guided`] leaving `s` mm on the part (#7409).
@@ -215,7 +229,7 @@ pub fn rotary_guided_leave_avoiding(
         ..*p
     };
     let keep = avoid.map(|a| grown_keepout(a, s));
-    with_leave(KIND, s, || super::rotary_guided_avoiding(guides, (facets, ax), &q, (c, keep.as_ref())))
+    with_leave(KIND, s, || super::rotary_avoid::guided_avoiding(guides, (facets, ax), &q, (c, keep.as_ref()), s))
 }
 
 /// Rotary Parallel's params for the ball grown by `s` (above 0).

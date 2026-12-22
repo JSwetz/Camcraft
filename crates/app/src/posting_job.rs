@@ -6,7 +6,7 @@
 //!
 //! Provenance: our own code over our own post path; no HSMWorks material.
 
-use super::super::{mounts, preview, write, PostedMount};
+use super::super::{mounts, preview, write, PostedMount, Refusal};
 use super::{hold, leftover_files, per_op_by_setup, PerOpMode, PostedFile};
 use crate::document_copy::{NotCopyable, Staged};
 use crate::jobs::BeforeRun;
@@ -80,7 +80,7 @@ pub fn early_refusal(world: &World, request: &PostRequest) -> Option<String> {
             mounts::refuse_per_op(world, "one file per mount").and_then(|()| preview::option_conflicts(world)).err()
         }
         PostRequest::PerOp { dir, program } if !dir.is_dir() => {
-            per_op_by_setup(world, dir, program, None, PerOpMode::Check).err()
+            per_op_by_setup(world, dir, program, None, PerOpMode::Check).err().map(Into::into)
         }
         PostRequest::PerOp { .. } => None,
     }
@@ -106,8 +106,8 @@ enum Files {
 #[derive(Debug)]
 pub enum Checked {
     Passed(Unwritten),
-    /// The post refuses, in its own words.
-    Refused(String),
+    /// The post refuses, in its own words and with its findings (#5859).
+    Refused(Refusal),
     /// The copy could not be made: no verdict on the program.
     NotCopied(NotCopyable),
 }
@@ -143,7 +143,7 @@ fn check_inner(staged: Staged, request: PostRequest, before: Option<BeforeRun>, 
     checked
 }
 
-fn run(world: &World, request: PostRequest, inputs: Option<Inputs>) -> Result<Unwritten, String> {
+fn run(world: &World, request: PostRequest, inputs: Option<Inputs>) -> Result<Unwritten, Refusal> {
     let started = crate::clock::Instant::now();
     let inputs = inputs.unwrap_or_else(|| Inputs::capture(world, &request));
     let files = inputs.with_scripts(|| match &request {

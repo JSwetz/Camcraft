@@ -158,8 +158,7 @@ fn a_joined_source_corner_pick_resolves_whole_through_the_world() {
     let names = (0..n + 2).map(|f| FaceName { name: format!("F{f}"), verified: true, former: None }).collect();
     let record = SourceFaces::from_tri_face(&ring_faces(n), names).expect("every face is named");
     let mesh = Mesh { facets: gentle_ring(n, 0.5).into(), solids: Arc::from(Vec::new()) };
-    let mut cmd = ImportModel::from_mesh("part", mesh);
-    cmd.source_faces = Some(Arc::new(record));
+    let cmd = ImportModel::from_mesh("part", mesh).with_source_faces(Some(Arc::new(record)));
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, cmd);

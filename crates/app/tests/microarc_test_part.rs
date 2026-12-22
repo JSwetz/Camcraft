@@ -28,7 +28,6 @@ use camcraft_app::schema::{Location, PostRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, catalog};
 use flecs_ecs::prelude::World;
-use std::path::{Path, PathBuf};
 
 #[path = "microarc_test_part/document_post.rs"]
 mod document_post;
@@ -39,9 +38,9 @@ const R: f64 = 0.375 * IN;
 const STICK: f64 = 1.5 * IN;
 const KIT: &str = "docs/tester-kits/tormach-microarc-4th";
 
-fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
-}
+#[path = "microarc_test_part/support.rs"]
+mod support; // #7472: split out (the 400-line law).
+use support::{ok, repo};
 
 /// The bar's outer skin as a closed 48-gon prism along X, -STICK..0.
 /// The MODEL is the core the cuts never reach (radius 0.340", below the
@@ -138,10 +137,6 @@ fn cross() -> OpParams {
         floor_radius: 0.0,
         picks: Default::default(),
     }
-}
-
-fn ok<T, E: std::fmt::Debug>(r: Result<T, E>, what: &str) -> T {
-    r.unwrap_or_else(|e| panic!("{what}: {e:?}"))
 }
 
 /// The document: machine, post, stock, model, tools, the three indexed ops.
@@ -268,6 +263,8 @@ fn wrap_world_with(pivot: bool) -> World {
         stated_axis: None,
         picks: Default::default(),
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     };
     let ball = tool("BN-0600", 0.125, 8000.0, 8.0 * IN);
     h.execute(&world, ok(AddTool::new(&world, "BN 1/8", ball), "ball"));

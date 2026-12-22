@@ -33,7 +33,7 @@ pub fn rotary_guided(
     p: &RotaryGuidedParams<'_>,
     c: &AxisControl,
 ) -> Result<Toolpath, GenError> {
-    guided(guides, (facets, ax), p, (c, None))
+    guided(guides, (facets, ax), p, (c, None), 0.0)
 }
 
 /// [`rotary_guided`] kept clear of the "Do not touch" items `avoid`: each
@@ -45,8 +45,21 @@ pub fn rotary_guided_avoiding(
     p: &RotaryGuidedParams<'_>,
     (c, avoid): (&AxisControl, Option<&AvoidSpec>),
 ) -> Result<Toolpath, GenError> {
+    guided_avoiding(guides, (facets, ax), p, (c, avoid), 0.0)
+}
+
+/// [`rotary_guided_avoiding`] with `p.tool` the real tool grown by the
+/// stock to leave `leave` (`rotary_leave`; 0 for none): the leads read
+/// each flat foot of the tool that much lower (#8018's second review).
+pub(super) fn guided_avoiding(
+    guides: &[Vec<Point3>],
+    (facets, ax): (&[Triangle], &Axis),
+    p: &RotaryGuidedParams<'_>,
+    (c, avoid): (&AxisControl, Option<&AvoidSpec>),
+    leave: f64,
+) -> Result<Toolpath, GenError> {
     let keep = avoid.and_then(|a| Keepout::of(a, p.tool.diameter * 0.5, &|t| t.to_vec()));
-    let mut path = guided(guides, (facets, ax), p, (c, keep.as_ref()))?;
+    let mut path = guided(guides, (facets, ax), p, (c, keep.as_ref()), leave)?;
     path.notes.extend(keep.iter().flat_map(|k| k.notes(KIND, &|q| q)));
     Ok(path)
 }

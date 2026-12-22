@@ -90,6 +90,7 @@ fn jet_op(picks: PathPicks) -> WaterjetOp {
         picks,
         finish: Default::default(),
         leads: Default::default(),
+        rules: Default::default(),
     }
 }
 

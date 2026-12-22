@@ -52,9 +52,9 @@ impl<'m> Leads<'m> {
         (self.band, self.pass) = (Some(k), 0);
     }
 
-    /// The same driver, reading the tool's `body` above each lead too:
-    /// the ball, the shank and the holder (Rotary Guided, #6762 part 2:
-    /// `rotary_lead::column`).
+    /// The same driver, reading the whole tool `body` over each lead
+    /// too, as the tool sweeps it (Rotary Guided and Rotary Flow,
+    /// `rotary_lead_column`, #7985).
     pub(super) fn with_column(mut self, body: Body) -> Self {
         if let Some(read) = self.read.as_mut() {
             read.column = Some(body);

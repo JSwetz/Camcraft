@@ -18,7 +18,7 @@ impl State {
     /// disk exactly as they were.
     /// `result` is the post's own answer, from the window or from the job
     /// (#7054). Returns whether a program went out.
-    pub(super) fn show_program_post(&mut self, path: PathBuf, result: Result<Vec<posting::PostedMount>, String>) -> bool {
+    pub(super) fn show_program_post(&mut self, path: PathBuf, result: Result<Vec<posting::PostedMount>, posting::Refusal>) -> bool {
         // #388: setups on different machines or posts write one file each.
         match result {
             Ok(files) if files.len() > 1 => {

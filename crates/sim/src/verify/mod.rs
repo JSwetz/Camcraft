@@ -328,6 +328,8 @@ mod plunge_depth;
 mod thin_stock;
 pub use thin_stock::ThinStock;
 mod upright;
+// The body length an upright ball reaches through (finish envelope, `scan_reach`).
+mod upright_reach;
 mod workholding;
 mod corner_relief;
 

@@ -30,6 +30,8 @@ mod links;
 mod one_way;
 // #6762 part 2: the tangential lead-in and lead-out.
 mod tangent_lead;
+// #7985: the tool column over the lead, end to end.
+mod lead_column;
 mod parts;
 mod refusals;
 mod screw;

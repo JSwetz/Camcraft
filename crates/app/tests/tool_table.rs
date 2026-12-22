@@ -13,6 +13,9 @@ use camcraft_app::mcp::Server;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
+#[path = "tool_table/gauge_lengths.rs"]
+mod gauge_lengths;
+
 fn tmp_dir(tag: &str) -> PathBuf {
     let mut p = std::env::temp_dir();
     p.push(format!("camcraft-tooltable-{tag}-{}", std::process::id()));

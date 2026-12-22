@@ -11,7 +11,7 @@
 //! vendor material or text.
 
 use super::fields::*;
-use super::kind_editors::axis_editor;
+use super::kind_editors::pose_rows::deburr_axis_editor;
 use camcraft_app::finishing3d::UnreachableEdges;
 use camcraft_app::multiaxis::DeburrAxisMode;
 
@@ -73,8 +73,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         prop_row(ui, "Axis mode", |ui| combo(ui, "ma_deburr.axis_mode", &mut m, &["5-axis tilt", "4-axis rotary (A about X)"]));
         *axis_mode = if m == 1 { DeburrAxisMode::Axis4 } else { DeburrAxisMode::Axis5 };
         hint(ui, "the cone's flank lies on each break; 5-axis turns the axis freely about the break, 4-axis keeps it square to the A axis");
-        axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
-        hint(ui, "here the max tilt is measured from the edge's natural pose, and lead minus lag must stay inside it");
+        deburr_axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
         // #1894 review: the shank and holder guard has no switch on this
         // kind. The kernel always runs it, so the page shows a fact.
         prop_row(ui, "Shank and holder guard", |ui| list_row(ui, "Always on"));

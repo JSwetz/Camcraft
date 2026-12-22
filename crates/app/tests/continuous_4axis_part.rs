@@ -40,7 +40,6 @@ use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::units::Unit;
 use camcraft_app::{machine, posting, project};
 use flecs_ecs::prelude::World;
-use std::path::{Path, PathBuf};
 
 const IN: f64 = 25.4;
 /// 3/4" bar; the stock is the 2" that sticks out of the chuck.
@@ -58,13 +57,9 @@ const OP: &str = "Journal";
 /// The flute length the guide types: long enough to reach the A centreline.
 const FLUTE: f64 = 0.625;
 
-fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
-}
-
-fn ok<T, E: std::fmt::Debug>(r: Result<T, E>, what: &str) -> T {
-    r.unwrap_or_else(|e| panic!("{what}: {e:?}"))
-}
+#[path = "continuous_4axis_part/support.rs"]
+mod support; // #7472: split out (the 400-line law).
+use support::{ok, repo};
 
 /// The 1/8" ball tool, from the catalog's ball-nose entry.
 fn ball(flute_in: f64) -> Tool {
@@ -130,6 +125,8 @@ fn build_with(flute_in: f64) -> World {
         stated_axis: None,
         picks: Default::default(),
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     };
     h.execute(&world, ok(CreateOperation::new(&world, OP, "BN 1/8", SrcRef::Entity(MODEL_NAME.into()), wrap), OP));
     h.execute(&world, ok(GenerateOperation::new(&world, OP), OP));

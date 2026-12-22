@@ -442,7 +442,7 @@ fn boss_world() -> (World, String) {
     let world = new_world();
     let mut h = History::default();
     let import = ImportModel::from_mesh("part", block_with_boss());
-    let name = import.name.clone();
+    let name = import.name().to_string();
     h.execute(&world, import);
     let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Default::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 70.0, dy: 70.0, dz: 20.0 }, loc).expect("stock"));

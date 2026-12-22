@@ -71,8 +71,18 @@ fn a_refused_live_save_tells_the_caller_that_approval_is_pending_in_the_window()
     let mut rig = Rig::new();
     let text = rig.call("save_project", &json!({ "path": path }));
     assert!(text.contains("approval pending"), "the caller learns what is open: {text}");
+    assert!(text.contains("in the CamCraft window"), "{text}");
+    assert!(text.contains("\"Approve save_project?\""), "{text}");
     assert!(text.contains(&shown(&path)), "the answer names the exact path: {text}");
     assert!(text.contains("Nothing was written"), "{text}");
+    assert!(text.contains("Approve it there, then send the same call again with the same arguments"), "{text}");
+    assert!(
+        text.contains(&format!(
+            "covers that one call and expires after {} s",
+            camcraft_app::mcp::APPROVAL_LIFETIME.as_secs()
+        )),
+        "{text}"
+    );
     assert!(!path.exists(), "nothing is written before the operator answers");
 }
 
@@ -211,6 +221,15 @@ fn with_the_unsaved_prompt_open_the_caller_learns_that_no_request_is_pending() {
     rig.harness.run();
     let text = rig.call("save_project", &json!({ "path": path }));
     assert!(text.contains("approval unavailable") && text.contains("File > Save As"), "{text}");
+    assert!(text.contains("Close the open CamCraft dialog first, then retry"), "{text}");
+    assert!(!text.contains("waiting for approval in the CamCraft window"), "{text}");
+    assert!(!text.contains("\"Approve save_project?\""), "{text}");
+    assert!(rig.harness.state().state.live_approval.pending().is_none());
+
+    let import_text = rig.call("import_model", &json!({ "path": target("model").with_extension("step") }));
+    assert!(import_text.contains("approval unavailable"), "{import_text}");
+    assert!(import_text.contains("Close the open CamCraft dialog first, then retry"), "{import_text}");
+    assert!(!import_text.contains("waiting for approval in the CamCraft window"), "{import_text}");
     assert!(rig.harness.state().state.live_approval.pending().is_none());
 }
 

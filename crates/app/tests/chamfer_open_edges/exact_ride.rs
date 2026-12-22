@@ -102,8 +102,7 @@ fn doc_at(chord: Option<f64>, edit: impl Fn(&mut BrepFaces)) -> Doc {
     let (mesh, mut table) = plate();
     edit(&mut table);
     let (w, mut h) = (camcraft_app::world::new_world(), History::default());
-    let mut cmd = ImportModel::from_mesh("part", mesh).with_fidelity(chord);
-    cmd.brep_faces = Some(Arc::new(table));
+    let cmd = ImportModel::from_mesh("part", mesh).with_fidelity(chord).with_brep_faces(Some(Arc::new(table)));
     h.execute(&w, cmd);
     h.execute(&w, SetStock::new(&w, StockShape::FromModel { source: "part".into() }, Default::default()).expect("stock"));
     let tool = catalog().into_iter().find(|(n, _)| *n == CONE).map(|(_, t)| t).expect("catalog cone");

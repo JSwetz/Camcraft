@@ -77,9 +77,8 @@ fn stl_drill() -> (World, History) {
         .facets.iter()
         .map(|t| Triangle::new(shifted(t.a), shifted(t.b), shifted(t.c)))
         .collect();
-    let mut import = ImportModel::from_bytes("part.stl", &stl_bytes(&facets), None).expect("binary STL");
-    import.name = "part".into();
-    let holes = recognize(&import.mesh.facets);
+    let import = ImportModel::from_bytes("part.stl", &stl_bytes(&facets), None).expect("binary STL").renamed("part");
+    let holes = recognize(&import.mesh().facets);
     let [hole] = holes.as_slice() else { panic!("expected exactly one fitted bore: {holes:?}") };
     assert!(hole.through);
     let change = (hole.radius - 2.75).abs();

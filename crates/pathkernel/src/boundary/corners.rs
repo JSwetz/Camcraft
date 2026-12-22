@@ -51,7 +51,7 @@ impl CornerPlace {
     }
 }
 
-fn geo(_: GeoError) -> Refusal {
+pub(super) fn geo(_: GeoError) -> Refusal {
     Refusal::new(Stage::Boundary, FIELD_GEOMETRY)
 }
 
@@ -75,7 +75,7 @@ fn piece_from(r: &Region, outer: &Loop) -> Result<Region, Refusal> {
 }
 
 /// The connected pieces of `r`, one for each outer loop.
-fn pieces(r: &Region) -> Result<Vec<Region>, Refusal> {
+pub(super) fn pieces(r: &Region) -> Result<Vec<Region>, Refusal> {
     r.loops().iter().filter(|l| l.is_ccw()).map(|l| piece_from(r, l)).collect()
 }
 

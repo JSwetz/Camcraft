@@ -204,7 +204,7 @@ Only a collaborator can set a label.
 
 | Label | Colour | Means | Set by | Removed by |
 |---|---|---|---|---|
-| `clean-head` | green | a counted clean review is on this head, and the PR is mergeable | the reviewer, in the step that posts the review; an agent that finds class SAME or MECHANICAL after a removal for a moved head, with one comment that names the class and the review | the agent that set it; a reviewer who posts blockers on that head; an agent that reads an open change request of a collaborator on that head; an agent that finds class DELTA or NEW CODE after the reviewed head |
+| `clean-head` | green | a counted clean review is on this head, and the PR is mergeable | the reviewer, in the step that posts the review; an agent that finds class SAME or MECHANICAL after a removal for a moved head, with one comment that names the class and the review; an agent under AGENTS.md **Label for a contributor's review** | the agent that set it; a reviewer who posts blockers on that head; an agent that reads an open change request of a collaborator on that head; an agent that finds class DELTA or NEW CODE after the reviewed head |
 | `merge-ready` | green | the PR meets each merge loop condition now (AGENTS.md **Merge ready means all conditions**) | the merger of the base branch, after it read each condition at GitHub. Never a reviewer | the merger, when a condition fails; an agent that removes `clean-head` from the PR, in the same step |
 | `needs-rework` | red | the review found blockers | the reviewer who posts them | that reviewer, when it withdraws them; an agent that is independent of the PR, with the reason and its `Agent:` line; the reviewer whose counted clean review is on a later head. Never the author agent |
 | `conflicts` | orange | does not merge with its base - needs a branch refresh (`git merge origin/main`) | an agent that reads `CONFLICTING` at GitHub in the same step | an agent that reads `MERGEABLE` at GitHub in the same step |
@@ -219,6 +219,11 @@ maintainer's word**). When he answered, no agent sets the label again or
 asks again (AGENTS.md **A maintainer answer is final**). Only a new fact
 opens the question again, and the comment names it. A merge of `main` in class SAME or MECHANICAL is not a new fact. A head of
 class DELTA or NEW CODE is a new fact for a merge that waits for his word.
+
+A contributor who posts a counted review cannot set its label. An agent of
+a collaborator account can set `clean-head` for a clean one, after the checks
+of AGENTS.md **Label for a contributor's review**
+(`docs/process/pull-requests.md`).
 
 After posting the review, read `gh pr view <N> --json mergeable,labels`
 (re-read once if it says `UNKNOWN`):

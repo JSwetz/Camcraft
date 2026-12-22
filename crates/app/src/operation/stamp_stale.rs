@@ -70,10 +70,13 @@ impl EntityIds {
 pub(super) fn source_stale_reason(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<String> {
     match src {
         SrcRef::Stock => {
-            let stock_name = crate::setup::stock_entity_name(world, setup);
-            (model::find_by_name(world, &stock_name).is_none()
-                && crate::setup_stock::carried_origin_stock(world, setup).is_none())
-                .then(|| "the stock no longer exists - set it up again".into())
+            let missing = if crate::setup_stock::uses_carried_stock(world, setup) {
+                crate::setup_stock::carried_origin_stock(world, setup).is_none()
+            } else {
+                let stock_name = crate::setup::stock_entity_name(world, setup);
+                model::find_by_name(world, &stock_name).is_none()
+            };
+            missing.then(|| "the stock no longer exists - set it up again".into())
         }
         SrcRef::Entity(name) => model::find_by_name(world, name)
             .is_none()
@@ -203,8 +206,8 @@ mod tests {
         }
         let names = (0..2).map(|f| FaceName { name: format!("F{f}"), verified: true, former: None }).collect();
         let record = SourceFaces::from_tri_face(&faces, names).expect("named");
-        let mut cmd = ImportModel::from_mesh("band", Mesh { facets: tris.into(), solids: Arc::from(Vec::new()) });
-        cmd.source_faces = Some(Arc::new(record));
+        let cmd = ImportModel::from_mesh("band", Mesh { facets: tris.into(), solids: Arc::from(Vec::new()) })
+            .with_source_faces(Some(Arc::new(record)));
         let world = crate::world::new_world();
         let mut h = History::default();
         h.execute(&world, cmd);
