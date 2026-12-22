@@ -32,8 +32,13 @@ pub(super) fn apply_area_controls(region: Region, ctx: Option<&AreaCtx>) -> Resu
 /// The seam's full answer: the region plus Face's band constraints.
 pub(super) fn apply_area_full(region: Region, ctx: Option<&AreaCtx>) -> Result<AreaApplied, GenError> {
     match ctx {
-        None => Ok(AreaApplied { region, forbidden: Vec::new(), turn: 0.0 }),
-        Some(c) => boundary::resolve(region, c),
+        None => Ok(AreaApplied { region, forbidden: Vec::new(), turn: 0.0, include_only: false }),
+        Some(c) => {
+            let own = boundary_include::finish_base(&region, c);
+            let mut applied = boundary::resolve(region, c)?;
+            applied.include_only = boundary_include::takes_nothing(own.as_ref(), &applied)?;
+            Ok(applied)
+        }
     }
 }
 

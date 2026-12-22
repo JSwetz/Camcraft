@@ -170,9 +170,10 @@ fn get_job_keeps_the_path_notes_that_generate_answered() {
     assert!(!has_off(&job["operations"][0]["notes"]), "{job}");
     assert!(job["operations"][0].get("lost_coverage").is_none(), "a clean path has no lost notes: {job}");
 
-    // A path without a note gives a row without the key, not an empty list (#7910: a Face that cuts, at the model top).
+    // A path without a note gives a row without the key, not an empty list
+    // (#7910: a Face that cuts, at the model top; one level, as a staged one notes its stock top).
     c.ok("add_tool", json!({ "catalog": "EM-1200-2FL" }));
-    c.ok("add_operation", json!({ "kind": "Face", "name": "Top", "tool": "EM-1200-2FL", "params": { "cut_z": { "reference": "top_of_model", "offset": 0.0 } } }));
+    c.ok("add_operation", json!({ "kind": "Face", "name": "Top", "tool": "EM-1200-2FL", "params": { "cut_z": { "reference": "top_of_model", "offset": 0.0 }, "stepdown": null } }));
     let face = c.ok("generate", json!({ "name": "Top" }));
     assert_eq!(face["generated"][0]["status"], json!("ok"), "{face}");
     assert!(face["generated"][0].get("notes").is_none(), "{face}");

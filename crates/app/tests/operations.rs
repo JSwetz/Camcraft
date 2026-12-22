@@ -31,6 +31,8 @@ mod chord_tolerance;
 #[path = "operations/flecs_module.rs"]
 mod flecs_module;
 #[path = "operations/floor_stock_face.rs"] mod floor_stock_face;
+// #7910: what a new Face cuts with nothing set by hand.
+#[path = "operations/face_default.rs"] mod face_default;
 #[path = "operations/rotary_contact.rs"]
 mod rotary_contact;
 #[path = "operations/rotary_flow_spiral.rs"]
@@ -65,6 +67,8 @@ mod finish3d_boundary_pass;
 #[allow(dead_code)] // the shared support module; the boundary pass uses its plate, not each helper
 #[path = "do_not_touch_support/mod.rs"]
 mod do_not_touch_support;
+#[path = "operations/thread_bore_exit.rs"]
+mod thread_bore_exit;
 #[path = "operations/thread_bore_mouth.rs"]
 mod thread_bore_mouth;
 #[path = "operations/rotary_flow_exit.rs"]
@@ -5535,15 +5539,15 @@ fn the_other_multi_axis_kinds_keep_their_ball_door() {
         OpType::MultiAxisRough,
         OpType::MultiAxisContour,
         OpType::RotaryContour,
-        OpType::RotaryParallel,
         OpType::RotaryOffset,
         OpType::RotaryFlow,
-        OpType::RotaryGuided,
     ] {
         assert!(!ty.info().accepts(flat), "{} is not opened to a flat tool yet (#7523)", ty.info().label);
         assert!(ty.info().accepts(camcraft_app::tools::ToolKind::BallNose), "{} keeps its ball", ty.info().label);
     }
-    assert!(swarf_params(11.0, 1.0).kind().info().accepts(flat));
+    assert!(swarf_params(11.0, 1.0).kind().info().accepts(flat) && OpType::RotaryParallel.info().accepts(flat), "#7523 slice 1");
+    assert!(OpType::RotaryGuided.info().accepts(flat), "#7523 slice 3");
+    assert!(!OpType::RotaryGuided.info().accepts(camcraft_app::tools::ToolKind::BullNose), "#7523 slice 3: not the bull nose yet");
     assert!(advanced_swarf_params(11.0, 1.0, 2).kind().info().accepts(flat));
 }
 
@@ -6079,36 +6083,33 @@ fn rotary_twins_refuse_a_flat_bottomed_tool_by_name() {
     // The same law as every ball-nose kind's, and the refusal says
     // WHICH twin: a flat corner cannot stand square to a wall along
     // its whole side, and pretending otherwise is the gouge.
-    for (name, params, label) in [
-        ("RCe", rotary_contour_params(14.0, -14.0), "Rotary Contour"),
-        ("RPe", rotary_parallel_params(4.0, -4.0), "Rotary Parallel"),
-    ] {
-        let world = new_world();
-        let mut history = History::default();
-        box_stock(&world, &mut history, 40.0, 40.0, 40.0);
-        add_tool(&world, &mut history, "EM-0600-4FL");
-        history.execute(&world, ImportModel::from_mesh("lathe", lathe_mesh()));
-        common::create_past_the_tool_law(
-            &world,
-            &mut history,
-            name,
-            "EM-0600-4FL",
-            SrcRef::Entity("lathe".into()),
-            params,
-        );
-        let CommandError::Machining(msg) = common::generate_past_the_tool_law(&world, name)
-            .expect_err("the rotary twins must refuse a flat tool")
-        else {
-            panic!("expected a machining refusal");
-        };
-        assert!(msg.contains("ball-nose"), "{msg}");
-        assert!(msg.contains(label), "{msg} should name {label}");
-        assert_eq!(
-            status(&world, name),
-            OpStatus::Never,
-            "the refusal leaves no path behind"
-        );
-    }
+    // #7523 opened Rotary Parallel to a flat tool.
+    let (name, params, label) = ("RCe", rotary_contour_params(14.0, -14.0), "Rotary Contour");
+    let world = new_world();
+    let mut history = History::default();
+    box_stock(&world, &mut history, 40.0, 40.0, 40.0);
+    add_tool(&world, &mut history, "EM-0600-4FL");
+    history.execute(&world, ImportModel::from_mesh("lathe", lathe_mesh()));
+    common::create_past_the_tool_law(
+        &world,
+        &mut history,
+        name,
+        "EM-0600-4FL",
+        SrcRef::Entity("lathe".into()),
+        params,
+    );
+    let CommandError::Machining(msg) = common::generate_past_the_tool_law(&world, name)
+        .expect_err("the rotary twins must refuse a flat tool")
+    else {
+        panic!("expected a machining refusal");
+    };
+    assert!(msg.contains("ball-nose"), "{msg}");
+    assert!(msg.contains(label), "{msg} should name {label}");
+    assert_eq!(
+        status(&world, name),
+        OpStatus::Never,
+        "the refusal leaves no path behind"
+    );
 }
 
 #[test]

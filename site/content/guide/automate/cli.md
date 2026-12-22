@@ -152,6 +152,40 @@ $ echo $?
 0
 ```
 
+## Export a sim job
+
+A sim job is what a simulation needs for one setup: the part, the stock, the
+workholding, the tools and the planned toolpath of each operation. It is a
+`camcraft.sim-bundle.v1` directory.
+
+```text
+camcraft-cli sim-job <job.cc> [--setup <name>] -o <directory>
+```
+
+`--setup` names the setup, and is needed when the project has more than one.
+The directory must be new or empty. The toolpaths must be generated and
+current: `sim-job` does not generate. Exit: 0 written, 1 refused, 2 usage.
+
+| File | Content |
+|---|---|
+| `setup.json` | the manifest, the work offset origin and, for a box or cylinder, the analytic stock |
+| `tools.json` | the tools of the operations: cutter, shank and holder |
+| `part.stl` | the part, turned as the setup holds it |
+| `stock.stl` | the stock, when it is not an axis-square box or an upright cylinder |
+| `workholding/NN.stl` | the fixtures of the setup and the machine table |
+| `plan/NN.cl` | the cutter-centre path of each operation, in program order |
+
+All lengths are millimeters in the setup frame, the Z heights of the plan
+included. A program coordinate is a setup coordinate minus the origin of the
+work offset.
+
+`sim-job` writes nothing and names the reason when the job cannot state the
+truth: a stale or missing toolpath, no stock or part, stock left by an
+earlier setup, a tool other than an end, ball or bull mill, a lathe, sheet,
+wire, tilted or rotary operation, a posted pattern, or a rotated or flipped
+work offset. A job states geometry and paths. It is no proof that the program
+is free of collisions.
+
 ## Run a script
 
 `script` runs a JavaScript job (a `.js` or `.camscript` file) through the

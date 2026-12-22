@@ -2,8 +2,8 @@
 //! Before the fix a leaning move of a flat or bull-nose cutter read "not
 //! judged" (the post stayed held, nothing was measured); a ball-only reading
 //! could not see the rim of a tilted flat tool at all. Now the rim and the
-//! corner are swept against the part; a pose the law cannot judge (an arc,
-//! the rotary kinds' radial law) still says so by name and holds the post.
+//! corner are swept against the part, on the rotary kinds too (#7523); a pose
+//! the law cannot judge (an arc) still says so by name and holds the post.
 //!
 //! Provenance: a flat disc of radius R whose axis leans by `t` from the
 //! vertical dips R*sin(t) below its centre (elementary geometry); our own
@@ -64,6 +64,10 @@ fn leaning_path(z: f64) -> Toolpath {
 }
 
 fn judge(path: &Toolpath, mode: Mode, corner_r: f64) -> Vec<Warning> {
+    judge_cutter(path, mode, |c| Cutter { corner_r, ..c })
+}
+
+fn judge_cutter(path: &Toolpath, mode: Mode, shape: impl Fn(Cutter) -> Cutter) -> Vec<Warning> {
     let wall = region();
     let facets = plate();
     let tool = ToolGeom { radius: R, nose_radius: 0.0, flute_len: 15.0, shank_radius: R, shank_len: 40.0, holder_radius: 22.0, holder_len: 35.0 };
@@ -77,7 +81,7 @@ fn judge(path: &Toolpath, mode: Mode, corner_r: f64) -> Vec<Warning> {
         gouge_tol: 0.01,
         z_tol: 1e-6,
         finish_tol: Some(0.05),
-        cutter: Some(Cutter { corner_r, ..Cutter::flat(&tool) }),
+        cutter: Some(shape(Cutter::flat(&tool))),
         ..Default::default()
     };
     verify(path, &cx)
@@ -137,18 +141,25 @@ fn a_leaning_arc_reads_not_judged_and_holds_the_post() {
 }
 
 #[test]
-fn a_flat_tool_under_the_rotary_radial_law_reads_not_judged_not_as_a_ball() {
-    // The rotary kinds' radial law measures a ball; read as one, a flat
-    // tool's rim would pass unseen. It is said by name and the post held.
+fn a_flat_tool_under_the_rotary_radial_law_is_swept_on_its_real_shape() {
+    // #7523 (was "reads not judged", #7520): the rotary kinds' radial law
+    // measures a ball; a flat or bull-nose cutter there is swept on its real
+    // shape - the rim that dips under the face is a gouge, the rim on the
+    // face is clean - and its rest is not measured: the post stays held.
     let warns = judge(&leaning_path(RIM_DIP - 1.0), Mode::Rotary, 0.0);
-    assert_eq!(unjudged(&warns), [EnvelopeUnjudgedWhy::Unjudgeable], "{warns:?}");
-    assert!(warns.iter().any(|w| w.blocks_post()), "{warns:?}");
-    // #7531 review (mutation Me): the guard reads `corner_r < radius`, not
-    // `corner_r <= 0` - a bull-nose (corner 0.5 of the radius 3) is not
-    // measured by the radial law either. Said by name, post held.
-    let rounded = judge(&leaning_path(RIM_DIP - 1.0), Mode::Rotary, 0.5);
-    assert_eq!(unjudged(&rounded), [EnvelopeUnjudgedWhy::Unjudgeable], "{rounded:?}");
-    assert!(rounded.iter().any(|w| w.blocks_post()), "{rounded:?}");
+    assert!(gouges(&warns) && unjudged(&warns).is_empty(), "{warns:?}");
+    let clean = judge(&leaning_path(RIM_DIP), Mode::Rotary, 0.0);
+    assert!(!gouges(&clean) && unjudged(&clean).is_empty(), "{clean:?}");
+    let rest_held = |w: &[Warning]| w.iter().any(|w| matches!(w, Warning::RestUnjudged { .. }) && w.blocks_post());
+    assert!(rest_held(&clean), "{clean:?}");
+    // #7531 review (mutation Me): a bull nose (corner 0.5 of the radius 3) is
+    // read on its corner too, never as a ball.
+    let rounded = judge(&leaning_path(RIM_DIP - 1.5), Mode::Rotary, 0.5);
+    assert!(gouges(&rounded) && rest_held(&rounded), "{rounded:?}");
+    // Any other non-ball cutter (here a point cone) is still not judged by
+    // the radial law: said by name, post held.
+    let cone = judge_cutter(&leaning_path(RIM_DIP), Mode::Rotary, |c| Cutter { tip_angle: 90.0, ..c });
+    assert_eq!(unjudged(&cone), [EnvelopeUnjudgedWhy::Unjudgeable], "{cone:?}");
 }
 
 // ---------------------------------------------------------------------

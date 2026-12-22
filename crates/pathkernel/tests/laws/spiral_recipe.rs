@@ -38,6 +38,10 @@ impl StockRead for Solid {
     fn material_at(&self, _: Point2) -> Option<bool> {
         Some(true)
     }
+    /// Material everywhere: this reader has no boundary loop.
+    fn boundary(&self) -> Vec<&Loop> {
+        Vec::new()
+    }
 }
 
 /// The geometry and the entry of one control.

@@ -366,7 +366,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 auto_opt(ui, "Holder tilt", "Off", holder_tilt, "tool upright", 30.0, |ui, t| num_unit_row(ui, t, "°"));
                 hint(ui, "Off: the tool stays on the setup's axis. Stated: the widest lean - the tool leans about the ball's centre only where its shank or holder would meet the part, no more than it needs, and the operation posts as simultaneous 5-axis");
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
-                hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Levels drop by 2 x sqrt(tool radius x cusp height), so the cusp under the ball stays within it");
+                hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Levels drop by 2 x sqrt(tool radius x cusp height), so the cusp under the ball is about the cusp height (a little more at a coarse cusp height)");
                 hint(ui, "stepdown follows from cusp height and tool - it is not a second knob");
                 // #4627/#5073: the field feeds `chord_budget`, which the
                 // ring fits, the shadow march, the raster, the polar

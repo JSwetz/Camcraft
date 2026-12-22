@@ -327,7 +327,7 @@ pub(super) fn swarf_editor(
         }
         axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
         prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
-        hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Lines are spaced from it, so the cusp along the flank stays within it");
+        hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Lines are spaced from it, so the cusp along the flank is about the cusp height (a little more at a coarse cusp height)");
         auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", *tolerance * 0.25, |ui, c| num(ui, u, c));
         hint(ui, "chord fit: the allowed chord error when fitted lines and arcs follow the model. Auto: a quarter of the cusp height, what every program posted before this field existed");
     }
@@ -371,7 +371,7 @@ pub(super) fn rotary_editor(
         }
         rotary_axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
         prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
-        hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Stations and lines follow from it, so the cusp under the ball stays within it");
+        hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Stations and lines follow from it, so the cusp under the ball is about the cusp height (a little more at a coarse cusp height)");
         auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", *tolerance * 0.25, |ui, c| num(ui, u, c));
         hint(ui, "chord fit: the allowed chord error when fitted lines and arcs follow the model. Auto: a quarter of the cusp height, what every program posted before this field existed");
     }

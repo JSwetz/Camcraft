@@ -15,6 +15,8 @@ use super::*;
 
 #[path = "boundary_ctx_entry.rs"]
 mod entry;
+#[path = "stamp_salts.rs"]
+mod salts;
 pub(super) use entry::{area_ctx_of, part_solid_of};
 
 /// Resolve the operation's area controls against the world, or `None`
@@ -232,24 +234,24 @@ pub fn op_stamp(world: &World, op: &Operation, op_name: &str) -> Option<GenStamp
 /// [`op_stamp`] at an explicit generator-output version (#3704's test
 /// seam, `stamp_at`): what a document saved before a bump carries.
 pub(super) fn op_stamp_at(world: &World, op: &Operation, op_name: &str, version: u64) -> Option<GenStamp> {
-    op_stamp_salted(world, op, op_name, version, true, true)
+    op_stamp_salted(world, op, op_name, version, true, true, true)
 }
 
 /// [`op_stamp`] as a project saved before #5678 carries it (the test seam
 /// of its salt).
 #[cfg(test)]
 pub(super) fn op_stamp_before_5678(world: &World, op: &Operation, op_name: &str) -> Option<GenStamp> {
-    op_stamp_salted(world, op, op_name, GENERATOR_OUTPUT_VERSION, false, true)
+    op_stamp_salted(world, op, op_name, GENERATOR_OUTPUT_VERSION, false, true, true)
 }
 
 /// [`op_stamp`] as a project saved before #5998 carries it (the test seam
 /// of its salt).
 #[cfg(test)]
 pub(super) fn op_stamp_before_5998(world: &World, op: &Operation, op_name: &str) -> Option<GenStamp> {
-    op_stamp_salted(world, op, op_name, GENERATOR_OUTPUT_VERSION, true, false)
+    op_stamp_salted(world, op, op_name, GENERATOR_OUTPUT_VERSION, true, false, true)
 }
 
-fn op_stamp_salted(world: &World, op: &Operation, op_name: &str, version: u64, salt_5678: bool, salt_5998: bool) -> Option<GenStamp> {
+fn op_stamp_salted(world: &World, op: &Operation, op_name: &str, version: u64, salt_5678: bool, salt_5998: bool, salt_8063: bool) -> Option<GenStamp> {
     let base = stamp_at(world, &op.tool, &op.src, &op.params, op_name, op.setup.as_deref(), version)?;
     if op.area.is_default() {
         return Some(base);
@@ -381,21 +383,7 @@ fn op_stamp_salted(world: &World, op: &Operation, op_name: &str, version: u64, s
             h.write_u64(model::geometry_signature(world, &e)?);
         }
     }
-    // #5678: a 3D Pocket on picked faces whose one Boundary edit is a
-    // positive offset now grows the picked footprint. A path cached before
-    // that read the footprint ungrown: the salt makes it read Stale. Only
-    // this case is salted, so every other saved project keeps its stamp.
-    let picked_pocket3d =
-        matches!(op.params, super::types::OpParams::Pocket3D { .. }) && matches!(op.src, super::types::SrcRef::Selection(_));
-    if salt_5678 && picked_pocket3d && a.grows_selection().is_some() {
-        h.write(b"camcraft-pocket3d-picked-offset-5678");
-    }
-    // #5998: the same case under a negative offset now shrinks the picked
-    // footprint; a path cached before cleared the unshrunk picks (the
-    // defect) and reads Stale. Nothing else is salted.
-    if salt_5998 && picked_pocket3d && a.shrinks_selection().is_some() {
-        h.write(b"camcraft-pocket3d-picked-offset-5998");
-    }
+    salts::write(op, salt_5678, salt_5998, salt_8063, &mut h);
     Some(GenStamp(h.finish()))
 }
 

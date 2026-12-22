@@ -18,7 +18,7 @@ use crate::cl::{ContourRole, PlasmaCut, Signal, TorchSpan};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-mod dwell;
+pub mod dwell;
 
 /// The section's plasma header: the cut's kerf and what the program
 /// states (`None` = the controller's AutoFS decides). Lengths mm,

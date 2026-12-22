@@ -79,7 +79,67 @@ impl Stock {
                 s.cells.push(reader.material_at(c).unwrap_or(true));
             }
         }
+        for l in reader.boundary() {
+            s.mark(l.points());
+        }
         Ok(s)
+    }
+
+    /// Marks as material each cell that the closed ring `pts` touches, so
+    /// that a strip narrower than one cell is not lost between the cell
+    /// centres (#4555). Each edge is cut into pieces at most one cell long,
+    /// and each cell that the box of a piece touches is marked: a cell is
+    /// material when any part of it can hold material. A cell that only
+    /// touches the boundary from the empty side is marked too; the read
+    /// can then only be too high, never too low.
+    fn mark(&mut self, pts: &[Point2]) {
+        let Some(&first) = pts.first() else { return };
+        let mut a = first;
+        for &b in pts.iter().skip(1).chain(std::iter::once(&first)) {
+            let len = (b.x - a.x).hypot(b.y - a.y);
+            if len.is_finite() {
+                let n = (len / self.h).ceil().clamp(1.0, MAX_CELLS) as usize;
+                for k in 0..n {
+                    let (t0, t1) = (k as f64 / n as f64, (k + 1) as f64 / n as f64);
+                    let p = Point2::new(a.x + t0 * (b.x - a.x), a.y + t0 * (b.y - a.y));
+                    let q = Point2::new(a.x + t1 * (b.x - a.x), a.y + t1 * (b.y - a.y));
+                    self.mark_box(p, q);
+                }
+            }
+            a = b;
+        }
+    }
+
+    /// Marks each cell that the box of `p` and `q` touches. The box grows by
+    /// a millionth of a cell, so a piece on a cell line marks both cells.
+    fn mark_box(&mut self, p: Point2, q: Point2) {
+        let e = 1e-6 * self.h;
+        let span = |lo: f64, hi: f64, v0: f64, n: usize| {
+            let a = ((lo - e - v0) / self.h).floor();
+            let b = ((hi + e - v0) / self.h).floor();
+            let top = n.saturating_sub(1) as f64;
+            (a.is_finite() && b.is_finite() && b >= 0.0 && a <= top).then(|| (a.max(0.0) as usize, b.min(top) as usize))
+        };
+        let (Some((i0, i1)), Some((j0, j1))) = (
+            span(p.x.min(q.x), p.x.max(q.x), self.x0, self.nx),
+            span(p.y.min(q.y), p.y.max(q.y), self.y0, self.ny),
+        ) else {
+            return;
+        };
+        for j in j0..=j1 {
+            for i in i0..=i1 {
+                if let Some(k) = self.cells.get_mut(j.saturating_mul(self.nx).saturating_add(i)) {
+                    *k = true;
+                }
+            }
+        }
+    }
+
+    /// The side of a raster cell (mm). The pin of #4555 reads it; a non-test
+    /// build has no caller.
+    #[cfg(test)]
+    pub(crate) fn cell_size(&self) -> f64 {
+        self.h
     }
 
     fn centre(&self, i: usize, j: usize) -> Point2 {
@@ -222,3 +282,7 @@ pub(crate) fn read(stock: &Stock, curves: &[Curve], r: f64) -> Vec<Read> {
     }
     out
 }
+
+#[cfg(test)]
+#[path = "law_tests.rs"]
+mod tests;

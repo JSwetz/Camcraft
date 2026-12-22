@@ -17,14 +17,14 @@ pub(super) fn leave_row(ui: &mut Ui, u: Unit, v: &mut f64) {
 }
 
 /// The close of each kind's stepdown hint: what its ladder needs.
-pub(super) const FLOW_NEEDS: &str = "Needs the setup's stock and the Lift link style";
+pub(super) const FLOW_NEEDS: &str = "Needs the setup's stock. The Lift link style lifts over what has no stock; a spiral style stays in the cut, one spiral a level, and where it dives down a wall the ball's side may meet more than one stepdown (a warning on the operation names the level)";
 const PARALLEL_NEEDS: &str = "Needs the setup's stock, a centre-cutting ball and no radial Top or Bottom. Refused with \"Do not touch\" items, and on a part that is no shape of revolution";
 
 /// #7470 (Rotary Flow), #7471 (Rotary Guided), #7472 (Rotary Parallel): the radial stepdown and
 /// the cap on its levels; `needs` closes the hint with the kind's own terms.
 pub(super) fn stepdown_rows(ui: &mut Ui, u: Unit, stepdown: &mut Option<f64>, max_passes: &mut Option<u32>, needs: &str) {
     auto_opt(ui, "Stepdown (radial)", "One pass", stepdown, "full depth", 1.0, |ui, s| num(ui, u, s));
-    hint(ui, &format!("rough in levels: each level is the finishing pattern held one stepdown inside the level above, from the stock's outer radius down to the stock to leave, so no level cuts deeper than the stepdown radially. A level skips moves outside the stock and, with no lead or side tilt, the moves the level above already cut. {needs}"));
+    hint(ui, &format!("rough in levels: each level is the finishing pattern held one stepdown inside the level above, from the stock's outer radius down to the stock to leave, so no level cuts deeper than the stepdown radially at its stations. A level skips moves outside the stock and, with no lead or side tilt, the moves the level above already cut. {needs}"));
     if stepdown.is_none() {
         *max_passes = None; // a cap caps the stepdown's levels only
     } else {

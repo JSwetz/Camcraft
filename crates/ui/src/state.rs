@@ -137,7 +137,7 @@ pub use component_views::{
 pub(crate) use component_views::innermost_overhang;
 #[path = "state_tool_list.rs"]
 mod tool_list;
-pub use tool_list::{ListBuilds, ToolHits, ToolListCache, ToolRow};
+pub use tool_list::{HolderKind, ListBuilds, RowHolder, ToolHits, ToolListCache, ToolRow};
 #[path = "state_guided_tool.rs"]
 pub(crate) mod guided_tool;
 #[path = "state_setup_mount.rs"]

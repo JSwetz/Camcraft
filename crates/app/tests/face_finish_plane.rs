@@ -313,9 +313,10 @@ fn whole_source_empty_picks_and_other_kinds_name_their_reason() {
 }
 
 /// Pin: the proposal is data only. A new Face on a picked face still
-/// seeds its Cut Z at the stock top, and asking changes no operation.
+/// seeds its Cut Z as a reference (the part top, #7910; not the picked
+/// height as a number), and asking changes no operation.
 #[test]
-fn a_new_face_keeps_the_stock_top_cut_and_asking_changes_nothing() {
+fn a_new_face_keeps_its_seeded_cut_and_asking_changes_nothing() {
     let (world, mut h) = world_with(true);
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
@@ -328,7 +329,7 @@ fn a_new_face_keeps_the_stock_top_cut_and_asking_changes_nothing() {
     };
     let before = read();
     let OpParams::Face { cut_z, .. } = &before else { panic!("a Face") };
-    assert_eq!(*cut_z, Height::of(R::TopOfStock, 0.0));
+    assert_eq!(*cut_z, Height::of(R::TopOfModel, 0.0));
     let got = finish_plane(&world, None, &src, &before).expect("a plane");
     assert_eq!(got.face_z, 9.0);
     assert_eq!(read(), before);

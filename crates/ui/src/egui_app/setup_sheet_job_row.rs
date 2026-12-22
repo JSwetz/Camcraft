@@ -67,6 +67,7 @@ fn first_draft(state: &State, name: &str) -> SheetJob {
 /// The allowance row (#6877). Once stated it is the number field; before
 /// that it is an empty field with a hint, and a typed number from 0 to
 /// `MAX_ALLOWANCE` committed by Enter, Tab or focus loss states it.
+/// Escape drops the typed text and states nothing (#8205).
 /// Returns the stated allowance, `None` while nothing is stated.
 fn allowance_row(ui: &mut Ui, id: egui::Id, stated: bool, d: &mut f64) -> Option<f64> {
     if stated {
@@ -82,7 +83,10 @@ fn allowance_row(ui: &mut Ui, id: egui::Id, stated: bool, d: &mut f64) -> Option
         let r = ui.add(edit).labelled_by(lab.id);
         ui.label("mm");
         let typed = solidcraft_ui_kit::parse_number(text.trim()).filter(|v| v.is_finite() && (0.0..=MAX_ALLOWANCE).contains(v));
-        if r.lost_focus() && let Some(v) = typed {
+        if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            // #8205: as in the number field, Escape drops the typed text.
+            text.clear();
+        } else if r.lost_focus() && let Some(v) = typed {
             *d = v;
             out = Some(v);
         } else if !text.trim().is_empty() && typed.is_none() && !r.has_focus() {

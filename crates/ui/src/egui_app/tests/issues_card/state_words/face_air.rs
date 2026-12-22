@@ -1,4 +1,4 @@
-//! #7910: a new Face whose every cut runs at the stock top (the part
+//! #7910: a Face whose every cut runs at the stock top (the part
 //! stands lower) removes nothing. Its note makes the word "Review" and
 //! puts a row in the Issues card, so the pill does not say "No issues"
 //! for it; a Face that cuts gets no row.
@@ -49,7 +49,7 @@ fn face_word_and_rows(state: &State) -> (Word, Vec<String>) {
 
 #[test]
 fn an_all_air_face_reads_review_with_a_row_in_the_issues_card() {
-    let state = block_with_face(None);
+    let state = block_with_face(Some(Height::of(HeightReference::TopOfStock, 0.0)));
     let (word, rows) = face_word_and_rows(&state);
     assert_eq!(word, Word::Review, "the all-air Face is not OK: {rows:?}");
     assert_eq!(rows.len(), 1, "one row for the Face: {rows:?}");
@@ -57,7 +57,8 @@ fn an_all_air_face_reads_review_with_a_row_in_the_issues_card() {
 
 #[test]
 fn a_face_that_cuts_gets_no_row() {
-    let state = block_with_face(Some(Height::of(HeightReference::TopOfModel, 0.0)));
+    // A new Face with nothing set cuts down to the part top.
+    let state = block_with_face(None);
     let (word, rows) = face_word_and_rows(&state);
     assert!(rows.is_empty(), "{rows:?}");
     assert_ne!(word, Word::Review, "no note makes the word");

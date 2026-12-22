@@ -22,5 +22,6 @@ mod link_clear;
 mod lost_coverage_kind;
 mod refusal_ghost_frames;
 mod scallop_ceiling;
+mod scallop_cusp;
 
 mod refused_waterline_entry;

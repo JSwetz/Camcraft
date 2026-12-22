@@ -18,6 +18,9 @@ use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use super::*;
 use crate::viewport::{Camera, View3D};
 
+// #8033: the spiral link styles' levels, in the shell.
+mod spiral;
+
 const SHOT: (u32, u32) = (1200, 760);
 
 #[ignore = "screenshot capture for #7470, run by hand with CAMCRAFT_7470_LADDER_OUT set"]

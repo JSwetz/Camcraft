@@ -321,6 +321,16 @@ impl Region {
     /// [`offset`](Self::offset) with mitred joins: a grown rectangle stays a
     /// rectangle (M11.5's sharp corner style). Same refusals, same lattice.
     pub fn offset_sharp(&self, d: f64) -> Result<Region, GeoError> {
+        self.offset_mitre(d, MITER_LIMIT)
+    }
+
+    /// [`offset_sharp`](Self::offset_sharp) with the mitre limit `limit`
+    /// (a ratio of the offset; a corner whose mitre reaches past it is
+    /// squared off). #7434: control compensation's undersize wall.
+    pub fn offset_mitre(&self, d: f64, limit: f64) -> Result<Region, GeoError> {
+        if !limit.is_finite() {
+            return Err(GeoError::Invalid("non-finite mitre limit".into()));
+        }
         if !d.is_finite() {
             return Err(GeoError::Invalid("non-finite offset distance".into()));
         }
@@ -332,7 +342,7 @@ impl Region {
             d * SCALE,
             JoinType::Miter,
             EndType::Polygon,
-            MITER_LIMIT,
+            limit,
             ARC_TOL_UNITS,
         )))
     }

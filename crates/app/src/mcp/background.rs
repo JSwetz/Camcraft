@@ -26,11 +26,15 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 
 use super::{tool_err, tool_ok, Server, MAX_LINE_BYTES};
-use crate::commands::{GenRead, StagedGeneration};
+use crate::commands::{FinishedProgramRound, GenRead, StagedGeneration};
 use crate::jobs::{self, GenRun, Landed, Outcome, Started};
 use crate::model;
 use crate::operation::OpStatus;
 use crate::script::api;
+use wire::{cancelled_request, tool_call_id, Call};
+
+mod program;
+mod wire;
 
 // #7121: a running generate whose operation is gone ends at once.
 mod deleted;
@@ -45,6 +49,8 @@ pub(super) enum Event {
     Failed(std::io::Error),
     /// A worker finished the job of `ticket`.
     Done { ticket: u64, result: Box<Outcome> },
+    /// #6837: a worker finished one round of `generate {"all": true}`, or its text when it panicked.
+    ProgramDone { ticket: u64, round: Result<Box<FinishedProgramRound>, String> },
 }
 
 /// A test hook: each worker waits for one message before it runs.
@@ -54,6 +60,7 @@ pub(super) type Gate = Arc<Mutex<Receiver<()>>>;
 pub(super) struct Background {
     events: SyncSender<Event>,
     running: Option<Running>,
+    program: Option<program::ProgramRun>,
     next_ticket: u64,
 }
 
@@ -75,7 +82,7 @@ struct Running {
 
 impl Server {
     fn generating(&self) -> bool {
-        self.bg.as_ref().is_some_and(|b| b.running.as_ref().is_some_and(|r| !r.cancelled))
+        self.bg.as_ref().is_some_and(|b| b.running.as_ref().is_some_and(|r| !r.cancelled) || b.program.as_ref().is_some_and(|p| !p.cancelled))
     }
 
     fn on_event(&mut self, ev: Event) -> Option<String> {
@@ -83,6 +90,7 @@ impl Server {
             Event::Line(Ok(line)) => self.on_line(&line),
             Event::Line(Err(msg)) => Some(super::parse_error(&msg)),
             Event::Done { ticket, result } => self.on_done(ticket, *result).map(|v| v.to_string()),
+            Event::ProgramDone { ticket, round } => self.on_program_done(ticket, round).map(|v| v.to_string()),
             Event::Eof | Event::Failed(_) => None,
         }
     }
@@ -95,8 +103,10 @@ impl Server {
             self.cancel(&id);
             return None;
         }
-        if let Some((id, names)) = generate_call(&msg) {
-            return self.start(id, names).map(|v| v.to_string());
+        match wire::generate_call(&msg) {
+            Some((id, Call::Names(names))) => return self.start(id, names).map(|v| v.to_string()),
+            Some((id, Call::Program)) => return self.start_program(id).map(|v| v.to_string()),
+            None => {}
         }
         // `open_project` and `new_document` (#6880) replace the world that the
         // worker's result lands in.
@@ -114,12 +124,14 @@ impl Server {
     }
 
     fn running_name(&self) -> Option<String> {
-        self.bg.as_ref().and_then(|b| b.running.as_ref()).map(|r| r.current.clone())
+        let bg = self.bg.as_ref()?;
+        bg.running.as_ref().map(|r| r.current.clone()).or_else(|| bg.program.as_ref().map(|p| p.current.clone()))
     }
 
     /// Keep a cancelled worker in the single-worker budget until it finishes.
     /// MCP: no answer goes out for a cancelled request.
     fn cancel(&mut self, id: &Value) {
+        self.cancel_program(id);
         let Some(bg) = self.bg.as_mut() else { return };
         if let Some(run) = bg.running.as_mut().filter(|r| r.id == *id) {
             run.cancelled = true;
@@ -266,39 +278,15 @@ fn hold(gate: Gate) -> jobs::BeforeRun {
     })
 }
 
-/// A `tools/call` of `generate` that the background lane takes: a request
-/// with an id and no argument but an optional non-empty `name`. Each other
-/// form goes to the synchronous handler, which answers or refuses it.
+/// A `tools/call` of `generate` that a named-operations lane takes (the
+/// live window's worker, #7031): a request with an id and no argument but
+/// an optional non-empty `name` (#6837: or `all` false or null). Each other
+/// form, `all: true` included, goes to the synchronous handler.
 pub(super) fn generate_call(msg: &Value) -> Option<(Value, Vec<Value>)> {
-    let id = tool_call_id(msg, "generate")?;
-    let names = match msg.get("params").and_then(|p| p.get("arguments")) {
-        None | Some(Value::Null) => Vec::new(),
-        Some(Value::Object(a)) if a.is_empty() => Vec::new(),
-        Some(Value::Object(a)) if a.len() == 1 => match a.get("name") {
-            Some(Value::Null) => Vec::new(),
-            Some(Value::String(n)) if !n.is_empty() => vec![json!(n)],
-            _ => return None,
-        },
-        Some(_) => return None,
-    };
-    Some((id, names))
-}
-
-/// The id of a well-formed `tools/call` request of tool `name`.
-fn tool_call_id(msg: &Value, name: &str) -> Option<Value> {
-    let id = msg.get("id")?;
-    // Match the synchronous handler: every non-null id gets an answer.
-    let id_ok = !id.is_null();
-    let call = msg.get("jsonrpc") == Some(&json!("2.0"))
-        && msg.get("method").and_then(Value::as_str) == Some("tools/call")
-        && msg.get("params").and_then(|p| p.get("name")).and_then(Value::as_str) == Some(name);
-    (id_ok && call).then(|| id.clone())
-}
-
-/// The `requestId` of a `notifications/cancelled` notification.
-fn cancelled_request(msg: &Value) -> Option<Value> {
-    let note = msg.get("id").is_none() && msg.get("method").and_then(Value::as_str) == Some("notifications/cancelled");
-    note.then(|| msg.get("params").and_then(|p| p.get("requestId")).cloned()).flatten()
+    match wire::generate_call(msg)? {
+        (id, Call::Names(names)) => Some((id, names)),
+        (_, Call::Program) => None,
+    }
 }
 
 /// The stdio loop with the background lane: a reader thread moves lines
@@ -308,7 +296,7 @@ pub(super) fn serve_with<R: BufRead + Send + 'static>(mut server: Server, input:
     // One queued event plus the reader's current line bounds input memory.
     // Worker completion shares the queue and cannot grow it.
     let (tx, rx) = mpsc::sync_channel(1);
-    server.bg = Some(Background { events: tx.clone(), running: None, next_ticket: 0 });
+    server.bg = Some(Background { events: tx.clone(), running: None, program: None, next_ticket: 0 });
     // A generic blocking reader cannot be interrupted. Give it owned input so
     // an output error can return immediately. It exits on its next read/send
     // after the session drops the receiver, without retaining the session.
@@ -381,7 +369,7 @@ mod tests {
             cancelled: false,
         };
         let mut server = Server::new();
-        server.bg = Some(Background { events, running: Some(run), next_ticket: 1 });
+        server.bg = Some(Background { events, running: Some(run), program: None, next_ticket: 1 });
         server.cancel(&json!(11));
         assert!(!stop.load(std::sync::atomic::Ordering::Relaxed), "another request's cancel");
         server.cancel(&json!(10));

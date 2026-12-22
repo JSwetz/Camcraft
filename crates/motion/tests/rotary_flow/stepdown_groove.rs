@@ -24,7 +24,7 @@ pub(crate) const BLANK_R: f64 = 11.0;
 const FLOOR_R: f64 = 6.0;
 
 /// A body of revolution about world Z from its (R, v) profile.
-fn revolve(profile: &[(f64, f64)], nth: usize) -> Vec<Triangle> {
+pub(crate) fn revolve(profile: &[(f64, f64)], nth: usize) -> Vec<Triangle> {
     let mut f = Vec::new();
     for i in 0..nth {
         let (th, thn) = (TAU * i as f64 / nth as f64, TAU * (i + 1) as f64 / nth as f64);

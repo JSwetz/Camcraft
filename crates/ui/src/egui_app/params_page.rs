@@ -321,6 +321,9 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
             | OpParams::Pocket { floor_stock, .. } = params
     {
         prop_row(ui, "Floor stock", |ui| num(ui, u, floor_stock));
+        if matches!(params, OpParams::Face { .. }) {
+            hint(ui, "Floor stock is material left above the finished face.");
+        }
         if let Some(why) = params.face_floor_stock_refusal() {
             super::layout::consequence(ui, why);
         }

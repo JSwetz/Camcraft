@@ -118,9 +118,10 @@ machine:
 
 ## The tool
 
-Use a 1/8 in ball-nose end mill. Rotary Parallel requires a ball-nose tool
-even for this plain cylinder; it refuses a flat end mill. The rounded tip
-follows the radial contact points of the pass.
+Use a 1/8 in ball-nose end mill. Its rounded tip follows the radial contact
+points of the pass. Rotary Parallel also plans with a flat end mill or a
+bull-nose tool, but such a program cannot post yet: the stock it leaves is
+not measured. For a part that you want to cut, use the ball-nose tool.
 
 Click {{ <icon name="tools" /> }} **Tools**, then **New tool…**. Set **Type** to **Ball nose** and
 type these values:

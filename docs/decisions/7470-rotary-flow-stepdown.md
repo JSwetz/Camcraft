@@ -112,7 +112,9 @@ cylinder.
     that clearance cylinder.
   - Pinned where the stock term binds (blank 10.5, ball 2: 12.5 against
     the part's 12.3 and the user's 12).
-- **The spiral styles are refused with a stepdown.** A spiral keeps the
+- **The spiral styles are refused with a stepdown.** (Superseded by #8033:
+  a spiral does not have to skip its air; see
+  `8033-flow-spiral-stepdown.md`.) A spiral keeps the
   tool in the cut across passes, so the passes cannot be split into spans.
   "Rotary Flow: a stepdown needs the Lift link style" is the refusal, and
   the Lift style is the way back. The tangential leads (#6762) still apply
@@ -191,7 +193,7 @@ cylinder.
   hold it per level". It must give the same program, move for move.
 - Squeezing a ladder that needs more levels than max passes. That would
   cut more than the stepdown, silently.
-- A spiral style on the roughing levels with Lift spans. That mixes two
+- (Superseded by #8033.) A spiral style on the roughing levels with Lift spans. That mixes two
   link laws in one program. A finishing operation with the spiral after a
   stepdown roughing operation does the same job.
 

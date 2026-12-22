@@ -7,6 +7,7 @@
 //!
 //! Provenance: our own tests, carried from the app's first gizmo steps.
 
+use camcraft_app::testkit;
 use camcraft_app::geometry::{feature, transform_point, Point3};
 use camcraft_app::operation::{FeatureSel, GeoSel};
 use camcraft_app::schema::STOCK_NAME;
@@ -988,7 +989,7 @@ mod preview_tests {
         // so swap the mesh through the app's write chokepoint - the top
         // face moves to z 8 and every picked id goes stale.
         let part = model::find_by_name(&state.world, "part").expect("part");
-        model::set_facets(
+        testkit::land_facets(
             &state.world,
             &part,
             cube(Point3::ZERO, Point3::new(10.0, 10.0, 8.0)).facets,

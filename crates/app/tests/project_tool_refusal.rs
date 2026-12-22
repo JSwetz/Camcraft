@@ -4,10 +4,12 @@
 //! (`project::open`) on a saved file with one field broken.
 //! #8000: a control character in a tool name, at the load and at each
 //! other door a name enters by (`control_chars`).
+//! #8065: the same law for setup and operation names
+//! (`setup_operation_names`).
 //!
 //! Gate map (#1186): covers app::project (validate: the tool arm),
 //! tools::tool_sanity, tools::tool_name, app::tool_library,
-//! app::commands (tool, tool_import, tool_rename).
+//! app::commands (tool, tool_import, tool_rename, setup, operation).
 //! Lane shape (M4.4): runs in seconds.
 //!
 //! Provenance: our own fixtures over our own load law.
@@ -21,6 +23,8 @@ use camcraft_app::world::new_world;
 
 #[path = "project_tool_refusal/control_chars.rs"]
 mod control_chars;
+#[path = "project_tool_refusal/setup_operation_names.rs"]
+mod setup_operation_names;
 
 /// A saved project with one catalog end mill named "T1", as JSON.
 fn saved() -> Value {

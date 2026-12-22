@@ -83,7 +83,9 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
     let holder = crate::tool_body::stack(&geom, job.body.as_ref()).with_neck(job.neck.clone());
     let cutter = verify::Cutter::of(&job.tool).with_body(&geom, &holder);
     let cutter = super::thread_op::root_cutter(cutter, &job.tool, &job.params);
-    let stl = stock_to_leave_of(&job.params);
+    // #7434: a kept part is judged at 0 or more, as generation does: an
+    // undersize wall moves off its own chain, never into a kept part.
+    let stl = stock_to_leave_of(&job.params).max(0.0);
     let excess = job.material.excess;
     // Generation's split (`generate::run_job_arms`): on a stock source an
     // Engrave or Trace marks the parts (budgeted), a Drill, Bore or Thread

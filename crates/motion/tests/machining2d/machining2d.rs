@@ -371,7 +371,10 @@ fn degenerate_parameters_are_refused_before_any_geometry() {
         },
     ];
     for p in cases {
-        assert!(matches!(face(&r, &p), Err(GenError::Invalid(_))), "{p:?}");
+        assert!(
+            matches!(face(&r, &p), Err(GenError::Invalid(_) | GenError::Field { .. })),
+            "{p:?}"
+        );
     }
     assert!(matches!(
         face(&Region::empty(), &params()),
@@ -864,7 +867,7 @@ fn contour_refuses_bad_input() {
     let cases = [
         {
             let mut p = cp();
-            p.stock_to_leave = -0.1;
+            p.stock_to_leave = -p.tool_diameter * 0.5; // #7434: -r is the first refused
             p
         },
         {

@@ -76,7 +76,7 @@ mod pick_adaptive; mod pick_tabs; // #7882
 mod pick_kinds;
 pub use pick_kinds::*;
 mod seed;
-pub use seed::{free_name, free_name_avoiding, seed_condition, seed_for_tool, seed_params};
+pub use seed::{free_name, free_name_avoiding, seed_condition, seed_face_plane, seed_for_tool, seed_params};
 pub mod tool_law;
 pub mod tool_gate;
 mod indexable_gate;
@@ -426,7 +426,7 @@ pub(crate) use turning_pick_verdict::fixture_pick_links;
 mod turning_pick_steel;
 pub(crate) use turning_pick_steel::picked_tool_steel_hits;
 mod turning_stock;
-pub use air_law::{AIR_NOTE, FACE_AIR_NOTE};
+pub use air_law::{AIR_NOTE, FACE_AIR_LEAD, FACE_AIR_NOTE};
 pub use generate::*;
 // #5680: the program ahead (`crate::rest`) reads each operation's leave.
 pub(crate) use generate::stock_to_leave_of;

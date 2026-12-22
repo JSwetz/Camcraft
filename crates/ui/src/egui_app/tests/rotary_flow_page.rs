@@ -21,6 +21,12 @@ use super::super::dialog_tests::page;
 /// The dialog's `opened` shape with the ball the flow band cuts with
 /// (BN-0600): stock, part, tool, one Rotary Flow "Op".
 pub(super) fn opened_flow() -> State {
+    opened_with_ball(camcraft_app::operation::OpType::RotaryFlow)
+}
+
+/// [`opened_flow`]'s shape for any kind: stock, part, BN-0600, one
+/// `kind` "Op", its Passes tab open.
+pub(super) fn opened_with_ball(kind: camcraft_app::operation::OpType) -> State {
     let mut state = State::new();
     state.pending.push_back(CommandKind::SetStock {
         shape: StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 },
@@ -47,7 +53,7 @@ pub(super) fn opened_flow() -> State {
             "Op",
             "BN-0600",
             camcraft_app::operation::SrcRef::Stock,
-            quick_params(camcraft_app::operation::OpType::RotaryFlow as usize),
+            quick_params(kind as usize),
         )
         .expect("operation"),
     );
@@ -61,7 +67,7 @@ pub(super) fn opened_flow() -> State {
 
 /// Every painted text of the last frame, as `structural::painted` walks
 /// it, on the properties-page harness.
-fn painted_texts(h: &Harness<'static, State>) -> Vec<String> {
+pub(super) fn painted_texts(h: &Harness<'static, State>) -> Vec<String> {
     fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
         match shape {
             egui::Shape::Text(t) => out.push(t.galley.text().to_owned()),

@@ -33,12 +33,16 @@ use camcraft_pathkernel::Verdict;
 /// edge line, where the air approach of #4254 feeds at depth from the edge
 /// band into the start of a piece, and the control reads the cuts only.
 /// The link read names these stretches; the cause is in
-/// `docs/decisions/4260-k3-stock-edge-read.md`. The path is the cuts-only
+/// `docs/decisions/4260-k3-stock-edge-read.md`. Since #4555 the stock raster
+/// marks each cell that a stock or part edge crosses: the disc Outside row
+/// with constant engagement went from [344, 122, 0] to [350, 122, 0]. The
+/// six new moves sit on the stock edge line, and the link read still names
+/// them, so the unnamed count stays 0. The path is the cuts-only
 /// path of the plan (`cuts_path_with`): the approach stretches are its
 /// feeds.
 const READ: [(&str, &str, [u32; 3], [u32; 3]); 4] = [
     ("disc", "Inside", [3507, 173, 0], [833, 173, 0]),
-    ("disc", "Outside", [415, 145, 0], [344, 122, 0]),
+    ("disc", "Outside", [415, 145, 0], [350, 122, 0]),
     ("dog bone", "Inside", [2587, 173, 0], [581, 173, 0]),
     ("dog bone", "Outside", [739, 180, 0], [683, 143, 0]),
 ];

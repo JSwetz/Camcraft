@@ -25,7 +25,7 @@
 //! Provenance: our own memoization of the kernel's own pass planning;
 //! no vendor material consulted.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -35,7 +35,9 @@ use crate::machining2d::GenError;
 use super::axis::Axis;
 use super::radial_drop::RadialDrop;
 use super::rotary_flow_pass::flow_pass;
+use super::rotary_flow_ramp::SeamLink;
 use super::rotary_flow_sense::{orient_band, SenseCtx};
+use super::rotary_flow_spiral::SpiralOut;
 use super::rotary_flow_unwrap::{Basis, Unwrapped};
 
 /// One band's planned pattern: its passes' ball centres, each walked
@@ -45,6 +47,9 @@ pub(super) struct BandPattern {
     pub band: Vec<Vec<Point3>>,
     pub forward: Vec<bool>,
     pub capped: bool,
+    /// The seam links between the passes, planned once like them where a
+    /// stepdown cuts a lap spiral (`rotary_flow_wind`).
+    pub seams: OnceCell<Vec<SeamLink>>,
 }
 
 /// What one band's pattern reads.
@@ -79,11 +84,14 @@ struct Key {
     r: u64,
     tol_chord: u64,
     climb: bool,
+    /// The continuous spiral over the band, not its passes.
+    wind: bool,
 }
 
 impl Key {
-    fn of(w: &Passes<'_>) -> Self {
+    fn of(w: &Passes<'_>, wind: bool) -> Self {
         Key {
+            wind,
             basis: w.basis.clone(),
             k: w.k,
             passes: w.passes.clone(),
@@ -110,15 +118,37 @@ impl PatternMemo {
     }
 }
 
-/// The band's pattern: the memo's own where it holds one under the same
+/// The band's passes: the memo's own where it holds one under the same
 /// key, else planned (and kept, when there is a memo).
 pub(super) fn plan_band(memo: Option<&PatternMemo>, w: &Passes<'_>) -> Result<Rc<BandPattern>, GenError> {
-    let Some(memo) = memo else { return plan(w).map(Rc::new) };
-    let key = Key::of(w);
+    held_or(memo, w, false, || plan(w))
+}
+
+/// The continuous spiral over the band (one curve, `wind`'s), kept and
+/// handed on the same way.
+pub(super) fn plan_wind(
+    memo: Option<&PatternMemo>,
+    w: &Passes<'_>,
+    wind: impl FnOnce() -> Result<SpiralOut, GenError>,
+) -> Result<Rc<BandPattern>, GenError> {
+    held_or(memo, w, true, || {
+        let out = wind()?;
+        Ok(BandPattern { band: vec![out.centers], forward: vec![true], capped: out.depth_capped, seams: OnceCell::new() })
+    })
+}
+
+fn held_or(
+    memo: Option<&PatternMemo>,
+    w: &Passes<'_>,
+    wind: bool,
+    plan: impl FnOnce() -> Result<BandPattern, GenError>,
+) -> Result<Rc<BandPattern>, GenError> {
+    let Some(memo) = memo else { return plan().map(Rc::new) };
+    let key = Key::of(w, wind);
     if let Some((_, hit)) = memo.held.borrow().iter().find(|(k, _)| *k == key) {
         return Ok(Rc::clone(hit));
     }
-    let planned = Rc::new(plan(w)?);
+    let planned = Rc::new(plan()?);
     memo.plans.set(memo.plans.get() + 1);
     memo.held.borrow_mut().push((key, Rc::clone(&planned)));
     Ok(planned)
@@ -135,7 +165,7 @@ fn plan(w: &Passes<'_>) -> Result<BandPattern, GenError> {
         band.push(out.centers);
     }
     let forward = orient_band(w.sense, &mut band, w.climb, w.k + 1)?;
-    Ok(BandPattern { band, forward, capped })
+    Ok(BandPattern { band, forward, capped, seams: OnceCell::new() })
 }
 
 #[cfg(test)]

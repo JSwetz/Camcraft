@@ -1,6 +1,6 @@
 //! Laws (f) and (f2), the finish-envelope verdict and posed contact.
 //! Ball-rolling paths use `stock_sim::envelope_scan`. Straight (upright
-//! or leaning, #7520) flat and bull-nose cuts use the solid sweep for gouge; a Waterline of
+//! or leaning, #7520; rotary too, #7523) flat and bull-nose cuts use the solid sweep for gouge; a Waterline of
 //! them at a stated stepdown has its rest measured (`shaped_rest`,
 //! #1531), any other leaves rest unjudged.
 
@@ -85,15 +85,10 @@ pub(super) fn finish_envelope(
             .iter()
             .position(|m| m.kind != MoveKind::Rapid)
             .unwrap_or(0);
-        // #7520: the radial law of the rotary kinds measures a ball. A
-        // flat or bull-nose cutter there is not measured by it: said by
-        // name, and the post stays held - never read as a ball.
-        if cx.mode == Mode::Rotary && !nose_centers && cx.cutter.is_some_and(|c| c.corner_r < c.radius) {
-            warns.push(Warning::EnvelopeUnjudged { at: first_cut, why: EnvelopeUnjudgedWhy::Unjudgeable });
-            return;
-        }
-        if cx.mode == Mode::Envelope
-            && !nose_centers
+        // #7523: the radial law of the rotary kinds measures a ball; a
+        // flat or bull-nose cutter there is swept on its real shape below
+        // (#7520's posed sweep), its rest unjudged - never read as a ball.
+        if !nose_centers
             && let Some(cutter) = cx.cutter.filter(|c| {
                 // #1531: a flat end mill (corner 0) too. Turning tools
                 // never reach here: they state a nose, and their kinds
@@ -106,8 +101,9 @@ pub(super) fn finish_envelope(
                 // its rest measured; any other path leaves it unjudged.
                 Ok(gouge) => match (gouge, cx.level_stepdown.zip(cx.finish_tol)) {
                     // #7520: the rest of a leaning path is not measured by the
-                    // upright level law; it stays unjudged and held.
-                    (None, Some((s, tol))) if !path.moves.iter().any(|m| m.axis.as_ref().is_some_and(|a| !is_upright(a))) => warns.extend(super::shaped_rest::judge(path, cx, cutter, tol, s, first_cut)),
+                    // upright level law; it stays unjudged and held (a rotary
+                    // path too, #7523: the level law is a Waterline's).
+                    (None, Some((s, tol))) if cx.mode == Mode::Envelope && !path.moves.iter().any(|m| m.axis.as_ref().is_some_and(|a| !is_upright(a))) => warns.extend(super::shaped_rest::judge(path, cx, cutter, tol, s, first_cut)),
                     (gouge, _) => {
                         warns.extend(gouge.map(|at| Warning::Gouge { at }));
                         warns.push(Warning::RestUnjudged { at: first_cut, cells: 0, claims: 0 });
@@ -117,6 +113,12 @@ pub(super) fn finish_envelope(
                 // #7036: it says so by name, never as a gouge it did not measure.
                 Err((at, why)) => warns.push(Warning::EnvelopeUnjudged { at, why }),
             }
+            return;
+        }
+        // #7520: any other non-ball cutter (a cone, an undercut) is not
+        // measured by the rotary radial law: said by name, post held.
+        if cx.mode == Mode::Rotary && !nose_centers && cx.cutter.is_some_and(|c| c.corner_r < c.radius) {
+            warns.push(Warning::EnvelopeUnjudged { at: first_cut, why: EnvelopeUnjudgedWhy::Unjudgeable });
             return;
         }
         let verdict = match cx.model.zip(cx.finish_tol) {

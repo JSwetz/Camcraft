@@ -19,6 +19,7 @@ mod posed_band_cylinder;
 mod posed_fixture;
 mod posed_fixture_midpose;
 mod sim_bundle;
+mod sim_bundle_plan;
 mod undercut_fixture_envelope;
 mod urdf_fixture;
 mod urdf_load;

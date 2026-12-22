@@ -26,3 +26,39 @@ impl TorchLaw {
         true
     }
 }
+
+/// The trace label of one torch dwell (#7880). The seconds keep three
+/// decimal places, the same text `cnc.rs` wrote before the split.
+#[must_use]
+pub fn label(secs: f64) -> String {
+    format!("torch dwell {secs:.3} s")
+}
+
+/// The `.cnc` line of one torch dwell, with its newline (#7880).
+#[must_use]
+pub fn write_line(secs: f64) -> String {
+    let mut s = crate::cl::torch_dwell_word(secs);
+    s.push('\n');
+    s
+}
+
+/// Seconds of a dwell record, or `None` when the line is not one (#7880).
+/// A malformed dwell is an error. The caller passes the record text, not
+/// a leading `; `.
+pub fn parse_secs(line: &str) -> Result<Option<f64>, String> {
+    crate::cl::parse_torch_dwell(line)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{label, parse_secs, write_line};
+
+    #[test]
+    fn a_torch_dwell_label_and_line_round_trip() {
+        assert_eq!(label(1.5), "torch dwell 1.500 s");
+        let line = write_line(1.5);
+        assert_eq!(line, "DWELL 1500\n");
+        assert_eq!(parse_secs(line.trim_end()).unwrap(), Some(1.5));
+        assert_eq!(parse_secs("MARK").unwrap(), None);
+    }
+}

@@ -63,7 +63,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
                 shank_avoid_editor(ui, shank_avoid);
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
-                hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Levels drop by 2 x sqrt(tool radius x cusp height), so the cusp under the ball stays within it");
+                hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Levels drop by 2 x sqrt(tool radius x cusp height), so the cusp under the ball is about the cusp height (a little more at a coarse cusp height)");
                 hint(ui, "the rings are the waterline's; the leaning spindle is what makes this a 5-axis op");
                 auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", *tolerance * 0.25, |ui, c| num(ui, u, c));
                 hint(ui, "chord fit: the allowed chord error when fitted lines and arcs follow the model. Auto: a quarter of the cusp height, what every program posted before this field existed");
@@ -121,7 +121,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
                 shank_avoid_editor(ui, shank_avoid);
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
-                hint(ui, "the finish budget: lines are spaced and levels drop from the cusp height, so the cusp under the ball stays within it");
+                hint(ui, "the finish budget: lines are spaced and levels drop from the cusp height, so the cusp under the ball is about the cusp height (a little more at a coarse cusp height)");
                 auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", *tolerance * 0.25, |ui, c| num(ui, u, c));
                 hint(ui, "chord fit: the allowed chord error when fitted lines and arcs follow the model. Auto: a quarter of the cusp height, what every program posted before this field existed");
             }
@@ -181,7 +181,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
                 shank_avoid_editor(ui, shank_avoid);
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
-                hint(ui, "the finish budget: lines are spaced and levels drop from the cusp height, so the cusp under the ball stays within it");
+                hint(ui, "the finish budget: lines are spaced and levels drop from the cusp height, so the cusp under the ball is about the cusp height (a little more at a coarse cusp height)");
                 hint(ui, "the lines follow the surface's own least-curving direction; flat ground is cut in straight passes");
                 auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", *tolerance * 0.25, |ui, c| num(ui, u, c));
                 hint(ui, "chord fit: the allowed chord error when fitted lines and arcs follow the model. Auto: a quarter of the cusp height, what every program posted before this field existed");
@@ -319,7 +319,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 hint(ui, "Lift: every pass retracts onto the link cylinder and steps over, as always. Spiral: the tool stays in the cut - on a full band (both edges closed loops within the stepover) one continuous spiral advances one stepover per revolution, entering on the first edge and leaving on the second; on an open pair one ramp on the band surface advances one stepover per lap, and where the surface cannot certify the crossing, the Lift hop stands. Spiral lap: the lap+link ramp kept selectable, even on a full band. Refused on a machine whose C travel is limited (no link to unwind the C at)");
                 super::rotary_flow_lean::lean_rows(ui, lead_deg, lag_deg, max_tilt_deg, *lateral_shift);
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
-                hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. The flow passes blend between the picked chains and the cusps between them stay within it");
+                hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. The flow passes blend between the picked chains and the cusps between them are about the cusp height (a little more at a coarse cusp height)");
                 hint(ui, "the guides: each side is the picked edge chains joined end to end - Side A, Side B on the Geometry tab; the whole picks of a side wrap the part, a partial side falls back to the band between the sides as picked (the notes say so)");
             }
             if tab == SEC_FEEDS {

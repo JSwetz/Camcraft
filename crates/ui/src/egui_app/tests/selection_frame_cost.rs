@@ -5,6 +5,7 @@
 //! Provenance: our own frame-cost law over our own shell; no vendor
 //! material consulted.
 
+use camcraft_app::testkit;
 use camcraft_app::commands::ImportModel;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, feature};
 use camcraft_app::operation::{self, GeoSel, OpType};
@@ -165,7 +166,7 @@ fn a_selection_change_or_a_landing_is_a_new_answer() {
     {
         let st = &h.state().state;
         let e = model::find_by_name(&st.world, "tray").expect("tray");
-        model::set_facets(&st.world, &e, tray(70.0).into());
+        testkit::land_facets(&st.world, &e, tray(70.0).into());
     }
     h.run_steps(2);
     let after = counts();

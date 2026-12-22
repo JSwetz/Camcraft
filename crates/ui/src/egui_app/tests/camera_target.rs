@@ -4,6 +4,7 @@
 //! the readings are equal and lie on the part, not at the envelope centre.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
+use camcraft_app::testkit;
 use super::*;
 use camcraft_app::machine::{self, AxisLimits, Machine};
 
@@ -24,7 +25,7 @@ fn mill() -> Machine {
 /// The seeded demo (block, fitted stock, WCS) with the mill mounted.
 fn seeded_with_mill() -> State {
     let state = ShellUi::seeded().state;
-    machine::set(&state.world, "pivot.mch", Some(&mill()));
+    testkit::machine(&state.world, "pivot.mch", Some(&mill()));
     state
 }
 

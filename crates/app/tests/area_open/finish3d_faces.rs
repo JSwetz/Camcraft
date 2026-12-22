@@ -12,6 +12,10 @@
 use super::*;
 use camcraft_app::geometry::{Mesh, Triangle};
 
+// #8063: an include that limits nothing leaves the path of a 3D Finish alone.
+#[path = "finish3d_include.rs"]
+mod finish3d_include;
+
 /// The catalog ball, 3 mm across.
 const BALL: &str = "BN-0300";
 const BALL_R: f64 = 1.5;

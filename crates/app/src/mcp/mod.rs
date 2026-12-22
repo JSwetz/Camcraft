@@ -132,6 +132,7 @@ mod accessory_tools;
 mod plate_tools;
 mod modvise_tools;
 // #547: a sinker electrode generated from a cavity's picked faces.
+mod sim_job_tools;
 mod sinker_tools;
 mod units_tools;
 // #1538: Fit to Models over the parts, never the fixtures.

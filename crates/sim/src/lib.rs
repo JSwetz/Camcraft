@@ -36,6 +36,8 @@ pub mod sim;
 // #2608: the operation steps of the simulation timeline.
 mod sim_steps;
 pub mod solid_rest;
+// #8129: a column of overlapping bodies read as their union.
+mod solid_union;
 pub mod stock_sim;
 // #7121: the stop point of the verifier's plane scan.
 pub mod stop;

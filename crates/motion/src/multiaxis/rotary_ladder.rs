@@ -167,6 +167,9 @@ pub(super) struct Air<'a> {
     /// own centre alone) and no flat-face law in the frame (#7380: the
     /// law's stations are its own, never the level above's).
     retrace: Option<f64>,
+    /// The ball-centre radius the level above held outside, whatever the
+    /// lean (#8033: where a dive goes under it).
+    above_hold: Option<f64>,
     skipped: &'a Cell<usize>,
     read: Option<&'a StockRead>,
     trace: Option<&'a Trace>,
@@ -177,9 +180,10 @@ impl<'a> Air<'a> {
     pub(super) fn new(ax: &'a Axis, basis: &'a Basis, spec: AirSpec<'a>, c: &AxisControl) -> Self {
         let lean = (c.lead_deg.abs() + c.lag_deg.abs()).to_radians();
         let still = c.lead_deg == 0.0 && c.lag_deg == 0.0 && basis.flats.is_none();
-        let retrace = spec.above.filter(|a| still && a.is_finite()).map(|a| a + spec.r);
+        let above_hold = spec.above.filter(|a| a.is_finite()).map(|a| a + spec.r);
+        let retrace = above_hold.filter(|_| still);
         let AirSpec { stock_r, r, floor, skipped, read, trace, retraced, .. } = spec;
-        Air { ax, basis, stock_r, r, lean, floor, retrace, skipped, read, trace, retraced }
+        Air { ax, basis, stock_r, r, lean, floor, retrace, above_hold, skipped, read, trace, retraced }
     }
 
     /// The pass's ball centres held outside the level's floor: a centre
@@ -215,14 +219,43 @@ impl<'a> Air<'a> {
     /// the whole tool swept clear of the stock read by station, or a
     /// move a level above cut, tips and poses bit for bit.
     pub(super) fn is_air(&self, a: Point3, b: Point3) -> bool {
+        self.retraces(a, b) || self.misses(a, b)
+    }
+
+    /// Both centres stand outside the level above's floor plus the ball,
+    /// where that test may run at all.
+    pub(super) fn retraces(&self, a: Point3, b: Point3) -> bool {
         let rho = |q: Point3| {
             let w = self.perp(q);
             w.dot(w).sqrt()
         };
+        self.retrace.is_some_and(|need| rho(a) >= need && rho(b) >= need)
+    }
+
+    /// The other tests of [`is_air`](Self::is_air): outside the stock,
+    /// by either read, or a motion a level above emitted.
+    pub(super) fn misses(&self, a: Point3, b: Point3) -> bool {
         self.outside(a, b)
-            || self.retrace.is_some_and(|need| rho(a) >= need && rho(b) >= need)
             || self.retraced.is_some_and(|m| retraced(m, a, b))
             || self.read.is_some_and(|s| self.by_station(s, a, b))
+    }
+
+    /// What `rotary_ladder_wind` reads of the level.
+    pub(super) fn axis(&self) -> &Axis {
+        self.ax
+    }
+    pub(super) fn floor(&self) -> Option<f64> {
+        self.floor
+    }
+    pub(super) fn above_need(&self) -> Option<f64> {
+        self.retrace
+    }
+    pub(super) fn above_hold(&self) -> Option<f64> {
+        self.above_hold
+    }
+    /// Counts `n` more moves as skipped.
+    pub(super) fn skip(&self, n: usize) {
+        self.skipped.set(self.skipped.get() + n);
     }
 
     /// The station read of [`is_air`](Self::is_air): the frame's cut
