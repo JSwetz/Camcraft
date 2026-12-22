@@ -116,6 +116,9 @@ fn one_job_on_both_planners_gives_the_v1_path_and_the_v2_refusal() {
 #[path = "planner_compare_frames.rs"]
 mod frames;
 
+#[path = "planner_compare_cleared.rs"]
+mod cleared;
+
 /// The radius of the round pocket (#7774), the facets of its wall, its floor.
 const POCKET_R: f64 = 15.0;
 const FACETS: usize = 128;
@@ -291,18 +294,14 @@ fn v2_contour_of_a_pocket_that_nothing_roughed_is_refused_by_name() {
 }
 
 #[test]
-fn v2_contour_of_a_pocket_roughed_only_by_a_smaller_end_mill_is_refused_by_name() {
+fn v2_contour_of_a_pocket_roughed_by_a_smaller_end_mill_clears_with_its_own_radius() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    // A 4 mm roughing pass, read with this 6 mm tool's radius, would show
-    // more of the wall cleared than was cut: it is not read as cleared.
-    let (world, _h) = pocket_job(Some("EM-0400-2FL"));
+    // #7782: a 4 mm roughing pass is swept with its own 2 mm radius, so when
+    // it clears the full pocket to 0.2 mm leave, V2 plans cleanly.
+    let (world, mut h) = pocket_job(Some("EM-0400-2FL"));
     set_planner_choice(&world, true);
-    let Err(e) = GenerateOperation::new(&world, OP) else { panic!("a wall that only a smaller tool roughed is refused") };
-    // The pass is not read at all: read with the larger radius, it would
-    // seem to cut into the leave (a refusal for a different cause).
-    let why = "V2 contour needs the wall roughed first: no earlier operation of this setup with a flat end mill of 6.000 mm";
-    assert!(e.to_string().contains(why), "{e}");
-    assert!(cached(&world).is_none(), "a refusal leaves no toolpath");
+    h.execute(&world, GenerateOperation::new(&world, OP).expect("smaller end mill clears full pocket"));
+    assert!(cached(&world).is_some());
 }
 
 /// #7777: each lead, entry, pick and blend option that V2 does not plan

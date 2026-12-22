@@ -18,11 +18,11 @@ use super::super::contour_params::ContourParams;
 /// The longest piece of a keep-down line outside the cleared area (mm).
 const OUTSIDE: f64 = 1e-3;
 
-/// Where a lap ended, and the cutter-centre paths that cleared its level:
+/// Where a lap ended, and the physical material cleared at its level:
 /// the earlier passes and the laps of the level so far.
 pub(super) struct End {
     pub at: Point3,
-    pub cleared: Vec<Vec<Point2>>,
+    pub material: Region,
 }
 
 /// The link of kind `kind` from `end` to the plunge point `to` of the next
@@ -65,7 +65,7 @@ fn stay(cp: &ContourParams, end: &End, to: Point2, z: f64) -> Result<(), &'stati
         return Err(NOT_PROVED);
     }
     let r = cp.tool_diameter * 0.5;
-    let cleared = Region::sweep(&end.cleared, r).and_then(|u| u.offset(-r)).map_err(|_| NOT_PROVED)?;
+    let cleared = end.material.offset(-r).map_err(|_| NOT_PROVED)?;
     let out = cleared.clip_polyline(&[a, to], false).map_err(|_| NOT_PROVED)?;
     let outside: f64 = out.iter().flat_map(|s| s.windows(2)).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
     if outside <= OUTSIDE { Ok(()) } else { Err(NOT_PROVED) }

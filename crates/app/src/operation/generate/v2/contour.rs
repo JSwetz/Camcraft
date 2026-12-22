@@ -97,7 +97,7 @@ pub(in crate::operation::generate) fn plan_job(
     let turned: Vec<WallPass>;
     let passes = match job.yaw {
         Some(yw) => {
-            turned = passes.iter().map(|p| WallPass { moves: yw.enter_moves(&p.moves), leave: p.leave }).collect();
+            turned = passes.iter().map(|p| WallPass { moves: yw.enter_moves(&p.moves), leave: p.leave, tool: p.tool }).collect();
             &turned[..]
         }
         None => passes,

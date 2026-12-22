@@ -21,6 +21,20 @@ impl Region {
     /// Non-finite input or a non-positive radius is refused, never a
     /// guessed region (Prime Directive).
     pub fn sweep(paths: &[Vec<Point2>], r: f64) -> Result<Region, GeoError> {
+        Self::sweep_with_tol(paths, r, ARC_TOL_UNITS)
+    }
+
+    /// [`Region::sweep`] with round joins and round ends flattened to at most
+    /// `arc_tol` mm (clamped to `[1 nm, 5 um]`, matching [`Region::offset_fine`]).
+    pub fn sweep_fine(paths: &[Vec<Point2>], r: f64, arc_tol: f64) -> Result<Region, GeoError> {
+        if !(arc_tol.is_finite() && arc_tol > 0.0) {
+            return Err(GeoError::Invalid("sweep arc tolerance must be positive and finite".into()));
+        }
+        let tol = (arc_tol * SCALE).clamp(1e-3, ARC_TOL_UNITS);
+        Self::sweep_with_tol(paths, r, tol)
+    }
+
+    fn sweep_with_tol(paths: &[Vec<Point2>], r: f64, arc_tol_units: f64) -> Result<Region, GeoError> {
         if !(r.is_finite() && r > 0.0) {
             return Err(GeoError::Invalid("sweep radius must be positive and finite".into()));
         }
@@ -52,7 +66,7 @@ impl Region {
             JoinType::Round,
             EndType::Round,
             MITER_LIMIT,
-            ARC_TOL_UNITS,
+            arc_tol_units,
         )))
     }
 
@@ -114,5 +128,10 @@ mod tests {
         assert!(Region::sweep(&[vec![Point2::new(0.0, 0.0)]], 0.0).is_err());
         assert!(Region::sweep(&[vec![Point2::new(f64::NAN, 0.0)]], 1.0).is_err());
         assert!(Region::sweep(&[], 1.0).is_ok_and(|r| r.is_empty()));
+        assert!(Region::sweep_fine(&[vec![Point2::new(0.0, 0.0)]], 1.0, 0.0).is_err());
+        assert!(Region::sweep_fine(&[vec![Point2::new(0.0, 0.0)]], 1.0, f64::NAN).is_err());
+        let plain = Region::sweep(&[vec![Point2::new(0.0, 0.0), Point2::new(10.0, 0.0)]], 5.0).expect("plain");
+        let fine = Region::sweep_fine(&[vec![Point2::new(0.0, 0.0), Point2::new(10.0, 0.0)]], 5.0, 5e-4).expect("fine");
+        assert!(fine.loops()[0].points().len() > plain.loops()[0].points().len());
     }
 }

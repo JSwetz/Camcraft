@@ -7,10 +7,8 @@
 
 use super::credit;
 use crate::cl::Move;
-use crate::machining2d::WallPass;
 use crate::model;
 use crate::stock_sim;
-use crate::tools::ToolKind;
 use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
@@ -244,31 +242,10 @@ pub(super) fn digest_of(ahead: &[Ahead]) -> u64 {
     h.finish()
 }
 
+#[path = "wall_passes.rs"]
+mod wall_passes;
+pub use wall_passes::wall_passes;
+
 #[cfg(test)]
 #[path = "ahead_tests.rs"]
 mod tests;
-
-/// #7774: the passes of earlier operations that the V2 path planner reads as
-/// the cleared material of a 2D Contour (`docs/decisions/7774-v2-contour.md`).
-/// The passes ahead of `name` that can prove a wall of a tool of radius
-/// `tool_r` cleared. A suppressed operation is left out (its cut is not
-/// made), as is each tool that is not a flat end mill of this diameter,
-/// and each operation with no current path on record. Another setup's
-/// cuts are not read.
-#[must_use]
-pub fn wall_passes(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Vec<WallPass> {
-    let ahead = ahead_of(world, name, setup, true);
-    let flat = |op_name: &str| {
-        crate::model::find_by_name(world, op_name)
-            .and_then(|e| crate::model::operation_of(world, &e))
-            .filter(|op| !op.suppressed)
-            .and_then(|op| crate::model::find_by_name(world, &op.tool))
-            .and_then(|t| crate::model::tool_of(world, &t))
-            .is_some_and(|t| t.kind == ToolKind::EndMill && (t.diameter * 0.5 - tool_r).abs() <= 1e-6)
-    };
-    ahead
-        .into_iter()
-        .filter(|a| a.cut && a.nose.is_none() && a.corner.is_none() && !a.ball && !a.drill && flat(&a.name))
-        .map(|a| WallPass { moves: a.moves, leave: a.leave })
-        .collect()
-}

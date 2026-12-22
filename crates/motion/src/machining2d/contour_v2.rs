@@ -5,9 +5,9 @@
 //! dilation-erosion of polygon geometry (Minkowski operations, de Berg et
 //! al., Computational Geometry, ch. 13); G0/G1/G2/G3 of RS-274 / ISO 6983.
 
-use crate::cl::{Move, MoveKind, PathBuilder, Toolpath};
+use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::entry::Entry3D;
-use crate::geo2d::{Point2, Region};
+use crate::geo2d::Region;
 use crate::geometry::Point3;
 use crate::links::Links;
 use camcraft_pathkernel::finish::{FINISH_SWEPT_NOT_CUT, FINISH_UNCLEARED, LeadIn, LeadKind};
@@ -19,23 +19,12 @@ use super::contour_params::{ContourParams, Lead, Side};
 use super::face::GenError;
 use super::kernel_region::selection_of_area;
 
+pub use cleared::{WallPass, WallTool};
+
 /// The text that leads each refusal that names a feature.
 pub const V2_CONTOUR: &str = "V2 contour";
 /// Refusal reason: no earlier pass shows the wall cleared.
 pub const V2_NOT_ROUGHED: &str = "V2 contour needs the wall roughed first";
-/// How far (mm) a flattened arc of an earlier pass may sit from its circle.
-const FLAT_TOL: f64 = 0.0005;
-/// Two heights or radii this near are one (mm).
-const SAME: f64 = 1e-6;
-
-/// The cutting moves of one earlier operation with a flat tool of this
-/// tool's diameter, already raised to the column that it surely removed,
-/// and the stock that it keeps on the walls.
-#[derive(Clone, Debug)]
-pub struct WallPass {
-    pub moves: Vec<Move>,
-    pub leave: f64,
-}
 
 fn refuse(what: &str) -> GenError {
     GenError::Invalid(format!("{V2_CONTOUR} {what} (turn DEBUGGING V2 PATHS off for the old planner)"))
@@ -144,80 +133,6 @@ fn supported_links(links: &Links) -> Result<(), GenError> {
     }
 }
 
-/// The points of an XY arc move, chords within [`FLAT_TOL`] of it.
-fn flattened(m: &Move) -> Option<Vec<Point2>> {
-    let (from, to) = (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y));
-    let Some(arc) = m.arc.as_ref() else { return Some(vec![from, to]) };
-    if !arc.plane.is_xy() {
-        return None;
-    }
-    let c = arc.center;
-    let r = (from.x - c.x).hypot(from.y - c.y);
-    let a0 = (from.y - c.y).atan2(from.x - c.x);
-    let a1 = (to.y - c.y).atan2(to.x - c.x);
-    let tau = std::f64::consts::TAU;
-    let mut sweep = if arc.ccw { (a1 - a0).rem_euclid(tau) } else { -(a0 - a1).rem_euclid(tau) };
-    if sweep == 0.0 {
-        sweep = if arc.ccw { tau } else { -tau };
-    }
-    if !(r.is_finite() && r > FLAT_TOL && sweep.is_finite()) {
-        return Some(vec![from, to]);
-    }
-    let step = 2.0 * (1.0 - FLAT_TOL / r).acos();
-    let n = (sweep.abs() / step).ceil().clamp(1.0, 1e5) as usize;
-    let mut out: Vec<Point2> = (0..n)
-        .map(|k| {
-            let a = a0 + sweep * (k as f64) / (n as f64);
-            Point2::new(c.x + r * a.cos(), c.y + r * a.sin())
-        })
-        .collect();
-    out.push(to);
-    Some(out)
-}
-
-/// The tool-centre cuts of `passes` inside `walls` at or below `z`, as
-/// polylines in cut order, and the least leave of the passes that cut.
-/// A rapid, a move above `z` or out of the walls, a tilted move and a
-/// vertical-plane arc prove nothing and are left out.
-fn cuts_at(passes: &[WallPass], walls: &Region, z: f64) -> (Vec<Vec<Point2>>, f64) {
-    let mut cuts: Vec<Vec<Point2>> = Vec::new();
-    let mut leave = f64::INFINITY;
-    for pass in passes {
-        let mut run: Vec<Point2> = Vec::new();
-        for m in &pass.moves {
-            let upright = m.axis.is_none_or(|[x, y, k]| x.abs() <= SAME && y.abs() <= SAME && k > 0.0);
-            let pts = (m.kind != MoveKind::Rapid && upright && m.from.z <= z + SAME && m.to.z <= z + SAME)
-                .then(|| flattened(m))
-                .flatten()
-                .filter(|p| p.iter().all(|q| walls.contains(*q)));
-            let Some(mut pts) = pts else {
-                flush(&mut cuts, &mut run);
-                continue;
-            };
-            pts.dedup_by(|a, b| (a.x - b.x).hypot(a.y - b.y) <= SAME);
-            if pts.len() < 2 {
-                continue;
-            }
-            if run.last().zip(pts.first()).is_none_or(|(a, b)| (a.x - b.x).hypot(a.y - b.y) > SAME) {
-                flush(&mut cuts, &mut run);
-                run = pts;
-            } else {
-                run.extend(pts.into_iter().skip(1));
-            }
-            leave = leave.min(pass.leave);
-        }
-        flush(&mut cuts, &mut run);
-    }
-    (cuts, leave)
-}
-
-fn flush(cuts: &mut Vec<Vec<Point2>>, run: &mut Vec<Point2>) {
-    if run.len() > 1 {
-        cuts.push(std::mem::take(run));
-    }
-    run.clear();
-}
-
 /// The recipe's output, or its refusal by name. An incomplete plan is
 /// refused: no lap is cut in part.
 fn done(v: Verdict<ContourPlan>) -> Result<ContourPlan, GenError> {
@@ -233,7 +148,7 @@ fn geometry<T, E: std::fmt::Display>(r: Result<T, E>) -> Result<T, GenError> {
 }
 
 /// The plan of one level at `z`: `cleared` comes from the earlier passes,
-/// whose cutter-centre paths at the level it returns with the plan.
+/// whose physical cleared material at the level it returns with the plan.
 fn level(
     cp: &ContourParams,
     selection: &Selection,
@@ -241,18 +156,9 @@ fn level(
     passes: &[WallPass],
     lead: comp::LapLead,
     z: f64,
-) -> Result<(ContourPlan, Vec<Vec<Point2>>), GenError> {
-    let (cuts, leave) = cuts_at(passes, walls, z);
-    if cuts.is_empty() {
-        return Err(GenError::Invalid(format!(
-            "{V2_NOT_ROUGHED}: no earlier operation of this setup with a flat end mill of {:.3} mm cuts inside the walls at Z{z:.3} or below",
-            cp.tool_diameter
-        )));
-    }
+) -> Result<(ContourPlan, Region), GenError> {
     let r = cp.tool_diameter * 0.5;
-    // Each point of `swept` has its whole tool disc inside the discs of the
-    // cuts: the discs together, then shrunk by the radius.
-    let swept = geometry(Region::sweep(&cuts, r).and_then(|u| u.offset(-r)))?;
+    let cleared = cleared::cleared_at(passes, walls, r, z)?;
     let tool = geometry(ToolShape::disc(r, 0.0, false, cp.top_z - cp.bottom_z + r))?;
     let bounds = geometry(Bounds::new(None, Region::empty(), cp.top_z, cp.bottom_z))?;
     let recipe = ContourRecipe {
@@ -262,9 +168,9 @@ fn level(
         plane: geometry(WorkPlane::setup_xy(0.0))?,
         tool,
         side: MaterialSide::Inside,
-        leave,
+        leave: cleared.leave,
         tol: cp.tolerance,
-        cleared: ContourCleared { cuts: &cuts, swept: &swept, places: &[] },
+        cleared: ContourCleared { cuts: &cleared.cuts, swept: &cleared.swept, places: &[] },
         leads: ContourLeads {
             lead_in: geometry(match lead {
                 comp::LapLead::Arc(r) => LeadIn::new(LeadKind::Arc, r, std::f64::consts::FRAC_PI_2),
@@ -276,7 +182,7 @@ fn level(
         },
     };
     match contour_recipe(&recipe) {
-        Ok(v) => done(v).map(|p| (p, cuts)),
+        Ok(v) => done(v).map(|p| (p, cleared.material)),
         Err(e) => {
             let head = if [FINISH_UNCLEARED, FINISH_SWEPT_NOT_CUT].contains(&e.reason()) { V2_NOT_ROUGHED } else { V2_CONTOUR };
             Err(GenError::Invalid(format!("{head}: at Z{z:.3}, {} (turn DEBUGGING V2 PATHS off for the old planner)", e.text())))
@@ -306,7 +212,8 @@ pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Re
     let mut last: Option<links::End> = None;
     for z in cp.levels()? {
         crate::cancel::check_inner()?;
-        let (plan, mut cleared) = level(cp, &selection, walls, passes, lead, z)?;
+        let (plan, mut material) = level(cp, &selection, walls, passes, lead, z)?;
+        let r = cp.tool_diameter * 0.5;
         for (k, (lap, run)) in plan.finish.laps.iter().zip(&plan.arcs).enumerate() {
             // The plunge is proved only at a point in the cleared area.
             let Some(start) = lap.plunge() else {
@@ -333,8 +240,13 @@ pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Re
                     }
                 }
             }
-            cleared.push(lap.lead_in().iter().chain(lap.lap()).copied().chain(lap.lead_out().iter().map(|q| q.0)).collect());
-            last = Some(links::End { at: b.at(), cleared: cleared.clone() });
+            let lap_pts: Vec<_> = lap.lead_in().iter().chain(lap.lap()).copied().chain(lap.lead_out().iter().map(|q| q.0)).collect();
+            if let Ok(piece) = Region::sweep(&[lap_pts], r)
+                && let Ok(merged) = material.union(&piece)
+            {
+                material = merged;
+            }
+            last = Some(links::End { at: b.at(), material: material.clone() });
         }
     }
     let mut path = path.ok_or_else(|| GenError::Empty("the contour has no lap".into()))?;
@@ -345,6 +257,9 @@ pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Re
 
 #[path = "contour_v2_approach.rs"]
 mod approach;
+
+#[path = "contour_v2_cleared.rs"]
+mod cleared;
 
 #[path = "contour_v2_comp.rs"]
 mod comp;
