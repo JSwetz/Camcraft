@@ -38,6 +38,7 @@
 //!   place their stock identically, and Stale when they do not - no
 //!   forced invalidation either way.
 
+use camcraft_tools::tool_name::{Named, refusal_of};
 use flecs_ecs::prelude::World;
 
 pub mod guide;
@@ -117,6 +118,9 @@ impl CreateSetup {
             Some(n) => {
                 if n.trim().is_empty() {
                     return Err(CommandError::Invalid("setup name must not be empty".into()));
+                }
+                if let Some(why) = refusal_of(Named::Setup, n) {
+                    return Err(CommandError::Invalid(why));
                 }
                 if n.contains('/') {
                     return Err(CommandError::Invalid(

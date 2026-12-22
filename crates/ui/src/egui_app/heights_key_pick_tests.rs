@@ -9,7 +9,7 @@ use camcraft_app::commands::{AddTool, CreateOperation, ImportModel};
 use camcraft_app::geometry::feature::FaceKind;
 use camcraft_app::geometry::{Mesh, Point3, cube};
 use camcraft_app::model;
-use camcraft_app::operation::{FeatureSel, GeoSel, SrcRef, seed_params};
+use camcraft_app::operation::{FeatureSel, GeoSel, Height, HeightReference, OpParams, SrcRef, seed_params};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 
@@ -70,7 +70,12 @@ pub(crate) fn shown_on(part: Mesh, src: impl Fn(&State) -> Option<GeoSel>) -> St
     state.history.execute(&state.world, part);
     let pick = src(&state);
     let source = if pick.is_some() { SrcRef::Selection(vec![face_of(&state, 2)]) } else { SrcRef::Stock };
-    let params = seed_params(0);
+    // Cut Z stated at the stock top, so the Cut row and the picked face
+    // read two different heights (a new Face cuts to the part top, #7910).
+    let mut params = seed_params(0);
+    if let OpParams::Face { cut_z, .. } = &mut params {
+        *cut_z = Height::of(HeightReference::TopOfStock, 0.0);
+    }
     let op = CreateOperation::new(&state.world, "F1", TOOL, source, params.clone()).expect("operation");
     state.history.execute(&state.world, op);
     run(&mut state, CommandKind::Select(Some("F1".into())));

@@ -214,9 +214,8 @@ pub(crate) fn unresolved_note(
 /// the planes the user actually points at - the complaint this replaces
 /// was an "arbitrary bottom" computed from the stock. Carried-over
 /// heights keep the reference they were saved with. Nothing resolves to
-/// a `top - 5.0` anymore; Face cuts one skim at the stock top (`cut_z`
-/// is a single plane, so a deeper reference would cut through the whole
-/// stock in the default op - the same safe z retype produced before).
+/// a `top - 5.0` anymore; Face steps from the stock top down to the part
+/// top (#7910).
 ///
 /// Test-only pointer (#6882) to the retype law (M9.1), `retype_params`:
 /// the quick-add reaches it through `seed_params` and the retype menu
@@ -363,15 +362,17 @@ mod height_row_tests {
                 "rapids stage above the stock",
             );
         }
-        let OpParams::Face { cut_z, top_z, .. } = quick_params(0) else {
+        // #7910: a Face ends where they start, and stages from the stock top.
+        let OpParams::Face { cut_z, top_z, stepdown, .. } = quick_params(0) else {
             panic!("kind 0 is a Face");
         };
         assert_eq!(
-            cut_z.reference,
-            HeightReference::TopOfStock,
-            "a fresh face skims the stock top - a Bottom default would cut through everything",
+            cut_z,
+            Height::of(HeightReference::TopOfModel, 0.0),
+            "a fresh face ends on the part top - a Bottom default would cut through everything",
         );
-        assert!(top_z.is_none(), "staging is opt-in, never a surprise default");
+        assert!(top_z.is_none(), "no Top Z: the first level stands one stepdown under the stock top");
+        assert_eq!(stepdown, Some(0.5), "a thick layer never comes off in one pass");
     }
 
     #[test]

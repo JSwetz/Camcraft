@@ -21,7 +21,7 @@
 //!   plans every level as it plans the finishing pass;
 //! - the links ride clear of the blank where the stock, not the part,
 //!   sets their height;
-//! - the refusals (a spiral style, no stock, a cap below the levels
+//! - the refusals (no stock, a cap below the levels
 //!   needed) name themselves.
 //!
 //! The groove (`stepdown_groove`) pins the depth bound where the upper
@@ -39,7 +39,6 @@ use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::{
     rotary_flow_held_level, rotary_flow_ladder, rotary_flow_levels, AxisControl, Ladder, RotaryFlowParams,
-    RotaryLinkStyle,
 };
 
 use crate::fixture::*;
@@ -50,7 +49,7 @@ const B: f64 = 6.0;
 pub(crate) const BLANK_R: f64 = 10.5;
 pub(crate) const BALL_R: f64 = 2.0;
 pub(crate) const LEAVE: f64 = 0.3;
-const STEP: f64 = 1.0;
+pub(crate) const STEP: f64 = 1.0;
 
 fn oval_r(th: f64) -> f64 {
     A * B / ((B * th.cos()).powi(2) + (A * th.sin()).powi(2)).sqrt()
@@ -101,7 +100,7 @@ pub(crate) fn quiet() -> AxisControl {
 }
 
 /// The ball centre of every move, swept from the one before.
-fn cuts(path: &Toolpath) -> Vec<(MoveKind, Point3, Point3)> {
+pub(crate) fn cuts(path: &Toolpath) -> Vec<(MoveKind, Point3, Point3)> {
     let mut prev = None;
     let mut out = Vec::new();
     for m in &path.moves {
@@ -116,15 +115,15 @@ fn cuts(path: &Toolpath) -> Vec<(MoveKind, Point3, Point3)> {
 
 /// A chord's two ball centres, to the nanometre: the same move in two
 /// levels.
-type Chord = [i64; 6];
+pub(crate) type Chord = [i64; 6];
 
-fn chord(a: Point3, b: Point3) -> Chord {
+pub(crate) fn chord(a: Point3, b: Point3) -> Chord {
     let q = |x: f64| (x * 1e6).round() as i64;
     [q(a.x), q(a.y), q(a.z), q(b.x), q(b.y), q(b.z)]
 }
 
 /// The feed chords a level cut, centre to centre, links left out.
-fn feed_chords(path: &Toolpath) -> HashSet<Chord> {
+pub(crate) fn feed_chords(path: &Toolpath) -> HashSet<Chord> {
     cuts(path)
         .into_iter()
         .filter(|(k, a, b)| *k == MoveKind::Feed && !radial(*a, *b))
@@ -133,24 +132,24 @@ fn feed_chords(path: &Toolpath) -> HashSet<Chord> {
 }
 
 /// A move straight out along the radial: the feed retract and exit.
-fn radial(a: Point3, b: Point3) -> bool {
+pub(crate) fn radial(a: Point3, b: Point3) -> bool {
     (b.z - a.z).abs() < 1e-9 && (a.x * b.y - a.y * b.x).abs() < 1e-6 * rho(a).max(1.0) && rho(b) > rho(a)
 }
 
-fn rho(q: Point3) -> f64 {
+pub(crate) fn rho(q: Point3) -> f64 {
     q.x.hypot(q.y)
 }
 
 /// Whether the ball swept between the centres `a` and `b` meets the
 /// blank: a centre inside its radius, or the swept segment within a
 /// ball radius of its skin (the exact mesh distance).
-fn meets_blank(a: Point3, b: Point3, skin: &[Triangle], slack: f64) -> bool {
+pub(crate) fn meets_blank(a: Point3, b: Point3, skin: &[Triangle], slack: f64) -> bool {
     rho(a) < BLANK_R || rho(b) < BLANK_R || seg_dist(a, b, skin) <= BALL_R + slack
 }
 
 /// The lean and shift cases every soundness pin runs: quiet, a lag, a
 /// lateral shift, the two together, a lead.
-fn cases() -> Vec<(String, AxisControl, f64)> {
+pub(crate) fn cases() -> Vec<(String, AxisControl, f64)> {
     let lean = |lead: f64, lag: f64| AxisControl { lead_deg: lead, lag_deg: lag, max_tilt_deg: Some(60.0) };
     vec![
         ("quiet".into(), quiet(), 0.0),
@@ -161,7 +160,7 @@ fn cases() -> Vec<(String, AxisControl, f64)> {
     ]
 }
 
-fn shifted(t: &camcraft_motion::tools::Tool, shift: f64) -> RotaryFlowParams<'_> {
+pub(crate) fn shifted(t: &camcraft_motion::tools::Tool, shift: f64) -> RotaryFlowParams<'_> {
     let mut q = params(t, Some(1.0));
     q.lateral_shift = shift;
     q
@@ -353,13 +352,9 @@ fn the_ladder_refuses_by_name() {
     let run = |q: &camcraft_motion::multiaxis::RotaryFlowParams<'_>, stock: Option<&[Triangle]>, l: Ladder| {
         rotary_flow_ladder(&oval_pair(), &facets, stock, &stated_axis(), q, &quiet(), LEAVE, &l).expect_err("refused").to_string()
     };
-    let mut q = params(&t, Some(1.0));
+    let q = params(&t, Some(1.0));
     assert!(run(&q, None, ladder()).contains("a stepdown needs the setup's stock"));
     assert!(run(&q, Some(&skin), Ladder { stepdown: 1.0, max_passes: Some(4) }).contains("needs 5 levels, but max passes is 4"));
     assert!(run(&q, Some(&skin), Ladder { stepdown: -1.0, max_passes: None }).contains("stepdown must be a radial depth above 0"));
     assert!(run(&q, Some(&skin), Ladder { stepdown: 1.0, max_passes: Some(0) }).contains("max passes must be 1 or more"));
-    for style in [RotaryLinkStyle::Spiral, RotaryLinkStyle::SpiralLap] {
-        q.link_style = style;
-        assert!(run(&q, Some(&skin), ladder()).contains("a stepdown needs the Lift link style"), "{style:?}");
-    }
 }

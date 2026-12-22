@@ -226,9 +226,9 @@ fn housing_not_checked() -> H {
     {
         let st = &mut h.state_mut().state;
         let (w, hist) = (&st.world, &mut st.history);
-        let c = model::spawn(w, "Clamp");
-        model::set_facets(w, &c, cube([200.0, 200.0, -5.0], [220.0, 220.0, 5.0]).into());
-        model::set_rev(w, &c, 1);
+        let block = cube([200.0, 200.0, -5.0], [220.0, 220.0, 5.0]);
+        let c = camcraft_app::testkit::model_with(w, "Clamp", block.into());
+        camcraft_app::testkit::pin_rev(w, &c, 1);
         hist.execute(w, TagFixture::new(w, "Clamp", None).expect("tagged"));
         hist.execute(w, GenerateOperation::new(w, "Contour1").expect("regenerate"));
         st.doc_version += 1;

@@ -113,7 +113,10 @@ fn faced_job(dir: &Path) -> Server {
     ok(&mut s, "import_model", json!({ "path": stl.display().to_string() }));
     ok(&mut s, "set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }));
     ok(&mut s, "add_tool", json!({ "catalog": "EM-0400-2FL" }));
-    ok(&mut s, "add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL" }));
+    // Cut Z stated: a Face at the stock top leaves the whole layer over the
+    // part standing, for the picture (a new Face takes it off, #7910).
+    let at_top = json!({ "cut_z": { "offset": 0.0, "reference": "top_of_stock" } });
+    ok(&mut s, "add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL", "params": at_top }));
     ok(&mut s, "generate", json!({}));
     s
 }

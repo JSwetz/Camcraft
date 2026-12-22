@@ -54,6 +54,8 @@ const WARNING: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64
 const DELETE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M12 18L52 18M26 18L26 11L38 11L38 18M17 18L20 54L44 54L47 18M27 28L27 44M37 28L37 44" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 const COPY: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M22 22L50 22L50 52L22 52Z M14 42L14 12L42 12" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 const STATUS_PIN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 54L32 36M20 36L44 36L40 14L24 14Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+/// Original CamCraft mark for the document-strip plus.
+const PLUS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 16L32 48M16 32L48 32" stroke="currentColor" stroke-width="5" stroke-linecap="round" fill="none"/></svg>"#;
 
 /// #6570: a search box's glass, and the circling arrow of Refresh, our own
 /// strokes on the 64 grid.
@@ -98,6 +100,7 @@ const DATA: IconData = IconData {
         (KIT_GLYPHS[20], "flat", REFRESH),
         (KIT_GLYPHS[21], "flat", STAR),
         (KIT_GLYPHS[22], "flat", STAR_FILLED),
+        (KIT_GLYPHS[23], "flat", PLUS),
     ],
     aliases: &[],
     icon_accents: &[],
@@ -142,6 +145,29 @@ mod tests {
                 assert!(inked >= 16, "{name} (dark {dark}) paints {inked} pixels of 256");
             }
         }
+    }
+
+    #[test]
+    fn the_document_tab_plus_glyph_resolves_and_paints() {
+        ensure_installed();
+        let resolved = icons::resolve("plus");
+        assert!(!resolved.placeholder, "plus resolves to a master");
+        let document = icons::doc_for(resolved.master, 16).expect("plus has a master");
+        let look = Look::themed(
+            true,
+            resolved.accent,
+            solidcraft_theme::ColorVision::default(),
+        );
+        let pixels = icons::render(document, look, 16).expect("plus renders");
+        assert!(
+            pixels
+                .pixels()
+                .iter()
+                .filter(|pixel| pixel.alpha() > 0)
+                .count()
+                >= 16,
+            "plus paints visible pixels"
+        );
     }
 
     /// Every textured mesh (not the font atlas) that the frame painted.

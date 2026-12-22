@@ -112,6 +112,7 @@ pub(crate) struct RawBundleManifest {
     pub workholding: Vec<RawWorkholdingEntry>,
     #[serde(default)]
     pub toolpath: RawToolpathManifest,
+    pub plan: Option<super::PlanManifest>,
     pub fixture_status: Option<FixtureStatus>,
     #[serde(default)]
     pub fixtures_ready_for_mesh_collision: bool,
@@ -210,6 +211,8 @@ pub(crate) struct RawToolEntry {
     pub name: Option<String>,
     pub dia_mm: Option<f64>,
     pub dia_in: Option<f64>,
+    pub shank_dia_mm: Option<f64>,
+    pub shank_dia_in: Option<f64>,
     pub corner_radius_mm: Option<f64>,
     pub corner_radius_in: Option<f64>,
     pub loc_mm: Option<f64>,
@@ -307,6 +310,8 @@ pub struct BundleTool {
     pub number: Option<i64>,
     pub name: Option<String>,
     pub dia_mm: Option<f64>,
+    /// Shank diameter below the holder; absent in bundles that do not state it.
+    pub shank_dia_mm: Option<f64>,
     pub corner_radius_mm: Option<f64>,
     pub loc_mm: Option<f64>,
     pub flute_length_mm: Option<f64>,

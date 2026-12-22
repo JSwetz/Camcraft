@@ -18,6 +18,6 @@ pub(super) fn follow(base: &mut SettingValues, seen: &SettingValues, now: &Setti
     moved!(
         theme, color_vision, ui_scale, line_width, antialias, ground_shadow, ambient_occlusion, show_gizmo_names,
         import_tool_holders, ai_offline_only, check_for_updates, reopen_last_project, regenerate_linked, debug_v2_paths,
-        debug_op_graph, viewport_toolbar, mouse_mapping, cadmpeg
+        debug_op_graph, viewport_toolbar, mouse_mapping, wheel, cadmpeg
     );
 }

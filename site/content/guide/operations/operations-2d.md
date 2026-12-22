@@ -128,7 +128,8 @@ a nonzero allowance. A library with only zero allowances uses version 1.
 
 {{ <icon name="op-face" /> }} ![Top view of parallel facing passes across the stock top.](../../../operation-paths.svg#Face)
 
-**For:** skimming the top of the stock flat, usually the first operation.
+**For:** removing the stock above the part, usually the first operation. A new
+Face cuts from the stock top down to the top of the part, in steps.
 On the **Geometry** tab the Start point and the Exit point groups each have a
 **Pick** button: a click on the part or the stock writes the point, and the
 generator snaps it to a corner of the face. The pick is armed on that tab
@@ -148,8 +149,8 @@ uses two lines, or shows only the height or the cause.
 
 | Tab | Setting | Default |
 |---|---|---|
-| Heights | Cut Z | stock top + 0 |
-| Heights | Stage down to Cut Z (Top Z, Stepdown) | off: one level |
+| Heights | Cut Z | model top + 0 (stock top + 0 when no part is loaded) |
+| Heights | Stage down to Cut Z (Top Z, Stepdown) | on: Top Z empty (from the stock top), Stepdown 0.5 mm |
 | Heights | Floor stock | 0 |
 | Passes | Stepover (Y spacing) | 3 |
 | Passes | Holes | Lift over (or Cut across air, lift over islands; Cut straight through) |
@@ -175,7 +176,7 @@ room, CamCraft refuses with
 Protected items stay highlighted while the operation is selected.
 
 **Common refusals:** "staged facing needs a positive stepdown";
-"staged top below the finished height"; "clearance plane not above the
+"Top Z (first cut level) is below Cut Z"; "clearance plane not above the
 first cut level"; "cannot face down to Cut Z ... clear of protected 'Do not touch' ...".
 
 ## 2D Contour

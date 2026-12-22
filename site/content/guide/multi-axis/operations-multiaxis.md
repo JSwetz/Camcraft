@@ -27,6 +27,10 @@ Blue shows the operation travel; dashed orange shows approach and retract; gray 
 ## What every multi-axis kind shares
 
 **The tool.** The finishing and roughing kinds below use a ball-nose tool.
+Rotary Parallel also takes a flat end mill or a bull-nose tool, and Rotary
+Guided takes a flat end mill, but a program with one of these cannot post
+yet (see [Rotary Parallel](#rotary-parallel) and
+[Rotary Guided](#rotary-guided)).
 Multi-Axis Deburr uses a chamfer mill instead. A wrong tool is refused by name.
 
 **The pose: lead, side tilt and max tilt.** Each kind carries the same three
@@ -374,6 +378,26 @@ heights are read as radii about the bar's axis. The 3D view shows a
 set radius as a see-through cylinder (see
 [Height cylinders](#height-cylinders-of-the-rotary-kinds)).
 
+**The tool.** A ball-nose tool, a flat end mill or a bull-nose tool. The
+last two follow the ball's passes, each point moved out until the real
+cutter rests on the part.
+
+> A program with a flat end mill or a bull-nose tool **cannot post yet**.
+> The check finds a gouge of the real cutter, but it does not measure the
+> stock that the cutter leaves, so the post is refused. Use a ball-nose
+> tool for a part that you want to cut.
+
+With these two tools, the operation refuses by name:
+
+- a part that is not round;
+- a stock to leave;
+- **Do not touch** items;
+- a lead or lag angle;
+- picked faces;
+- a radial top or bottom height;
+- stock that goes on past an end of the model;
+- a tool that does not cut at its center, where it would need a ramped entry.
+
 **Stock to leave** on the Passes tab (mm, 0 by default) leaves a radial
 allowance on the part, as on Rotary Flow (see
 [Stock to leave](#stock-to-leave-on-the-rotary-ball-kinds) there).
@@ -662,7 +686,7 @@ is the finishing pattern, held outside a cylinder about the rotation axis:
   levels before it left.
 - **Air is skipped.** A move whose whole tool stays outside the stock is
   not fed. A move that a level above already cut is not fed again either.
-  The pass is cut in spans that do cut. Between two spans the tool
+  With the **Lift** link style the pass is cut in spans that do cut. Between two spans the tool
   retracts to the link cylinder, indexes and plunges, as between two
   passes. A level that cuts nothing is dropped.
   - The stock is read around the axis, position by position: a stepped
@@ -734,7 +758,35 @@ is the finishing pattern, held outside a cylinder about the rotation axis:
 - Empty gives the same program as before, and the project file does not
   write the keys. Through MCP, set `stepdown` and `max_passes` in the
   `params` of `add_operation` or `edit_operation`.
-- A stepdown needs the setup's stock and the **Lift** link style. A
+- **With a spiral link style** each level is the whole spiral, held
+  outside the level's cylinder, and the tool does not lift inside a level.
+  The last level is the finishing spiral itself. Between two levels the
+  tool leaves to the clearance cylinder, indexes and plunges at the plunge
+  feed.
+  - Air is skipped only before a level's first cut and after its last cut.
+    Between them the tool stays down at the cutting feed, also where the
+    level above already finished the ground. The Notes give how many moves
+    of each level, and how many millimetres, feed with no stock left.
+  - **Lift** skips that air, but it retracts and plunges at every gap. On a
+    round bar in a round blank there is little or nothing to skip, and the
+    spiral is the shorter program. On an oval or a flat in a round blank
+    the deep levels cut only part of each turn, and the spiral feeds
+    around the rest.
+  - Every level turns the rotary axis the same way, so the axis angle
+    keeps growing from level to level.
+  - Where the spiral dives radially down a wall, as into a ring groove,
+    each level dives deeper than the one above at the same place, and a
+    deeper ball sweeps a wider angle. There the ball's side may meet more
+    than one stepdown of stock, in a thin sliver along the wall, and its
+    core a little more. On a 3 mm groove cut with a 2.5 mm ball at a 1 mm
+    stepdown we measured up to 1.06 mm at the core and 2.56 mm at the side
+    with **Spiral**, and 1.13 mm and 2.68 mm with **Spiral lap**. Each
+    level that dives gives a warning: the operation shows **Review**, its
+    page and the Issues list name the level, and the post is not held.
+    The warning reads only the toolpath, not the stock beside the dive, so
+    it is cautious: it can name a level whose side stays within one
+    stepdown. Use **Lift** where that load matters: its passes do not dive.
+- A stepdown needs the setup's stock. A
   stepdown that is not above 0, a Max passes below 1, or a Max passes with
   no stepdown is refused when you apply it or open the file.
 
@@ -772,10 +824,12 @@ opposite directions - pick the guide chains in band order along the
 surface";
 "Rotary Flow reads its clearance height as a ball-center radius about the
 stated ... - raise it"; "Rotary Flow needs a ball-nose tool, ...";
-"Rotary Flow: a stepdown needs the setup's stock ..."; "Rotary Flow: a
-stepdown needs the Lift link style ..."; "Rotary Flow: ... needs N levels,
-but max passes is M - raise max passes or the stepdown"; "max_passes caps
-the stepdown's levels - set stepdown, or clear max_passes".
+"Rotary Flow: a stepdown needs the setup's stock ..."; "Rotary Flow: ...
+needs N levels, but max passes is M - raise max passes or the stepdown"; "max_passes caps
+the stepdown's levels - set stepdown, or clear max_passes"; "Rotary Flow: a
+stepdown level cannot hold the spiral outside its floor here - the curve
+crosses the rotation axis; use the Lift link style, or leave the stepdown
+empty".
 
 ## Rotary Guided
 
@@ -863,6 +917,31 @@ the same way.
 | Lead in / Lead out | Tangential lead | off: the radial plunge onto each pass and the radial lift off it; on, a radius in mm (2 when armed) |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
+**The tool.** A ball-nose tool or a flat end mill. The flat end mill
+follows the ball's passes, each point moved out along its radial until
+the real cutter (its flat face or its rim) rests on the part. Every move
+between two such points is checked with the real cutter and cut in
+shorter pieces where it must be. Where a pass crosses a flat with the
+rotary held, the pieces on one line are joined again, so the pass stays
+one long move. A bull-nose tool is not available on this kind yet: the
+check cannot yet read its corner on a pass that turns.
+
+> A program with a flat end mill **cannot post yet**. The check finds a
+> gouge of the real cutter, but it does not measure the stock that the
+> cutter leaves, so the post is refused. Use a ball-nose tool for a part
+> that you want to cut.
+
+With a flat end mill, the operation refuses by name:
+
+- a lateral shift;
+- a stock to leave;
+- a stepdown or a max passes;
+- the tangential lead;
+- **Do not touch** items;
+- stock that goes on past an end of the model, unless the axial window
+  stops at least the tool diameter plus the tolerance short of that end;
+- a lead or side tilt angle (refused for every tool on this kind).
+
 The tool stands on the radial from the axis. Lead and side tilt are not
 available on this kind yet; a project that states them is refused by
 name, and the Passes tab then shows the two angles so you can set them
@@ -940,8 +1019,10 @@ follow the law of [Stepdown on Rotary Flow](#stepdown-on-rotary-flow):
   you apply it or open the file.
 
 **Common refusals:** "Rotary Guided machines picked edge chains - pick
-them in the Geometry section, ..."; "Rotary Guided needs a ball-nose tool,
-..."; "Rotary Guided:
+them in the Geometry section, ..."; "Rotary Guided needs a ball-nose
+tool or a flat end mill, ..."; "Rotary Guided with a flat end mill: a
+stock to leave ... is not proved for a flat or bull-nose tool yet - ...";
+"Rotary Guided:
 guide chain N turns back along the axis at point ... - a pass cannot
 follow it end to end; pick an edge that runs along the part in the pass
 direction, not an end loop or rim"; "Rotary Guided: guide chain N spans

@@ -96,7 +96,7 @@ pub(super) fn safe_bundle_path(dir: &Path, label: &str, rel: &str) -> Result<Pat
     Ok(joined)
 }
 
-fn check_file_ref(
+pub(super) fn check_file_ref(
     dir: &Path,
     label: &str,
     rel: &str,
@@ -358,7 +358,8 @@ pub(super) fn load_toolpath(
     let nc = manifest.toolpath.nc.as_ref().map(|r| load_one("toolpath.nc", r)).transpose()?.flatten();
     let motion =
         manifest.toolpath.motion.as_ref().map(|r| load_one("toolpath.motion", r)).transpose()?.flatten();
-    if nc.is_none() && motion.is_none() {
+    // A planned toolpath is a toolpath of its own: no program is needed beside it.
+    if nc.is_none() && motion.is_none() && manifest.plan.is_none() {
         return Err(SimBundleError::MissingToolpath);
     }
     Ok(LoadedToolpath { nc, motion })

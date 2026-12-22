@@ -8,9 +8,11 @@
 
 use super::boundary_field::{S4, STEP, TOL, control4, p, pocket, poly};
 use super::distance_field::{RHO0, run};
+use super::hairpin_kit::diamond_region;
 use camcraft_pathkernel::Point2;
 use camcraft_pathkernel::distance::DistanceField;
 use camcraft_pathkernel::order::{BranchOrder, branch_order};
+use std::f64::consts::TAU;
 use std::sync::OnceLock;
 
 const PIN: (f64, f64) = (0.0, 5.0);
@@ -132,4 +134,36 @@ fn branch_order_at_equal_passages_takes_the_nearer_start_then_the_lower_polar_an
         }
     }
     assert!(two >= 3, "{two} fronts with two branches");
+}
+
+/// The start and the middle of each branch of each front of the diamond pocket R25, in cut order, planned from `s` (step 1.6, first front 12).
+fn diamond_order(s: Point2) -> Vec<Vec<[Point2; 2]>> {
+    let f = run(&diamond_region(25.0), s, STEP, 12.0);
+    let o = order_of(&f);
+    o.fronts().iter().enumerate().map(|(k, fo)| fo.ranked().iter().map(|r| [r.start(), mid(&f, k, r.branch())]).collect()).collect()
+}
+
+/// #8100: the four branches of a diamond front have one width, and the two ends of each branch are at one distance from S. A move of S by 1e-12 mm gives the same starts and the same order.
+#[test]
+fn branch_order_of_a_symmetric_pocket_does_not_follow_the_rounding_of_s() {
+    let base = diamond_order(p(0.0, 0.0));
+    let four: Vec<_> = base.iter().filter(|f| f.len() == 4).collect();
+    assert!(four.len() >= 4, "{} fronts with four branches", four.len());
+    for front in four {
+        // The corner on the +x axis has one end on each side of the angle 0: the start is the one above the axis.
+        assert!(front[0][1].x > 0.0 && front[0][1].y.abs() <= 1e-6 && front[0][0].y > 0.0, "branch A is the corner at +x: {front:?}");
+        let angles: Vec<f64> = front.iter().map(|b| b[0].y.atan2(b[0].x).rem_euclid(TAU)).collect();
+        assert!(angles.windows(2).all(|w| w[0] < w[1]), "the starts go by rising polar angle: {angles:?}");
+    }
+    let e = 1e-12;
+    for (dx, dy) in [(e, 0.0), (-e, 0.0), (0.0, e), (0.0, -e), (e, e), (-e, -e)] {
+        let moved = diamond_order(p(dx, dy));
+        assert_eq!(moved.len(), base.len());
+        for (k, (a, b)) in moved.iter().zip(&base).enumerate() {
+            assert_eq!(a.len(), b.len());
+            for (x, y) in a.iter().flatten().zip(b.iter().flatten()) {
+                assert!((x.x - y.x).hypot(x.y - y.y) <= 1e-6, "S moved by ({dx:e}, {dy:e}), front {k}: {a:?} in place of {b:?}");
+            }
+        }
+    }
 }

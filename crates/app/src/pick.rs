@@ -66,7 +66,8 @@ pub use feature_sel::{
 };
 pub use mate::{MateDatum, mate_datum};
 pub use names::{
-    feature_name, feature_name_or_kind, feature_names_of, geo_label, label_in_table, name_builds,
+    feature_name, feature_name_on, feature_name_or_kind, feature_name_or_kind_on, feature_names_of,
+    geo_label, geo_label_on, label_in_table, name_builds,
 };
 
 use flecs_ecs::prelude::World;

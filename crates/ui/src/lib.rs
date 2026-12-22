@@ -68,6 +68,7 @@ pub mod boundary_summary;
 pub mod edge_pick;
 pub(crate) mod body_extent;
 pub(crate) mod frame_cache;
+pub(crate) mod geo_chip_cache;
 pub(crate) mod pick_highlight;
 pub(crate) mod pick_highlight_mesh;
 pub mod pick_ink;

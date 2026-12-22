@@ -208,7 +208,7 @@ fn resolve_copy1_scope(
         let applied = apply_area_full(base, Some(&ctx))?;
         forbidden = applied.forbidden;
         job.picked_region = Some(Ok(applied.region));
-        has_area = true;
+        has_area = !applied.include_only; // #8063: as the generator's clip
     }
     let region = region_for_job(
         &mut job.picked_region,

@@ -338,8 +338,8 @@ changes. A link that clears the model keeps the retract height. The
 descent to the next ring is checked from the height that the link uses.
 
 With a ball-nose there is no stepdown: the levels drop by 2 x sqrt(tool
-radius x Cusp height), so the cusp under the ball stays within the Cusp
-height.
+radius x Cusp height), so the cusp under the ball is about the Cusp
+height (a little more at a coarse Cusp height).
 
 **Flat end mill or bull-nose (Waterline only).** Pick the Waterline
 pattern and state a **Stepdown**. Every level from Top to Bottom is cut as

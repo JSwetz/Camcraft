@@ -14,6 +14,8 @@ use std::io::{BufReader, Read, Write};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 use std::time::Duration;
+#[path = "background_generate/regenerate_all.rs"]
+mod regenerate_all;
 #[path = "background_deleted.rs"]
 mod background_deleted;
 #[path = "background_target.rs"]

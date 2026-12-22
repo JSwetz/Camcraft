@@ -146,6 +146,9 @@ pub(super) struct AreaApplied {
     pub(super) region: Region,
     pub(super) forbidden: Vec<(&'static str, Region)>,
     pub(super) turn: f64,
+    /// #8063: an include is set and the controls take nothing away, so a
+    /// 3D Finish keeps its path unclipped (`boundary_include`).
+    pub(super) include_only: bool,
 }
 
 fn empty_after(step: &str) -> GenError {
@@ -374,7 +377,7 @@ pub(super) fn resolve(base: Region, ctx: &AreaCtx) -> Result<AreaApplied, GenErr
             forbidden.push(("part material standing above Cut Z", b.clone()));
         }
     }
-    Ok(AreaApplied { region: area, forbidden, turn })
+    Ok(AreaApplied { region: area, forbidden, turn, include_only: false })
 }
 
 /// Whether the left side of an open boundary is its Inside: the side

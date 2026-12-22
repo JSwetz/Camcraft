@@ -31,11 +31,11 @@ use crate::stepdown_groove::{grooved, BLANK_R as GROOVE_BLANK_R, R as GROOVE_R};
 
 /// A hex bar: the open 6-sided prism of corner radius 10 (flats 8.66
 /// off the axis) about world Z.
-const HEX_R: f64 = 10.0;
+pub(crate) const HEX_R: f64 = 10.0;
 
 /// A closed loop round the hex bar at axial station `v`: each side cut
 /// into `per` equal steps, the corners on the model's corner lines.
-fn hex_loop(v: f64, per: usize) -> Vec<Point3> {
+pub(crate) fn hex_loop(v: f64, per: usize) -> Vec<Point3> {
     let corner = |k: usize| gp(HEX_R, TAU * (k % 6) as f64 / 6.0, v);
     let mut out = Vec::with_capacity(6 * per + 1);
     for k in 0..6 {

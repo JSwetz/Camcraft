@@ -142,7 +142,7 @@ fn stitched_collapse(msg: &str) -> bool {
     msg.starts_with(STITCHED_RIM) && msg.contains(LINE_FROM_ABOVE)
 }
 
-fn pocket_family(params: &OpParams) -> bool {
+pub(super) fn pocket_family(params: &OpParams) -> bool {
     matches!(
         params,
         OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. }

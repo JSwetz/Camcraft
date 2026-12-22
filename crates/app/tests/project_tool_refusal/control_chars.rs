@@ -1,4 +1,5 @@
-//! #8000: a tool name with a control character (a line break is one) is
+//! #8000: a tool name with a control character (a line break is one) or
+//! (#8065) a Unicode line or paragraph separator is
 //! refused at each door a name enters by: `AddTool`, MCP `add_tool`, the
 //! `.camtools` and JSON library parse, a file import (MCP and
 //! `cam.importTools`), a machine tool table, and the project load. Each
@@ -14,14 +15,37 @@ use camcraft_app::world::new_world;
 use camcraft_app::{model, script};
 use serde_json::{Value, json};
 
-/// The name with a line break, and what each door says about it.
-const BROKEN: &str = "EM\n6";
-const REFUSAL: &str = "tool name 'EM\\n6' has a control character";
-/// Each kind of control character that is not a plain line feed.
-const OTHERS: [(&str, &str); 4] =
-    [("EM\r6", "'EM\\r6'"), ("EM\t6", "'EM\\t6'"), ("EM\u{7}6", "'EM\\u{7}6'"), ("EM\u{85}6", "'EM\\u{85}6'")];
-/// Names with no control character: they stay accepted.
-const PLAIN: [&str; 3] = ["6 mm 4FL (rough) \"A\"", "Fräser Ø6", "刀具/6"];
+/// Each character the one rule refuses, and how a message shows it: the
+/// controls, and (#8065) the line and the paragraph separator.
+pub(super) const REFUSED: [(char, &str); 10] = [
+    ('\n', "\\n"),
+    ('\r', "\\r"),
+    ('\t', "\\t"),
+    ('\u{7}', "\\u{7}"),
+    ('\0', "\\0"),
+    ('\u{7f}', "\\u{7f}"),
+    ('\u{85}', "\\u{85}"),
+    ('\u{9f}', "\\u{9f}"),
+    ('\u{2028}', "\\u{2028}"),
+    ('\u{2029}', "\\u{2029}"),
+];
+/// Names the rule accepts: spaces (no-break, ideographic), non-ASCII
+/// letters, a combining mark, a zero-width joiner and a zero-width space.
+pub(super) const PLAIN: [&str; 8] = [
+    "6 mm 4FL (rough) \"A\"",
+    "Fräser Ø6",
+    "刀具/6",
+    "a\u{a0}b",
+    "a\u{3000}b",
+    "e\u{301} mill",
+    "👩\u{200d}🔧",
+    "a\u{200b}b",
+];
+
+/// Each refused character inside `stem`, with the quoted name of a message.
+pub(super) fn broken(stem: (&str, &str)) -> impl Iterator<Item = (String, String)> {
+    REFUSED.into_iter().map(move |(c, shown)| (format!("{}{c}{}", stem.0, stem.1), format!("'{}{shown}{}'", stem.0, stem.1)))
+}
 
 fn mill() -> Tool {
     catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog tool")
@@ -75,9 +99,9 @@ fn project_with(name: &str) -> Value {
 fn add_tool_refuses_a_control_character_in_the_words_of_the_rename() {
     let world = new_world();
     History::default().execute(&world, AddTool::new(&world, "T1", mill()).expect("add"));
-    for (name, shown) in OTHERS.into_iter().chain([(BROKEN, "'EM\\n6'")]) {
-        let added = AddTool::new(&world, name, mill()).err().expect("add refused").to_string();
-        let renamed = RenameTool::new(&world, "T1", name).err().expect("rename refused").to_string();
+    for (name, shown) in broken(("EM", "6")) {
+        let added = AddTool::new(&world, &name, mill()).err().expect("add refused").to_string();
+        let renamed = RenameTool::new(&world, "T1", &name).err().expect("rename refused").to_string();
         assert!(added.contains(&format!("tool name {shown} has a control character")), "{added}");
         assert_eq!(added, renamed);
     }
@@ -85,29 +109,36 @@ fn add_tool_refuses_a_control_character_in_the_words_of_the_rename() {
 
 #[test]
 fn mcp_add_tool_refuses_a_line_break_in_the_name() {
-    let msg = refused("add_tool", json!({ "name": BROKEN, "catalog": "EM-0600-4FL" }));
-    assert!(msg.contains(REFUSAL), "{msg}");
+    for (name, shown) in broken(("EM", "6")) {
+        let msg = refused("add_tool", json!({ "name": name, "catalog": "EM-0600-4FL" }));
+        assert!(msg.contains(&format!("tool name {shown} has a control character")), "{msg}");
+    }
 }
 
 #[test]
 fn a_library_parse_refuses_a_line_break_in_a_tool_name() {
-    for text in [rows(BROKEN).to_string(), envelope(BROKEN).to_string()] {
-        let msg = parse_tool_library(&text).expect_err("the library was read");
-        assert_eq!(msg, REFUSAL);
+    for (name, shown) in broken(("EM", "6")) {
+        for text in [rows(&name).to_string(), envelope(&name).to_string()] {
+            let msg = parse_tool_library(&text).expect_err("the library was read");
+            assert_eq!(msg, format!("tool name {shown} has a control character"));
+        }
     }
 }
 
 #[test]
 fn a_file_import_refuses_a_line_break_and_lands_nothing() {
     let dir = tempfile::tempdir().expect("temp dir");
-    for (file, text) in [("shop.camtools", envelope(BROKEN)), ("shop.json", rows(BROKEN))] {
-        let path = dir.path().join(file);
-        std::fs::write(&path, text.to_string()).expect("write");
-        let msg = refused("import_tool_library", json!({ "path": path }));
-        assert!(msg.contains(REFUSAL), "{file}: {msg}");
-        let out = script::run(&format!("cam.importTools({})", json!(path)));
-        assert!(!out.ok, "{file}: the script imported it: {:?}", out.result);
-        assert!(out.errors.iter().any(|e| e.contains(REFUSAL)), "{file}: {:?}", out.errors);
+    for (name, shown) in broken(("EM", "6")) {
+        let why = format!("tool name {shown} has a control character");
+        for (file, text) in [("shop.camtools", envelope(&name)), ("shop.json", rows(&name))] {
+            let path = dir.path().join(file);
+            std::fs::write(&path, text.to_string()).expect("write");
+            let msg = refused("import_tool_library", json!({ "path": path }));
+            assert!(msg.contains(&why), "{file}: {msg}");
+            let out = script::run(&format!("cam.importTools({})", json!(path)));
+            assert!(!out.ok, "{file}: the script imported it: {:?}", out.result);
+            assert!(out.errors.iter().any(|e| e.contains(&why)), "{file}: {:?}", out.errors);
+        }
     }
 }
 
@@ -117,29 +148,36 @@ fn a_file_import_refuses_a_line_break_and_lands_nothing() {
 fn a_machine_table_import_refuses_a_line_break_and_lands_nothing() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("mill.TCM");
-    std::fs::write(
-        &path,
-        "<Hurco_Document Version=\"1.1\"><Tools><Tool Id=\"1\"><Name>EM&#10;6</Name><Number>4</Number>\
-         <Diameter>6.0</Diameter><ToolLength>45.0</ToolLength><ShankDiameter>6.0</ShankDiameter>\
-         <FluteLength>15.0</FluteLength><ToolType>14</ToolType><NumberOfFlutes>4</NumberOfFlutes>\
-         </Tool></Tools></Hurco_Document>",
-    )
-    .expect("write");
-    let msg = refused("import_tool_library", json!({ "path": path }));
-    assert!(msg.contains(REFUSAL), "{msg}");
+    // XML 1.0 has no reference for NUL and BEL.
+    for (reference, shown) in [("#10", "n"), ("#127", "u{7f}"), ("#159", "u{9f}"), ("#8232", "u{2028}"), ("#8233", "u{2029}")] {
+        std::fs::write(
+            &path,
+            format!(
+                "<Hurco_Document Version=\"1.1\"><Tools><Tool Id=\"1\"><Name>EM&{reference};6</Name><Number>4</Number>\
+                 <Diameter>6.0</Diameter><ToolLength>45.0</ToolLength><ShankDiameter>6.0</ShankDiameter>\
+                 <FluteLength>15.0</FluteLength><ToolType>14</ToolType><NumberOfFlutes>4</NumberOfFlutes>\
+                 </Tool></Tools></Hurco_Document>"
+            ),
+        )
+        .expect("write");
+        let msg = refused("import_tool_library", json!({ "path": path }));
+        assert!(msg.contains(&format!("tool name 'EM\\{shown}6' has a control character")), "{msg}");
+    }
 }
 
 #[test]
 fn a_project_load_refuses_a_line_break_and_says_what_to_fix() {
     let world = new_world();
-    match project::open(&world, &project_with(BROKEN).to_string()) {
-        Err(ProjectError::Corrupt(msg)) => {
-            assert!(msg.contains(REFUSAL), "{msg}");
-            assert!(msg.contains("in the tool and in each operation that uses it"), "what to fix: {msg}");
+    for (name, shown) in broken(("EM", "6")) {
+        match project::open(&world, &project_with(&name).to_string()) {
+            Err(ProjectError::Corrupt(msg)) => {
+                assert!(msg.contains(&format!("tool name {shown} has a control character")), "{msg}");
+                assert!(msg.contains("in the tool and in each operation that uses it"), "what to fix: {msg}");
+            }
+            other => panic!("expected a Corrupt refusal, got {other:?}"),
         }
-        other => panic!("expected a Corrupt refusal, got {other:?}"),
+        assert!(model::find_by_name(&world, &name).is_none(), "the refused file landed its tool");
     }
-    assert!(model::find_by_name(&world, BROKEN).is_none(), "the refused file landed its tool");
     // The empty name keeps its own words.
     match project::open(&new_world(), &project_with("").to_string()) {
         Err(ProjectError::Corrupt(msg)) => assert!(msg.contains("a tool entity must be named"), "{msg}"),

@@ -116,6 +116,7 @@ mod rotary_ladder_run;
 // the level above's own cuts under a lead or a lag.
 mod rotary_ladder_field;
 mod rotary_ladder_trace;
+mod rotary_ladder_wind;
 mod rotary_flow_pair;
 mod rotary_flow_pass;
 #[cfg(test)]
@@ -128,6 +129,8 @@ mod rotary_flow_set;
 mod rotary_flow_spiral;
 mod rotary_flow_style;
 mod rotary_flow_unwrap;
+// A stepdown level of the spiral link styles: one held curve.
+mod rotary_flow_wind;
 mod rotary_guided;
 mod rotary_guided_band;
 mod rotary_guided_extent;
@@ -138,6 +141,8 @@ mod rotary_guided_ladder;
 mod rotary_guided_pass;
 mod rotary_guided_ridge;
 mod rotary_guided_scan;
+// #7523 slice 3: Rotary Guided with a flat end mill or a bull nose.
+mod rotary_guided_shaped;
 mod rotary_guided_stop;
 mod rotary_guided_twist;
 mod rotary_lead;
@@ -155,6 +160,16 @@ mod wrap_exit;
 mod retip;
 mod rotary_leave;
 mod rotary_parallel_wrap;
+// #7523: Rotary Parallel with a flat end mill or a bull nose.
+mod rotary_parallel_shaped;
+mod rotary_parallel_shaped_march;
+mod rotary_parallel_shaped_refuse;
+mod rotary_shaped_body;
+mod rotary_shaped_cull;
+pub mod rotary_shaped_drop;
+mod rotary_shaped_geom;
+mod rotary_shaped_grid;
+mod rotary_shaped_sweep;
 mod rotary_contour_rest;
 mod rotary_contour_ring;
 mod rotary_contour_rings;
@@ -187,10 +202,13 @@ pub use radial::RadialHeights;
 pub use rotary::{rotary_contour, rotary_contour_radial, rotary_contour_stated, rotary_parallel, rotary_parallel_in, rotary_parallel_over, rotary_parallel_over_stated, rotary_parallel_radial};
 pub use rotary_parallel_wrap::{freeform_line, rotary_parallel_wrap, rotary_parallel_wrap_avoiding, rotary_parallel_wrap_leave};
 pub use rotary_contour_rings::rotary_contour_rings;
+pub use rotary_parallel_shaped::{rotary_parallel_shaped, ShapedOptions};
+pub use rotary_shaped_drop::ShapedCutter;
 pub use rotary_bar::{revolved_bar, revolved_bar_stated};
 pub use rotary_flow::{rotary_flow, RotaryFlowParams, RotaryLinkStyle};
 pub use rotary_lead::RotaryLead;
 pub use rotary_guided::{rotary_guided, RotaryGuidedParams, ROTARY_GUIDED_MAX_PASSES};
+pub use rotary_guided_shaped::{rotary_guided_shaped, GuidedShapedOptions};
 pub use rotary_leave::{check_leave, lay_down, leave_note, rotary_flow_leave, rotary_guided_leave, rotary_parallel_leave};
 pub use rotary_leave::{rotary_guided_leave_avoiding, rotary_parallel_leave_avoiding};
 pub use rotary_guided_link::RotaryGuidedLinks;
@@ -216,4 +234,5 @@ pub use rotary_flow_ladder::{
 };
 pub use rotary_ladder_field::PriorCut;
 pub use rotary_ladder::{allowances, check_ladder, level_floors, Ladder, MAX_LEVELS};
+pub use rotary_ladder_wind::DIVE_WORDS;
 pub use rotary_parallel_ladder::{rotary_parallel_held_level, rotary_parallel_ladder, rotary_parallel_levels, ParallelJob};

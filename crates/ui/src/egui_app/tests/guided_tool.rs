@@ -1,6 +1,7 @@
 //! Structural tests for CamCraft's New tool guide (#4567).
 //! Gate map: covers ui::egui_app::guided_tool, ui::egui_app::layout::guide, ui::state.
 
+use camcraft_app::testkit;
 use super::*;
 use crate::egui_app::guided_tool::START;
 use crate::egui_app::tool_library_dialog::list_header::{GUIDED, NEW};
@@ -251,7 +252,7 @@ fn guided_simple_document_copy_preserves_the_stand_in_even_with_a_machine_defaul
     assert!(tool_body::body_of(&state.world, &entity).is_none());
     let mut machine = machine::of(&state.world).1.unwrap_or_default();
     machine.default_holder = Some("BT30 ER20".into());
-    machine::set(&state.world, "guide test", Some(&machine));
+    testkit::machine(&state.world, "guide test", Some(&machine));
     let automatic = AddTool::with_holder(
         &state.world,
         "Unused",

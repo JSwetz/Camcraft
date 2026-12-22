@@ -8,7 +8,7 @@
 //! Provenance: our own design notes; the region booleans are the
 //! clipper2 bridge (`geo2d`). No vendor material consulted.
 
-use super::boundary::{AreaCtx, Family};
+use super::boundary::{AreaApplied, AreaCtx, Family};
 use super::*;
 
 /// Below this (mm^2) an include adds nothing - the law's noise floor.
@@ -39,4 +39,21 @@ pub(super) fn apply_includes(mut area: Region, ctx: &AreaCtx) -> Result<Region, 
         earlier = Some(i);
     }
     Ok(area)
+}
+
+/// #8063: the own area of a 3D Finish with an include boundary, kept
+/// before the law runs so [`takes_nothing`] can compare the answer to it.
+/// `None` for every other family and for controls with no include.
+pub(super) fn finish_base(base: &Region, ctx: &AreaCtx) -> Option<Region> {
+    let include = ctx.extra.iter().any(|(m, _)| *m == BoundaryMode::Include);
+    (ctx.family == Family::Finish && include).then(|| base.clone())
+}
+
+/// #8063: whether the law's answer holds all of the finish's `own` area and
+/// forbids nothing. An include is a union, so then nothing limits the path:
+/// it is the whole-model path, and the clip must not touch it (the clip
+/// chords the arcs that cross its outline, even where it removes no area).
+pub(super) fn takes_nothing(own: Option<&Region>, applied: &AreaApplied) -> Result<bool, GenError> {
+    let Some(own) = own.filter(|_| applied.forbidden.is_empty()) else { return Ok(false) };
+    Ok(own.difference(&applied.region)?.area().abs() < AREA_EPS)
 }

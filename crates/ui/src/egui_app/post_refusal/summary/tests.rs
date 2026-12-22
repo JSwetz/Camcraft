@@ -1,5 +1,6 @@
 //! Provenance: our own refusal summaries over the findings of a post (#5490, #5859).
 
+use camcraft_app::testkit;
 use super::*;
 use crate::state::State;
 use camcraft_app::operation::post_warning;
@@ -14,7 +15,7 @@ fn with_warnings(operations: &[(&str, &[Warning])]) -> State {
     let operation = model::operation_of(&state.world, &seed).expect("operation");
     for (name, warnings) in operations {
         let entity = model::find_by_name(&state.world, name)
-            .unwrap_or_else(|| model::spawn(&state.world, name));
+            .unwrap_or_else(|| testkit::model(&state.world, name));
         entity
             .entity_view(&state.world)
             .set(operation.clone())
@@ -263,15 +264,15 @@ fn post_refusal_keeps_the_offer_and_a_reason_already_in_groups() {
 fn post_refusal_summarizes_live_first_traverse_fixture_warning() {
     let mut state = State::new();
     crate::egui_app::world::seed(&mut state);
-    let clamp = model::spawn(&state.world, "Clamp1");
+    let clamp = testkit::model(&state.world, "Clamp1");
     let facets = camcraft_app::geometry::cube(
         camcraft_app::geometry::Point3::new(150.0, 150.0, 0.0),
         camcraft_app::geometry::Point3::new(160.0, 160.0, 100.0),
     )
     .facets
     .to_vec();
-    model::set_facets(&state.world, &clamp, facets.into());
-    model::set_rev(&state.world, &clamp, 1);
+    testkit::land_facets(&state.world, &clamp, facets.into());
+    testkit::pin_rev(&state.world, &clamp, 1);
     let tag = camcraft_app::commands::TagFixture::new(&state.world, "Clamp1", None).expect("tag clamp");
     state.history.execute(&state.world, tag);
 

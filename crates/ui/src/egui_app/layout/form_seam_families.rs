@@ -59,6 +59,7 @@ pub(super) const FAMILIES: &[Family<'_>] = &[
             ("predrilled_page.rs", include_str!("../predrilled_page.rs")),
             ("rest_pocket_page.rs", include_str!("../rest_pocket_page.rs")),
             ("start_exit_rows.rs", include_str!("../start_exit_rows.rs")),
+            ("face_start_rows.rs", include_str!("../face_start_rows.rs")),
             ("pass_start_row.rs", include_str!("../pass_start_row.rs")),
             ("load_field.rs", include_str!("../load_field.rs")),
             ("lead_page.rs", include_str!("../lead_page.rs")),

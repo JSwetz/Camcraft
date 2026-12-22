@@ -98,6 +98,9 @@ wasm-bindgen-futures = { workspace = true }
 objc2 = { workspace = true }
 
 [dev-dependencies]
+# #6895: UI tests build documents through camcraft_app::testkit, never
+# through the world-writing app helpers.
+camcraft-app = { workspace = true, features = ["testkit"] }
 # egui's own test harness, for the frame tests in the lib (egui_app) -
 # the point is to run the SAME shell_layout code the window runs.
 egui_kittest = { workspace = true }

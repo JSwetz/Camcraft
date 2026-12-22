@@ -26,7 +26,7 @@ impl RenameOperation {
             return Err(CommandError::Invalid(format!("'{key}' is not an operation")));
         }
         let label = label.trim();
-        if label.is_empty() || label.len() > 120 || label.chars().any(char::is_control) {
+        if label.is_empty() || label.len() > 120 || camcraft_tools::tool_name::has_refused_character(label) {
             return Err(CommandError::Invalid("operation name must be 1-120 printable characters".into()));
         }
         // Labels are unique, and cannot shadow another operation's (or

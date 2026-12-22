@@ -2,10 +2,8 @@
 //! proposal, as data. Nothing here changes a height, a default or a path:
 //! it answers "which plane does this pick name, and how much stock lies
 //! over it" for the operation page, the viewport heights key and the
-//! headless tools. The default Cut Z of a new Face is unchanged (stock
-//! top); a selection default waits for the staged stepdown of #6588, as
-//! a single bite from the stock top down to the face would break the
-//! stepdown law.
+//! headless tools. A new Face finishes at the part top, with or without a
+//! pick (#7910); a pick as the default is a later slice of #6367.
 //!
 //! The rule, per pick list (setup Z = the frame every height resolves in,
 //! [`super::resolve_height`]):

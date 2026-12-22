@@ -19,6 +19,7 @@
 //! app::commands::linked_model_update and app::mcp::model_tools.
 //! app::sheet_report, app::mcp::sheet_report_tools, app::tool_list (#4590).
 //! #2220 covers app::mcp::nc_sim_tools and app::nc_sim.
+//! #7284 covers app::mcp::nest_sheet_tools.
 
 mod common;
 #[path = "mcp/tips.rs"]
@@ -127,6 +128,9 @@ mod reimport_changes;
 // #4445: `mcp --schemas` and the output schemas.
 #[path = "mcp/schemas.rs"]
 mod schemas;
+// #7284: the stateless nest_sheet tool over the geometry nesting solver.
+#[path = "mcp/nest_sheet.rs"]
+mod nest_sheet;
 #[path = "mcp/slot_tool_fit.rs"]
 mod slot_tool_fit;
 // #3915: SolidCraft face names on features and picks.

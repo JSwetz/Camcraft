@@ -7,16 +7,22 @@
 //! cutter's real atoms through it, the poses walked by the controller's
 //! rule (the letters lerp). The pose of an interval stands no more than
 //! `reach * swing` off the pose it stands for; that is taken off the
-//! allowance, and the interval count keeps it under half of it. A move that
+//! allowance, and the interval count keeps it under half of it. The rest
+//! of the allowance is read as a TRUE depth (#8168): on the cutter's core
+//! ([`super::posed_erode`]), not radially, because a radial reading of a
+//! sloped bull-nose corner grows by the slope and the swing does not. A move that
 //! needs more intervals than [`MAX_STEPS`], or that is not straight and
 //! finite, is not judged, and the caller says so by name (the post stays
 //! held): never a pass.
 //!
 //! Provenance: swept-volume sampling of a rotating tool is textbook
 //! (Ericson, "Real-Time Collision Detection", public material); our own
-//! composition of `midpose` poses and the solid sweep. No vendor source.
+//! composition of `midpose` poses and the solid sweep; the core is the
+//! erosion of a convex section by a disc (textbook morphology). No vendor
+//! source.
 
 use super::midpose::{self, Pose};
+use super::posed_erode;
 use super::probe::{Atom, Frame};
 use super::solid_index::SolidIndex;
 use super::warning::EnvelopeUnjudgedWhy;
@@ -45,10 +51,19 @@ fn angle(a: [f64; 3], b: [f64; 3]) -> f64 {
 /// ([`midpose::pose`]), not the axis vector. Each interval takes the pose
 /// at its middle, and its swing - the farthest any pose inside it stands
 /// from that middle pose - is taken off the allowance at the far end of
-/// the stack: a penetration `d` of the true pose reads at least
-/// `d - swing * reach` at the middle pose, so `hits` is asked for
-/// `allow - swing * reach`, and the interval count keeps that under half
-/// the allowance.
+/// the stack: each point of the cutter at a true pose stands within
+/// `swing * reach` of its place at the middle pose, so a part point more
+/// than `allow` deep in the true pose is more than `tight` deep in the
+/// middle one, `tight = allow - swing * reach` (a true depth moves no more
+/// than the points do), and the interval count keeps `tight` over half
+/// the allowance. #8168: that depth is read on the core of the cutter at
+/// `tight` ([`super::posed_erode::eroded`]) - a facet that enters the core
+/// is a gouge. A radial reading of the allowance would weigh the swing by
+/// the slope of a bull-nose corner and read a graze as a gouge. A stack
+/// the core does not describe (or a bull whose flute ends inside its
+/// corner) keeps the radial reading at `tight`, which never reads less
+/// than the core would; at a sharp rim it too can undercount the rim's
+/// dip (#8197).
 pub(super) fn leaning_hits(
     model: &mut SolidIndex,
     m: &Move,
@@ -94,7 +109,11 @@ pub(super) fn leaning_hits(
         }
         let (p0, p1) = (at(t0), at(t1));
         let frame = Frame::new(p0, Some(mid));
-        if model.hits(&frame, frame.local(p1), atoms, tight, 0.0, &[], &[], false, &[]) {
+        let hit = match posed_erode::eroded(atoms, tight) {
+            Some(core) => model.hits(&frame, frame.local(p1), &core, 0.0, 0.0, &[], &[], false, &[]),
+            None => model.hits(&frame, frame.local(p1), atoms, tight, 0.0, &[], &[], false, &[]),
+        };
+        if hit {
             return Ok(true);
         }
     }

@@ -25,6 +25,7 @@
 //! `#[non_exhaustive]`.
 
 pub mod boundary;
+pub mod catalogue;
 pub mod distance;
 pub mod engine;
 pub mod entry;
@@ -48,6 +49,7 @@ mod region_check;
 pub mod selection;
 pub mod verdict;
 
+pub use catalogue::{CATALOGUE, CatalogueGap, Port, PortType, StageSpec};
 pub use engine::{PLANNER_ENV, PlannerEngine, engine_from_switch};
 pub use frame::{AxisControl, Disc, PlanarFrame, PlanePoint, Positive, Spot, ToolShape, WorkPlane};
 pub use recipe::Recipe;

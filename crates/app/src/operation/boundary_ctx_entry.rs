@@ -42,3 +42,8 @@ pub(in crate::operation) fn area_ctx_of(world: &World, op: &Operation) -> Option
 #[cfg(test)]
 #[path = "stamp_5998_tests.rs"]
 mod picked_shrink_5998_tests;
+
+// #8063: the salt of a 3D Finish with an include boundary.
+#[cfg(test)]
+#[path = "stamp_8063_tests.rs"]
+mod finish_include_8063_tests;

@@ -6,7 +6,7 @@
 
 use super::boundary_field::{p, pocket, poly};
 use camcraft_pathkernel::load::{LIMIT_TOO_MUCH_STOCK, LimitInput, MAX_LIMIT_READS, StockRead, load_limit};
-use camcraft_pathkernel::{KernelRegion, Point2, Stage};
+use camcraft_pathkernel::{KernelRegion, Loop, Point2, Stage};
 use std::cell::Cell;
 
 /// Air that counts its queries and fails the test fast above the bound, so
@@ -21,6 +21,10 @@ impl StockRead for Counting {
         self.calls.set(n);
         assert!(n <= MAX_LIMIT_READS, "more than {MAX_LIMIT_READS} stock queries were made");
         Some(false)
+    }
+    /// Always air, and this reader names no boundary.
+    fn boundary(&self) -> Vec<&Loop> {
+        Vec::new()
     }
 }
 

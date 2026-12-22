@@ -24,6 +24,21 @@ pub fn stock_to_leave_refusal(stock_to_leave: f64) -> Option<String> {
     })
 }
 
+/// #7434: a negative stock to leave cuts the wall past the drawn chain (an
+/// undersize wall). The tool centre must still stand off the chain: minus
+/// the tool radius or less is refused by name. Provenance: published CAM
+/// practice (a negative wall allowance limited by the tool radius); no
+/// vendor text.
+#[must_use]
+pub fn wall_stock_refusal(stock_to_leave: f64, tool_radius: f64) -> Option<String> {
+    (stock_to_leave < 0.0 && tool_radius + stock_to_leave <= 0.0).then(|| {
+        format!(
+            "stock_to_leave {stock_to_leave} mm is as deep as the tool radius {tool_radius} mm or deeper - \
+             an undersize wall needs a value above -{tool_radius} mm"
+        )
+    })
+}
+
 /// Entry/exit motion appended to each contour subpath. Every lead that
 /// is not [`Lead::None`] keeps the tool from dwelling (and gouging) at a
 /// plunge point directly on the finished wall: it starts the cut already
@@ -213,8 +228,8 @@ impl ContourParams {
         if self.feed <= 0.0 || self.plunge_feed <= 0.0 {
             return Err(GenError::Invalid("feeds must be positive".into()));
         }
-        if self.stock_to_leave < 0.0 {
-            return Err(GenError::Invalid("stock to leave must not be negative".into()));
+        if let Some(why) = wall_stock_refusal(self.stock_to_leave, self.tool_diameter * 0.5) {
+            return Err(GenError::Invalid(why));
         }
         if let Some(why) = stock_to_leave_refusal(self.stock_to_leave) {
             return Err(GenError::Invalid(why));

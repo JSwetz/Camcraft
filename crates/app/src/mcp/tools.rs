@@ -11,6 +11,8 @@ use crate::script::{api, Env};
 
 use serde_json::{json, Map, Value};
 
+pub(super) mod generate;
+
 pub(super) type Handler = fn(&mut Env, &Map<String, Value>) -> Result<Value, String>;
 
 pub(super) struct Tool {
@@ -50,7 +52,7 @@ const TOOLS: &[Tool] = &[
     Tool { name: "set_operation_do_not_touch", description: "Set protected faces or edge chains (plus standoff clearance, mm) that 2D Contour, 2D Pocket, Trace, 2D Offset, 2D Adaptive, 3D Pocket, Face, 3D Finish, Engrave, Slot, 2D Chamfer, Rotary Parallel and Rotary Guided paths must stay clear of across flutes, shank, and holder. Refuses unsupported operation kinds, vertex picks, and overlap with the machining selection. One undo step.", schema: do_not_touch::s_set_do_not_touch, run: do_not_touch::set_operation_do_not_touch },
     Tool { name: "undo", description: "Undo the last document change.", schema: s_empty, run: edit::undo },
     Tool { name: "redo", description: "Redo the last undone change.", schema: s_empty, run: edit::redo },
-    Tool { name: "generate", description: "Generate toolpaths: one named operation (always regenerated) or, with no name, every operation that is not current when reached in program order, including operations made stale by earlier generations in this call. Each row has its status, warning_count and blocking (the warnings that block the post); a current path whose own warnings or review notes hold the post has status \"unsafe\" (a blocking warning: a gouge, a fixture hit, a rapid into the part) or \"needs_review\" (review notes), never \"ok\". The program gate (model fidelity, the spindle and tool laws) is not in the status: verify judges it. A refused operation does not stop the call: every later one is still generated, and the call answers with an error that names each refused operation, one per line, then the operations it generated. A row whose operation drills, bores or threads a hole that holds a modeled thread has `modeled_thread_notes`: the hole, the thread and a note. It changes no status, finding or blocking flag. A model with threads not checked says so in the same field. Only the axial holes of an operation are matched: a radial hole of a Drill operation gets no note, and no note there does not mean that it holds no thread.", schema: s_opt_name, run: generate },
+    Tool { name: "generate", description: "Generate toolpaths: one named operation (always regenerated) or, with no name, every operation that is not current when reached in program order, including operations made stale by earlier generations in this call. Each row has its status, warning_count and blocking (the warnings that block the post); a current path whose own warnings or review notes hold the post has status \"unsafe\" (a blocking warning: a gouge, a fixture hit, a rapid into the part) or \"needs_review\" (review notes), never \"ok\". The program gate (model fidelity, the spindle and tool laws) is not in the status: verify judges it. With all: true (not with name), every operation of the program is regenerated in program order, current or not, and the whole call is one undo step. A refused operation does not stop the call: every later one is still generated, and the call answers with an error that names each refused operation, one per line, then the operations it generated. A row whose operation drills, bores or threads a hole that holds a modeled thread has `modeled_thread_notes`: the hole, the thread and a note. It changes no status, finding or blocking flag. A model with threads not checked says so in the same field. Only the axial holes of an operation are matched: a radial hole of a Drill operation gets no note, and no note there does not mean that it holds no thread.", schema: generate::schema, run: generate::generate },
     Tool { name: "verify", description: "Verify the job without posting: per-operation status and findings (op, move index, kind, message, whether it blocks the post) plus the program-level post gate. Each problem of the gate is also a finding with kind post_gate and no move, and gate_kind, the stable name of the gate clause that found it (gate.problem_kinds gives the same names in the order of gate.problems). A program gouge's post_gate finding lists in ops the operations whose moves reach the cut that it refuses (their labels), and gives that operation in op only when it is the one operation named; other post_gate findings have no ops. \"ok\" is true only when the post would write: every operation of the program fresh, the gate passed, and no operation's own warning blocking the post (those operations are listed under \"held_by\"; their status is \"unsafe\" or \"needs_review\", never \"ok\"). A suppressed operation is not in the program: its status and warnings hold nothing, its row says \"suppressed\": true and it is listed under \"not_in_program\"; verify of a suppressed operation by name answers \"ok\": false. A row whose operation drills, bores or threads a hole that holds a modeled thread has `modeled_thread_notes`: the hole, the thread and a note. It changes no status, finding or blocking flag. A model with threads not checked says so in the same field. Only the axial holes of an operation are matched: a radial hole of a Drill operation gets no note, and no note there does not mean that it holds no thread.", schema: s_opt_name, run: job::verify },
     Tool { name: "post", description: "Post the program to an NC file through a post processor (a built-in name or a .cps path; default the document's own). Returns the written files, or refuses with the reasons and one clause on the target: nothing was written, and a file already at the path is unchanged. between_setups chooses what the program does at a setup change (pause by default). The answer carries program_time, as get_job gives it.", schema: s_post, run: super::post_tools::post },
     Tool { name: "render_stock", description: "Render the program's simulated stock as a PNG (an image content block), painted by deviation class (clean, rest, gouge, unjudged), optionally with the toolpath over it; plus rest and gouge volume, the bounds of the stock and the rest, and `off_part`: the material where the model has no surface (outside the footprint or in a through opening), above the model's lowest point, with its volume and place; `clean` is false while it stands (`surface_clean` is the model-surface verdict alone). Generate first.", schema: render::schema, run: render::render_stock },
@@ -98,7 +100,7 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::thread_infeed_tools::TOOLS)
         .chain(super::workholding_tools::TOOLS)
         .chain(super::sheet_job_tools::TOOLS)
-        .chain(super::sheet_report_tools::TOOLS)
+        .chain(super::sheet_report_tools::TOOLS).chain(super::sim_job_tools::TOOLS)
         .chain(super::setup_guide_tools::TOOLS)
         .chain(super::setup_sheet_pdf_tools::TOOLS)
         .chain(super::setup_stock_tools::TOOLS)
@@ -126,7 +128,8 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::holder_dxf_tools::TOOLS)
         .chain(super::recipe_tools::TOOLS)
         .chain(super::component_tools::all())
-        .chain(super::tips::TOOLS);
+        .chain(super::tips::TOOLS)
+        .chain(super::nest_sheet_tools::TOOLS);
     first.chain(second).chain(third)
 }
 
@@ -217,14 +220,6 @@ fn import_model(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     let mut out = api::v_import(env, vec![json!(req_str(a, "path")?), name, budget, units])?;
     super::reimport_changes::add(env, &before, &mut out);
     Ok(out)
-}
-
-fn generate(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let args = opt_str(a, "name")?.map(|n| vec![json!(n)]).unwrap_or_default();
-    let mut ops = api::v_generate(env, args)?;
-    // #6374 S4: a note on an operation whose holes hold a modeled thread.
-    super::op_thread_notes::annotate(env, &mut ops);
-    Ok(json!({ "generated": ops }))
 }
 
 // ---- input schemas ----------------------------------------------------

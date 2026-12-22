@@ -19,9 +19,9 @@ fn first_traverse_job(clear: f64, clamp: Option<f64>) -> State {
     let mill = Machine { kind: Some("mill".into()), axes: vec![axis("X"), axis("Y"), axis("Z")], ..Default::default() };
     hist.execute(w, LoadMachine::new(w, "mill.mch".to_owned(), Some(mill)).expect("document machine"));
     if let Some(top) = clamp {
-        let e = model::spawn(w, "Clamp1");
-        model::set_facets(w, &e, cube(Point3::new(150.0, 150.0, 0.0), Point3::new(160.0, 160.0, top)).facets.to_vec().into());
-        model::set_rev(w, &e, 1);
+        let block = cube(Point3::new(150.0, 150.0, 0.0), Point3::new(160.0, 160.0, top)).facets;
+        let e = camcraft_app::testkit::model_with(w, "Clamp1", block.to_vec().into());
+        camcraft_app::testkit::pin_rev(w, &e, 1);
         hist.execute(w, TagFixture::new(w, "Clamp1", None).expect("tag"));
     }
     let face = OpParams::Face {

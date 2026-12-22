@@ -237,6 +237,7 @@ pub mod plasma;
 pub mod wire;
 mod posed_steel;
 // #7520: the gouge read of a flat or bull-nose cutter on a leaning move.
+mod posed_erode;
 mod posed_gouge;
 mod prior;
 mod prior_bound;

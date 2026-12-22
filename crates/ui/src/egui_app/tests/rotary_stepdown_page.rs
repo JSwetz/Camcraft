@@ -18,6 +18,9 @@ use egui::accesskit::Role;
 
 use super::super::dialog_tests::page;
 
+// #8033: a spiral level that dives is a warning (second pre-review).
+mod dive;
+
 /// The microARC mill, a laid bar stock, the BN-0600 ball and one seeded
 /// `kind` named "Op", its Passes tab open.
 fn opened_as(kind: OpType) -> State {
@@ -85,6 +88,9 @@ fn rotary_flow_draws_the_stepdown_row_and_its_cap_once_stated() {
     h.run_steps(2);
     let texts = painted_texts(&h);
     assert!(texts.iter().any(|t| t.contains("no level cuts deeper than the stepdown radially")), "the hint is painted: {texts:?}");
+    // #8033: the spiral link styles take a stepdown too, and the hint says how.
+    assert!(texts.iter().any(|t| t.contains("a spiral style stays in the cut, one spiral a level")), "{texts:?}");
+    assert!(texts.iter().any(|t| t.contains("where it dives down a wall the ball's side may meet more than one stepdown (a warning on the operation names the level)")), "{texts:?}");
     let mut state = opened();
     stage(&mut state, Some(1.0), None);
     let mut h = page(state);
@@ -163,7 +169,7 @@ fn rotary_parallel_draws_the_stepdown_row_with_its_own_needs() {
         "the hint names the two refusals of generate: {texts:?}"
     );
     let texts = stepdown_hint(opened());
-    assert!(texts.iter().any(|t| t.ends_with("Needs the setup's stock and the Lift link style")), "Flow's hint is as it was: {texts:?}");
+    assert!(texts.iter().any(|t| t.ends_with("(a warning on the operation names the level)") && t.contains("The Lift link style lifts over what has no stock")), "Flow's hint keeps its own closing: {texts:?}");
     let mut h = page(opened_as(OpType::RotaryParallel));
     h.run();
     assert!(h.query_by_label("Max passes").is_none(), "one pass has no cap to set");

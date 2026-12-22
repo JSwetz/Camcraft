@@ -8,8 +8,12 @@ use crate::machining2d::GenError;
 
 use super::params::Finish3DParams;
 
-/// The stepdown the scallop law prescribes: cusp height
-/// `Δz²/(8 r cos²α) ≤ tol` for `α ≤ 45°` gives `Δz = 2√(r·tol)`.
+/// The stepdown the scallop law prescribes: the small-cusp height
+/// `Δz²/(8 r cos²α) ≈ tol` for `α ≤ 45°` gives `Δz = 2√(r·tol)`. At the
+/// 45° worst case the rings are `√2·Δz = √(8·r·tol)` apart along the
+/// wall, the auto stepover's spacing, so they leave the same cusp a
+/// little ABOVE `tol` by the exact law (#5907, see `scallop_stepover`;
+/// `1.056·tol` at `tol/r = 0.1`); steeper walls leave less.
 /// This is the ladder's CEILING (M13.9): `ladder::levels` reads the
 /// part's own slopes and tightens below it on ground shallower than
 /// 45°, never above it. Non-finite or non-positive inputs collapse to
@@ -25,10 +29,22 @@ pub fn scallop_stepdown(r: f64, tol: f64) -> f64 {
 /// The raster stepover the same scallop law prescribes sideways: two
 /// Z-following ball paths whose tangent centers are `s·sec α` apart in
 /// the plane normal to the pass leave a cusp `≈ (s·sec α)²/(8r)` on a
-/// facet tilted `α` from horizontal, so `s = √(8·r·tol)·cos α` holds
-/// the cusp at `tol`. The caller multiplies by the model's smallest
+/// facet tilted `α` from horizontal, so `s = √(8·r·tol)·cos α` puts
+/// the cusp near `tol`. The caller multiplies by the model's smallest
 /// shallow `m_z` - one law, the tilt's worst case. Non-positive or
 /// non-finite inputs collapse to 0.0 like the stepdown's.
+///
+/// #5907: this is the small-cusp form, and the cusp it leaves is a
+/// little ABOVE `tol`, never below. The exact cusp of two balls `s`
+/// apart on a flat floor is `h = r − √(r² − s²/4)`; with this `s` it is
+/// `1.005·tol` at `tol/r = 0.01`, `1.056·tol` at `0.1` and `1.172·tol`
+/// at `0.25`, and it nears `2·tol` as `tol` nears the `r/2` ceiling of
+/// `scallop_ceiling` (`h/tol = (1 − √(1 − 2·tol/r))·r/tol`). The error
+/// leaves material on a flat floor, it never gouges. The exact stepover
+/// `2·√(tol·(2r − tol))` would change every posted 3D finishing
+/// program, so it waits for the maintainer
+/// (docs/decisions/5907-scallop-cusp-doc.md); the test `scallop_cusp`
+/// pins the numbers above.
 #[must_use]
 pub fn scallop_stepover(r: f64, tol: f64) -> f64 {
     if !(r.is_finite() && tol.is_finite()) || r <= 0.0 || tol <= 0.0 {

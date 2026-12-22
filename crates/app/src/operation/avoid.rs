@@ -166,19 +166,11 @@ pub fn overlap_issue(
         return None;
     }
     let patch_faces = |g: &GeoSel| -> HashSet<u64> {
-        let mut out = HashSet::new();
-        if let FeatureSel::Face(fid) = g.feature {
-            out.insert(fid);
-            return out;
-        }
-        if let FeatureSel::Patch(pid) = g.feature
-            && let Some(e) = model::find_by_name(world, &g.entity)
-            && let Some(f) = model::features_of(world, &e)
-            && let Some(p) = feature::patches(&f).into_iter().find(|p| p.id == pid)
-        {
-            out.extend(p.faces);
-        }
-        out
+        let features = match g.feature {
+            FeatureSel::Patch(_) => avoid_overlap::features_named(world, &g.entity),
+            _ => None,
+        };
+        avoid_overlap::faces_of(features.as_ref(), &g.feature)
     };
     for p in picks {
         let pf = patch_faces(p);

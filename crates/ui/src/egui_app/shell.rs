@@ -467,6 +467,7 @@ fn viewport_panel(
     let over_overlay = ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| super::view_notices::covers(ui.ctx(), p));
     let hot = resp.hovered() && !over_overlay;
     state.viewport_hot = hot;
+    super::nav_input::keys::update(ui, state, hot);
     let (rw, rh) = (rx1 - rx0, ry1 - ry0);
     // The M1.5 corner furniture, laid out from the pane rect alone: the
     // pointer law consults it before it arms any gesture, the overlay
@@ -584,18 +585,14 @@ fn viewport_panel(
                 }
             }
         }
-        if !trackpad_consumed_scroll
-            && !touch_owns_input
-            && let Some(p) = pos
-            && rw > 1.0
-            && rh > 1.0
-            && scroll.y != 0.0
-        {
-            let [x, y] = parr(p);
-            let ndc = [(x - rx0) / rw * 2.0 - 1.0, 1.0 - (y - ry0) / rh * 2.0];
-            state
-                .cam
-                .dolly_cursor(ndc, (rw / rh) as f64, scroll.y / line_px);
+        if !trackpad_consumed_scroll && !touch_owns_input && let Some(p) = pos && rw > 1.0 && rh > 1.0 {
+            // #7558: the wheel settings (smooth, speed, reverse, cursor) live in `nav_input::wheel`.
+            let steps = super::nav_input::wheel::wheel_steps(ui.ctx(), &state.wheel, scroll.y, line_px);
+            if steps != 0.0 {
+                let [x, y] = parr(p);
+                let ndc = [(x - rx0) / rw * 2.0 - 1.0, 1.0 - (y - ry0) / rh * 2.0];
+                super::nav_input::wheel::zoom_at(state, ndc, (rw / rh) as f64, steps, true);
+            }
         }
     }
 
