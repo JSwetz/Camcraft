@@ -312,3 +312,49 @@ fn a_keep_down_link_across_uncut_material_lifts_by_name() {
     }
 }
 
+fn avoid_post(label: &str, x: f64, y: f64, z_lo: f64, z_hi: f64, clearance: f64) -> camcraft_sim::verify::AvoidSpec {
+    use camcraft_sim::verify::{AvoidItem, AvoidSpec, Cutter};
+    AvoidSpec {
+        items: vec![AvoidItem { label: label.into(), tris: Vec::new(), edges: vec![([x, y, z_lo], [x, y, z_hi])] }],
+        cutter: Cutter {
+            radius: R_TOOL,
+            corner_r: 0.0,
+            tip_angle: 0.0,
+            flute_len: 30.0,
+            shank_radius: R_TOOL,
+            shank_len: 20.0,
+            holder_radius: R_TOOL,
+            holder_len: 0.0,
+            body: None,
+            neck: None,
+            undercut: None,
+            pilot: None,
+        },
+        clearance,
+    }
+}
+
+/// #7780: 'Do not touch' protection on V2 2D Contour: a distant protected item
+/// plans cleanly, a keep-down link across a protected item lifts to the retract
+/// plane, and a protected item that the lap cannot clear is refused by name.
+#[test]
+fn do_not_touch_clears_lifts_links_and_refuses_by_name_when_blocked() {
+    let rough = [roughing(0.2, -5.0)];
+    let far = avoid_post("clamp#1", 40.0, 0.0, -5.0, 15.0, 1.0);
+    let clear = contour_v2_avoid(&params(), &walls(), &rough, Some(&far)).expect("distant item clears");
+    assert!(far.hits_named(&clear, camcraft_sim::verify::AVOID_VERIFY_TOL).expect("verify").is_empty());
+
+    // A protected pin on the wall intrudes into the lap: refused by item name.
+    let blocking = avoid_post("pin#2", R_WALL, 0.0, -5.0, 0.0, 1.0);
+    let Err(err) = contour_v2_avoid(&params(), &walls(), &rough, Some(&blocking)) else {
+        panic!("a lap that violates 'Do not touch' must be refused");
+    };
+    let text = err.to_string();
+    assert!(text.contains("pin#2") && text.contains("Do not touch"), "{text}");
+
+    // A protected pin between two laps blocks a keep-down link: lifts to retract.
+    let mid = avoid_post("boss#3", 0.0, 0.0, -5.0, 0.0, 1.0);
+    let two = contour_v2_avoid(&two_levels(Link::KeepDown, 0.0), &walls(), &rough, Some(&mid)).expect("clear of centre boss");
+    assert!(mid.hits_named(&two, camcraft_sim::verify::AVOID_VERIFY_TOL).expect("verify").is_empty());
+}
+

@@ -8,6 +8,8 @@
 //! dilation-erosion of polygon geometry (Minkowski operations, de Berg et
 //! al., Computational Geometry, ch. 13).
 
+use camcraft_sim::verify::{AVOID_PAD, AvoidSpec};
+
 use crate::cl::{MoveKind, PathBuilder};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
@@ -27,10 +29,18 @@ pub(super) struct End {
 
 /// The link of kind `kind` from `end` to the plunge point `to` of the next
 /// lap at depth `z`.
-pub(super) fn link(b: &mut PathBuilder, cp: &ContourParams, kind: Link, end: &End, to: Point2, z: f64) {
+pub(super) fn link(
+    b: &mut PathBuilder,
+    cp: &ContourParams,
+    kind: Link,
+    end: &End,
+    to: Point2,
+    z: f64,
+    avoid: Option<&AvoidSpec>,
+) {
     let a = end.at;
     if kind == Link::KeepDown {
-        match stay(cp, end, to, z) {
+        match stay(cp, end, to, z, avoid) {
             Ok(()) => {
                 b.push(MoveKind::Feed, Point3::new(to.x, to.y, a.z), Some(cp.feed));
                 if z < a.z {
@@ -55,8 +65,9 @@ pub(super) fn link(b: &mut PathBuilder, cp: &ContourParams, kind: Link, end: &En
 
 /// The proof of a keep-down line from `end` to `to` at the depth of `end`:
 /// within the maximum stay-down length, not rising, and each point of it
-/// the centre of a tool disc inside the cleared area of that level.
-fn stay(cp: &ContourParams, end: &End, to: Point2, z: f64) -> Result<(), &'static str> {
+/// the centre of a tool disc inside the cleared area of that level and
+/// clear of any protected 'Do not touch' item.
+fn stay(cp: &ContourParams, end: &End, to: Point2, z: f64, avoid: Option<&AvoidSpec>) -> Result<(), &'static str> {
     let a = Point2::new(end.at.x, end.at.y);
     if !cp.links.within_stay_down((to.x - a.x).hypot(to.y - a.y)) {
         return Err(TOO_LONG);
@@ -65,7 +76,13 @@ fn stay(cp: &ContourParams, end: &End, to: Point2, z: f64) -> Result<(), &'stati
         return Err(NOT_PROVED);
     }
     let r = cp.tool_diameter * 0.5;
-    let cleared = Region::sweep(&end.cleared, r).and_then(|u| u.offset(-r)).map_err(|_| NOT_PROVED)?;
+    let mut cleared = Region::sweep(&end.cleared, r).and_then(|u| u.offset(-r)).map_err(|_| NOT_PROVED)?;
+    if let Some(spec) = avoid.filter(|s| !s.is_empty()) {
+        let ko = spec.keepout_region(end.at.z, end.at.z, AVOID_PAD).map_err(|_| NOT_PROVED)?;
+        if !ko.is_empty() {
+            cleared = cleared.difference(&ko).map_err(|_| NOT_PROVED)?;
+        }
+    }
     let out = cleared.clip_polyline(&[a, to], false).map_err(|_| NOT_PROVED)?;
     let outside: f64 = out.iter().flat_map(|s| s.windows(2)).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
     if outside <= OUTSIDE { Ok(()) } else { Err(NOT_PROVED) }

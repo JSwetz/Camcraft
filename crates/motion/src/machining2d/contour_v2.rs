@@ -5,6 +5,8 @@
 //! dilation-erosion of polygon geometry (Minkowski operations, de Berg et
 //! al., Computational Geometry, ch. 13); G0/G1/G2/G3 of RS-274 / ISO 6983.
 
+use camcraft_sim::verify::AvoidSpec;
+
 use crate::cl::{Move, MoveKind, PathBuilder, Toolpath};
 use crate::entry::Entry3D;
 use crate::geo2d::{Point2, Region};
@@ -297,6 +299,19 @@ pub(super) fn arcs(b: &mut PathBuilder, run: &[FitArc], z: f64, feed: f64) {
 /// links between the laps of a level and between levels are the pass and
 /// the level link of `cp`, each proved (`links::link`, #7781).
 pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Result<Toolpath, GenError> {
+    contour_v2_avoid(cp, walls, passes, None)
+}
+
+/// [`contour_v2`] with optional "Do not touch" protection (#7780): keep-down
+/// links lift when they would cross a protected item, rapid links elevate
+/// over protected items, and independent full-tool 3D verification refuses
+/// any remaining hit by item name.
+pub fn contour_v2_avoid(
+    cp: &ContourParams,
+    walls: &Region,
+    passes: &[WallPass],
+    avoid: Option<&AvoidSpec>,
+) -> Result<Toolpath, GenError> {
     cp.validate()?;
     let lead = supported(cp)?;
     let selection = geometry(selection_of_area(walls))?;
@@ -315,7 +330,7 @@ pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Re
             let b = match (path.as_mut(), last.take()) {
                 (Some(b), Some(end)) => {
                     let kind = if k == 0 { cp.links.level } else { cp.links.pass };
-                    links::link(b, cp, kind, &end, start, z);
+                    links::link(b, cp, kind, &end, start, z, avoid);
                     b
                 }
                 _ => {
@@ -340,11 +355,18 @@ pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Re
     let mut path = path.ok_or_else(|| GenError::Empty("the contour has no lap".into()))?;
     let end = path.at();
     path.push(MoveKind::Rapid, Point3::new(end.x, end.y, cp.clearance_z), None);
-    Ok(path.finish())
+    let path = path.finish();
+    match avoid {
+        Some(spec) => avoid::finalize(path, spec),
+        None => Ok(path),
+    }
 }
 
 #[path = "contour_v2_approach.rs"]
 mod approach;
+
+#[path = "contour_v2_avoid.rs"]
+mod avoid;
 
 #[path = "contour_v2_comp.rs"]
 mod comp;
