@@ -311,7 +311,7 @@ pub(crate) fn entry_status_lines(notes: &[String]) -> Vec<String> {
     for n in notes {
         // #7155: each note the Offset-rings fallback warning counts (2D and 3D) is the text it points to; #7910: an all-air Face is a warning line.
         let ring = camcraft_app::machining2d::rings_fallbacks(std::slice::from_ref(n)) == 1;
-        if ring || n.starts_with(camcraft_app::operation::TOP_STOCK_WARNING) || n == camcraft_app::operation::FACE_AIR_NOTE || n.starts_with(camcraft_app::machining2d::PASS_START_NOTE) {
+        if ring || n.starts_with(camcraft_app::operation::TOP_STOCK_WARNING) || n.starts_with(camcraft_app::operation::FACE_AIR_LEAD) || n.starts_with(camcraft_app::machining2d::PASS_START_NOTE) {
             out.push(format!("warning: {n}"));
             continue;
         }
@@ -319,8 +319,8 @@ pub(crate) fn entry_status_lines(notes: &[String]) -> Vec<String> {
             out.push(format!("warning: {n}"));
             continue;
         }
-        // #4739: the levels the level ladder skipped keep material: say so.
-        if n.contains(camcraft_app::machining3d::SKIPPED_WORDS) {
+        // #4739: the levels the level ladder skipped keep material; #8033: a spiral level dives deeper than a stepdown.
+        if n.contains(camcraft_app::machining3d::SKIPPED_WORDS) || n.contains(camcraft_app::multiaxis::DIVE_WORDS) {
             out.push(format!("warning: {n}"));
             continue;
         }

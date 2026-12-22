@@ -137,7 +137,7 @@ pub use component_views::{
 pub(crate) use component_views::innermost_overhang;
 #[path = "state_tool_list.rs"]
 mod tool_list;
-pub use tool_list::{ListBuilds, ToolHits, ToolListCache, ToolRow};
+pub use tool_list::{HolderKind, ListBuilds, RowHolder, ToolHits, ToolListCache, ToolRow};
 #[path = "state_guided_tool.rs"]
 pub(crate) mod guided_tool;
 #[path = "state_setup_mount.rs"]
@@ -1415,6 +1415,8 @@ pub struct State {
     pub viewport_toolbar: Option<Vec<String>>,
     /// #7549: the mouse mapping's id (`nav_presets`); `None` is the default.
     pub mouse_mapping: Option<String>,
+    /// #7558: the mouse wheel and zoom settings (Settings > Navigation).
+    pub wheel: camcraft_app::prefs::WheelPrefs,
     /// #2428: UTC Unix timestamp (seconds) of the last update check.
     pub last_update_check_utc: Option<u64>,
     /// #2428: strictly newer release discovered by the startup check (or test injection).

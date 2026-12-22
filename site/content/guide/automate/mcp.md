@@ -285,11 +285,13 @@ time. The current, authoritative tool list is whatever the client's
 | Tools and holders | `list_tool_catalog`, `add_tool`, `set_tool`, `import_tool_library`, `export_tool_library`, `list_holder_library`, `set_tool_holder`, `get_tool_cutter_profile`, `set_tool_cutter_profile`, `set_tool_cutter_params`, `edit_tool`, `delete_tool`, `duplicate_tool`, `rename_tool`, `import_tool_holder_dxf`, `export_tool_holder_dxf`, `convert_tool_step_to_profile` |
 | Materials and cutting data | `set_work_material`, `set_stock_material`, `suggest_cutting_data`, `apply_cutting_data` |
 | Setup sheet | `export_setup_sheet_pdf` |
+| Sim job | `export_sim_job` |
 | Tool bodies and numbers | `set_tool_number`, `get_tool_body`, `set_tool_body`, `set_lathe_tool_body`, `attach_tool_body_piece`, `remove_tool_body_piece`, `set_lathe_insert_zone`, `clear_tool_body` |
 | Tool components and assemblies | `list_tool_components`, `get_tool_assembly`, `set_tool_assembly`, `create_indexable_mill`, `upsert_tool_component`, `set_tool_component_mesh`, `delete_tool_component`, `sync_tool_component`, `save_library_component`, `delete_library_component`, `edit_user_holder`, `export_holders`, `import_holders`, `convert_tools_to_components` |
 | Operations | `list_operation_types`, `add_operation`, `face_to_size`, `edit_operation`, `delete_operation`, `rename_operation`, `reorder_operation`, `add_program_entry`, `edit_program_entry`, `set_operation_coolant`, `set_operation_suppressed`, `get_thread_infeed`, `set_thread_infeed`, `mark_operation_reviewed`, `electrode_from_faces`, `save_cut_recipe`, `list_cut_recipes`, `rename_cut_recipe`, `delete_cut_recipe`, `apply_cut_recipe` |
 | Pattern folders | `create_pattern_folder`, `edit_pattern_folder`, `set_pattern_members`, `set_pattern_instance_enabled`, `delete_pattern_folder` |
 | Hole patterns from numbers (no model) | `add_hole_pattern` |
+| Sheet nesting (stateless layout) | `nest_sheet` |
 | One picked hole in or out of a hole list | `add_picked_hole`, `remove_picked_hole` |
 | A planar operation's Tilted plane (3+2) from one picked flat face | `set_tilt_from_face` |
 | Picking geometry | `list_features`, `get_operation_geometry`, `set_operation_geometry`, `set_operation_area`, `get_operation_do_not_touch`, `set_operation_do_not_touch`, `detect_holes`, `detect_pockets`, `pick_in_box`, `measure`, `pick_sheet_tab`, `list_sheet_tabs` |
@@ -475,6 +477,13 @@ Import the ISO geometry and keep its SBR beside the SBL during script import. Cr
 
 On the offline Classic 2S, the formal check of the work reports undefined technology (`Technologie: te definiëren`). Checking the whole piece also reports that its dimensions are too small (`Dimensions X, Y, Z: Waarde te laag`), because the inspection piece records zero for its unknown length and width.
 
+### Sim job
+
+`export_sim_job` writes the sim job of one setup to a new or empty
+`directory`; `setup` is needed when the project has more than one. It is the
+same export as [`camcraft-cli sim-job`](@/guide/automate/cli.md#export-a-sim-job),
+which lists the files and the refusals. It changes no document.
+
 ### Tool libraries and machine tool tables
 
 `import_tool_library` and `export_tool_library` accept native
@@ -522,7 +531,7 @@ step, as in the app. The call then answers with an error that names each
 refused operation, one line each in program order, and a last line
 `generated: A, B` with the operations that it did generate. A named
 `generate` regenerates the operations that it names, whatever their state.
-`cam.generate()` in a script works the same way.
+`cam.generate()` in a script works the same way. To rebuild every operation, current or not, see [Regenerate all](@/guide/automate/mcp-regenerate-all.md).
 
 While a headless `generate` worker runs:
 

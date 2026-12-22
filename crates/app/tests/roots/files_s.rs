@@ -92,6 +92,8 @@ mod f0_shipped_from_disk;
 mod f0_short_arc_lattice;
 #[path = "../sim.rs"]
 mod f0_sim;
+#[path = "../sim_job.rs"]
+mod f0_sim_job;
 #[path = "../sim_lathe_body.rs"]
 mod f0_sim_lathe_body;
 #[path = "../sim_op_step_stock.rs"]

@@ -79,7 +79,7 @@ mod tests {
             refused: Vec::new(),
             cancelled: false,
         };
-        server.bg = Some(Background { events, running: Some(run), next_ticket: 1 });
+        server.bg = Some(Background { events, running: Some(run), program: None, next_ticket: 1 });
         stop
     }
 

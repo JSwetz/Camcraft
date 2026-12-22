@@ -20,18 +20,8 @@ use camcraft_app::operation::{FeatureSel, GeoSel};
 use camcraft_app::pick::{self, SourcePartition, feature_chains, feature_graph_in};
 use camcraft_app::world::new_world;
 
+use super::gentle_ring::ring_faces;
 use super::*;
-
-/// Facet -> source face of [`gentle_ring`]`(n, _)`: one per side panel,
-/// one per cap (126 facets a side, the last 16 the cap fans, bottom first).
-fn ring_faces(n: usize) -> Vec<u32> {
-    (0..n * 126)
-        .map(|i| {
-            let local = i % 126;
-            if local < 110 { (i / 126) as u32 } else { (n + (local - 110) % 2) as u32 }
-        })
-        .collect()
-}
 
 /// The chains of `g` that hold one of `edges`.
 fn chains_holding(g: &FeatureGraph, edges: &[u32]) -> HashSet<usize> {

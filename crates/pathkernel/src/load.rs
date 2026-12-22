@@ -33,7 +33,7 @@ use crate::frame::{Positive, Spot};
 use crate::order::OrderedSet;
 use crate::region::KernelRegion;
 use crate::verdict::{NO_REASON, Refusal, Stage, Verdict};
-use crate::{KERNEL_TOL, Point2};
+use crate::{KERNEL_TOL, Loop, Point2};
 
 /// The relative tolerance of the load limit: a cut above
 /// `load x (1 + PLAN_TOL)` is over the limit.
@@ -259,6 +259,12 @@ pub trait StockRead {
     /// True when material stands at `p` in the plan's plane; `None` when the
     /// reader does not know (the stage must then not claim a proof).
     fn material_at(&self, p: Point2) -> Option<bool>;
+    /// The loops that bound the material, as far as the reader knows them.
+    /// The stage marks each raster cell that a loop crosses as material, so
+    /// a strip of stock narrower than one cell is not lost between the cell
+    /// centres (#4555). A reader that cannot name its boundary returns no
+    /// loop; the stage then reads the cell centres only.
+    fn boundary(&self) -> Vec<&Loop>;
 }
 
 /// A load planner.

@@ -18,7 +18,7 @@ use camcraft_pathkernel::load::{
     BAD_LIMIT_CUT, BAD_LIMIT_INPUT, FULL_WIDTH_SLOT, LIMIT_TOO_LONG, LOAD_NOT_PLANAR, LOAD_OVER, LOAD_PLACE_NOT_A_CORNER, LimitInput, LimitReading,
     LimitRefusal, PLAN_TOL, StockRead, load_limit,
 };
-use camcraft_pathkernel::{Chain, KernelRegion, Point2, Region, Selection, Stage, ToolShape, Verdict, WorkPlane, chain_region};
+use camcraft_pathkernel::{Chain, KernelRegion, Loop, Point2, Region, Selection, Stage, ToolShape, Verdict, WorkPlane, chain_region};
 use std::f64::consts::FRAC_PI_2;
 
 const R: f64 = 4.0;
@@ -29,6 +29,10 @@ struct Stock<F: Fn(Point2) -> bool>(F);
 impl<F: Fn(Point2) -> bool> StockRead for Stock<F> {
     fn material_at(&self, q: Point2) -> Option<bool> {
         Some((self.0)(q))
+    }
+    /// A closure names no boundary loop, so the stage reads cell centres only.
+    fn boundary(&self) -> Vec<&Loop> {
+        Vec::new()
     }
 }
 

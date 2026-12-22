@@ -171,7 +171,7 @@ fn a_refused_machine_file_shows_each_refusal_by_name() {
     assert!(refused.contains("axis X"), "{refused}");
     let m = camcraft_app::machine::parse_mch(&text.replace("\"min\": 10.0, \"max\": 5.0", "\"min\": 0.0, \"max\": 5.0"))
         .expect("the same file with a proper travel parses");
-    camcraft_app::machine::set(&h.state().state.world, &path.display().to_string(), Some(&m));
+    camcraft_app::testkit::machine(&h.state().state.world, &path.display().to_string(), Some(&m));
     h.run_steps(10);
     open_machines(&mut h);
     let bad = h

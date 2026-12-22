@@ -94,9 +94,29 @@ fn dist(a: Point2, b: Point2) -> f64 {
     (a.x - b.x).hypot(a.y - b.y)
 }
 
-/// The polar angle of `q` about `s`, in [0, 2 pi).
+/// The polar angle of `q` about `s`, in [0, 2 pi). A point within [`TIE_TOL`] under the axis of the angle 0 is on that axis, so rounding does not take it to 2 pi (#8100).
 fn polar(s: Point2, q: Point2) -> f64 {
-    (q.y - s.y).atan2(q.x - s.x).rem_euclid(TAU)
+    let a = (q.y - s.y).atan2(q.x - s.x).rem_euclid(TAU);
+    if (TAU - a) * dist(q, s) <= TIE_TOL { 0.0 } else { a }
+}
+
+/// True when the point `a` goes before `b`: the nearer to S; at the same distance the lower polar angle about S. None when the two are one place within [`TIE_TOL`] (#8100, `docs/decisions/8100-branch-order-ties.md`).
+fn goes_first(a: Point2, b: Point2, s: Point2) -> Option<bool> {
+    let (da, db) = (dist(a, s), dist(b, s));
+    if (da - db).abs() > TIE_TOL {
+        return Some(da < db);
+    }
+    let (pa, pb) = (polar(s, a), polar(s, b));
+    ((pa - pb).abs() * da.min(db) > TIE_TOL).then_some(pa < pb)
+}
+
+/// The start of a branch: of its two ends `a` and `z`, the one that goes first and is not at the cut locus (`a`, if both are, or if the two are one place).
+fn start_of([(ea, a), (ez, z)]: [(End, Point2); 2], s: Point2) -> Point2 {
+    match (ea == End::CutLocus, ez == End::CutLocus) {
+        (true, false) => z,
+        (false, false) if goes_first(z, a, s) == Some(true) => z,
+        _ => a,
+    }
 }
 
 /// True when `a` is cut before `b`: the wider passage; at the same width
@@ -106,15 +126,7 @@ fn before(a: &Cand, b: &Cand, s: Point2) -> bool {
     if (a.width - b.width).abs() > TIE_TOL {
         return a.width > b.width;
     }
-    let (da, db) = (dist(a.start, s), dist(b.start, s));
-    if (da - db).abs() > TIE_TOL {
-        return da < db;
-    }
-    let (pa, pb) = (polar(s, a.start), polar(s, b.start));
-    if pa != pb {
-        return pa < pb;
-    }
-    a.index < b.index
+    goes_first(a.start, b.start, s).unwrap_or(a.index < b.index)
 }
 
 /// The candidates in cut order. A selection, not a sort: a tolerance is no
@@ -155,7 +167,7 @@ fn pair(front: usize, ends: &[(usize, Point2)]) -> Result<Vec<CutEnd>, Refusal> 
 /// The branch order stage (4): for each front, its branches in cut order
 /// (branch A first), and the cut locus ends where two branches meet. Pure in
 /// the field. The width of a branch is the straight distance between its two
-/// ends (0 for a closed branch), its start is the end nearer to S that is not at the cut locus (the first end, if both are).
+/// ends (0 for a closed branch), its start is the end nearer to S that is not at the cut locus (the lower polar angle about S at the same distance; the first end, if both are at the cut locus).
 pub fn branch_order(field: &DistanceField) -> Result<Verdict<BranchOrder>, Refusal> {
     let (s, mut fronts, mut cut_ends) = (field.at(), Vec::new(), Vec::new());
     for (k, front) in field.fronts().iter().enumerate() {
@@ -166,10 +178,7 @@ pub fn branch_order(field: &DistanceField) -> Result<Verdict<BranchOrder>, Refus
             let (a, z) = (first.point(0.0), last.point(1.0));
             // A branch starts on a wall and ends at the cut locus: the start is the nearer of the ends that are not at the cut locus.
             let (ea, ez) = b.ends().map_or((End::Wall, End::Wall), |e| (e[0], e[1]));
-            let ends = [(ea, a), (ez, z)];
-            let pool: Vec<Point2> = ends.iter().filter(|e| e.0 != End::CutLocus).map(|e| e.1).collect();
-            let start = pool.into_iter().min_by(|p, q| dist(*p, s).total_cmp(&dist(*q, s))).unwrap_or(a);
-            cands.push(Cand { index, width: dist(a, z), start });
+            cands.push(Cand { index, width: dist(a, z), start: start_of([(ea, a), (ez, z)], s) });
             if b.ends().is_some() {
                 tips.extend([(index, ea, a), (index, ez, z)]);
             }
@@ -211,6 +220,29 @@ mod tests {
         assert_eq!(order(vec![cand(1, 30.0, 4.0, 0.0), cand(0, 30.0, 4.0, 0.0)]), [0, 1]);
         // Three branches are all ranked.
         assert_eq!(order(vec![cand(0, 10.0, 1.0, 0.0), cand(1, 30.0, 1.0, 0.0), cand(2, 20.0, 1.0, 0.0)]), [1, 2, 0]);
+    }
+
+    /// #8100: a value that moves by 1e-12 mm does not change a tie.
+    #[test]
+    fn rounding_changes_no_tie_of_the_order_or_of_the_start() {
+        let (s, e) = (Point2::new(0.0, 0.0), 1e-12);
+        for d in [-e, 0.0, e] {
+            // One place within the tolerance: the lower index, also where the angle goes from 0 to 2 pi.
+            assert_eq!(order(vec![cand(1, 30.0, 4.0, d), cand(0, 30.0, 4.0, 0.0)]), [0, 1], "{d:e}");
+            // A start on the axis of the angle 0 is before a start at 90 deg.
+            assert_eq!(order(vec![cand(0, 30.0, 0.0, 4.0), cand(1, 30.0, 4.0, d)]), [1, 0], "{d:e}");
+            // The two ends of a branch at one distance from S: the lower polar angle, for each direction of the branch.
+            let (up, down) = (Point2::new(4.0 + d, 3.0), Point2::new(4.0, -3.0));
+            for ends in [[up, down], [down, up]] {
+                assert_eq!(start_of(ends.map(|q| (End::Wall, q)), s), up, "{d:e}");
+            }
+        }
+        // Past the tolerance, the nearer end is the start. An end at the cut locus is no start while the other end is on a wall.
+        let (near, far) = (Point2::new(4.0, -3.0), Point2::new(4.1, 3.0));
+        assert_eq!(start_of([(End::Wall, far), (End::Wall, near)], s), near);
+        assert_eq!(start_of([(End::CutLocus, near), (End::Wall, far)], s), far);
+        assert_eq!(start_of([(End::Wall, far), (End::CutLocus, near)], s), far);
+        assert_eq!(start_of([(End::CutLocus, far), (End::CutLocus, near)], s), far);
     }
 
     #[test]

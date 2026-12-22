@@ -70,6 +70,8 @@ pub(crate) struct FrameCache {
     pub(crate) drill_tip: drill_tip_cache::DrillTipCache,
     /// Each body's world bounds, for the triad and the floor (#5933).
     pub(crate) extents: crate::body_extent::BodyExtents,
+    /// The Geometry section's chip list (#7693).
+    pub(crate) geo_chips: crate::geo_chip_cache::GeoChipCache,
 }
 
 fn lock_inner(cache: &FrameCache) -> std::sync::MutexGuard<'_, FrameCacheInner> {

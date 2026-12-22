@@ -62,12 +62,13 @@ use super::rotary_flow_family::{emit_family, Cursor, Family};
 use super::rotary_flow_guard::prove_path;
 use super::rotary_flow_pass::boxes_of;
 use super::rotary_flow_plan::{plan_band, Passes, PatternMemo};
-use super::rotary_flow_sense::{SenseCtx, orient_spiral};
+use super::rotary_flow_sense::SenseCtx;
 use super::rotary_flow_set::{
     band_shape, lap_of, meet_or_cross, normalize_set, refuse_backtrack, refuse_ring_lap,
 };
-use super::rotary_flow_spiral::{EdgeRings, band_is_full, spiral_band, spiral_range};
+use super::rotary_flow_spiral::{EdgeRings, band_is_full, spiral_range};
 use super::rotary_flow_unwrap::{self, Basis, TAU, Unwrapped};
+use super::rotary_flow_wind::{emit_lap_wind, emit_wind};
 use super::rotary_ladder::{Air, AirSpec};
 use super::rotary_lead::{Body, RotaryLead};
 pub use super::rotary_flow_style::RotaryLinkStyle;
@@ -301,15 +302,6 @@ pub(super) fn flow_core(
         .map(|s| rotary_flow_unwrap::mesh_radius(ax, s).max(rho_mesh));
     let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).with_stock(stock_rho).leaning_about(p.lean_about_axis);
     let mut ld = Leads::new(p.pass_lead, (facets, &boxes), hop, tol_chord, "Rotary Flow").with_column(Body::of(p.tool).leaving(leave)); // #7985
-    // #7470: a stepdown level cuts its passes on their stock spans
-    // only, linked by the Lift hop; a spiral cannot be split.
-    if air.is_some() && p.link_style != RotaryLinkStyle::Lift {
-        return Err(GenError::Invalid(
-            "Rotary Flow: a stepdown needs the Lift link style - a spiral keeps the tool in the \
-             cut across passes, so a pass cannot skip its air; set the link style to Lift"
-                .into(),
-        ));
-    }
     let air = air.map(|s| Air::new(ax, &basis, s, c));
     let mut cur = Cursor { opened: false, prev_last: None };
     let mut prev_dir: Option<(f64, f64)> = None;
@@ -362,39 +354,20 @@ pub(super) fn flow_core(
         // proves every emitted move. An open pair, a degenerate
         // revolution range, and the SpiralLap style keep the pass
         // family below.
+        let w = Passes { ax, basis: &basis, facets, boxes: &boxes, a, b: &b, drop: &drop, sense: &sense,
+            k, passes: start..end, count, r, tol_chord, climb: p.climb };
+        let fam = Family {
+            ax, basis: &basis, facets, boxes: &boxes, a, b: &b, drop: &drop, start, count, cell, r,
+            tol_chord, k, hop, clearance: p.clearance,
+            spiral: matches!(p.link_style, RotaryLinkStyle::Spiral | RotaryLinkStyle::SpiralLap),
+        };
         let mut continuous = false;
         let mut capped = false;
         if p.link_style == RotaryLinkStyle::Spiral
             && let Some((m0, m1)) = spiral_range(lap, count - 1)
             && band_is_full(ax, &basis, a, &b, step)
         {
-            let wind = |mirror| {
-                spiral_band(
-                    ax, &basis, facets, &boxes, a, &b, &drop, m0, m1, count - 1, cell, r,
-                    tol_chord, mirror, EdgeRings::of(lap, k),
-                )
-            };
-            let out = orient_spiral(&sense, p.climb, k + 1, |o| &o.centers, wind)?;
-            capped |= out.depth_capped;
-            let centers = out.centers;
-            if centers.is_empty() {
-                return Err(GenError::Invalid(
-                    "Rotary Flow: the spiral band held no station".into(),
-                ));
-            }
-            if !cur.opened {
-                ld.open(&mut emit, &centers)?;
-                cur.opened = true;
-            } else {
-                let last = cur.prev_last.ok_or_else(|| {
-                    GenError::Invalid("Rotary Flow lost the last pass's end".into())
-                })?;
-                // Between bands the hop is the clearance cylinder.
-                ld.exit(&mut emit, last)?;
-                ld.link(&mut emit, last, &centers, p.clearance)?;
-            }
-            ld.helix(&mut emit, &centers, tol_chord)?;
-            cur.prev_last = centers.last().copied();
+            capped |= emit_wind(&fam, &w, (m0, m1), EdgeRings::of(lap, k), &mut emit, &mut ld, &mut cur, &mut notes, air.as_ref(), memo)?;
             let span = if shift.abs() > 1e-9 {
                 format!("{shift:.2} rad of whole-turn alignment")
             } else {
@@ -420,16 +393,12 @@ pub(super) fn flow_core(
             continuous = true;
         }
         if !continuous {
-            let w = Passes { ax, basis: &basis, facets, boxes: &boxes, a, b: &b, drop: &drop, sense: &sense,
-                k, passes: start..end, count, r, tol_chord, climb: p.climb };
             let pat = plan_band(memo, &w)?; // #7573: one pattern for every stepdown level
             capped |= pat.capped;
-            let fam = Family {
-                ax, basis: &basis, facets, boxes: &boxes, a, b: &b, drop: &drop, start, count, cell, r,
-                tol_chord, k, hop, clearance: p.clearance,
-                spiral: matches!(p.link_style, RotaryLinkStyle::Spiral | RotaryLinkStyle::SpiralLap),
-            };
-            emit_family(&fam, &pat.band, &pat.forward, &mut emit, &mut ld, &mut cur, &mut notes, air.as_ref())?;
+            match air.as_ref().filter(|_| fam.spiral) {
+                Some(level) => emit_lap_wind(&fam, &pat, &mut emit, &mut ld, &mut cur, &mut notes, level)?,
+                None => emit_family(&fam, &pat.band, &pat.forward, &mut emit, &mut ld, &mut cur, &mut notes, air.as_ref())?,
+            }
             let span = if shift.abs() > 1e-9 {
                 format!("{shift:.2} rad of whole-turn alignment")
             } else {

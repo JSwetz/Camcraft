@@ -129,16 +129,23 @@ impl Exit {
 }
 
 /// The room where the tool centre cuts nothing after `last`: its disc stays
-/// in the cleared material, the band that the last cut swept, or the air
-/// round the stock; and the centre stays in the legal room.
-fn free_room(last: &Cut, p: &crate::region::PlanarRegion, cleared: &Region) -> Result<Region, Refusal> {
+/// in the cleared material, the band that the last cut swept at `depth` or
+/// deeper (#4556: the lead-out feeds at the end depth, and a helix clears
+/// one pitch less each turn up), or the air round the stock; and the
+/// centre stays in the legal room.
+fn free_room(last: &Cut, depth: f64, p: &crate::region::PlanarRegion, cleared: &Region) -> Result<Region, Refusal> {
     let r = p.tool().radius();
-    let mut free = geo(Region::sweep(&[path_of(last)], r))?;
+    let runs = last.runs_at(depth);
+    let mut free = if runs.is_empty() { Region::empty() } else { geo(Region::sweep(&runs, r))? };
     if !cleared.is_empty() {
-        free = geo(free.union(cleared))?;
+        free = if free.is_empty() { cleared.clone() } else { geo(free.union(cleared))? };
     }
     if !p.air().is_empty() {
-        free = geo(free.union(&geo(p.air().offset(r))?))?;
+        let air = geo(p.air().offset(r))?;
+        free = if free.is_empty() { air } else { geo(free.union(&air))? };
+    }
+    if free.is_empty() {
+        return Ok(free);
     }
     let free = geo(free.offset(-(r - ROOM_TOL).max(0.0)))?;
     geo(free.intersect(&legal_room(p)?))
@@ -153,7 +160,7 @@ pub(super) fn plan(stage: &EntryStage, last: &Cut, r: &KernelRegion, cleared: &R
     let Some((end, dir)) = end_of(last) else {
         return straight(NO_END_DIRECTION);
     };
-    let room = free_room(last, p, cleared)?;
+    let room = free_room(last, end.depth(), p, cleared)?;
     if room.is_empty() || room.area() <= 0.0 {
         return straight(NO_LEAD_OUT_ROOM);
     }

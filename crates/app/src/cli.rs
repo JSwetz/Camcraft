@@ -25,6 +25,7 @@ camcraft-cli - CamCraft headless batch lane (clean-room)
 USAGE:
     camcraft-cli script   <job.js|job.camscript>
     camcraft-cli process  <job.cc> [-o <out.nc>] [--cps <name|file.cps>]
+    camcraft-cli sim-job  <job.cc> [--setup <name>] -o <directory>
     camcraft-cli mcp      [--allow-post-save | --connect <host:port>]
     camcraft-cli help
     camcraft-cli version
@@ -37,6 +38,7 @@ COMMANDS:
               cam.d.ts types them; every world write rides the commands)
     process   headless project processing: load, generate, and - with
               -o - post; verify's verdict is the exit code
+    sim-job   write one setup's sim job (part, stock, tools, planned paths)
     export-agie-inspection    write one zero-step Classic 2S inspection setup
     mcp       a Model Context Protocol server on stdio (JSON-RPC 2.0):
               an AI agent drives one headless document through tools;
@@ -130,9 +132,10 @@ OPTIONS:
 /// text. The one list `command_usage` reads and the help test walks,
 /// so a lane added here is checked and a lane added elsewhere is
 /// caught by the test's cross-check against the top-level COMMANDS.
-pub const HELP_LANES: [(&str, &str); 6] = [
+pub const HELP_LANES: [(&str, &str); 7] = [
     ("script", SCRIPT_USAGE),
     ("process", PROCESS_USAGE),
+    ("sim-job", crate::cli_exports::SIM_JOB_USAGE),
     ("mcp", MCP_USAGE),
     ("export-agie-inspection", AGIE_INSPECTION_USAGE),
     ("--ui", crate::cli_ui::UI_USAGE),
@@ -233,7 +236,8 @@ pub fn run(args: &[String]) -> i32 {
             _ => match lane {
                 "script" => lane_script(&args[1..]),
                 "process" => lane_process(&args[1..]),
-                "export-agie-inspection" => lane_agie_inspection(&args[1..]),
+                "sim-job" => crate::cli_exports::sim_job(&args[1..]),
+                "export-agie-inspection" => crate::cli_exports::agie_inspection(&args[1..]),
                 "mcp" => lane_mcp(&args[1..]),
                 other => {
                     eprintln!("camcraft-cli: unknown command {other:?} (try help)");
@@ -242,16 +246,6 @@ pub fn run(args: &[String]) -> i32 {
             },
         },
     }
-}
-
-fn lane_agie_inspection(args: &[String]) -> i32 {
-    let [project, operation, directory] = args else {
-        eprintln!("Use export-agie-inspection <job.cc> <operation> <new-directory>");
-        return 2;
-    };
-    let call = json!({"operation":operation, "directory":directory});
-    let source = format!("cam.load({});\ncam.call(\"export_agie_inspection\", {call})", json!(project));
-    report(&script::run(&source), true)
 }
 
 pub(crate) fn read_source(path: &Path) -> Option<String> {
@@ -308,16 +302,9 @@ fn lane_process(args: &[String]) -> i32 {
                     eprintln!("camcraft-cli: --post-option needs key=value");
                     return 2;
                 };
-                match spec.split_once('=') {
-                    Some((k, _)) if !k.trim().is_empty() => {}
-                    Some(_) => {
-                        eprintln!("camcraft-cli: --post-option key must not be empty in '{spec}'");
-                        return 2;
-                    }
-                    None => {
-                        eprintln!("camcraft-cli: --post-option expects key=value, got '{spec}'");
-                        return 2;
-                    }
+                if let Err(e) = posting::split_cli_post_option(spec) {
+                    eprintln!("camcraft-cli: {e}");
+                    return 2;
                 }
                 post_opt_specs.push(spec.clone());
             }

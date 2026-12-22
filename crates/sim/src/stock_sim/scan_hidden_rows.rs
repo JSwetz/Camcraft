@@ -1,6 +1,7 @@
 //! Per-band row binning and occlusion judgment for the hidden-rest scan,
 //! split from `scan_hidden.rs` by the 400-line law (#7588).
-//! Provenance: parity-paired ray crossings (`solid_rest`) judged by the
+//! Provenance: ray crossings read as the union of the bodies (`solid_union`,
+//! parity pairs of `solid_rest` where the facets disagree) judged by the
 //! envelope's distance law, one row band at a time.
 
 use super::super::scan_hidden_scope::{BoundaryScope, CellScope};
@@ -91,9 +92,9 @@ pub(super) fn judge_rows(
             if !t.is_finite() {
                 continue; // the field sees nothing here; nor has this scan's ground
             }
-            let crate::solid_rest::Crossings::Paired(z) =
-                crate::solid_rest::crossings_from_claims(bin)
-            else {
+            // #8129: the union of overlapping bodies, not their parity
+            // pairs - a gap between two pairs there is solid part.
+            let crate::solid_rest::Crossings::Paired(z) = crate::solid_union::union_crossings(bin, f.oriented) else {
                 continue; // open shell: unknown never reports material
             };
             let bscope = match (&cell_scope, &f.scope) {

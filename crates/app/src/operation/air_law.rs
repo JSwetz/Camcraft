@@ -19,11 +19,17 @@ pub const AIR_NOTE: &str = "finish cuts no material: every cutting move stands a
 
 /// #7910: the note a Face carries when every cut stands at or above
 /// all material. A Face at the stock top touches the stock and removes
-/// nothing (a new Face's Cut Z is the stock top), so its zero-depth
-/// pass is noted, not passed as OK. Advisory like [`AIR_NOTE`]: it
+/// nothing (a new Face with no part, or with a part as high as its
+/// stock), so its zero-depth pass is noted, not passed as OK. The words
+/// do not send the user to the part top: the plane can be there already. Advisory like [`AIR_NOTE`]: it
 /// does not hold the post.
 pub const FACE_AIR_NOTE: &str = "Face cuts no material: every cut stands at or above the stock top - \
-                                 set Cut Z into the stock (Top of model for the part top)";
+                                 no stock stands over Cut Z. Raise the stock top or lower Cut Z";
+
+/// The words every [`FACE_AIR_NOTE`] starts with. A saved project keeps
+/// the notes of its cached path, so a reader asks for these words, not
+/// for the whole note of today.
+pub const FACE_AIR_LEAD: &str = "Face cuts no material:";
 
 /// `path` with [`AIR_NOTE`] added when it is an Envelope (3D finish)
 /// path that `verify::cuts_no_material` proves clean of all material:
@@ -125,6 +131,7 @@ mod tests {
         // The part (top 10) under stock with its top at 12.
         let f = part();
         let noted = |z: f64, keep: &[Triangle]| air_noted(pass(z), (Mode::Boundary, &face()), [&f, keep, &[]], 12.0, &geom()).notes;
+        assert!(FACE_AIR_NOTE.starts_with(FACE_AIR_LEAD));
         assert_eq!(noted(12.0, &[]), vec![FACE_AIR_NOTE.to_owned()], "at the stock top: air");
         assert_eq!(noted(13.0, &[]), vec![FACE_AIR_NOTE.to_owned()], "over the stock top: air");
         let t = air_noted(pass(12.0), (Mode::Boundary, &face()), [&f, &[], &[]], 12.0, &geom());

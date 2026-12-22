@@ -8,6 +8,7 @@
 //! Provenance: our own code over this repo's `geometry::feature` chains
 //! and runs (M1.5 / M11.5 design); no vendor material consulted.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use flecs_ecs::prelude::World;
@@ -181,8 +182,12 @@ pub fn tangent_selection(graph: &FeatureGraph, pick: &FeaturePick) -> Option<Fea
 pub fn all_pickable(world: &World, kinds: PickKinds, skip: impl Fn(&str) -> bool) -> Vec<GeoSel> {
     let bodies = pick_bodies_of(world, skip);
     let mut out: Vec<GeoSel> = Vec::new();
+    // One set, not a scan of what was collected so far (#7693): a part
+    // with thousands of faces made Select all pay a walk of its own list
+    // for every candidate it offered.
+    let mut seen: HashSet<(String, FeatureSel)> = HashSet::new();
     let mut push = |entity: &str, feature: FeatureSel| {
-        if !out.iter().any(|g| g.entity == entity && g.feature == feature) {
+        if seen.insert((entity.to_string(), feature.clone())) {
             out.push(GeoSel { entity: entity.to_string(), feature });
         }
     };

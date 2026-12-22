@@ -24,7 +24,7 @@ use super::table::Menu;
 /// The overflow button's AccessKit name.
 pub(in crate::egui_app) const MORE: &str = "More";
 /// The narrowest tab that is worth drawing, in points.
-const TAB_MIN: f32 = 80.0;
+const TAB_MIN: f32 = 110.0;
 
 /// The menus after the kit's File button, in bar order.
 fn other_menus() -> Vec<Menu> {
@@ -64,7 +64,8 @@ pub(super) fn start_row(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Opt
     let font = FontId::proportional(MENU_TYPE);
     let widths: Vec<f32> =
         all.iter().map(|m| ui.painter().layout_no_wrap(m.title().to_owned(), font.clone(), skin.text).size().x + 2.0 * MENU_PAD).collect();
-    let (shown, ctrls, overflow) = plan(&widths, (right - from).max(0.0));
+    let row_width = (right - from).max(0.0);
+    let (shown, ctrls, overflow) = plan(&widths, (row_width - TAB_MIN).max(0.0));
     let step = ITEM_HEIGHT + 4.0;
     let lead = (MENU_GAP - MENU_PAD).max(0.0) / 2.0;
     let row = |ui: &mut Ui, r: Rect| {
@@ -89,9 +90,11 @@ pub(super) fn start_row(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Opt
     }
     if overflow {
         more_menu(ui, state, &skin, bar, x, &all[shown..], ctrls);
-    } else if right - x >= TAB_MIN {
-        let tab = Rect::from_min_max(pos2(x, bar.top()), pos2(right, bar.bottom()));
-        doc_tab(&mut row(ui, tab), state, pal);
+        x += step;
+    }
+    if right - x > 0.0 {
+        let tabs = Rect::from_min_max(pos2(x, bar.top()), pos2(right, bar.bottom()));
+        doc_tab(&mut row(ui, tabs), state, pal);
     }
 }
 

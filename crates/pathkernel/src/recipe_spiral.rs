@@ -194,4 +194,9 @@ impl StockRead for Bored<'_> {
     fn material_at(&self, q: Point2) -> Option<bool> {
         if (q.x - self.at.x).hypot(q.y - self.at.y) <= self.radius { Some(false) } else { self.stock.material_at(q) }
     }
+    /// The bore is air, and this reader owns no circle loop, so the material
+    /// boundary is the inner stock's. The bore circle is not marked.
+    fn boundary(&self) -> Vec<&Loop> {
+        self.stock.boundary()
+    }
 }

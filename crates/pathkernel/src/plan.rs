@@ -8,6 +8,7 @@ use crate::frame::unit;
 use crate::guide::Curve;
 use crate::link::Hop;
 use crate::verdict::{Refusal, Stage};
+use crate::Point2;
 
 /// One cut along a curve, with an optional tool axis (none = the plane
 /// normal of the recipe).
@@ -34,6 +35,38 @@ impl Cut {
     #[must_use]
     pub fn axis(&self) -> Option<[f64; 3]> {
         self.axis
+    }
+    /// True when each point of the cut is at `depth` or deeper (within
+    /// [`crate::KERNEL_TOL`]): the tool walked all of it at least as deep.
+    #[must_use]
+    pub fn all_at(&self, depth: f64) -> bool {
+        self.curve.pts().iter().all(|q| q.depth() <= depth + crate::KERNEL_TOL)
+    }
+    /// The runs of the cut, in the plane, whose points are all at `depth`
+    /// or deeper (#4556). A helix clears one pitch less each turn up, so
+    /// its upper turns are no cleared ground for a move at its bottom. A
+    /// run has two or more points. A segment with a shallower end is left
+    /// out. A closed cut repeats its start.
+    #[must_use]
+    pub fn runs_at(&self, depth: f64) -> Vec<Vec<Point2>> {
+        let pts = self.curve.pts();
+        let close = if self.curve.closed() { pts.first() } else { None };
+        let mut out: Vec<Vec<Point2>> = Vec::new();
+        let mut run: Vec<Point2> = Vec::new();
+        for q in pts.iter().chain(close) {
+            if q.depth() <= depth + crate::KERNEL_TOL {
+                run.push(q.at());
+            } else if !run.is_empty() {
+                let done = std::mem::take(&mut run);
+                if done.len() >= 2 {
+                    out.push(done);
+                }
+            }
+        }
+        if run.len() >= 2 {
+            out.push(run);
+        }
+        out
     }
 }
 

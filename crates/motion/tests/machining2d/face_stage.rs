@@ -180,9 +180,14 @@ fn auto_staging_checks_the_material_even_when_the_first_cut_is_below_clearance()
 
 #[test]
 fn face_ladder_cannot_lose_a_level_to_tolerance_or_post_rounding() {
+    // #8211: a rest under the post gap goes into the last bite, no level
+    // stands nearer than the gap.
     for stock in [0.5000000001, 0.5003] {
-        refuses(&p(Some(0.5), Some(stock)), "Face levels are too close to post as distinct heights");
+        assert_eq!(levels(&run(&p(Some(0.5), Some(stock)))), vec![0.0], "{stock}");
     }
+    // A Top Z nearer the cut than the gap, as the user set it, still refuses.
+    let q = FaceParams { top_z: Some(0.005), ..p(Some(0.5), Some(0.3)) };
+    refuses(&q, "Face levels are too close to post as distinct heights");
     let q = FaceParams { clearance_z: 1.005, ..p(Some(1.5), Some(1.0)) };
     let t = run(&q);
     assert_eq!(levels(&t), vec![0.0]);
@@ -190,6 +195,30 @@ fn face_ladder_cannot_lose_a_level_to_tolerance_or_post_rounding() {
     let q = FaceParams { clearance_z: 0.005, ..p(Some(1.5), Some(0.0)) };
     refuses(&q, "Face levels are too close to post as distinct heights");
     assert_eq!(plunges(&run(&FaceParams { clearance_z: 0.01, ..q })), vec![(0.01, 0.0)]);
+}
+
+/// #8211: an f32 part top 2e-7 mm under a stated stock of 5 mm: ten
+/// levels, the last bite one stepdown and that rest deep, never deeper.
+#[test]
+fn a_rest_under_the_post_gap_goes_into_the_last_bite() {
+    let stock = 5.0 + 2e-7;
+    let zs = levels(&run(&p(Some(0.5), Some(stock))));
+    assert_eq!(zs.len(), 10, "{zs:?}");
+    assert_eq!(zs.last(), Some(&0.0));
+    let bites: Vec<f64> = std::iter::once(stock).chain(zs.iter().copied()).collect::<Vec<_>>().windows(2).map(|w| w[0] - w[1]).collect();
+    assert!(bites.iter().all(|&b| (0.01..=0.5 + 2e-7 + 1e-12).contains(&b)), "{bites:?}");
+}
+
+/// #8211: the last bite takes a rest only under the post gap and under 2%
+/// of the stepdown. 0.51 mm over a 0.5 mm stepdown (a rest at the gap) is
+/// two levels; a 0.005 mm rest over a 0.02 mm stepdown (25%) is refused.
+#[test]
+fn a_rest_at_the_gap_or_over_two_percent_of_the_stepdown_is_no_part_of_the_last_bite() {
+    let zs = levels(&run(&p(Some(0.5), Some(0.51))));
+    assert_eq!(zs.len(), 2, "{zs:?}");
+    assert_eq!(zs.last(), Some(&0.0));
+    let q = FaceParams { cut_z: 0.0, ..p(Some(0.02), Some(0.045)) };
+    refuses(&q, "Face levels are too close to post as distinct heights");
 }
 
 #[test]
@@ -205,7 +234,12 @@ fn stepdown_must_advance_at_the_actual_coordinate_without_a_deeper_bite() {
 fn face_depth_inputs_refuse_non_finite_values_and_a_span_that_overflows() {
     refuses(&p(Some(f64::NAN), Some(1.0)), "parameters must be finite");
     refuses(&p(Some(0.5), Some(f64::INFINITY)), "parameters must be finite");
-    refuses(&p(Some(0.0), Some(1.0)), "stepdown must be positive");
+    let err = face_over(&plate(), &p(Some(0.0), Some(1.0)), 0.0, None).expect_err("stepdown 0");
+    let msg = err.to_string();
+    assert!(
+        msg.contains("Stepdown") && msg.contains("Set Stepdown above 0"),
+        "{msg}"
+    );
     let q = FaceParams { clearance_z: f64::MAX, cut_z: -f64::MAX, ..p(Some(1.0), Some(f64::MAX)) };
     refuses(&q, "Face stepdown material span must be finite");
 }

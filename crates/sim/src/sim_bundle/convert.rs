@@ -213,6 +213,7 @@ pub(super) fn convert_tools(raw_tools: &[RawToolEntry]) -> Result<Vec<BundleTool
             number: t.number,
             name: t.name.clone(),
             dia_mm: check_opt_nonneg(&format!("{p}.dia_mm"), pick_mm(t.dia_mm, t.dia_in))?,
+            shank_dia_mm: check_opt_nonneg(&format!("{p}.shank_dia_mm"), pick_mm(t.shank_dia_mm, t.shank_dia_in))?,
             corner_radius_mm: check_opt_nonneg(&format!("{p}.corner_radius_mm"), pick_mm(t.corner_radius_mm, t.corner_radius_in))?,
             loc_mm: check_opt_nonneg(&format!("{p}.loc_mm"), pick_mm(t.loc_mm, t.loc_in))?,
             flute_length_mm: check_opt_nonneg(&format!("{p}.flute_length_mm"), pick_mm(t.flute_length_mm, t.flute_length_in))?,

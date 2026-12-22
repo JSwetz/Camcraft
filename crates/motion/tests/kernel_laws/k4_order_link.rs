@@ -14,7 +14,7 @@ use super::common::law_measure::{Readings, measure};
 use super::fixture::{R, STEP, TOP, Z, parts, planned_deg, spec_round, stock};
 use camcraft_motion::cl::{MoveKind, PathBuilder, Toolpath};
 use camcraft_motion::geometry::Point3;
-use camcraft_motion::geo2d::{Point2, Region};
+use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::kernel_emit::{EmitFeeds, EmitHeights, Emitted, emit_plan};
 use camcraft_pathkernel::entry::{ArcChoice, EntryChoice, EntryKind, EntryPlanner, EntryStage, Heights};
 use camcraft_pathkernel::guide::{GuideChoice, GuidePlanner, RingPlanner, RingRef, RingsChoice};
@@ -37,6 +37,10 @@ pub struct Left(pub Region, pub Region);
 impl StockRead for Left {
     fn material_at(&self, p: Point2) -> Option<bool> {
         Some(self.0.contains(p) && !self.1.contains(p))
+    }
+    /// The boundary of the stock less the part lies on the two boundaries.
+    fn boundary(&self) -> Vec<&Loop> {
+        self.0.loops().iter().chain(self.1.loops()).collect()
     }
 }
 

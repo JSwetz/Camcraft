@@ -1289,7 +1289,8 @@ fn plateau_parallel_cuts_the_shelf_and_the_rings_take_the_walls() {
 fn tilted_shelf_lines_are_the_stepover_times_the_cosine() {
     // The cos-law, measured: the raster's line spacing on a 30-degree
     // slope is sqrt(8 r tol) * cos(alpha) exactly, and the cusp the
-    // wider-spaced lines would leave stays inside the budget.
+    // wider-spaced lines would leave stays near the budget (the
+    // small-cusp form, #5907).
     let alpha = PI / 6.0;
     let want = scallop_stepover(R, TOL) * alpha.cos();
     let f = tilted(alpha, 8.0);

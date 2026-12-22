@@ -42,6 +42,21 @@ next Z to A, and the third goes back to the listed order. The heads from
 **T** to **Recipes** sort; the drawing and the mark columns do not. The sort
 changes only the view: it changes no tool and adds nothing to Undo.
 
+In the Document list, the **Holder** column says which holder a tool has:
+
+| Holder | The tool has | Gauge |
+|---|---|---|
+| A name, for example "BT40 ER32 x 115" | a library holder | the gauge length plus the stick-out |
+| **Drawn** | a drawn holder profile | **Unknown** |
+| **Body** and a file name | an imported body | **Unknown**, or a dash for a lathe body |
+| **Assembly** | a component stack | a dash: open the tool to see its stack |
+| **No holder** | no holder | a dash |
+
+A drawn profile and an imported body state no gauge length, and CamCraft does
+not guess one from the outline. Point at the Holder cell to see what the
+collision checks use. For a milling tool with **No holder** they use the holder
+cylinder from the tool's dimensions, and the text gives its size.
+
 To change a document tool in this window, choose **Edit** in the Document
 list. The list becomes a rail of tools; **All tools** returns to the list.
 The **Tool** tab edits the type, geometry and tool number. The **Details** tab edits

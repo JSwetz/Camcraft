@@ -14,6 +14,8 @@ use crate::geometry::Point3;
 // exceeds a whole rounding cell, even when the working frame is tilted.
 const MIN_LEVEL_GAP: f64 = 0.01;
 const STEP_ROUNDOFF: f64 = 1e-12;
+/// The largest share of the stepdown that the last bite takes over it (#8211).
+const MAX_REST_SHARE: f64 = 0.02;
 
 const FIRST_LEVEL_CLEARANCE: &str = "clearance plane not above the first cut level";
 
@@ -68,7 +70,13 @@ pub(super) fn levels(p: &FaceParams) -> Result<Vec<f64>, GenError> {
 }
 
 fn next_level(z: f64, bottom: f64, step: f64) -> Result<f64, GenError> {
-    if z - bottom - step <= step * STEP_ROUNDOFF {
+    // A rest under the post gap after this step goes into the last bite
+    // (#8211): an f32 part top a little under a stated stock size leaves
+    // about 2e-7 mm, which no level can take. The bite then exceeds the
+    // stepdown by that rest only, and by at most 2% of the stepdown: with
+    // a fine stepdown a larger rest is still refused by name.
+    let rest = z - bottom - step;
+    if rest <= step * STEP_ROUNDOFF || (rest < MIN_LEVEL_GAP && rest <= step * MAX_REST_SHARE) {
         return Ok(bottom);
     }
     let next = z - step;

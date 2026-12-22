@@ -19,6 +19,11 @@ pub use super::gen_error::GenError;
 pub use super::face_rows::MAX_PASSES;
 pub(super) use super::face_rows::{band, pass_budget};
 
+/// A refusal that names the operation-page row the user corrects.
+fn named(field: &'static str, msg: String) -> GenError {
+    GenError::invalid_field(msg, field)
+}
+
 /// Facing: clear the top plane of a footprint in straight XY passes.
 ///
 /// The path lives in world coordinates (regions arrive in the frame the
@@ -73,6 +78,19 @@ pub struct FaceParams {
 }
 
 impl FaceParams {
+    /// Start and exit of the unpicked raster. `None` when the numbers cannot build the band.
+    pub fn automatic_corners(
+        bounds: (Point2, Point2),
+        tool_diameter: f64,
+        stepover: f64,
+        edge_over: [f64; 2],
+        climb: bool,
+    ) -> Option<(Point2, Point2)> {
+        face_raster::automatic_corners(bounds, tool_diameter, stepover, edge_over, climb)
+    }
+}
+
+impl FaceParams {
     pub(super) fn validate(&self) -> Result<(), GenError> {
         let mut vals = vec![
             self.tool_diameter,
@@ -89,32 +107,68 @@ impl FaceParams {
         }
         if let Some(t) = self.top_z {
             if t < self.cut_z {
-                return Err(GenError::Invalid("staged top below the finished height".into()));
+                return Err(named(
+                    "Top Z (first cut level)",
+                    format!(
+                        "Face: Top Z (first cut level) {t} is below Cut Z {c}. Raise Top Z or lower Cut Z.",
+                        c = self.cut_z
+                    ),
+                ));
             }
             if self.clearance_z <= t {
                 // Equality is refused too: a level sitting ON the rapid
                 // plane would plunge zero-depth, and the builder drops
                 // zero-length moves - a silently missing plunge.
-                return Err(GenError::Invalid("clearance plane not above the first cut level".into()));
+                return Err(named(
+                    "Clearance Z",
+                    format!(
+                        "Face: Clearance Z {cz} is not above Top Z (first cut level) {t}. Raise Clearance Z above the first cut level.",
+                        cz = self.clearance_z
+                    ),
+                ));
             }
             if !(self.stepdown.is_some_and(|s| s > 0.0)) && t > self.cut_z {
-                return Err(GenError::Invalid("staged facing needs a positive stepdown".into()));
+                let s = self.stepdown.unwrap_or(0.0);
+                return Err(named(
+                    "Stepdown",
+                    format!(
+                        "Face: Stepdown {s} is not a positive depth. Set Stepdown above 0; staged facing needs a positive stepdown."
+                    ),
+                ));
             }
         }
-        if self.stepdown.is_some_and(|s| s <= 0.0) {
-            return Err(GenError::Invalid("stepdown must be positive".into()));
+        if let Some(s) = self.stepdown.filter(|s| *s <= 0.0) {
+            return Err(named("Stepdown", format!("Face: Stepdown {s} is not positive. Set Stepdown above 0.")));
         }
         if self.tool_diameter <= 0.0 {
-            return Err(GenError::Invalid("tool diameter must be positive".into()));
+            return Err(named(
+                "Tool diameter",
+                format!(
+                    "Face: Tool diameter {} is not positive. Choose a tool with a positive diameter.",
+                    self.tool_diameter
+                ),
+            ));
         }
         if self.edge_over.iter().any(|o| !(0.0..=self.tool_diameter * 0.5).contains(o)) {
             return Err(GenError::Invalid("edge overrun must be from 0 to half the tool diameter".into()));
         }
         if self.stepover <= 0.0 {
-            return Err(GenError::Invalid("stepover must be positive".into()));
+            return Err(named(
+                "Stepover (Y spacing)",
+                format!(
+                    "Face: Stepover (Y spacing) {} is not positive. Set Stepover (Y spacing) above 0.",
+                    self.stepover
+                ),
+            ));
         }
-        if self.feed <= 0.0 || self.plunge_feed <= 0.0 {
-            return Err(GenError::Invalid("feeds must be positive".into()));
+        if self.feed <= 0.0 {
+            return Err(named("Feed", format!("Face: Feed {} is not positive. Set Feed above 0.", self.feed)));
+        }
+        if self.plunge_feed <= 0.0 {
+            return Err(named(
+                "Plunge feed",
+                format!("Face: Plunge feed {} is not positive. Set Plunge feed above 0.", self.plunge_feed),
+            ));
         }
         if self.blend_turns {
             super::fillet_tally::corner_arc_radius(self.blend_radius, self.tool_diameter).map_err(GenError::Invalid)?;
@@ -200,7 +254,9 @@ pub fn face_picked(
         return Err(GenError::Invalid("the facing lead-in must be finite and not negative".into()));
     }
     let Some((lo, hi)) = region.bounds() else {
-        return Err(GenError::Empty("empty footprint".into()));
+        return Err(GenError::Empty(
+            "empty footprint: the area to face has no outline. Pick a stock or a region that has area.".into(),
+        ));
     };
     let r = p.tool_diameter * 0.5;
     // One centred pass that covers the widened band is the plain centre row.

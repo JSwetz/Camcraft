@@ -75,13 +75,6 @@ pub fn fixture_dxf(world: &World, name: &str) -> Result<(FixtureProfile, String)
     Ok((profile, dxf))
 }
 
-/// Write fixture `name`'s profile to `path` as DXF; the DXF text.
-pub fn export_fixture_dxf_to(world: &World, name: &str, path: &Path) -> Result<String, String> {
-    let (_profile, dxf) = fixture_dxf(world, name)?;
-    write_to(path, &dxf)?;
-    Ok(dxf)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,9 +115,7 @@ mod tests {
         assert!(export_holders_to(&world, &holders).is_err(), "no user holder is refused");
         assert!(!holders.exists(), "a refused export writes no file");
 
-        let dxf = scratch("ghost.dxf");
-        let err = export_fixture_dxf_to(&world, "Ghost", &dxf).expect_err("unknown fixture");
+        let err = fixture_dxf(&world, "Ghost").expect_err("unknown fixture");
         assert!(err.contains("Ghost"), "{err}");
-        assert!(!dxf.exists());
     }
 }

@@ -1,9 +1,10 @@
 # Roles - a layer of AGENTS.md
 
 This file is a layer of `AGENTS.md` (**Process layers**). Its rules moved
-here from `AGENTS.md` without a change of words. Where the text says "this
-file", it means `AGENTS.md` and all its layers in `docs/process/`. If a
-skill and this layer disagree, this layer is correct.
+here from `AGENTS.md` without a change of words, and the section "Channel
+and decisions (#7444)" holds the rules that #7444 added to this layer.
+Where the text says "this file", it means `AGENTS.md` and all its layers in
+`docs/process/`. If a skill and this layer disagree, this layer is correct.
 
 ### Builds and reviews of roles
 

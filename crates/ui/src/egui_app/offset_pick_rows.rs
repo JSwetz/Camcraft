@@ -8,7 +8,7 @@ use camcraft_app::operation::OpParams;
 use camcraft_app::units::Unit;
 use egui::Ui;
 
-use super::start_exit_rows::{EXIT_GROUP, START_GROUP, typed_group};
+use super::start_exit_rows::{EXIT_GROUP, START_GROUP, PickGroup, typed_group};
 use crate::start_exit_pick::StartExitRole;
 
 /// Both groups for a 2D Offset draft, the Start point group alone for a
@@ -20,7 +20,11 @@ pub(super) fn offset_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
             u,
             START_GROUP,
             ["Start point stated", "Start X", "Start Y", "Clear start"],
-            "the helix or the dive of each level goes down at this point; a point outside the area the tool centre can reach, or one that the entry or the plan cannot hold, is refused by name",
+            PickGroup {
+                says: "the helix or the dive of each level goes down at this point; a point outside the area the tool centre can reach, or one that the entry or the plan cannot hold, is refused by name",
+                seed: None,
+                automatic: None,
+            },
             Some((StartExitRole::Start, "click the part or the stock in the viewport, inside the region")),
             &mut picks.start,
         );
@@ -35,7 +39,11 @@ pub(super) fn offset_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
         u,
         START_GROUP,
         start,
-        "each level's first ring starts and descends nearest this point; the first ring is the one that Pass starts at gives, and a point far from it is refused by name",
+        PickGroup {
+            says: "each level's first ring starts and descends nearest this point; the first ring is the one that Pass starts at gives, and a point far from it is refused by name",
+            seed: None,
+            automatic: None,
+        },
         Some((StartExitRole::Start, help)),
         &mut picks.start,
     );
@@ -44,7 +52,11 @@ pub(super) fn offset_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
         u,
         EXIT_GROUP,
         exit,
-        "each level's last ring runs on to its point nearest this one; a point far from the last ring is refused by name",
+        PickGroup {
+            says: "each level's last ring runs on to its point nearest this one; a point far from the last ring is refused by name",
+            seed: None,
+            automatic: None,
+        },
         Some((StartExitRole::Exit, help)),
         &mut picks.exit,
     );

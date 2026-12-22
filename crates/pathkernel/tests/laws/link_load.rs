@@ -72,11 +72,15 @@ fn front_share(stock: &Region, made: &[Vec<Point2>], at: Point2, d: Point2) -> f
 /// under full width). Where a band is cut from Outside, a link comes in to
 /// the next piece with the approach from the air (#4254), whose disc cuts
 /// the swath of that piece; on the dog bone one approach arrives at full
-/// width, at (-2.397, 24.999) on the top stock edge.
+/// width, at (-2.397, 24.999) on the top stock edge. Since #4555 the
+/// raster marks each cell a stock edge crosses, so the Outside rows of the
+/// two "material round it" cases read a few more places above the limit
+/// (disc 197 to 200, dog bone 205 to 209). The full-width approach stays
+/// the one place on the dog bone.
 const READ: [(&str, [usize; 3], [usize; 3]); 4] = [
     ("disc pocket", [18, 15, 0], [18, 3, 0]),
-    ("disc, material round it", [3803, 10, 0], [3893, 197, 0]),
-    ("dog bone, material round it", [1365, 10, 0], [1311, 205, 1]),
+    ("disc, material round it", [3803, 10, 0], [3893, 200, 0]),
+    ("dog bone, material round it", [1365, 10, 0], [1311, 209, 1]),
     ("pocket with an island", [14, 0, 0], [97, 0, 0]),
 ];
 

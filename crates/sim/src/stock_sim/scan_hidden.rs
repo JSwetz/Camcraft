@@ -113,6 +113,9 @@ struct Frame<'a> {
     reach: Option<f64>,
     /// Target XY region for scoped finishing; `None` checks every column.
     scope: Option<ScopeGrid<'a>>,
+    /// #8129: the part's facets agree on one orientation, so a column of
+    /// overlapping bodies reads as their union (`solid_union`).
+    oriented: bool,
 }
 
 impl Frame<'_> {
@@ -202,7 +205,8 @@ pub(super) fn hidden_rest(
     };
     let grid = SegGrid::new(segs, arcs, r.max(cell * 4.0));
     let stock = stock.and_then(|s| StockGrid::new(s, (x0, y0, cell), nx, ny));
-    let f = Frame { facets, segs, arcs, grid, part, x0, y0, cell, nx, ny, r, floor, skin, band, stock, reach, scope };
+    let oriented = crate::solid_union::oriented_closed(facets);
+    let f = Frame { facets, segs, arcs, grid, part, x0, y0, cell, nx, ny, r, floor, skin, band, stock, reach, scope, oriented };
     let skip = band.is_none().then(|| crate::verify::wall_sliver::vertical_wall_sliver_mask(facets));
     let spans: Vec<Span> = facets.iter().enumerate().map(|(k, t)| {
         if skip.as_ref().is_some_and(|m| m[k]) { None } else { f.span(t) }
