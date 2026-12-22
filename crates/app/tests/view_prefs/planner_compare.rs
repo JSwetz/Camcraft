@@ -115,10 +115,8 @@ fn one_job_on_both_planners_gives_the_v1_path_and_the_v2_refusal() {
 
 #[path = "planner_compare_frames.rs"]
 mod frames;
-
 #[path = "planner_compare_square.rs"]
 mod square;
-
 #[path = "planner_compare_stock.rs"]
 mod stock;
 
@@ -329,14 +327,7 @@ fn each_lead_entry_pick_and_blend_option_plans_on_v1_and_is_refused_by_name_on_v
         (|p| if let OpParams::Contour { entry, .. } = p { *entry = Entry3D::Ramp }, "a ramp entry"),
         (|p| if let OpParams::Contour { entry, .. } = p { *entry = Entry3D::Helix }, "a helix entry"),
         (|p| if let OpParams::Contour { blend_turns, .. } = p { *blend_turns = true }, "turning-point blends"),
-        (
-            |p| {
-                if let OpParams::Contour { picks, .. } = p {
-                    picks.start = vec![PathPick::xy(Point2::new(POCKET_R, 0.0))];
-                }
-            },
-            "picked start point",
-        ),
+        (|p| if let OpParams::Contour { picks, .. } = p { picks.start = vec![PathPick::xy(Point2::new(POCKET_R, 0.0))]; }, "picked start point"),
     ];
     for (edit, name) in cases {
         let mut op = base.clone();
