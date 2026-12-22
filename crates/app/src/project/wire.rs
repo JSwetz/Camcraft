@@ -210,6 +210,8 @@ pub fn collect(world: &World) -> ProjectFile {
                 brep_faces: kind.is_none().then(|| super::brep_faces_dto::collect(world, &entity)).flatten(),
                 modeled_threads: kind.is_none().then(|| super::modeled_threads_dto::collect(world, &entity)).flatten(),
                 kind,
+                copied_stock: model::is_stock(world, &entity)
+                    && entity.entity_view(world).has(crate::schema::CopiedStock),
                 raw_stock_only: mark.is_some(),
                 raw_stock_print: mark.as_ref().map(crate::stock_print::to_text),
                 stock_material: model::is_stock(world, &entity)

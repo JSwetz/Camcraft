@@ -120,6 +120,10 @@ collaborators' reviews count", condition 1, the maintainer's order of
 or comment author against `$COLLABS` only for the label. Read the latest
 `labeled` event for `clean-head` and check its actor too. A label from a
 non-collaborator does not count. Report it and leave the PR out.
+The label of a contributor's review comes from an agent of a collaborator
+account, with its comment (AGENTS.md
+**Label for a contributor's review**). You still check the review
+yourself.
 If an API read fails or the label actor is unknown, leave the PR out and
 report the missing evidence. Do not infer approval from the label alone.
 

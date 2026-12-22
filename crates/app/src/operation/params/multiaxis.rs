@@ -5,6 +5,8 @@
 use super::digest::{self, w};
 use super::*;
 
+mod rotary_parallel_ladder; // #7472: split out (the 400-line law).
+
 impl OpParams {
     /// The digest bytes of the 5-axis, rotary and swarf kinds;
     /// `stamp_with` dispatches here exhaustively, so any other kind never
@@ -224,6 +226,11 @@ impl OpParams {
                 {
                     h.write(b"rotary-stock-to-leave");
                     w(h, *stock_to_leave);
+                }
+                // #7472: a stepdown or cap edit regenerates; unset adds
+                // no bytes, so every op without one keeps its hash.
+                if let OpParams::RotaryParallel { stepdown, max_passes, .. } = self {
+                    rotary_parallel_ladder::write(h, *stepdown, *max_passes);
                 }
             }
             // The flow band's digest (#2826, tag 48): the or-pattern

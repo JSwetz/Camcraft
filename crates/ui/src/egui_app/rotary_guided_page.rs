@@ -67,12 +67,12 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law");
         hint(ui, "the guides steer, they do not bound: the passes follow the picked guide chains' twist and cover the whole part along the axis (or the axial window), all the way round. Picks that share an end join into one guide; the Geometry tab names them Guide 1, Guide 2, ...");
         axial_window_editor(ui, u, axial_window);
-        hint(ui, "the tool stands on the radial from the axis: no lead or lag on this kind yet");
-        // A lead or lag stated by a project or MCP is refused at
+        hint(ui, "the tool stands on the radial from the axis: no lead or side tilt on this kind yet");
+        // A lead or side tilt stated by a project or MCP is refused at
         // generate; the rows show only then, so it can be set to 0 here.
         if *lead_deg != 0.0 || *lag_deg != 0.0 {
-            prop_row(ui, "Tool lead angle", |ui| num_unit(ui, lead_deg, "°"));
-            prop_row(ui, "Tool lag angle", |ui| num_unit(ui, lag_deg, "°"));
+            prop_row(ui, super::kind_editors::pose_rows::LEAD, |ui| num_unit(ui, lead_deg, "°"));
+            prop_row(ui, super::kind_editors::pose_rows::SIDE_TILT, |ui| num_unit(ui, lag_deg, "°"));
             hint(ui, "stated by the project and refused at generate: set both to 0");
         }
     }

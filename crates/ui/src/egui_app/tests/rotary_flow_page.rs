@@ -83,7 +83,7 @@ fn the_flow_passes_tab_draws_the_axis_group_the_band_rows_and_the_guide_hint() {
     // The stated rotation axis group, armed and off like the twins'.
     assert!(h.query_by_label("Stated rotation axis").is_some(), "the axis group is drawn");
     // The band rows are named and editable.
-    for label in ["Stepover", "Link style", "Tool lead angle", "Tool lag angle", "Max tilt", "Cusp height"] {
+    for label in ["Stepover", "Link style", "Tool lead angle", "Side tilt angle", "Max tilt", "Cusp height"] {
         let row = h.get_by_role_and_label(egui::accesskit::Role::Label, label);
         assert!(!row.accesskit_node().is_disabled(), "{label} is enabled");
     }

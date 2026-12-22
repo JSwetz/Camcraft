@@ -119,12 +119,22 @@ fn turns_a_first(machine: &str, post: &str) {
 
 #[test]
 fn grblhal_posts_a_generated_index_after_the_setup_states_its_swing_clearance() {
+    posts_a_generated_index("grblHAL 4-axis", "grblHAL");
+}
+
+/// #8076: the Grbl 1.1 post on its 4-axis machine, the same generated slot.
+#[test]
+fn grbl_posts_a_generated_index_after_the_setup_states_its_swing_clearance() {
+    posts_a_generated_index("Grbl 4-axis", "Grbl 1.1");
+}
+
+fn posts_a_generated_index(machine: &str, post: &str) {
     use camcraft_app::commands::SetSetupNoseToAxis;
 
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(&world, LoadMachine::builtin(&world, "grblHAL 4-axis").expect("machine"));
-    h.execute(&world, SelectPost::new(&world, PostRef::Named("grblHAL".into())).expect("post"));
+    h.execute(&world, LoadMachine::builtin(&world, machine).expect("machine"));
+    h.execute(&world, SelectPost::new(&world, PostRef::Named(post.into())).expect("post"));
     let at = Location { pos: Point3::new(20.0, 0.0, -10.0), ..Location::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 20.0, dz: 20.0 }, at).expect("stock"));
     let (_, mut t) = catalog().into_iter().next().expect("catalog tool");
@@ -140,7 +150,7 @@ fn grblhal_posts_a_generated_index_after_the_setup_states_its_swing_clearance() 
     // #5455: the block is centred on the A line, so the WCS origin is on the pivot.
     h.execute(&world, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])).expect("pivot"));
 
-    let out = std::env::temp_dir().join(format!("camcraft_grblhal_714_{}.nc", std::process::id()));
+    let out = std::env::temp_dir().join(format!("camcraft_{}_{}.nc", post.replace(' ', "_"), std::process::id()));
     let error = posting::post_setup(&world, &out).expect_err("missing sweep measurement");
     assert!(error.contains("nose_to_axis"), "{error}");
     h.execute(&world, SetSetupNoseToAxis::new(&world, "Setup1", Some(250.0)).expect("test setup measurement"));

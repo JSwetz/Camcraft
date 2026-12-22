@@ -4,8 +4,9 @@
 //! Contour control; the laws are the finish laws of 4.5 and the fit laws of 4.6 on the recipe:
 //! one lap for each wall loop (the outer wall CCW, an island CW, 720 of 720 samples, the leads
 //! tangent, the lead out R5 with the lift), each round run as arcs within 0.005 and no line move on
-//! a round wall, no clearing stage in the plan, and a refusal of a stage carried by name (also a
-//! lap that cannot be judged). The recipe runs only on the new planner.
+//! a round wall, straight walls as line parts (#7776), no clearing stage in the plan, and a refusal
+//! of a stage carried by name (also a lap that cannot be judged). The recipe runs only on the new
+//! planner.
 //!
 //! The setup: tool D8 (R 4), the stock left 0.2, the passes that cleared it are the loops of the
 //! clearing region (leave 0.2), as in `finish_lap::loop_clearing`.
@@ -14,8 +15,8 @@ use super::arc_fit::{check, flat};
 use super::boundary_field::{TOL, circle, control2, p, poly};
 use super::common::{square_region, tool};
 use super::finish_lap::{Clearing, LEAVE, LIFT, OUT_R, OVERLAPS, SWEEPS, center, check_laps, lap_region, loops_of, spiral_clearing, t_pocket};
+use camcraft_pathkernel::boundary::corner_places;
 use camcraft_pathkernel::finish::{BAD_FINISH_INPUT, FINISH_NO_LEAD, FINISH_UNCLEARED, LEAD_OUT_SWEEP, LeadIn, LeadKind};
-use camcraft_pathkernel::fit::FIT_NOT_REACHED;
 use camcraft_pathkernel::recipe_contour::{
     ContourCleared, ContourLeads, ContourPlan, ContourRecipe, ContourRefusal, RECIPE_CONTOUR_OLD, RECIPE_CONTOUR_OUTSIDE, contour_recipe,
 };
@@ -92,13 +93,14 @@ fn check_plan(plan: &ContourPlan, s: &Setup, overlap: f64) {
     check_laps(&lap, &s.clearing, &plan.finish, overlap, LIFT);
     assert_eq!(plan.arcs.len(), plan.finish.laps.len(), "one fit for each lap");
     for (l, a) in plan.finish.laps.iter().zip(&plan.arcs) {
+        let lap_arcs: Vec<_> = a.lap.iter().filter_map(|x| x.arc()).collect();
         check(&flat(l.lead_in()), &a.lead_in);
-        check(&flat(l.lap()), &a.lap);
+        check(&flat(l.lap()), &lap_arcs);
         check(l.lead_out(), &a.lead_out);
         // Round walls: arcs only, the same turning way as the lap, the lap closes (a full turn).
         let ccw = !l.island();
-        assert!(a.lap.iter().all(|x| x.ccw() == ccw), "the lap turns one way");
-        assert!(a.lap.iter().map(|x| x.sweep().abs()).sum::<f64>() >= TAU - 1e-6, "the arcs go round the wall");
+        assert!(a.lap.iter().all(|x| x.arc().is_some_and(|arc| arc.ccw() == ccw)), "the lap turns one way");
+        assert!(a.lap.iter().filter_map(|x| x.arc()).map(|arc| arc.sweep().abs()).sum::<f64>() >= TAU - 1e-6, "the arcs go round the wall");
         let o = a.lead_out[0];
         assert!(a.lead_out.len() == 1 && o.ccw() && (o.sweep() - LEAD_OUT_SWEEP).abs() <= 1e-6 && (o.end_depth() - LIFT).abs() <= 1e-12, "{o:?}");
     }
@@ -172,25 +174,34 @@ fn contour_recipe_a_lead_that_fits_nowhere_is_refused_by_name() {
 }
 
 #[test]
-fn contour_recipe_carries_the_fit_refusal_of_a_straight_wall_by_name() {
-    // The T has straight walls: the fit refuses its lap by name (the open question of
-    // `docs/decisions/4895-a7-fit-round-runs.md`), and the recipe names the run.
+fn contour_recipe_a_straight_wall_gets_lines_and_the_square_takes_its_corner_places() {
+    // #7776: the fit takes lines. The T has straight walls: its lap plans with
+    // line parts (the corner places of the control-2 spiral validate the
+    // finish, as in the round runs before #7776).
     let s = Setup { clearing: spiral_clearing(&control2(), p(0.0, 28.0), 2.0, FRAC_PI_2), ..setup(t_pocket(), vec![]) };
-    let e = refused(&recipe(&s, &s.clearing, leads(LeadKind::S, SWEEPS[1], 0.0)));
-    assert_eq!((e.stage(), e.reason()), (Stage::Fit, FIT_NOT_REACHED), "{}", e.text());
-    assert!(e.text().starts_with("the fit of the lap of contour lap 1: "), "{}", e.text());
+    let plan = done(&recipe(&s, &s.clearing, leads(LeadKind::S, SWEEPS[1], 0.0)));
+    assert!(plan.arcs[0].lap.iter().any(|x| x.is_line()), "the straight walls are line parts: {:?}", plan.arcs[0].lap);
     // A pass on the wall itself (the stock left 0) is not refused at the finish since the a6 blocker fix
-    // (the clearing IS the finished contour); the straight wall is refused by the fit, by name
-    // (`docs/decisions/4895-a9-contour-recipe.md`, question 1).
+    // (the clearing IS the finished contour): the lap is the square, and every part of it is a line.
     let sq = setup_at(poly(&SQUARE), vec![], 0.0);
-    let e = refused(&recipe(&sq, &sq.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0)));
-    assert_eq!((e.stage(), e.reason()), (Stage::Fit, FIT_NOT_REACHED), "{}", e.text());
+    let plan = done(&recipe(&sq, &sq.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0)));
+    assert!(plan.arcs[0].lap.iter().all(|x| x.is_line()), "a square wall is all line parts: {:?}", plan.arcs[0].lap);
     // The same square left 0.2 by loops of the clearing region: its lap corners are 0.2 * sqrt 2 from
     // the clearing corners, above the leave bound; with no convex corner place the finish refuses.
+    // #7776 changed the fit, not the finish: the kernel stays honest without the places.
     let sq = setup(poly(&SQUARE), vec![]);
     let e = refused(&recipe(&sq, &sq.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0)));
     assert_eq!((e.stage(), e.reason()), (Stage::Finish, FINISH_UNCLEARED), "{}", e.text());
     assert!(e.text().contains("reading 0.28"), "{}", e.text());
+    // With the corner places of the clearing region at this leave (rho = leave, the rounding an
+    // earlier pass may have left), the finish takes the corners and the square plans with its lines.
+    let sq = setup(poly(&SQUARE), vec![]);
+    let clearing = region(&sq.sel, MaterialSide::Inside, &sq.bounds, WorkPlane::setup_xy(-4.0).unwrap(), tool(4.0, false), sq.leave).unwrap();
+    let places = corner_places(&clearing, sq.leave, TOL).unwrap();
+    assert_eq!(places.len(), 4, "the four sharp corners of the clearing region");
+    let with_places = Clearing { cuts: sq.clearing.cuts.clone(), swept: sq.clearing.swept.clone(), places };
+    let plan = done(&recipe(&sq, &with_places, leads(LeadKind::Arc, SWEEPS[1], 0.0)));
+    assert!(plan.arcs[0].lap.iter().all(|x| x.is_line()), "a square wall is all line parts: {:?}", plan.arcs[0].lap);
 }
 
 #[test]

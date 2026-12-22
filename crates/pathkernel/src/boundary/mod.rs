@@ -205,6 +205,30 @@ fn outside(at: Point2) -> Refusal {
     Refusal::new(Stage::Boundary, SEED_OUTSIDE).at(at).fix("pick the entry point inside the clearing region, away from a corner that the corner round cuts off")
 }
 
+/// The convex corner places of a clearing region (#7776): every sharp
+/// convex vertex of every piece of `r` (each outer wall and each island),
+/// each with its exact round circle of radius `corner_round`, grown by the
+/// tool radius. No seed and no rays: a place belongs to the region and its
+/// rounding alone. A `corner_round` of 0 gives no places, as a sharp vertex
+/// is no place ([`corners::places`], design 5.3).
+pub fn corner_places(r: &KernelRegion, corner_round: f64, tol: f64) -> Result<Vec<CornerPlace>, Refusal> {
+    if !(finite(&[corner_round, tol]) && corner_round >= 0.0 && tol > 0.0) {
+        return Err(Refusal::new(Stage::Boundary, BAD_FIELD_INPUT));
+    }
+    let p = r.planar().ok_or_else(|| Refusal::new(Stage::Boundary, FIELD_NOT_PLANAR))?;
+    let mut out = Vec::new();
+    for piece in corners::pieces(p.center())? {
+        let open = if corner_round == 0.0 {
+            piece.clone()
+        } else {
+            piece.offset(-corner_round).map_err(corners::geo)?.offset(corner_round).map_err(corners::geo)?
+        };
+        let (places, _) = corners::places(&piece, &open, corner_round, tol, p.tool().radius())?;
+        out.extend(places);
+    }
+    Ok(out)
+}
+
 /// The first pair of neighbour rays whose R differs by more than `step`.
 fn first_jump(rays: &[Ray], step: f64) -> Option<Jump> {
     let n = rays.len();

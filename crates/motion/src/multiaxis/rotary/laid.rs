@@ -17,6 +17,9 @@ use super::super::axis::Axis;
 use super::super::tilt::AxisControl;
 use super::super::{rotary_avoid, rotary_ends, rotary_links};
 
+#[cfg(test)]
+mod unchanged_tests;
+
 /// Rotary Parallel's plan in its laid frame, before the links.
 pub(in crate::multiaxis) struct Laid {
     /// The laid frame: local x the axis, local z the first half's up.

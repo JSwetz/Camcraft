@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// How long a request, or the approval of one, stays valid.
-pub const LIFETIME: Duration = Duration::from_secs(300);
+pub const LIFETIME: Duration = super::live::APPROVAL_LIFETIME;
 
 /// What the window knows when it decides one call.
 #[derive(Clone, Copy, Debug)]
@@ -182,22 +182,26 @@ impl LiveApproval {
                  Send the call again to ask again."
             );
         }
+        if !window.can_ask {
+            let state = if self.pending.is_some() {
+                "Another CamCraft dialog is already open over the approval dialog"
+            } else {
+                "Another CamCraft dialog is already open, so no approval request is pending"
+            };
+            return format!(
+                "{tool}: approval unavailable. {state}. Nothing was written. Close the open \
+                 CamCraft dialog first, then retry (or ask the operator to {}).",
+                menu_action(tool)
+            );
+        }
         if let Some(open) = &self.pending {
             if open.same_call(tool, &args) {
                 return pending_text(tool, open.target());
             }
             return format!(
-                "{tool}: refused, another approval request ({}) waits in the window. Nothing was \
-                 written. Send this call again after the operator answers that request.",
+                "{tool}: refused, another approval request ({}) waits in the CamCraft window. \
+                 Nothing was written. Send this call again after the operator answers that request.",
                 open.tool
-            );
-        }
-        if !window.can_ask {
-            return format!(
-                "{tool}: approval unavailable. Another prompt in the window waits for the operator, \
-                 so no approval request is pending. Nothing was written. Ask the operator to {}, or \
-                 send this call again after that prompt is answered.",
-                menu_action(tool)
             );
         }
         let shown = match describe(tool, &args, window.base) {
@@ -255,11 +259,13 @@ fn menu_action(tool: &str) -> &'static str {
 
 fn pending_text(tool: &str, target: Option<&str>) -> String {
     let target = target.map_or_else(String::new, |t| format!(" for the path {t}"));
+    let dialog = super::live::approval_dialog_title(tool);
+    let ttl_secs = LIFETIME.as_secs();
     format!(
-        "{tool}: approval pending. The window asks the operator to approve this call{target}. \
-         Nothing was written. After the operator answers in the window, send this same call again. \
-         The request ends after {} minutes.",
-        LIFETIME.as_secs() / 60
+        "{tool}: approval pending; waiting for approval in the CamCraft window \
+         (\"{dialog}\"){target}. Nothing was written. Approve it there, then send the same \
+         call again with the same arguments. The approval covers that one call and expires \
+         after {ttl_secs} s."
     )
 }
 

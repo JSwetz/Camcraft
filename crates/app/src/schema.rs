@@ -229,6 +229,12 @@ pub struct StockSourceOnly {
     pub incoming_stock_print: Option<GeomPrint>,
 }
 
+/// Tag on a setup's stock entity created by cloning a datum (`CreateSetup`)
+/// before any explicit `SetStock` on that setup (#7741). An un-edited clone
+/// is not treated as an explicitly declared stock under `StockSource::FromPrevious`.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct CopiedStock;
+
 /// #2015: the workpiece material a setup's stock states. Rides the stock
 /// entity; absent (every older file) states none, and the document's
 /// material speaks for the setup. It picks the tool cutting-data row the
@@ -1008,24 +1014,6 @@ impl BetweenSetups {
     }
 }
 
-/// The end-units choice of [`PostOptions`] (#596). LinuxCNC's M2 / M30
-/// reset list (linuxcnc.org/docs, M-codes, "M2, M30 Program End") names
-/// offsets, plane, distance and feed modes, overrides, comp, spindle,
-/// motion mode and coolant - never G20 / G21 - so a program posted in mm
-/// for a control the operator runs in inches leaves it in mm. A post
-/// that knows the option (Tormach PathPilot) writes the target's unit
-/// word before its program end when it differs from the program's unit.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum EndUnits {
-    /// The program's own unit stays modal (every older document).
-    #[default]
-    Leave,
-    /// End in inches: a mm program writes G20 before M30.
-    Inch,
-    /// End in millimetres: an inch program writes G21 before M30.
-    Millimeters,
-}
-
 /// The document's program identity (#258), a flecs singleton beside
 /// `PostOptions`: the program number a numbering dialect writes as its
 /// O-word and the program comment (a header comment; the program's
@@ -1047,7 +1035,7 @@ pub struct DocumentWorkOffset(pub Option<usize>);
 
 #[path = "schema_post_enums.rs"]
 mod post_enums;
-pub use post_enums::ThreadingOutput;
+pub use post_enums::{EndUnits, ThreadingOutput};
 
 /// Which theme the user wears (M6.1 C). Since #877 a user preference,
 /// not a document setting: `app::prefs` keeps it per user, no project
@@ -1134,6 +1122,7 @@ pub fn register_schema(world: &World) {
     world.component::<SourceFaces>();
     world.component::<BrepFaces>();
     world.component::<StockDef>();
+    world.component::<CopiedStock>();
     world.component::<StockSourceOnly>();
     world.component::<StockMaterial>();
     world.component::<GeomPrintMemo>();

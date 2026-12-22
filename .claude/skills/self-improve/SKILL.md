@@ -49,7 +49,7 @@ you is not yours (**Startup**). Then analyse only what your role does:
 | Maintainer session | Step 1: merge rate, batch size, skip reasons, orders without result, idle agents, disk and load, `ASK:` comments that wait for the user |
 | Coordinator (`coordinator.md`) | Issues with no claim for more than one tick while an idle agent exists; stuck processes and their age; jobs given to idle agents in the tick; escalated labels and why |
 | Merger (`merger.md`) | PRs that were `merge-ready` and did not merge, one reason each; train and batch size against the caps; time from `merge-ready` to merge; red-run holds and their length; threads that blocked a merge |
-| Worker (`issue-worker.md`) | Cycle time from claim to draft PR for each issue, by effort; stale claims (no push or comment for 1 hour); refresh rework (merges of `main` after a review); gate failures, and a failure that the host explains (step 2); escalations |
+| Worker (`issue-worker.md`) | Cycle time from claim to draft PR for each issue, by effort; claims with no push or comment for 1 hour; refresh rework (merges of `main` after a review); gate failures, and a failure that the host explains (step 2); escalations |
 | Reviewer (`PR-reviewer.md`) and auditor (`auditor.md`) | Turnaround from a head to its counted review; duplicate reviews on one head (**One review for each head**); audit failures; missed-defect notes (**Review audit**) |
 | Dispatcher (`dispatcher.md`) | Idle minutes of agents at each tick; orders with no GitHub trace after 30 minutes; orders resent; orders that GitHub showed as done before sending |
 | Context scout (`context-scout.md`) | Context packs that a worker had to redo or that were stale; time to answer a question of a worker |

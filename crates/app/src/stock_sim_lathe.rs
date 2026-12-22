@@ -136,9 +136,12 @@ pub(crate) fn lathe_plan(
     // arcs) is no meridian chord: it is refused here by name, never
     // as a "skewed chord" deep in the field walk (the law above).
     if moves.iter().any(|m| arcs_about(&axis, m)) {
-        return Err(match profile {
-            LatheProfile::Thread { .. } => format!("{name}: {LATHE_THREAD_REFUSAL}"),
-            _ => format!("{name}: {LATHE_HELIX_REFUSAL}"),
+        return Err(if matches!(profile, LatheProfile::Thread { .. })
+            || matches!(op.params, crate::operation::OpParams::Threading { .. })
+        {
+            format!("{name}: {LATHE_THREAD_REFUSAL}")
+        } else {
+            format!("{name}: {LATHE_HELIX_REFUSAL}")
         });
     }
     Ok(Some(LathePlan { profile, axis }))

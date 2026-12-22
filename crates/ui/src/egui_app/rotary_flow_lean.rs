@@ -1,6 +1,6 @@
-//! Rotary Flow's two ways to lean the tool (#7342): the tool lead/lag
-//! angles, or the lateral shift (#6037). Both pose the tool off the
-//! radial (a lead in the plane the part turns in, a lag out of it), so
+//! Rotary Flow's two ways to lean the tool (#7342): the tool lead and
+//! side tilt angles (stored as `lead_deg`, `lag_deg`; #8075), or the lateral shift (#6037). Both pose the tool off the
+//! radial (a lead in the plane the part turns in, a side tilt out of it), so
 //! the page takes a lean or a shift, never both: a stated lean disables the shift row, a stated
 //! shift disables the lean rows, and each disabled row says why in one
 //! line. A project that states both (an old file, MCP) keeps both rows
@@ -34,11 +34,11 @@ pub(crate) fn lean_lock(lead: f64, lag: f64, shift: f64) -> LeanLock {
 }
 
 /// The reason under the shift row while a lean holds it off.
-pub(crate) const SHIFT_OFF: &str = "off while a tool lead or lag angle is set: lean or shift, pick one (set lead and lag to 0 to shift)";
-/// The reason under the lead and lag rows while a shift holds them off.
+pub(crate) const SHIFT_OFF: &str = "off while a tool lead or side tilt angle is set: lean or shift, pick one (set the lead and the side tilt to 0 to shift)";
+/// The reason under the lead and side tilt rows while a shift holds them off.
 pub(crate) const LEAN_OFF: &str = "off while a lateral shift is set: lean or shift, pick one (set the shift to 0 to lean)";
 /// The line under the rows of a project that states both.
-pub(crate) const BOTH: &str = "lead/lag and shift both set: generate refuses this - set one of them to 0";
+pub(crate) const BOTH: &str = "lead/side tilt and shift both set: generate refuses this - set one of them to 0";
 
 /// The lateral shift row and its reason line.
 pub(super) fn shift_row(ui: &mut Ui, u: Unit, shift: &mut f64, lead: f64, lag: f64) {
@@ -50,14 +50,14 @@ pub(super) fn shift_row(ui: &mut Ui, u: Unit, shift: &mut f64, lead: f64, lag: f
     }
 }
 
-/// The tool lead and lag rows, their reason line, and the max tilt.
+/// The tool lead and side tilt rows, their reason line, and the max tilt.
 pub(super) fn lean_rows(ui: &mut Ui, lead: &mut f64, lag: &mut f64, max_tilt: &mut f64, shift: f64) {
     let lock = lean_lock(*lead, *lag, shift);
     ui.add_enabled_ui(!lock.lean_off, |ui| {
-        prop_row(ui, "Tool lead angle", |ui| num_unit(ui, lead, "°"));
-        hint(ui, "a tool angle, not the lead-in/out arc: lean with the feed, off the radial from the axis - tips the shank away from the wall ahead of the cut. On a one-rotary (4-axis) table the lead turns the tool about the rotary only, to the side the pass turns; a pass that runs along the axis, or turns both ways, is refused. On a mill-turn's spindle C the C stamp holds the tool on its radial station: generate refuses a lead there");
-        prop_row(ui, "Tool lag angle", |ui| num_unit(ui, lag, "°"));
-        hint(ui, "a tool angle: lean across the feed (side tilt), off the radial - clears the wall the tool has just cut. It tilts toward the rotary axis, so a one-rotary machine (a 4-axis table, or a mill-turn's C) cannot reach it: generate refuses it by name there");
+        prop_row(ui, super::kind_editors::pose_rows::LEAD, |ui| num_unit(ui, lead, "°"));
+        hint(ui, "a tool angle, not the lead-in/out arc: lean with the feed, off the radial from the axis - tips the shank away from the wall ahead of the cut. On a one-rotary (4-axis) table the lead turns the tool about the rotary only, to the side the pass turns; a pass that runs along the axis, or turns both ways, is refused. On a mill-turn's spindle C the C stamp holds the tool on its radial station: generate refuses a lead there. A negative lead leans the tool back, trailing the cut");
+        prop_row(ui, super::kind_editors::pose_rows::SIDE_TILT, |ui| num_unit(ui, lag, "°"));
+        hint(ui, &format!("a tool angle: lean across the feed, off the radial - clears the wall the tool has just cut. {} It tilts toward the rotary axis, so a one-rotary machine (a 4-axis table, or a mill-turn's C) cannot reach it: generate refuses it by name there", super::kind_editors::pose_rows::SIDE_TILT_SIGN));
     });
     if lock.lean_off {
         consequence(ui, LEAN_OFF);

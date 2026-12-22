@@ -16,6 +16,8 @@ mod degenerate_input;
 mod dialects_and_planes;
 mod fanuc_g80;
 mod frames;
+// #8076: the posted Grbl 1.1 program with an indexed A.
+mod grbl_indexed_a;
 // #5365: the Haas left-hand tap (G74).
 mod haas_left_tap;
 mod linuxcnc_tap;

@@ -5,12 +5,14 @@
 //! arc end, both ways); joints are tangent (break below 1 deg) where the run is smooth; each arc
 //! sweeps at most a half turn. The lead out of control 1 is one G3 arc of 17.35 deg that rises by
 //! the lift. A lap with straight walls (control 2, the T) is no round run: the fit refuses it by
-//! name. Not here: G1 only on the 2 plunges of control 4 (the recipe of a8 and b5 makes the plan).
+//! name. The lap fit of #7776 takes the same runs as parts: a round run stays an arc (the same
+//! decomposition), an exactly straight run becomes one line, and a lap of straight walls plans.
+//! Not here: G1 only on the 2 plunges of control 4 (the recipe of a8 and b5 makes the plan).
 
 use super::boundary_field::{circle, control1, control2, control4, p};
 use super::finish_lap::{Clearing, LIFT, OVERLAPS, SWEEPS, input_out, lap_region, loop_clearing, run, spiral_clearing, t_pocket};
 use camcraft_pathkernel::finish::{LEAD_OUT_SWEEP, LeadKind};
-use camcraft_pathkernel::fit::{FIT_TOL, FitArc, JOINT_BREAK, MAX_ARC_SWEEP, fit_round};
+use camcraft_pathkernel::fit::{FIT_TOL, FitArc, FitPart, JOINT_BREAK, MAX_ARC_SWEEP, fit_lap, fit_round};
 use camcraft_pathkernel::{KernelRegion, Point2, Stage};
 use std::f64::consts::{FRAC_PI_2, TAU};
 
@@ -195,4 +197,51 @@ fn arc_fit_control_4_the_outer_lap_is_g3_arcs_and_the_island_lap_g2_arcs() {
             assert!(lead_out[0].start_depth() == 0.0 && lead_out[0].end_depth() == 0.0, "lift 0");
         }
     }
+}
+
+#[test]
+fn arc_fit_the_lap_fit_takes_lines_on_a_square_and_the_same_arcs_on_a_round_wall() {
+    // #7776: the lap fit splits a lap by what each run of chords proves. A
+    // square lap is one line per edge, and the parts meet at the corners;
+    // a round lap gives the same arcs as the round fit of #4895.
+    let sq = flat(&[p(-16.0, -16.0), p(16.0, -16.0), p(16.0, 16.0), p(-16.0, 16.0), p(-16.0, -16.0)]);
+    let parts = fit_lap(&sq).expect("a square lap plans").out().expect("a fit").clone();
+    assert_eq!(parts.len(), 4, "one line per edge: {parts:?}");
+    assert!(parts.iter().all(FitPart::is_line), "a square wall is all lines: {parts:?}");
+    assert_eq!(parts[0].from(), sq[0].0, "the fit starts at the run");
+    assert_eq!(parts[3].to(), sq[4].0, "the fit ends at the run");
+    for w in parts.windows(2) {
+        assert_eq!(w[0].to(), w[1].from(), "the parts meet at the corners");
+    }
+    let lap = lap_region(circle(p(0.0, 0.0), 25.0), vec![]);
+    let pts: Vec<(Point2, f64)> = lap.planar().unwrap().center().loops()[0].points().iter().map(|q| (*q, 0.0)).collect();
+    let round = fit_round(&pts).expect("a round lap is a round run").out().expect("a fit").clone();
+    let parts = fit_lap(&pts).expect("a round lap plans").out().expect("a fit").clone();
+    let arcs: Vec<FitArc> = parts.iter().filter_map(FitPart::arc).collect();
+    assert_eq!(arcs.len(), parts.len(), "a round lap is all arcs: {parts:?}");
+    assert_eq!(arcs, round, "the same decomposition as the round fit");
+    check(&pts, &arcs);
+}
+
+#[test]
+fn arc_fit_a_mixed_lap_gets_arcs_where_it_is_round_and_lines_where_it_is_straight() {
+    // #7776: the round half of the lap is an arc and the straight run after
+    // it is lines. A line part has no tangent, so the joint law does not
+    // reach a line to an arc: an NC corner is legal.
+    let mut pts: Vec<(Point2, f64)> = (0..=120_u32)
+        .map(|k| {
+            let a = std::f64::consts::PI * (1.0 - f64::from(k) / 120.0);
+            (p(10.0 * a.cos(), 10.0 * a.sin()), 0.0)
+        })
+        .collect();
+    pts.push((p(30.0, 0.0), 0.0));
+    let parts = fit_lap(&pts).expect("a mixed lap plans").out().expect("a fit").clone();
+    assert!(parts.iter().any(|x| x.arc().is_some()), "the round run is an arc: {parts:?}");
+    assert!(parts.iter().any(FitPart::is_line), "the straight run is lines: {parts:?}");
+    assert_eq!(parts[0].from(), pts[0].0, "the fit starts at the run");
+    assert_eq!(parts[parts.len() - 1].to(), pts[pts.len() - 1].0, "the fit ends at the run");
+    for w in parts.windows(2) {
+        assert_eq!(w[0].to(), w[1].from(), "the parts meet");
+    }
+    assert!(parts.iter().filter_map(FitPart::arc).all(|a| !a.ccw()), "the upper half from -X to +X runs clockwise");
 }

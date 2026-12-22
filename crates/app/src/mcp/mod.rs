@@ -188,8 +188,9 @@ pub use listen::{Inbox, Request, Wake, HELLO_TIMEOUT, IDLE_TIMEOUT};
 pub use port_flag::{idle_timeout_from, port_from};
 pub use live_approval::{ApprovalRequest, LiveApproval, Verdict, Window as ApprovalWindow, LIFETIME as APPROVAL_LIFETIME};
 pub use live::{
-    answer_live, answer_live_with, busy_post_refusal, requires_approval, ApprovedCall, GateKind, LiveAnswer,
-    LiveGate, LiveOptions, start_live_generate, LiveGenerate, LiveStart,
+    answer_live, answer_live_with, approval_dialog_title, busy_post_refusal, requires_approval,
+    ApprovedCall, GateKind, LiveAnswer, LiveGate, LiveOptions, start_live_generate, LiveGenerate,
+    LiveStart,
 };
 pub use selection::{PickMode, SelectionContext};
 pub(crate) use tools::call_from_script as call;

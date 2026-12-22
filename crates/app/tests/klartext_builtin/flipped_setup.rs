@@ -11,11 +11,13 @@
 
 use camcraft_app::commands::{
     ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
-    SetPostOptions, SetSetupMachine, SetSetupPost, SetSetupPostOptions, SetSetupWorkOffset, SetStock,
+    SetPostOptions, SetSetupMachine, SetSetupPost, SetSetupPostOptions, SetSetupStockSource, SetSetupWorkOffset,
+    SetStock,
 };
 use camcraft_app::geometry::{cube, Point3};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::{BetweenSetups, PostOptions, PostRef};
+use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
 use camcraft_app::{posting, tools, world::new_world};
 use flecs_ecs::prelude::World;
@@ -66,6 +68,10 @@ pub(super) fn two_setups(flip: bool) -> World {
         }
         let stock = StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 };
         h.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
+        if i == 2 && flip {
+            // Setup2 defines its own 60x60x20 block centered at the origin rather than carrying Setup1's flipped stock.
+            h.execute(&world, SetSetupStockSource::new(&world, &setup, StockSource::Own).expect("own stock"));
+        }
         let op = format!("Face{i}");
         h.execute(&world, CreateOperation::new(&world, &op, TOOL, SrcRef::Stock, face()).expect("create"));
         h.execute(&world, GenerateOperation::new(&world, &op).expect("generate"));
@@ -126,6 +132,12 @@ fn one_file_per_setup_on_the_active_back_setup_posts_both_presets() {
             h.execute(&world, AlignPartToSetup::angles(&world, setup, [180.0, 0.0, 0.0]).expect("flip"));
         }
         h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+        if flip {
+            h.execute(
+                &world,
+                SetSetupStockSource::new(&world, setup, StockSource::Own).expect("own stock"),
+            );
+        }
         h.execute(&world, CreateOperation::new(&world, op, TOOL, SrcRef::Stock, face()).expect("create"));
         h.execute(&world, GenerateOperation::new(&world, op).expect("generate"));
     }

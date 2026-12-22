@@ -54,12 +54,13 @@ fn verdicts(state: &State) -> (Verdict, Verdict, Word) {
 }
 
 /// The review's case: a first traverse low into the stock (not a fixture).
-/// The clearance plane Z8 is under the stock top Z10: Collision fails and
+/// The clearance plane Z9.5 is under the stock top Z10 (and over the cut at
+/// Z9: Face refuses a clearance at or under its first cut, #6549): Collision fails and
 /// the post holds the op. Above it (Z30), both checks pass.
 #[test]
 fn a_low_first_traverse_into_the_stock_fails_collision() {
-    assert_eq!(verdicts(&first_traverse_job(8.0, None)).0, Verdict::Failed);
-    assert_eq!(verdicts(&first_traverse_job(8.0, None)).2, Word::PostRefused);
+    assert_eq!(verdicts(&first_traverse_job(9.5, None)).0, Verdict::Failed);
+    assert_eq!(verdicts(&first_traverse_job(9.5, None)).2, Word::PostRefused);
     let (collision, fixture, word) = verdicts(&first_traverse_job(30.0, None));
     assert_eq!((collision, fixture), (Verdict::Passed, Verdict::Passed));
     assert_ne!(word, Word::PostRefused);
@@ -90,7 +91,7 @@ fn a_live_fixture_first_traverse_fails_the_fixture_check_and_a_lowered_clamp_pas
 
 #[test]
 fn a_suppressed_incomplete_path_still_fails_live_collision() {
-    let mut state = first_traverse_job(8.0, None);
+    let mut state = first_traverse_job(9.5, None);
     let w = &state.world;
     let e = model::find_by_name(w, "Face1").expect("op");
     let mut path = model::toolpath_of(w, &e).expect("generated").path;

@@ -73,6 +73,7 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::PlungeIntoStock { .. }
         | Warning::StandInDive { .. }
         | Warning::EngagementExceeded { .. }
+        | Warning::GrooveThreadPattern { .. }
         | Warning::RestMaterialLeft { .. } => CheckClass::Advisory,
     }
 }
@@ -116,6 +117,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::EngagementExceeded { at: 0, measured_deg: 120.0, limit_deg: 90.0 },
         Warning::StandInDive { at: 0, dives: 1 },
         Warning::RapidNotJudged { at: 0 },
+        Warning::GrooveThreadPattern { at: 0 },
         Warning::RestUnformed { at: 0, mm: 0.4 },
         Warning::RestMaterialLeft { at: 0, area_mm2: 1.5 },
         Warning::EnvelopeUnjudged { at: 0, why: camcraft_app::verify::EnvelopeUnjudgedWhy::ScanRefused },
@@ -175,6 +177,7 @@ mod tests {
             Warning::ProbeReach { .. } => 35,
             Warning::SectionUnjudged { .. } => 36,
             Warning::BeyondReach { .. } => 37,
+            Warning::GrooveThreadPattern { .. } => 38,
         }
     }
 

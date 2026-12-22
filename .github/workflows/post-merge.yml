@@ -8,8 +8,9 @@
 # One run per commit (#3184): each push has its own concurrency group, runs on
 # a free camcraft-post-merge runner and always finishes. Nothing waits behind
 # another run and nothing is cancelled, so a red run names exactly its own
-# commit. Runs can finish out of order: the report job runs one at a time and
-# skips a commit older than the last reported one (post-merge-report.sh).
+# commit. Runs can finish out of order: the report jobs run one at a time and
+# each one waits its turn (#8045), and the script goes by the order of the
+# commits, not of the reports (post-merge-report.sh).
 # A cut does not stop this gate (#5684): main keeps merging and testing while
 # one runner with camcraft-cut runs the cut gate.
 # A push whose commit changes only docs or process paths (site/, docs/, *.md,
@@ -347,10 +348,13 @@ jobs:
     runs-on: [self-hosted, camcraft-post-merge]
     timeout-minutes: 10
     # Runs finish out of order (#3184): one report at a time, so two reports
-    # never read and write the rolling issue's order marker at once.
+    # never read and write the rolling issue at once. `queue: max` (#8045): up
+    # to 100 reports wait. The default keeps one waiting job, and each newer
+    # report then cancels it.
     concurrency:
       group: post-merge-report
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       issues: write

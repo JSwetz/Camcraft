@@ -273,7 +273,7 @@ fn level(
         retract: Some(hop),
         ..*p
     };
-    let planned = flow_core(chains, facets, Some(stock), ax, &q, c, Some(spec), memo).map_err(|e| named(KIND, s, e))?;
+    let planned = flow_core(chains, facets, Some(stock), ax, &q, c, Some(spec), (memo, s)).map_err(|e| named(KIND, s, e))?;
     let Some(mut path) = planned else { return Ok(None) };
     if s > 0.0 {
         lay_down(KIND, &mut path, s)?;

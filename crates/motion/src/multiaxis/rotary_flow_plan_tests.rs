@@ -117,7 +117,7 @@ fn call(rings: &[f64], floor: Option<f64>, shift: f64, f: Fixed, memo: Option<&P
     let quiet = AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: Some(60.0) };
     let skipped = Cell::new(0usize);
     let air = AirSpec::cylinder(11.0, f.ball_d * 0.5, floor, None, &skipped);
-    flow_core(&chains, &part, Some(&blank), &ax, &params(&t, shift, f.tolerance), &quiet, Some(air), memo)
+    flow_core(&chains, &part, Some(&blank), &ax, &params(&t, shift, f.tolerance), &quiet, Some(air), (memo, 0.0))
         .expect("the bar plans")
         .expect("the level meets stock")
 }

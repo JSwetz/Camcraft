@@ -55,6 +55,8 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         | Warning::PlungeIntoStock { at }
         // #3849: clean-up pass above the engagement limit.
         | Warning::EngagementExceeded { at, .. }
+        // #5566: Groove tool running a Threading pattern.
+        | Warning::GrooveThreadPattern { at }
         // #3696: rest material held back where no pass holds the load.
         | Warning::RestMaterialLeft { at, .. } => [Some(*at), None],
         // #3035: the fallback names areas in the notes, not one move;
@@ -120,6 +122,8 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             Warning::RestUnjudged { .. } => (210, false),
             // #7036: the envelope not judged at all - its own line.
             Warning::EnvelopeUnjudged { .. } => (236, false),
+            // #5566: Groove tool running a thread pattern - advisory.
+            Warning::GrooveThreadPattern { .. } => (237, false),
             // The scallop reading (M13.9): a quality note, its own line.
             Warning::Scallop { .. } => (211, false),
             // Material beyond an upright ball's reach: advisory, its own line
@@ -219,6 +223,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::PlungeIntoStock { at }
             | Warning::StandInDive { at, .. }
             | Warning::EngagementExceeded { at, .. }
+            | Warning::GrooveThreadPattern { at }
             | Warning::RestMaterialLeft { at, .. } => *at,
         }
     }

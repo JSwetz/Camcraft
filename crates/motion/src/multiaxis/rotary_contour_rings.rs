@@ -77,7 +77,7 @@ pub fn rotary_contour_rings(
         return Err(GenError::Invalid(format!(
             "{KIND} poses the tool on the radial only on a part that is not a shape of revolution \
              about the stated rotary line: the axis control states {} degrees of lead and {} \
-             degrees of lag - set both to 0 (a tilted tool carries the shank off the radial the \
+             degrees of side tilt - set both to 0 (a tilted tool carries the shank off the radial the \
              gouge proof covers)",
             c.lead_deg, c.lag_deg
         )));

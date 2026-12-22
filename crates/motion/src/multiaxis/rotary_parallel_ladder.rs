@@ -43,6 +43,7 @@ use crate::cl::{Move, MoveKind, Toolpath};
 use crate::finishing3d::Finish3DParams;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{GenError, ARC_FIT_TOL};
+use crate::verify::AvoidSpec;
 
 use super::axis::Axis;
 use super::radial::RadialHeights;
@@ -59,9 +60,10 @@ use super::tilt::AxisControl;
 
 const KIND: &str = "Rotary Parallel";
 
-/// What a Rotary Parallel run reads (`rotary_parallel_leave`'s own
-/// arguments): the part, the setup's stock, the picked faces, the axis,
-/// the params, the pose law, the radial heights and the stock to leave.
+/// What a Rotary Parallel run reads (`rotary_parallel_leave_avoiding`'s
+/// own arguments): the part, the setup's stock, the picked faces, the
+/// axis, the params, the pose law, the radial heights, the stock to
+/// leave and the "Do not touch" items.
 #[derive(Clone, Copy)]
 pub struct ParallelJob<'a> {
     pub facets: &'a [Triangle],
@@ -72,6 +74,9 @@ pub struct ParallelJob<'a> {
     pub c: &'a AxisControl,
     pub radial: RadialHeights,
     pub leave: f64,
+    /// The op's "Do not touch" items (#7407): the one pass keeps clear
+    /// of them; a stepdown refuses them by name.
+    pub avoid: Option<&'a AvoidSpec>,
 }
 
 /// [`super::rotary_parallel_leave`] cut in radial levels of
@@ -195,6 +200,13 @@ impl<'a> Plan<'a> {
         let (p, c, s) = (job.p, job.c, job.leave);
         check_leave(KIND, s)?;
         check_ladder(KIND, l)?;
+        if let Some(a) = job.avoid.filter(|a| !a.is_empty()) {
+            return Err(GenError::Invalid(format!(
+                "Rotary Parallel: a stepdown is not read against \"Do not touch\" items ({}) - clear them \
+                 on this operation, or leave the stepdown empty: the one pass keeps clear of them",
+                a.names_list()
+            )));
+        }
         let stock = job.stock.filter(|f| !f.is_empty()).ok_or_else(|| {
             GenError::Invalid(
                 "Rotary Parallel: a stepdown needs the setup's stock - the ladder starts at the stock's \
@@ -364,8 +376,8 @@ impl<'a> Plan<'a> {
             self.laid.base.copy_notes_to(&mut base);
         }
         let about = |e: GenError| if self.s == 0.0 { e } else { named(KIND, self.s, e) };
-        // No protected faces reach the ladder in this slice: no user path
-        // calls it yet (#7472 slice 2 wires the generate arm).
+        // No protected faces reach the links: `Plan::of` refuses a job
+        // with "Do not touch" items before it plans.
         let mut path = self.laid.linked(&base, self.clear, self.hop, &self.q, self.c, None).map_err(about)?;
         if self.s > 0.0 {
             lay_down(KIND, &mut path, self.s)?;

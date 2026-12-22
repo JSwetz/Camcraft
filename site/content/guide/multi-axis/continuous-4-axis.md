@@ -148,8 +148,16 @@ use one of the two only, and prove it with the MDI check above and an air cut.
 3. Add **Rotary Offset** to rough: set the radial **Stepdown** and the
    top and bottom stations.
 4. Add **Rotary Parallel** with the ball tool, Cusp height 0.05, lead and
-   lag at zero.
+   side tilt at zero.
 5. Run both and read the refusals, if any. Post with the Doosan post.
+
+To rough with the same passes that finish the part, set a
+**Stepdown (radial)** on the Passes tab of a Rotary Parallel in place of
+Rotary Offset, with a **Stock to leave** for the finish. It then cuts its passes in levels,
+from the outer radius of the stock down to the stock to leave, and skips
+the moves that would cut only air. Finish with a second Rotary Parallel
+without a stepdown. See
+[Stepdown on Rotary Parallel](@/guide/multi-axis/operations-multiaxis.md#stepdown-on-rotary-parallel).
 
 ## Rotary Flow
 
@@ -208,7 +216,7 @@ Then finish with a second Rotary Guided without a stepdown. See
 [Stepdown on Rotary Guided](@/guide/multi-axis/operations-multiaxis.md#stepdown-on-rotary-guided).
 
 An end loop or another guide that turns back along the axis, two guides
-that disagree at one station, a flat tool and a stated lead or lag are
+that disagree at one station, a flat tool and a stated lead or side tilt are
 refused by name. The settings and the full list are in the
 [Rotary Guided reference](@/guide/multi-axis/operations-multiaxis.md#rotary-guided).
 

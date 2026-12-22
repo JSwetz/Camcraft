@@ -150,7 +150,7 @@ fn a_project_with_lead_and_shift_both_set_is_refused_by_name() {
         for (lead, lag) in [(10.0, 0.0), (0.0, 5.0)] {
             let world = build(flow(lead, lag, 1.0), machine);
             let got = generate(&world);
-            assert!(got.contains("lead/lag and shift both set; pick one"), "{machine:?} lead {lead} lag {lag}: {got}");
+            assert!(got.contains("lead/side tilt and shift both set; pick one"), "{machine:?} lead {lead} lag {lag}: {got}");
         }
     }
 }
@@ -180,7 +180,7 @@ fn a_one_rotary_machine_turns_the_lead_about_a_and_refuses_a_lag() {
     for (lead, lag) in [(0.0, 10.0), (5.0, 3.0)] {
         let got = generate(&build(flow(lead, lag, 0.0), Some(MICROARC)));
         assert!(
-            got.contains("Tormach 770MX + microARC 4 has one rotary (A)") && got.contains("lag angle of") && got.contains("no turn about the rotary reaches that pose"),
+            got.contains("Tormach 770MX + microARC 4 has one rotary (A)") && got.contains("side tilt angle of") && got.contains("no turn about the rotary reaches that pose"),
             "lead {lead} lag {lag}: {got}"
         );
     }

@@ -134,7 +134,8 @@ fn an_inner_patch_face_runs_its_entry_out_to_air_for_a_tool_that_is_not_centre_c
                 plunge_feed: 300.0,
                 climb,
                 blend_turns: false, blend_radius: None,
-                stock_top: None,
+                // The job's stock top (#6549): the plunge rapids to 2 mm over it.
+                stock_top: Some(20.0),
             },
         )
         .expect("face");

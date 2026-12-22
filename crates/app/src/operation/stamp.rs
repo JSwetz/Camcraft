@@ -161,13 +161,7 @@ fn stamp_full(
     skin_salt: &[u8],
 ) -> Option<GenStamp> {
     let mut h = std::hash::DefaultHasher::new();
-    // v2: heights became From+Offset expressions and their resolved
-    // sources feed the digest - every op cached under v1 reads Stale
-    // once and clears on regenerate (same one-time churn as the
-    // b3eaebc stamp move, the mechanism working, not broken).
-    // (M4.3: the salt says camcraft - a one-time Stale read for
-    // documents saved under the old salt, the same churn the version
-    // bumps produce, working as designed.)
+    // v2: From+Offset heights and their resolved sources feed the digest.
     // v3 (#2152): the rapid law began to judge a traverse AT the
     // clearance plane (#2121). The post gate trusts the verdicts a cache
     // carries, so a cache judged under the old law must not read fresh:
@@ -178,17 +172,8 @@ fn stamp_full(
     // rapid verdicts judged it: it reads Stale once and regenerates.
     // Bump this salt again whenever a verify law a cache records changes.
     h.write(b"camcraft-op-stamp-v4");
-    // (#3704) The second rule at this salt: a change of generator output
-    // that fixes a defect makes old caches stale. The PR that changes what
-    // a generator emits - a moved start, dive, lead, level or entry, any
-    // emitted move - bumps GENERATOR_OUTPUT_VERSION above in the same PR.
-    // Every cache stamped under the lower number reads Stale once and
-    // clears on regenerate (the one-time churn the salt bumps above
-    // produce; one knob for the output itself, beside the verify-law
-    // knobs). A refactor whose output is byte-identical does not bump it.
-    // PR #3684 changed where the levels above a tabbed contour start and
-    // would have bumped it, so the project saved before it reads Stale
-    // instead of posting the old 18 mm plunge at the first tab window.
+    // #3704: generator output changes bump the version or write a scoped
+    // salt so affected caches read Stale and cannot post before regeneration.
     h.write_u64(generator_version);
     // #4062: cached milling envelopes have no finished-part verdict
     // for vertical rapids until the operation is generated again.
@@ -256,6 +241,12 @@ fn stamp_full(
     traverse::write(world, setup, params, &mut h); // the traverse-law salts (#2965 to #3100, #6021), in their old order
     super::stamp_6124::write(src, params, &mut h); super::stamp_6548::write(params, &mut h); // #6124: whole-model 3D roughs; #6548: closed-ring stay-down
     super::stamp_6168::write(params, &mut h); super::stamp_7026::write(params, &mut h); super::stamp_7117::write(params, &mut h); super::stamp_7342::write(params, &mut h); super::stamp_7346::write(params, &mut h); // #6168: Rotary Offset uncut stock; #7026: contour seam arc; #7117: tab rides; #7342: lean and shift; #7346: contour travel reach
+    let stamp_face = matches!(params, OpParams::Face { .. });
+    #[cfg(test)]
+    let stamp_face = stamp_face && !face_feed_tests::skip_salt();
+    if stamp_face {
+        h.write(b"face-feed-height-stage-6549");
+    }
     super::stamp_7498::write(params, &mut h); super::stamp_6594::write(world, src, params, &mut h); // #7498: the ladder's entry descent at the plunge feed; #6594: exact edge loops
     super::failure::lost_salt(params, &mut h); super::stamp_7442::write(params, &mut h); // #7072: lost-coverage notes; #7442: the 2D Chamfer entry from its retract plane
     // #3406: turning the part changes generation and verification,
@@ -363,6 +354,10 @@ mod swarf;
 
 #[path = "stamp_traverse.rs"]
 mod traverse;
+
+#[cfg(test)]
+#[path = "stamp_6549_tests.rs"]
+mod face_feed_tests;
 
 #[cfg(test)]
 #[path = "stamp_tests.rs"]

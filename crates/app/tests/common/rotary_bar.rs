@@ -135,6 +135,8 @@ pub fn params(kind: Kind) -> OpParams {
             stated_axis: None,
             picks: Default::default(),
             stock_to_leave: 0.0,
+            stepdown: None,
+            max_passes: None,
         },
         Kind::Offset => OpParams::RotaryOffset {
             links: camcraft_app::links::Links::ROUGH3D,

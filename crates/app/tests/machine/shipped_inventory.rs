@@ -44,6 +44,7 @@ fn every_shipped_machine_mounts_and_speaks_its_declaration() {
         ("LinuxCNC 4-axis", Kind::Mill),
         ("Mikron WF3 DCM (LinuxCNC)", Kind::Mill),
         ("Grbl 3-axis", Kind::Mill),
+        ("Grbl 4-axis", Kind::Mill),
         ("3040 router (FluidNC)", Kind::Mill),
         ("Tormach 24R", Kind::Mill),
         ("Tormach xsTECH Pro", Kind::Mill),

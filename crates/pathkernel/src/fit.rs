@@ -12,6 +12,10 @@
 //!   halving search over the point count).
 //! - At a joint where the run turns by less than [`JOINT_BREAK`] (it is
 //!   smooth there), the two arcs must meet within [`JOINT_BREAK`].
+//!
+//! [`fit_lap`] fits one lap of a wall (#7776): the same round runs become
+//! arcs, and a run that is exactly straight becomes one line part instead of
+//! a refusal. A run that is neither is written as its exact chords.
 
 mod arc;
 
@@ -46,6 +50,49 @@ const FIX_TOL: &str = "sample the round curve finer, so that each chord is withi
 const FIX_COUNT: &str = "the curve needs more arcs than the bound: split the curve, or ask for a larger arc count bound";
 const FIX_JOINT: &str = "the arcs of a smooth curve would meet at a corner: sample the curve finer";
 const FIX_CHORD: &str = "a straight part is not a round run: give it to the fit as lines";
+
+/// One part of a lap fit (#7776): a proved round run as one arc, or a
+/// straight run as one line move. A part runs from one point of the lap to
+/// the next, so the parts of one fit join at the points of the run.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FitPart {
+    /// A run of chords that lies on one circle within [`FIT_TOL`].
+    Arc(FitArc),
+    /// An exactly straight run: its first and its last point.
+    Line(Point2, Point2),
+}
+
+impl FitPart {
+    /// True for a line part.
+    #[must_use]
+    pub fn is_line(&self) -> bool {
+        matches!(self, Self::Line(..))
+    }
+    /// The arc of an arc part, `None` for a line part.
+    #[must_use]
+    pub fn arc(&self) -> Option<FitArc> {
+        match self {
+            Self::Arc(a) => Some(*a),
+            Self::Line(..) => None,
+        }
+    }
+    /// The point where the part starts.
+    #[must_use]
+    pub fn from(&self) -> Point2 {
+        match *self {
+            Self::Arc(a) => a.from(),
+            Self::Line(a, _) => a,
+        }
+    }
+    /// The point where the part ends.
+    #[must_use]
+    pub fn to(&self) -> Point2 {
+        match *self {
+            Self::Arc(a) => a.to(),
+            Self::Line(_, b) => b,
+        }
+    }
+}
 
 fn refuse(reason: &'static str, at: Point2, fix: &'static str) -> Refusal {
     Refusal::new(Stage::Fit, reason).at(at).fix(fix)
@@ -143,6 +190,26 @@ fn joint_ok(pts: &[(Point2, f64)], k: usize, prev: &FitArc, next: &FitArc) -> bo
     turn >= JOINT_BREAK || angle(prev.tangent(1.0), next.tangent(0.0)) < JOINT_BREAK
 }
 
+/// The last index of the longest run from `i` that is exactly straight:
+/// every point of the run lies on the line through `pts[i]` with the
+/// direction of its first chord, to the last bit (the cross product is
+/// exactly `0.0`, the same test as the collinear case of [`arc::centre3`]).
+/// The run holds at least two points; [`check_input`] removed the one-point
+/// runs, so `pts[i + 1]` exists and the result is at least `i + 1`.
+fn straight_end(pts: &[(Point2, f64)], i: usize) -> usize {
+    let last = pts.len() - 1;
+    let base = sub(pts[i + 1].0, pts[i].0);
+    let mut j = i + 1;
+    while j < last {
+        let d = sub(pts[j + 1].0, pts[i].0);
+        if base.x * d.y - base.y * d.x != 0.0 {
+            break;
+        }
+        j += 1;
+    }
+    j
+}
+
 /// The fit stage on one round run: its points (each with its depth) in the
 /// order of motion. The arcs from the first point to the last, each joint at
 /// a point of the run; or the refusal by name.
@@ -187,4 +254,78 @@ pub fn fit_round(pts: &[(Point2, f64)]) -> Result<Verdict<Vec<FitArc>>, Refusal>
         i = j;
     }
     Ok(Verdict::done(arcs))
+}
+
+/// The fit stage on one lap of a wall (#7776): its points (each with its
+/// depth) in the order of motion, split by what each run of chords proves.
+/// The split is bound-driven, with no new geometric law:
+///
+/// - the longest run from the point that lies on one circle within
+///   [`FIT_TOL`] becomes one [`FitPart::Arc`], with the greedy search, the
+///   step-back and the joint law of [`fit_round`] between two arc parts;
+/// - else the longest exactly straight run becomes one [`FitPart::Line`];
+/// - else the point gives its one exact chord as a [`FitPart::Line`]: exact
+///   to the region polyline, and the count bound holds over all parts.
+///
+/// A line part has no tangent of its own, so a line to an arc is a legal NC
+/// corner and carries no joint check. On an all-round lap the parts are the
+/// same arcs [`fit_round`] proves.
+pub fn fit_lap(pts: &[(Point2, f64)]) -> Result<Verdict<Vec<FitPart>>, Refusal> {
+    check_input(pts)?;
+    let mut parts: Vec<FitPart> = Vec::new();
+    // The start index of each arc part, for the step-back of the joint law.
+    let mut starts: Vec<usize> = Vec::new();
+    let mut i = 0_usize;
+    while i < pts.len() - 1 {
+        if parts.len() >= MAX_FIT_ARCS {
+            return Err(refuse(FIT_NOT_REACHED, pts[i].0, FIX_COUNT));
+        }
+        if let Ok((mut j, mut a)) = longest(pts, i) {
+            // The joint law applies where two arc parts meet at a smooth
+            // point of the run. A line part before it has no tangent.
+            let prev = parts.last().and_then(FitPart::arc);
+            if let (Some(prev), Some(&s)) = (prev, starts.last())
+                && !joint_ok(pts, i, &prev, &a)
+            {
+                let mut found = None;
+                for k in (s + 2..i).rev() {
+                    let Try::Fits(p) = arc::try_run(&pts[s..=k]) else { continue };
+                    let Ok((j2, a2)) = longest(pts, k) else { continue };
+                    // The shorter arc `p` has another tangent at `s` than the
+                    // arc that was pushed there: its joint with the part
+                    // before it is checked again when that part is an arc
+                    // (review of #7582).
+                    let before_ok = if parts.len() < 2 {
+                        true
+                    } else {
+                        match parts[parts.len() - 2] {
+                            FitPart::Arc(b) => joint_ok(pts, s, &b, &p),
+                            FitPart::Line(..) => true,
+                        }
+                    };
+                    if before_ok && joint_ok(pts, k, &p, &a2) {
+                        found = Some((k, p, j2, a2));
+                        break;
+                    }
+                }
+                let Some((k, p, j2, a2)) = found else { return Err(refuse(FIT_NOT_REACHED, pts[i].0, FIX_JOINT)) };
+                // The step-back replaces the last arc in the output too, so
+                // the parts and the start indices stay joined.
+                if let Some(FitPart::Arc(last)) = parts.last_mut() {
+                    *last = p;
+                }
+                (i, j, a) = (k, j2, a2);
+            }
+            parts.push(FitPart::Arc(a));
+            starts.push(i);
+            i = j;
+        } else {
+            // No arc from here: the exactly straight run as one line, or the
+            // one exact chord when the next point leaves the line.
+            let j = straight_end(pts, i);
+            parts.push(FitPart::Line(pts[i].0, pts[j].0));
+            i = j;
+        }
+    }
+    Ok(Verdict::done(parts))
 }

@@ -13,7 +13,7 @@ use camcraft_pathkernel::recipe_contour::ContourArcs;
 use super::super::contour_comp::{SpanCtx, door, push_span, wanted};
 use super::super::contour_params::{ContourParams, Lead};
 use super::super::face::GenError;
-use super::{arcs, refuse};
+use super::{parts, refuse};
 
 /// The lead of the V2 lap: the Arc lead (radius), or the straight lead
 /// (length) under In control and Wear.
@@ -63,7 +63,7 @@ pub(super) fn span(b: &mut PathBuilder, lap: &FinishLap, run: &ContourArcs, z: f
     let first = b.moves_len();
     line(b, seam, 0.0);
     line(b, corner, 0.0);
-    arcs(b, &run.lap, z, cp.feed);
+    parts(b, &run.lap, z, cp.feed);
     line(b, back, 0.0);
     line(b, out, lift);
     let last = b.moves_len().saturating_sub(1);

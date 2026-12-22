@@ -1,6 +1,6 @@
 //! The shared kind editors the family pages call (split out of
 //! `pages.rs` with the property grid, user review 2026-11-06): the
-//! roughing twins' pane, the 5-axis lead / lag / tilt trio, the shank
+//! roughing twins' pane, the shank
 //! avoidance switch, the swarf and rotary panels. Rows ride the `layout`
 //! form helpers; every value edits the page draft.
 //!
@@ -9,6 +9,11 @@
 //! vendor material involved.
 
 use super::fields::*;
+
+// #8075: the pose rows (lead, side tilt, max tilt), in their own file.
+#[path = "pose_rows.rs"]
+pub(super) mod pose_rows;
+pub(super) use pose_rows::{axis_editor, rotary_axis_editor};
 
 /// The roughing twins' shared pane (M2.4 A): the pocket's fields minus
 /// the Strategy combo - the kind IS the strategy, so the choice that
@@ -256,22 +261,6 @@ fn adaptive_method_row(ui: &mut Ui, method: &mut camcraft_app::machining2d::Adap
     hint(ui, METHOD_HINT);
 }
 
-/// The axis trio both 5-axis kinds carry (M5.1 stage C). The law lives
-/// in `camcraft_app::multiaxis::tilt`: lead leans along the feed, lag
-/// leans across it, and the max tilt is the cone half-angle the
-/// spindle may open from the surface normal - past it the commanded
-/// direction folds onto the cone's edge. All three are degrees, so
-/// they ride `num_plain`: the unit is a lens on lengths and feeds,
-/// never on angles.
-pub(super) fn axis_editor(ui: &mut Ui, lead_deg: &mut f64, lag_deg: &mut f64, max_tilt_deg: &mut f64) {
-    prop_row(ui, "Tool lead angle", |ui| num_unit(ui, lead_deg, "°"));
-    hint(ui, "lean with the feed, off the surface normal - tips the shank away from the wall ahead of the cut");
-    prop_row(ui, "Tool lag angle", |ui| num_unit(ui, lag_deg, "°"));
-    hint(ui, "lean across the feed (side tilt) - clears the wall the tool has just cut");
-    prop_row(ui, "Max tilt", |ui| num_unit(ui, max_tilt_deg, "°"));
-    hint(ui, "the cone the spindle may open from the normal; where the surface demands more, the lean folds onto the cone's edge");
-}
-
 /// Stage F's one switch (M5.1): where the posed axis would drive the
 /// shank into the part, the spindle tilts to the nearest clear angle
 /// inside the max-tilt cone - the shortest travel from the pose it
@@ -391,19 +380,6 @@ pub(super) fn rotary_editor(
         prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
         check_row(ui, "Climb milling", climb);
     }
-}
-
-/// The axis trio, worded for the rotary twins: the leans pose off the
-/// RADIAL, not the surface normal - the wall of a turn answers for the
-/// whole ring at once, and the law lives in
-/// `camcraft_motion::multiaxis::rotary` (M5.1 stage E).
-pub(super) fn rotary_axis_editor(ui: &mut Ui, lead_deg: &mut f64, lag_deg: &mut f64, max_tilt_deg: &mut f64) {
-    prop_row(ui, "Tool lead angle", |ui| num_unit(ui, lead_deg, "°"));
-    hint(ui, "lean with the feed, off the radial from the fitted axis - tips the shank away from the wall ahead of the cut");
-    prop_row(ui, "Tool lag angle", |ui| num_unit(ui, lag_deg, "°"));
-    hint(ui, "lean across the feed (side tilt), off the radial - clears the wall the tool has just cut");
-    prop_row(ui, "Max tilt", |ui| num_unit(ui, max_tilt_deg, "°"));
-    hint(ui, "the cone the spindle may open from the radial; where the stance demands more, the lean folds onto the cone's edge");
 }
 
 /// The stated rotation axis (#2772): a group armed by a checkbox and

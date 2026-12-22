@@ -24,9 +24,9 @@ use crate::machine::AxisLimits;
 use crate::machining2d::GenError;
 
 /// The refusal of a project that states both a lean and a shift.
-pub(crate) const BOTH: &str = "Rotary Flow: lead/lag and shift both set; pick one - the program takes a \
+pub(crate) const BOTH: &str = "Rotary Flow: lead/side tilt and shift both set; pick one - the program takes a \
      tool lean or a lateral shift, never a lean and a shift together; set the lateral shift to 0, or set \
-     the tool lead and lag angles to 0";
+     the tool lead and side tilt angles to 0";
 
 /// Refuses a lean that the operation or the machine cannot hold, and
 /// answers whether the lean turns about the part axis only (a machine
@@ -42,15 +42,15 @@ pub(super) fn gate(lead: f64, lag: f64, shift: f64, machine: Option<&(String, Ve
     if (lead != 0.0 || lag != 0.0) && one.name.eq_ignore_ascii_case("C") {
         return Err(GenError::Invalid(format!(
             "Rotary Flow: {model}'s one rotary is the spindle's C, which turns the part; its C stamp holds the \
-             live tool on its radial station (no Y offset), and a tool lead or lag angle leans the tool off that \
-             station; set the lead and lag to 0, or mount a machine with a table rotary (A or B)"
+             live tool on its radial station (no Y offset), and a tool lead or side tilt angle leans the tool off \
+             that station; set the lead and the side tilt to 0, or mount a machine with a table rotary (A or B)"
         )));
     }
     if lag != 0.0 {
         return Err(GenError::Invalid(format!(
-            "Rotary Flow: {model} has one rotary ({}), and a tool lag angle of {lag:.3} deg tilts the tool \
+            "Rotary Flow: {model} has one rotary ({}), and a side tilt angle of {lag:.3} deg tilts the tool \
              across the feed, toward the rotary axis - no turn about the rotary reaches that pose, and its \
-             post cannot write it; set the lag to 0 (a lead, or a lateral shift, leans the tool about the \
+             post cannot write it; set the side tilt to 0 (a lead, or a lateral shift, leans the tool about the \
              rotary), or mount a machine with a second rotary",
             one.name
         )));
@@ -79,7 +79,7 @@ mod tests {
         for (lead, lag) in [(5.0, 0.0), (0.0, -3.0), (2.0, 2.0)] {
             for m in [None, Some(&five)] {
                 let msg = refusal(gate(lead, lag, 1.0, m));
-                assert!(msg.contains("lead/lag and shift both set; pick one"), "{msg}");
+                assert!(msg.contains("lead/side tilt and shift both set; pick one"), "{msg}");
             }
         }
     }
@@ -102,7 +102,7 @@ mod tests {
         assert_eq!(gate(0.0, 0.0, 1.0, Some(&four)).ok(), Some(true));
         for (lead, lag) in [(0.0, 4.0), (5.0, 4.0)] {
             let msg = refusal(gate(lead, lag, 0.0, Some(&four)));
-            assert!(msg.contains("Tormach 770MX has one rotary (A)") && msg.contains("lag angle of 4.000"), "{msg}");
+            assert!(msg.contains("Tormach 770MX has one rotary (A)") && msg.contains("side tilt angle of 4.000"), "{msg}");
         }
         let five = ("5-axis".to_owned(), vec![rotary("A"), rotary("C")]);
         assert_eq!(gate(10.0, 4.0, 0.0, Some(&five)).ok(), Some(false), "the free lean");

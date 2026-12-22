@@ -83,7 +83,7 @@ pub fn engagement(p: &OpParams, d: f64) -> Option<(f64, f64)> {
         | OpParams::TrochoidalSlot { stepdown, .. }
         | OpParams::Pocket3D { stepdown, .. }
         | OpParams::MultiAxisRough { stepdown, .. } => Some((*stepdown, d)),
-        OpParams::Face { stepdown: Some(ap), top_z: Some(_), stepover, .. } => {
+        OpParams::Face { stepdown: Some(ap), stepover, .. } => {
             Some((*ap, stepover.min(d)))
         }
         _ => None,

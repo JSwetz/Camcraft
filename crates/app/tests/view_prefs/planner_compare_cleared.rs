@@ -43,7 +43,7 @@ fn to_the_wall(path: &Toolpath, z: f64) {
 #[test]
 fn v2_contour_reads_cleared_material_from_a_larger_flat_end_mill() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let (world, mut h) = pocket_job(Some("EM-1000-4FL"));
+    let (world, mut h) = pocket_job(Some("EM-1000-4FL"), pocket_block());
     set_planner_choice(&world, true);
     h.execute(&world, GenerateOperation::new(&world, OP).expect("larger flat clears round pocket"));
     let path = cached(&world).expect("path");

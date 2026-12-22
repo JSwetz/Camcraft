@@ -297,6 +297,11 @@ pub enum Warning {
     /// gouge): shown on the operation and status line; does not hold the
     /// post.
     EngagementExceeded { at: usize, measured_deg: f64, limit_deg: f64 },
+    /// #5566: a Lathe Threading operation uses a Groove tool (e.g. for
+    /// helical oil grooves) instead of a V-form threading insert. Advisory:
+    /// gouge and collision checks stay in force using the real groove tool
+    /// shape, so the post is not held by this notice alone.
+    GrooveThreadPattern { at: usize },
     /// #3696: a 2D Adaptive rest pass held back `area_mm2` of rest
     /// material near move `at` where no pass held the optimal load.
     /// Advisory: a finishing pass takes it; does not hold the post.
@@ -324,6 +329,7 @@ impl Warning {
                 | Warning::PlungeIntoStock { .. }
                 | Warning::StandInDive { .. }
                 | Warning::EngagementExceeded { .. }
+                | Warning::GrooveThreadPattern { .. }
                 | Warning::RestMaterialLeft { .. })
     }
 

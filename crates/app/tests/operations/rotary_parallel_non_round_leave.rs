@@ -127,3 +127,21 @@ fn the_stock_to_leave_keeps_the_real_balls_stepover() {
     // Both programs of this run, compared whole: no host's constant.
     assert!(by_default == stated, "the default stepover with the stock to leave is the real ball's {real:.4} mm");
 }
+
+/// #7472 with #7175: a stepdown on the wrap passes is refused by name -
+/// the ladder's levels are proved over a solid of revolution only - and
+/// never dropped for the one pass.
+#[test]
+fn a_stepdown_on_the_wrap_passes_is_refused_by_name() {
+    let world = world_of(ellipse(), None);
+    let mut p = parallel(None);
+    if let OpParams::RotaryParallel { stepdown, .. } = &mut p {
+        *stepdown = Some(1.0);
+    }
+    History::default().execute(&world, EditOperationParams::new(&world, "RP", p).expect("the door takes a stepdown"));
+    let why = generate(&world).expect_err("a stepdown on a part that is no revolve is refused");
+    assert!(
+        why.contains("Rotary Parallel: a stepdown cuts radial levels of a part that turns about its axis, and this part is no revolve"),
+        "{why}"
+    );
+}
