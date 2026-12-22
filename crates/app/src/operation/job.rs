@@ -590,7 +590,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     Ok(GenJob {
         op_name: op_name.to_owned(),
         params: super::exact_loop::fitted(world, op, super::waterjet_recipe::resolved(world, op, &tool, &hs)?),
-        planner: super::planner_choice::JobPlanner::of(world, op, op_name, setup, tool.diameter * 0.5),
+        planner: super::planner_choice::JobPlanner::of(world, op, op_name, setup),
         tool,
         body,
         neck,

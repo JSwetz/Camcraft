@@ -16,7 +16,8 @@ use camcraft_app::operation::{self, Height, OpParams, OpType, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::catalog;
+use camcraft_app::milling_cutter::{DiameterBasis, IndexableFacts};
+use camcraft_app::tools::{ToolKind, catalog};
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
@@ -228,4 +229,72 @@ fn v2_contour_reads_carried_coaxial_setup_and_refuses_own_or_flipped_setup() {
     set_planner_choice(&world, true);
     let err = GenerateOperation::new(&world, OP).err().expect("flipped setup must be refused");
     assert!(err.to_string().contains(V2_NOT_ROUGHED), "{err}");
+}
+
+/// #7782: an indexable 10 mm EndMill with a 45-degree lead angle (7 mm tip,
+/// APMX 1.5 mm) does not cut its stated diameter at the tip, so V2 contour at
+/// the rough floor refuses it; the same job with a 90-degree cutter plans.
+#[test]
+fn v2_contour_refuses_lead_angle_below_90_and_plans_90_degree_indexable() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let build = |lead_angle_deg: f64, nominal_diameter: f64, diameter_basis: DiameterBasis| {
+        let world = new_world();
+        let mut h = History::default();
+        let finish_tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+        h.execute(&world, AddTool::new(&world, TOOL, finish_tool).expect("finish tool"));
+        let mut rough = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog");
+        rough.kind = ToolKind::EndMill;
+        rough.diameter = 10.0;
+        rough.indexable = Some(IndexableFacts {
+            nominal_diameter,
+            max_diameter: 10.0,
+            diameter_basis,
+            lead_angle_deg: Some(lead_angle_deg),
+            apmx: 1.5,
+            max_ramp_angle_deg: None,
+            insert_grade: None,
+            body_material: None,
+            occupied_seats: 2,
+            engaged_edges_per_insert: 1,
+        });
+        h.execute(&world, AddTool::new(&world, "IDX-1000", rough).expect("indexable rough tool"));
+        h.execute(&world, ImportModel::from_mesh("part", pocket_block()));
+        let at = Location { pos: Point3::new(-20.0, -20.0, 0.0), ..Location::default() };
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 8.0 }, at).expect("stock"));
+        let mut rp = operation::seed_params(OpType::Pocket3D.ordinal());
+        if let OpParams::Pocket3D { clearance_z, retract_z, top_z, bottom_z, stepdown, stock_to_leave, stepover, .. } = &mut rp {
+            (*clearance_z, *top_z, *bottom_z) = (Height::fixed(20.0), Height::fixed(8.0), Height::fixed(FLOOR));
+            *retract_z = Some(Height::fixed(10.0));
+            (*stepdown, *stock_to_leave, *stepover) = (1.5, 0.2, 2.0);
+        }
+        h.execute(&world, CreateOperation::new(&world, "Op0", "IDX-1000", SrcRef::Entity("part".into()), rp).expect("rough"));
+        h.execute(&world, GenerateOperation::new(&world, "Op0").expect("generate rough"));
+        let src = floor_pick(&world);
+        let mut cp = operation::seed_params(OpType::Contour.ordinal());
+        let rough_floor = FLOOR + 0.2;
+        if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, stepdown, side, lead, .. } = &mut cp {
+            (*clearance_z, *retract_z) = (Height::fixed(20.0), Height::fixed(10.0));
+            (*top_z, *bottom_z, *stepdown) = (Height::fixed(8.0), Height::fixed(rough_floor), 10.0);
+            (*side, *lead) = (Side::Inside, Lead::Arc { radius: 3.0 });
+        }
+        h.execute(&world, CreateOperation::new(&world, OP, TOOL, src, cp).expect("contour"));
+        (world, h)
+    };
+
+    // 45-degree lead angle (7 mm tip, 10 mm max): refused at rough floor.
+    let (world, _h) = build(45.0, 7.0, DiameterBasis::Max);
+    set_planner_choice(&world, true);
+    let err = GenerateOperation::new(&world, OP).err().expect("45-degree lead angle must be refused");
+    assert!(err.to_string().contains(V2_NOT_ROUGHED), "{err}");
+
+    // 90-degree cutter (10 mm tip, 10 mm max): plans cleanly at rough floor.
+    let (world, mut h) = build(90.0, 10.0, DiameterBasis::Nominal);
+    set_planner_choice(&world, true);
+    h.execute(&world, GenerateOperation::new(&world, OP).expect("90-degree indexable cutter clears"));
+    let path = cached(&world).expect("path");
+    let rough_floor = FLOOR + 0.2;
+    assert!(
+        path.moves.iter().any(|m| m.kind == camcraft_app::cl::MoveKind::Feed && (m.to.z - rough_floor).abs() < 1e-6),
+        "must cut at rough floor Z{rough_floor}"
+    );
 }

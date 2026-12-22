@@ -111,6 +111,10 @@ fn wall_tool_of(a: &Ahead, tool: &Tool) -> Option<WallTool> {
     if !(a.radius.is_finite() && a.radius > EPS) || a.nose.is_some() || a.band > 0.0 {
         return None;
     }
+    // A lead angle below 90 degrees: the stated diameter is not cut at the tip.
+    if tool.indexable.as_ref().is_some_and(|f| !f.can_cut_square_shoulder()) {
+        return None;
+    }
     use ToolKind as K;
     match tool.kind {
         K::EndMill | K::Counterbore | K::Reamer => Some(WallTool::Flat { radius: a.radius }),
@@ -128,12 +132,8 @@ fn wall_tool_of(a: &Ahead, tool: &Tool) -> Option<WallTool> {
             }
         }
         K::Taper => a.cone.filter(|c| c.is_finite() && *c > 0.0).map(|cot| WallTool::Cone { radius: a.radius, cot }),
-        K::Bore => match a.corner {
-            None => Some(WallTool::Flat { radius: a.radius }),
-            Some(c) if c.is_finite() && c > 0.0 && c < a.radius => Some(WallTool::Bull { radius: a.radius, corner: c }),
-            Some(c) if c.is_finite() && (c - a.radius).abs() <= EPS => Some(WallTool::Ball { radius: a.radius }),
-            _ => None,
-        },
+        // An axial bore has no XY cut, and a turning cut proves no upright column.
+        K::Bore => None,
         K::Tap
         | K::ThreadMill
         | K::ThreadMillSingle
@@ -231,4 +231,76 @@ pub fn wall_passes(world: &World, name: &str, setup: Option<&str>) -> Vec<WallPa
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::operation::OpType;
+    use crate::milling_cutter::{DiameterBasis, IndexableFacts};
+
+    fn dummy_ahead(radius: f64) -> Ahead {
+        Ahead {
+            name: "Op0".into(),
+            kind: OpType::Pocket,
+            path: 0,
+            radius,
+            lift: 0.0,
+            ball: false,
+            cone: None,
+            drill: false,
+            flat_bottom: false,
+            corner: None,
+            nose: None,
+            band: 0.0,
+            leave: 0.2,
+            cut: true,
+            moves: Vec::new(),
+            setup: None,
+        }
+    }
+
+    #[test]
+    fn wall_tool_of_refuses_boring_bar_and_non_square_indexable_cutter() {
+        let a = dummy_ahead(5.0);
+        let base = crate::tools::catalog().into_iter().next().expect("catalog").1;
+
+        let mut bore = base.clone();
+        bore.kind = ToolKind::Bore;
+        bore.diameter = 10.0;
+        bore.nose_radius = 0.0;
+        assert_eq!(wall_tool_of(&a, &bore), None);
+
+        let mut mill_45 = base;
+        mill_45.kind = ToolKind::EndMill;
+        mill_45.diameter = 10.0;
+        mill_45.indexable = Some(IndexableFacts {
+            nominal_diameter: 7.0,
+            max_diameter: 10.0,
+            diameter_basis: DiameterBasis::Max,
+            lead_angle_deg: Some(45.0),
+            apmx: 1.5,
+            max_ramp_angle_deg: None,
+            insert_grade: None,
+            body_material: None,
+            occupied_seats: 2,
+            engaged_edges_per_insert: 1,
+        });
+        assert_eq!(wall_tool_of(&a, &mill_45), None);
+
+        let mut mill_90 = mill_45.clone();
+        mill_90.indexable = Some(IndexableFacts {
+            nominal_diameter: 10.0,
+            max_diameter: 10.0,
+            diameter_basis: DiameterBasis::Nominal,
+            lead_angle_deg: Some(90.0),
+            apmx: 1.5,
+            max_ramp_angle_deg: None,
+            insert_grade: None,
+            body_material: None,
+            occupied_seats: 2,
+            engaged_edges_per_insert: 1,
+        });
+        assert_eq!(wall_tool_of(&a, &mill_90), Some(WallTool::Flat { radius: 5.0 }));
+    }
 }

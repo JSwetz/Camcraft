@@ -161,7 +161,7 @@ pub struct JobPlanner {
 impl JobPlanner {
     /// The planner of a generation of `op` on `world` now.
     #[must_use]
-    pub fn of(world: &World, op: &crate::schema::Operation, op_name: &str, setup: Option<&str>, _tool_r: f64) -> Self {
+    pub fn of(world: &World, op: &crate::schema::Operation, op_name: &str, setup: Option<&str>) -> Self {
         let planner = Planner::of(world);
         let wall_passes = if matches!(op.params, super::OpParams::Contour { .. }) && planner.engine() == PlannerEngine::New {
             crate::rest::ahead::wall_passes(world, op_name, setup)

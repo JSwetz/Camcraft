@@ -230,3 +230,27 @@ fn cone_and_smaller_flat_clear_where_sure_and_refuse_otherwise() {
     let err = contour_v2(&params(), &round_walls(), &[narrow]).expect_err("narrow slot refused");
     assert!(err.to_string().contains(V2_NOT_ROUGHED), "{err}");
 }
+
+#[test]
+fn sharp_square_corner_after_larger_tool_is_refused() {
+    let r_big = 4.0;
+    let leave = 0.2;
+    let sq = Region::square(40.0).expect("square");
+    let big_room = sq.offset(-(r_big + leave)).expect("big room");
+    let big_moves: Vec<Move> = big_room
+        .loops()
+        .iter()
+        .flat_map(|l| {
+            let pts = l.points();
+            let mut b = PathBuilder::new(Point3::new(pts[0].x, pts[0].y, -5.0));
+            for p in pts.iter().skip(1).chain(std::iter::once(&pts[0])) {
+                b.push(MoveKind::Feed, Point3::new(p.x, p.y, -5.0), Some(500.0));
+            }
+            b.finish().moves
+        })
+        .chain(fill_rings(12.0, r_big * 1.5, -5.0))
+        .collect();
+    let pass = WallPass { moves: big_moves, leave, tool: WallTool::Flat { radius: r_big } };
+    let err = contour_v2(&params(), &sq, &[pass]).expect_err("sharp corner after larger tool must be refused");
+    assert!(err.to_string().contains(V2_NOT_ROUGHED), "{err}");
+}
