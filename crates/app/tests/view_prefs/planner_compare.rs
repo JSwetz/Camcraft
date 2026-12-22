@@ -116,6 +116,9 @@ fn one_job_on_both_planners_gives_the_v1_path_and_the_v2_refusal() {
 #[path = "planner_compare_frames.rs"]
 mod frames;
 
+#[path = "planner_compare_stock.rs"]
+mod stock;
+
 /// The radius of the round pocket (#7774), the facets of its wall, its floor.
 const POCKET_R: f64 = 15.0;
 const FACETS: usize = 128;

@@ -7,7 +7,7 @@
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Region};
 use crate::links::Links;
-use crate::machining2d::{self, ContourParams, GenError, Side, V2_CONTOUR, WallPass};
+use crate::machining2d::{self, ContourFinish, ContourParams, GenError, Side, V2_CONTOUR, WallPass};
 use crate::operation::OpParams;
 use crate::operation::heights::ResolvedHeights;
 use crate::operation::material::req_z;
@@ -40,7 +40,8 @@ pub(in crate::operation::generate) fn plan_job(
     passes: &[WallPass],
 ) -> Result<(Region, Toolpath), GenError> {
     let OpParams::Contour {
-        floor_stock,
+        // Folded into `job.hl.bottom` by `heights::resolve_params_with` (`floor_stock::offset`).
+        floor_stock: _,
         stock_to_leave,
         stepdown,
         feed,
@@ -103,9 +104,9 @@ pub(in crate::operation::generate) fn plan_job(
         None => passes,
     };
     let extras = Extras {
-        floor_stock: *floor_stock,
         tilted: tilt.is_some() || job.framed,
-        finish: finish.is_some() || finish_feed.is_some(),
+        finish: *finish,
+        finish_feed: *finish_feed,
         chain_overrides: chain_overrides.len(),
         sketch: job.sketch,
         boundary: job.boundary,
@@ -119,9 +120,9 @@ pub(in crate::operation::generate) fn plan_job(
 
 /// The options of the operation that live outside [`ContourParams`].
 struct Extras<'a> {
-    pub floor_stock: f64,
     pub tilted: bool,
-    pub finish: bool,
+    pub finish: Option<ContourFinish>,
+    pub finish_feed: Option<f64>,
     pub chain_overrides: usize,
     pub sketch: bool,
     pub boundary: bool,
@@ -135,12 +136,17 @@ fn refuse(what: &str) -> GenError {
     GenError::Invalid(format!("{V2_CONTOUR} {what} (turn DEBUGGING V2 PATHS off for the old planner)"))
 }
 
+struct Walls<'a> {
+    region: Region,
+    passes: &'a [WallPass],
+    finish: Option<ContourFinish>,
+    finish_feed: Option<f64>,
+}
+
 /// The walls of the job: picked closed rings, cut on their inside.
-fn walls(e: Extras<'_>, side: Side) -> Result<(Region, &[WallPass]), GenError> {
+fn walls(e: Extras<'_>, side: Side) -> Result<Walls<'_>, GenError> {
     let refused = [
-        (e.floor_stock != 0.0, "does not plan floor stock yet: set it to 0"),
         (e.tilted, "does not plan a 3+2 tilt yet: a tilted job plans a whole model, and V2 plans picked walls only"),
-        (e.finish, "does not plan the finish sequence yet"),
         (e.chain_overrides > 0, "does not plan per-chain overrides yet"),
         (e.sketch, "does not plan a DXF sketch source yet"),
         (e.boundary, "does not plan Boundary settings (an open boundary too) yet"),
@@ -168,18 +174,26 @@ fn walls(e: Extras<'_>, side: Side) -> Result<(Region, &[WallPass]), GenError> {
     if !inside {
         return Err(refuse("cuts the inside of walls only: an outside contour is not planned yet"));
     }
-    Ok((Region::new(loops)?, e.passes))
+    Ok(Walls { region: Region::new(loops)?, passes: e.passes, finish: e.finish, finish_feed: e.finish_feed })
 }
 
 /// The walls and the V2 path of one job.
 fn plan(cp: ContourParams, extras: Extras<'_>) -> Result<(Region, crate::cl::Toolpath), GenError> {
-    let (walls, passes) = walls(extras, cp.side)?;
+    let w = walls(extras, cp.side)?;
     let cp = ContourParams { side: Side::Inside, ..cp };
-    let mut path = machining2d::contour_v2(&cp, &walls, passes)?;
+    let mut path = match w.finish {
+        Some(f) => machining2d::contour_v2_finish(&cp, &w.region, w.passes, &f, w.finish_feed)?,
+        None => {
+            if let Some(why) = machining2d::finish_feed_refusal(w.finish_feed) {
+                return Err(GenError::Invalid(why));
+            }
+            machining2d::contour_v2(&cp, &w.region, w.passes)?
+        }
+    };
     path.notes.push(format!(
         "{V2_EXPERIMENTAL} the path kernel planned this 2D Contour; it can be shown and simulated, and it cannot be posted"
     ));
-    Ok((walls, path))
+    Ok((w.region, path))
 }
 
 #[cfg(test)]
@@ -190,9 +204,9 @@ mod tests {
 
     fn none() -> Extras<'static> {
         Extras {
-            floor_stock: 0.0,
             tilted: false,
-            finish: false,
+            finish: None,
+            finish_feed: None,
             chain_overrides: 0,
             sketch: false,
             boundary: false,
@@ -209,9 +223,7 @@ mod tests {
     fn each_app_option_that_v2_does_not_honour_is_refused_by_name() {
         let open = vec![vec![Point2::new(0.0, 0.0), Point2::new(5.0, 0.0)]];
         let cases: Vec<(Extras<'static>, &str)> = vec![
-            (Extras { floor_stock: 0.1, ..none() }, "floor stock"),
             (Extras { tilted: true, ..none() }, "3+2 tilt"),
-            (Extras { finish: true, ..none() }, "finish sequence"),
             (Extras { chain_overrides: 1, ..none() }, "per-chain overrides"),
             (Extras { sketch: true, ..none() }, "DXF sketch"),
             (Extras { boundary: true, ..none() }, "Boundary settings"),

@@ -47,7 +47,7 @@ fn refuse(what: &str) -> GenError {
 fn supported(cp: &ContourParams) -> Result<comp::LapLead, GenError> {
     let ContourParams {
         tool_diameter: _,
-        stock_to_leave,
+        stock_to_leave: _,
         clearance_z: _,
         retract_z: _,
         top_z: _,
@@ -59,7 +59,7 @@ fn supported(cp: &ContourParams) -> Result<comp::LapLead, GenError> {
         side,
         lead,
         tolerance: _,
-        tab_count,
+        tab_count: _,
         tab_width: _,
         tab_height: _,
         entry,
@@ -79,12 +79,6 @@ fn supported(cp: &ContourParams) -> Result<comp::LapLead, GenError> {
     }
     if !*climb {
         return Err(refuse("does not plan conventional milling yet"));
-    }
-    if *stock_to_leave != 0.0 {
-        return Err(refuse("does not plan stock to leave yet: set it to 0"));
-    }
-    if *tab_count != 0 {
-        return Err(refuse("does not plan tabs yet"));
     }
     // #7777: the V2 contour enters by a plunge where the finish stage names
     // a point in cleared material; no entry stage proves a ramp, a helix or
@@ -106,6 +100,9 @@ fn supported(cp: &ContourParams) -> Result<comp::LapLead, GenError> {
     }
     if !picks.exit.is_empty() {
         return Err(refuse("does not plan a picked exit point yet"));
+    }
+    if !picks.tabs.is_empty() {
+        return Err(refuse("does not plan stated tab positions yet: use the tab count"));
     }
     supported_links(links)?;
     // #7779: under In control and Wear, the Perpendicular lead, by the
@@ -249,6 +246,13 @@ fn level(
             cp.tool_diameter
         )));
     }
+    if leave + SAME < cp.stock_to_leave {
+        return Err(GenError::Invalid(format!(
+            "{V2_CONTOUR}: an earlier pass already left {leave:.3} mm on the wall at Z{z:.3}, less than the requested {:.3} mm stock to leave (turn DEBUGGING V2 PATHS off for the old planner)",
+            cp.stock_to_leave
+        )));
+    }
+    let cut_leave = (leave - cp.stock_to_leave).max(0.0);
     let r = cp.tool_diameter * 0.5;
     // Each point of `swept` has its whole tool disc inside the discs of the
     // cuts: the discs together, then shrunk by the radius.
@@ -262,7 +266,8 @@ fn level(
         plane: geometry(WorkPlane::setup_xy(0.0))?,
         tool,
         side: MaterialSide::Inside,
-        leave,
+        leave: cut_leave,
+        wall_leave: cp.stock_to_leave,
         tol: cp.tolerance,
         cleared: ContourCleared { cuts: &cuts, swept: &swept, places: &[] },
         leads: ContourLeads {
@@ -302,15 +307,26 @@ pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Re
     let selection = geometry(selection_of_area(walls))?;
     let prog = super::contour_comp::programmed_region(walls, cp)?;
     let mut path: Option<PathBuilder> = None;
+    let mut held_notes: Vec<String> = Vec::new();
     // Where the last lap ended, and the paths that cleared its level.
     let mut last: Option<links::End> = None;
-    for z in cp.levels()? {
+    let levels = cp.ring_levels()?;
+    for &z in &levels {
         crate::cancel::check_inner()?;
         let (plan, mut cleared) = level(cp, &selection, walls, passes, lead, z)?;
+        let tabbed = tabs::is_tabbed(cp, z);
         for (k, (lap, run)) in plan.finish.laps.iter().zip(&plan.arcs).enumerate() {
             // The plunge is proved only at a point in the cleared area.
             let Some(start) = lap.plunge() else {
                 return Err(GenError::Invalid(format!("{V2_NOT_ROUGHED}: the lead in at Z{z:.3} does not start in cleared material")));
+            };
+            let tab_fit = if tabbed {
+                match tabs::fit_lap(lap, cp, &mut held_notes) {
+                    Some(fit) => Some(fit),
+                    None => continue,
+                }
+            } else {
+                None
             };
             let b = match (path.as_mut(), last.take()) {
                 (Some(b), Some(end)) => {
@@ -325,19 +341,29 @@ pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Re
                     b
                 }
             };
-            match &prog {
-                Some(prog) => comp::span(b, lap, run, z, cp, prog)?,
-                None => {
-                    for part in [&run.lead_in, &run.lap, &run.lead_out] {
-                        arcs(b, part, z, cp.feed);
+            if let Some((ring, windows)) = tab_fit {
+                cleared.extend(tabs::emit_lap(b, cp, lap, run, &ring, &windows, z, &levels));
+            } else {
+                match &prog {
+                    Some(prog) => comp::span(b, lap, run, z, cp, prog)?,
+                    None => {
+                        for part in [&run.lead_in, &run.lap, &run.lead_out] {
+                            arcs(b, part, z, cp.feed);
+                        }
                     }
                 }
+                cleared.push(lap.lead_in().iter().chain(lap.lap()).copied().chain(lap.lead_out().iter().map(|q| q.0)).collect());
             }
-            cleared.push(lap.lead_in().iter().chain(lap.lap()).copied().chain(lap.lead_out().iter().map(|q| q.0)).collect());
             last = Some(links::End { at: b.at(), cleared: cleared.clone() });
         }
     }
-    let mut path = path.ok_or_else(|| GenError::Empty("the contour has no lap".into()))?;
+    let Some(mut path) = path else {
+        if held_notes.is_empty() {
+            return Err(GenError::Empty("the contour has no lap".into()));
+        }
+        return Ok(Toolpath { notes: held_notes, ..Toolpath::new(Vec::new()) });
+    };
+    held_notes.into_iter().for_each(|n| path.note(n));
     let end = path.at();
     path.push(MoveKind::Rapid, Point3::new(end.x, end.y, cp.clearance_z), None);
     Ok(path.finish())
@@ -349,9 +375,20 @@ mod approach;
 #[path = "contour_v2_comp.rs"]
 mod comp;
 
+#[path = "contour_v2_finish.rs"]
+mod finish;
+pub use finish::contour_v2_finish;
+
 #[path = "contour_v2_links.rs"]
 mod links;
+
+#[path = "contour_v2_tabs.rs"]
+mod tabs;
 
 #[cfg(test)]
 #[path = "contour_v2_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "contour_v2_stock_tests.rs"]
+mod stock_tests;

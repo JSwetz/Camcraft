@@ -61,6 +61,7 @@ fn recipe<'a>(s: &'a Setup, c: &'a Clearing, l: ContourLeads) -> ContourRecipe<'
         tool: tool(4.0, false),
         side: MaterialSide::Inside,
         leave: s.leave,
+        wall_leave: 0.0,
         tol: TOL,
         cleared: ContourCleared { cuts: &c.cuts, swept: &c.swept, places: &c.places },
         leads: l,
@@ -238,4 +239,25 @@ fn contour_recipe_huge_or_not_finite_input_is_refused_by_name() {
     bad.cuts[0][3] = p(f64::NAN, 0.0);
     let e = refused(&recipe(&s, &bad, leads(LeadKind::Arc, SWEEPS[1], 0.0)));
     assert_eq!(e.stage(), Stage::Finish, "{}", e.text());
+}
+
+#[test]
+fn contour_recipe_wall_leave_offsets_the_lap_and_refuses_bad_values() {
+    let s = setup_at(circle(p(0.0, 0.0), OUTER_R), vec![], 0.5);
+    let mut rc = recipe(&s, &s.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0));
+    rc.wall_leave = 0.2;
+    rc.leave = 0.3;
+    let plan = done(&rc);
+    assert_eq!(plan.finish.laps.len(), 1);
+    // Tool radius 4.0 + wall_leave 0.2 = 4.2 off OUTER_R (25.0) => centre radius 20.8.
+    let target = OUTER_R - 4.0 - 0.2;
+    for q in plan.finish.laps[0].lap() {
+        let r = q.x.hypot(q.y);
+        assert!((r - target).abs() <= 0.01, "lap radius {r} vs {target}");
+    }
+    for bad in [-0.1, f64::NAN, f64::INFINITY] {
+        rc.wall_leave = bad;
+        let e = refused(&rc);
+        assert_eq!((e.stage(), e.reason()), (Stage::Recipe, BAD_FINISH_INPUT), "{bad}: {}", e.text());
+    }
 }

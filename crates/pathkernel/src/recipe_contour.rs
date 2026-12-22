@@ -19,7 +19,7 @@ pub use carry::ContourRefusal;
 use carry::Carry;
 
 use crate::boundary::CornerPlace;
-use crate::finish::{Finish, FinishInput, LEAD_OUT_SWEEP, LeadIn, LeadKind, LeadOut, finish};
+use crate::finish::{BAD_FINISH_INPUT, Finish, FinishInput, LEAD_OUT_SWEEP, LeadIn, LeadKind, LeadOut, finish};
 use crate::fit::{FitArc, fit_round};
 use crate::verdict::{Refusal, Stage, Verdict};
 use crate::{Bounds, MaterialSide, PlannerEngine, Point2, Region, Selection, ToolShape, WorkPlane, region};
@@ -67,8 +67,10 @@ pub struct ContourRecipe<'a> {
     pub tool: ToolShape,
     /// Which side of the walls the tool cuts: only [`MaterialSide::Inside`] is planned.
     pub side: MaterialSide,
-    /// The stock that the clearing left on the walls (mm).
+    /// The stock that the clearing left on top of `wall_leave` (mm).
     pub leave: f64,
+    /// The stock that this contour leaves on the walls (mm, #7778).
+    pub wall_leave: f64,
     /// The tolerance of the finish (mm).
     pub tol: f64,
     pub cleared: ContourCleared<'a>,
@@ -105,11 +107,14 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
     if rc.side != MaterialSide::Inside {
         return Err(Refusal::new(Stage::Recipe, RECIPE_CONTOUR_OUTSIDE).fix("cut the inside of the walls, or use the old planner").into());
     }
+    if !rc.wall_leave.is_finite() || rc.wall_leave < 0.0 {
+        return Err(Refusal::new(Stage::Recipe, BAD_FINISH_INPUT).into());
+    }
     let l = rc.leads;
     let line = l.lead_in.kind() == LeadKind::Line;
     let out = if line { LeadOut::line(l.out_radius, l.lift)? } else { LeadOut::new(l.out_radius, LEAD_OUT_SWEEP, l.lift)? };
     let input = FinishInput::new(rc.leave, rc.tol, l.lead_in, out, l.overlap)?;
-    let laps = region(rc.selection, rc.side, rc.bounds, rc.plane, rc.tool, 0.0)?;
+    let laps = region(rc.selection, rc.side, rc.bounds, rc.plane, rc.tool, rc.wall_leave)?;
     let mut c = Carry::default();
     let c_in = rc.cleared;
     let fin = c.take(Stage::Finish, finish(&laps, c_in.swept, c_in.cuts, c_in.places, &input)?)?;
