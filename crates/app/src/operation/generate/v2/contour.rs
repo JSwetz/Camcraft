@@ -159,6 +159,13 @@ fn sketch_walls(plan: SketchContourPlan, cp: &ContourParams) -> Result<(Region, 
     if plan.items.iter().any(|i| !i.eff_climb) {
         return Err(refuse("does not plan conventional milling yet"));
     }
+    for (i, a) in plan.region_loops.iter().enumerate() {
+        for b in &plan.region_loops[i + 1..] {
+            if !Region::new(vec![a.clone()])?.intersect(&Region::new(vec![b.clone()])?)?.is_empty() {
+                return Err(refuse("does not plan sketch chains that nest or overlap yet: one region would cut the inner chain on its outside"));
+            }
+        }
+    }
     Ok((Region::new(plan.region_loops)?, plan.notes))
 }
 

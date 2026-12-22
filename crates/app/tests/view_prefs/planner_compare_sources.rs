@@ -280,7 +280,7 @@ fn whole_model_stock_and_open_chain_sources_plan_on_v1_and_refuse_on_v2() {
 fn shifted_block(dx: f64) -> camcraft_app::geometry::Mesh {
     let tris = pocket_block()
         .facets
-        .into_iter()
+        .iter()
         .map(|t| {
             let mv = |p: Point3| Point3::new(p.x + dx, p.y, p.z);
             camcraft_app::geometry::Triangle::new(mv(t.a), mv(t.b), mv(t.c))
@@ -344,4 +344,48 @@ fn v2_contour_limit_boundary_excludes_ring_outside_limit() {
     let cuts = floor_cuts(&model::toolpath_of(&world, &e).expect("path").path);
     assert!(!cuts.is_empty(), "left ring is cut");
     assert!(cuts.iter().all(|&(x, _)| x < -5.0), "Limit excludes the right ring: max x = {:?}", cuts.iter().map(|p| p.0).fold(f64::NEG_INFINITY, f64::max));
+}
+
+/// #7780: nested closed DXF sketch chains (R15 and R5, tool 6 mm, Side::Inside)
+/// are refused by name on V2 because one Region would turn the inner chain into
+/// a hole and cut it on its outside.
+#[test]
+fn v2_contour_refuses_nested_closed_dxf_sketch_chains() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let dxf = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
+               0\nCIRCLE\n8\nnested\n10\n0\n20\n0\n40\n15\n\
+               0\nCIRCLE\n8\nnested\n10\n0\n20\n0\n40\n5\n\
+               0\nENDSEC\n0\nEOF\n";
+    let path = dxf_temp("nested", dxf);
+    let world = new_world();
+    let mut h = History::default();
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
+    let at = Location { pos: Point3::new(-20.0, -20.0, 0.0), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 8.0 }, at).expect("stock"));
+    h.execute(&world, ImportDxf::new(&world, None, &path, &DxfOptions::default()).expect("import dxf"));
+    let _ = std::fs::remove_dir_all(path.parent().expect("parent"));
+
+    let sketch_name = model::named_entities(&world)
+        .into_iter()
+        .map(|(n, _)| n)
+        .find(|n| n != "Stock" && n != TOOL)
+        .expect("sketch entity");
+    let src = SrcRef::Selection(vec![GeoSel { entity: sketch_name, feature: FeatureSel::SketchLayer("nested".into()) }]);
+    let mut cp = operation::seed_params(OpType::Contour.ordinal());
+    if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, stepdown, side, lead, .. } = &mut cp {
+        (*clearance_z, *retract_z) = (Height::fixed(20.0), Height::fixed(10.0));
+        (*top_z, *bottom_z, *stepdown) = (Height::fixed(8.0), Height::fixed(FLOOR), 5.0);
+        (*side, *lead) = (Side::Inside, Lead::Arc { radius: 3.0 });
+    }
+    h.execute(&world, CreateOperation::new(&world, OP, TOOL, src, cp).expect("contour"));
+    let e = model::find_by_name(&world, OP).expect("op");
+    let op = model::operation_of(&world, &e).expect("operation");
+
+    set_planner_choice(&world, true);
+    let Err(why) = operation::generate(&world, &op, OP) else {
+        panic!("nested closed sketch chains must be refused on V2");
+    };
+    let text = why.to_string();
+    assert!(text.contains("nest or overlap") && text.contains("DEBUGGING V2 PATHS"), "{text}");
 }

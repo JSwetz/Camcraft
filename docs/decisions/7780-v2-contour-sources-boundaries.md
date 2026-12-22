@@ -28,17 +28,24 @@ or stock sources stay refused by name, with the reasons below.
 
 **Laws.**
 
-- `machining2d::contour_v2::tests::do_not_touch_clears_lifts_links_and_refuses_by_name_when_blocked`:
-  distant protected item plans cleanly; intruding item refuses by item name;
-  keep-down link stays clear of a central protected item.
+- `machining2d::contour_v2::avoid_tests::do_not_touch_clears_distant_item_and_refuses_blocking_item_by_name`:
+  distant protected item plans cleanly; intruding item refuses by item name.
+- `machining2d::contour_v2::avoid_tests::keep_down_link_across_protected_pin_lifts_to_retract_plane`:
+  keep-down link across a protected pin lifts to the retract plane.
+- `machining2d::contour_v2::avoid_tests::rapid_link_over_tall_protected_pin_elevates_above_clearance`:
+  rapid link across a tall protected pin elevates above its clearance height.
 - `app::operation::generate::v2::contour::tests::each_app_option_that_v2_does_not_honour_is_refused_by_name`:
   refusal table for remaining unhonoured app options.
 - `view_prefs::planner_compare::sources::v2_contour_plans_closed_inside_dxf_sketch_and_refuses_open_or_outside`:
   roughed closed inside DXF sketch plans on V1 and V2 with zero gouge cells;
   outside and open sketch chains are refused by name on V2.
+- `view_prefs::planner_compare::sources::v2_contour_refuses_nested_closed_dxf_sketch_chains`:
+  concentric closed inside DXF sketch chains (R15 and R5) are refused by name on V2.
 - `view_prefs::planner_compare::sources::v2_contour_plans_boundary_offset_and_refuses_open_boundary`:
   Boundary offset and enclosing Limit plan cleanly on V2 with zero gouge cells;
   open boundary is refused by name on V2.
+- `view_prefs::planner_compare::sources::v2_contour_limit_boundary_excludes_ring_outside_limit`:
+  Limit boundary enclosing one of two selected rings excludes the outside ring on V2.
 - `view_prefs::planner_compare::sources::v2_contour_plans_clear_do_not_touch_and_refuses_blocking_item`:
   clear 'Do not touch' face plans with zero `live_avoid_problems` and zero gouge
   cells; blocking pocket wall refuses by name on V2.
