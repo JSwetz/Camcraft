@@ -92,6 +92,11 @@ fn every_tool_kind() -> Vec<ToolKind> {
 #[test]
 fn every_kind_names_a_tool_set() {
     for row in KindInfo::ALL {
+        if row.ty == OpType::CustomCode {
+            assert!(!row.mounts_tool(), "CustomCode mounts no tool");
+            assert!(row.tool_kinds.is_empty());
+            continue;
+        }
         assert!(row.mounts_tool(), "{:?} names no tool kind", row.ty);
         assert!(!row.tool_kinds.is_empty(), "{:?} names no tool kind", row.ty);
         for (i, k) in row.tool_kinds.iter().enumerate() {

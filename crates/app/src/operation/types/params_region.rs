@@ -21,6 +21,7 @@ impl OpParams {
             OpParams::WaterjetProfile(p) => p.top_z,
             OpParams::LaserProfile(p) => p.top_z,
             OpParams::CenterPunch(p) => p.top_z,
+            OpParams::CustomCode(_) => Height::fixed(0.0),
             // The wire's profile is drawn on the workpiece's top (#532).
             OpParams::WireContour(p) => p.top_z,
             // The electrode enters at the work top (#541).

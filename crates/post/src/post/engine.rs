@@ -652,19 +652,13 @@ pub fn run_program_with<'a>(
                 }
             }
             Record::Probe { tol_mm } => {
-                // The fourth lifecycle name (M5.3 D): the measurement
-                // ask rides as a property, the same law as its
-                // siblings - no motion, `onCommand` never sees it,
-                // and onProbe is the whole contract. What protocol
-                // the probe speaks is the script's dialect; the
-                // engine only says that a measurement was asked for,
-                // against what budget.
                 let mut p = BTreeMap::new();
                 p.insert("command".into(), json!("Probe"));
                 p.insert("Tolerance".into(), json!(tol_mm));
                 s.set_properties(&merged(&base, &p, pos))?;
                 s.call("onProbe", "")?;
             }
+            Record::CustomCode(rec) => super::custom_code::emit(&mut s, rec)?,
         }
         let after = s.out_len()?;
         for line in before..after {

@@ -48,6 +48,7 @@ impl WorkTab {
             WorkTab::Ops(Section::Sinker) => "sinker",
             WorkTab::Ops(Section::Waterjet) => "waterjet",
             WorkTab::Ops(Section::Laser) => "laser",
+            WorkTab::Ops(Section::Utility) => "utility",
             WorkTab::Simulate => "simulate",
             WorkTab::Post => "post",
         }

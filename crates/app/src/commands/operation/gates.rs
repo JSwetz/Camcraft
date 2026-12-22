@@ -12,6 +12,9 @@ use crate::operation::{self, OpParams, SrcRef};
 /// The source door: the source names something an operation can stand
 /// on, and (#1862) the profile law has nothing against this kind on it.
 pub(super) fn valid_src(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Result<(), CommandError> {
+    if matches!(params, OpParams::CustomCode(_)) && matches!(src, SrcRef::Stock) {
+        return Ok(());
+    }
     src_exists(world, setup, src)?;
     sketch_gate(world, setup, src, params)
 }
@@ -119,8 +122,12 @@ fn src_exists(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<(), Co
     }
 }
 
-/// The tool door: every operation kind names an existing library tool.
-pub(super) fn tool_door(world: &World, _params: &OpParams, tool: &str) -> Result<(), CommandError> {
+pub(super) fn tool_door(world: &World, params: &OpParams, tool: &str) -> Result<(), CommandError> {
+    if !params.kind().info().mounts_tool() {
+        return if tool.trim().is_empty() { Ok(()) } else {
+            Err(CommandError::Invalid(format!("{} mounts no tool - omit the tool (got '{tool}')", params.kind())))
+        };
+    }
     check_tool(world, tool)
 }
 

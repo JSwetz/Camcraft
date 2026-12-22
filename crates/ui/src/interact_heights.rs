@@ -130,6 +130,7 @@ pub(crate) fn hop_height(draft: &OpParams) -> Option<Height> {
         | operation::OpParams::PlasmaProfile(_)
         // #4587: the center punch travels at its clearance plane only.
         | operation::OpParams::CenterPunch(_)
+        | operation::OpParams::CustomCode(_)
         // The jet travels at its clearance plane only too (#1883).
         | operation::OpParams::WaterjetProfile(_) | operation::OpParams::LaserProfile(_)
         // The wire never lifts out of the work (#532): no hop plane.

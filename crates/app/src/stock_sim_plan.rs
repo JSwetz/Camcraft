@@ -121,7 +121,7 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
     for (name, e) in ops {
         let op = model::operation_of(world, e)
             .ok_or_else(|| format!("{name}: lost its operation"))?;
-        if wire::skips(&op) || waterjet::skips(&op) {
+        if wire::skips(&op) || waterjet::skips(&op) || matches!(op.params, crate::operation::OpParams::CustomCode(_)) {
             continue;
         }
         // The rotary clause (M13.1): between two stations a rotary

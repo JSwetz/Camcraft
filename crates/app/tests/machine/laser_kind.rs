@@ -103,7 +103,7 @@ fn a_laser_machine_admits_only_the_laser_profile() {
     for kind in [Kind::Mill, Kind::Lathe, Kind::MillTurn, Kind::Plasma, Kind::WireEdm, Kind::SinkerEdm, Kind::Waterjet] {
         assert!(!Family::Laser.admits(kind), "{kind:?} admits laser work");
     }
-    assert_eq!(camcraft_app::operation::shown_for(Kind::Laser), vec![Section::Laser]);
+    assert_eq!(camcraft_app::operation::shown_for(Kind::Laser), vec![Section::Laser, Section::Utility]);
     assert_eq!(Section::Laser.kinds_for(Kind::Laser).len(), 1);
 
     // The door: a milling op on a laser setup never exists, refused by name.

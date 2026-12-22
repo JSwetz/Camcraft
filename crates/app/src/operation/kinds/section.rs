@@ -35,13 +35,15 @@ pub enum Section {
     Waterjet,
     /// The laser cutter's work (#4081): the beam's 2D through-cuts.
     Laser,
+    /// Machine-independent utility operations (#7216: Custom Code).
+    Utility,
 }
 
 impl Section {
     /// The catalog's order, which is the ribbon's: the sections appear
     /// left to right in exactly this sequence, each one's kinds in the
     /// registry's own order (the row order is the product order).
-    pub const ORDER: [Section; 11] = [
+    pub const ORDER: [Section; 12] = [
         Section::Mill2D,
         Section::Mill3D,
         Section::Drilling,
@@ -53,6 +55,7 @@ impl Section {
         Section::Sinker,
         Section::Waterjet,
         Section::Laser,
+        Section::Utility,
     ];
 
     #[must_use]
@@ -69,6 +72,7 @@ impl Section {
             Section::Sinker => "Sinker EDM",
             Section::Waterjet => "Waterjet",
             Section::Laser => "Laser",
+            Section::Utility => "Utility",
         }
     }
 

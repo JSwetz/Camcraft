@@ -164,7 +164,7 @@ fn the_wire_family_lives_on_a_wire_edm_only_and_mounts_a_wire_tool() {
     assert_eq!(info.tool_kinds, operation::tool_law::WIRE);
     assert!(info.mounts_tool());
     assert_eq!(KindInfo::ALL[41].ty, OpType::WireContour, "appended: stored kind ids never move");
-    assert_eq!(operation::shown_for(Kind::WireEdm), vec![Section::WireEdm]);
+    assert_eq!(operation::shown_for(Kind::WireEdm), vec![Section::WireEdm, Section::Utility]);
     assert_eq!(Section::WireEdm.kinds_for(Kind::WireEdm), vec![OpType::WireContour.ordinal()]);
     for m in [Kind::Mill, Kind::Lathe, Kind::MillTurn, Kind::Plasma, Kind::SinkerEdm] {
         assert!(!operation::shown_for(m).contains(&Section::WireEdm), "{m:?}");

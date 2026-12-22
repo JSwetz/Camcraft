@@ -20,7 +20,12 @@ pub fn status_of(world: &World, entity: &flecs_ecs::prelude::Entity) -> OpStatus
     }) {
         return OpStatus::Failed;
     }
-    if !model::toolpath_nonempty(world, entity) {
+    let has_cache = if matches!(op.params, OpParams::CustomCode(_)) {
+        model::toolpath_of(world, entity).is_some()
+    } else {
+        model::toolpath_nonempty(world, entity)
+    };
+    if !has_cache {
         return OpStatus::Never; // no cache or a cache with no moves is no cache
     }
     match (op.stamp, op_stamp(world, &op, &name)) {
@@ -47,12 +52,14 @@ pub fn stale_reason(
         return None;
     }
     let op = model::operation_of(world, entity)?;
-    match model::find_by_name(world, &op.tool) {
-        None => return Some(format!("its tool '{}' no longer exists", op.tool)),
-        Some(t) if !model::is_tool(world, &t) => {
-            return Some(format!("'{}' is no longer a tool", op.tool));
+    if op.params.kind().info().mounts_tool() {
+        match model::find_by_name(world, &op.tool) {
+            None => return Some(format!("its tool '{}' no longer exists", op.tool)),
+            Some(t) if !model::is_tool(world, &t) => {
+                return Some(format!("'{}' is no longer a tool", op.tool));
+            }
+            _ => {}
         }
-        _ => {}
     }
     if let OpParams::WireContour(w) = &op.params
         && let Err(why) = super::super::wire_op::condition_of(world, op.setup.as_deref(), &op.tool, w)

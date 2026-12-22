@@ -73,7 +73,7 @@ pub fn voice(params: &OpParams, path: &Toolpath, origin: [f64; 3]) -> LatheVoice
         return LatheVoice::LiveTool;
     }
     let kind = params.kind();
-    if kind.info().family() == Family::Turn {
+    if kind.info().family() == Family::Turn || matches!(params, OpParams::CustomCode(_)) {
         return LatheVoice::WorkSpindle;
     }
     match params {

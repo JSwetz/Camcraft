@@ -121,10 +121,9 @@ pub enum Record {
     /// the stated dwells (`cnc_jet`). It precedes the section's
     /// `SECTION`, and its properties hold until `ENDSECTION`.
     Waterjet(super::cnc_jet::WaterjetRec),
-    /// A jet event (#1882): opened before the next motion record, or
-    /// closed after the previous one. A script without the jet hooks is
-    /// refused by name.
+    /// A jet event (#1882) or user-authored Custom code (#7216).
     Jet(super::cnc_jet::JetRec),
+    CustomCode(super::custom_code::CustomCodeRec),
 }
 
 /// One feed/rapid/plunge/arc record. Coordinates are millimeters
@@ -334,6 +333,7 @@ impl Record {
             Record::TorchDwell(secs) => format!("torch dwell {secs:.3} s"),
             Record::Waterjet(w) => w.label(),
             Record::Jet(j) => j.label(),
+            Record::CustomCode(c) => c.label(),
             Record::Found(f) => match f.set_wcs {
                 Some(w) => format!("probe result · set G{} · tol {:.3} mm", 54 + u32::from(w), f.tol_mm),
                 None => format!("probe result · confirm · tol {:.3} mm", f.tol_mm),
@@ -529,6 +529,7 @@ pub fn serialize(records: &[Record]) -> String {
             }
             Record::Waterjet(w) => s.push_str(&w.line()),
             Record::Jet(j) => s.push_str(&j.line()),
+            Record::CustomCode(c) => s.push_str(&c.line()),
         }
     }
     s
@@ -766,10 +767,8 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                 out.push(Record::Waterjet(super::cnc_jet::parse_header(w).map_err(fail)?));
                 continue;
             }
-            if let Some(w) = t.strip_prefix("JET ") {
-                out.push(Record::Jet(super::cnc_jet::parse_jet(w).map_err(fail)?));
-                continue;
-            }
+            if let Some(w) = t.strip_prefix("JET ") { out.push(Record::Jet(super::cnc_jet::parse_jet(w).map_err(fail)?)); continue; }
+            if let Some(w) = t.strip_prefix("CUSTOM ") { out.push(Record::CustomCode(super::custom_code::CustomCodeRec::parse(w).map_err(fail)?)); continue; }
             continue; // any other comment is nothing to the post
         }
         let mut it = line.split_whitespace().peekable();
@@ -1137,12 +1136,9 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
             },
             "WATERJET" | "JET" => {
                 let words = line.trim_start()[head.len()..].trim_start();
-                out.push(if head == "WATERJET" {
-                    Record::Waterjet(super::cnc_jet::parse_header(words).map_err(fail)?)
-                } else {
-                    Record::Jet(super::cnc_jet::parse_jet(words).map_err(fail)?)
-                });
+                out.push(if head == "WATERJET" { Record::Waterjet(super::cnc_jet::parse_header(words).map_err(fail)?) } else { Record::Jet(super::cnc_jet::parse_jet(words).map_err(fail)?) });
             }
+            "CUSTOM" => out.push(Record::CustomCode(super::custom_code::CustomCodeRec::parse(line.trim_start()[head.len()..].trim_start()).map_err(fail)?)),
             "FOUND" => {
                 let f = super::probe_rec::parse_found(&mut it).map_err(fail)?;
                 out.push(Record::Found(f));

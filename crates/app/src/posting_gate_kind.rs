@@ -71,18 +71,20 @@ pub enum GateProblemKind {
     SharedOffsetWord,
     /// #5855: no operation in the program (the verify gate only).
     EmptyProgram,
+    /// #7216: user-authored Custom Code refused for tracked-state words or control chars.
+    CustomCode,
 }
 
 impl GateProblemKind {
     /// Every kind, in the order of the gate's clauses.
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::ModelFidelity, Self::MigrationReview, Self::Waterjet, Self::StockSim, Self::Plasma,
         Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange,
         Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
         Self::CarriedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
         Self::IndexSwing, Self::SwingPivot, Self::SwingStanding, Self::Fixture,
         Self::CarriedFixture, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::PostServes,
-        Self::SharedOffsetWord, Self::EmptyProgram,
+        Self::SharedOffsetWord, Self::EmptyProgram, Self::CustomCode,
     ];
 
     /// The stable name that a client reads (`gate_kind`).
@@ -118,6 +120,7 @@ impl GateProblemKind {
             Self::PostServes => "post_serves",
             Self::SharedOffsetWord => "shared_offset_word",
             Self::EmptyProgram => "empty_program",
+            Self::CustomCode => "custom_code",
         }
     }
 }
@@ -218,11 +221,13 @@ pub enum PostWarningKind {
     ExampleCondition,
     /// #6771: a turned work offset baked into table axes.
     YawBake,
+    /// #7216: Custom Code operation posted with explicit risk acceptance.
+    CustomCodeRiskAccepted,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 3] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake];
+    pub const ALL: [Self; 4] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::CustomCodeRiskAccepted];
 
     /// The stable name that a client reads (`kind`).
     #[must_use]
@@ -231,6 +236,7 @@ impl PostWarningKind {
             Self::PostMismatch => "post_mismatch",
             Self::ExampleCondition => "example_condition",
             Self::YawBake => "yaw_bake",
+            Self::CustomCodeRiskAccepted => "custom_code_risk_accepted",
         }
     }
 }

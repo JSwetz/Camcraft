@@ -362,15 +362,8 @@ pub fn resolve_params_with(
             None,
             None,
         ),
-        // The center punch (#4587): the travel plane and the plate's
-        // top, where a mark stands. Nothing goes below the top.
-        OpParams::CenterPunch(p) => (
-            req("Clearance Z", p.clearance_z)?,
-            Some(req("Top of Plate Z", p.top_z)?),
-            None,
-            None,
-            None,
-        ),
+        OpParams::CenterPunch(p) => (req("Clearance Z", p.clearance_z)?, Some(req("Top of Plate Z", p.top_z)?), None, None, None),
+        OpParams::CustomCode(_) => (0.0, None, None, None, None),
         // The wire cut (#532): the workpiece's top and bottom - the two
         // programmed planes. A wire never lifts out of the work, so no
         // rapids plane is stated; the slot reads the top.

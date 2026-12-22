@@ -238,7 +238,7 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
             };
             // Legacy Wire Contours stored no tool. Keep that recoverable state;
             // generation and posting still require an explicit wire tool.
-            if op.tool.is_empty() && !matches!(op.params.to_params(), OpParams::WireContour(_)) {
+            if op.tool.is_empty() && !matches!(op.params.to_params(), OpParams::WireContour(_) | OpParams::CustomCode(_)) {
                 return Err(corrupt(format!("'{}' names no tool", dto.name)));
             }
             if op.label.as_deref().is_some_and(|s| s.trim().is_empty() || s.len() > 120 || s.chars().any(char::is_control)) {
@@ -318,7 +318,7 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
             }
             if let Some(cache) = super::cache_codec::decode_cache(op, &dto.name)? {
                 let path = cl_path(&cache.moves, &cache.cycles);
-                if path.is_empty() {
+                if path.is_empty() && !matches!(params, OpParams::CustomCode(_)) {
                     return Err(corrupt(format!(
                         "'{}' carries a cached path with no moves",
                         dto.name

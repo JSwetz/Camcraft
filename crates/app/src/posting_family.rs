@@ -41,7 +41,7 @@ pub(crate) fn family_at_post(world: &World, ops: &[(String, Entity)]) -> Result<
             // condition word only a wire EDM post voices; any other
             // tool-less kind is refused by name, never posted (and before
             // any tool is read: it has none).
-            if !op.params.kind().info().mounts_tool() && !matches!(op.params, OpParams::WireContour(_)) {
+            if !op.params.kind().info().mounts_tool() && !matches!(op.params, OpParams::WireContour(_) | OpParams::CustomCode(_)) {
                 return Err(format!(
                     "{name}: a {} operation has no post section yet - nothing is posted",
                     op.params.kind()

@@ -169,8 +169,7 @@ pub mod laser_op;
 pub mod sheet_profile;
 // #4081: the laser profile's contours from a whole placed DXF profile.
 mod laser_sketch;
-// #4587: the center punch's seed and generation glue.
-pub mod punch_op;
+pub mod punch_op; pub mod custom_code_op;
 // #894: the thread-milling operation's door, kernel plan and its two verdict readings.
 pub mod thread_op;
 mod thread_entry;

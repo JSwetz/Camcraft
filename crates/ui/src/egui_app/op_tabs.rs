@@ -52,6 +52,9 @@ pub(crate) const SEC_ACCURACY: usize = 6;
 /// lifecycle group no cutting tab names (M5.2 G.2). The tab bar shows
 /// exactly these: no dead tabs.
 pub(crate) fn has_section(kind: OpType, s: usize) -> bool {
+    if kind == OpType::CustomCode {
+        return s == SEC_GEO;
+    }
     match s {
         SEC_GEO | SEC_HEIGHTS => true,
         // A wire cut states no feed (#532): the control's generator

@@ -685,14 +685,12 @@ fn post_script_body_with(
             crate::post_refusal_groups::warning_list(&out.warnings)
         ));
     }
-    let ops = records
-        .iter()
-        .filter(|r| matches!(r, cnc::Record::Section { begin: true }))
-        .count();
+    let ops = records.iter().filter(|r| matches!(r, cnc::Record::Section { begin: true } | cnc::Record::CustomCode(_))).count();
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
     let bake = wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, post, Some(cps));
-    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake);
+    let (mut warnings, mut warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake);
+    for w in crate::posting_custom_code::custom_code_clause(world).risk_warnings { warnings.push(w); warning_kinds.push(PostWarningKind::CustomCodeRiskAccepted); }
     Ok(Posted {
         bundle_files: Vec::new(),
         controller_review: None,
@@ -792,7 +790,7 @@ fn gated_ops(world: &World, stop_at_ungenerated: bool) -> Result<(OpList, OpList
     // #2280: the playback ends before the first op with no toolpath -
     // nothing at or after it is cut, so their gates are not read.
     // #4480: a failed op with no cache has no toolpath either.
-    let rest = match ops.iter().position(|(_, e)| !crate::model::toolpath_nonempty(world, e)) {
+    let rest = match ops.iter().position(|(_, e)| !crate::model::toolpath_nonempty(world, e) && !model::operation_of(world, e).is_some_and(|o| matches!(o.params, OpParams::CustomCode(_)) && model::toolpath_of(world, e).is_some())) {
         Some(i) if stop_at_ungenerated => ops.split_off(i),
         _ => Vec::new(),
     };
@@ -990,18 +988,19 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
         (Some(s), Some(w)) => Some(format!("{s}; {w}")),
         (s, w) => s.or(w),
     };
+    let custom_code = crate::posting_custom_code::custom_code_clause(world);
+    gate.add(K::CustomCode, custom_code.problems);
     let not_judged = [
-        pattern::not_judged(world),                       // #3012 the pattern copies
-        crate::part_in_spindle::not_judged(world),        // #5722 the part-in-spindle contacts
-        crate::fixture_struck::housing_not_judged(world), // #5775 a spindle housing
-        crate::operation::feed_rating::not_judged(world), // #2725 a hole op with no tool feed
+        pattern::not_judged(world),
+        crate::part_in_spindle::not_judged(world),
+        crate::fixture_struck::housing_not_judged(world),
+        crate::operation::feed_rating::not_judged(world),
+        custom_code.not_judged,
     ]
-    .into_iter()
-    .flatten()
-    .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
-    // #7148: a speed outside the belt range the post options choose - warned, not refused.
+    .into_iter().flatten().fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
     gate.warnings = plasma.warnings;
     gate.warnings.extend(belt_range::warnings(world));
+    gate.warnings.extend(custom_code.warnings);
     gate.not_judged = not_judged;
     gate
 }
@@ -1181,12 +1180,10 @@ pub(crate) fn op_streams_through(
             .ok_or_else(|| format!("{name}: lost its operation"))?;
         let cache = model::toolpath_of(world, e)
             .ok_or_else(|| format!("{name}: lost its toolpath"))?;
+        if let OpParams::CustomCode(cc) = &op.params { streams.push((name.clone(), crate::posting_custom_code::dump_custom_code(&model::operation_label(world, name, e), cc))); continue; }
         if let OpParams::WireContour(p) = &op.params {
-            let after = afters.get(name).copied().unwrap_or_default();
-            let mut records = wire::stream(world, name, e, &op, &cache, p, after)?;
-            setup_change::ask(&changes, name, &mut records);
-            streams.push((name.clone(), records));
-            continue;
+            let mut records = wire::stream(world, name, e, &op, &cache, p, afters.get(name).copied().unwrap_or_default())?;
+            setup_change::ask(&changes, name, &mut records); streams.push((name.clone(), records)); continue;
         }
         let tool = model::find_by_name(world, &op.tool)
             .and_then(|t| model::tool_of(world, &t))
@@ -1432,6 +1429,7 @@ impl HeightRefs for OpParams {
             OpParams::WaterjetProfile(p) => vec![&p.clearance_z, &p.top_z, &p.bottom_z],
             OpParams::LaserProfile(p) => vec![&p.clearance_z, &p.top_z, &p.bottom_z],
             OpParams::CenterPunch(p) => vec![&p.clearance_z, &p.top_z],
+            OpParams::CustomCode(_) => Vec::new(),
             OpParams::WireContour(p) => vec![&p.top_z, &p.bottom_z],
             OpParams::SinkerBurn(p) | OpParams::SinkerSideBurn(crate::operation::SinkerSideBurnOp { burn: p, .. }) => vec![&p.clearance_z, &p.top_z, &p.floor_z],
             OpParams::SlotUndercut(p) => {

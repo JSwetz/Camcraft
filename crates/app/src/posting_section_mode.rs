@@ -94,6 +94,7 @@ pub fn classify(params: &OpParams, path: &Toolpath) -> Option<SectionMode> {
         | OpParams::BoringTurning { .. }
         | OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_)
         | OpParams::CenterPunch(_)
+        | OpParams::CustomCode(_)
         | OpParams::WireContour(_)
         | OpParams::SinkerBurn(_)
         | OpParams::SlotUndercut(_)

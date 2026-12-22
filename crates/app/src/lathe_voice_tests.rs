@@ -148,6 +148,8 @@ fn want(ty: OpType) -> Want {
         | OpType::RotaryFlow
         // #6462: the guided passes are its sibling too.
         | OpType::RotaryGuided => Want::Refused,
+        // #7216: Custom Code writes verbatim NC lines on any machine, including lathes.
+        OpType::CustomCode => Want::Turns,
     }
 }
 
@@ -167,7 +169,9 @@ fn every_kind_is_work_spindle_live_tool_or_refused_by_name() {
         match want(info.ty) {
             Want::Turns => {
                 turns += 1;
-                assert_eq!(info.family(), Family::Turn, "{}", info.label);
+                if info.ty != OpType::CustomCode {
+                    assert_eq!(info.family(), Family::Turn, "{}", info.label);
+                }
                 assert_eq!(on_meridian, LatheVoice::WorkSpindle, "{}", info.label);
                 assert_eq!(on_axis, LatheVoice::WorkSpindle, "{}", info.label);
             }
@@ -193,7 +197,7 @@ fn every_kind_is_work_spindle_live_tool_or_refused_by_name() {
         // The post's own order: a path stating C is live-tool work.
         assert_eq!(voice(&params, &stating_c(meridian()), ORIGIN), LatheVoice::LiveTool, "{}", info.label);
     }
-    assert_eq!((turns, holes, refused), (12, 1, 39), "the table covers every kind");
+    assert_eq!((turns, holes, refused), (13, 1, 39), "the table covers every kind");
     assert_eq!(turns + holes + refused, KindInfo::ALL.len());
 }
 

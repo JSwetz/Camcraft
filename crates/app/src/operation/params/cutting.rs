@@ -288,6 +288,12 @@ impl OpParams {
                 }
                 h.write_u8(p.head as u8);
             }
+            OpParams::CustomCode(p) => {
+                h.write(p.code.as_bytes());
+                h.write_u8(0);
+                h.write(p.comment.as_bytes());
+                h.write_u8(u8::from(p.accept_risk));
+            }
             _ => {}
         }
     }

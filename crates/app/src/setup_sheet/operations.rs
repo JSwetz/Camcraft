@@ -82,6 +82,15 @@ pub(super) fn render_operations(world: &World, target: Option<&String>, out: &mu
             out.push_str(&n);
             out.push('\n');
         }
+        if let OpParams::CustomCode(cc) = &op.params {
+            let risk = if cc.accept_risk { " (risk accepted)" } else { "" };
+            let note = if cc.comment.trim().is_empty() {
+                format!("      Custom code: {} line(s) - not checked by verify/sim{risk}\n", cc.line_count())
+            } else {
+                format!("      Custom code: {} line(s) ({}) - not checked by verify/sim{risk}\n", cc.line_count(), cc.comment.trim())
+            };
+            out.push_str(&note);
+        }
         render_wire(world, op.setup.as_deref(), &op.tool, &op.params, out);
         render_predrilled(world, &name, &entity, target, &op.params, out);
         render_cycles(world, &entity, op.setup.as_deref(), &op.src, &op.params, out);

@@ -175,6 +175,9 @@ pub(super) fn default_limit_check(world: &World, m: &Machine, ops: &[(String, En
     };
     for (name, e) in ops {
         let op = model::operation_of(world, e).ok_or_else(|| format!("{name}: lost its operation"))?;
+        if matches!(op.params, crate::operation::OpParams::CustomCode(_)) {
+            continue;
+        }
         let tool = model::find_by_name(world, &op.tool)
             .and_then(|t| model::tool_of(world, &t))
             .ok_or_else(|| format!("{name}: tool {} is not in the library", op.tool))?;

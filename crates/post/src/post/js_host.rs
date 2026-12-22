@@ -94,6 +94,19 @@ function formatFeed(v) {
   return String(Math.round(v));
 }
 function onComment(s) { writeln(s); }
+// #7216: user-authored Custom code line, emitted in the post's line format
+// (sequence numbers when the post writes them) without altering post state.
+function onCustomCode(line) {
+  if (/^\s*N[0-9]+(?:\b|[^0-9.])/i.test(line)) {
+    writeln(line);
+    return;
+  }
+  if (typeof block === "function") {
+    block([line]);
+  } else {
+    writeBlock(line);
+  }
+}
 // Full program notes retain their bound; name cleaners may truncate it.
 // Remove the delimiter and control characters used by the shipped dialects.
 function commentText(s) {
@@ -185,6 +198,7 @@ pub const HOOKS: &[&str] = &[
     "onJetOn",
     "onJetOff",
     "onComment",
+    "onCustomCode",
     "onClose",
 ];
 

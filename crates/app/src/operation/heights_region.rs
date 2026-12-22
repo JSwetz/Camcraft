@@ -81,6 +81,7 @@ pub fn region_z(
         OpParams::LaserProfile(p) => resolve(p.top_z),
         // #4587: the circles are read on the plate's top.
         OpParams::CenterPunch(p) => resolve(p.top_z),
+        OpParams::CustomCode(_) => None,
         // The wire's profile is read on the workpiece's top (#532).
         OpParams::WireContour(p) => resolve(p.top_z),
         // The electrode enters at the work top (#541).

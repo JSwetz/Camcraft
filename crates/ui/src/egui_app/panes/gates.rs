@@ -288,6 +288,7 @@ pub(in crate::egui_app) fn icon_of(c: Cmd) -> Option<Icon> {
             // #541: the sinker burns straight down - the drill's glyph
             // (no new asset).
             operation::Section::Sinker => Icon::Drill,
+            operation::Section::Utility => Icon::Post,
             // #1883: the waterjet section wears its op's own glyph.
             operation::Section::Waterjet => Icon::WaterjetProfile,
             // #4081: the laser section wears its op's own glyph.

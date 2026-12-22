@@ -14,7 +14,7 @@ pub(crate) fn stock_to_leave_of(params: &OpParams) -> f64 {
         // #1444: the undercut cuts to its wall and floor.
         | OpParams::SlotUndercut(_)
         | OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_)
-        | OpParams::CenterPunch(_)
+        | OpParams::CenterPunch(_) | OpParams::CustomCode(_)
         | OpParams::WireContour(_)
         | OpParams::SinkerBurn(_)
         | OpParams::SinkerSideBurn(_)

@@ -45,6 +45,7 @@ pub(crate) fn op_icon(kind: OpType) -> Icon {
         OpType::LaserProfile => Icon::LaserProfile,
         // #4587: the mark at a circle's centre - its own glyph.
         OpType::CenterPunch => Icon::CenterPunch,
+        OpType::CustomCode => Icon::Post,
         OpType::Drill => Icon::Drill,
         OpType::Bore => Icon::Bore,
         OpType::Thread => Icon::Thread,

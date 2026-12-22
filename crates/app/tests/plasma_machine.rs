@@ -249,7 +249,7 @@ fn a_mill_op_on_the_1300pl_is_refused_by_name() {
     let err = CreateOperation::new(&world, "Face1", TOOL, SrcRef::Stock, face()).err().expect("refused");
     assert!(format!("{err:?}").contains("plasma table, which cuts only plasma operations"), "{err:?}");
     // #670: the plasma table's ribbon shows the Plasma section alone.
-    assert_eq!(camcraft_app::operation::shown_for(Kind::Plasma), vec![camcraft_app::operation::Section::Plasma]);
+    assert_eq!(camcraft_app::operation::shown_for(Kind::Plasma), vec![camcraft_app::operation::Section::Plasma, camcraft_app::operation::Section::Utility]);
 
     // At the gate: a mill op the table was mounted under after the fact
     // blocks the post, named.

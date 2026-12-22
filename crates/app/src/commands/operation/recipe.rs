@@ -148,6 +148,7 @@ fn has_saved_geometry(params: &OpParams) -> bool {
         | OpParams::FormTurning { .. }
         | OpParams::BoringTurning { .. }
         // #4587: the band, the dwell and the head carry no coordinate.
-        | OpParams::CenterPunch(_) => false,
+        | OpParams::CenterPunch(_)
+        | OpParams::CustomCode(_) => false,
     }
 }

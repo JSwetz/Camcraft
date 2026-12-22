@@ -159,7 +159,7 @@ mod rotary_flow_page;
 // #7342: Rotary Flow's lean or shift - each disables the other.
 mod rotary_flow_lean_page;
 // #6463: the Rotary Guided page - rows, window, two guides, generate.
-mod rotary_guided_page;
+mod rotary_guided_page; mod custom_code_page;
 // #7409: the rotary ball kinds' Stock to leave row - draw, apply, undo.
 mod rotary_leave_page;
 // #7470: Rotary Flow's radial stepdown rows - draw, apply, undo.

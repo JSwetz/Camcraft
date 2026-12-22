@@ -7,6 +7,8 @@
 
 #[path = "../c_axis_fixture.rs"]
 mod f0_c_axis_fixture;
+#[path = "../custom_code.rs"]
+mod f0_custom_code;
 #[path = "../c_axis_live.rs"]
 mod f0_c_axis_live;
 #[path = "../c_axis_live_world.rs"]

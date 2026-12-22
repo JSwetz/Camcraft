@@ -34,13 +34,18 @@ pub struct GenerateOperation {
 /// stages all and finishes in parallel, and because a constructor
 /// never writes the world, that batch is byte-identical to the serial
 /// loop it replaces.
+enum StagedJob {
+    Full(Box<operation::GenJob>),
+    CustomCode(operation::CustomCodeOp),
+}
+
 pub(super) struct Staged {
     pub(super) name: String,
     entity: Entity,
     prev_operation: Operation,
     prev_cache: Option<Toolpath>,
     prev_failure: Option<operation::GenFailure>,
-    job: operation::GenJob,
+    job: StagedJob,
     stamp: Option<operation::GenStamp>,
 }
 
@@ -97,7 +102,13 @@ pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, Comm
         return Err(CommandError::Machining(why));
     }
     let prev_cache = model::toolpath_of(world, &entity);
-    let job = operation::collect_job(world, &prev_operation, name).map_err(|e| machining(name, &e))?;
+    let job = if let operation::OpParams::CustomCode(cc) = &prev_operation.params {
+        StagedJob::CustomCode(cc.clone())
+    } else {
+        StagedJob::Full(Box::new(
+            operation::collect_job(world, &prev_operation, name).map_err(|e| machining(name, &e))?,
+        ))
+    };
     let stamp = operation::op_stamp(world, &prev_operation, name);
     Ok(Staged {
         name: name.to_string(),
@@ -140,7 +151,11 @@ impl Staged {
     }
 
     pub(super) fn finish(self) -> Result<GenerateOperation, CommandError> {
-        let (path, warnings) = operation::run_job(self.job).map_err(|e| machining(&self.name, &e))?;
+        let (path, warnings) = match self.job {
+            StagedJob::Full(job) => operation::run_job(*job),
+            StagedJob::CustomCode(cc) => operation::custom_code_op::generate_custom_code(&cc, &self.name),
+        }
+        .map_err(|e| machining(&self.name, &e))?;
         let stamp = self.stamp.ok_or_else(|| {
             CommandError::Machining(format!(
                 "{}: its tool or geometry source vanished mid-generation",

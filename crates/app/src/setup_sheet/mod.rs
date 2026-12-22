@@ -158,6 +158,11 @@ pub fn render_all(world: &World) -> Vec<(String, String)> {
 #[must_use]
 pub fn simulate_verdict(world: &World) -> String {
     let line = sim_line(world);
+    let line = if crate::posting_custom_code::has_active_custom_code(world) {
+        format!("{line}; custom code not checked")
+    } else {
+        line
+    };
     // #1168: a verdict the field engine judged says so, never silently.
     match crate::stock_sim::carry_engine_note() {
         Some(note) => format!("{line} ({note})"),

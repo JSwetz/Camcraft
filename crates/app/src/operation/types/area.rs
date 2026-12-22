@@ -299,6 +299,7 @@ pub fn area_unsupported(kind: OpType) -> Option<String> {
         OpType::CenterPunch => {
             format!("a {kind} marks the centres of its picked circles - pick the circles instead of a boundary")
         }
+        OpType::CustomCode => format!("a {kind} writes verbatim NC lines - there is no area to bound"),
         OpType::WireContour => {
             format!("a {kind} cuts its picked profile through the workpiece - pick the profile instead of a boundary")
         }

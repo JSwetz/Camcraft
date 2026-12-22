@@ -18,12 +18,12 @@ fn each_gate_problem_kind_has_its_own_stable_name() {
             "workholding_rpm", "sheet_job", "part_in_spindle", "carried_stock", "machine_limits",
             "feed_rating", "synced_feed", "index_swing", "swing_pivot", "swing_standing",
             "fixture", "carried_fixture", "probe", "do_not_touch", "pattern_copy", "post_serves",
-            "shared_offset_word", "empty_program",
+            "shared_offset_word", "empty_program", "custom_code",
         ]
     );
     assert_eq!(names.iter().collect::<HashSet<_>>().len(), names.len(), "one name for each kind");
     let warn: Vec<&str> = PostWarningKind::ALL.iter().map(|k| k.name()).collect();
-    assert_eq!(warn, ["post_mismatch", "example_condition", "yaw_bake"]);
+    assert_eq!(warn, ["post_mismatch", "example_condition", "yaw_bake", "custom_code_risk_accepted"]);
 }
 
 /// A text with the join separator of the refusal is one problem with one

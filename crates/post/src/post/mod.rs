@@ -33,7 +33,7 @@ pub mod cnc_thread;
 pub mod cnc_signal;
 pub mod cnc_torch;
 pub mod cnc_jet;
-mod coolant;
+mod coolant; pub mod custom_code;
 pub mod dialect;
 pub mod end_units;
 pub mod engine;

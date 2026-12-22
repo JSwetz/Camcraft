@@ -239,6 +239,6 @@ pub(crate) fn excess_aware(params: &OpParams) -> bool {
         Section::Plasma | Section::Waterjet | Section::Laser => true,
         // #532: the wire's kerf law is not excess-aware yet either.
         // #541: nor the sinker's burn verdict.
-        Section::WireEdm | Section::Sinker => false,
+        Section::WireEdm | Section::Sinker | Section::Utility => false,
     }
 }

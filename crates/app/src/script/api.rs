@@ -351,10 +351,10 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     } else {
         json!({ "ok": false, "problems": [], "problem_kinds": [], "skipped": "an operation is stale or never generated - regenerate before judging the program" })
     };
-    // #5942: an incomplete path is current and correct; it does not gate.
-    let ops_ok = operations
-        .iter()
-        .all(|o| o["suppressed"] == json!(true) || o["status"] == json!("ok") || o["status"] == json!("incomplete"));
+    let ops_ok = operations.iter().all(|o| {
+        o["suppressed"] == json!(true)
+            || matches!(o["status"].as_str(), Some("ok" | "incomplete" | "not_checked"))
+    });
     let held_by: Vec<String> = scope
         .iter()
         .filter(|(_, e, _)| holds_post(env, e))

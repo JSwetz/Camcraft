@@ -93,17 +93,14 @@ fn shown_for_is_the_machine_filter() {
     // listed, whatever else changes.
     assert_eq!(
         operation::shown_for(Kind::Mill),
-        [Section::Mill2D, Section::Mill3D, Section::Drilling, Section::Probing, Section::MultiAxis]
+        [Section::Mill2D, Section::Mill3D, Section::Drilling, Section::Probing, Section::MultiAxis, Section::Utility]
     );
-    assert_eq!(operation::shown_for(Kind::Lathe), [Section::Drilling, Section::Turning]);
-    // A mill-turn shows every section but the plasma table's (#670):
-    // it spins steel, it strikes no arc - and a plasma table shows its
-    // own section alone.
+    assert_eq!(operation::shown_for(Kind::Lathe), [Section::Drilling, Section::Turning, Section::Utility]);
     assert_eq!(
         operation::shown_for(Kind::MillTurn),
-        [Section::Mill2D, Section::Mill3D, Section::Drilling, Section::Probing, Section::MultiAxis, Section::Turning]
+        [Section::Mill2D, Section::Mill3D, Section::Drilling, Section::Probing, Section::MultiAxis, Section::Turning, Section::Utility]
     );
-    assert_eq!(operation::shown_for(Kind::Plasma), [Section::Plasma]);
+    assert_eq!(operation::shown_for(Kind::Plasma), [Section::Plasma, Section::Utility]);
     // The per-kind word behind the section list: a section shows
     // exactly when `kinds_for` is non-empty, and the lathe's Drilling
     // section carries the Drill kind alone.
@@ -333,7 +330,8 @@ fn the_probe_appends_its_id_and_lists_in_probing() {
     assert_eq!(KindInfo::ALL[48].ty, operation::OpType::RotaryFlow);
     assert_eq!(KindInfo::ALL[49].ty, operation::OpType::LaserProfile);
     assert_eq!(KindInfo::ALL[50].ty, operation::OpType::CenterPunch);
-    assert_eq!(KindInfo::ALL[KIND_COUNT - 1].ty, operation::OpType::RotaryGuided);
+    assert_eq!(KindInfo::ALL[51].ty, operation::OpType::RotaryGuided);
+    assert_eq!(KindInfo::ALL[KIND_COUNT - 1].ty, operation::OpType::CustomCode);
     assert_eq!(KindInfo::ALL[13].ty, operation::OpType::Pocket3D, "Pocket3D keeps id 13");
     assert_eq!(KindInfo::ALL[37].ty, operation::OpType::BoringTurning, "the turning tail keeps 37");
     let of = |s: Section| -> Vec<operation::OpType> { s.kinds().into_iter().map(|i| KindInfo::ALL[i].ty).collect() };

@@ -29,6 +29,9 @@ pub(super) fn check_xy_ops(world: &World, machine: &Machine, ops: &[(String, Ent
     }
     for (name, e) in ops {
         let op = model::operation_of(world, e).ok_or_else(|| format!("{name}: lost its operation"))?;
+        if matches!(op.params, crate::operation::OpParams::CustomCode(_)) {
+            continue;
+        }
         if op.params.kind().info().family() != c.family {
             say(&mut out, format!("{name}: a {w} machine admits only {w} operations"));
         }

@@ -252,10 +252,9 @@ pub(super) fn op_stamp_before_5998(world: &World, op: &Operation, op_name: &str)
 }
 
 fn op_stamp_salted(world: &World, op: &Operation, op_name: &str, version: u64, salt_5678: bool, salt_5998: bool) -> Option<GenStamp> {
+    if let OpParams::CustomCode(cc) = &op.params { return Some(super::custom_code_op::stamp(cc, version)); }
     let base = stamp_at(world, &op.tool, &op.src, &op.params, op_name, op.setup.as_deref(), version)?;
-    if op.area.is_default() {
-        return Some(base);
-    }
+    if op.area.is_default() { return Some(base); }
     let a = &op.area;
     let mut h = std::hash::DefaultHasher::new();
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());

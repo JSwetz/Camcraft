@@ -60,6 +60,11 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
         row["failure"] = f;
     }
     mark_incomplete(&env.world, entity, status, &mut row);
+    if status == OpStatus::Ok
+        && op.as_ref().is_some_and(|o| matches!(o.params, crate::operation::OpParams::CustomCode(_)))
+    {
+        row["status"] = json!("not_checked");
+    }
     row
 }
 

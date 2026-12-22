@@ -72,6 +72,9 @@ pub(super) fn check_plasma_ops(
 
     for (name, e) in ops {
         let op = model::operation_of(world, e).ok_or_else(|| format!("{name}: lost its operation"))?;
+        if matches!(op.params, crate::operation::OpParams::CustomCode(_)) {
+            continue;
+        }
         if !cuts_plasma(&op) {
             let kind = op.params.kind();
             say(

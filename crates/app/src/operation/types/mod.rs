@@ -50,7 +50,7 @@ mod waterjet;
 // #4081: the laser profile, on the waterjet's lead, side and tab types.
 mod laser;
 // #4587: the center punch's stored parameters.
-mod punch;
+mod punch; mod custom_code;
 mod wire_edm;
 // A wire thread insert (STI) declared on a Thread operation.
 mod thread_insert;
@@ -79,6 +79,7 @@ pub use plasma::{PlasmaComp, PlasmaOp};
 pub use waterjet::{JetLead, JetSide, JetTabsOp, TabOverrideOp, WaterjetOp};
 pub use laser::LaserOp;
 pub use punch::{CenterPunchOp, MarkHead};
+pub use custom_code::CustomCodeOp;
 pub use sinker::{
     SinkerBurnOp, SinkerDatum, SinkerOrbit, SinkerOrbitKind, SinkerPass, SinkerSide,
     SinkerSideBurnOp, SinkerSideDirection,

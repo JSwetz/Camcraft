@@ -119,7 +119,7 @@ fn source_region(
             slice::project(&material.facets, FOOTPRINT_SAMPLES).map_err(from_slice)
         }
         // The probe bounds no area (#108): its generation never asks.
-        OpParams::Probe { .. } => Err(GenError::Invalid("a probe has no machining region".into())),
+        OpParams::Probe { .. } | OpParams::CustomCode(_) => Err(GenError::Invalid("this operation has no machining region".into())),
         // The sinker burn bounds no area (#541): its face is the electrode's.
         OpParams::SinkerBurn(_) | OpParams::SinkerSideBurn(_) => Err(GenError::Invalid("a sinker burn has no machining region".into())),
         // The plasma cut goes THROUGH the plate (#670): what it can cut

@@ -1228,7 +1228,7 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
         }
         // The probe draws only its clearance plane (#108): its touches
         // are points, not a window.
-        operation::OpParams::Probe { .. } => {}
+        operation::OpParams::Probe { .. } | operation::OpParams::CustomCode(_) => {}
         // #4587: the center punch draws its Top - the plane a mark
         // stands on; nothing goes below it.
         operation::OpParams::CenterPunch(operation::CenterPunchOp { top_z, .. }) => {

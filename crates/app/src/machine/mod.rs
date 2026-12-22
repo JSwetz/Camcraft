@@ -166,7 +166,7 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         !model::find_by_name(world, name).and_then(|e| model::tool_of(world, &e)).is_some_and(|t| t.manual_load)
     };
     let names: Vec<String> = ops.iter()
-        .filter_map(|(_, e)| model::operation_of(world, e).map(|op| op.tool.clone()))
+        .filter_map(|(_, e)| model::operation_of(world, e).filter(|op| op.params.kind().info().mounts_tool()).map(|op| op.tool.clone()))
         .filter(|name| in_changer(name))
         .collect();
     out.check_tool_count(machine, &names.iter().map(String::as_str).collect::<Vec<_>>());
@@ -175,6 +175,9 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
     let mut spans: Vec<(Option<String>, camcraft_post::machine::Extent)> = Vec::new();
     for (name, e) in &ops {
         let op = model::operation_of(world, e).ok_or_else(|| format!("{name}: lost its operation"))?;
+        if matches!(op.params, crate::operation::OpParams::CustomCode(_)) {
+            continue;
+        }
         let tool_entity = model::find_by_name(world, &op.tool)
             .ok_or_else(|| format!("{name}: tool {} is not in the library", op.tool))?;
         let tool = model::tool_of(world, &tool_entity)

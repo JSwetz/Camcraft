@@ -126,7 +126,7 @@ pub fn check_stream(machine: &super::Machine, text: &str) -> Result<(), String> 
             }
             Record::Param { .. } | Record::Warn { .. } | Record::Part { .. }
             | Record::Transfer { .. } | Record::Comp { .. } | Record::Thread(None)
-            | Record::Plasma(_) | Record::Waterjet(_) => {}
+            | Record::Plasma(_) | Record::Waterjet(_) | Record::CustomCode(_) => {}
         }
     }
     if tool_pending || in_section {
