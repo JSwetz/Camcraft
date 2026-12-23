@@ -27,7 +27,7 @@ fn s_export() -> Value {
 
 fn export_sim_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let directory = req_str(a, "directory")?.trim();
-    let job = crate::sim_job::export_sim_job(&env.world, opt_str(a, "setup")?, std::path::Path::new(directory))
+    let job = crate::sim_job::export_sim_job(env.session.world(), opt_str(a, "setup")?, std::path::Path::new(directory))
         .map_err(|e| format!("sim job not exported: {e}"))?;
     serde_json::to_value(job).map_err(|e| e.to_string())
 }

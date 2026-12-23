@@ -113,6 +113,7 @@ var orgX = 0, orgY = 0, orgZ = 0;
 var smoothTol = 0;
 var smoothMode = "";
 var smoothNoted = false;
+var smoothActive = false;  // #8273: this section wrote G64 ON
 var wcsFlip = "";
 var homedAt = -1;
 var tiltRefused = false;
@@ -368,10 +369,6 @@ function startPreamble() {
   if (coolantOp) writeComment(coolantOp);
   if (wcsFlip) writeComment("WCS FLIP " + wcsFlip);
   if (!checkWcs()) return;
-  if (smoothTol > 0 && !smoothNoted) {
-    smoothNoted = true;
-    writeComment("SMOOTHING " + (smoothMode ? smoothMode.toUpperCase() + " " : "") + flen(smoothTol) + (inch ? " IN" : " MM") + " (SET G64 PRESET AT CONTROL)");
-  }
   var probeStop = spindleWait && !(sRpm > 0);
   var needTool = toolWait && tNo > 0 && tNo !== loadedTool;
   if (needTool) {
@@ -425,6 +422,28 @@ function startPreamble() {
   }
 }
 
+// #8273: per-operation smoothing (#616), only when the stream asks
+// (PARAM Smoothing). CNC12 Mill Operator's Manual v4.20, section 12.23:
+// G64 ON and G64 OFF switch smoothing for the job and change no
+// parameter; G64 ON P1..P99 loads a preset into P220-P231, which stays
+// after the job - never written. The deviation is the control's own
+// setting, so the asked one is stated in a comment, not enforced.
+// Written before the section's first G01/G02/G03 with the spindle on, not
+// at its preamble: a section that turns into a canned cycle (drill, tap,
+// bore) or a spindle-stopped probe never gets G64 ON (Centroid smoothing
+// manual: no smoothing for drilling, tapping, thread milling).
+function smoothOn() {
+  if (!(smoothTol > 0) || smoothNoted) return;
+  smoothNoted = true;
+  writeComment("SMOOTHING " + (smoothMode ? smoothMode.toUpperCase() + " " : "") + flen(smoothTol) + (inch ? " IN" : " MM") + " ASKED - G64 ON USES THE CONTROL TOLERANCE");
+  block(["G64", "ON"]);
+  smoothActive = true;
+}
+function smoothOff() {
+  if (smoothActive) block(["G64", "OFF"]);
+  smoothActive = false;
+}
+
 function endPreamble() {
   if (inCycle) {
     block(["G80"]);
@@ -437,6 +456,7 @@ function endPreamble() {
     compG = "";
     compD = "";
   }
+  smoothOff();
   if (sectionOpen) {
     var ask = String(afterAsk || "").toLowerCase().replace(/[\s_]+/g, "-");
     if (ask === "optional-stop" || ask === "stop" || ask === "home") {
@@ -578,6 +598,7 @@ function onLinear() {
     refuse("linear move has no positive feed rate");
     return;
   }
+  smoothOn();
   var words = ["G01"];
   if (compG) { words.push(compG); if (compD) words.push(compD); compOn = (compG !== "G40"); compG = ""; compD = ""; }
   words.push(wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ));
@@ -605,6 +626,7 @@ function onCircular() {
     refuse("circular move has no positive feed rate");
     return;
   }
+  smoothOn();
   var plane = p.CircularPlane || "XY";
   var planeG = plane === "XZ" ? "G18" : (plane === "YZ" ? "G19" : "G17");
   restorePlane(planeG);
@@ -679,6 +701,8 @@ function onCycle() {
   var p = properties;
   if (checkRotary(p)) return;
   if (!checkSpindleRunning("canned cycle")) return;
+  smoothOff();          // #8273: no smoothing in a canned cycle section
+  smoothNoted = true;
 
   var type = String(p.CycleType || "");
   var dwell = has(p.P) && Number(p.P) > 0 ? Number(p.P) : 0;

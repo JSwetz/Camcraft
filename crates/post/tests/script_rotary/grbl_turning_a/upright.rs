@@ -17,7 +17,7 @@ use camcraft_post::geometry::Point3;
 use camcraft_post::post::{self, cnc, engine, Dump};
 use serde_json::json;
 
-const ANGLES: [f64; 3] = [-4.0, 4.0, 90.0];
+pub(crate) const ANGLES: [f64; 3] = [-4.0, 4.0, 90.0];
 
 /// The tip on the radial of angle `a` about the X axis through the origin.
 fn tip(x: f64, r: f64, a: f64) -> Point3 {
@@ -27,7 +27,7 @@ fn tip(x: f64, r: f64, a: f64) -> Point3 {
 
 /// An operation cut at `a`, then moved to the upright pose by a `back` move; `stated` says if the
 /// two upright moves state their axis. The stream is the one that the app writes.
-fn stream(a: f64, back: MoveKind, stated: bool) -> String {
+pub(crate) fn stream(a: f64, back: MoveKind, stated: bool) -> String {
     let r = if back == Rapid { 30.0 } else { 20.0 };
     let points = [(Rapid, 0.0, 30.0, a), (Feed, 0.0, 20.0, a), (Feed, 5.0, r, a), (back, 6.0, r, 0.0), (Feed, 9.0, 20.0, 0.0)];
     let mut from = tip(0.0, 40.0, a);

@@ -36,19 +36,19 @@ fn import_probe_results(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     let op = req_str(a, "op")?;
     let file = req_str(a, "file")?;
     let units = match opt_str(a, "units")?.map(|u| u.trim().to_ascii_lowercase()).as_deref() {
-        None => units::of(&env.world),
+        None => units::of(env.session.world()),
         Some("mm") => Unit::Millimeters,
         Some("in" | "inch") => Unit::Inches,
         Some(other) => return Err(format!("\"units\" must be \"mm\" or \"inch\", got \"{other}\"")),
     };
-    let cmd = ImportProbeResults::new(&env.world, op, Path::new(file), units).map_err(cmd_err)?;
+    let cmd = ImportProbeResults::new(env.session.world(), op, Path::new(file), units).map_err(cmd_err)?;
     let notes = cmd.notes().to_vec();
     let measurements = cmd.results().entries.len();
     let unit_word = match units {
         Unit::Millimeters => "mm",
         Unit::Inches => "inch",
     };
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({
         "op": op,
         "file": file,

@@ -18,23 +18,23 @@ fn read_back_with(from: &str, to: &str) -> Value {
     let mut got = Value::Null;
     with_script(script, |mut env| {
         crate::mcp::call(&mut env, "load_machine", &json!({ "builtin": "Fehlmann Picomax 55 (iTNC 530)" })).expect("machine");
-        let world = &env.world;
+        let (world, history) = env.session.parts();
         let post = Some(PostRef::Named(KLARTEXT.into()));
-        env.history.execute(world, SetSetupPost::new(world, "Setup1", post).expect("post"));
+        history.execute(world, SetSetupPost::new(world, "Setup1", post).expect("post"));
         let tool = "EM-0400-2FL";
         let def = crate::tools::catalog().into_iter().find(|(name, _)| *name == tool).expect("catalog tool").1;
-        env.history.execute(world, AddTool::new(world, tool, def).expect("tool"));
+        history.execute(world, AddTool::new(world, tool, def).expect("tool"));
         // The Picomax spindle turns 9000 rpm at most.
         crate::mcp::call(&mut env, "edit_tool", &json!({ "name": tool, "patch": { "rpm": 6000.0 } })).expect("speed");
-        let world = &env.world;
+        let (world, history) = env.session.parts();
         let params = OpParams::Face {
             floor_stock: 0.0, holes: Default::default(), blend_turns: true, blend_radius: None,
             tilt: None, stepover: 3.0, clearance_z: Height::fixed(25.0), cut_z: Height::fixed(19.5),
             top_z: None, stepdown: None, feed: 1200.0, plunge_feed: 300.0, climb: true,
             picks: Default::default(),
         };
-        env.history.execute(world, CreateOperation::new(world, "Face1", tool, SrcRef::Stock, params).expect("face"));
-        env.history.execute(world, GenerateOperation::new(world, "Face1").expect("generate"));
+        history.execute(world, CreateOperation::new(world, "Face1", tool, SrcRef::Stock, params).expect("face"));
+        history.execute(world, GenerateOperation::new(world, "Face1").expect("generate"));
         let dir = tempfile::tempdir().expect("post directory");
         let output = dir.path().join("face.h");
         let posted = crate::mcp::call(&mut env, "post", &json!({ "output": output })).expect("posts to a file");

@@ -10,7 +10,7 @@
 
 use super::carry::{Body, LatticeTurn};
 use super::dexel::Dexel;
-use crate::geometry::Point3;
+use crate::geometry::{Point3, Triangle};
 
 /// How close the bisection brings a face found between two centres.
 const FACE_EPS: f64 = 1e-6;
@@ -191,6 +191,22 @@ pub(super) fn image_box(blank: (f64, f64, f64, f64), turn: &LatticeTurn) -> (f64
         by1 = by1.max(p.y);
     }
     (bx0, bx1, by0, by1)
+}
+
+/// The XY box `(x0, x1, y0, y1)` a closed stock mesh clips its volume to
+/// (#8313): the box `Body::on_mesh` gives the column arm's history - the
+/// facets' own bounds, when `FixtureMesh::build` takes them. `None` where
+/// the column arm keeps no history either, so both arms read alike.
+pub(super) fn mesh_blank(facets: &[Triangle]) -> Option<(f64, f64, f64, f64)> {
+    crate::fixture_mesh::FixtureMesh::build(facets).ok()?;
+    let (mut x0, mut x1, mut y0, mut y1) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+    for p in facets.iter().flat_map(|t| [t.a, t.b, t.c]) {
+        x0 = x0.min(p.x);
+        x1 = x1.max(p.x);
+        y0 = y0.min(p.y);
+        y1 = y1.max(p.y);
+    }
+    (x0.is_finite() && x1.is_finite() && y0.is_finite() && y1.is_finite()).then_some((x0, x1, y0, y1))
 }
 
 #[cfg(test)]

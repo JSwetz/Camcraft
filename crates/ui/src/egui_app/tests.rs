@@ -112,6 +112,7 @@ mod pane_fold;
 mod operation_state; mod adaptive_fallback_notes;
 mod fold_card;
 mod fold_shots;
+mod rest_adaptive_shots;
 mod tool_shape_shots;
 mod issues_shots;
 mod double_click_pick;
@@ -221,6 +222,8 @@ mod tool_library_frame;
 mod tool_library_rename;
 // #4506: Duplicate guards the holder, body and stack drafts.
 mod tool_library_drafts_4506;
+// #8275: the footer Apply writes every draft; leaving asks first.
+mod tool_library_unapplied_8275;
 // #3894: the 3D and side preview of the tool library window's editor.
 mod tool_library_preview;
 // #3895: the holder, gauge length and stick-out in the tool library window.
@@ -437,6 +440,8 @@ mod first_ctrl_click;
 mod setups_declutter;
 // #870: the WCS page's footer and its origin in words.
 mod wcs_footer;
+// #8276: the Stock page's footer and draft reset on close.
+mod stock_footer;
 // #1206: each setup's own Machine and Post pages pick its own mount.
 mod setup_mount_pages;
 // #1515: a pick on one setup never re-mounts another.
@@ -1261,7 +1266,8 @@ fn every_field_lives_on_exactly_one_section() {
                     vec!["Clearance Z", "Levels", "Top Z", "Bottom Z", "Stepdown"],
                 ),
                 // #1512: the load sets the step, so no Stepover row.
-                ("Passes", vec!["Stock to leave", "Optimal load (% of D)"]),
+                // #2884: the rest group rides Passes, as the Pocket's does.
+                ("Passes", vec!["Stock to leave", "Optimal load (% of D)", "Rest machining"]),
                 ("Lead in / Lead out", vec!["Entry", "Level to level", "Between levels", "Between passes"]),
                 ("Feeds", vec!["Feed", "Plunge feed", "Climb milling"]),
             ],

@@ -88,37 +88,39 @@ pub(super) fn span(b: &mut PathBuilder, lap: &FinishLap, run: &ContourArcs, z: f
     let (Some(&seam), Some(&corner), Some(&back), Some(&(out, lift))) = ends else {
         return Err(refuse("found no straight lead or lap to compensate"));
     };
-    let line = |b: &mut PathBuilder, q: Point2, rise: f64| b.push(MoveKind::Feed, Point3::new(q.x, q.y, z + rise), Some(cp.feed));
+    let lf = cp.links.approach.lead_feed(cp.feed);
+    let line = |b: &mut PathBuilder, q: Point2, rise: f64, f: f64| b.push(MoveKind::Feed, Point3::new(q.x, q.y, z + rise), Some(f));
     let first = b.moves_len();
-    line(b, seam, 0.0);
-    line(b, corner, 0.0);
+    line(b, seam, 0.0, lf);
+    line(b, corner, 0.0, cp.feed);
     parts(b, &run.lap, z, cp.feed);
-    line(b, back, 0.0);
-    line(b, out, lift);
+    line(b, back, 0.0, cp.feed);
+    line(b, out, lift, lf);
     let last = b.moves_len().saturating_sub(1);
     push_span(b, &SpanCtx { prog, p: cp, picked: None }, first, last)
 }
 
 /// The moves of one lap with straight leads or none, In computer (#8182):
 /// the lead in, the half edge to the first corner, the fitted lap, the half
-/// edge back to the seam and the lead out, each line that has a length.
-pub(super) fn lines(b: &mut PathBuilder, lap: &FinishLap, run: &ContourArcs, z: f64, feed: f64) -> Result<(), GenError> {
+/// edge back to the seam and the lead out, each line that has a length;
+/// the leads at the lead feed `lf` (#8310).
+pub(super) fn lines(b: &mut PathBuilder, lap: &FinishLap, run: &ContourArcs, z: f64, (feed, lf): (f64, f64)) -> Result<(), GenError> {
     let pts = lap.lap();
     let n = pts.len();
     let ends = (lap.lead_in().last(), pts.get(1), n.checked_sub(1).and_then(|k| pts.get(k)), lap.lead_out().last());
     let (Some(&seam), Some(&corner), Some(&back), Some(&(out, lift))) = ends else {
         return Err(refuse("found no lead or lap to program"));
     };
-    let line = |b: &mut PathBuilder, q: Point2, rise: f64| {
+    let line = |b: &mut PathBuilder, q: Point2, rise: f64, f: f64| {
         let (at, to) = (b.at(), Point3::new(q.x, q.y, z + rise));
         if (to.x - at.x).hypot(to.y - at.y) > 0.0 || to.z != at.z {
-            b.push(MoveKind::Feed, to, Some(feed));
+            b.push(MoveKind::Feed, to, Some(f));
         }
     };
-    line(b, seam, 0.0);
-    line(b, corner, 0.0);
+    line(b, seam, 0.0, lf);
+    line(b, corner, 0.0, feed);
     parts(b, &run.lap, z, feed);
-    line(b, back, 0.0);
-    line(b, out, lift);
+    line(b, back, 0.0, feed);
+    line(b, out, lift, lf);
     Ok(())
 }

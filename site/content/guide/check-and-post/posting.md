@@ -32,7 +32,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | TinyG | `tinyg.cps` | Synthetos TinyG | `tinyg-3axis.mch` |
 | LinuxCNC | `linuxcnc.cps` | LinuxCNC RS274NGC | `linuxcnc-3axis.mch`, `linuxcnc-4axis.mch` |
 | Grbl 1.1 | `grbl.cps` | Grbl 1.1 | `grbl-3axis.mch`, `grbl-4axis.mch` (needs a Grbl build with an A axis; not verified on a machine) |
-| FluidNC | `fluidnc.cps` | FluidNC; not verified on a machine | `fluidnc-3040.mch` (typical 3040 router values; confirm them for your machine) |
+| FluidNC | `fluidnc.cps` | FluidNC; not verified on a machine | `fluidnc-3040.mch` (typical 3040 router values; confirm them for your machine), `fluidnc-4axis.mch` (an A axis; an example to fill in) |
 | Grbl 1.1 Laser | `grbl-laser.cps` | Grbl 1.1 laser mode; not verified on a control | `grbl-laser.mch` |
 | Doosan DNM | `doosan-dnm.cps` | Fanuc 0i/31i-M on Doosan DNM | `doosan-dnm-3axis.mch`, `doosan-dnm.mch` |
 | Makera Carvera | `carvera.cps` | Makera Carvera | `makera-carvera.mch`, `makera-carvera-air.mch`, `makera-z1.mch`, `makera-z1-pro.mch` |
@@ -276,6 +276,20 @@ path in the label. Check this path when two scripts have similar names.
   program ends with A at the angle of its last operation; the next program
   states its own A first. Every other machine file refuses a tilted move, as
   before. This output is not verified on a machine: run an air cut first.
+- **FluidNC A axis:** the FluidNC post writes the same A output, with the
+  same refusals, for the machine model "FluidNC 4-axis" only
+  (`fluidnc-4axis.mch`; keep that name when you change the file). The `a:`
+  axis of your FluidNC configuration must state its steps per degree. State
+  the `max_rate_mm_per_min` of each axis as its `max_normal_speed` in the
+  machine file. The post checks the programmed A against the A travel of the
+  machine file. It cannot see the A work offset, so the check assumes an
+  offset of 0. With any other A offset, set `soft_limits: true` and the real
+  `max_travel_mm` for the `a:` axis: FluidNC does not check the travel by
+  default. Keep `idle_ms` at 255, so that the table also holds its angle at a
+  stop. Home the machine before each program. A does not roll over, so an
+  index across the +/-180 seam turns the long way, close to a full turn, at the
+  safe Z: the part and the fixture must clear that whole swing there. This
+  output is not verified on a machine: run an air cut first.
 - **Tormach indexed A:** after an index, a section that does not state its
   first A angle is refused, unless the section declares fixed vertical
   milling.

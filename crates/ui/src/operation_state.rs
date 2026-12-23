@@ -204,13 +204,16 @@ impl OperationState {
     }
 }
 
+/// One cached hold: its key, the hold and the chip-pair phrase (#8143).
+type HoldEntry = (HoldInputs, PostHold, Option<String>);
+
 /// The post hold of each operation, computed once per change, not per
 /// frame (#6123): `operation::post_hold` clones the path and runs the live
 /// first-traverse recheck. `State` owns it (in the Issues card's caches);
 /// the post gate never reads it.
 #[derive(Default)]
 pub(crate) struct PostHoldCache {
-    holds: RefCell<HashMap<Entity, (HoldInputs, PostHold)>>,
+    holds: RefCell<HashMap<Entity, HoldEntry>>,
     /// The edit revision the entries were computed at. A new revision
     /// clears them all (every entry is stale then), so deleted operations
     /// and earlier documents leave nothing behind.
@@ -228,15 +231,23 @@ impl PostHoldCache {
             self.at.set(Some(doc));
         }
         let inputs = operation::hold_inputs(w, e);
-        if let Some((i, hold)) = self.holds.borrow().get(e)
+        if let Some((i, hold, _)) = self.holds.borrow().get(e)
             && *i == inputs
         {
             return *hold;
         }
+        // #8143: the chip pair clones the operation and the tool, so it is judged here, on a miss
+        // only: the edit revision above is its key (every edit of its inputs is a command).
         let hold = operation::post_hold(w, e);
+        let phrase = camcraft_app::chip_pair::of_entity(w, e).map(|f| f.phrase);
         self.computed.set(self.computed.get() + 1);
-        self.holds.borrow_mut().insert(*e, (inputs, hold));
+        self.holds.borrow_mut().insert(*e, (inputs, hold, phrase));
         hold
+    }
+
+    /// #8143: the chip-pair phrase of `e` as of its last hold, with no new judgement.
+    pub(crate) fn chip_phrase(&self, e: &Entity) -> Option<String> {
+        self.holds.borrow().get(e).and_then(|(_, _, p)| p.clone())
     }
 
     /// How many holds were computed (the frame-cost test reads it).
@@ -250,6 +261,17 @@ impl PostHoldCache {
     pub(crate) fn entries(&self) -> usize {
         self.holds.borrow().len()
     }
+}
+
+/// #8143: " Chip load x1.50 of the Mild steel table for T3." for an operation whose feed and posted
+/// speed pair is over the cutting-data table, else empty. Read after the operation's state (which
+/// fills the cache): no judgement runs per frame (#2201). The Issues rows end with it.
+#[must_use]
+pub(crate) fn chip_tail(state: &crate::state::State, e: &Entity) -> String {
+    state.checks_cache.holds.chip_phrase(e).map_or_else(String::new, |mut phrase| {
+        phrase.get_mut(..1).map(str::make_ascii_uppercase);
+        format!(" {phrase}.")
+    })
 }
 
 /// #6108: the operation's estimated time, "est 0:48", by the tool list's

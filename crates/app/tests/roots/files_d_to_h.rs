@@ -115,6 +115,8 @@ mod f0_feature_pick_wire;
 mod f0_fidelity_copies;
 #[path = "../fine_bore_cycle.rs"]
 mod f0_fine_bore_cycle;
+#[path = "../finish3d_bent_chords.rs"]
+mod f0_finish3d_bent_chords;
 #[path = "../finish3d_direction.rs"]
 mod f0_finish3d_direction;
 #[path = "../finish3d_holder_tilt.rs"]

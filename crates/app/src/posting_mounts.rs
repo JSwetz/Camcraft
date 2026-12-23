@@ -344,6 +344,7 @@ fn post_each(
             .filter(|(name, _)| model::find_by_name(world, name).is_some_and(|e| member(world, &e, &mount.setups)))
             .cloned()
             .collect();
+        let own_names: Vec<String> = own.iter().map(|(n, _)| n.clone()).collect();
         let records = join_streams(own);
         let mount_post = explicit_post.or_else(|| explicit.is_none().then_some(&mount.post));
         let mount_setup = mount.setups.first().map(String::as_str);
@@ -363,7 +364,7 @@ fn post_each(
         // #3596: an EXAMPLE condition row is a notice, not blocking.
         let bake = super::wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, mount_post, Some(&cps));
         let (warnings, warning_kinds) =
-            super::gate_kind::posted_warnings(super::post_mismatch_warning(&mount.machine.1, mount_post, &cps), out.notices, bake);
+            super::gate_kind::posted_warnings(super::post_mismatch_warning(&mount.machine.1, mount_post, &cps), out.notices, bake, crate::chip_pair::warning_texts(world, Some(&own_names)));
         files.push(PostedMount {
             path,
             mount,

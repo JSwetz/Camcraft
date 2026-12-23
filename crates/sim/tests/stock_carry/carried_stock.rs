@@ -8,7 +8,8 @@
 //! Gate map (#637): covers sim::stock_sim::carried (CarriedStock,
 //! FieldBody, clip_columns_under, lattice_of_grid), carried_read
 //! (FieldBody::body), carry (Body::volume's blank clip),
-//! carry_bounds (blank_xy, image_box) - the #8289 blank clip on both engines.
+//! carry_bounds (blank_xy, image_box, mesh_blank) - the #8289 and #8313
+//! blank clip on both engines.
 //! Provenance: our own fixtures.
 
 use camcraft_sim::cl::{Move, MoveKind};
@@ -280,4 +281,25 @@ fn the_field_read_back_clips_its_volume_to_the_blank() {
             carried.volume()
         );
     }
+}
+
+/// #8313: a closed mesh stock (the from-model stock) reads the same volume
+/// on both engines. The column arm's `Body::on_mesh` clips its columns to
+/// the mesh's XY box; the field arm's mesh read-back clips to the same box,
+/// and the box rides a carry like the lattice does.
+#[test]
+fn a_mesh_stock_reads_the_same_volume_on_both_engines() {
+    // 20.3 x 12.3 x 7.3 over the 0.5 cell: the lattice overhangs the mesh.
+    let mesh: Vec<Triangle> = cube(p(X0, Y0, FLOOR), p(X0 + 20.3, Y0 + 12.3, TOP)).facets.to_vec();
+    let blank = 20.3 * 12.3 * (TOP - FLOOR);
+    let dex = Dexel::from_facets(&mesh, CELL).expect("mesh grid");
+    let column = Body::on_mesh(dex.clone(), &mesh).volume();
+    assert!((column - blank).abs() < 1e-6 * blank, "column {column} vs blank {blank}");
+    let field = FieldBody::mesh(lattice_of_grid(&dex), &mesh, FIELD_BAND).expect("field mesh");
+    let read = field.clone().body().expect("read-back").volume();
+    assert!((read - column).abs() < 1e-6 * blank, "field {read} vs column {column}");
+    // The box rides the carry: a quarter turn keeps the clipped volume.
+    let q = turn([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], [0.0, 0.0, 0.0]);
+    let turned = field.carry(&q).body().expect("read-back").volume();
+    assert!((turned - column).abs() < 1e-6 * blank, "turned {turned} vs column {column}");
 }

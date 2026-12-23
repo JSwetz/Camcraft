@@ -95,6 +95,7 @@ const SIDES: &[(&str, &str, &str)] = &[
 /// why: its sides are not the physical ones.
 const OPEN: &[(&str, &str)] = &[
     ("fluidnc-3040.mch", "a generic class: 3040 routers are built with a moving gantry and with a moving table"),
+    ("fluidnc-4axis.mch", "a controller profile: it names no machine"),
     ("g-edm.mch", "a template: each build is different"),
     ("grbl-3axis.mch", "a controller profile: it names no machine"),
     ("grbl-4axis.mch", "a controller profile: it names no machine"),

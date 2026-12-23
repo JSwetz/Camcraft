@@ -208,6 +208,8 @@ mod f0_stock_play_cost_bench;
 mod f0_stock_play_picture;
 #[path = "../stock_play_stop.rs"]
 mod f0_stock_play_stop;
+#[path = "../stock_material_in_force.rs"]
+mod f0_stock_material_in_force;
 #[path = "../stock_shape_stream.rs"]
 mod f0_stock_shape_stream;
 #[path = "../stock_sim_document.rs"]

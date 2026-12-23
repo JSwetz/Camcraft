@@ -74,6 +74,7 @@ fn assert_world_keeps_hit(world: &flecs_ecs::prelude::World, angle: f64, check_y
         turning: &boxes,
         fixed: &[],
         axis: None,
+        chain: None,
     };
     let steel = MeshSteel {
         fixtures: &meshes,
@@ -275,6 +276,7 @@ fn step_reference_profile_keeps_collision_results_through_library_and_undo() {
             turning: &current_boxes,
             fixed: &[],
             axis: None,
+            chain: None,
         };
         let steel = MeshSteel {
             fixtures: &meshes,

@@ -101,7 +101,8 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         v.holders.hide_dims = hide;
     }
     match ask {
-        Some(Ask::Tool(name)) => state.open_tool_in_library(&name),
+        // #8275: asks first while the editor holds drafts of another tool.
+        Some(Ask::Tool(name)) => super::leave_prompt::open_tool(state, &name),
         Some(Ask::Copy(id)) => state.queue_component(crate::state::ComponentAction::CopyAsUser { id }),
         None => {}
     }

@@ -128,7 +128,7 @@ fn generate_and_post(world: &World, h: &mut History, case: Case, tool: &str, src
     let e = model::find_by_name(world, "OP").expect("op");
     let op = e.entity_view(world).try_get::<&Operation>(Clone::clone).expect("Operation");
     let cached = model::toolpath_of(world, &e).ok_or_else(|| format!("no path: {:?}", operation::status_of(world, &e)))?;
-    assert!(!cached.path.moves.is_empty(), "{case:?}: empty toolpath");
+    assert!(!cached.path.moves.is_empty() && camcraft_app::chip_pair::feeds::unlisted(&op.params, &cached.path).is_empty(), "{case:?}: empty toolpath, or a feed that the chip check does not read (#8143)");
     if case == Case::Modelled {
         return Ok((cached.path, String::new(), op));
     }

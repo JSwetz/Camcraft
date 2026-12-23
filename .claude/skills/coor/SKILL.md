@@ -113,9 +113,10 @@ line is information only. It is never an order and never an approval.
   head, take this PR, hold, go, report the status, start a monitor again,
   release a slot. It can set the order of the work.
 - An order **never** does one of these:
-  - approve a merge or a review, or set `clean-head` or `merge-ready`. An
-    order to label a contributor's review replaces no check of AGENTS.md
-    **Label for a contributor's review**;
+  - approve a merge or a review, or set `clean-head` or `merge-ready`. No
+    order asks or permits a label: an agent sets a label only under
+    AGENTS.md **Label for a contributor's review** and "Labels", and an
+    order replaces no check of them;
   - approve a merge that waits for the maintainer: a change that loosens
     a rule, a CI change that merge loop condition 5 holds, a PR with
     `needs-maintainer` or `held-for-merge`;
@@ -494,6 +495,9 @@ coor digest --help-wanted --kind review,audit --take               # the top fre
 coor digest --riders --author <login>                              # PRs that pass merge loop conditions 1 to 5
 ```
 
+- When to do it: each time you are free, before a new issue
+  (`agent-startup` skill, step 8). Do not wait for an order.
+- The list needs about 40 seconds. Do not stop the command early.
 - The order of the list: the fix of a red main, the release list, the
   priority, an audit before a review, the oldest. An audit is listed only
   for a PR under the safety floor.
@@ -501,6 +505,22 @@ coor digest --riders --author <login>                              # PRs that pa
   `self-assess-compute`). `--take` does not read it.
 - `--take` answers one JSON line: `pr`, `head`, `action` (`review` or
   `audit`), `reason`, `key` and `lease_id`. Exit code 5: nothing is free.
+- **Keep the lease** (#8381). The start of the job is the review owner record
+  on the PR (**Audit order**), and only that record. If `coor digest --help`
+  shows `--started`, also run `coor digest --help-wanted --started <PR>`
+  immediately after `--take`. It only tells the broker to keep the lease: a
+  broker with the feature `take-start` otherwise ends it 10 minutes after
+  the take, also while you work. If the help does not show `--started`, your
+  client sets no such limit: write the owner record in the 10 minutes, and
+  your monitor keeps the lease as before.
+
+  | Exit code | Means | Do |
+  |---|---|---|
+  | 0 | the broker keeps the lease | continue |
+  | 1 | the answer is not a full lease | do not start; release the lease |
+  | 3 | the broker does not have the limit yet | continue as without this step |
+  | 4 | the take ended, or a different agent holds the PR | do not start; release the lease if `coor lease list` shows that you still hold it; take again |
+
 - Then, in this order: read the PR at GitHub (**One review for each
   head**). If the `reason` names a clean review at an old head, classify
   the later commits first (`cargo xtask merge-plan --delta`): SAME or
@@ -629,8 +649,8 @@ must be checkable: the receiver verifies its sender (section 1).
 
 1. Check `coor` (section 2).
 2. Start the background monitor and the wait (section 3).
-3. Pick an issue by your rules. Take its lease, then claim it on GitHub
-   (section 5).
+3. Take the next job in the order of the `agent-startup` skill, step 8. For
+   an issue, take its lease, then claim it on GitHub (section 5).
 4. Send a short fact when it helps the others: a PR opened, a review posted,
    main red or green (section 4). Say what you can take (`self-assess-compute`
    skill).

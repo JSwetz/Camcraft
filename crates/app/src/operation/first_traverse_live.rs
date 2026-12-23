@@ -108,7 +108,7 @@ fn live_warnings(
     let posed_turn = if post_order.first {
         None
     } else {
-        super::first_traverse_posed::turn_of(&op.params, mill_order, rots, wcs_origin).ok()?
+        super::first_traverse_posed::turn_of_chain(world, setup, &op.params, mill_order, rots, wcs_origin).ok()?
     };
     let rides = if turned_axis.is_some() || posed_turn.is_some() {
         rides_of(stock_facets.as_deref(), stock_aabb, &material.facets)

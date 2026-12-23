@@ -104,7 +104,7 @@ mod stamp_deburr;
 mod stamp_tool;
 mod stamp_deburr_holder;
 pub use stamp::*;
-mod stamp_stock;
+mod stamp_stock; mod stamp_8208;
 pub use stamp_stock::reads_setup_stock;
 pub(crate) use stamp_stock::write_setup_stock;
 mod material;
@@ -390,6 +390,7 @@ mod post_hold;
 pub use post_hold::{hold_inputs, post_hold, status_word, HoldInputs, PostHold};
 pub use first_traverse_live::{effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings, post_warning, finding_of};
 mod first_traverse_posed;
+pub(crate) use first_traverse_posed::turns_work;
 mod first_traverse_table;
 // #5798: the stock and part top in a tilted frame.
 mod tilted_top;

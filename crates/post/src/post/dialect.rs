@@ -123,6 +123,18 @@ pub fn turns_rotaries_first(cps: &str) -> Result<bool, PostError> {
     Ok(v.as_boolean() == Some(true))
 }
 
+/// Whether the script runs the non-RTCP AC trunnion pass on its
+/// simultaneous sections (#3590): it declares
+/// `trunnionInverseKinematics = true`, the pass's own test
+/// (`trunnion_ik::declared`). A script that does not gets the stream's
+/// sections untouched and writes their rotary words itself.
+///
+/// # Errors
+/// A script that does not load is a clean refusal, as everywhere.
+pub fn runs_trunnion_pass(cps: &str) -> Result<bool, PostError> {
+    super::trunnion_ik::declared(&mut Script::load(cps)?)
+}
+
 /// Whether the script's manifest declares `traverseAtAxisTop = true`
 /// (#5769): in each section it retracts the tool axis to the top of its
 /// travel, stops for the operator's check of the tip height and the X/Y

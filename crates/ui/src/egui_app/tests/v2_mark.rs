@@ -3,7 +3,8 @@
 //! (while it is the selected operation) and on its row of the operation
 //! list ("V2" in the place of the state word, "experimental" in the row's
 //! tooltip); with it off, no row and no strip shows it; a project saved with a
-//! V2 path shows it again after it is opened. The mark reads the app's one
+//! V2 path shows it again after it is opened: the strip at once, the row when
+//! V2 is on (with V2 off the path is stale, #8181). The mark reads the app's one
 //! test (`planner_choice::is_v2_path`), the same that holds the post.
 //! Provenance: our own tests; the job is the square pocket of
 //! `crates/app/tests/view_prefs/planner_compare_square.rs` (#7776).
@@ -216,5 +217,21 @@ fn a_project_saved_with_a_v2_path_shows_the_mark_after_it_is_opened() {
     st.drain_actions();
     assert_eq!(st.project_path.as_deref(), Some(file.as_path()), "{}", st.status);
     assert!(!st.debug_v2_paths);
-    assert_marked(&mut h, "reopened");
+    // The stamp digests the planner choice (#8181): under V2 off the V2 path
+    // is Stale, and the state word wins over the mark on the row.
+    let e = model::find_by_name(&st.world, OP).expect("op");
+    assert_eq!(operation::status_of(&st.world, &e), OpStatus::Stale, "a V2 path opened with V2 off");
+    let (rows, leaves) = panes::browser_rows(st);
+    let row = &rows[leaves.iter().position(|l| *l == Leaf::Op(OP.into())).expect("the op row")];
+    assert_eq!(row.mark, Some(V2_ROW_MARK), "the path on record is still V2");
+    assert_eq!(count_on_row(row), "stale", "the state word wins over the mark");
+    select(&mut h, OP);
+    let texts = super::structural::painted(&h);
+    assert!(texts.iter().any(|(t, _)| t == "stale"), "the stale word is drawn");
+    assert_eq!(painted_marks(&h), (0, 1), "V2 off: the status strip's chip, no V2 mark over the stale word");
+    // With V2 on again the path on record is current, and the row shows the mark.
+    let st = &mut h.state_mut().state;
+    set_debug_v2_paths(st, true);
+    assert_eq!(operation::status_of(&st.world, &e), OpStatus::Ok, "the same path with V2 on");
+    assert_marked(&mut h, "reopened, V2 on");
 }

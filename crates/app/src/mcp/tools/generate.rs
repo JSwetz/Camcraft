@@ -22,7 +22,7 @@ pub(in crate::mcp) fn generate(env: &mut Env, a: &Map<String, Value>) -> Result<
         if name.is_some() {
             return Err("give name or all, not both".to_owned());
         }
-        let command = RegenerateProgram::new(&env.world);
+        let command = RegenerateProgram::new(env.session.world());
         let mut out = program_outcome(env, command)?;
         // #6374 S4: a note on an operation whose holes hold a modeled thread.
         if let Some(ops) = out.get_mut("generated") {
@@ -55,14 +55,14 @@ pub(in crate::mcp) fn program_outcome(env: &mut Env, command: RegenerateProgram)
     let names: Vec<String> = command.regenerated_names().map(str::to_owned).collect();
     let refused: Vec<String> = command.refusals().iter().map(|(name, why)| format!("{name} - {why}")).collect();
     if !command.is_empty() {
-        env.history.execute(&env.world, command);
+        env.session.execute(command);
     }
     if let Some(text) = api::outcome_text(&refused, &names) {
         return Err(text);
     }
     let ops: Vec<Value> = names
         .iter()
-        .filter_map(|name| model::find_by_name(&env.world, name).map(|e| api::op_view(env, name, &e, false)))
+        .filter_map(|name| model::find_by_name(env.session.world(), name).map(|e| api::op_view(env, name, &e, false)))
         .collect();
     Ok(json!({ "generated": ops }))
 }

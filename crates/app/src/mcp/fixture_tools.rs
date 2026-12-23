@@ -33,30 +33,30 @@ pub(super) const TOOLS: &[Tool] = &[
 fn add_fixture(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "model")?;
     let target = setup_or_active(env, a)?;
-    let cmd = TagFixture::new(&env.world, name, target.as_deref()).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = TagFixture::new(env.session.world(), name, target.as_deref()).map_err(cmd_err)?;
+    env.session.execute(cmd);
     Ok(json!({ "fixture": name, "setup": target }))
 }
 
 fn remove_fixture(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
-    let cmd = UntagFixture::new(&env.world, name).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = UntagFixture::new(env.session.world(), name).map_err(cmd_err)?;
+    env.session.execute(cmd);
     Ok(json!({ "removed": name }))
 }
 
 fn move_fixture(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
     let pos = opt_nums::<3>(a, "position")?.ok_or("\"position\" is required")?;
-    let current = model::find_by_name(&env.world, name).and_then(|e| model::transform_of(&env.world, &e));
+    let current = model::find_by_name(env.session.world(), name).and_then(|e| model::transform_of(env.session.world(), &e));
     let rot = match opt_nums::<4>(a, "rotation")? {
         Some(q) => q,
         None => current.unwrap_or_default().rot,
     };
-    let cmd = MoveFixture::new(&env.world, name, Location { pos: point(pos), rot }).map_err(cmd_err)?;
+    let cmd = MoveFixture::new(env.session.world(), name, Location { pos: point(pos), rot }).map_err(cmd_err)?;
     let warning = cmd.warning().map(str::to_owned);
-    env.history.execute(&env.world, cmd);
-    let placed = model::find_by_name(&env.world, name).and_then(|e| model::transform_of(&env.world, &e));
+    env.session.execute(cmd);
+    let placed = model::find_by_name(env.session.world(), name).and_then(|e| model::transform_of(env.session.world(), &e));
     let mut out = loc_view(&placed.unwrap_or_default());
     out["fixture"] = json!(name);
     out["warning"] = json!(warning);
@@ -77,7 +77,7 @@ fn locate_part(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         None | Some("part") => (LocateBody::Part, part.to_owned()),
         Some("stock") => (
             LocateBody::Stock,
-            fixture_locate::stock_of(&env.world, steel)
+            fixture_locate::stock_of(env.session.world(), steel)
                 .ok_or_else(|| format!("the setup of '{steel}' has no stock to locate - set the stock first"))?,
         ),
         Some(other) => return Err(format!("\"body\" is \"part\" or \"stock\", not \"{other}\"")),
@@ -89,7 +89,7 @@ fn locate_part(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         let feature = super::pick::parse_feature_id(req_str(m, key)?)?;
         let g = GeoSel { entity: entity.to_owned(), feature };
         // #692: the one pick rule - a mate id is taken only if a click could land on it.
-        crate::pick::check_pickable(&env.world, &g)?;
+        crate::pick::check_pickable(env.session.world(), &g)?;
         Ok(g)
     };
     let mates = items
@@ -105,11 +105,11 @@ fn locate_part(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         Some(v) => v.as_f64().ok_or("\"turn\" must be a number of degrees")?,
     };
     let spec = LocateSpec { part: part.to_owned(), fixture: steel.to_owned(), body, mates, offset: LocateOffset { dx, dy, dz, turn_deg } };
-    let cmd = Locate::new(&env.world, &spec, mover).map_err(cmd_err)?;
+    let cmd = Locate::new(env.session.world(), &spec, mover).map_err(cmd_err)?;
     let warning = cmd.warning().map(str::to_owned);
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     let moved = if mover == Mover::Part { part } else { steel };
-    let placed = model::find_by_name(&env.world, moved).and_then(|e| model::transform_of(&env.world, &e));
+    let placed = model::find_by_name(env.session.world(), moved).and_then(|e| model::transform_of(env.session.world(), &e));
     let mut out = loc_view(&placed.unwrap_or_default());
     out["moved"] = json!(moved);
     out["warning"] = json!(warning);
@@ -134,7 +134,7 @@ pub(super) fn table_view(b: &fixture::FixtureBox) -> Value {
 
 /// Every setup context's steel: the tagged models, then the table.
 fn workholding_view(env: &Env) -> Vec<Value> {
-    let w = &env.world;
+    let w = env.session.world();
     let mut contexts: Vec<Option<String>> = setup::names(w).into_iter().map(Some).collect();
     if contexts.is_empty() {
         contexts.push(None);
@@ -162,7 +162,7 @@ fn workholding_view(env: &Env) -> Vec<Value> {
 }
 
 fn get_fixture_findings(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    let w = &env.world;
+    let w = env.session.world();
     let mut out = json!({
         "workholding": workholding_view(env),
         // The active setup's machine (kept for older callers); each

@@ -41,8 +41,8 @@ fn set_planner(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         "v2" => true,
         other => return Err(format!("\"planner\" must be \"v1\" or \"v2\", not \"{other}\"")),
     };
-    planner_choice::set_planner_choice(&env.world, v2);
-    let planner = Planner::of(&env.world);
+    planner_choice::set_planner_choice(env.session.world(), v2);
+    let planner = Planner::of(env.session.world());
     let override_text = planner_choice::override_shown(planner.env).map(|(_, text)| text);
     Ok(json!({
         "planner": word(v2),

@@ -69,21 +69,21 @@ fn tabs_json(view: &SheetTabView) -> Value {
 
 fn stored(env: &Env, a: &Map<String, Value>) -> Result<(String, crate::schema::Operation), String> {
     let key = find_op(env, req_str(a, "name")?)?;
-    let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
-    let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
+    let e = model::find_by_name(env.session.world(), &key).ok_or_else(|| format!("no operation named '{key}'"))?;
+    let op = model::operation_of(env.session.world(), &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
     Ok((key, op))
 }
 
 fn list_sheet_tabs(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let (key, op) = stored(env, a)?;
-    let view = operation::sheet_tabs_of(&env.world, &key, &op.params)?;
+    let view = operation::sheet_tabs_of(env.session.world(), &key, &op.params)?;
     Ok(json!({ "operation": key, "z": view.z, "half_gap": view.half, "tabs": tabs_json(&view) }))
 }
 
 fn pick_sheet_tab(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let (key, op) = stored(env, a)?;
     let at = point(a)?;
-    let done = operation::pick_sheet_tab(&env.world, &key, &op.params, at, 0.0)?;
+    let done = operation::pick_sheet_tab(env.session.world(), &key, &op.params, at, 0.0)?;
     let action = match done.action {
         TabPickAction::Placed => "placed",
         TabPickAction::Suppressed => "suppressed",

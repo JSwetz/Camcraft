@@ -41,9 +41,11 @@ impl PostHold {
 #[must_use]
 pub fn post_hold(world: &World, entity: &Entity) -> PostHold {
     let warns = super::first_traverse_entity_warnings(world, entity);
+    // #8143: a pair over the chip table is a warning of the operation (Review), and above twice the limit it stops the post.
+    let chip = crate::chip_pair::of_entity(world, entity).map(|f| f.factor);
     PostHold {
-        warnings: warns.len(),
-        blocking: warns.iter().filter(|w| w.blocks_post()).count(),
+        warnings: warns.len() + usize::from(chip.is_some()),
+        blocking: warns.iter().filter(|w| w.blocks_post()).count() + usize::from(chip.is_some_and(|f| f > crate::chip_pair::BLOCK_FACTOR)),
         // #7774: a V2 path holds the post like a review note.
         review: model::operation_meta_of(world, entity).needs_review.len()
             + usize::from(crate::posting::is_experimental(world, entity)),
@@ -52,7 +54,7 @@ pub fn post_hold(world: &World, entity: &Entity) -> PostHold {
 }
 
 /// What a hold is computed from, read in place (no clone of the path or
-/// the operation): the operation's stamp, suppression, review notes, move
+/// the operation; the chip pair's judgement is not part of it, see `PostHoldCache`): the operation's stamp, suppression, review notes, move
 /// count and cached warnings, and the modified time of the post file its
 /// setup mounts (the live recheck reads that file's rotary order, and an
 /// edit outside the app bumps no revision). The first-traverse revision

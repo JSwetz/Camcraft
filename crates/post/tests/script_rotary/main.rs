@@ -22,6 +22,7 @@ mod ac_trunnion_path_safety;
 mod cold_start; // a machinist's tool change and restart rules for a trunnion mill (coldStart, toolChangeXY)
 mod doosan_lone_x_sign;
 mod g93_feed;
+mod fluidnc_a; // #8076: the FluidNC post writes the same A, line for line
 mod horizontal_ab_kit; // #7522: the horizontal A-swivel / B-rotary air-cut kit (MMS2 five-axis mill)
 mod horizontal_ab_limits; // #7522: its A travel and its endless B
 mod grbl_indexed_a; // #8076: the Grbl 1.1 post's indexed A about X

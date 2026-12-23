@@ -372,7 +372,7 @@ fn guided_document_copy_refuses_material_reseeding_of_stored_running_data() {
             .rpm,
         tool.rpm
     );
-    assert_document_copy_refused(&mut h, "document material would change the copy");
+    assert_document_copy_refused(&mut h, "material in force would change the copy");
 }
 
 #[test]
@@ -402,7 +402,7 @@ fn guided_document_copy_refuses_material_reseeding_at_review_after_an_edit() {
             .is_disabled()
     );
     assert!(
-        h.query_all_by_label_contains("document material would change the draft")
+        h.query_all_by_label_contains("material in force would change the draft")
             .next()
             .is_some()
     );

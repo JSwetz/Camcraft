@@ -179,7 +179,7 @@ A post that declares `failOnWarning = true` refuses the complete program if the 
 - `programTurnsInCut` — `true` when a feed of a section with the
   `SectionMode` `simultaneous 5-axis` changes A, B or C (#8076); set
   before `onOpen`, so a header can say what such a cut needs from the
-  control (`grbl.cps`)
+  control (`grbl.cps`, `fluidnc.cps`)
 - `machine` — the `.mch` flattened: `rapidRate`, `feedRateMax`,
   `spindleMax`, `coolants[]`, `rotaries[]` (letter + stated direction
   + travel in degrees, geometry never speeds), `travel` (#1882: the

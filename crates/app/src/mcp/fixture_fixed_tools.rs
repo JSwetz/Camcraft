@@ -32,15 +32,15 @@ fn set_fixture_fixed(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
         Some(other) => return Err(format!("\"fixed\" must be true or false, got {other}")),
     };
     // The command's own refusals first (unknown, not a fixture, the table).
-    let cmd = SetFixtureFixed::new(&env.world, name, fixed).map_err(cmd_err)?;
-    let now = model::find_by_name(&env.world, name)
-        .and_then(|e| fixture::def_of(&env.world, &e))
+    let cmd = SetFixtureFixed::new(env.session.world(), name, fixed).map_err(cmd_err)?;
+    let now = model::find_by_name(env.session.world(), name)
+        .and_then(|e| fixture::def_of(env.session.world(), &e))
         .is_some_and(|d| d.fixed);
     // The state it already has: no command, so no empty undo step.
     if now == fixed {
         return Ok(json!({ "fixture": name, "fixed": fixed, "changed": false }));
     }
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({ "fixture": name, "fixed": fixed, "changed": true }))
 }
 

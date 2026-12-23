@@ -74,7 +74,7 @@ pub(super) fn render_stock(env: &mut Env, a: &Map<String, Value>) -> Result<Valu
         Some(Value::Bool(b)) => *b,
         Some(other) => return Err(format!("\"toolpath\" must be a boolean, got {other}")),
     };
-    let w = &env.world;
+    let w = env.session.world();
     let sim = crate::stock_sim::simulate_document(w).map_err(|e| format!("no stock simulation to render: {e}"))?;
     // #7379: the walls run down to the bottom of the stock the sim
     // reads, not the active setup's declared box.

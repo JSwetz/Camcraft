@@ -396,7 +396,7 @@ take it through the process described under [Contributing](#contributing).
 Every fixed issue and every reviewed PR moves the project forward.
 
 If you'd rather support it another way, you can
-[chip in here](https://buy.stripe.com/8x2dR93Up10S6eP0FO4c800) or use the
+[chip in here](https://ko-fi.com/camcraft) or use the
 **Sponsor** button at the top of the repository page. Contributions go
 toward more agent subscriptions, which means more agents working through the
 issue list.

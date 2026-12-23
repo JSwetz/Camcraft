@@ -55,21 +55,21 @@ fn import_tool_holder_dxf(env: &mut Env, a: &Map<String, Value>) -> Result<Value
     let tool = req_str(a, "tool")?;
     let path = Path::new(req_str(a, "path")?);
     let unit = parse_unit(opt_str(a, "units")?)?;
-    let cmd = SetToolBody::from_dxf(&env.world, tool, path, unit).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    Ok(json!({ "tool": tool, "holder": holder_view(&env.world, tool) }))
+    let cmd = SetToolBody::from_dxf(env.session.world(), tool, path, unit).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    Ok(json!({ "tool": tool, "holder": holder_view(env.session.world(), tool) }))
 }
 
 fn export_tool_holder_dxf(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let tool = req_str(a, "tool")?;
     let out_path = req_str(a, "path")?;
-    let Some(entity) = model::find_by_name(&env.world, tool) else {
+    let Some(entity) = model::find_by_name(env.session.world(), tool) else {
         return Err(format!("tool \"{tool}\" not found"));
     };
-    if model::tool_of(&env.world, &entity).is_none() {
+    if model::tool_of(env.session.world(), &entity).is_none() {
         return Err(format!("\"{tool}\" is not a tool"));
     }
-    let Some(body) = tool_body::body_of(&env.world, &entity) else {
+    let Some(body) = tool_body::body_of(env.session.world(), &entity) else {
         return Err(format!(
             "tool \"{tool}\" has no holder body to export - attach a body, library holder or spun profile first"
         ));
@@ -89,15 +89,15 @@ fn convert_tool_step_to_profile(env: &mut Env, a: &Map<String, Value>) -> Result
     let tool = req_str(a, "tool")?;
     let step_path = Path::new(req_str(a, "step_path")?);
     let dxf_out = opt_str(a, "dxf_out_path")?;
-    let cmd = SetToolBody::from_step_profile(&env.world, tool, step_path).map_err(cmd_err)?;
+    let cmd = SetToolBody::from_step_profile(env.session.world(), tool, step_path).map_err(cmd_err)?;
     if let Some(out) = dxf_out {
         let dxf = cmd.profile_dxf()?;
         crate::export_files::write_to(Path::new(out), dxf).map_err(|e| format!("DXF not exported: {e}"))?;
     }
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({
         "tool": tool,
-        "holder": holder_view(&env.world, tool),
+        "holder": holder_view(env.session.world(), tool),
         "dxf_path": dxf_out,
     }))
 }

@@ -140,7 +140,9 @@ impl FieldBody {
         Ok(FieldBody { carried: CarriedField::new(field, turn), lat, ceilings: Vec::new(), blank: None })
     }
 
-    /// A stock that is a closed mesh (`facets` in the frame of `lat`).
+    /// A stock that is a closed mesh (`facets` in the frame of `lat`). Its
+    /// blank is the mesh's own XY box, the box the column arm's
+    /// `Body::on_mesh` clips its volume to (#8313).
     ///
     /// # Errors
     /// As [`FieldBody::block`]; a mesh the field refuses (open, empty,
@@ -150,7 +152,8 @@ impl FieldBody {
         let back = |p: Point3| Point3::new(p.x - lat.x0, p.y - lat.y0, p.z);
         let own: Vec<Triangle> = facets.iter().map(|t| Triangle::new(back(t.a), back(t.b), back(t.c))).collect();
         let field = SdfField::from_mesh(&own, lat.cell, band)?;
-        Ok(FieldBody { carried: CarriedField::new(field, turn), lat, ceilings: Vec::new(), blank: None })
+        let blank = super::carry_bounds::mesh_blank(facets);
+        Ok(FieldBody { carried: CarriedField::new(field, turn), lat, ceilings: Vec::new(), blank })
     }
 
     /// The lattice the verdict columns stand on, in the current frame.

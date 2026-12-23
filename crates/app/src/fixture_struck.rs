@@ -38,6 +38,22 @@ pub fn op_hits(
     fixed: &[FixtureBox],
     meshes: &[MeshedFixture],
 ) -> Result<Vec<Warning>, String> {
+    op_hits_at(world, None, op, path, turning, fixed, meshes)
+}
+
+/// [`op_hits`] for the op at `op_entity` when the caller has it, so that
+/// an op riding a turning chain is placed in program order by its own
+/// entity (`fixture::turning_chain_at`). `Err` also names a chain track
+/// that cannot be matched to the post: not judged, never clear.
+pub fn op_hits_at(
+    world: &World,
+    op_entity: Option<&flecs_ecs::prelude::Entity>,
+    op: &Operation,
+    path: &ClPath,
+    turning: &[FixtureBox],
+    fixed: &[FixtureBox],
+    meshes: &[MeshedFixture],
+) -> Result<Vec<Warning>, String> {
     let Some((tool_entity, tool)) = model::find_by_name(world, &op.tool)
         .and_then(|t| model::tool_of(world, &t).map(|d| (t, d)))
     else {
@@ -75,7 +91,9 @@ pub fn op_hits(
     } else {
         (turning, fixed, meshes)
     };
-    let wh = crate::verify::Workholding { a_turn_short: fixture::a_turn_short_of(world, op.setup.as_deref()), turning, fixed, axis: fixture::rotary_axis_of(world, op) };
+    // #1973: an op that turns the work on nested rotaries rides their chain.
+    let chain = fixture::turning_chain_at(world, op_entity, op, path)?;
+    let wh = crate::verify::Workholding { a_turn_short: fixture::a_turn_short_of(world, op.setup.as_deref()), turning, fixed, axis: fixture::rotary_axis_of(world, op), chain: chain.as_ref() };
     // The holder stands where the real tool puts it; the steel laws
     // sweep the head's whole envelope (#1444: a lollipop's ball runs on
     // above its neck start).
@@ -109,6 +127,7 @@ pub use crate::fixture_housing::{housing_gaps, housing_not_judged, housing_of, s
 
 fn single_fixture_hits(
     world: &World,
+    op_entity: Option<&flecs_ecs::prelude::Entity>,
     op: &Operation,
     path: &ClPath,
     b: &FixtureBox,
@@ -117,14 +136,14 @@ fn single_fixture_hits(
 ) -> Result<Vec<Warning>, String> {
     let one = slice::from_ref(b);
     let (turning, fixed) = if fixed { (&[][..], one) } else { (one, &[][..]) };
-    op_hits(world, op, path, turning, fixed, mesh.map_or(&[][..], slice::from_ref))
+    op_hits_at(world, op_entity, op, path, turning, fixed, mesh.map_or(&[][..], slice::from_ref))
 }
 
 /// Name the fixtures that reproduce each warning reported by the live gate.
 /// The setup selects the steel, which can come from a pattern folder.
 pub(crate) fn live_messages(
     world: &World,
-    op: &Operation,
+    (op_entity, op): (Option<&flecs_ecs::prelude::Entity>, &Operation),
     path: &ClPath,
     setup: Option<&str>,
     (turning, fixed): (&[FixtureBox], &[FixtureBox]),
@@ -159,7 +178,7 @@ pub(crate) fn live_messages(
             (1, Some(mesh), None) => Some(mesh),
             _ => None,
         };
-        let Ok(single) = single_fixture_hits(world, op, path, &b, is_fixed, mesh) else {
+        let Ok(single) = single_fixture_hits(world, op_entity, op, path, &b, is_fixed, mesh) else {
             return;
         };
         replayed += 1;
@@ -310,7 +329,7 @@ pub fn struck_by(world: &World, op_name: &str) -> Option<Struck> {
     let mut judge = |name: String, b: FixtureBox, fixed: bool, mesh: Option<&MeshedFixture>| {
         // A tool body that no longer fits is the post gate's refusal, not
         // a fixture's: nothing is resolved through it.
-        let Ok(hits) = single_fixture_hits(world, &op, &cache.path, &b, fixed, mesh) else {
+        let Ok(hits) = single_fixture_hits(world, Some(&e), &op, &cache.path, &b, fixed, mesh) else {
             return;
         };
         let mine: Vec<usize> = warned_moves(&hits).into_iter().filter(|a| warned.binary_search(a).is_ok()).collect();

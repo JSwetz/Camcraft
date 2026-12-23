@@ -45,3 +45,6 @@ fn the_stock_page_states_the_stock_material_through_one_undo_step() {
     assert!(st.history.undo(&st.world));
     assert_eq!(camcraft_app::stock_material::of_setup(&st.world, active.as_deref()), None);
 }
+
+#[path = "chip_load_rows.rs"]
+mod chip_load_rows; // #8143: the chip pair on the operation and in the Issues card

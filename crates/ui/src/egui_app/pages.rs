@@ -120,6 +120,8 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         return;
     }
     let is_wcs = matches!(t, UiTarget::Wcs);
+    let is_stock = matches!(t, UiTarget::Stock);
+    let mut stock = None;
     let has_close = matches!(&t, UiTarget::Stock | UiTarget::Wcs | UiTarget::Model(_) | UiTarget::ModelGroup(_) | UiTarget::SetupNode(..));
     // The Close row (the WCS page's footer) stays fixed under the scroll:
     // its measured height is kept free (UX review 4 Dec, finding 1).
@@ -138,7 +140,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
                 state.sync_setup_ui();
                 ui.heading("Stock");
                 ui.separator();
-                super::stock_page::stock_page(ui, state);
+                stock = super::stock_page::stock_page(ui, state);
                 setup_error(ui, state);
             }
             UiTarget::Wcs => {
@@ -191,9 +193,11 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     if has_close {
         let top = ui.cursor().min.y;
         ui.separator();
-        // #870: the WCS page's footer carries Set origin beside Close.
+        // #870, #8276: the WCS and Stock footers carry Apply / Set origin beside Close.
         let close = if is_wcs {
             super::wcs_footer::footer(ui, state)
+        } else if is_stock {
+            super::stock_page::footer::footer(ui, state, stock.as_ref())
         } else {
             ui.button("Close").clicked()
         };

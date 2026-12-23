@@ -22,17 +22,40 @@ from the current `main`, in one PR:
 **Why.** The release gate of v0.33.0 was red because the baselines predate
 PR #7288 (fit 2D Pocket ring arcs on the cutter-centre side only; read the
 ring arc side on each arc's run). #7288 changed the arc fit that both the
-Pocket Waterline and the Offset2D routes share (`ring_fit` in
-`crates/motion/src/machining2d/pocket_emit.rs`), so the recorded goldens
-no longer matched the output of `main`. The new output is proved correct
-and safe before it is recorded: every arc of the new output has a radius
-inside the cutter range (0 unproved of 2124 checked), the files' own notes
-report 0 arcs that could not be proved inside the cutter-centre area, and
-the verifier diagnostics grew (ShankHit warnings 27 to 51 inside, 26 to 48
-auto). The two re-records agree byte-for-byte on all five Pocket cases,
-including the unpaired `waterline_inside` (git blobs of the two platforms
-match), which proves the #5356 pairing has no user at the current `main`.
-The full proof is the finding comment on #7918.
+Pocket Waterline and the Offset2D routes share (`ring_fit`, defined at
+`crates/motion/src/machining2d/arc_side.rs:52` and called at
+`crates/motion/src/machining2d/pocket_emit.rs:108`), so the recorded
+goldens no longer matched the output of `main`.
+
+The new output was checked before it was recorded, in these ways:
+
+- Every arc has a radius between 1 um and 200 mm (0 unproved of 2124
+  checked). This is a sanity range, not a safety proof; it says nothing
+  about the wall.
+- The note in the files, "0 could not be proved inside the cutter-centre
+  area", is NOT a proof for the Waterline and Offset rings. Those fit
+  through `ring_fit`, which tests no arc against the area
+  (`pocket_emit.rs:104-111`). Only the Adaptive route calls `fit_proved`,
+  where `ProofTally.refused` counts (`arc_proof.rs:83-92`), so the count
+  is 0 by construction. The note in the finding comment on #7918 is
+  superseded by this text.
+- The wall exit was measured on the fig8 files (review of #8300): the
+  farthest arc exit from the cutter-centre area is 0.0048 mm with the new
+  fit and 0.0057 mm with the old fit, both below the 0.01 mm gouge
+  allowance. No test pins these values.
+- `ShankHit` warnings changed in both directions (lines counted in each
+  golden before and after the re-record `10de6e9df2`). They grew in all
+  five Offset2D files: `offset2d_fig8_inside` 27 to 51, `_inside_arc`
+  27 to 51, `_auto` 26 to 48, `_outside` 26 to 48, `_outside_arc` 24 to
+  39. They grew in `kernel_pocket2d_fig8_waterline_inside` (26 to 42).
+  They fell in `waterline_auto` and `waterline_outside` (1664 to 1567
+  each) and in `rings_outside` (1869 to 1810). `zigzag` is unchanged
+  (2177). That covers all ten files. One warning is raised for each move
+  that hits, so the count follows how the same path is split.
+
+The two re-records agree byte-for-byte on all five Pocket cases, including
+the unpaired `waterline_inside` (git blobs of the two platforms match),
+which proves the #5356 pairing has no user at the current `main`.
 
 **What was considered and dropped.**
 

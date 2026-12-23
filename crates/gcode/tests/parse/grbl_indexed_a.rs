@@ -1,4 +1,4 @@
-//! #8076: the program that `grbl.cps` posts with an indexed A, read by the NC reader (#5091): each
+//! #8076: the programs that `grbl.cps` and `fluidnc.cps` post with an A, read by the NC reader (#5091): each
 //! cut stands in the part frame where the operation asked for it, with the tool from that side.
 //! Provenance: our own golden; the part points are written by hand from the job of its test
 //! (`crates/post/tests/script_rotary/grbl_indexed_a.rs`): the front (-Y) and the back (+Y) of a
@@ -10,7 +10,11 @@ use camcraft_geometry::geometry::Point3;
 use crate::parse_in_time;
 
 /// The golden that `grbl_indexed_a::an_upright_face_then_two_sides_index_a_at_the_safe_z` writes.
-const INDEXED: &str = include_str!("../../../post/tests/script_rotary/grbl_indexed_a/indexed.nc");
+/// and that of `fluidnc_a::a_tilted_operation_indexes_a_at_the_safe_z`.
+const INDEXED: [&str; 2] = [
+    include_str!("../../../post/tests/script_rotary/grbl_indexed_a/indexed.nc"),
+    include_str!("../../../post/tests/script_rotary/fluidnc_a/indexed.nc"),
+];
 
 fn near(a: [f64; 3], b: [f64; 3]) -> bool {
     a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-9)
@@ -18,6 +22,10 @@ fn near(a: [f64; 3], b: [f64; 3]) -> bool {
 
 #[test]
 fn the_reader_puts_each_posted_cut_on_its_side_of_the_part() {
+    INDEXED.into_iter().for_each(each_cut_is_on_its_side);
+}
+
+fn each_cut_is_on_its_side(nc: &str) {
     // Grbl 1.1 is an RS-274 dialect. Machine Z0 (`G53 G0 Z0`) is stated 150 mm over the work zero.
     let options = ParseOptions {
         dialect: Dialect { name: "grbl".to_string(), ..Dialect::rs274() },
@@ -25,7 +33,7 @@ fn the_reader_puts_each_posted_cut_on_its_side_of_the_part() {
         references: ReferencePositions { g53_origin: Some(Point3::new(0.0, 0.0, -150.0)), ..Default::default() },
         ..Default::default()
     };
-    let p = parse_in_time(INDEXED, &options).unwrap_or_else(|e| panic!("the reader refuses the posted program: {e:?}"));
+    let p = parse_in_time(nc, &options).unwrap_or_else(|e| panic!("the reader refuses the posted program: {e:?}"));
     // Each long cut (X changes on a feed move): its index, its ends, and where the tool comes from.
     let cuts: Vec<_> = p
         .sections
@@ -48,9 +56,15 @@ fn the_reader_puts_each_posted_cut_on_its_side_of_the_part() {
     }
 }
 
-/// The goldens of `grbl_turning_a` (#8076 slice 2).
-const BETWEEN: &str = include_str!("../../../post/tests/script_rotary/grbl_turning_a/between.nc");
-const TURNING: &str = include_str!("../../../post/tests/script_rotary/grbl_turning_a/turning.nc");
+/// The goldens of `grbl_turning_a` (#8076 slice 2) and of `fluidnc_a` (slice 4).
+const BETWEEN: [&str; 2] = [
+    include_str!("../../../post/tests/script_rotary/grbl_turning_a/between.nc"),
+    include_str!("../../../post/tests/script_rotary/fluidnc_a/between.nc"),
+];
+const TURNING: [&str; 2] = [
+    include_str!("../../../post/tests/script_rotary/grbl_turning_a/turning.nc"),
+    include_str!("../../../post/tests/script_rotary/fluidnc_a/turning.nc"),
+];
 
 fn grbl() -> ParseOptions {
     ParseOptions {
@@ -70,7 +84,11 @@ fn radial(x: f64, r: f64, a: f64) -> [f64; 3] {
 /// An A that turns between the passes: the reader puts each pass on its own radial.
 #[test]
 fn the_reader_puts_each_pass_of_a_guided_operation_on_its_radial() {
-    let p = parse_in_time(BETWEEN, &grbl()).unwrap_or_else(|e| panic!("the reader refuses the posted program: {e:?}"));
+    BETWEEN.into_iter().for_each(each_pass_is_on_its_radial);
+}
+
+fn each_pass_is_on_its_radial(nc: &str) {
+    let p = parse_in_time(nc, &grbl()).unwrap_or_else(|e| panic!("the reader refuses the posted program: {e:?}"));
     let moves = p.sections.iter().flat_map(|s| s.toolpath.moves.iter());
     let cuts: Vec<_> = moves.filter(|m| m.feed.is_some() && (m.to.x - m.from.x).abs() > 1.0).collect();
     let want = [(170.0, 40.0), (-175.0, 40.0), (0.0, 30.0)];
@@ -87,10 +105,14 @@ fn the_reader_puts_each_pass_of_a_guided_operation_on_its_radial() {
 /// (X6, A-66 to A-56) moves no X Y Z, so here it is one index: its end is where the next cut starts.
 #[test]
 fn the_reader_puts_the_end_of_each_turning_cut_on_the_part() {
-    let refused = parse_in_time(TURNING, &grbl()).expect_err("G93 is not read");
+    TURNING.into_iter().for_each(each_turning_cut_ends_on_the_part);
+}
+
+fn each_turning_cut_ends_on_the_part(nc: &str) {
+    let refused = parse_in_time(nc, &grbl()).expect_err("G93 is not read");
     assert!(format!("{refused:?}").contains("G93"), "{refused:?}");
     let (mut inverse, mut text) = (false, String::new());
-    for l in TURNING.lines() {
+    for l in nc.lines() {
         inverse = (inverse || l.starts_with("G93")) && l != "G94";
         if inverse {
             let a = l.split(' ').find(|w| w.starts_with('A')).expect("a G93 line turns A");

@@ -167,7 +167,7 @@ fn level(
             lead_in: geometry(lead.lead_in())?,
             out_radius: lead.size(),
             lift: 0.0,
-            overlap: 0.0,
+            overlap: cp.links.approach.overlap,
         },
         entry: asked.map(|a| ContourEntry { stage: a.stage, choice: &a.choice }),
     };
@@ -212,6 +212,7 @@ pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Re
     let lead = supported(cp)?;
     let selection = geometry(selection_of_area(walls))?;
     let prog = super::contour_comp::programmed_region(walls, cp)?;
+    let lf = cp.links.approach.lead_feed(cp.feed);
     let mut path: Option<PathBuilder> = None;
     // Where the last lap ended, and the paths that cleared its level.
     let mut last: Option<links::End> = None;
@@ -248,11 +249,11 @@ pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Re
             };
             match &prog {
                 Some(prog) => comp::span(b, lap, run, z, cp, prog)?,
-                None if matches!(lead, comp::LapLead::Line(_) | comp::LapLead::Along(_) | comp::LapLead::Plunge) => comp::lines(b, lap, run, z, cp.feed)?,
+                None if matches!(lead, comp::LapLead::Line(_) | comp::LapLead::Along(_) | comp::LapLead::Plunge) => comp::lines(b, lap, run, z, (cp.feed, lf))?,
                 None => {
-                    arcs(b, &run.lead_in, z, cp.feed);
+                    arcs(b, &run.lead_in, z, lf);
                     parts(b, &run.lap, z, cp.feed);
-                    arcs(b, &run.lead_out, z, cp.feed);
+                    arcs(b, &run.lead_out, z, lf);
                 }
             }
             let lap_pts: Vec<_> = lap.lead_in().iter().chain(lap.lap()).copied().chain(lap.lead_out().iter().map(|q| q.0)).collect();

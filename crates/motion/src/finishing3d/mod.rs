@@ -120,6 +120,10 @@ mod rings_opening_tests;
 #[cfg(test)]
 mod rings_tests;
 mod ladder;
+// #8208: the step test at the curve's middle and at the chord's own.
+mod march_chord;
+#[cfg(test)]
+mod march_bend_tests;
 // #4753: the link law of Pencil, Corner and Geodesic.
 mod link;
 mod morph;

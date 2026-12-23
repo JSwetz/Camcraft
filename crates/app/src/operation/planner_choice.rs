@@ -46,6 +46,10 @@ pub fn set_planner_choice(world: &World, v2: bool) {
 
 /// The note of a V2 path (#7774). The post refuses an operation whose path
 /// holds it, until the switch PR of the kind (**Path kernel on main**).
+/// The kinds of `PHASE1_KINDS` that the V2 planner plans (#8181). Each
+/// other one is refused by name under V2 and keeps its v1 path current. A
+/// unit test in `generate::v2` holds it equal to the kinds with a V2 arm.
+pub const V2_PLANNED: [OpType; 1] = [OpType::Contour];
 pub const V2_EXPERIMENTAL: &str = "experimental (DEBUGGING V2 PATHS):";
 
 /// True when the path on record of the operation `entity` was planned by
@@ -82,6 +86,14 @@ impl Planner {
     #[must_use]
     pub fn engine(self) -> PlannerEngine {
         effective_engine(self.env, self.v2)
+    }
+
+    /// The V2 planner plans `kind` on this planner (#8181): the engine is
+    /// V2 and `kind` is in [`V2_PLANNED`]. The stamp digests it, so a path
+    /// of the other planner reads Stale after a change of the choice.
+    #[must_use]
+    pub fn plans_v2(self, kind: OpType) -> bool {
+        self.engine() == PlannerEngine::New && V2_PLANNED.contains(&kind)
     }
 
     /// The named refusal of `kind` under this planner. It names what

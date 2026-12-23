@@ -121,7 +121,7 @@ mod cleared;
 #[path = "planner_compare_square.rs"]
 mod square;
 #[path = "planner_compare_post_hold.rs"] mod post_hold;
-
+#[path = "planner_compare_stamp.rs"] mod stamp;
 #[path = "planner_compare_parity.rs"]
 mod parity;
 #[path = "planner_compare_leads.rs"] mod leads;

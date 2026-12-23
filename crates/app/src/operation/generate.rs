@@ -102,6 +102,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         spindle_note: _,
         part_off_side,
         post_order,
+        posed_turn_refusal,
         carried_overhang: _,
         op_name: _,
         wire,
@@ -4663,7 +4664,17 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // leave at any pose before the rotary words; an unbounded one refuses.
     // #3100: unless the setup's post declares that it turns the rotaries
     // at the safe Z before that traverse (`rotariesBeforeTraverse`).
-    let posed_turn = if post_order.first { None } else { super::first_traverse_posed::turn_of(&params, mill_order, super::first_traverse::rotaries_of(machine_rotaries.as_ref()), wcs_origin).map_err(GenError::Invalid)? };
+    let posed_turn = if post_order.first {
+        None
+    } else if let Some(why) = posed_turn_refusal {
+        // #7971 audit: the posed law reads the work through the turning
+        // chain's poses; a setup that holds the part turned, or whose zero
+        // is not known to be the platter centre, is refused by name (the
+        // refusal was read with the world at collect).
+        return Err(GenError::Invalid(why));
+    } else {
+        super::first_traverse_posed::turn_of(&params, mill_order, super::first_traverse::rotaries_of(machine_rotaries.as_ref()), wcs_origin).map_err(GenError::Invalid)?
+    };
     let rides = if turned_axis.is_some() || posed_turn.is_some() { super::first_traverse::rides_of(stock_facets.as_deref(), stock_aabb, &material.facets) } else { Vec::new() };
     let turned = turned_axis.map(|axis| super::first_traverse::Turned { axis, rides: &rides, turning: &workholding.0, fixed: &workholding.1 });
     // #339 slice 5: an upright mill's links are planned over the steel -
@@ -4679,7 +4690,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         // The re-judge is the post gate's own per-op law over the same
         // per-setup inputs (#482's `fixture_struck`), so a routed link
         // posts exactly when the gate would pass it.
-        let wh = verify::Workholding { a_turn_short, turning: &workholding.0, fixed: &workholding.1, axis: rotary_axis };
+        let wh = verify::Workholding { a_turn_short, turning: &workholding.0, fixed: &workholding.1, axis: rotary_axis , chain: None};
         super::fixture_route::plan_links(path, &steel, |p| {
             !crate::fixture_struck::path_hits(p, (&steel_geom, &holder), &wh, spindle, mesh_steel).is_empty()
         })?
@@ -5403,7 +5414,7 @@ fn workholding_warnings(
     if all.is_empty() {
         return Vec::new();
     }
-    let wh = verify::Workholding { a_turn_short, turning, fixed, axis };
+    let wh = verify::Workholding { a_turn_short, turning, fixed, axis , chain: None};
     // The post gate's own per-op law (#339 slice 5): one law, one verdict.
     let warns = crate::fixture_struck::path_hits(path, (geom, holder), &wh, spindle, meshes);
     crate::fixture::log_mesh_refusals(meshes);

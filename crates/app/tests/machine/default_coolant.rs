@@ -76,9 +76,10 @@ fn lines_with(program: &str, code: &str) -> usize {
 }
 
 /// #3124: the shipped hobby router files and the post each one names.
-const HOBBY: [(&str, &str); 8] = [
+const HOBBY: [(&str, &str); 9] = [
     ("Grbl 3-axis", "Grbl 1.1"),
     ("Grbl 4-axis", "Grbl 1.1"),
+    ("FluidNC 4-axis", "FluidNC"),
     ("grblHAL 3-axis", "grblHAL"),
     ("grblHAL 4-axis", "grblHAL"),
     ("TinyG 3-axis", "TinyG"),

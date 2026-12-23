@@ -32,7 +32,7 @@ pub(super) struct ProgramRun {
 
 impl Server {
     fn history_snapshot(&self) -> (u64, Vec<u64>) {
-        (self.env.history.identity(), self.env.history.done_entry_ids())
+        (self.env.session.history().identity(), self.env.session.history().done_entry_ids())
     }
 
     pub(super) fn start_program(&mut self, id: Value) -> Option<Value> {
@@ -40,7 +40,7 @@ impl Server {
             let why = format!("generate: another generate is running ({name}) - wait for its worker to finish");
             return Some(answer(&id, tool_err(&why)));
         }
-        let batch = ProgramBatch::new(&self.env.world);
+        let batch = ProgramBatch::new(self.env.session.world());
         let snapshot = self.history_snapshot();
         let stop = Arc::new(AtomicBool::new(false));
         self.advance_program(ProgramRun { id, ticket: 0, current: String::new(), batch, snapshot, cancelled: false, stop })
@@ -50,7 +50,7 @@ impl Server {
     /// runs. With no round left, the batch lands as one undo step.
     fn advance_program(&mut self, mut run: ProgramRun) -> Option<Value> {
         loop {
-            let Some(round) = run.batch.next_round(&self.env.world) else {
+            let Some(round) = run.batch.next_round(self.env.session.world()) else {
                 let reply = match program_outcome(&mut self.env, run.batch.finish()) {
                     Ok(value) => tool_ok(value),
                     Err(text) => tool_err(&format!("generate: {text}")),
@@ -70,7 +70,7 @@ impl Server {
                     return None;
                 }
                 // No thread: run the round here, as the synchronous tool does.
-                Err(Some(round)) => run.batch.land(&self.env.world, round.finish()),
+                Err(Some(round)) => run.batch.land(self.env.session.world(), round.finish()),
                 Err(None) => {
                     let why = format!("generate: {} - the worker could not start; nothing was written", run.current);
                     return Some(answer(&run.id, tool_err(&why)));
@@ -95,11 +95,11 @@ impl Server {
             Ok(round) => *round,
             Err(why) => return Some(answer(&run.id, tool_err(&format!("generate: {why} - nothing was written")))),
         };
-        if self.history_snapshot() != run.snapshot || !run.batch.still_current(&self.env.world, &round) {
+        if self.history_snapshot() != run.snapshot || !run.batch.still_current(self.env.session.world(), &round) {
             let why = "generate: regenerate all discarded: the document changed while it ran - nothing was written; run it again";
             return Some(answer(&run.id, tool_err(why)));
         }
-        run.batch.land(&self.env.world, round);
+        run.batch.land(self.env.session.world(), round);
         self.advance_program(run)
     }
 

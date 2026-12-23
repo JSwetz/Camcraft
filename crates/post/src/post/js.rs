@@ -15,7 +15,7 @@
 //! (#4417, `tilt_chain`), JSON in and out, so that the post and the
 //! machine check share one tilt-chain rule.
 
-use super::PostError;
+use super::{rotary_a::ROTARY_A_JS, PostError};
 use boa_engine::{Context, JsString, JsValue, NativeFunction, Source};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -113,7 +113,7 @@ impl Script {
         )
         .map_err(|e| PostError::Script(format!("{e}")))?;
         let host = format!(
-            "var _maxOutputLines = {}; var _outputOperation = {};\n{PRELUDE}\n{}\n{tilt_chain}\n{}\n{}\n{}\n{cut_resume}\n{program_lines}\n{}",
+            "var _maxOutputLines = {}; var _outputOperation = {};\n{PRELUDE}\n{}\n{tilt_chain}\n{}\n{}\n{}\n{cut_resume}\n{program_lines}\n{ROTARY_A_JS}\n{}",
             output_budget.max,
             serde_json::to_string(operation)?,
             super::rotary_cap::ROTARY_CAP,

@@ -13,7 +13,7 @@
 //! camcraft_post::post::engine, camcraft_post::post::machine_travel, camcraft_post::post::program_bounds.
 
 mod refusals; // one pin per named refusal
-mod upright; // the way back to A0, stated and not stated
+pub(super) mod upright; // the way back to A0, stated and not stated
 
 use super::grbl_indexed_a::{at, face, mirrored, param, post, post_in, section, words, FOUR, NOTES, ORG};
 use camcraft_post::cl::MoveKind::{self, Feed, Rapid};
@@ -21,7 +21,7 @@ use camcraft_post::post::cnc;
 use serde_json::{json, Value};
 use std::path::Path;
 
-const TURNS: &str = "simultaneous 5-axis";
+pub(super) const TURNS: &str = "simultaneous 5-axis";
 const FEED: f64 = 600.0; // the feed of every cut of `mv`, mm/min
 const TRAVEL: &str = r#""travel": { "min": -180.0, "max": 180.0 }"#;
 const G93_NOTES: [&str; 2] = [
@@ -30,18 +30,18 @@ const G93_NOTES: [&str; 2] = [
 ];
 
 /// The template with an A travel of `lo` to `hi`.
-fn travel(lo: f64, hi: f64) -> Value {
+pub(super) fn travel(lo: f64, hi: f64) -> Value {
     assert!(FOUR.contains(TRAVEL));
     mirrored(&FOUR.replace(TRAVEL, &format!(r#""travel": {{ "min": {lo:?}, "max": {hi:?} }}"#)))
 }
 
 /// A tip on the radial of its own angle, `r` from the A centerline.
-fn on(kind: MoveKind, x: f64, r: f64, a: f64) -> cnc::Record {
+pub(super) fn on(kind: MoveKind, x: f64, r: f64, a: f64) -> cnc::Record {
     at(kind, x, 0.0, r, a)
 }
 
 /// Rotary Guided along a straight edge: A holds in each pass, and turns only in the rapids between.
-fn between() -> Vec<cnc::Record> {
+pub(super) fn between() -> Vec<cnc::Record> {
     let pass = |x0: f64, x1: f64, a: f64| vec![on(Feed, x0, 20.0, a), on(Feed, x1, 20.0, a), on(Feed, x1, 30.0, a)];
     let mut moves = vec![on(Rapid, 0.0, 30.0, 170.0)];
     moves.extend(pass(0.0, 40.0, 170.0));
@@ -52,7 +52,7 @@ fn between() -> Vec<cnc::Record> {
 
 /// A helix on a 20 mm radius, a ring at one X (a pure rotation), a move with no turn, one long turn
 /// that must be split, and a second pass after a turn in the air.
-fn turning() -> Vec<cnc::Record> {
+pub(super) fn turning() -> Vec<cnc::Record> {
     let mut moves = vec![on(Rapid, 0.0, 30.0, -90.0), on(Feed, 0.0, 20.0, -90.0)];
     moves.extend((1..=6).map(|i| on(Feed, f64::from(i), 20.0, -90.0 + 4.0 * f64::from(i))));
     moves.extend((1..=5).map(|i| on(Feed, 6.0, 20.0, -66.0 + 2.0 * f64::from(i))));
@@ -124,7 +124,7 @@ fn off(p: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f64 {
 /// Each G93 line of `nc`: one F of its own, and a time that is the length of the tip's path on the
 /// part over `feed`. The length is measured here from 2,000 chords of the posted move. The post only
 /// floors F at 0.001, so a line is never faster and at most that step slower. Returns their number.
-fn inverse_times_hold(nc: &str, feed: f64) -> usize {
+pub(super) fn inverse_times_hold(nc: &str, feed: f64) -> usize {
     let mut n = 0;
     for b in read(nc).iter().filter(|b| b.inverse) {
         assert!(!b.rapid, "a rapid in G93: {}\n{nc}", b.line);
@@ -141,7 +141,7 @@ fn inverse_times_hold(nc: &str, feed: f64) -> usize {
 
 /// The feeds and rapids of `records` are met in order by the program: each end point is a posted
 /// point of the part, and between two feeds the tip stays within `tol` of the straight move.
-fn follows(nc: &str, records: &[cnc::Record], tol: f64) {
+pub(super) fn follows(nc: &str, records: &[cnc::Record], tol: f64) {
     let blocks = read(nc);
     let mut k = 0;
     let mut last: Option<[f64; 3]> = None;

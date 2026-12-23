@@ -13,7 +13,7 @@ use crate::tool_list;
 use serde_json::{json, Value};
 
 pub(crate) fn summary(env: &Env) -> Value {
-    let rows = tool_list::program(&env.world);
+    let rows = tool_list::program(env.session.world());
     let (mut minutes, mut cut, mut rapid) = (0.0f64, 0.0f64, 0.0f64);
     let tools: Vec<Value> = rows
         .iter()
@@ -32,7 +32,7 @@ pub(crate) fn summary(env: &Env) -> Value {
         })
         .collect();
     json!({
-        "document": env.doc_path.as_ref().map(|p| p.display().to_string()),
+        "document": env.session.path().map(|p| p.display().to_string()),
         "posted": env.posted.as_ref().map(|p| p.display().to_string()),
         "operations": ops_view(env),
         "tools": tools,
@@ -40,7 +40,7 @@ pub(crate) fn summary(env: &Env) -> Value {
         "cut_mm": fnum(cut),
         "rapid_mm": fnum(rapid),
         // #7222: cutting, rapid and tool-change time by operation.
-        "program_time": crate::program_time::program(&env.world).to_json(),
+        "program_time": crate::program_time::program(env.session.world()).to_json(),
     })
 }
 
@@ -116,7 +116,7 @@ pub(crate) fn posted_view(
     let mut out = posted_header(env, &items);
     append_warning(&mut out, warning);
     // #5859: the read-back of what was written, as structured findings.
-    out["readback"] = crate::posting_readback::readback_of_files(&env.world, &files).to_json();
+    out["readback"] = crate::posting_readback::readback_of_files(env.session.world(), &files).to_json();
     if let [file] = files.as_slice()
         && !file.posted.bundle_files.is_empty()
     {
@@ -135,7 +135,7 @@ pub(crate) fn posted_view(
     }
     out["files"] = json!(files.iter().map(|f| f.path.display().to_string()).collect::<Vec<_>>());
     // #7055: why the program split - one file per setup, or per machine and post.
-    out["split"] = json!(crate::posting::split_kind(&env.world).key());
+    out["split"] = json!(crate::posting::split_kind(env.session.world()).key());
     let mounts: Vec<Value> = files
         .iter()
         .map(|f| {

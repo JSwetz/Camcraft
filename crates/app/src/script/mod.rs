@@ -48,8 +48,7 @@ mod step_source_tests;
 #[cfg(test)]
 mod load_forget_tests;
 
-use crate::commands::History;
-use crate::world;
+use crate::session::Session;
 
 use boa_engine::{Context, JsError, JsString, JsValue, NativeFunction, Source};
 use serde_json::{json, Value};
@@ -79,21 +78,16 @@ pub struct ScriptOutcome {
 /// job gets a fresh world per script, which is the same isolation the
 /// app's Open gives (the loader clears it by law; M1.2).
 pub(crate) struct Env {
-    pub world: flecs_ecs::prelude::World,
-    pub history: History,
+    /// The document: world, history, file and disk stamp (#7219). A
+    /// `cam.load` reads the file and its stamp into it, a `cam.save`
+    /// records them, and each command moves its revision.
+    pub session: Session,
     pub logs: Vec<String>,
     pub errors: Vec<String>,
-    /// The document file a `cam.load` opened, or a `cam.save` wrote to
-    /// - what a bare `cam.save()` means the way the app's Ctrl+S does.
-    pub doc_path: Option<PathBuf>,
-    /// `doc_path` is open read-only (`open_project` with `read_only`,
+    /// The session's file is open read-only (`open_project` with `read_only`,
     /// or a window started with `--read-only` on the live seam, #3609): a
     /// save to it is refused, and a save to another file ends it.
     pub doc_read_only: bool,
-    /// The disk stamp of `doc_path` when `cam.load` read it or `cam.save`
-    /// wrote it (#3608): a save over that file is refused when another
-    /// program changed it since, unless the call says `overwrite`.
-    pub doc_stamp: Option<crate::project::DiskStamp>,
     pub posted: Option<PathBuf>,
     /// The last verb result, parked for the shapes the host cannot
     /// pull (`cam.result()`, and the non-string read of a parked
@@ -152,13 +146,10 @@ impl Env {
     /// MCP session (#128), which drives the same verbs without a script.
     pub(crate) fn fresh() -> Self {
         Self {
-            world: world::new_world(),
-            history: History::default(),
+            session: Session::new(),
             logs: Vec::new(),
             errors: Vec::new(),
-            doc_path: None,
             doc_read_only: false,
-            doc_stamp: None,
             posted: None,
             last_value: Value::Null,
             selection: None,
@@ -355,10 +346,10 @@ pub(crate) fn fnum(v: f64) -> Value {
 /// views that read the same list (the `operations()` verb and the
 /// per-op `verify()` roll-up).
 pub(crate) fn inventory(env: &Env) -> Vec<(String, flecs_ecs::prelude::Entity, crate::operation::OpStatus)> {
-    crate::setup::operation_order(&env.world)
+    crate::setup::operation_order(env.session.world())
         .into_iter()
         .map(|(name, e)| {
-            let status = crate::operation::status_of(&env.world, &e);
+            let status = crate::operation::status_of(env.session.world(), &e);
             (name, e, status)
         })
         .collect()

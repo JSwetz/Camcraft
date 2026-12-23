@@ -29,9 +29,9 @@ pub(super) const TOOLS: &[Tool] = &[
 
 fn thread_params(env: &Env, args: &Map<String, Value>) -> Result<(String, OpParams), String> {
     let key = find_op(env, req_str(args, "name")?)?;
-    let entity = model::find_by_name(&env.world, &key)
+    let entity = model::find_by_name(env.session.world(), &key)
         .ok_or_else(|| format!("no operation named '{key}'"))?;
-    let operation = model::operation_of(&env.world, &entity)
+    let operation = model::operation_of(env.session.world(), &entity)
         .ok_or_else(|| format!("'{key}' is not an operation"))?;
     if !matches!(operation.params, OpParams::Threading { .. }) {
         return Err(format!("'{key}' is not a Threading operation"));
@@ -105,9 +105,9 @@ fn set(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
         .map(String::as_str)
         .collect::<Vec<_>>()
         .join(", ");
-    let command = EditOperationParams::new(&env.world, &key, params)
+    let command = EditOperationParams::new(env.session.world(), &key, params)
         .map_err(|error| format!("bad infeed_plan ({changed_fields}): {error}"))?;
-    env.history.execute(&env.world, command);
+    env.session.execute(command);
     Ok(json!({ "name": key, "infeed_plan": result }))
 }
 

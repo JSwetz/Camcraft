@@ -6,7 +6,6 @@
 //! Provenance: our own tool surface over this repo's world construction.
 
 use super::tools::Tool;
-use crate::commands::History;
 use crate::script::Env;
 
 use serde_json::{Map, Value, json};
@@ -106,13 +105,10 @@ pub(super) fn output_schema(name: &str) -> Option<Value> {
 }
 
 fn new_document(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    env.world = crate::world::blank_document();
-    env.history = History::default();
+    env.session.replace(crate::world::blank_document(), None, None);
     // #6629: the old world and history are gone; no kept answer names their meshes.
     crate::world::forget_closed_document();
     env.posted = None;
-    env.doc_path = None;
     env.doc_read_only = false;
-    env.doc_stamp = None;
     Ok(json!({ "new_document": true, "operations": [] }))
 }

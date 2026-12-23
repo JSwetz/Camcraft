@@ -128,3 +128,5 @@ pub(crate) mod gate_route_tests;
 pub(crate) mod sinker_pass_tests;
 #[path = "predrilled_page_tests.rs"]
 pub(crate) mod predrilled_page_tests;
+#[path = "rest_adaptive_tests.rs"]
+pub(crate) mod rest_adaptive_tests;

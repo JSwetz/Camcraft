@@ -199,7 +199,7 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
         }
         Word::PostRefused => {
             let line = st.refusal_line().unwrap_or_default();
-            op_row(Level::Failed, name.clone(), format!("{name}: the post refuses it - {line}."), Fix::Open(name))
+            op_row(Level::Failed, name.clone(), format!("{name}: the post refuses it - {line}.{}", crate::operation_state::chip_tail(state, e)), Fix::Open(name))
         }
         // #4480: a refused generation stands as a failure of the operation,
         // with the generator's own reason; generating again is the fix.
@@ -220,14 +220,14 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
             let more: String = lines.iter().map(|l| format!("\n{l}")).collect();
             // #6387: the lead sentence and the fix come from the edit state.
             let (lead, fix) = super::edit_words::lead_and_fix(&name, &words);
-            op_row(Level::Stale, name, format!("{lead} The old path shows as not current ({facts}).{more}"), fix)
+            op_row(Level::Stale, name, format!("{lead} The old path shows as not current ({facts}).{more}{}", crate::operation_state::chip_tail(state, e)), fix)
         }
         // #5942, #7072: the path is correct but leaves material uncut; the line names what and where.
         Word::Incomplete => {
             let line = st.incomplete_detail().unwrap_or_default();
-            row(Level::Review, format!("{name}: {line}. See the path notes."), Fix::Open(name))
+            row(Level::Review, format!("{name}: {line}. See the path notes.{}", crate::operation_state::chip_tail(state, e)), Fix::Open(name))
         }
-        Word::Review => super::entry_lines::review_row(w, e, name, &st),
+        Word::Review => super::entry_lines::review_row(state, e, name, &st),
         Word::Never | Word::UpToDate => return None,
     })
 }

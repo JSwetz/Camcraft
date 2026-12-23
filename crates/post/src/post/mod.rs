@@ -4,8 +4,7 @@
 //! (behavior only, never text, per the Clean-Room Protocol) - the
 //! `.cps` script, the `.mch` machine, and our own intermediate, all
 //! consumed by this Rust engine (a from-scratch boa_engine host; no
-//! vendor binary or code is involved). Formats:
-//! `docs/CNC-INTERMEDIATE.md`.
+//! vendor binary or code is involved). Formats: `docs/CNC-INTERMEDIATE.md`.
 //!
 //! Hook coverage, honestly stated (M3.3 A): the driver calls
 //! `onParameter`+`onSpindleSpeed` for `PARAM`s (the spindle word is
@@ -72,9 +71,12 @@ mod manual_load;
 pub mod trunnion_config;
 mod trunnion_dogleg;
 mod trunnion_frame;
-mod trunnion_ik;
+// The fixture track (`kinematics::turning_chain`, #1973) reads the pass's
+// options and pose test, so the module is crate-visible.
+pub(crate) mod trunnion_ik;
 mod trunnion_opening;
 pub mod trunnion_mount;
+mod rotary_a; // #8076
 pub mod rotary_cap;
 pub mod arc_fit;
 pub mod arc_guard;

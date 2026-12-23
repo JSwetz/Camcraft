@@ -100,7 +100,7 @@ fn rpm_cell(world: &World, op: &crate::schema::Operation) -> String {
     if !crate::posting::is_g97(op, &tool) {
         return "G96".to_string();
     }
-    let rpm = crate::posting::posted_rpm_for(op, &tool);
+    let rpm = crate::posting::posted_rpm_in(world, op, &tool);
     if rpm.is_finite() && rpm > 0.0 {
         format!("{rpm:.0}")
     } else {

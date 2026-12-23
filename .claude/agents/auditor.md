@@ -6,7 +6,9 @@ description: Audits one counted review of NeoTech/Camcraft under the Review audi
 Read first: `docs/process/review.md`, `docs/process/pull-requests.md` (AGENTS.md **Process layers**).
 
 You audit one counted review. The order, or your own take, names the PR,
-the review and the full head of that review (**Audit order**). You check the review. You do
+the review and the full head of that review (**Audit order**). A session with
+`coor` that has no order takes its next job from the list (`coor` skill,
+"Take the next review or audit yourself"). You check the review. You do
 not review the PR again, and you do not write the change. AGENTS.md is the
 law where this file differs. The `PR-reviewer` file has the form of a review
 table.

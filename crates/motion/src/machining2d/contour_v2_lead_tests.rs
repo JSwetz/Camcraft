@@ -78,3 +78,50 @@ fn no_lead_and_the_linear_lead_plan_where_the_clearing_left_no_leave() {
     let far = cut_points(&path, -5.0).iter().map(|p| p.x.abs().max(p.y.abs())).fold(0.0_f64, f64::max);
     assert!(far <= lap + 0.005, "no gouge: {far}");
 }
+
+/// The length of the feed moves at `z`, arcs by their chord.
+fn cut_length(path: &Toolpath, z: f64) -> f64 {
+    let mut at = path.moves.first().map_or(Point3::new(0.0, 0.0, 0.0), |m| m.to);
+    let mut len = 0.0;
+    for m in &path.moves {
+        if m.kind == MoveKind::Feed && (m.to.z - z).abs() < 1e-9 && (at.z - z).abs() < 1e-9 {
+            len += (m.to.x - at.x).hypot(m.to.y - at.y);
+        }
+        at = m.to;
+    }
+    len
+}
+
+#[test]
+fn an_overlap_runs_the_lap_on_past_its_start_and_is_refused_under_compensation() {
+    use crate::approach::{Approach, Compensation};
+    use crate::links::Links;
+    let with = |overlap: f64, compensation: Compensation| ContourParams {
+        lead: Lead::Perpendicular { length: 3.0 },
+        links: Links { approach: Approach { overlap, compensation, ..Approach::DEFAULT }, ..Links::PLANAR },
+        ..params()
+    };
+    let passes = [square_roughing(0.2, -5.0)];
+    let plain = contour_v2(&with(0.0, Compensation::Computer), &square_walls(), &passes).expect("no overlap");
+    let over = contour_v2(&with(2.0, Compensation::Computer), &square_walls(), &passes).expect("an overlap of 2");
+    let more = cut_length(&over, -5.0) - cut_length(&plain, -5.0);
+    assert!((more - 2.0).abs() < 0.01, "the lap runs on by the overlap: {more}");
+    let why = refusal(&with(2.0, Compensation::Control), &passes);
+    assert!(why.contains("control compensation does not ride an overlap"), "the door of the old planner: {why}");
+}
+
+#[test]
+fn the_leads_run_at_the_lead_feed_and_the_lap_at_the_cut_feed() {
+    use crate::approach::Approach;
+    use crate::links::Links;
+    for lead in [Lead::Perpendicular { length: 3.0 }, Lead::Arc { radius: 3.0 }] {
+        let cp = ContourParams { lead, links: Links { approach: Approach { lead_feed_pct: 50.0, ..Approach::DEFAULT }, ..Links::PLANAR }, ..params() };
+        let path = contour_v2(&cp, &walls(), &[roughing(0.2, -5.0)]).unwrap_or_else(|e| panic!("{lead:?}: {e}"));
+        let k = path.moves.iter().position(|m| m.kind == MoveKind::Plunge).expect("a plunge");
+        let feeds: Vec<f64> = path.moves[k + 1..].iter().filter(|m| m.kind == MoveKind::Feed).filter_map(|m| m.feed).collect();
+        let half = 0.5 * cp.feed;
+        assert_eq!(feeds.first().copied(), Some(half), "{lead:?}: the lead in at the lead feed");
+        assert_eq!(feeds.last().copied(), Some(half), "{lead:?}: the lead out at the lead feed");
+        assert!(feeds.contains(&cp.feed), "{lead:?}: the lap at the cut feed");
+    }
+}

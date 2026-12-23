@@ -92,11 +92,11 @@ fn thread_json(t: &ModeledThread, ranges_valid: bool, incomplete: Option<&str>) 
 
 fn list_threads(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "model")?;
-    let entity = model::find_by_name(&env.world, name).ok_or_else(|| format!("list_threads: no model named {name:?}"))?;
-    if !model::is_model(&env.world, &entity) {
+    let entity = model::find_by_name(env.session.world(), name).ok_or_else(|| format!("list_threads: no model named {name:?}"))?;
+    if !model::is_model(env.session.world(), &entity) {
         return Err(format!("list_threads: {name:?} is not a model"));
     }
-    Ok(readout(name, &crate::modeled_threads::read(&env.world, &entity)))
+    Ok(readout(name, &crate::modeled_threads::read(env.session.world(), &entity)))
 }
 
 /// The readout of one model's threads (shared with `detect_threads`).

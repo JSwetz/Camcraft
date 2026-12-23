@@ -175,6 +175,11 @@ pub struct GenJob {
     /// #3100: what the setup's post declares about its first traverse
     /// (`first_traverse_posed::post_order`), read with the world here.
     pub(super) post_order: super::first_traverse_posed::PostOrder,
+    /// #7971 audit: why the posed first-traverse law refuses this op's
+    /// setup where it reads the turning chain
+    /// (`first_traverse_posed::chain_read_refusal`, read with the world
+    /// here), or None.
+    pub(super) posed_turn_refusal: Option<String>,
     /// #319: carried material outside the declared stock, said by name on
     /// the path once it exists (`carried_stock::Overhang::note`) - the post
     /// gate refuses when a feed move reaches it.
@@ -648,6 +653,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         spindle_note,
         part_off_side,
         post_order: super::first_traverse_posed::post_order(world, setup, &op.params),
+        posed_turn_refusal: super::first_traverse_posed::chain_read_refusal(world, setup, &op.params),
         carried_overhang,
         wire,
         wire_ruled,

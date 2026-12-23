@@ -5,16 +5,17 @@
 //! Provenance: our own code; no HSMWorks material involved.
 
 use camcraft_app::model;
-use flecs_ecs::prelude::{Entity, World};
+use flecs_ecs::prelude::Entity;
 
 use super::rows::{Fix, IssueRow, Level};
 use crate::operation_state::OperationState;
 
 /// The row of an operation that reads Review: a warning count in the lead
 /// when there are verify warnings, entry notes when there are none.
-pub(super) fn review_row(w: &World, e: &Entity, name: String, st: &OperationState) -> IssueRow {
+pub(super) fn review_row(state: &crate::state::State, e: &Entity, name: String, st: &OperationState) -> IssueRow {
+    let w = &state.world;
     let (level, lead) = if st.warnings > 0 {
-        (Level::Review, format!("{name} has {} to review.", st.warning_count_text()))
+        (Level::Review, format!("{name} has {} to review.{}", st.warning_count_text(), crate::operation_state::chip_tail(state, e)))
     } else {
         (Level::Note, format!("{name} has entry notes to review."))
     };

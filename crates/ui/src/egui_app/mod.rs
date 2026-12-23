@@ -42,10 +42,8 @@ mod gcode_highlight;
 mod gcode_view;
 mod debug_info;
 pub(crate) mod operation_graph; // #7534: the Operation graph dock panel (View > Panels).
-// #1696: the Report door - the new-issue form window and its screenshot.
-mod report;
-// #2744: the shared report names each path by its last component only.
-mod report_scrub;
+mod report; // #1696: the Report door - the new-issue form window and its screenshot.
+mod report_scrub; // #2744: the shared report names each path by its last component only.
 mod status_alert;
 mod stock_info;
 mod browser_open;
@@ -284,6 +282,8 @@ mod mill2d_page;
 mod contour_finish_rows;
 // #1815: 2D Pocket's "Rest machining" group on the Passes tab.
 mod rest_pocket_page;
+// #2884: 2D Adaptive's "Rest machining" group on the Passes tab.
+mod rest_adaptive_page;
 mod mill3d_page;
 mod multiaxis_page;
 mod multiaxis_deburr_page;
