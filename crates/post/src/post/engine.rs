@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 // #5859: the output type, and each warning's data next to its text.
 mod output;
-pub use output::PostOutput;
+pub use output::{extension_from, format_script_text, sanitize_script_text, PostOutput, SCRIPT_MESSAGE_PREFIX};
 pub mod warn_info;
 pub use warn_info::{PostWarning, Stream, WarnInfo};
 
@@ -49,8 +49,7 @@ pub fn run(cps: &str, mch: &Value, stream: &str) -> Result<PostOutput, PostError
 /// The file extension the script's manifest states (`extension`), or
 /// `nc` when it states none - what a program written by it is named.
 pub fn extension_of(cps: &str) -> Result<String, PostError> {
-    let mut s = Script::load(cps)?;
-    Ok(s.string_global("extension")?.filter(|e| !e.is_empty()).unwrap_or_else(|| "nc".to_owned()))
+    extension_from(&mut Script::load(cps)?)
 }
 
 /// [`run`] as program number `program` (#111): one file per operation
@@ -693,28 +692,14 @@ pub fn run_program_with<'a>(
         blocks.push(TraceBlock { record: None, label: "end".into(), first: before, last: after });
     }
 
-    let eol = super::line_ending::read(&mut s)?;
-    let (out, msgs) = s.drain()?;
-    warnings.extend(msgs);
-    warnings.extend(upright);
-    warnings.extend(mount);
-    if fail_on_warning && !warnings.is_empty() {
-        return Err(PostError::Refused(warnings.join("; ")));
-    }
-    let mut program = String::new();
-    for l in &out {
-        program.push_str(l);
-        program.push_str(eol);
-    }
-    Ok(PostOutput {
-        program,
-        line_map,
-        blocks,
-        findings: found.findings(&warnings),
+    output::finish_output(
+        s,
         warnings,
-        notices,
-        swallowed,
-    })
+        upright,
+        mount,
+        fail_on_warning,
+        output::FinishTrace { line_map, blocks, notices, swallowed, found },
+    )
 }
 
 /// Params + this record's properties + the live position keys.

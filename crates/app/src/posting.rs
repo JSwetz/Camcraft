@@ -35,7 +35,7 @@ use std::path::Path;
 pub mod agie;
 #[path = "posting_review.rs"]
 mod review;
-pub(crate) use review::{is_experimental, planner_fields, review_problem_of};
+pub(crate) use review::{is_experimental, missing_setup_problem, planner_fields, review_problem_of};
 use review::review_problems;
 #[path = "posting_aliases.rs"]
 pub mod aliases;
@@ -686,7 +686,7 @@ fn post_script_body_with(
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
     let bake = wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, post, Some(cps));
-    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::chip_pair::warning_texts(world, None));
+    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::chip_pair::warning_texts(world, None), crate::seat_check::said(world, &mount.setups));
     Ok(Posted {
         bundle_files: Vec::new(),
         controller_review: None,
@@ -880,7 +880,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // below then refuses to judge it too, so no gouge verdict is read off
     // a mesh that cannot carry one.
     gate.add(K::ModelFidelity, crate::model_fidelity::gate_problems(world));
-    gate.add(K::MigrationReview, review_problems(world));
+    for (kind, p) in review_problems(world) { gate.add(kind, [p]); }
     gate.add(K::Waterjet, waterjet::problems(world));
 
     let mut sim_problems = Vec::new();
@@ -993,9 +993,9 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     .into_iter()
     .flatten()
     .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
-    // #7148: a speed outside the belt range the post options choose - warned, not refused.
-    gate.warnings = plasma.warnings;
-    gate.warnings.extend(belt_range::warnings(world)); gate.warnings.extend(crate::chip_pair::warnings(world));
+    gate.warnings = plasma.warnings; // #7148: and a speed outside the belt range; #8143: a chip over the table. Warned, not refused.
+    gate.warnings.extend(belt_range::warnings(world).into_iter().chain(crate::chip_pair::warnings(world)));
+    crate::seat_check::judge(world, &mut gate); // #8305: this one can hold the post
     gate.not_judged = not_judged;
     gate
 }

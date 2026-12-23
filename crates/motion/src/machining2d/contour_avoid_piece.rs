@@ -293,9 +293,10 @@ pub(super) fn push_open_piece(
                 lead_top,
                 // A piece's first entry is the path's first engagement, from clearance.
                 uncut: None,
+                rzi: 0,
                 traverse: None,
             };
-            if let Some(d) = engage_level(b, &eng, &step, &lead, &walk, &mut sink.said) {
+            if let Some(d) = engage_level(b, &eng, &step, &lead, &walk, &mut sink.said, &mut None) {
                 if dives.0.to_bits() != z.to_bits() {
                     *dives = (z, Vec::new());
                 }

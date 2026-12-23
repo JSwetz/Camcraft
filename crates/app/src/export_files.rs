@@ -59,6 +59,7 @@ pub fn export_sheet_report_to(world: &World, setup: Option<&str>, path: &Path) -
 /// number of holders written. A document with no user holder is refused.
 pub fn export_holders_to(world: &World, path: &Path) -> Result<usize, String> {
     let text = crate::commands::export_holders(world)?;
+    crate::data_dir::check_written_size(path, text.len(), crate::data_dir::MAX_LIBRARY_BYTES).map_err(|e| e.to_string())?;
     write_to(path, text)?;
     Ok(crate::commands::holder_file::user_holders(world).len())
 }

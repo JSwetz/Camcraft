@@ -9,6 +9,7 @@ use super::*;
 use camcraft_app::commands::{CreateSetup, SetPostOptions};
 use camcraft_app::document_copy::Staged;
 use camcraft_app::operation::finding_of;
+use camcraft_app::post_run::{run_post, PostTarget};
 use camcraft_app::posting::job::{self, Checked, PostRequest};
 use camcraft_app::posting::{refusal, Refusal};
 use camcraft_app::schema::{BetweenSetups, PostOptions};
@@ -45,6 +46,8 @@ fn each_post_of_the_window_carries_the_findings_of_its_refusal() {
     let whole = posting::post_mounts(&world, &path).expect_err("refused");
 
     assert_hits(&refusal::post_mounts(&world, &path).expect_err("refused"), &whole, HOSTILE, &HITS);
+    // Through the one orchestration (`run_post`): its window arms keep the findings.
+    assert_hits(&run_post(&world, PostTarget::Mounts(&path), None, None).expect_err("refused"), &whole, HOSTILE, &HITS);
     assert_hits(&refusal::post_setup_unwritten(&world).expect_err("refused"), &whole, HOSTILE, &HITS);
     assert_hits(&checked(&world, PostRequest::Program(path.clone())), &whole, HOSTILE, &HITS);
     assert!(!path.exists(), "a refused post writes nothing");
@@ -52,6 +55,8 @@ fn each_post_of_the_window_carries_the_findings_of_its_refusal() {
     let dir = tempfile::tempdir().expect("temp dir");
     let each = posting::post_per_op(&world, dir.path(), "prog").expect_err("refused");
     assert_hits(&refusal::post_per_op(&world, dir.path(), "prog").expect_err("refused"), &each, HOSTILE, &HITS);
+    let target = PostTarget::PerOp { dir: dir.path(), program: "prog" };
+    assert_hits(&run_post(&world, target, None, None).expect_err("refused"), &each, HOSTILE, &HITS);
     let request = PostRequest::PerOp { dir: dir.path().to_path_buf(), program: "prog".into() };
     assert_hits(&checked(&world, request), &each, HOSTILE, &HITS);
     assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 0, "a refused post writes nothing");

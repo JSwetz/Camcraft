@@ -35,6 +35,8 @@ mod f0_carried_stock_entry;
 mod f0_carried_turned_cache;
 #[path = "../carried_verify.rs"]
 mod f0_carried_verify;
+#[path = "../carried_vise_seat.rs"]
+mod f0_carried_vise_seat;
 #[path = "../carvera_machines.rs"]
 mod f0_carvera_machines;
 #[path = "../carvera_post.rs"]

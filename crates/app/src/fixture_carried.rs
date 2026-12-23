@@ -214,7 +214,7 @@ pub fn mesh_penetration(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget:
 }
 
 /// [`mesh_penetration`] paid from `work` (#7147): a spent `work` is no verdict.
-fn mesh_penetration_within(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64, work: &mut ScanWork) -> Option<f64> {
+pub(crate) fn mesh_penetration_within(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64, work: &mut ScanWork) -> Option<f64> {
     let worst = on_columns(body, b, mesh, budget);
     let between = between_columns(body, b, mesh, budget, worst);
     let coarse = match (worst, between) {

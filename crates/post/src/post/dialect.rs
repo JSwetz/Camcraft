@@ -75,7 +75,11 @@ pub fn work_voice(cps: &str) -> Result<WorkVoice, PostError> {
 /// A script that does not load, or a `serves` that is empty or holds a
 /// word that names no machine kind (a typo must not read as "stated").
 pub fn declared_serves(cps: &str) -> Result<Option<Vec<crate::machine::Kind>>, PostError> {
-    let mut s = Script::load(cps)?;
+    declared_serves_from(&mut Script::load(cps)?)
+}
+
+/// Read `serves` from an already-loaded [`Script`].
+pub fn declared_serves_from(s: &mut Script) -> Result<Option<Vec<crate::machine::Kind>>, PostError> {
     let Some(words) = s.words_global("serves")? else {
         return Ok(None);
     };

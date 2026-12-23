@@ -2,10 +2,40 @@
 
 use flecs_ecs::prelude::*;
 
+use super::GateProblemKind;
 use crate::model;
 
-/// Review refusal for an operation saved with parameters that need repair.
+/// #8206: an operation whose setup reference gives it no frame to post in.
+/// - A name that is neither a setup nor the owner of a work offset: the
+///   moves would post in the frame of nothing. A file older than v54 may
+///   name a setup that is gone and still hold its work offset (`Gone/WCS`,
+///   #342): that operation has its zero, and it posts as before.
+/// - A name with a control character (the one rule of #8065), whatever it
+///   finds: a line break in it can make records in the post's stream. The
+///   load refuses a setup of such a name, but not a reference to none, and
+///   that reference can still find a work offset of its name.
+///
+/// The name is quoted: the reason stays one line. No name is the first
+/// setup, never missing.
+pub(crate) fn missing_setup_problem(world: &World, key: &str, entity: &Entity) -> Option<String> {
+    let setup = model::operation_of(world, entity)?.setup?;
+    if camcraft_tools::tool_name::has_refused_character(&setup) {
+        return Some(format!("{key}: its setup name {setup:?} has a control character - move the operation to a setup with a plain name"));
+    }
+    if crate::setup::exists(world, &setup) || crate::setup::wcs_entity(world, Some(&setup)).is_some() {
+        return None;
+    }
+    Some(format!("{key}: its setup {setup:?} is not in this document - move the operation to a setup that is"))
+}
+
+/// What the program walk (`posting::gated_ops`) refuses an operation for
+/// before it reads the path: its setup reference, then its review notes.
 pub(crate) fn review_problem_of(world: &World, key: &str, entity: &Entity) -> Option<String> {
+    missing_setup_problem(world, key, entity).or_else(|| migration_problem(world, key, entity))
+}
+
+/// Review refusal for an operation saved with parameters that need repair.
+fn migration_problem(world: &World, key: &str, entity: &Entity) -> Option<String> {
     if let Some(op) = model::operation_of(world, entity) {
         if let Some(why) = op.params.face_floor_stock_refusal() {
             return Some(format!("{key}: {why}"));
@@ -57,11 +87,18 @@ pub(crate) fn planner_fields(world: &World, entity: &Entity, row: &mut serde_jso
     }
 }
 
-/// Every unsuppressed operation still carrying migration `needs_review` notes (#1517).
-pub(super) fn review_problems(world: &World) -> Vec<String> {
+/// The gate's problems of single operations of the program, each with its
+/// kind: a missing setup (#8206), then migration `needs_review` notes (#1517).
+pub(super) fn review_problems(world: &World) -> Vec<(GateProblemKind, String)> {
     crate::active_program::active(world)
         .into_iter()
-        .filter_map(|(name, e)| review_problem_of(world, &name, &e).or_else(|| experimental_problem(world, &name, &e)))
+        .filter_map(|(name, e)| {
+            let missing = missing_setup_problem(world, &name, &e).map(|why| (GateProblemKind::MissingSetup, why));
+            missing.or_else(|| {
+                let why = migration_problem(world, &name, &e).or_else(|| experimental_problem(world, &name, &e))?;
+                Some((GateProblemKind::MigrationReview, why))
+            })
+        })
         .collect()
 }
 

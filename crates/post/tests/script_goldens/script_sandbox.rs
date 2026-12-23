@@ -113,3 +113,87 @@ fn caught_output_limit_error_is_still_refused() {
         .to_string();
     assert!(cleared_err.contains("output") && cleared_err.contains("limit"), "{cleared_err}");
 }
+
+#[test]
+fn top_level_repeat_bomb_is_refused() {
+    let err = match Script::load("var bomb = 'x'.repeat(2 * 1024 * 1024);") {
+        Ok(_) => panic!("repeat bomb must be refused"),
+        Err(e) => e.to_string(),
+    };
+    assert!(err.contains("limit") || err.contains("repeat") || err.contains("RangeError"), "{err}");
+
+    for bomb in [
+        "Array(20000).fill(0).sort();",
+        "Array(200000).fill('x').join('');",
+        "eval('1 + 1');",
+        "new Function('return 1')();",
+        "'x'.padEnd(2 * 1024 * 1024, 'y');",
+        "'x'.padStart(2 * 1024 * 1024);",
+    ] {
+        let err = match Script::load(bomb) {
+            Ok(_) => panic!("expected refusal for {bomb}"),
+            Err(e) => e.to_string(),
+        };
+        assert!(!err.is_empty(), "{bomb}");
+    }
+    Script::load("var a = 'x'.padStart(8, '0') + 'x'.padEnd(8) + 'x'.repeat(8) + [2, 1].sort().join();").expect("small calls stay valid");
+}
+
+/// #8341: the loop limit counts each call alone, so nested calls pass it. The
+/// step budget stops the code while it runs, and gives the same count each time.
+#[test]
+fn nested_calls_at_top_level_are_stopped_at_the_step_budget() {
+    use camcraft_post::post::js::limits::TOP_LEVEL_STEPS;
+    let hang = "function f() { for (var i = 0; i < 900000; i++) {} }\nfor (var j = 0; j < 1000000; j++) f();";
+    let run = |cps: &str| {
+        let mut spent = 0;
+        let got = Script::load_metered(cps, &mut spent).map(|_| ()).map_err(|e| e.to_string());
+        (got, spent)
+    };
+    let (got, spent) = run(hang);
+    let err = got.expect_err("a nested hang is refused");
+    assert!(err.contains("evaluation limit"), "{err}");
+    assert!((TOP_LEVEL_STEPS..TOP_LEVEL_STEPS + 1_000_000).contains(&spent), "stopped at the budget, not after the end: {spent}");
+    let (caught, _) = run(&format!("try {{ {hang} }} catch (e) {{}}"));
+    assert!(caught.expect_err("a script cannot catch the stop").contains("evaluation limit"));
+    let (one, first) = run("for (var i = 0; i < 900000; i++) {}");
+    one.expect("one long loop is under the budget, as before");
+    assert_eq!(run("for (var i = 0; i < 900000; i++) {}").1, first, "the count does not depend on the computer");
+}
+
+#[test]
+fn output_and_message_byte_limits_refuse_giant_lines_and_messages() {
+    // 1) writeln byte limit (giant lines under line-count limit)
+    let big_writeln = "function onOpen() { for (var i = 0; i < 64; i++) writeln('x'.repeat(131072)); }";
+    let err = camcraft_post::post::post(big_writeln, &serde_json::json!({}), "")
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("output") && err.contains("limit"), "{err}");
+
+    // 2) write partial-line byte limit (never calls writeln)
+    let big_write = "function onOpen() { for (var i = 0; i < 16; i++) write('x'.repeat(8192)); }";
+    let err = camcraft_post::post::post(big_write, &serde_json::json!({}), "")
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("output") && err.contains("limit") || err.contains("line"), "{err}");
+
+    // 3) message() byte limit
+    let big_msg = "function onOpen() { for (var i = 0; i < 64; i++) message('w'.repeat(4096)); }";
+    let err = camcraft_post::post::post(big_msg, &serde_json::json!({}), "")
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("message") && err.contains("limit"), "{err}");
+
+    // 4) try-catch and direct buffer push bypasses still refuse at drain
+    for bypass in [
+        "function onOpen() { try { writeln('x'.repeat(70000)); } catch (e) {} }",
+        "function onOpen() { try { message('w'.repeat(5000)); } catch (e) {} }",
+        "function onOpen() { OUT.push('x'.repeat(70000)); }",
+        "function onOpen() { MESSAGES.push('w'.repeat(5000)); }",
+    ] {
+        let err = camcraft_post::post::post(bypass, &serde_json::json!({}), "")
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("limit"), "{bypass}: {err}");
+    }
+}

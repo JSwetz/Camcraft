@@ -34,7 +34,8 @@ impl Refusal {
     /// the mount or the operation, and is empty for the one-file post.
     pub(super) fn by_warnings(scope: &str, out: &PostOutput, hint: String) -> Self {
         let scope = if scope.is_empty() { String::new() } else { format!("{scope}: ") };
-        let reason = format!("post blocked - {scope}{}{hint}", warning_list(&out.warnings));
+        let shown = out.formatted_warnings();
+        let reason = format!("post blocked - {scope}{}{hint}", warning_list(&shown));
         Self { reason, findings: out.findings.clone(), hint }
     }
 

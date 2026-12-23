@@ -115,39 +115,44 @@ Inputs of the job that are not fields of `OpParams::Contour`:
 
 ## 2D Pocket
 
-No V2 planner of 2D Pocket is on `main`. The wiring is #7786 (PR #7797).
-Each gap issue names the parameters that it plans.
+V2 plans one closed pocket outline without islands with the Offset rings
+or the Waterline, a helix entry and a finish lap (#7786). Each option that
+it does not plan is refused by name. Each gap issue names the parameters
+that it plans.
 
 | Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
 |---|---|---|---|---|---|
-| `floor_stock` | yes | not wired | - | - | #7793 |
-| `stepover` | yes | not wired | - | - | #7786 |
-| `stock_to_leave` | yes | not wired | - | - | #7793 |
-| `clearance_z` | yes | not wired | - | - | #7786 |
-| `retract_z` | yes | not wired | - | - | #7786 |
-| `top_z` | yes | not wired | - | - | #7786, #7793 |
-| `bottom_z` | yes | not wired | - | - | #7786 |
-| `stepdown` | yes | not wired | - | - | #7786 |
-| `feed` | yes | not wired | - | - | #7786 |
-| `plunge_feed` | yes | not wired | - | - | #7786 |
-| `climb` | yes | not wired | - | - | #7795 |
-| `strategy` | yes | not wired | - | - | #7786, #7790 |
-| `entry` | yes | not wired | - | - | #7794 |
-| `helix_radius` | yes | not wired | - | - | #7794, #7786 |
-| `links` | yes | not wired | - | - | #7792, #7796 |
-| `optimal_load` | yes | not wired | - | - | #7786 |
-| `blend_turns` | yes | not wired | - | - | #7794 |
-| `blend_radius` | yes | not wired | - | - | #7794 |
-| `rest` | yes | not wired | - | - | #7795 |
-| `corner_relief` | yes | not wired | - | - | #7795 |
-| `tilt` | yes | not wired | - | - | #7796, #7945 |
-| `pass_start` | yes | not wired | - | - | #7794 |
-| `picks` | no | not wired | the old planner takes no start or exit pick (`PICK_OWED`) | - | #3325, #7794 |
+| `floor_stock` | yes | refused by name | 0 only | app v2/contour.rs:145, app v2/pocket.rs:122-124 | #7793 |
+| `stepover` | yes | planned | the ring step of the Waterline, and of Auto that resolves to it; Offset rings step by `optimal_load` | `planner_compare_pocket::v2_pocket_of_a_round_pocket_neither_gouges_nor_leaves_stock` | #7786 |
+| `stock_to_leave` | yes | refused by name | 0 only | motion pocket_v2.rs:91-93 | #7793 |
+| `clearance_z` | yes | planned | the rapid plane, and the air above each level for the helix | motion pocket_v2.rs:240-245, 276 | #7786 |
+| `retract_z` | yes | ignored | V2 makes no retract hop between passes: each link stays where it is proved | motion pocket_v2.rs:79-80 | #7792 |
+| `top_z` | yes | planned | the first level | `planner_compare_pocket::v2_pocket_of_a_round_pocket_neither_gouges_nor_leaves_stock` | #7786 |
+| `bottom_z` | yes | planned | the last level | `planner_compare_pocket::v2_pocket_of_a_round_pocket_neither_gouges_nor_leaves_stock` | #7786 |
+| `stepdown` | yes | planned | the level ladder | motion pocket_v2.rs:243 | #7786 |
+| `feed` | yes | planned | the feed of the rings and the lap | motion pocket_v2.rs:277 | #7786 |
+| `plunge_feed` | yes | planned | the feed of the helix | motion pocket_v2.rs:277 | #7786 |
+| `climb` | yes | partly planned | climb; conventional is refused | motion pocket_v2.rs:88-90 | #7795 |
+| `strategy` | yes | partly planned | Offset rings, Waterline, and Auto that resolves to them; Zigzag (also by Auto) and Adaptive are refused | motion pocket_v2.rs:110-123, app v2/pocket.rs:53-55 | #7790 |
+| `entry` | yes | partly planned | Helix; Plunge and Ramp are refused | motion pocket_v2.rs:94-96 | #7794 |
+| `helix_radius` | yes | planned | the radius of the helix entry | motion pocket_v2.rs:237 | #7794 |
+| `links` | yes | partly planned | the ramp angle of the helix, the Clearance and Auto level link, the Clearance and Retract pass link; cutter compensation, a level transition, the retract-plane and keep-down links, a helix pitch and each Lead in / Lead out approach setting that is not its default are refused | motion pocket_v2.rs:103-106, motion v2_links.rs:15-40, `planner_compare_pocket::v2_pocket_refuses_each_feature_it_does_not_plan_by_name` | #7792, #7796 |
+| `optimal_load` | yes | planned | the ring step of the Offset rings (`PocketStrategy::steps_by_load`) | motion pocket_v2.rs:255 | #7786 |
+| `blend_turns` | yes | refused by name | off only | motion pocket_v2.rs:97-99 | #7794 |
+| `blend_radius` | yes | ignored | read only with blends, which are refused | motion pocket_v2.rs:85, 97-99 | #7794 |
+| `rest` | yes | refused by name | none only | app v2/pocket.rs:125-127 | #7795 |
+| `corner_relief` | yes | refused by name | the default only | motion pocket_v2.rs:100-102 | #7795 |
+| `tilt` | yes | refused by name | none only | app v2/contour.rs:146, app v2/pocket.rs:122-124 | #7796, #7945 |
+| `pass_start` | yes | refused by name | Auto only | app v2/pocket.rs:128-130 | #7794 |
+| `picks` | no | refused by name | no start pick and no exit pick (the old planner takes none either, `PICK_OWED`) | app v2/pocket.rs:131-133 | #3325, #7794 |
 
-Inputs of the job that are not fields: islands and several outlines
-(#7791), sharp inside corners (#7792), a rotated WCS and compensation
-(#7796), Boundary, the other sources and the tool kinds (#7945), and the
-entry arcs as G2/G3 (#7438).
+Inputs of the job that are not fields, each refused by name: islands and
+several outlines (motion pocket_v2.rs:226-231, #7791), a rotated WCS (app
+v2/pocket.rs:119-121, `planner_compare_pocket::v2_pocket_refuses_a_rotated_wcs_by_name`,
+#7796), stock above Top of Part (app v2/pocket.rs:136-138, #7795), a DXF
+sketch source, Boundary settings, 'Do not touch' items and a tool that is
+not a flat end mill (app v2/contour.rs:147-150, #7945). Sharp inside
+corners: #7792. The entry arcs as G2/G3: #7438.
 
 ## 2D Adaptive
 

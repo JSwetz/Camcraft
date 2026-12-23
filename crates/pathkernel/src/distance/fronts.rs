@@ -1,6 +1,6 @@
 //! Implements the fronts of the distance field (#4895 step b1, design 4.2): for each front g = rho and each root of the shortest path map, the arc of radius rho - d(root) about the root, cut at the walls, at the shadow rays of the tree and at the circles of the other roots (the cut locus), and kept where the root gives the least path (Mitchell, Shortest paths among obstacles in the plane, 1996: the map regions; the circle intersections of Bourke, Intersection of two circles, 1997).
 
-use super::walls::{Walls, dist, sub, tangent};
+use super::walls::{Walls, cross, dist, sub, tangent};
 use super::{About, DIST_TOO_MANY, DistInput, Front, MAX_DIST_WORK, Piece, branches};
 use crate::verdict::{Refusal, Stage};
 use crate::{KERNEL_TOL, Point2};
@@ -8,8 +8,10 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 /// Two cut angles closer than this (rad) are one cut.
 const SAME_ANGLE: f64 = 1e-12;
-/// The share of rho by which a rival must be shorter to win a point.
-const REL_EPS: f64 = 1e-9;
+/// The share of rho by which a rival must be shorter to win a point. It covers
+/// the rounding of the two lengths only: an arc runs past a cut by up to
+/// eps / sin(angle of the two arcs), which must stay below the join tolerance.
+const REL_EPS: f64 = 1e-12;
 
 /// Each front from the first, step by step, up to the largest g.
 pub(super) fn all(w: &Walls, input: &DistInput) -> Result<Vec<Front>, Refusal> {
@@ -126,6 +128,20 @@ fn on_circle(c0: Point2, r0: f64, c1: Point2, r1: f64) -> Vec<Point2> {
     vec![Point2::new(m.x - h * u.y, m.y + h * u.x), Point2::new(m.x + h * u.y, m.y - h * u.x)]
 }
 
+/// False when the path parent - root - `m` turns away from the wall at the
+/// root: a shorter path cuts that corner, so no point there has g = rho by
+/// this root. The test is exact. A length test cannot see it next to the
+/// shadow ray of the parent: the gain is of the second order in the angle
+/// (`docs/decisions/7753-distance-geometry.md`). True about S.
+fn wraps(w: &Walls, i: usize, m: Point2) -> bool {
+    let r = &w.roots[i];
+    let (Some(pa), Some([a, b])) = (r.parent, r.nb) else { return true };
+    let u = sub(r.at, w.roots[pa].at);
+    // Both neighbours are on one side of the line of the parent: the wall side.
+    let side = cross(u, sub(a, r.at)) + cross(u, sub(b, r.at));
+    side * cross(u, sub(m, r.at)) >= 0.0
+}
+
 /// The kept pieces of the arc of root `i` in the sector `lo..hi`.
 fn arcs(w: &Walls, i: usize, rad: f64, rho: f64, lo: f64, hi: f64, out: &mut Vec<Piece>) {
     let r = w.roots[i];
@@ -180,7 +196,8 @@ fn arcs(w: &Walls, i: usize, rad: f64, rho: f64, lo: f64, hi: f64, out: &mut Vec
         }
         let mid = 0.5 * (a + b);
         let m = Point2::new(c.x + rad * mid.cos(), c.y + rad * mid.sin());
-        let keep = w.sees(i, m)
+        let keep = wraps(w, i, m)
+            && w.sees(i, m)
             && !rivals.iter().any(|&j| {
                 let o = &w.roots[j];
                 o.d + dist(o.at, m) < rho - eps && tangent(o, m) && w.sees(j, m)

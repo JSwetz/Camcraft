@@ -1217,8 +1217,23 @@ along the slot. A Microlift return retraces the arc it just cut at a
 slightly higher Z. The cut advances in this sequence so each loop starts
 from material cleared by the preceding cut.
 
+**The longest forward step.** Between two loops a small cusp stays on the
+wall, and the gap from the entry bore to the first loop is wider still: on
+a wide channel it is wider than one tool radius. The operation refuses a
+forward step whose cusps are higher than 6.7 % of the tool diameter
+(0.67 mm for a 10 mm tool) and names the longest step that fits. A step of
+one tool radius fits a narrow channel; a wide channel needs a shorter
+step, and in a very wide channel no forward step fits - the refusal names
+a larger tool, or a Pocket or an Adaptive. The default engagement limit of
+90 degrees cuts a longer step short. A note names the cusp when a
+finishing contour is worth it.
+
 **Common refusals:** "the channel ... is too narrow for a ... tool to loop
 in - cut it as a plain Slot"; "a loop width of ... leaves the channel";
+"forward step ... mm leaves bands the tool cannot reach (the cusp law
+holds at steps of at most ... mm for this tool and channel; in a very wide
+channel: no forward step holds - a larger tool, or a Pocket or an Adaptive,
+cuts it)";
 "a ... mm microlift would feed the return above the clearance plane ...
 use the Retract return to hop higher".
 
@@ -1617,6 +1632,15 @@ proved clear by the ring law, so the tool does not climb and enter again at
 each ring. A link that cannot be proved lifts instead, and a note on the
 path names the reason. The ring radii and the arcs of each ring do not
 change.
+
+A flat Circular takes a start point and an exit point (the Geometry tab, or
+a click in the viewport). Each point is read as a ray from the middle of the
+circle; only its X and Y count. The first ring of the **Pass starts at**
+order starts on the start ray, and each next ring starts on the opposite
+ray. On the last level, the last ring cuts a full turn and then runs on, in
+the cut direction, to the exit ray. A point at the middle, outside the
+circle, or on a vault Circular, or on a tilted Circular, is refused by name.
+With no point set, the path does not change.
 
 With a **Perpendicular** lead-out, the last ring of each level leaves the
 wall at the cutting feed, straight toward the middle of the circle, before

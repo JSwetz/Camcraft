@@ -40,9 +40,8 @@ use crate::entry::{Entry3D, helix_radius_refusal};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Point3;
 use crate::links::{Link, Links};
-use crate::ring_zig::MIN_ARC_CHORD;
 
-use super::arcs::{ARC_FIT_TOL, Seg};
+use super::arcs::ARC_FIT_TOL;
 use super::circular_helix::{Descents, descents, ring_phase};
 use super::face::GenError;
 use super::levels::{Cert, Motion, run_level_walks};
@@ -57,6 +56,14 @@ pub(super) mod circular_flat;
 
 #[path = "circular_exit.rs"]
 mod circular_exit;
+
+#[path = "circular_picks.rs"]
+mod circular_picks;
+
+#[path = "circular_rings.rs"]
+mod circular_rings;
+pub(super) use circular_rings::{ring_loop, ring_walk};
+pub use circular_picks::{CIRCULAR_PICK_Z_UNREAD, CircularPicks};
 
 /// One circular ride's numbers. The circle is authored (center and
 /// radius), not picked - this is the interpolation kernel, and a
@@ -191,64 +198,22 @@ pub(crate) fn ring_chords(rho: f64, tol: f64) -> usize {
     n
 }
 
-/// The ring's closed circle as a polygon of [`ring_chords`] chords,
-/// CCW for climb, starting at vertex `phase` (#3109: a later ring's
-/// helix starts clear of earlier ones; 0 is the +X vertex), the
-/// start pushed once more so the circuit joins
-/// (trace's closure law - an unclosed ring would leave its own width
-/// uncut at the seam). The polygon is what the descents (the ramp
-/// along the first cut, the links) walk; the cut itself rides
-/// [`ring_walk`]'s true arcs; `tol` is the chord budget (#3756).
-pub(super) fn ring_loop(center: Point2, rho: f64, climb: bool, phase: usize, tol: f64) -> Vec<Point2> {
-    let n = ring_chords(rho, tol);
-    let mut pts: Vec<Point2> = Vec::with_capacity(n + 1);
-    for k in phase..phase.saturating_add(n) {
-        let j = k % n;
-        let (cs, sn) = if j == 0 {
-            (1.0, 0.0)
-        } else if j * 2 == n {
-            (-1.0, 0.0)
-        } else {
-            let t = if climb {
-                PI * 2.0 * j as f64 / n as f64
-            } else {
-                -PI * 2.0 * j as f64 / n as f64
-            };
-            (t.cos(), t.sin())
-        };
-        pts.push(Point2::new(center.x + rho * cs, center.y + rho * sn));
-    }
-    if let Some(&s) = pts.first() {
-        pts.push(s);
-    }
-    pts
-}
-
-/// The ring's cut as two half-turn arcs about `center` (#1558): from
-/// the polygon's start to its opposite vertex, then home - G3 for
-/// climb, G2 otherwise, the same travel as the polygon. Two halves,
-/// because a full circle has no sweep `push_arc` can tell from none.
-/// A ring whose half-turn chord (its diameter) is under
-/// [`MIN_ARC_CHORD`] walks its polygon instead: a post could round the
-/// arc's ends together and a control would cut a full circle.
-pub(super) fn ring_walk(center: Point2, ring: &[Point2], climb: bool) -> Vec<Seg> {
-    let n = ring.len().saturating_sub(1);
-    let wide = ring.first().is_some_and(|p| 2.0 * (p.x - center.x).hypot(p.y - center.y) >= MIN_ARC_CHORD);
-    match (ring.get(n / 2), ring.last()) {
-        (Some(&half), Some(&home)) if n >= 2 && wide => vec![
-            Seg::Arc { center, ccw: climb, to: half },
-            Seg::Arc { center, ccw: climb, to: home },
-        ],
-        _ => vec![Seg::Line(ring.get(1..).unwrap_or(&[]).to_vec())],
-    }
-}
-
 /// Concentric-ring clearance of a disk: ring 0 rides the wall at
 /// `R - r - leave`, each next ring steps inward by `stepover`, and
 /// the last stands a step at most from the axis - within the cutter
 /// radius by the reach door, so its disc closes the core.
-pub fn circular(_region: &Region, p: &CircularParams) -> Result<Toolpath, GenError> {
+pub fn circular(region: &Region, p: &CircularParams) -> Result<Toolpath, GenError> {
+    circular_picked(region, p, &CircularPicks::default())
+}
+
+/// [`circular`] with the user's start and exit picks (#3325): see
+/// [`circular_picks`]. No pick is the plain path, byte for byte.
+///
+/// # Errors
+/// The planner's refusals, and a pick it cannot keep, by name.
+pub fn circular_picked(_region: &Region, p: &CircularParams, picks: &CircularPicks) -> Result<Toolpath, GenError> {
     p.validate()?;
+    let seat = circular_picks::plan(p, picks)?;
     let r = p.tool_diameter * 0.5;
     let rc = p.radius - (r + p.stock_to_leave);
     if rc <= 0.0 {
@@ -303,7 +268,10 @@ pub fn circular(_region: &Region, p: &CircularParams) -> Result<Toolpath, GenErr
     let last = (rc / p.stepover).floor() as usize;
     if !p.vault {
         // #3755: a flat level is one walk over all its rings, at depth.
-        circular_flat::walk(&mut b, p, rc, last, center_region.as_ref(), motion)?;
+        if picks.z_unread {
+            b.note_once(CIRCULAR_PICK_Z_UNREAD);
+        }
+        circular_flat::walk(&mut b, p, rc, last, center_region.as_ref(), motion, &seat)?;
         return finish(b, p.clearance_z);
     }
     for index in 0..=last {

@@ -52,6 +52,10 @@ impl ArcSpec {
     pub(super) fn of(a: &EntryArc, dz: f64) -> Self {
         Self { c: a.centre(), r: a.radius(), a0: a.start_angle(), sweep: a.sweep(), z0: a.start_depth() + dz, z1: a.end_depth() + dz }
     }
+    /// The fit arc of the fit stage, with its depths moved by `dz` (#7613).
+    pub(super) fn of_fit(a: &camcraft_pathkernel::fit::FitArc, dz: f64) -> Self {
+        Self { c: a.centre(), r: a.radius(), a0: a.start_angle(), sweep: a.sweep(), z0: a.start_depth() + dz, z1: a.end_depth() + dz }
+    }
     /// A helical arc (its Z changes), as against a flat one.
     pub(super) fn helical(&self) -> bool {
         self.z0 != self.z1

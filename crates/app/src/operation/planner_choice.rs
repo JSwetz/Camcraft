@@ -49,7 +49,7 @@ pub fn set_planner_choice(world: &World, v2: bool) {
 /// The kinds of `PHASE1_KINDS` that the V2 planner plans (#8181). Each
 /// other one is refused by name under V2 and keeps its v1 path current. A
 /// unit test in `generate::v2` holds it equal to the kinds with a V2 arm.
-pub const V2_PLANNED: [OpType; 1] = [OpType::Contour];
+pub const V2_PLANNED: [OpType; 2] = [OpType::Contour, OpType::Pocket];
 pub const V2_EXPERIMENTAL: &str = "experimental (DEBUGGING V2 PATHS):";
 
 /// True when the path on record of the operation `entity` was planned by
@@ -88,12 +88,17 @@ impl Planner {
         effective_engine(self.env, self.v2)
     }
 
-    /// The V2 planner plans `kind` on this planner (#8181): the engine is
-    /// V2 and `kind` is in [`V2_PLANNED`]. The stamp digests it, so a path
+    /// The V2 planner plans `params` on this planner (#8181): the engine is
+    /// V2, the kind is in [`V2_PLANNED`], and V2 does not refuse a setting
+    /// of a 2D Pocket by itself (#7786): the V2 Contour needs a roughing with
+    /// stock to leave, which only v1 plans. The stamp digests it, so a path
     /// of the other planner reads Stale after a change of the choice.
     #[must_use]
-    pub fn plans_v2(self, kind: OpType) -> bool {
-        self.engine() == PlannerEngine::New && V2_PLANNED.contains(&kind)
+    pub fn plans_v2(self, params: &super::OpParams) -> bool {
+        let kind = params.kind();
+        self.engine() == PlannerEngine::New
+            && V2_PLANNED.contains(&kind)
+            && (kind != OpType::Pocket || super::generate::v2::pocket::settings_planned(params))
     }
 
     /// The named refusal of `kind` under this planner. It names what
@@ -178,6 +183,12 @@ pub fn check_world(world: &World, kind: OpType) -> Result<(), GenError> {
 pub struct JobPlanner {
     pub planner: Planner,
     pub wall_passes: Vec<crate::machining2d::WallPass>,
+    /// The source is a DXF sketch, of any kind (#7797 review): read here at
+    /// the source, because each kind resolves its sketch into its own slot.
+    pub sketch: bool,
+    /// A Boundary control differs from the identity (#7797 review): read
+    /// here, because the area context is consumed before the V2 arms.
+    pub boundary: bool,
     pub prior_cuts: Vec<crate::multiaxis::PriorCut>,
 }
 
@@ -191,7 +202,9 @@ impl JobPlanner {
         } else {
             Vec::new()
         };
-        Self { planner, wall_passes, prior_cuts: crate::rest::ahead::prior_cuts(world, op_name, setup, &op.params) }
+        let sketch = !crate::sketch_model::source_profiles(world, &op.src).is_empty();
+        let prior_cuts = crate::rest::ahead::prior_cuts(world, op_name, setup, &op.params);
+        Self { planner, wall_passes, prior_cuts, sketch, boundary: op.area.has_boundary_edits() }
     }
 
     /// The effective engine of the job.

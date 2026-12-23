@@ -99,12 +99,23 @@ fn user_folder(env: &Env) -> Option<std::path::PathBuf> {
     env.user_posts.clone().or_else(post_store::user_dir)
 }
 
+fn sanitize_row(mut row: Value) -> Value {
+    if let Some(obj) = row.as_object_mut() {
+        for key in ["description", "extension", "program_units", "problem"] {
+            if let Some(Value::String(s)) = obj.get_mut(key) {
+                *s = crate::post::engine::sanitize_script_text(s);
+            }
+        }
+    }
+    row
+}
+
 fn list_posts(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
     let builtin: Vec<Value> = posting::BUILTINS.iter().map(|(n, _)| post_store::builtin_row(n)).collect();
     let folder = user_folder(env);
     let (user, problem) = match folder.as_deref().map(post_store::user_files) {
         None => (Vec::new(), Some(format!("no user posts folder (set {} or a home folder)", post_store::ENV_VAR))),
-        Some(Ok(files)) => (files.iter().map(|p| post_store::user_row(p)).collect(), None),
+        Some(Ok(files)) => (post_store::user_rows(&files).into_iter().map(sanitize_row).collect(), None),
         Some(Err(why)) => (Vec::new(), Some(why)),
     };
     Ok(json!({
@@ -195,18 +206,19 @@ fn preview_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     let req = PreviewRequest { cps: &cps, path, sample, machine: named_machine(a)?, options: options.as_ref() };
     let got = post_preview::preview(env.session.world(), req)?;
     let errors: Vec<Value> = got.errors.iter().map(error_json).collect();
-    let warning_count = got.warnings.len();
+    let warnings = got.formatted_warnings();
+    let warning_count = warnings.len();
     Ok(match got.program {
         Some(program) if errors.is_empty() => json!({
             "ok": true,
             "lines": program.lines().count(),
             "program": program,
-            "warnings": got.warnings,
+            "warnings": warnings,
             "warning_count": warning_count,
             "swallowed": got.swallowed,
         }),
-        _ if got.warnings.is_empty() => json!({ "ok": false, "errors": errors }),
-        _ => json!({ "ok": false, "errors": errors, "warnings": got.warnings, "warning_count": warning_count }),
+        _ if warnings.is_empty() => json!({ "ok": false, "errors": errors }),
+        _ => json!({ "ok": false, "errors": errors, "warnings": warnings, "warning_count": warning_count }),
     })
 }
 

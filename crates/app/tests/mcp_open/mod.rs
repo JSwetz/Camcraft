@@ -9,6 +9,8 @@ mod undercut_support;
 mod document_io;
 
 mod new_document;
+// #8206: a row that names a setup the file does not hold.
+mod missing_setup;
 
 use super::{Client, tmp_dir, write_box_stl};
 use serde_json::{Value, json};

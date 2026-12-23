@@ -53,7 +53,7 @@ impl ScriptError {
     /// The error of an engine message, with the place that it names.
     pub fn from_message(message: String) -> Self {
         let (line, column) = error_location(&message);
-        Self { message, line, column }
+        Self { message: engine::sanitize_script_text(&message), line, column }
     }
 }
 
@@ -66,6 +66,8 @@ pub struct ScriptPreview {
     /// `WARN` records and `message()` calls, in file order (the count is
     /// the post gate's warning count).
     pub warnings: Vec<String>,
+    /// Half-open index range inside `warnings` that came from script `message()`.
+    pub script_warning_range: std::ops::Range<usize>,
     /// Records the script swallowed by returning false from `onCommand`.
     pub swallowed: usize,
     pub errors: Vec<ScriptError>,
@@ -75,6 +77,22 @@ impl ScriptPreview {
     /// The program ran and gave a program.
     pub fn ok(&self) -> bool {
         self.program.is_some() && self.errors.is_empty()
+    }
+
+    /// Warnings formatted for untrusted MCP/client output (script messages marked & sanitized).
+    #[must_use]
+    pub fn formatted_warnings(&self) -> Vec<String> {
+        self.warnings
+            .iter()
+            .enumerate()
+            .map(|(i, w)| {
+                if self.script_warning_range.contains(&i) {
+                    engine::format_script_text(w)
+                } else {
+                    w.clone()
+                }
+            })
+            .collect()
     }
 
     fn failed(message: String) -> Self {
@@ -161,25 +179,31 @@ pub fn preview(world: &World, req: PreviewRequest<'_>) -> Result<ScriptPreview, 
         // preview. A sample keeps its program for the author.
         Ok(out) if document && out.swallowed > 0 => ScriptPreview {
             errors: vec![ScriptError {
-                message: crate::post_refusal_groups::block_swallowed("", out.swallowed, &out.warnings),
+                message: crate::post_refusal_groups::block_swallowed("", &out),
                 line: None,
                 column: None,
             }],
+            script_warning_range: out.script_warning_range,
             warnings: out.warnings,
             swallowed: out.swallowed,
             program: None,
         },
-        Ok(out) if document && !out.warnings.is_empty() => ScriptPreview {
-            errors: vec![ScriptError {
-                message: format!("post blocked - {}", crate::post_refusal_groups::warning_list(&out.warnings)),
-                line: None,
-                column: None,
-            }],
-            warnings: out.warnings,
-            swallowed: out.swallowed,
-            program: None,
-        },
+        Ok(out) if document && !out.warnings.is_empty() => {
+            let formatted = out.formatted_warnings();
+            ScriptPreview {
+                errors: vec![ScriptError {
+                    message: format!("post blocked - {}", crate::post_refusal_groups::warning_list(&formatted)),
+                    line: None,
+                    column: None,
+                }],
+                script_warning_range: out.script_warning_range,
+                warnings: out.warnings,
+                swallowed: out.swallowed,
+                program: None,
+            }
+        }
         Ok(mut out) => {
+            let range = out.script_warning_range.clone();
             out.warnings.extend(out.notices); // #3596: shown, never blocking
             out.warnings.extend(posting::bake_yaw_warnings_for_setups(
                 world,
@@ -188,9 +212,13 @@ pub fn preview(world: &World, req: PreviewRequest<'_>) -> Result<ScriptPreview, 
                 Some(req.cps),
             ));
             out.warnings.extend(not_judged);
-            ScriptPreview { program: Some(out.program), warnings: out.warnings, swallowed: out.swallowed, errors: Vec::new() }
+            ScriptPreview { program: Some(out.program), warnings: out.warnings, script_warning_range: range, swallowed: out.swallowed, errors: Vec::new() }
         }
-        Err(e) => ScriptPreview::failed(e.to_string()),
+        Err(e) => {
+            // The place comes from the full text; the text itself is marked and bounded.
+            let (line, column) = error_location(&e.to_string());
+            ScriptPreview { errors: vec![ScriptError { message: e.shown(), line, column }], ..ScriptPreview::default() }
+        }
     })
 }
 

@@ -70,7 +70,13 @@ impl State {
     pub(crate) fn export_tool_library_to(&mut self, path: &Path) {
         // The same app function as `cam.exportTools` and MCP (#6890).
         let written = tool_table::export_for_path(&self.world, path, None, None)
-            .and_then(|out| std::fs::write(path, &out.text).map(|()| out.warnings).map_err(|e| e.to_string()));
+            .and_then(|out| {
+                let limit = camcraft_app::data_dir::MAX_LIBRARY_BYTES;
+                camcraft_app::data_dir::check_written_size(path, out.text.len(), limit)
+                    .and_then(|()| std::fs::write(path, &out.text))
+                    .map(|()| out.warnings)
+                    .map_err(|e| e.to_string())
+            });
         match written {
             // #8035: the file is written; each warning names a tool it states less of.
             Ok(warnings) if warnings.is_empty() => *self.status = format!("tool library written to {}", path.display()),
@@ -80,7 +86,7 @@ impl State {
     }
 
     pub(crate) fn import_tool_library_from(&mut self, path: &Path) {
-        let planned = std::fs::read_to_string(path)
+        let planned = camcraft_app::data_dir::read_bounded_text(path, camcraft_app::data_dir::MAX_LIBRARY_BYTES)
             .map_err(|e| e.to_string())
             .and_then(|text| tool_table::parse_import_for(&self.world, &text, path, None, None))
             .and_then(|(_, lib)| {

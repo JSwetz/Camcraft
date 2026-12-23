@@ -129,7 +129,7 @@ pub(crate) fn plan_program_until_ungenerated(
     Ok((plan_ops(world, &ops)?, rest))
 }
 
-fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelude::Entity)]) -> Result<Vec<Planned>, String> {
+pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelude::Entity)]) -> Result<Vec<Planned>, String> {
     use crate::model;
 
     // Tools and cached paths, resolved once, in program order. The

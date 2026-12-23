@@ -109,7 +109,7 @@ fn a_script_warning_has_no_data_and_still_holds_the_post_at_each_entry_point() {
     assert_eq!(out.findings[0].text, SCRIPT);
     assert_eq!(out.findings[0].info, None, "a script's own warning has no data");
 
-    let one = warning_list(&[SCRIPT.to_owned()]);
+    let one = warning_list(&[format!("[script message] {SCRIPT}")]);
     let path = tmp_nc("script-setup");
     assert_eq!(posting::post_setup(&world, &path).expect_err("the script holds the post"), format!("post blocked - {one}"));
     assert!(!path.exists(), "a refused post writes nothing");

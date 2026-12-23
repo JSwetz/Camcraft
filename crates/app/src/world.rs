@@ -18,6 +18,7 @@ pub fn new_world() -> World {
     init_flecs_os_api();
     // #321: a new document starts with no carried body cached.
     crate::rest::clear_carried_cache();
+    crate::held_stock::clear();
     // #5933, #6629: a closed document's meshes leave the kept answers.
     forget_closed_document();
     let world = World::new();

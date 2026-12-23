@@ -4,6 +4,8 @@
 //! Provenance: our own design record `docs/decisions/4269-kernel-plan-converter.md`;
 //! the retract-traverse-plunge order of general machining practice.
 
+mod finish_lap;
+
 use super::arcs::arc_runs;
 use super::entry_arcs::{self, ArcSpec};
 use super::{

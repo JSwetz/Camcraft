@@ -100,7 +100,7 @@ pub(crate) enum Entry {
 }
 
 /// The rotation matrix of a unit quaternion, row-major (`p' = r p`).
-fn matrix_of(rot: [f64; 4]) -> [[f64; 3]; 3] {
+pub(crate) fn matrix_of(rot: [f64; 4]) -> [[f64; 3]; 3] {
     use crate::geometry::{Point3, transform_point};
     let col = |e: Point3| transform_point(e, Point3::ZERO, rot);
     let (x, y, z) = (col(Point3::new(1.0, 0.0, 0.0)), col(Point3::new(0.0, 1.0, 0.0)), col(Point3::new(0.0, 0.0, 1.0)));

@@ -34,3 +34,5 @@ mod k4_order_link;
 mod k6a_plan_emit;
 #[path = "kernel_laws/k3_load.rs"]
 mod k3_load;
+#[path = "kernel_laws/k7_finish_lap.rs"]
+mod k7_finish_lap;

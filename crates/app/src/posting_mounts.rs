@@ -316,7 +316,7 @@ fn post_each(
     // otherwise each op's own mount's post (the scripts read above).
     let mut report = match explicit {
         Some((_, c)) => {
-            let voice = crate::post::dialect::work_voice(c).map_err(|e| format!("post engine: {e}"))?;
+            let voice = crate::post::dialect::work_voice(c).map_err(|e| format!("post engine: {}", e.shown()))?;
             let mut report = crate::posting::verification_report_by(world, &|_| voice);
             // PR #5824 review: the opening traverse in THIS script's order.
             report.add(GateProblemKind::DoNotTouch, crate::operation::avoid::script_avoid_problems(world, &|_| Some(c.to_owned())));
@@ -357,14 +357,14 @@ fn post_each(
         if !out.warnings.is_empty() {
             return Err(Refusal::by_warnings(&mount.label(), &out, String::new()));
         }
-        let ext = sanitise(&engine::extension_of(&cps).map_err(|e| format!("post engine: {e}"))?, "nc");
+        let ext = sanitise(&engine::extension_of(&cps).map_err(|e| format!("post engine: {}", e.shown()))?, "nc");
         let path = dir.join(format!("{}.{ext}", file_stem(program, k + 1, &mount.setups.join("_"))));
         let ops = records.iter().filter(|r| matches!(r, cnc::Record::Section { begin: true })).count();
         let line_pos = viewer_map(&records, &out);
         // #3596: an EXAMPLE condition row is a notice, not blocking.
         let bake = super::wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, mount_post, Some(&cps));
         let (warnings, warning_kinds) =
-            super::gate_kind::posted_warnings(super::post_mismatch_warning(&mount.machine.1, mount_post, &cps), out.notices, bake, crate::chip_pair::warning_texts(world, Some(&own_names)));
+            super::gate_kind::posted_warnings(super::post_mismatch_warning(&mount.machine.1, mount_post, &cps), out.notices, bake, crate::chip_pair::warning_texts(world, Some(&own_names)), crate::seat_check::said(world, &mount.setups));
         files.push(PostedMount {
             path,
             mount,
