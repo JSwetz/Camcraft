@@ -14,14 +14,13 @@
 use crate::approach::{CENTER_CUT_REFUSAL, NOT_CENTER_CUTTING};
 use crate::cl::{Move, MoveKind, PathBuilder, lattice};
 use crate::entry::{Entry3D, disc_clears, dive_room, helix_about};
-use crate::entry_arc::{arc_lead_swept, push_arc_lead, seg_dir};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::helix_turns;
 
 use super::arc_cross::seg_crosses_prior;
 use super::arcs::{ARC_FIT_TOL, Seg};
-use super::contour_entry::{Engage, flatten};
+use super::contour_entry::{Engage, OpenedArc, bore_arc_entry, flatten, seg_dist};
 use super::contour_wall_ramp::zig_segs_onto;
 use super::descent::{Lvl, dive_link, feed_down, substituted_dive};
 use super::descent_dive::dive_point;
@@ -45,13 +44,22 @@ pub(super) struct BoreStep {
     /// Did an earlier descent of the same arm open this column down to
     /// `prev_z` (#2004)? Else the core stands at the top of the cut there.
     pub opened: bool,
+    /// #8267: ring level index for unopened `Arc` transition pre-stepping.
+    pub rzi: usize,
 }
 
 /// The bore side (`Side::Inside`, untabbed): the eroded region states
 /// the bounded air exactly, so every arm certifies against it with the
 /// pocket ladders' own machinery. At clearance, the entry's own arm and
 /// a zero plunge height this posts the pre-M11.3 descent.
-pub(super) fn bore_entry(b: &mut PathBuilder, eng: &Engage, s: &BoreStep, lead: &[Seg], walk: &[Seg]) -> Option<Point2> {
+pub(super) fn bore_entry(
+    b: &mut PathBuilder,
+    eng: &Engage,
+    s: &BoreStep,
+    lead: &[Seg],
+    walk: &[Seg],
+    arc_opened: &mut Option<OpenedArc>,
+) -> Option<Point2> {
     let Engage { p, center, cert, plan, m, .. } = *eng;
     let a = &p.links.approach;
     let BoreStep { arm, e2, z, prev_z, tz, .. } = *s;
@@ -194,25 +202,23 @@ pub(super) fn bore_entry(b: &mut PathBuilder, eng: &Engage, s: &BoreStep, lead: 
             // The circular ramp onto the lead-in's own first move,
             // certified by the ramp's chord law (see `entry_arc`).
             let first = lead.first().or(walk.first());
-            let lead_arc = |zf: f64| {
-                first.and_then(|s| seg_dir(e2, s)).ok_or("the first cut has no direction to be tangent to").and_then(|d| {
-                    let ok = |s, q| chord_clears(center, s, q);
-                    let r = a.arc_nominal(p.tool_diameter);
-                    arc_lead_swept(e2, d, zf, z, r, a.arc_sweep_rad(), p.tolerance, ok)
-                })
-            };
+            let err = std::cell::Cell::new("the arc entry does not fit");
+            let next_open = std::cell::Cell::new(None);
             let go = |b: &mut PathBuilder, _: Point2, zf: f64| {
-                let l = lead_arc(zf).ok()?;
-                if l.top < zf {
-                    // The sweep cap's axial drop: the one plunge law.
-                    super::contour_link::guard(b, p, l.start, l.top, mat_top, "the arc entry's axial drop");
-                }
-                push_arc_lead(b, &l, tz, zf, fd, pf);
-                Some((l.start, None))
+                bore_arc_entry(b, p, center, *arc_opened, e2, z, prev_z, tz, zf, mat_top, s.first, s.rzi, first)
+                    .map(|opened| {
+                        next_open.set(Some(opened));
+                        (opened.start, None)
+                    })
+                    .map_err(|e| err.set(e))
+                    .ok()
             };
             match lifted(b, from, &go) {
-                Some(link) => link,
-                None => sub(b, lead_arc(from).err().unwrap_or("the arc entry does not fit")),
+                Some(link) => {
+                    *arc_opened = next_open.get();
+                    link
+                }
+                None => sub(b, err.get()),
             }
         }
         Entry3D::Helix => {
@@ -359,14 +365,6 @@ fn column_top(done: &[Move], path: &[Point2], d: Point2, prev_z: f64, top: f64) 
 
 fn dist(a: Point2, b: Point2) -> f64 {
     (a.x - b.x).hypot(a.y - b.y)
-}
-
-/// The distance from `q` to the segment `a -> b`.
-fn seg_dist(a: Point2, b: Point2, q: Point2) -> f64 {
-    let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 && l2.is_finite() { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
-    dist(Point2::new(a.x + dx * t, a.y + dy * t), q)
 }
 
 /// The level ramp's angle (degrees): the links' own where it is a real

@@ -259,6 +259,7 @@ fn stamp_full(
         h.write(crate::part_in_spindle::work_kind(world, setup).word().as_bytes());
     }
     super::stamp_tool::write(world, tool_name, setup, params, &mut h)?; // #8143: a tap digests the speed of its setup's row
+    super::stamp_8267::write(params, &mut h);
     if let OpParams::WireContour(op) = params {
         super::wire_op::stamp_condition(world, setup, tool_name, op, &mut h);
     }
@@ -296,7 +297,7 @@ fn stamp_full(
     // #8181: a kind that the V2 planner plans digests that choice, so a
     // path of the other planner reads Stale after DEBUGGING V2 PATHS flips;
     // the v1 stamp is the stamp of before, and other kinds do not change.
-    if super::planner_choice::Planner::of(world).plans_v2(params.kind()) {
+    if super::planner_choice::Planner::of(world).plans_v2(params) {
         h.write(b"planner-v2-8181");
     }
     setup_frame::write(world, setup, params, &mut h);

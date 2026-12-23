@@ -14,7 +14,7 @@ use crate::operation::material::req_z;
 use crate::operation::planner_choice::V2_EXPERIMENTAL;
 use crate::operation::selection::SelectionGeometry;
 
-/// The job values that a V2 2D Contour reads, resolved once in `generate`.
+/// The job values that each V2 kind reads, resolved once in `generate`.
 pub(in crate::operation::generate) struct Job {
     /// The tool diameter.
     pub d: f64,
@@ -132,6 +132,28 @@ struct Extras<'a> {
     pub passes: &'a [WallPass],
 }
 
+/// The job settings that no V2 kind honours yet (#7786): the text of the
+/// first one set, after the operation's lead.
+pub(super) fn common_refusal(
+    floor_stock: f64,
+    tilted: bool,
+    sketch: bool,
+    boundary: bool,
+    avoid: bool,
+    flat_end_mill: bool,
+) -> Option<&'static str> {
+    [
+        (floor_stock != 0.0, "does not plan floor stock yet: set it to 0"),
+        (tilted, "does not plan a 3+2 tilt yet"),
+        (sketch, "does not plan a DXF sketch source yet"),
+        (boundary, "does not plan Boundary settings (an open boundary too) yet"),
+        (avoid, "does not plan 'Do not touch' items yet"),
+        (!flat_end_mill, "plans a flat end mill only"),
+    ]
+    .into_iter()
+    .find_map(|(yes, what)| yes.then_some(what))
+}
+
 fn refuse(what: &str) -> GenError {
     GenError::Invalid(format!("{V2_CONTOUR} {what} (turn DEBUGGING V2 PATHS off for the old planner)"))
 }
@@ -145,16 +167,16 @@ struct Walls<'a> {
 
 /// The walls of the job: picked closed rings, cut on their inside.
 fn walls(e: Extras<'_>, side: Side) -> Result<Walls<'_>, GenError> {
-    let refused = [
-        (e.tilted, "does not plan a 3+2 tilt yet: a tilted job plans a whole model, and V2 plans picked walls only"),
-        (e.chain_overrides > 0, "does not plan per-chain overrides yet"),
-        (e.sketch, "does not plan a DXF sketch source yet"),
-        (e.boundary, "does not plan Boundary settings (an open boundary too) yet"),
-        (e.avoid, "does not plan 'Do not touch' items yet"),
-        (!e.flat_end_mill, "plans a flat end mill only"),
-    ];
-    if let Some((_, what)) = refused.iter().find(|(yes, _)| *yes) {
+    if e.tilted {
+        return Err(refuse("does not plan a 3+2 tilt yet: a tilted job plans a whole model, and V2 plans picked walls only"));
+    }
+    // The tilt is refused above with the Contour's own text, and floor_stock
+    // is already folded into `job.hl.bottom`.
+    if let Some(what) = common_refusal(0.0, false, e.sketch, e.boundary, e.avoid, e.flat_end_mill) {
         return Err(refuse(what));
+    }
+    if e.chain_overrides > 0 {
+        return Err(refuse("does not plan per-chain overrides yet"));
     }
     let Some(selection) = e.selection else {
         return Err(refuse("plans picked closed walls only, not a whole model or the stock"));

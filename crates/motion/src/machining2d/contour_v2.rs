@@ -110,7 +110,6 @@ fn supported(cp: &ContourParams) -> Result<comp::LapLead, GenError> {
     })
 }
 
-
 /// The recipe's output, or its refusal by name. An incomplete plan is
 /// refused: no lap is cut in part.
 fn done(v: Verdict<ContourPlan>) -> Result<ContourPlan, GenError> {
@@ -176,7 +175,7 @@ fn level(
             lead_in: geometry(lead.lead_in())?,
             out_radius: lead.size(),
             lift: 0.0,
-            overlap: cp.links.approach.overlap,
+            overlap: if tabs::is_tabbed(cp, z) { 0.0 } else { cp.links.approach.overlap },
         },
         entry: asked.map(|a| ContourEntry { stage: a.stage, choice: &a.choice }),
     };
@@ -244,7 +243,7 @@ pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Re
                 return Err(GenError::Invalid(format!("{V2_NOT_ROUGHED}: the lead in at Z{z:.3} does not start in cleared material")));
             };
             let tab_fit = if tabbed {
-                match tabs::fit_lap(lap, cp, &mut held_notes) {
+                match tabs::fit_lap(lap, cp, &mut held_notes)? {
                     Some(fit) => Some(fit),
                     None => continue,
                 }

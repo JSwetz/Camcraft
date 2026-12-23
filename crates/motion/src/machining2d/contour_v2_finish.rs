@@ -51,7 +51,7 @@ pub fn contour_v2_finish(
     let count = bands.len();
     let mut prior: Vec<WallPass> = passes.to_vec();
     let mut path = Toolpath::new(Vec::new());
-    let mut last_band: Option<(f64, Toolpath)> = None;
+    let mut last_band: Option<(f64, f64, Toolpath)> = None;
     for (k, band) in bands.iter().enumerate() {
         crate::cancel::check_inner()?;
         let mut bp = cp.clone();
@@ -60,23 +60,34 @@ pub fn contour_v2_finish(
             bp.feed = finish_feed.unwrap_or(cp.feed);
         }
         // A spring pass (or zero-allowance repeat at the exact same leave)
-        // replays the already-proved trajectory at `bp.feed`, avoiding
-        // round-trip arc-fit drift on an identical lap.
-        let next = if let Some((prev_leave, prev_path)) = &last_band
+        // replays the already-proved trajectory, cloning as-is when planned at
+        // the same feed or updating only flat cut/lead feeds while preserving
+        // `plunge_feed` on Z-changing descent moves.
+        let next = if let Some((prev_leave, prev_feed, prev_path)) = &last_band
             && (band.leave - *prev_leave).abs() <= 1e-9
         {
-            let mut replay = prev_path.clone();
-            for m in &mut replay.moves {
-                if m.kind == crate::cl::MoveKind::Feed {
-                    m.feed = Some(bp.feed);
+            if (bp.feed - *prev_feed).abs() <= 1e-9 {
+                prev_path.clone()
+            } else {
+                let prev_lf = bp.links.approach.lead_feed(*prev_feed);
+                let new_lf = bp.links.approach.lead_feed(bp.feed);
+                let mut replay = prev_path.clone();
+                for m in &mut replay.moves {
+                    if m.kind == crate::cl::MoveKind::Feed && (m.to.z - m.from.z).abs() <= 1e-9 {
+                        if m.feed.is_some_and(|f| (f - *prev_feed).abs() <= 1e-9) {
+                            m.feed = Some(bp.feed);
+                        } else if m.feed.is_some_and(|f| (f - prev_lf).abs() <= 1e-9) {
+                            m.feed = Some(new_lf);
+                        }
+                    }
                 }
+                replay
             }
-            replay
         } else {
             let planned = contour_v2(&bp, walls, &prior)
                 .map_err(|e| in_band(e, k + 1, count, band).after_moves(&path.moves))?;
             prior.push(WallPass { moves: planned.moves.clone(), leave: band.leave });
-            last_band = Some((band.leave, planned.clone()));
+            last_band = Some((band.leave, bp.feed, planned.clone()));
             planned
         };
         append_band(&mut path, next, cp.clearance_z);

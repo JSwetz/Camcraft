@@ -102,7 +102,7 @@ mod stamp_6548;
 mod stamp_7117; mod stamp_7342; mod stamp_7346; mod stamp_7442; mod stamp_7498; mod stamp_6594; mod stamp_8127; mod stamp_8136; mod waterline_reach; mod stamp_8279;
 mod stamp_deburr;
 mod stamp_tool;
-mod stamp_deburr_holder;
+mod stamp_deburr_holder; mod stamp_8267;
 pub use stamp::*;
 mod stamp_stock; mod stamp_8208;
 pub use stamp_stock::reads_setup_stock;

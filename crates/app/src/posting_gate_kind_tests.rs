@@ -23,7 +23,7 @@ fn each_gate_problem_kind_has_its_own_stable_name() {
     );
     assert_eq!(names.iter().collect::<HashSet<_>>().len(), names.len(), "one name for each kind");
     let warn: Vec<&str> = PostWarningKind::ALL.iter().map(|k| k.name()).collect();
-    assert_eq!(warn, ["post_mismatch", "example_condition", "yaw_bake", "chip_load"]);
+    assert_eq!(warn, ["post_mismatch", "example_condition", "yaw_bake", "chip_load", "fixture_seat_not_checked"]);
 }
 
 /// A text with the join separator of the refusal is one problem with one
@@ -80,13 +80,14 @@ fn posted_warnings_keep_their_order_and_get_their_kinds() {
         vec!["EXAMPLE row".into()],
         vec!["bake one; two".into(), "bake three".into()],
         vec!["Face1: chip pair".into()],
+        vec!["seat of V".into()],
     );
-    assert_eq!(texts, ["post A does not match machine M", "EXAMPLE row", "bake one; two", "bake three", "Face1: chip pair"]);
+    assert_eq!(texts, ["post A does not match machine M", "EXAMPLE row", "bake one; two", "bake three", "Face1: chip pair", "seat of V"]);
     assert_eq!(
         kinds,
-        [PostWarningKind::PostMismatch, PostWarningKind::ExampleCondition, PostWarningKind::YawBake, PostWarningKind::YawBake, PostWarningKind::ChipLoad]
+        [PostWarningKind::PostMismatch, PostWarningKind::ExampleCondition, PostWarningKind::YawBake, PostWarningKind::YawBake, PostWarningKind::ChipLoad, PostWarningKind::FixtureSeat]
     );
-    let (texts, kinds) = posted_warnings(None, Vec::new(), Vec::new(), Vec::new());
+    let (texts, kinds) = posted_warnings(None, Vec::new(), Vec::new(), Vec::new(), Vec::new());
     assert!(texts.is_empty() && kinds.is_empty());
 }
 

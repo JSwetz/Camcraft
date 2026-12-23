@@ -282,6 +282,7 @@ pub(crate) fn collect_covered(state: &State) -> (Vec<CheckRow>, super::fixture_c
         Some(cause) if fixture.verdict == Verdict::Passed => CheckRow { verdict: Verdict::Partial, cause, ..fixture },
         _ => fixture,
     };
+    let fixture = super::seat_rows::judged(state, fixture); // #8305
     (vec![collision, travel, fixture], cover)
 }
 

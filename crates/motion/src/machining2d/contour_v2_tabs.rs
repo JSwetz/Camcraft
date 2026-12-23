@@ -18,7 +18,7 @@ use super::super::contour_params::ContourParams;
 use super::super::contour_tab_ride::TAB_RIDE_LIFT;
 use super::super::ring::{Ring, tab_window};
 use super::super::tab_bridge::{SLACK, poly_dist};
-use super::arcs;
+use super::{GenError, arcs, refuse};
 
 /// Height tolerance matching `ContourParams::ring_levels`.
 const Z_TOL: f64 = 1e-6;
@@ -96,17 +96,32 @@ pub(super) fn fit_windows(ring: &Ring, cp: &ContourParams) -> TabWindows {
     held("the tab bridge did not converge within the growth limit")
 }
 
-/// Fits tab windows for `lap`, recording any held note once in `held_notes`
-/// and returning `None` when the lap must stay uncut below the tab top.
-pub(super) fn fit_lap(lap: &FinishLap, cp: &ContourParams, held_notes: &mut Vec<String>) -> Option<(Ring, Vec<(f64, f64)>)> {
-    let ring = Ring::new(lap.lap().to_vec());
+/// Ring and tab windows `(from, to)` fitted for one tabbed lap.
+pub(super) type TabFit = (Ring, Vec<(f64, f64)>);
+
+/// Fits tab windows for `lap`, refusing an unclosed lap by name, recording
+/// any held note once in `held_notes`, and returning `None` when the lap must
+/// stay uncut below the tab top.
+pub(super) fn fit_lap(
+    lap: &FinishLap,
+    cp: &ContourParams,
+    held_notes: &mut Vec<String>,
+) -> Result<Option<TabFit>, GenError> {
+    let pts = lap.lap();
+    let (Some(&first), Some(&last)) = (pts.first(), pts.last()) else {
+        return Err(refuse("cannot plan tabs on an unclosed lap"));
+    };
+    if pts.len() < 2 || (first.x - last.x).hypot(first.y - last.y) > Z_TOL {
+        return Err(refuse("cannot plan tabs on an unclosed lap"));
+    }
+    let ring = Ring::new(pts.to_vec());
     match fit_windows(&ring, cp) {
-        TabWindows::Cut(windows) => Some((ring, windows)),
+        TabWindows::Cut(windows) => Ok(Some((ring, windows))),
         TabWindows::Held(note) => {
             if !held_notes.contains(&note) {
                 held_notes.push(note);
             }
-            None
+            Ok(None)
         }
     }
 }

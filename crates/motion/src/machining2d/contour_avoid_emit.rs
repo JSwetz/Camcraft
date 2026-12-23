@@ -15,7 +15,7 @@ pub(super) use super::contour_avoid_piece::AvoidSink;
 use super::contour_avoid_piece::{check_pick_clear, plan_window_avoid, push_open_piece, rotate_clear_start};
 use super::contour_comp::{self, SpanCtx};
 use super::contour_depth::Ladder;
-use super::contour_entry::{Engage, crosses, flatten, say, seam_leads, wall_arc, wall_arc_top};
+use super::contour_entry::{Engage, OpenedArc, crosses, flatten, say, seam_leads, wall_arc_to, wall_arc_top};
 use super::contour_link::{Stay, at_level_seam, plan_links, push_stay, ring_entry, ring_link, tab_window_dive, wall_arc_hop};
 use super::contour_peck::uncut_floor;
 use super::contour_start;
@@ -55,6 +55,7 @@ pub(super) fn emit_band_avoid(
     let mut last_leads: Vec<Vec<Point2>> = Vec::new();
     let mut prior_at_z: (f64, Vec<Vec<Point2>>) = (f64::NAN, Vec::new());
     let mut unclipped_last: Vec<bool> = vec![false; band.loops.len()];
+    let mut last_arc: Vec<Option<OpenedArc>> = vec![None; band.loops.len()];
 
     let is_tabbed = |z: f64| p.tab_count > 0 && z < p.bottom_z + p.tab_height;
     let tab_levels: Vec<Vec<u64>> = (0..band.loops.len())
@@ -291,7 +292,7 @@ pub(super) fn emit_band_avoid(
             let try_arc = (wall_arc_on || keep_arc && !kept) && !tabbed && p.lead != Lead::None;
             if try_arc {
                 let first = lead.first().or(walk.first());
-                match wall_arc(b, &eng, e2, z, arc_top, hop_z, first) {
+                match wall_arc_to(b, &eng, &mut last_arc[li], e2, z, arc_top, rzi, hop_z, first) {
                     Ok(()) => arced = true,
                     // #6254: named, as `contour::emit_band` names it.
                     Err(why) => say(
@@ -323,9 +324,10 @@ pub(super) fn emit_band_avoid(
                         tabbed,
                         lead_top,
                         uncut: uncut_floor(p, rz, rzi),
+                        rzi,
                         traverse: ring_in.as_ref().map(|r| r.plane),
                     };
-                    if let Some(d) = engage_level(b, &eng, &step, &lead, &walk, &mut sink.said) {
+                    if let Some(d) = engage_level(b, &eng, &step, &lead, &walk, &mut sink.said, &mut last_arc[li]) {
                         if dives.0.to_bits() != z.to_bits() {
                             dives = (z, Vec::new());
                         }

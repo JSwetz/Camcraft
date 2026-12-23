@@ -195,3 +195,130 @@ fn finish_sequence_plans_rough_finish_and_spring_bands_in_order() {
     let e_comp = contour_v2_finish(&comp, &walls(), &[roughing(0.5, -5.0)], &fin, None).expect_err("finish + comp");
     assert!(e_comp.to_string().contains("compensation"), "{e_comp}");
 }
+
+/// #7778: tabbed levels force `overlap` to 0 so tabs stay intact and never
+/// gouge, and `fit_lap` refuses an unclosed lap by name.
+#[test]
+fn tabs_ignore_approach_overlap_and_fit_lap_refuses_unclosed_lap() {
+    let cp = ContourParams {
+        tab_count: 3,
+        tab_width: 4.0,
+        tab_height: 2.0,
+        stepdown: 5.0,
+        lead: Lead::Arc { radius: 3.0 },
+        links: Links { approach: Approach { overlap: 10.0, ..Approach::DEFAULT }, ..Links::PLANAR },
+        ..params()
+    };
+    let path = contour_v2(&cp, &walls(), &[roughing(0.2, -5.0)]).expect("tabbed contour with overlap");
+    let bot_pts = cut_points(&path, -5.0);
+    let far = bot_pts.iter().map(|p| p.x.hypot(p.y)).fold(0.0_f64, f64::max);
+    assert!(far <= R_WALL - R_TOOL + 0.005, "no gouge with overlap: {far}");
+    let mut bridges = 0usize;
+    let mut in_bridge = false;
+    for k in 0..360 {
+        let a = std::f64::consts::TAU * f64::from(k) / 360.0;
+        let wall = Point2::new(R_WALL * a.cos(), R_WALL * a.sin());
+        let near = bot_pts.iter().map(|p| (p.x - wall.x).hypot(p.y - wall.y)).fold(f64::INFINITY, f64::min);
+        if near > R_TOOL + 0.1 {
+            if !in_bridge {
+                bridges += 1;
+                in_bridge = true;
+            }
+        } else {
+            in_bridge = false;
+        }
+    }
+    assert_eq!(bridges, 3, "all 3 tab bridges stay intact with overlap=10");
+
+    // Directly verify `fit_lap` refuses an unclosed lap (e.g. from overlap > 0).
+    let w = walls();
+    let sel = super::selection_of_area(&w).expect("sel");
+    let (cuts, leave) = super::cleared::cuts_at(&[roughing(0.2, -5.0)], &w, -5.0);
+    let swept = Region::sweep(&cuts, R_TOOL).and_then(|u| u.offset(-R_TOOL)).expect("swept");
+    let tool = ToolShape::disc(R_TOOL, 0.0, false, cp.top_z - cp.bottom_z + R_TOOL).expect("tool");
+    let bounds = Bounds::new(None, Region::empty(), cp.top_z, cp.bottom_z).expect("bounds");
+    let plane = WorkPlane::setup_xy(0.0).expect("plane");
+    let recipe = ContourRecipe {
+        engine: PlannerEngine::New,
+        selection: &sel,
+        bounds: &bounds,
+        plane,
+        tool,
+        side: MaterialSide::Inside,
+        leave,
+        wall_leave: 0.0,
+        tol: cp.tolerance,
+        cleared: ContourCleared { cuts: &cuts, swept: &swept, places: &[] },
+        leads: ContourLeads {
+            lead_in: camcraft_pathkernel::finish::LeadIn::new(camcraft_pathkernel::finish::LeadKind::Arc, 3.0, std::f64::consts::FRAC_PI_2).expect("lead"),
+            out_radius: 3.0,
+            lift: 0.0,
+            overlap: 2.0,
+        },
+        entry: None,
+    };
+    let Verdict::Done { out, .. } = contour_recipe(&recipe).expect("recipe") else { panic!("expected done") };
+    let err = super::tabs::fit_lap(&out.finish.laps[0], &cp, &mut Vec::new()).err().expect("unclosed lap refused");
+    assert!(err.to_string().contains("unclosed lap"), "{err}");
+}
+
+/// #7778: replaying a spring band preserves `plunge_feed` on ramp descents and
+/// adjusts flat cut and lead feeds when replaying the rough band at a new
+/// finish feed.
+#[test]
+fn finish_spring_band_preserves_ramp_descent_plunge_feed_and_updates_lead_feed() {
+    let cp = ContourParams {
+        entry: Entry3D::Ramp,
+        feed: 600.0,
+        plunge_feed: 150.0,
+        links: Links { approach: Approach { lead_feed_pct: 50.0, ..Approach::DEFAULT }, ..Links::PLANAR },
+        ..params()
+    };
+    let rough = [roughing(0.5, -5.0)];
+    let split_bands = |path: &Toolpath| -> Vec<Vec<Move>> {
+        let mut bands = Vec::new();
+        let mut cur = Vec::new();
+        for &m in &path.moves {
+            let up = m.kind == MoveKind::Rapid && (m.to.z - cp.clearance_z).abs() < 1e-9 && m.to.z > m.from.z;
+            cur.push(m);
+            if up {
+                bands.push(std::mem::take(&mut cur));
+            }
+        }
+        bands
+    };
+
+    // Zero-allowance finish replay from rough band (rough=600, lead=300 -> finish/spring=400, lead=200).
+    let zero_allow = ContourFinish { allowance: 0.0, passes: 1, spring_passes: 1 };
+    let path_a = contour_v2_finish(&cp, &walls(), &rough, &zero_allow, Some(400.0)).expect("zero-allowance+spring");
+    let bands_a = split_bands(&path_a);
+    assert_eq!(bands_a.len(), 3, "rough + finish + spring");
+    for (idx, band) in [(1, &bands_a[1]), (2, &bands_a[2])] {
+        let descents: Vec<_> = band.iter().filter(|m| m.kind == MoveKind::Feed && m.to.z < m.from.z).collect();
+        assert!(!descents.is_empty(), "band {idx}: ramp descent moves present");
+        assert!(descents.iter().all(|m| m.feed == Some(150.0)), "band {idx}: descents keep plunge_feed: {descents:?}");
+        let flat_feeds: Vec<f64> = band
+            .iter()
+            .filter(|m| m.kind == MoveKind::Feed && (m.to.z - m.from.z).abs() <= 1e-9)
+            .filter_map(|m| m.feed)
+            .collect();
+        assert!(flat_feeds.contains(&200.0), "band {idx}: leads at 50% of 400: {flat_feeds:?}");
+        assert!(flat_feeds.contains(&400.0), "band {idx}: cuts at 400: {flat_feeds:?}");
+        assert!(!flat_feeds.contains(&300.0) && !flat_feeds.contains(&600.0), "band {idx}: no stale rough feeds: {flat_feeds:?}");
+    }
+
+    // Finish -> spring replay at identical feed clones path as-is and preserves descent & lead feeds.
+    let fin_spring = ContourFinish { allowance: 0.2, passes: 1, spring_passes: 1 };
+    let path_b = contour_v2_finish(&cp, &walls(), &rough, &fin_spring, Some(400.0)).expect("finish+spring");
+    let bands_b = split_bands(&path_b);
+    assert_eq!(bands_b.len(), 3, "rough + finish + spring");
+    assert_eq!(bands_b[2][1..], bands_b[1][1..], "same-feed spring band clones finish band verbatim");
+    let spring_descents: Vec<_> = bands_b[2].iter().filter(|m| m.kind == MoveKind::Feed && m.to.z < m.from.z).collect();
+    assert!(!spring_descents.is_empty() && spring_descents.iter().all(|m| m.feed == Some(150.0)));
+    let spring_flat: Vec<f64> = bands_b[2]
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed && (m.to.z - m.from.z).abs() <= 1e-9)
+        .filter_map(|m| m.feed)
+        .collect();
+    assert!(spring_flat.contains(&200.0) && spring_flat.contains(&400.0));
+}

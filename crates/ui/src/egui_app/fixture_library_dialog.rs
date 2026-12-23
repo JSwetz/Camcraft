@@ -101,13 +101,10 @@ pub(crate) fn window_with_kinds(ctx: &egui::Context, state: &mut State, kinds: &
     let u = state.units();
     let browser_why = state.in_browser(crate::browser_files::NEEDS_PICKER);
     let path = state.fixture_library_path().map(|p| p.display().to_string()).unwrap_or_else(|e| e);
+    state.read_vise_fit();
     let Some(dialog) = state.fixture_lib.as_mut() else {
         return;
     };
-    if let FixtureLibDialog::Vise(d) = dialog {
-        let setup = (!d.setup.is_empty()).then_some(d.setup.as_str());
-        d.fit = Some(camcraft_app::vise_fit::preview(&state.world, &d.params, setup, d.yaw_deg));
-    }
     let mut act: Option<Act> = None;
     let title = match &*dialog {
         FixtureLibDialog::Save(_) => "Save fixture to library",

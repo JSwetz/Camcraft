@@ -1,6 +1,6 @@
 //! The one dispatch point of the V2 path planner (#7754): a job whose
 //! effective engine is v2 sends a phase-1 kind here, never to the old
-//! planners. 2D Contour has a v2 path (#7774); each other kind is refused
+//! planners. 2D Contour (#7774) and 2D Pocket (#7786) have a v2 path; each other kind is refused
 //! by name.
 //! Provenance: our own design record (`RECOMMENDED.md`, `## #4024`)
 //! "The one switch"; issue #7754.
@@ -8,12 +8,13 @@
 use camcraft_motion::pathkernel::PlannerEngine;
 
 pub(super) mod contour;
+pub(in crate::operation) mod pocket;
 
 use super::run_job::pocket_reach;
 use super::*;
 
 /// The phase-1 kinds, one variant each. A later slice gives a variant its
-/// own arm in [`plan`]; 2D Contour has one (#7774).
+/// own arm in [`plan`]; 2D Contour (#7774) and 2D Pocket (#7786) have one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum V2Kind {
     Face,
@@ -40,9 +41,8 @@ impl V2Kind {
     /// (#8181); a unit test holds the two equal.
     const fn has_arm(self) -> bool {
         match self {
-            Self::Contour => true,
+            Self::Contour | Self::Pocket => true,
             Self::Face
-            | Self::Pocket
             | Self::Adaptive2D
             | Self::Offset2D
             | Self::Engrave
@@ -113,6 +113,7 @@ fn plan(job: GenJob, kind: OpType) -> Result<(Toolpath, Vec<Warning>), GenError>
         // #7774: the Contour arm of `run_job_arms` reads the engine and
         // plans with `contour`, so that each verification of the old
         // path runs on the V2 path too. It calls no old planner.
+        // #7786: so does the Pocket arm, with `v2_pocket`.
         Some(v) if v.has_arm() => run_job_arms(job),
         // A kind added to `PHASE1_KINDS` alone is refused too.
         Some(_) | None => not_yet(),
