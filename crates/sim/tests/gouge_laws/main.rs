@@ -22,6 +22,7 @@ mod hidden_rest_tangent_rib;
 mod model_excess;
 mod posed_bullnose_swing;
 mod posed_flat_gouge;
+mod posed_rim_dip;
 mod solid_rotary_unjudged;
 mod undercut_dovetail;
 mod undercut_laws;

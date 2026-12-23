@@ -28,6 +28,7 @@ pub(crate) mod issues_tip;
 mod measure;
 mod places;
 mod setups;
+pub(crate) use setups::keep_at_close;
 mod view_min;
 #[cfg(test)]
 mod convert_tests;

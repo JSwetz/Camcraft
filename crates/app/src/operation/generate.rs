@@ -22,6 +22,9 @@ pub fn generate(
 
 mod rotary_parallel_arm; // #7472: the Rotary Parallel run choice (ladder or one pass).
 mod run_job;
+mod shank; // the 400-line law: the tool-above-the-ball builder
+mod flow_lead; // #6762 1b: the lead with a stepdown or a leave, refused
+use shank::shank_of;
 mod v2;
 mod leave;
 pub(crate) use leave::stock_to_leave_of;
@@ -84,7 +87,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         z_stroke,
         workholding,
         fixture_meshes,
-        rotary_axis,
+        rotary_axis: (rotary_axis, a_turn_short),
         part_solid,
         around_part,
         mut keep_parts,
@@ -2959,6 +2962,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             lead_deg,
             lag_deg,
             max_tilt_deg,
+            pass_lead,
             ..
         } => {
             if tool.kind != crate::tools::ToolKind::BallNose {
@@ -3032,7 +3036,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 climb: *climb,
                 link_style: *link_style,
                 lateral_shift: *lateral_shift,
-                pass_lead: crate::multiaxis::RotaryLead::None, // #6762: the op's lead field lands with its plumbing
+                // #6762 part 1b: the tangential lead where a Lift hop joins a pass.
+                pass_lead: *pass_lead,
                 lean_about_axis: about,
             };
             // M13.5 B: the letter is the machine's. The line the
@@ -3061,6 +3066,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                      machine whose C turns without limit"
                 )));
             }
+            flow_lead::refuse(*pass_lead, *stock_to_leave, stepdown.is_some())?; // until #7839
             // #7409: the stock to leave plans a grown ball (0: the kind as it was).
             let mut path = match stepdown {
                 // #7470: the radial stepdown cuts levels from the stock's skin
@@ -4673,7 +4679,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         // The re-judge is the post gate's own per-op law over the same
         // per-setup inputs (#482's `fixture_struck`), so a routed link
         // posts exactly when the gate would pass it.
-        let wh = verify::Workholding { turning: &workholding.0, fixed: &workholding.1, axis: rotary_axis };
+        let wh = verify::Workholding { a_turn_short, turning: &workholding.0, fixed: &workholding.1, axis: rotary_axis };
         super::fixture_route::plan_links(path, &steel, |p| {
             !crate::fixture_struck::path_hits(p, (&steel_geom, &holder), &wh, spindle, mesh_steel).is_empty()
         })?
@@ -4983,7 +4989,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // the revolved stock standing at each instant.
             super::turning_holder::judge(&params, &path, &meridian, lathe_body.as_deref(), &tool, &mut verify_prior, &mut warns)
                 .map_err(GenError::Invalid)?;
-            warns.extend(workholding_warnings(&path, (&steel_geom, &holder), &fixture_boxes, &workholding, rotary_axis, spindle, mesh_steel));
+            warns.extend(workholding_warnings(&path, (&steel_geom, &holder), &fixture_boxes, &workholding, (rotary_axis, a_turn_short), spindle, mesh_steel));
             for w in super::turning_pick_steel::hits(
                 &params, &path, &material.facets, &tool, (&workholding.0, &workholding.1),
             ).map_err(GenError::Invalid)? {
@@ -5343,7 +5349,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 (&steel_geom, &holder),
                 &fixture_boxes,
                 &workholding,
-                rotary_axis,
+                (rotary_axis, a_turn_short),
                 spindle,
                 mesh_steel,
             ));
@@ -5390,14 +5396,14 @@ fn workholding_warnings(
     (geom, holder): (&crate::tools::ToolGeom, &camcraft_tools::holder_profile::HolderStack),
     all: &[crate::fixture::FixtureBox],
     (turning, fixed): &(Vec<crate::fixture::FixtureBox>, Vec<crate::fixture::FixtureBox>),
-    axis: Option<verify::RotaryAxis>,
+    (axis, a_turn_short): (Option<verify::RotaryAxis>, bool),
     spindle: Option<(f64, f64)>,
     meshes: &[crate::fixture::MeshedFixture],
 ) -> Vec<Warning> {
     if all.is_empty() {
         return Vec::new();
     }
-    let wh = verify::Workholding { turning, fixed, axis };
+    let wh = verify::Workholding { a_turn_short, turning, fixed, axis };
     // The post gate's own per-op law (#339 slice 5): one law, one verdict.
     let warns = crate::fixture_struck::path_hits(path, (geom, holder), &wh, spindle, meshes);
     crate::fixture::log_mesh_refusals(meshes);
@@ -5446,21 +5452,5 @@ pub(super) fn contain_into(
         if !warns.contains(&w) {
             warns.push(w);
         }
-    }
-}
-
-
-/// The tool above the ball, as stage F's dodge reads it: the same
-/// stack `verify`'s law (c) measures the posted path against, built
-/// here at the seam where the ToolDef's diameters halve to radii.
-/// One builder for all three axis-law kinds, so the generator and the
-/// post-time verifier can never disagree about what the shank is.
-fn shank_of(tool: &crate::tools::Tool) -> crate::multiaxis::Shank {
-    crate::multiaxis::Shank {
-        flute_len: tool.flute_len,
-        shank_r: tool.shank_d * 0.5,
-        shank_len: tool.shank_len,
-        holder_r: tool.holder_d * 0.5,
-        holder_len: tool.holder_len,
     }
 }

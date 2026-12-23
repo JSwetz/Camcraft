@@ -62,13 +62,6 @@ impl Approach {
         }
     }
 
-    /// Does the first descent feed through stock above the top of the
-    /// cut (#1559)?
-    #[must_use]
-    pub fn carries_stock(&self, top_z: f64) -> bool {
-        self.entry_top(top_z) > top_z
-    }
-
     #[must_use]
     pub fn is_default(&self) -> bool {
         *self == Self::DEFAULT

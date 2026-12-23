@@ -169,8 +169,8 @@ impl OpParams {
             OpParams::Contour { stock_to_leave, finish, finish_feed, .. } => crate::machining2d::stock_to_leave_refusal(*stock_to_leave)
                 .or_else(|| finish.and_then(|f| f.refusal(*stock_to_leave)))
                 .or_else(|| crate::machining2d::finish_feed_refusal(*finish_feed)),
-            // #6762 part 2: the tangential lead radius, in the kernel's words.
-            OpParams::RotaryGuided { pass_lead, .. } => pass_lead.validate("Rotary Guided").err().map(|e| e.to_string()),
+            // #6762 parts 2 and 1b: the tangential lead radius, in the kernel's words.
+            OpParams::RotaryGuided { pass_lead, .. } | OpParams::RotaryFlow { pass_lead, .. } => flow::lead_refusal(self, *pass_lead),
             // #5639: the lean and the tilt cap, by field, range and value.
             OpParams::MultiAxisDeburr { lead_deg, lag_deg, max_tilt_deg, .. } => {
                 crate::operation::multiaxis_deburr_op::lean_refusal(*lead_deg, *lag_deg, *max_tilt_deg)

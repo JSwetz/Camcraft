@@ -79,25 +79,25 @@ V2 plans the inside of picked closed walls that an earlier pass roughed
 | `top_z` | yes | planned | the first level | `planner_compare::v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest` | #4886 |
 | `bottom_z` | yes | planned | the last level | `planner_compare::v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest` | #4886 |
 | `stepdown` | yes | planned | the level ladder | `contour_v2_tests::a_roughed_round_wall_gets_a_lap_to_the_wall_on_each_level` | #4886 |
-| `feed` | yes | planned | the feed of the leads and the lap | motion contour_v2.rs:260-262 | #4886 |
-| `plunge_feed` | yes | planned | the feed of each plunge | motion contour_v2.rs:253 | #4886 |
+| `feed` | yes | planned | the feed of the leads, the lap and the flat circle of a helix entry | motion contour_v2.rs:251-255, motion contour_v2_entry.rs:120-122 | #4886 |
+| `plunge_feed` | yes | planned | the feed of each plunge and of each ramp and helix descent | motion contour_v2.rs:245, motion contour_v2_entry.rs:113-119 | #4886 |
 | `climb` | yes | partly planned | climb; conventional is refused | motion contour_v2.rs:70-72 | #7775 |
 | `side` | yes | partly planned | inside, and Auto that finds inside; outside is refused | motion contour_v2.rs:67-69, app v2/contour.rs:163-170 | #7775 |
-| `lead` | yes | partly planned | Arc; Perpendicular under In control and Wear (#7779); None, Linear, Tangential and Perpendicular otherwise are refused | motion contour_v2.rs:101-115 | #8182 |
-| `tolerance` | yes | planned | the corner places and the fit of the lap | motion contour_v2.rs:170, 179 | #4886 |
+| `lead` | yes | partly planned | Arc, Perpendicular, Tangential (#8182); None and Linear where they start in cleared material, refused by name where they start in the leave; under In control and Wear the Perpendicular only (#7779) | motion contour_v2.rs:94-108, `contour_v2_lead_tests::a_lead_that_starts_in_the_leave_or_leaves_cleared_material_is_refused_by_name` | #8310 |
+| `tolerance` | yes | planned | the corner places and the fit of the lap | motion contour_v2.rs:155, 164 | #4886 |
 | `tab_count` | yes | refused by name | 0 only | motion contour_v2.rs:76-78 | #7778 |
 | `tab_width` | yes | ignored | read only with tabs, which are refused | motion contour_v2.rs:53, 76-78 | #7778 |
 | `tab_height` | yes | ignored | read only with tabs, which are refused | motion contour_v2.rs:54, 76-78 | #7778 |
-| `entry` | yes | partly planned | Plunge in cleared material; Ramp, Helix and Arc are refused | motion contour_v2.rs:82-90 | #8183 |
-| `helix_radius` | yes | ignored | read only with the Helix entry, which is refused | motion contour_v2.rs:56, 82-90 | #8183 |
-| `blend_turns` | yes | refused by name | off only | motion contour_v2.rs:91-93 | #8184 |
-| `blend_radius` | yes | ignored | read only with blends, which are refused | motion contour_v2.rs:58, 91-93 | #8184 |
-| `links` | yes | partly planned | the level and pass links and the stay-down limit (#7781); the Plunge transition; Ramp, Helix and Arc transitions and each Lead in / Lead out approach setting that is not its default are refused | motion contour_v2.rs:118-134, `planner_compare_frames::v2_contour_plans_each_level_link_of_the_old_planner` | #8182, #8183 |
+| `entry` | yes | partly planned | Plunge in cleared material; Ramp and Helix by the kernel entry stage onto the start of the lead in of the first lap of each level, each point of it in the material that the earlier passes cleared (#8183); Arc is refused | motion contour_v2.rs:81-83, motion contour_v2_entry.rs:42-70, `contour_v2_entry_tests::a_helix_and_a_ramp_entry_plan_on_a_roughed_round_wall_in_cleared_material`, `planner_compare_entry::the_ramp_and_the_helix_entry_plan_on_v1_and_on_v2_without_a_gouge` | #8324 |
+| `helix_radius` | yes | planned | the radius of the Helix entry and transition; a helix that does not fit is refused by name, never a smaller one | motion contour_v2_entry.rs:52, `contour_v2_entry_tests::a_helix_wider_than_the_swept_room_is_refused_by_name` | - |
+| `blend_turns` | yes | refused by name | off only | motion contour_v2.rs:84-86 | #8184 |
+| `blend_radius` | yes | ignored | read only with blends, which are refused | motion contour_v2.rs:58, 84-86 | #8184 |
+| `links` | yes | partly planned | the level and pass links and the stay-down limit (#7781); the Plunge, Ramp and Helix transitions (#8183, at the ramp angle and the helix pitch); the Arc transition and each Lead in / Lead out approach setting that is not its default are refused | motion contour_v2.rs:110-120, motion contour_v2_entry.rs:59-65, `planner_compare_frames::v2_contour_plans_each_level_link_of_the_old_planner`, `contour_v2_entry_tests::the_helix_and_the_ramp_level_transitions_plan_on_two_levels` | #8310, #8324 |
 | `tilt` | yes | refused by name | none only | app v2/contour.rs:142 | #7928 |
 | `chain_overrides` | yes | refused by name | none only | app v2/contour.rs:144 | #8185 |
 | `finish` | yes | refused by name | none only | app v2/contour.rs:143 | #7778 |
 | `finish_feed` | yes | refused by name | none only | app v2/contour.rs:143 | #7778 |
-| `picks` | yes | refused by name | no start pick and no exit pick | motion contour_v2.rs:94-99 | #7537 |
+| `picks` | yes | refused by name | no start pick and no exit pick | motion contour_v2.rs:87-92 | #7537 |
 
 Inputs of the job that are not fields of `OpParams::Contour`:
 
@@ -110,7 +110,7 @@ Inputs of the job that are not fields of `OpParams::Contour`:
 | 'Do not touch' items | refused by name | app v2/contour.rs:147 | #7780 |
 | A tool that is not a flat end mill | refused by name | app v2/contour.rs:148 | #8185 |
 | A rotated WCS | planned | `planner_compare_frames::v2_contour_under_a_rotated_wcs_comes_to_the_wall_in_the_setup_frame` | #4886 |
-| Compensation In control or Wear | partly planned: with the Perpendicular lead only | `crates/motion/src/machining2d/contour_v2_comp.rs:39-46` | #8182 |
+| Compensation In control or Wear | partly planned: with the Perpendicular lead only | `crates/motion/src/machining2d/contour_v2_comp.rs:68-77` | #8310 |
 | Cleared material of the earlier passes | partly planned: a wall that no earlier pass cleared is refused | `contour_v2_tests::a_wall_that_no_earlier_pass_cleared_is_refused` | #7782 |
 
 ## 2D Pocket

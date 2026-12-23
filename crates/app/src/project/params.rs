@@ -1557,6 +1557,12 @@ pub enum ParamsDto {
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
+        /// #6762 part 1b, additive (no version step-up, the GapLink
+        /// law): the tangential lead, `{"tangential": {"radius": r}}`.
+        /// Absent (every older file) is off - the radial plunge and
+        /// lift. Written only when a lead is on.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pass_lead: Option<RotaryLeadDto>,
         /// #2772 parts 1-2 (v79): the op's own stated rotation axis -
         /// see `RotaryContour`'s `stated_axis`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1701,41 +1707,17 @@ impl From<crate::finishing3d::FinishPattern> for FinishPatternDto {
     }
 }
 
-/// The file mirror of `finishing3d::GapLink`; `default` is `jump`,
-/// the hop every pre-gap-link file ran. `straight` is a new word in
-/// an existing grammar - older files never carried it and still read
-/// unchanged, so no version step-up.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum GapLinkDto {
-    #[default]
-    Jump,
-    Straight,
-}
-
 // #7472: the Rotary Flow link-style record lives in its own file (the
 // 400-line law).
 #[path = "rotary_link_style_dto.rs"]
 mod rotary_link_style_dto;
 pub use rotary_link_style_dto::RotaryLinkStyleDto;
 
-impl From<GapLinkDto> for crate::finishing3d::GapLink {
-    fn from(v: GapLinkDto) -> Self {
-        match v {
-            GapLinkDto::Jump => crate::finishing3d::GapLink::Jump,
-            GapLinkDto::Straight => crate::finishing3d::GapLink::Straight,
-        }
-    }
-}
-
-impl From<crate::finishing3d::GapLink> for GapLinkDto {
-    fn from(v: crate::finishing3d::GapLink) -> Self {
-        match v {
-            crate::finishing3d::GapLink::Jump => GapLinkDto::Jump,
-            crate::finishing3d::GapLink::Straight => GapLinkDto::Straight,
-        }
-    }
-}
+// #6762 part 1b: the gap-link record lives in its own file (the
+// 400-line law).
+#[path = "gap_link_dto.rs"]
+mod gap_link_dto;
+pub use gap_link_dto::GapLinkDto;
 
 /// The file's adaptive words to the in-memory load (M11.4 B): the new
 /// key wins, else the legacy degree word converted exactly (its old door

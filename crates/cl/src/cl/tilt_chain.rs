@@ -210,6 +210,30 @@ fn axis_change(from: [f64; 2], to: [f64; 2]) -> f64 {
     dot.clamp(-1.0, 1.0).acos().to_degrees()
 }
 
+/// #8085: does a machine with these rotaries post a turn of the part
+/// about X as an angle about X, the short way round? The verify walk
+/// may then cross the B seam of the pose law (B -180 and B 180, one
+/// pose) the short way.
+///
+/// True only for a lone A along X (or -X), the machine's only rotary,
+/// that does not state it turns the tool: the 4-axis posts write the
+/// tool angle about X and take the turn the short way.
+///
+/// Every other machine is false, the long way (the conservative side):
+/// - Any A/B pair. Nested B outer or unstated, the letters are posted
+///   as they come, so B -180 then B 180 turns the long way. Nested A
+///   outer, [`Chain::solve`] takes the principal A in (-180, 180] and
+///   picks a branch with no wrap: at the bottom pole the joints go from
+///   A -179.95 to A 179.95, a full turn that a rapid posts (#8225
+///   pre-review B1).
+/// - A lone B, a lone A that turns the tool, a machine with a C or any
+///   second rotary, and no rotary.
+#[must_use]
+pub fn posts_a_turn_short(rotaries: &Value) -> bool {
+    let rs = rotaries.as_array().map(Vec::as_slice).unwrap_or(&[]);
+    rs.len() == 1 && tilting(rs, "A", 0).is_some_and(|a| a.turns_part != Some(false))
+}
+
 /// The tool axis of the pose-law letters [A, B]: Ry(B)·Rx(A)·Z.
 fn letters_axis(j: [f64; 2]) -> [f64; 3] {
     let (sa, ca) = j[0].to_radians().sin_cos();

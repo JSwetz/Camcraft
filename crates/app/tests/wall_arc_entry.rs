@@ -204,26 +204,27 @@ fn the_reported_outside_contour_enters_every_level_on_one_arc() {
         // rapided onto the air level at the stock top Z 20 with no
         // plunge; now the level above it is a cut level under the
         // stock top, so it takes the plunge as the deeper levels do.
+        // #8279: the first level takes one too, from the plunge height
+        // over the stock top down to it.
         let seq = approach(&t, s);
         let want: &[&str] = match k {
-            0 => &["rapid-across", "rapid-down"],
+            0 => &["rapid-across", "rapid-down", "plunge"],
             _ => &["rapid-up", "rapid-across", "rapid-down", "plunge"],
         };
         assert_eq!(seq, want, "entry {k}'s approach");
         // No rapid ends inside the stock: each rapid-down of an entry
-        // stops at or over the stock top Z 20.
+        // stops at the plunge height (2 mm) over the stock top Z 20.
         let down = t.moves[..s].iter().rev().find(|m| m.kind == MoveKind::Rapid).expect("a rapid before the entry");
-        assert!(down.to.z >= 20.0 - 1e-9, "entry {k}'s rapid ends at Z {} in the stock", down.to.z);
+        assert!((down.to.z - 22.0).abs() <= 1e-9, "entry {k}'s rapid ends at Z {}, not 2 mm over the stock", down.to.z);
     }
     // Plunges left: the outer ring's deeper approaches to the arc top
-    // (5, every level past the first), the bore ring's the same way
-    // for its arc entries, and one graze per bore level that took no
-    // arc (all five grazed on the coarse mesh before #689).
+    // (6, one on each level), the bore ring's the same way for its arc
+    // entries, and one graze per bore level that took no arc (all five
+    // grazed on the coarse mesh before #689).
     let plunges = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
-    // 5 outer + 3 bore (its levels past the first) + 0 grazes. #2004:
-    // the same count as before - one level fewer on each ring, and the
-    // second level now plunges.
-    assert_eq!(plunges, 8);
+    // 6 outer + 4 bore + 0 grazes. #8279: the first level of each ring
+    // plunges too, from the plunge height over the stock top.
+    assert_eq!(plunges, 10);
 }
 
 #[test]

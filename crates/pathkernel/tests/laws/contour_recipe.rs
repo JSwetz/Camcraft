@@ -26,16 +26,16 @@ use camcraft_pathkernel::{
 use std::f64::consts::{FRAC_PI_2, TAU};
 
 /// The walls of one level and the passes that cleared the stock to the leave before the lap.
-struct Setup {
+pub(super) struct Setup {
     outer: Vec<Point2>,
     holes: Vec<Vec<Point2>>,
     sel: Selection,
     bounds: Bounds,
-    clearing: Clearing,
+    pub(super) clearing: Clearing,
     leave: f64,
 }
 
-fn setup(outer: Vec<Point2>, holes: Vec<Vec<Point2>>) -> Setup {
+pub(super) fn setup(outer: Vec<Point2>, holes: Vec<Vec<Point2>>) -> Setup {
     setup_at(outer, holes, LEAVE)
 }
 
@@ -53,7 +53,7 @@ fn leads(kind: LeadKind, sweep: f64, overlap: f64) -> ContourLeads {
     ContourLeads { lead_in: LeadIn::new(kind, OUT_R, sweep).unwrap(), out_radius: OUT_R, lift: LIFT, overlap }
 }
 
-fn recipe<'a>(s: &'a Setup, c: &'a Clearing, l: ContourLeads) -> ContourRecipe<'a> {
+pub(super) fn recipe<'a>(s: &'a Setup, c: &'a Clearing, l: ContourLeads) -> ContourRecipe<'a> {
     ContourRecipe {
         engine: PlannerEngine::New,
         selection: &s.sel,
@@ -65,10 +65,11 @@ fn recipe<'a>(s: &'a Setup, c: &'a Clearing, l: ContourLeads) -> ContourRecipe<'
         tol: TOL,
         cleared: ContourCleared { cuts: &c.cuts, swept: &c.swept, places: &c.places },
         leads: l,
+        entry: None,
     }
 }
 
-fn refused(rc: &ContourRecipe<'_>) -> ContourRefusal {
+pub(super) fn refused(rc: &ContourRecipe<'_>) -> ContourRefusal {
     let Err(e) = contour_recipe(rc) else { panic!("the recipe refuses") };
     let t = e.text();
     assert!(!t.contains("inf") && !t.contains("NaN"), "only finite numbers: {t}");

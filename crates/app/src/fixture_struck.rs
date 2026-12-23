@@ -75,7 +75,7 @@ pub fn op_hits(
     } else {
         (turning, fixed, meshes)
     };
-    let wh = crate::verify::Workholding { turning, fixed, axis: fixture::rotary_axis_of(world, op) };
+    let wh = crate::verify::Workholding { a_turn_short: fixture::a_turn_short_of(world, op.setup.as_deref()), turning, fixed, axis: fixture::rotary_axis_of(world, op) };
     // The holder stands where the real tool puts it; the steel laws
     // sweep the head's whole envelope (#1444: a lollipop's ball runs on
     // above its neck start).

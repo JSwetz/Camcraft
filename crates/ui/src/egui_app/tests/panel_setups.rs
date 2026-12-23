@@ -186,7 +186,7 @@ fn the_saved_setup_starts_the_next_run() {
         "the saved setup is listed"
     );
     assert!(
-        h2.query_by_label("Load the last setup when CamCraft starts")
+        h2.query_by_label("Open with the panels as they were at the last close")
             .is_some()
     );
     assert!(h2.query_by_label("Reset to default").is_some());
@@ -204,7 +204,7 @@ fn auto_load_off_starts_with_the_default_layout() {
     h.run_steps(2);
     h.state_mut().state.panel_setups_open = true;
     h.run_steps(2);
-    h.get_by_label("Load the last setup when CamCraft starts")
+    h.get_by_label("Open with the panels as they were at the last close")
         .click();
     h.run_steps(2);
     let (stored, _) = prefs::load_setups(&path);
@@ -228,6 +228,7 @@ fn a_corrupt_setup_loads_the_default_layout_with_a_diagnostic() {
             name: String::from("Old"),
             dock: serde_json::json!({ "format": "a dock of another build" }),
         }],
+        at_close: None,
     };
     prefs::save_setups(&path, &broken).expect("the broken file lands on disk");
     let mut state = State::new();
@@ -296,6 +297,7 @@ fn a_viewport_in_a_float_is_refused() {
         auto_load: true,
         last: Some(String::from("Float")),
         setups: vec![SavedSetup { name: String::from("Float"), dock: workspace::old_setup("viewport_floating_bad") }],
+        at_close: None,
     };
     prefs::save_setups(&path, &saved).expect("the file lands on disk");
     let mut state = State::new();
@@ -322,7 +324,7 @@ fn a_saved_setup_with_the_old_tool_library_tab_still_loads() {
     float["Window"][0]["nodes"][0]["Leaf"]["tabs"] = serde_json::json!(["Tools"]);
     old["surfaces"].as_array_mut().expect("surfaces").push(float);
     let setup = SavedSetup { name: String::from("Old"), dock: old };
-    let saved = PanelSetups { auto_load: true, last: Some(String::from("Old")), setups: vec![setup] };
+    let saved = PanelSetups { auto_load: true, last: Some(String::from("Old")), setups: vec![setup], at_close: None };
     prefs::save_setups(&path, &saved).expect("the file lands on disk");
     let mut state = State::new();
     state.load_panel_setups_from(path);
@@ -363,6 +365,7 @@ fn an_old_setup_loads_and_its_file_stays_as_it_was() {
         auto_load: true,
         last: Some(String::from("Old")),
         setups: vec![SavedSetup { name: String::from("Old"), dock: workspace::old_setup("machines_beside_properties") }],
+        at_close: None,
     };
     prefs::save_setups(&path, &saved).expect("the file lands on disk");
     let before = std::fs::read(&path).expect("the file");

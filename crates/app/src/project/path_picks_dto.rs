@@ -90,6 +90,13 @@ impl PathPicksDto {
         }
         out
     }
+
+    /// [`Self::with_legacy`] with the legacy keys read from the op's
+    /// `links.approach` (moved here from `params_impl.rs`, the 400-line law).
+    pub(super) fn with_links(&self, links: Option<&super::LinksDto>) -> PathPicks {
+        let approach = links.and_then(|l| l.approach.as_ref());
+        self.with_legacy(approach.and_then(|a| a.start_point), approach.and_then(|a| a.exit_point))
+    }
 }
 
 /// Migrate pre-#3339 legacy keys (`start` on wire_contour, `start_point` /

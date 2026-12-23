@@ -79,6 +79,7 @@ fn generated(prof: &[(f64, f64)], stepover: f64) -> (ShellUi, flecs_ecs::prelude
         stock_to_leave: 0.0,
         stepdown: Some(1.0),
         max_passes: None,
+        pass_lead: Default::default(),
     };
     st.history.execute(w, CreateOperation::new(w, "Rotary Flow", "BN-0300", SrcRef::Selection(ends), params).expect("create"));
     st.generate_now_or_queue("Rotary Flow".into());

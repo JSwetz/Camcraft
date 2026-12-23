@@ -131,7 +131,7 @@ pub(super) fn verify_sections(
             let steel = crate::undercut::fixture_geom(&installed.judged);
             // #7191: the post gate's law - a closed mesh can clear a box hit.
             // No NC move is posed or rotary, so no axis and no fixed steel.
-            let wh = verify::Workholding { turning: fixtures, fixed: &[], axis: None };
+            let wh = verify::Workholding { a_turn_short: false, turning: fixtures, fixed: &[], axis: None };
             warns.extend(crate::fixture_struck::path_hits_at(&s.path, (&steel, &holder), &wh, spindle, meshes, tol));
         }
         push_warnings(s, warns, &mut out);

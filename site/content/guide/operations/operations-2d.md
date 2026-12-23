@@ -427,6 +427,14 @@ the ramp angle, the path instead uses a grazing dive at the lead-in and
 names the reason. Inspect these notes and the generated descent. This does
 not promise a ramp between every ring at the same depth.
 
+An **Arc** entry on an outside contour goes down beside the wall, on an
+arc that ends in the direction of the first cut. The rapid stops at the
+**Plunge height** above the stock top (2 mm by default), as for the other
+entries. The tool then moves down to the start of the arc at the plunge
+feed. The full arc runs at the cutting feed, its steep first part
+included. To make the arc slower, set **Entry feeds > Ramp / helix / arc
+feed**.
+
 A ramp over a curved or arc lead-in stays inside the lead-in air when the
 drop fits there, and runs on the ring only when the lead-in is empty or too
 short. Arc legs of the ramp are written as helical arcs at the operation

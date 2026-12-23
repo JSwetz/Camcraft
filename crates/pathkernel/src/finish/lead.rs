@@ -31,6 +31,21 @@ pub enum LeadKind {
     /// too (#7779). Cutter compensation starts and cancels on a linear
     /// move (RS-274, ISO 6983): only a compensated pass asks for it.
     Line,
+    /// One straight line along the lap's own direction, of the lead's
+    /// length: in from behind the start, out ahead of the end (#8182, the
+    /// Linear lead of 2D Contour).
+    Along,
+    /// One tangent half circle in and one out, of the lead's radius
+    /// (#8182, the Tangential lead of 2D Contour).
+    Half,
+    /// No lead: the lap starts and ends at its own start and end (#8182).
+    Plunge,
+}
+
+/// True for a lead of straight lines or of no line ([`LeadKind::Line`],
+/// [`LeadKind::Along`], [`LeadKind::Plunge`]): no arc to fit.
+pub const fn straight(kind: LeadKind) -> bool {
+    matches!(kind, LeadKind::Line | LeadKind::Along | LeadKind::Plunge)
 }
 
 fn left(t: Point2) -> Point2 {
@@ -61,8 +76,10 @@ pub(super) fn lead_in(kind: LeadKind, r: f64, sweep: f64, p: Point2, t: Point2) 
     let ap = (p.y - c.y).atan2(p.x - c.x);
     let second = arc(c, r, ap - sweep, sweep);
     match kind {
-        LeadKind::Arc => second,
+        LeadKind::Arc | LeadKind::Half => second,
         LeadKind::Line => vec![Point2::new(p.x + r * n.x, p.y + r * n.y), p],
+        LeadKind::Along => vec![Point2::new(p.x - r * t.x, p.y - r * t.y), p],
+        LeadKind::Plunge => vec![p],
         LeadKind::S => {
             let q = second[0];
             // At q the motion runs in the direction t turned back by sweep;
@@ -82,12 +99,50 @@ pub(super) fn lead_in(kind: LeadKind, r: f64, sweep: f64, p: Point2, t: Point2) 
 /// The lead out of the lap at `p`, where the lap arrives at `p` in the unit
 /// direction `t`: each point with its rise above the floor, from 0 at `p`
 /// to `lift` at the end, in proportion to the angle (a straight one: a
-/// line of length `r` square to the lap, to the cleared side).
-pub(super) fn lead_out(straight: bool, r: f64, sweep: f64, lift: f64, p: Point2, t: Point2) -> Vec<(Point2, f64)> {
+/// line of length `r` square to the lap, to the cleared side, or along
+/// `t`; none: `p` alone).
+pub(super) fn lead_out(kind: LeadKind, r: f64, sweep: f64, lift: f64, p: Point2, t: Point2) -> Vec<(Point2, f64)> {
     let n = left(t);
     let c = Point2::new(p.x + r * n.x, p.y + r * n.y);
     let ap = (p.y - c.y).atan2(p.x - c.x);
-    let pts = if straight { vec![p, Point2::new(p.x + r * n.x, p.y + r * n.y)] } else { arc(c, r, ap, sweep) };
+    let pts = match kind {
+        LeadKind::Line => vec![p, Point2::new(p.x + r * n.x, p.y + r * n.y)],
+        LeadKind::Along => vec![p, Point2::new(p.x + r * t.x, p.y + r * t.y)],
+        LeadKind::Plunge => vec![p],
+        LeadKind::Arc | LeadKind::S | LeadKind::Half => arc(c, r, ap, sweep),
+    };
     let last = (pts.len() - 1).max(1) as f64;
     pts.into_iter().enumerate().map(|(j, q)| (q, lift * j as f64 / last)).collect()
+}
+
+impl super::LeadIn {
+    /// The straight lead in of `length` along the lap ([`LeadKind::Along`]); refused as [`super::LeadIn::new`].
+    pub fn along(length: f64) -> Result<Self, crate::verdict::Refusal> {
+        Self::new(LeadKind::Along, length, std::f64::consts::FRAC_PI_2)
+    }
+
+    /// The tangent half circle in of `radius` ([`LeadKind::Half`]); refused as [`super::LeadIn::new`].
+    pub fn half(radius: f64) -> Result<Self, crate::verdict::Refusal> {
+        Self::new(LeadKind::Half, radius, std::f64::consts::PI)
+    }
+
+    /// No lead in ([`LeadKind::Plunge`]).
+    pub const fn plunge() -> Self {
+        Self { kind: LeadKind::Plunge, radius: 0.0, sweep: std::f64::consts::FRAC_PI_2 }
+    }
+}
+
+impl super::LeadOut {
+    /// The lead out that matches the lead in of `kind` (#8182): straight
+    /// square, along the lap, a half circle or none, of `size`, rising by
+    /// `lift`; an Arc or an S lead gets the tangent arc of `sweep`. Refused
+    /// as [`super::LeadOut::new`]; no lead (Plunge) has no size and no lift.
+    pub fn of(kind: LeadKind, size: f64, sweep: f64, lift: f64) -> Result<Self, crate::verdict::Refusal> {
+        match kind {
+            LeadKind::Plunge => Ok(Self { kind, radius: 0.0, sweep: std::f64::consts::FRAC_PI_2, lift: 0.0 }),
+            LeadKind::Half => Self::new(size, std::f64::consts::PI, lift).map(|o| Self { kind, ..o }),
+            LeadKind::Line | LeadKind::Along => Self::new(size, std::f64::consts::FRAC_PI_2, lift).map(|o| Self { kind, ..o }),
+            LeadKind::Arc | LeadKind::S => Self::new(size, sweep, lift),
+        }
+    }
 }

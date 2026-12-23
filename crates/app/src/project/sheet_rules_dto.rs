@@ -26,7 +26,6 @@ impl RulesKeys {
             action_points: r.actions.iter().map(ActionPointDto::from_point).collect(),
         }
     }
-
 }
 
 /// The rule set its five file keys state.

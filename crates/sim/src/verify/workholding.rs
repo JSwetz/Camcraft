@@ -27,7 +27,7 @@ use camcraft_tools::holder_profile::HolderStack;
 
 use super::c_steel::{fixed_hits, merge, station_poses};
 use super::laws::{bands_vs_fixtures_held, rapids_vs_fixtures_held};
-use super::posed_steel::{sweep, Verdict};
+use super::posed_steel::{sweep_on, Verdict};
 use super::rotary::RotaryAxis;
 use super::types::{FixturePart, Warning};
 
@@ -45,6 +45,13 @@ pub struct Workholding<'a> {
     /// frame can be stated, so the fixed boxes are judged as turning
     /// (the part-frame verdict, as before M13.8 (2)).
     pub axis: Option<RotaryAxis>,
+    /// #8085: the mounted machine posts a turn of the part about X as an
+    /// angle about X, the short way round (a lone A along X that turns
+    /// the part: `cl::tilt_chain::posts_a_turn_short`). Only
+    /// then may the machine-frame sweep cross the pose law's B seam the
+    /// short way. False (no machine, any other chain): the walk keeps the
+    /// canonical letters, the long way a post writing B as it comes turns.
+    pub a_turn_short: bool,
 }
 
 /// Law (c2) over split workholding: every non-rapid move.
@@ -78,7 +85,7 @@ pub fn bands_vs_workholding_held(
         wh,
         false,
         |boxes| bands_vs_fixtures_held(path, tool, holder, boxes, spindle, chord_tol),
-        |boxes, ax| sweep(path, tool, holder, boxes, spindle, chord_tol, false, Some(ax)),
+        |boxes, ax| sweep_on(path, tool, holder, boxes, spindle, chord_tol, false, Some(ax), wh.a_turn_short),
     );
     merge(warns, &fixed_hits(path, tool, holder, wh.fixed, wh.axis.as_ref(), spindle, chord_tol, false))
 }
@@ -111,7 +118,7 @@ pub fn rapids_vs_workholding_held(
         wh,
         true,
         |boxes| rapids_vs_fixtures_held(path, tool, holder, boxes, spindle),
-        |boxes, ax| sweep(path, tool, holder, boxes, spindle, 0.01, true, Some(ax)),
+        |boxes, ax| sweep_on(path, tool, holder, boxes, spindle, 0.01, true, Some(ax), wh.a_turn_short),
     );
     merge(warns, &fixed_hits(path, tool, holder, wh.fixed, wh.axis.as_ref(), spindle, 0.01, true))
 }

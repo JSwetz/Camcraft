@@ -260,6 +260,7 @@ mod tests {
             drill: false,
             flat_bottom: false,
             corner: None,
+            tip: None,
             nose: None,
             band: 0.0,
             leave: 0.2,

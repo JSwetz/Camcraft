@@ -359,11 +359,14 @@ fn bull_refusals_say_the_same_words_either_way() {
         (false, None, Some(f64::INFINITY), "infinite corner"),
         (false, None, Some(f64::NAN), "NaN corner"),
         (true, None, Some(1.0), "ball and bull"),
-        (false, Some(1.0), Some(1.0), "cone and bull"),
+        // #3371: a cone with a corner is a flat- or ball-tip taper now;
+        // one that cannot stand on its tool still refuses on both engines.
+        (false, Some(1.0), Some(2.5), "a cone with a face wider than its tool"),
+        (true, Some(1.0), Some(f64::NAN), "a cone with a NaN ball"),
     ] {
         let (a, b) = (refuse(Backend::Column, ball, cone, corner), refuse(Backend::Field { band: FIELD_BAND }, ball, cone, corner));
         assert_eq!(a, b, "{what}: refusal words differ");
-        assert!(a.contains("corner") || a.contains("no tool is both"), "{what}: {a}");
+        assert!(a.contains("corner") || a.contains("no tool is both") || a.contains("tapered tip"), "{what}: {a}");
     }
 }
 

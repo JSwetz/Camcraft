@@ -369,6 +369,10 @@ pub enum OpParams {
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
+        /// #6762 part 1b: the tangential lead-in and lead-out where a
+        /// Lift hop joins a pass (`multiaxis::rotary_lead`). `None` (the
+        /// default) is the radial plunge and lift, bit for bit.
+        pass_lead: crate::multiaxis::RotaryLead,
         /// #2772 parts 1-2: the op's own stated rotation axis - see
         /// [`Self::RotaryContour`]'s `stated_axis`.
         stated_axis: Option<[f64; 3]>,
@@ -1804,67 +1808,6 @@ impl OpParams {
         }
     }
 
-    /// The rapids plane, as expressed (every kind has one).
-    #[must_use]
-    pub fn clearance(&self) -> Height {
-        match self {
-            OpParams::PlasmaProfile(p) => p.clearance_z,
-            OpParams::WaterjetProfile(p) => p.clearance_z,
-            OpParams::LaserProfile(p) => p.clearance_z,
-            OpParams::CenterPunch(p) => p.clearance_z,
-            // A wire has no rapids plane (#532): it never lifts out of
-            // the work; its travel plane is the workpiece's top.
-            OpParams::WireContour(p) => p.top_z,
-            OpParams::SinkerBurn(p) | OpParams::SinkerSideBurn(super::sinker::SinkerSideBurnOp { burn: p, .. }) => p.clearance_z,
-            OpParams::SlotUndercut(p) => p.clearance_z,
-            OpParams::Face { clearance_z, .. }
-            | OpParams::Contour { clearance_z, .. }
-            | OpParams::Pocket { clearance_z, .. }
-            | OpParams::Adaptive2D { clearance_z, .. }
-            | OpParams::Offset2D { clearance_z, .. }
-            | OpParams::VCarve { clearance_z, .. }
-            | OpParams::Engrave { clearance_z, .. }
-            | OpParams::Chamfer2D { clearance_z, .. }
-            | OpParams::Circular { clearance_z, .. }
-            | OpParams::Slot { clearance_z, .. }
-            | OpParams::TrochoidalSlot { clearance_z, .. }
-            | OpParams::Trace { clearance_z, .. }
-            | OpParams::Drill { clearance_z, .. }
-            | OpParams::Pocket3D { clearance_z, .. }
-            | OpParams::Finish3D { clearance_z, .. }
-            | OpParams::Deburr { clearance_z, .. } | OpParams::MultiAxisDeburr { clearance_z, .. }
-            | OpParams::Contour5D { clearance_z, .. }
-            | OpParams::Parallel5D { clearance_z, .. }
-            | OpParams::Swarf { clearance_z, .. }
-            | OpParams::AdvancedSwarf { clearance_z, .. }
-            | OpParams::RotaryContour { clearance_z, .. }
-            | OpParams::RotaryParallel { clearance_z, .. }
-            | OpParams::RotaryOffset { clearance_z, .. }
-            | OpParams::MultiAxisRough { clearance_z, .. }
-            | OpParams::Flow5D { clearance_z, .. }
-            | OpParams::MultiAxisContour { clearance_z, .. }
-            | OpParams::Facing { clearance_z, .. }
-            | OpParams::ProfileRough { clearance_z, .. }
-            | OpParams::ProfileFinish { clearance_z, .. }
-            | OpParams::GrooveRough { clearance_z, .. }
-            | OpParams::GrooveFinish { clearance_z, .. }
-            | OpParams::Part { clearance_z, .. }
-            | OpParams::Threading { clearance_z, .. }
-            | OpParams::Chamfering { clearance_z, .. }
-            | OpParams::TaperTurning { clearance_z, .. }
-            | OpParams::MultiPassTurning { clearance_z, .. }
-            | OpParams::FormTurning { clearance_z, .. }
-            | OpParams::BoringTurning { clearance_z, .. }
-            | OpParams::Bore { clearance_z, .. }
-            | OpParams::Thread { clearance_z, .. }
-            | OpParams::Probe { clearance_z, .. }
-            // The radial reading's own number (#2826, #2774): the
-            // clearance cylinder's radius about the stated axis.
-            | OpParams::RotaryFlow { clearance_z, .. }
-            | OpParams::RotaryGuided { clearance_z, .. } => *clearance_z,
-        }
-    }
-
     /// The same set `stamp_with` feeds through `wh`/`wh_opt` - the two
     /// soup lists must agree, and the compiler enforces it here because
     /// every Height-typed field is visited exactly once (M3.1 C, the
@@ -2073,6 +2016,8 @@ impl OpParams {
 // 400-line law).
 #[path = "params_chains.rs"]
 mod chains;
+#[path = "params_clearance.rs"]
+mod clearance; // the rapids plane of every kind (the 400-line law)
 // #7472: the 3+2 index accessor lives in its own file (the 400-line law).
 #[path = "params_tilt.rs"]
 mod tilt;

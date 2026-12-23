@@ -25,3 +25,4 @@ mod probe_spindle;
 mod probe_spindle_stop;
 mod probe_classic_options; // a Haas classic control: skip Z less the length, M78/M79, the probe by hand
 mod probe_tormach;
+mod probe_var_liveness; // #8325: every macro variable read in probe result is written after touch and before result

@@ -122,6 +122,7 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
     if let Some(notes) = notes.flatten() {
         v["notes"] = json!(notes);
     }
+    crate::posting::planner_fields(w, e, &mut v);
     api::mark_incomplete(w, e, status, &mut v);
     v
 }

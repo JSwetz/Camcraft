@@ -158,12 +158,19 @@ impl Body {
 impl Dexel {
     /// The finite XY bounds `(x0, x1, y0, y1)` of this grid's `History`
     /// blank - the stock box the grid was built over (#8289). `None`: no
-    /// history, or bounds that are not finite and ordered. A read-back
-    /// lattice that overhangs the blank clips its volume to these bounds,
-    /// as the column arm's history clips it.
+    /// history, bounds that are not finite and ordered, or a history whose
+    /// frame is not the identity: `lo` and `hi` stand in the frame the
+    /// grid was built in, so a carried grid's blank is in another frame
+    /// (#8309). The read-back then clips nothing - the safe side, more
+    /// material reported, never less. A read-back lattice that overhangs
+    /// the blank clips its volume to these bounds, as the column arm's
+    /// history clips it.
     #[must_use]
     pub fn blank_xy(&self) -> Option<(f64, f64, f64, f64)> {
         let h = self.history.as_ref()?;
+        if !h.frame.is_identity() {
+            return None;
+        }
         let (lo, hi) = (&h.lo, &h.hi);
         (lo.x.is_finite() && hi.x.is_finite() && lo.y.is_finite() && hi.y.is_finite() && lo.x <= hi.x && lo.y <= hi.y)
             .then_some((lo.x, hi.x, lo.y, hi.y))
@@ -188,8 +195,9 @@ pub(super) fn image_box(blank: (f64, f64, f64, f64), turn: &LatticeTurn) -> (f64
 
 #[cfg(test)]
 mod tests {
+    use crate::stock_sim::carry_exact::Frame;
     use crate::stock_sim::carry_history::History;
-    use crate::stock_sim::{Body, Dexel};
+    use crate::stock_sim::{Body, Dexel, LatticeTurn};
 
     #[test]
     fn non_finite_history_with_finite_columns_is_skipped_not_nan() {
@@ -231,5 +239,42 @@ mod tests {
         let (hlo, hhi) = body.holding_bounds().expect("holding bounds");
         assert!(hlo.x >= 0.8 && hhi.x <= 3.2, "bisected edge must clamp to blank [0.8, 3.2]: {hlo:?}..{hhi:?}");
         assert!((hlo.x - 0.8).abs() < 1e-12 && (hhi.x - 3.2).abs() < 1e-12);
+    }
+
+    #[test]
+    fn blank_xy_is_refused_when_the_history_frame_is_not_the_identity() {
+        let hist = History::block(0.8, 0.0, 3.2, 2.0, 2.0, 1.0);
+        let grid = || {
+            Dexel::from_grid(
+                0.0,
+                0.0,
+                1.0,
+                4,
+                2,
+                2.0,
+                vec![
+                    f64::NEG_INFINITY,
+                    2.0,
+                    2.0,
+                    f64::NEG_INFINITY,
+                    f64::NEG_INFINITY,
+                    2.0,
+                    2.0,
+                    f64::NEG_INFINITY,
+                ],
+            )
+        };
+        // The identity frame reads the blank as the grid was built over it.
+        let mut dex = grid();
+        dex.history = Some(std::sync::Arc::new(hist.clone()));
+        assert_eq!(dex.blank_xy(), Some((0.8, 3.2, 0.0, 2.0)));
+        // A carried history keeps `lo` and `hi` in the frame it was built
+        // in and moves the frame instead: a blank in another frame is
+        // refused, not read (#8309).
+        let q = LatticeTurn::from_matrix([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], [0.0, 0.0, 0.0])
+            .expect("a lattice turn");
+        let mut carried = grid();
+        carried.history = Some(std::sync::Arc::new(hist.turned(Frame::lattice(&q))));
+        assert_eq!(carried.blank_xy(), None);
     }
 }

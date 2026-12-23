@@ -176,6 +176,7 @@ var smoothingLevel = 5;          // Machining condition selection R1..R10 (defau
 var smoothingRefused = false;    // counted warning once for out-of-range smoothing level
 var probeTurnedOn = false;       // G65 P9832 optical turn-on state for Inspection Plus
 var probeStyleRefused = false;   // counted warning once for unknown probing style
+var probeMeasuredRefused = false; // #8325: counted warning once for measured Inspection Plus probing
 var chipConveyorStarted = false; // M31 chip conveyor running
 
 // ------------------------------------------------------------ helpers
@@ -1610,6 +1611,18 @@ function ensureProbeOff() {
   }
 }
 
+function refuseInspectionPlusMeasured(what) {
+  if (!probeMeasuredRefused) {
+    probeMeasuredRefused = true;
+    msg(
+      coolantWho() +
+        "probing style inspection-plus refuses " +
+        what +
+        " - the Inspection Plus macro output variables are not confirmed for this control; use standard (G31) probing style"
+    );
+  }
+}
+
 function onProbeMove() {
   startPreamble();
   probeSeat();               // #1028
@@ -1618,6 +1631,13 @@ function onProbeMove() {
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   var p = properties;
   if (isInspectionPlus()) {
+    // #8325: G65 P9811 does not populate #5061..#5063, and its output macro
+    // variables are not confirmed in a cited manual for this control. Refuse
+    // a measured touch instead of leaving #100.. unwritten for onProbeResult().
+    if (has(p.Measure) && p.Measure >= 0) {
+      refuseInspectionPlusMeasured("measured touch M" + p.Measure + " (G65 P9811)");
+      return;
+    }
     ensureProbeOn();
     // Renishaw Inspection Plus single surface touch macro
     var d = [Math.abs(p.X - p.ExpectX), Math.abs(p.Y - p.ExpectY), Math.abs(p.Z - p.ExpectZ)];
@@ -1677,6 +1697,10 @@ function onProbeGuard() {
   }
 }
 function onProbeResult() {
+  if (isInspectionPlus()) {
+    refuseInspectionPlusMeasured("probe result");
+    return;
+  }
   var p = properties;
   var org = [orgX, orgY, orgZ];
   var axes = p.Axes || [];

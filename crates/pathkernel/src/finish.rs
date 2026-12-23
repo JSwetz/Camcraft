@@ -28,7 +28,7 @@ use crate::{KERNEL_TOL, Point2, Region, finite, region_finite};
 use grid::Grid;
 use leave::{Bounds, Fail, Worst};
 
-pub use lead::{LEAD_OUT_SWEEP, LeadKind};
+pub use lead::{LEAD_OUT_SWEEP, LeadKind, straight};
 pub use leave::LEAVE_LOW_MARGIN;
 
 /// Refusal reason: no tangent lead fits in cleared material (4.5).
@@ -75,7 +75,7 @@ pub struct LeadIn {
 /// The lead out of the lap: its radius (a straight one: its length), sweep (rad) and lift.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LeadOut {
-    straight: bool,
+    kind: LeadKind,
     radius: f64,
     sweep: f64,
     lift: f64,
@@ -114,12 +114,12 @@ impl LeadOut {
     /// Refused ([`BAD_FINISH_INPUT`]) as [`LeadIn::new`], and for a lift
     /// below 0, not finite or above 1e12.
     pub fn new(radius: f64, sweep: f64, lift: f64) -> Result<Self, Refusal> {
-        (length_ok(radius, false) && sweep_ok(sweep) && length_ok(lift, true)).then_some(Self { straight: false, radius, sweep, lift }).ok_or_else(bad)
+        (length_ok(radius, false) && sweep_ok(sweep) && length_ok(lift, true)).then_some(Self { kind: LeadKind::Arc, radius, sweep, lift }).ok_or_else(bad)
     }
 
     /// The straight lead out of `length` that rises by `lift`; refused as [`LeadOut::new`].
     pub fn line(length: f64, lift: f64) -> Result<Self, Refusal> {
-        Self::new(length, std::f64::consts::FRAC_PI_2, lift).map(|o| Self { straight: true, ..o })
+        Self::new(length, std::f64::consts::FRAC_PI_2, lift).map(|o| Self { kind: LeadKind::Line, ..o })
     }
 }
 
@@ -338,7 +338,7 @@ pub fn finish(lap: &KernelRegion, swept: &Region, cuts: &[Vec<Point2>], places: 
             return Err(refused(Stage::Finish, FINISH_OVERLAP_LONG, lp.first().copied()));
         }
         let fit = one_lap(lp, from, input, &room, &rest, &bounds, fine, &mut w)?;
-        let no_lead = if input.lead_in.kind == LeadKind::Line { FINISH_NO_LINE_LEAD } else { FINISH_NO_LEAD };
+        let no_lead = if matches!(input.lead_in.kind, LeadKind::Line | LeadKind::Along) { FINISH_NO_LINE_LEAD } else { FINISH_NO_LEAD };
         let lap = fit.ok_or_else(|| refused(Stage::Finish, no_lead, lap::starts(lp, from, 2.0 * tol).first().map(|&i| lp[i])))?;
         from = lap.lead_out.last().map_or(from, |q| q.0);
         laps.push(FinishLap { island: !l.is_ccw(), plunge: lap.lead_in.first().copied().filter(|q| swept.contains(*q) && grid.dist(*q) <= reach), ..lap });
@@ -365,7 +365,7 @@ fn one_lap(
         let Some(walk) = lap::walk(lp, i, input.overlap) else { continue };
         let lead_in = lead::lead_in(li.kind, li.radius, li.sweep, walk.start, walk.t_start);
         let end = walk.pts.last().copied().unwrap_or(walk.start);
-        let lead_out = lead::lead_out(lo.straight, lo.radius, lo.sweep, lo.lift, end, walk.t_end);
+        let lead_out = lead::lead_out(lo.kind, lo.radius, lo.sweep, lo.lift, end, walk.t_end);
         let out_xy: Vec<Point2> = lead_out.iter().map(|q| q.0).collect();
         if !inside(room, &lead_in)? || !inside(room, &out_xy)? {
             continue;
@@ -386,6 +386,9 @@ fn one_lap(
 
 /// True when the polyline stays in `room` (no piece outside longer than the kernel tolerance).
 fn inside(room: &Region, pts: &[Point2]) -> Result<bool, FinishRefusal> {
+    if let [q] = pts {
+        return Ok(room.contains(*q));
+    }
     let out = room.clip_polyline(pts, false).map_err(|_| refused(Stage::Finish, FINISH_GEOMETRY, None))?;
     Ok(out.iter().all(|s| s.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum::<f64>() <= KERNEL_TOL))
 }

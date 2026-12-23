@@ -1706,33 +1706,10 @@ fn seed_rotary_contour(c: &Carried) -> OpParams {
 mod rotary_parallel_seed;
 use rotary_parallel_seed::seed_rotary_parallel;
 
-/// The flow seed (#2826): the parallel's pose at rest and the twins'
-/// carried pace, with NO station window to carry - the picked guide
-/// chains bound the band, so the top/bottom folds stay home. The
-/// heights seed as the lying bar's own radial reading: the stock top
-/// plus the fold's hop, a radius above the stock's max radius on a
-/// centreline-anchored offset (#2774), and the kernel's own guard
-/// refuses the number that does not clear the work.
-fn seed_rotary_flow(c: &Carried) -> OpParams {
-    OpParams::RotaryFlow {
-        tolerance: 0.05,
-        stepover: None,
-        clearance_z: c.clearance,
-        retract_z: None,
-        feed: c.feed,
-        plunge_feed: c.plunge,
-        climb: c.climb,
-        link_style: crate::multiaxis::RotaryLinkStyle::Lift,
-        lateral_shift: 0.0,
-        stock_to_leave: 0.0,
-        stepdown: None,
-        max_passes: None,
-        lead_deg: 0.0,
-        lag_deg: 0.0,
-        max_tilt_deg: 90.0,
-        stated_axis: None,
-    }
-}
+// The Rotary Flow seed lives in its own file (the 400-line law).
+#[path = "kinds_rotary_flow.rs"]
+mod rotary_flow_seed;
+use rotary_flow_seed::seed_rotary_flow;
 
 /// The stage E3 seed: the pocket ladder's numbers verbatim - the
 /// stamp moves no position, so the draft rule reads the SAME carried

@@ -56,6 +56,10 @@ camcraft-cli process part.cc -o part.nc --cps my-post.cps
 # Check a project without posting it: the exit code says if it is clean.
 camcraft-cli process part.cc
 
+# Plan it with the path kernel (V2, DEBUGGING V2 PATHS): an experimental path
+# is checked and simulated, and the post refuses it.
+camcraft-cli process part.cc --planner v2
+
 # Ask which MCP tools exist, then call one of them in the open window.
 camcraft-cli mcp reference
 camcraft-cli --ui call <tool> '{"key": "value"}'

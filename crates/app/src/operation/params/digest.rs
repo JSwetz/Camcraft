@@ -119,6 +119,11 @@ pub(super) fn w(h: &mut std::hash::DefaultHasher, v: f64) {
     h.write(&v.to_bits().to_le_bytes());
 }
 
+/// An optional scalar behind its tag; None adds no bytes (#6762 1b).
+pub(super) fn w_tagged(h: &mut std::hash::DefaultHasher, tag: &[u8], v: Option<f64>) {
+    v.inspect(|v| h.write(&[tag, &v.to_bits().to_le_bytes()].concat()));
+}
+
 /// A height: its reference (tag, plus slot for a work offset) and its
 /// offset bits; a non-Fixed reference also writes its resolved Z (or an
 /// unresolved marker) - `stamp_with` says why.

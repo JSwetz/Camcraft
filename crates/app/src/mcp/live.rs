@@ -30,6 +30,7 @@ const LIVE_REFUSED: &[(&str, &str)] = &[
 without the app's unsaved-changes prompt; ask the user to open the file (File > Open)",
     ),
     (super::nc_sim_tools::TOOL.name, super::nc_sim_tools::HEADLESS_ONLY),
+    (super::planner_tools::NAME, super::planner_tools::LIVE_REFUSED),
     // #6880: the same law for the blank - the window's New asks first.
     (
         "new_document",

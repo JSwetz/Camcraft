@@ -77,7 +77,7 @@ Exit: 0 stood, 1 refused, 2 usage.
 ";
 
 const PROCESS_USAGE: &str = "\
-camcraft-cli process <job.cc> [-o <out.nc>] [--cps <name|file.cps>] [--post-option <k=v>]...
+camcraft-cli process <job.cc> [-o <out.nc>] [--cps <name|file.cps>] [--post-option <k=v>]... [--planner <v1|v2>]
 
     headless project processing: load, generate, and - with -o - post;
     verify's verdict is the exit code
@@ -89,6 +89,7 @@ OPTIONS:
     -o, --out <out.nc>          post the program to this file
     --cps <name|file.cps>       the post to use (takes effect with -o)
     --post-option <k=v>         override a post script option (repeatable; with -o)
+    --planner <v1|v2>           the planner of this run (default v1; v2: DEBUGGING V2 PATHS)
     -h, --help                  print this usage and exit 0
 
 Exit: 0 stood, 1 refused, 2 usage.
@@ -162,6 +163,7 @@ fn process_script(
     out: Option<&Path>,
     cps: Option<&str>,
     post_options: &Map<String, Value>,
+    planner: Option<&str>,
 ) -> String {
     let mut opts = json!({ "to": out.map(|p| p.display().to_string()) });
     if let Some(c) = cps {
@@ -170,10 +172,12 @@ fn process_script(
     if !post_options.is_empty() {
         opts["options"] = Value::Object(post_options.clone());
     }
-    let mut s = format!(
-        "cam.load({});\ncam.generate();\n",
-        json!(proj.display().to_string())
-    );
+    let mut s = format!("cam.load({});\n", json!(proj.display().to_string()));
+    // #8180: the planner of the run, after the load and before the generate.
+    if let Some(p) = planner {
+        s.push_str(&format!("cam.call(\"set_planner\", {});\n", json!({ "planner": p })));
+    }
+    s.push_str("cam.generate();\n");
     if out.is_some() {
         s.push_str(&format!("cam.post({opts});\n"));
     }
@@ -280,6 +284,7 @@ fn lane_process(args: &[String]) -> i32 {
     let mut out: Option<PathBuf> = None;
     let mut cps: Option<String> = None;
     let mut post_opt_specs: Vec<String> = Vec::new();
+    let mut planner: Option<&str> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -308,6 +313,13 @@ fn lane_process(args: &[String]) -> i32 {
                 }
                 post_opt_specs.push(spec.clone());
             }
+            "--planner" => match it.next().map(String::as_str) {
+                Some(p @ ("v1" | "v2")) => planner = Some(p),
+                _ => {
+                    eprintln!("camcraft-cli: --planner needs v1 or v2");
+                    return 2;
+                }
+            },
             other if other.starts_with('-') => {
                 eprintln!("camcraft-cli: unknown option {other:?} (try help)");
                 return 2;
@@ -340,7 +352,7 @@ fn lane_process(args: &[String]) -> i32 {
             return 1;
         }
     };
-    let source = process_script(&path, out.as_deref(), cps.as_deref(), &post_options);
+    let source = process_script(&path, out.as_deref(), cps.as_deref(), &post_options, planner);
     report(&script::run(&source), out.is_some())
 }
 

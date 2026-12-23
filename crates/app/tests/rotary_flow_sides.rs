@@ -110,26 +110,10 @@ fn oval_prism() -> Vec<Triangle> {
     f
 }
 
-fn flow() -> OpParams {
-    OpParams::RotaryFlow {
-        tolerance: 0.1,
-        stepover: Some(4.0),
-        clearance_z: Height::fixed(30.0),
-        retract_z: None,
-        feed: 500.0,
-        plunge_feed: 100.0,
-        climb: true,
-        link_style: camcraft_app::multiaxis::RotaryLinkStyle::Lift,
-        lateral_shift: 0.0,
-        lead_deg: 0.0,
-        lag_deg: 0.0,
-        max_tilt_deg: 60.0,
-        stated_axis: Some([1.0, 0.0, 0.0]),
-        stock_to_leave: 0.0,
-        stepdown: None,
-        max_passes: None,
-    }
-}
+// The Rotary Flow params fixture lives in its own file (the 400-line law).
+#[path = "rotary_flow_sides/flow_params.rs"]
+mod flow_params;
+use flow_params::{flow};
 
 /// A world with the ball, a snug round stock along X and the oval
 /// prism; the op is added by the caller, because its picks read the

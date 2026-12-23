@@ -13,13 +13,15 @@
 //! outside the kernel: one call is one level.
 
 mod carry;
+mod entry;
 
 pub use carry::ContourRefusal;
+pub use entry::{ContourEntry, RECIPE_CONTOUR_ENTRY_OFF_LEAD, RECIPE_CONTOUR_ENTRY_UNCLEARED};
 
 use carry::Carry;
 
 use crate::boundary::CornerPlace;
-use crate::finish::{Finish, FinishInput, LEAD_OUT_SWEEP, LeadIn, LeadKind, LeadOut, finish};
+use crate::finish::{Finish, FinishInput, LEAD_OUT_SWEEP, LeadIn, LeadOut, finish, straight};
 use crate::fit::{FitArc, FitPart, fit_lap, fit_round};
 use crate::verdict::{Refusal, Stage, Verdict};
 use crate::{Bounds, MaterialSide, PlannerEngine, Point2, Region, Selection, ToolShape, WorkPlane, region};
@@ -33,7 +35,8 @@ pub const RECIPE_CONTOUR_OUTSIDE: &str = "the kernel recipe of 2D Contour cuts t
 /// `docs/decisions/4895-a6-leave-finish.md`). The sweep of the lead out is
 /// the recipe's ([`crate::finish::LEAD_OUT_SWEEP`], as in step a8). A
 /// straight lead in ([`crate::finish::LeadKind::Line`], #7779) has a
-/// straight lead out of `out_radius` (its length).
+/// straight lead out of `out_radius` (its length); the lead out of each
+/// other kind matches its lead in ([`LeadOut::of`], #8182).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ContourLeads {
     /// The lead in: its kind, radius and sweep.
@@ -73,6 +76,9 @@ pub struct ContourRecipe<'a> {
     pub tol: f64,
     pub cleared: ContourCleared<'a>,
     pub leads: ContourLeads,
+    /// The entry of the first lap (#8183): none plunges in cleared
+    /// material, as the finish stage names the place.
+    pub entry: Option<ContourEntry<'a>>,
 }
 
 /// The arcs of one contour lap: its lead in, the lap and its lead out.
@@ -95,6 +101,8 @@ pub struct ContourPlan {
     pub finish: Finish,
     /// The arcs of each lap, in the order of the laps.
     pub arcs: Vec<ContourArcs>,
+    /// The entry of the first lap, when the recipe asked one (#8183).
+    pub entry: Option<crate::entry::Entry>,
 }
 
 /// One fit a run can take: `fit_round` for a round run, `fit_lap` for a lap.
@@ -128,13 +136,17 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
         return Err(Refusal::new(Stage::Recipe, RECIPE_CONTOUR_OUTSIDE).fix("cut the inside of the walls, or use the old planner").into());
     }
     let l = rc.leads;
-    let line = l.lead_in.kind() == LeadKind::Line;
-    let out = if line { LeadOut::line(l.out_radius, l.lift)? } else { LeadOut::new(l.out_radius, LEAD_OUT_SWEEP, l.lift)? };
+    let line = straight(l.lead_in.kind());
+    let out = LeadOut::of(l.lead_in.kind(), l.out_radius, LEAD_OUT_SWEEP, l.lift)?;
     let input = FinishInput::new(rc.leave, rc.tol, l.lead_in, out, l.overlap)?;
     let laps = region(rc.selection, rc.side, rc.bounds, rc.plane, rc.tool, 0.0)?;
     let mut c = Carry::default();
     let c_in = rc.cleared;
     let fin = c.take(Stage::Finish, finish(&laps, c_in.swept, c_in.cuts, c_in.places, &input)?)?;
+    let entry = match rc.entry {
+        Some(e) => entry::plan(&mut c, rc, &fin.laps, e)?,
+        None => None,
+    };
     let flat = |pts: &[Point2]| pts.iter().map(|q| (*q, 0.0)).collect::<Vec<_>>();
     let mut arcs = Vec::with_capacity(fin.laps.len());
     for (k, lap) in fin.laps.iter().enumerate() {
@@ -150,5 +162,5 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
         let lead_out = fit_run(&mut c, lap.lead_out(), "the lead out", k, fit_round)?;
         arcs.push(ContourArcs { lead_in, lap: lap_parts, lead_out });
     }
-    c.close(ContourPlan { finish: fin, arcs })
+    c.close(ContourPlan { finish: fin, arcs, entry })
 }

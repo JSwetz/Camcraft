@@ -262,4 +262,22 @@ fn the_field_read_back_clips_its_volume_to_the_blank() {
         .body()
         .expect("read-back");
     assert!((turned.volume() - blank).abs() < 1e-6 * blank, "turned {} vs blank {blank}", turned.volume());
+    // #8309: the read-back body carries the blank like its lattice: the
+    // blank follows every turn of turns() - flips and off-pitch
+    // translations too - and the carried body still reads the blank's
+    // volume. A carry that drops the blank over-reports the overhanging
+    // lattice and this pin goes red.
+    let read_back = FieldBody::block(lattice_of_grid(&dex), FLOOR, TOP, FIELD_BAND)
+        .expect("field block")
+        .with_blank(dex.blank_xy())
+        .body()
+        .expect("read-back");
+    for (i, t) in turns().into_iter().enumerate() {
+        let carried = read_back.carry(&t).expect("carry");
+        assert!(
+            (carried.volume() - blank).abs() < 1e-6 * blank,
+            "turn {i}: carried {} vs blank {blank}",
+            carried.volume()
+        );
+    }
 }

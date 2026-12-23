@@ -205,8 +205,8 @@ pub fn creation_advice(
         return None;
     }
     let clearance = super::resolve_params(world, setup, Some(src), params).ok()?.clearance;
-    let stock = model::find_by_name(world, &crate::setup::stock_entity_name(world, setup)).filter(|e| model::is_stock(world, e))?;
-    let top = flat_top(&model::world_facets(world, &stock)?)?;
+    // #7976: the stock the setup stands on - the carried one, not a copied block.
+    let top = flat_top(&crate::setup_stock::effective_stock_facets(world, setup)?)?;
     if clearance.is_nan() || clearance >= top - Z_TOL || cut_ahead(world, setup, this) {
         return None;
     }

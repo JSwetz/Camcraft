@@ -56,6 +56,7 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
     if let Some(notes) = tp.filter(|t| !t.path.notes.is_empty()).map(|t| t.path.notes) {
         row["notes"] = json!(notes);
     }
+    crate::posting::planner_fields(&env.world, entity, &mut row);
     if let Some(f) = failure_view(&env.world, entity, status) {
         row["failure"] = f;
     }

@@ -87,6 +87,31 @@ pub(crate) fn bull_corner(tool: &crate::tools::Tool) -> Result<Option<f64>, Stri
     Ok((c > 0.0).then_some(c.min(r)))
 }
 
+/// The tip a tapered mill's atom carries (#3371): `Some((ball, corner))`
+/// in the `SimOp` pair law (`TaperTip`: `cone` and `corner` both set,
+/// `ball` picking a ball of radius `corner`, else a flat face of radius
+/// `corner`), `None` for a sharp taper and every other kind. A tip that
+/// draws no geometry, and a flat tip with a rounded corner (which the
+/// pair cannot state yet), refuse by name: never a pointed cone in its
+/// place.
+pub(crate) fn taper_tip(tool: &crate::tools::Tool) -> Result<Option<(bool, f64)>, String> {
+    if !camcraft_tools::taper::is_unread_tip(tool) {
+        return Ok(None);
+    }
+    let form = tool.tip_form;
+    let g = camcraft_tools::taper::tip(tool).ok_or_else(|| {
+        format!(
+            "its {form} tip draws no tip (tip angle {}, tip diameter {}, corner radius {})",
+            tool.tip_angle, tool.tip_diameter, tool.corner_r
+        )
+    })?;
+    let tip = TaperTip { flat: g.r_flat, corner: g.corner_r, cot: 1.0 / g.tan_half };
+    match tip.parts() {
+        Some((ball, _, Some(c))) => Ok(Some((ball, c))),
+        _ => Err(format!("the stock simulation does not cut a {form} tip with a {} mm corner radius yet (#3371)", g.corner_r)),
+    }
+}
+
 /// The program in posting order, each op resolved to its tool's atom
 /// - the one plan both the column verdict and the field eye walk.
 pub(crate) fn plan_program(world: &flecs_ecs::prelude::World) -> Result<Vec<Planned>, String> {
@@ -189,7 +214,15 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
             }
             _ => (None, false),
         };
-        let corner = bull_corner(&tool).map_err(|e| format!("{name}: {e}"))?;
+        // #3371: a flat or ball tip rides the cone as its corner.
+        let tip = match cone {
+            Some(_) => taper_tip(&tool).map_err(|e| format!("{name}: tool {}: {e}", op.tool))?,
+            None => None,
+        };
+        let corner = match tip {
+            Some((_, c)) => Some(c),
+            None => bull_corner(&tool).map_err(|e| format!("{name}: {e}"))?,
+        };
         // The revolved clause (#19, was M5.2 G.2's refusal): a Turn-
         // family path lives in the half-plane of its fitted axis, so
         // the plan carries the nose and that axis for the field eye's
@@ -255,7 +288,7 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
             auto_edges: breaks::auto_edges(&op),
             mark: crate::operation::mark_law::sim_mark_of(world, &op, crate::operation::mark_law::cutter_depth_limit(&op.params, &tool)),
             radius,
-            ball: tool.kind == crate::tools::ToolKind::BallNose,
+            ball: tool.kind == crate::tools::ToolKind::BallNose || tip.is_some_and(|(ball, _)| ball),
             cone,
             corner,
             setup: op.setup,

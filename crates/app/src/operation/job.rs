@@ -132,10 +132,10 @@ pub struct GenJob {
     /// The tagged models' meshes beside their boxes (#339): the mesh
     /// law acquits what a box flagged and the real steel does not meet.
     pub(super) fixture_meshes: Vec<crate::fixture::MeshedFixture>,
-    /// The rotary axis line a rotary kind turns its part about, in the
-    /// world frame; None stands the machine-frame judgement down and the
-    /// fixed steel keeps the path-frame verdict (the conservative one).
-    pub(super) rotary_axis: Option<crate::verify::RotaryAxis>,
+    /// The rotary axis line a rotary kind turns its part about, in the world frame (None stands
+    /// the machine-frame judgement down: fixed steel keeps the path-frame verdict), and whether
+    /// the setup's machine posts that turn the short way (#8085, `fixture::a_turn_short_of`).
+    pub(super) rotary_axis: (Option<crate::verify::RotaryAxis>, bool),
     /// Whether `material` is a finished PART (a named model, or picks
     /// made only on models) rather than the setup's stock: the depth-
     /// aware verify judges the 2D kinds against its solid only then -
@@ -636,7 +636,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         z_stroke,
         workholding,
         fixture_meshes,
-        rotary_axis,
+        rotary_axis: (rotary_axis, crate::fixture::a_turn_short_of(world, setup)),
         part_solid,
         around_part,
         keep_parts,

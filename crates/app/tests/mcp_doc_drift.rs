@@ -19,7 +19,7 @@
 //! app::mcp::nest_sheet_tools, app::mcp::op_suppress_tools,
 //! app::mcp::order_tools,
 //! app::mcp::outline_text_tools, app::mcp::part_in_spindle_tools, app::mcp::pattern_tools,
-//! app::mcp::plate_tools, app::mcp::post_options_tools, app::mcp::post_tools,
+//! app::mcp::planner_tools, app::mcp::plate_tools, app::mcp::post_options_tools, app::mcp::post_tools,
 //! app::mcp::program_entry_tools, app::mcp::probe_import_tools, app::mcp::provider, app::mcp::recipe_tools,
 //! app::mcp::rotary_tools, app::mcp::setup_guide_tools, app::mcp::setup_sheet_pdf_tools,
 //! app::mcp::setup_stock_tools, app::mcp::setup_tools, app::mcp::sheet_job_tools,
