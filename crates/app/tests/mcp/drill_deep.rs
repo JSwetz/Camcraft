@@ -61,3 +61,7 @@ mod spot_drill_897;
 // #7235: the cut time of the deep cycle, a sibling file of this group.
 #[path = "drill_deep_time_7235.rs"]
 mod drill_deep_time_7235;
+
+// #4095: the deep-hole pecking group, a sibling file of this drill-cycle group.
+#[path = "deep_peck_group.rs"]
+mod deep_peck_group;

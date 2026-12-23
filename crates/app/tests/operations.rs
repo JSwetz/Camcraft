@@ -112,6 +112,8 @@ mod fillet_top_face;
 mod source_face_edges;
 #[path = "operations/source_face_picks.rs"]
 mod source_face_picks;
+#[path = "operations/face_stepover.rs"]
+mod face_stepover;
 // #5617: 3D Finish envelope hidden-rest check against the setup stock solid.
 #[path = "operations/finish_hidden_rest.rs"]
 mod finish_hidden_rest;
@@ -4032,7 +4034,7 @@ fn drill_params(holes: Vec<Hole>, top_z: f64, clearance_z: f64) -> OpParams {
         plunge_feed: 100.0,
         holes,
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 

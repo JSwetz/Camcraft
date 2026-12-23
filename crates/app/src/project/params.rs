@@ -569,13 +569,13 @@ pub enum ParamsDto {
         /// older file - is the kind's own default; written only when stated.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         break_through: Option<f64>,
-        /// #2441 (v68): whether `break_through` measures from the full
-        /// cutting diameter (`"full_diameter"`, new default) or the drill
-        /// point tip (`"tip"`, pre-v68 files with the key absent).
+        /// #2441 (v68): `break_through` measures from the full diameter (`"full_diameter"`, new default) or the tip (`"tip"`, key absent before v68).
         #[serde(default)]
         break_through_from: Option<BreakThroughFromDto>,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
+        /// #4095 (v108): the deep-hole pecking group; absent is off, and the file keeps its version.
+        #[serde(default, skip_serializing_if = "Option::is_none")] deep_peck: Option<super::deep_peck_dto::DeepPeckDto>,
     },
     /// Declared at v11 with the 3-D pocket. No footprint on the wire:
     /// a 3-D op's machine area is the model's silhouette at generation

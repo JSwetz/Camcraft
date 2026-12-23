@@ -31,6 +31,7 @@
 //!   one-sided column verdict always was (single-setup verdicts do not
 //!   move).
 
+use super::carry_bounds::image_box;
 use super::dexel::Dexel;
 use super::kernel::part_surface;
 
@@ -177,6 +178,12 @@ pub struct Body {
     pub dex: Dexel,
     pub(super) floor: Vec<f64>,
     floor_judged: bool,
+    /// The declared stock's XY bounds `(x0, x1, y0, y1)` in the current
+    /// frame, for a body whose lattice overhangs them and whose `History`
+    /// does not carry them: the field read-back's blank (#8289). `volume`
+    /// clips its columns to these bounds, as the column arm's history
+    /// clips them; every other reading is the column carry's own.
+    pub(super) blank_xy: Option<(f64, f64, f64, f64)>,
 }
 
 impl Body {
@@ -191,7 +198,7 @@ impl Body {
         let floor = (0..dex.nx * dex.ny).map(|k| {
             if dex.top_at(k).is_finite() { dex.stock_floor_at(k).unwrap_or(z) } else { f64::INFINITY }
         }).collect();
-        Body { dex, floor, floor_judged: false }
+        Body { dex, floor, floor_judged: false, blank_xy: None }
     }
 
     /// A body whose floor is the lowest surface of a stock mesh (the
@@ -233,7 +240,7 @@ impl Body {
             }
         }
         let floor = bottom_surface(facets, &dex).into_iter().map(|b| if b.is_finite() { b } else { f64::INFINITY }).collect();
-        Body { dex, floor, floor_judged: false }
+        Body { dex, floor, floor_judged: false, blank_xy: None }
     }
 
     /// The floor under column `k` (`+inf`: no material).
@@ -258,7 +265,9 @@ impl Body {
     /// The material volume standing in the body.
     #[must_use]
     pub fn volume(&self) -> f64 {
-        let xy = self.history_xy_bounds();
+        // #8289: the history's blank, or the blank the field read-back
+        // was given - one clip on either engine.
+        let xy = self.history_xy_bounds().or(self.blank_xy);
         (0..self.dex.nx * self.dex.ny)
             .filter(|&k| !self.empty_at(k))
             .map(|k| self.material_spans_at(k).map_or(self.dex.top_at(k) - self.floor_at(k),
@@ -295,7 +304,7 @@ impl Body {
         if floor.len() != dex.nx * dex.ny {
             return Err(format!("a body of {} floors on a {}x{} lattice", floor.len(), dex.nx, dex.ny));
         }
-        Ok(Body { dex, floor, floor_judged })
+        Ok(Body { dex, floor, floor_judged, blank_xy: None })
     }
 
     /// The same body seen through `turn`: its lattice re-indexed onto
@@ -346,7 +355,9 @@ impl Body {
         dex.history = d.history.as_ref().map(|h| std::sync::Arc::new(
             h.turned(super::carry_exact::Frame::lattice(turn))
         ));
-        Ok(Body { dex, floor, floor_judged: self.floor_judged || turn.flips() })
+        // #8289: the blank rides the carry like the history does.
+        let blank_xy = self.blank_xy.map(|b| image_box(b, turn));
+        Ok(Body { dex, floor, floor_judged: self.floor_judged || turn.flips(), blank_xy })
     }
 
     /// The tops as the eye should draw them: a column with no material

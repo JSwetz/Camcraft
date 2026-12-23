@@ -630,10 +630,10 @@ pub enum OpParams {
         /// `None` is the kind's own default (1.0 mm); checked at generation
         /// against the stock bottom, refused by name below it.
         break_through: Option<f64>,
-        /// Which point of a twist drill `break_through` is measured from (#2441):
-        /// `FullDiameter` (default) adds the drill point cone so the full
-        /// diameter clears the hole; `Tip` stops the tip at `floor - break_through`.
+        /// Which point of a twist drill `break_through` measures from (#2441): `FullDiameter` (default) or `Tip`.
         break_through_from: crate::drilling::BreakThroughFrom,
+        /// #4095: the optional deep-hole pecking group of the Deep cycle; `None` is off (every older file).
+        deep_peck: Option<crate::cl::DeepPeck>,
         picks: crate::path_picks::PathPicks,
     },
     /// Mesh-driven 3D pocketing. The model is the final part: every

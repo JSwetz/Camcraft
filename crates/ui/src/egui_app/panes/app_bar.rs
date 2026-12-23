@@ -217,7 +217,7 @@ fn bar_menu_open(ctx: &egui::Context, id: Id) -> bool {
 /// (#5959): the same rows, and the same `run_direct` path, as the other
 /// menus. A press on the button toggles it.
 fn file_menu(ui: &Ui, state: &mut State, anchor: Rect, toggle: bool) {
-    let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
+    let machine = camcraft_app::part_in_spindle::active_work_kind(&state.world);
     bar_menu(ui, state, file_popup_id(ui), anchor, toggle, |rows, state| menu_items(rows, state, Menu::File, machine));
 }
 

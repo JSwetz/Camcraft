@@ -148,7 +148,9 @@ fn draw_option_row(
                     ui.data_mut(|d| d.insert_temp(id, draft.clone()));
                 } else {
                     ui.data_mut(|d| d.remove::<String>(id));
-                    if resp.lost_focus() && draft != shown {
+                    // #8224: Escape takes the focus away too; it drops the typed text.
+                    let escaped = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                    if resp.lost_focus() && !escaped && draft != shown {
                         *val = OptionValue::Str(draft);
                         committed = true;
                     }
@@ -261,8 +263,7 @@ pub(super) fn section(ui: &mut Ui, state: &mut State) {
     let mut values = resolved_values(&schema, &stored);
     let mut reset = false;
     let mut changed = false;
-    ui.separator();
-    ui.collapsing(egui::RichText::new("Post script options").strong(), |ui| {
+    solidcraft_ui_kit::section(ui, "post-script-options", "Post script options", false, |ui| {
         changed = render_draft(
             ui,
             "post_page",

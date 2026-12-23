@@ -154,7 +154,7 @@ fn first_field(world: &World, setup: Option<&str>, dex: &Dexel, band: u32) -> Re
     let (shape, loc) = crate::stock_follow::sim_frame(&shape, model::transform_of(world, &e).unwrap_or_default())?;
     let lat = lattice_of_grid(dex);
     match shape {
-        StockShape::Box { .. } => FieldBody::block(lat, loc.pos.z, dex.stock_z, band),
+        StockShape::Box { .. } => FieldBody::block(lat, loc.pos.z, dex.stock_z, band).map(|f| f.with_blank(dex.blank_xy())),
         StockShape::FromModel { .. } => FieldBody::mesh(lat, &model::world_facets(world, &e).unwrap_or_default(), band),
         StockShape::Cylinder { .. } => return Err(FIELD_CARRY_SHAPE_REFUSAL.into()),
     }

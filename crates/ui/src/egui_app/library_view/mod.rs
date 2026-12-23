@@ -13,6 +13,7 @@ use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::{Column, Segments, Table, named_control, search_field, segmented, table_custom};
 
 pub(crate) mod sort;
+pub(crate) mod star;
 
 /// A page at least this wide stands its detail beside the list; a narrower
 /// one (a dock pane) stands it under the list.

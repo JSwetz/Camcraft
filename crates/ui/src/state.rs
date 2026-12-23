@@ -1682,6 +1682,8 @@ pub struct State {
     pub post_dialog: Option<crate::egui_app::post_dialog::PostDialogState>,
     /// #6571: the Post process window - `None` closed, `Some(setup)` open (view state, never saved).
     pub post_window: Option<String>,
+    /// #6571: the Post process window's Library page (view state).
+    pub post_pane: crate::egui_app::post_process_window::pane::PostPane,
     /// Remembered desktop Post dialog output folder for this document (#258).
     pub post_last_dir: Option<PathBuf>,
     /// Remembered Post dialog output file name (#258).
@@ -1689,13 +1691,10 @@ pub struct State {
     /// The Machines pane's view state (#287): the cached catalogue and the selected row.
     /// Ephemeral like the dock itself - browsing a machine is not a command; assigning one will be.
     pub machines_pane: crate::egui_app::machines_pane::MachinesPane,
-    /// M6.1 C's resolution furniture (never a command, never saved -
-    /// the camera's law): the parse cache for `File` themes, the
-    /// discovered theme files behind the switcher's rows, and the last
-    /// reference the tokens were resolved for - the guard that keeps
-    /// resolve/refuse work off the per-frame path. The live table
-    /// itself is `theme::current()`'s cell; the key here only says
-    /// whether that cell still matches the document.
+    /// M6.1 C's resolution furniture (never a command, never saved): the parse cache for `File`
+    /// themes, the theme files behind the switcher, and the last reference the tokens were resolved
+    /// for - the guard that keeps resolve/refuse work off the per-frame path. The live table is
+    /// `theme::current()`'s cell; the key only says whether that cell still matches the document.
     pub(crate) theme_cache: theme_files::Cache,
     pub(crate) theme_paths: Vec<PathBuf>,
     theme_key: ThemeRef,

@@ -76,6 +76,7 @@ skill and this layer disagree, this layer is correct.
   | `held-for-merge` | no agent merges this PR (**Held PRs**) | the maintainer (through **The maintainer's word**); the author agent. The comment says why and until when | the agent that set it; the maintainer |
   | `claimed`, `in-review`, `blocked` | the state of an issue ("Issue Law") | the claimant; the PR's author; an agent that mirrors a claim (`issue-claims` skill) | the claimant; the merger at the merge; an agent under the ended-claim rules (`issue-claims` skill) |
   | `P?` | paused (**`P?` is paused, not prioritised**) | the maintainer only | the maintainer only |
+  | `cut-list` | an item of the cut list of the next release (docs/process/release.md, **The cut list**) | the maintainer, as **The cut list** says | the maintainer; the agent that cuts the release, as the `release-cut` skill says |
 
 - **One owner for each label.** Only the "Removed by" column removes a
   label. A sweep of a different agent (other `Agent:` id) removes none for

@@ -576,6 +576,17 @@ While a headless `generate` worker runs:
   refused for a while. On standard input EOF, the server waits for a
   non-cancelled active worker to finish and write its reply before exiting.
 
+### Sheet nesting
+
+`nest_sheet` lays 2D parts onto rectangular sheets and answers with the
+layout as a stateless proposal: the per-sheet placements, the counts and
+the utilization, and the unplaced parts with the solver's reason. Each
+placement states `tx`, `ty`, `angle_deg` and `mirrored`. Apply them in
+this order: mirror X (`x` to `-x`) when `mirrored` is set, then turn
+counter-clockwise about the origin of the part coordinates by `angle_deg`,
+then move by `tx` and `ty`. For a mirrored part at 90 or 270 degrees, a
+different order gives a different position.
+
 ## Example session
 
 Each call is a `tools/call`; the answers below are shortened.

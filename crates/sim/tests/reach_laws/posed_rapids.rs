@@ -213,7 +213,7 @@ mod part_message {
         let path = Toolpath {
             cycles: vec![Cycle {
                 kind: CycleKind::FineBore, xy: Point2::new(0.0, 0.0), r_z: 20.0,
-                bottom_z: 0.0, entry_z: 20.0, peck: 0.0, dwell: 0.0, first_move: 0,
+                bottom_z: 0.0, entry_z: 20.0, peck: 0.0, dwell: 0.0, first_move: 0, deep: None,
             }],
             ..Toolpath::new(vec![
                 Move::new(MoveKind::Plunge, p(0.0, 0.0, 20.0), p(0.0, 0.0, 0.0), Some(60.0)),

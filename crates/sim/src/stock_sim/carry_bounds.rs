@@ -8,7 +8,8 @@
 //!
 //! Provenance: plain bisection over the body's own exact ray reads.
 
-use super::carry::Body;
+use super::carry::{Body, LatticeTurn};
+use super::dexel::Dexel;
 use crate::geometry::Point3;
 
 /// How close the bisection brings a face found between two centres.
@@ -152,6 +153,37 @@ impl Body {
         }
         Some(out)
     }
+}
+
+impl Dexel {
+    /// The finite XY bounds `(x0, x1, y0, y1)` of this grid's `History`
+    /// blank - the stock box the grid was built over (#8289). `None`: no
+    /// history, or bounds that are not finite and ordered. A read-back
+    /// lattice that overhangs the blank clips its volume to these bounds,
+    /// as the column arm's history clips it.
+    #[must_use]
+    pub fn blank_xy(&self) -> Option<(f64, f64, f64, f64)> {
+        let h = self.history.as_ref()?;
+        let (lo, hi) = (&h.lo, &h.hi);
+        (lo.x.is_finite() && hi.x.is_finite() && lo.y.is_finite() && hi.y.is_finite() && lo.x <= hi.x && lo.y <= hi.y)
+            .then_some((lo.x, hi.x, lo.y, hi.y))
+    }
+}
+
+/// An XY box `(x0, x1, y0, y1)` seen through `turn`: its corners mapped,
+/// the min and max taken - the lattice image's arithmetic, for a box that
+/// need not be a lattice (#8289: the blank rides the carry).
+pub(super) fn image_box(blank: (f64, f64, f64, f64), turn: &LatticeTurn) -> (f64, f64, f64, f64) {
+    let (x0, x1, y0, y1) = blank;
+    let (mut bx0, mut bx1, mut by0, mut by1) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+    for (x, y) in [(x0, y0), (x1, y0), (x0, y1), (x1, y1)] {
+        let p = turn.apply(Point3::new(x, y, 0.0));
+        bx0 = bx0.min(p.x);
+        bx1 = bx1.max(p.x);
+        by0 = by0.min(p.y);
+        by1 = by1.max(p.y);
+    }
+    (bx0, bx1, by0, by1)
 }
 
 #[cfg(test)]

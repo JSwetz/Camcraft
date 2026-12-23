@@ -229,6 +229,7 @@ impl State {
             machine_editor: None,
             post_dialog: None,
             post_window: None,
+            post_pane: Default::default(),
             post_last_dir: None,
             post_last_name: None,
             machines_pane: Default::default(),

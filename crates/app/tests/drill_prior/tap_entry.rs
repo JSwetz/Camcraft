@@ -264,7 +264,7 @@ fn clevis_tap_result(far_lug: bool, drill_bottom: f64, tap_bottom: f64) -> Strin
         plunge_feed: 100.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-1400", SrcRef::Stock, dr_params).expect("drill"));
     h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generate drill"));
@@ -284,7 +284,7 @@ fn clevis_tap_result(far_lug: bool, drill_bottom: f64, tap_bottom: f64) -> Strin
         plunge_feed: 100.0,
         holes: vec![tap_hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     h.execute(&world, CreateOperation::new(&world, "Tap1", "TAP-M16", SrcRef::Stock, tp_params).expect("tap"));
     generate(&world, &mut h)
@@ -343,7 +343,7 @@ fn box_through_tap(drill: (camcraft_app::drilling::Hole, Option<f64>, camcraft_a
         plunge_feed: 200.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     let (hole, bt, from) = drill;
     h.execute(&world, CreateOperation::new(&world, "Drill1", "D5.1", SrcRef::Stock, op(hole, CycleChoice::Deep, bt, from)).expect("drill op"));

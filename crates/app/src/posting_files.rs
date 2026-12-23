@@ -225,6 +225,10 @@ pub const MACHINES: &[(&str, AssetFile)] = &[
     // #4081: the generic Grbl laser cutter template (X and Y; no travel and no
     // rate invented); names the "Grbl 1.1 Laser" post.
     ("Grbl laser cutter (template)", AssetFile("grbl-laser.mch")),
+    // #7522: a horizontal A-swivel / B-rotary table-table (G550 layout) for
+    // the Fanuc post's G43.4 output; it matches the five-axis mill of the
+    // game Milling Machine Simulator 2. Unknown values say EXAMPLE.
+    ("Horizontal 5-axis A/B (G550-style, MMS2)", AssetFile("horizontal-ab-5axis-g550style.mch")),
 ];
 
 fn post_dir() -> &'static DataFiles {
@@ -508,6 +512,9 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("machines", "brother-hs70a.mch") => Some(include_str!("../../../assets/machines/brother-hs70a.mch")),
         ("machines", "ac-trunnion-mach4.mch") => Some(include_str!("../../../assets/machines/ac-trunnion-mach4.mch")),
         ("machines", "grbl-laser.mch") => Some(include_str!("../../../assets/machines/grbl-laser.mch")),
+        ("machines", "horizontal-ab-5axis-g550style.mch") => {
+            Some(include_str!("../../../assets/machines/horizontal-ab-5axis-g550style.mch"))
+        }
         ("machines", "3axis-vmc.mch") => Some(include_str!("../../../assets/machines/3axis-vmc.mch")),
         _ => None,
     }

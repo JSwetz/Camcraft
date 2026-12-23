@@ -39,6 +39,39 @@ fn the_stock_page_adds_a_face_to_size_as_one_undo_step() {
     assert_eq!(face_src(st, "Face to size"), None, "the undo takes the Face back");
 }
 
+/// #8203: the button writes the depth per pass, the stepover, the feed and
+/// the plunge feed of its draft into their own fields of the new Face.
+/// The draft's four values differ, so two of them that change places on
+/// the way (`FaceToSizeSpec::new` takes them by position) turn this red.
+#[test]
+fn add_face_to_size_writes_the_drafts_passes_and_feeds_into_their_own_fields() {
+    let mut h = stock_page();
+    h.get_by_label(APPLY).scroll_to_me();
+    h.run();
+    h.get_by_label(APPLY).click();
+    h.run_steps(3);
+    let st = &h.state().state;
+    let e = camcraft_app::model::find_by_name(&st.world, "Face to size").expect("the Face is made");
+    let op = camcraft_app::model::operation_of(&st.world, &e).expect("an operation");
+    let tool = camcraft_app::model::find_by_name(&st.world, &op.tool)
+        .and_then(|t| camcraft_app::model::tool_of(&st.world, &t))
+        .expect("the Face's tool");
+    // The draft: 0.5 mm per pass, 70 % of the tool as the stepover, and
+    // the feeds 1200 and 300 mm/min.
+    let stepover_draft = (tool.diameter * 0.7 * 100.0).round() / 100.0;
+    let OpParams::Face { stepdown, stepover, feed, plunge_feed, .. } = op.params else {
+        panic!("a Face: {:?}", op.params);
+    };
+    let drafted = [0.5, stepover_draft, 1200.0, 300.0];
+    for (i, a) in drafted.iter().enumerate() {
+        assert!(drafted[i + 1..].iter().all(|b| (a - b).abs() > 1e-9), "the four draft values differ: {drafted:?}");
+    }
+    assert_eq!(stepdown, Some(0.5), "the depth per pass");
+    assert_eq!(stepover, stepover_draft, "the stepover");
+    assert_eq!(feed, 1200.0, "the cutting feed");
+    assert_eq!(plunge_feed, 300.0, "the plunge feed");
+}
+
 #[test]
 fn face_to_size_with_a_ticked_box_sets_the_stock_in_the_same_undo_step() {
     let mut h = stock_page();

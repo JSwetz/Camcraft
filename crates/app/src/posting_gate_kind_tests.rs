@@ -15,7 +15,7 @@ fn each_gate_problem_kind_has_its_own_stable_name() {
         [
             "model_fidelity", "migration_review", "waterjet", "stock_sim", "plasma", "wire",
             "suppressed_cut", "rotated_wcs", "wcs_flip", "offset_range", "post_options",
-            "workholding_rpm", "sheet_job", "part_in_spindle", "carried_stock", "machine_limits",
+            "workholding_rpm", "sheet_job", "part_in_spindle", "carried_stock", "copied_stock", "machine_limits",
             "feed_rating", "synced_feed", "index_swing", "swing_pivot", "swing_standing",
             "fixture", "carried_fixture", "probe", "do_not_touch", "pattern_copy", "post_serves",
             "shared_offset_word", "empty_program",

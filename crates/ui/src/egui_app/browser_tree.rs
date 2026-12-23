@@ -86,7 +86,7 @@ pub(super) fn push_row(
     depth: usize,
     leaf: Leaf,
 ) {
-    rows.push(tree_rows::Row { label, suffix, kind, icon, state: None, live: None, selected, hidden, depth });
+    rows.push(tree_rows::Row { label, suffix, kind, icon, state: None, live: None, mark: None, selected, hidden, depth });
     leaves.push(leaf);
 }
 
@@ -347,11 +347,14 @@ fn op_row(
     });
     let meta = model::operation_meta_of(w, entity);
     let review = if meta.needs_review.is_empty() { "" } else { "  needs review" };
+    // #8179: the V2 planner made this path - the one test of the post hold.
+    let v2_path = camcraft_app::operation::planner_choice::is_v2_path(w, entity);
+    let v2 = if v2_path { EXPERIMENTAL_SUFFIX } else { "" };
     // The kind word left the row (#5498): it rides the hover text, the icon
     // says it too. The state is the fixed column, not part of the suffix.
     // #6108: a current op's estimated time; a state row shows it on its tooltip (row_tip).
     let est = crate::operation_state::estimate_text(w, entity, op_state.word).map_or_else(String::new, |t| format!("  {t}"));
-    let suffix = format!("{review}{warn_text}{flow}{est}").trim_start().to_owned();
+    let suffix = format!("{v2}{review}{warn_text}{flow}{est}").trim_start().to_owned();
     let mut state_col = row_state(op_state.word, &kind);
     // #661 section 7: warnings or a review ask mark a quiet row too.
     if state_col.tone == Tone::Quiet && (op_state.warnings > 0 || !review.is_empty()) {
@@ -363,5 +366,15 @@ fn op_row(
     push_row(rows, leaves, label, suffix, tree_rows::Kind::Op, Some(icon), selected, hidden, depth, Leaf::Op(name.to_owned()));
     if let Some(row) = rows.last_mut() {
         row.state = Some(state_col);
+        // #8179: the mark stands on the row, also where a refused row has no word.
+        row.mark = v2_path.then_some(V2_ROW_MARK);
     }
 }
+
+/// The suffix of an operation whose path the V2 planner made (#8179): the
+/// row's tooltip reads it.
+pub(crate) const EXPERIMENTAL_SUFFIX: &str = "  experimental";
+
+/// The short mark in the place of the state word of such a row (#8179):
+/// at the Browser's width "experimental" would be cut to "exp...".
+pub(crate) const V2_ROW_MARK: &str = "V2";

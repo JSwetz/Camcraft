@@ -294,7 +294,7 @@ mod tests {
             clearance_z: crate::operation::Height::fixed(60.0), retract_z: None, top_z: crate::operation::Height::fixed(30.0), bottom_z: None,
             cycle: crate::drilling::CycleChoice::Drill, peck: 0.0, dwell: 0.0, feed: 300.0, plunge_feed: 90.0,
             holes: vec![], cross: vec![crate::drilling::CrossHole { origin: Point3::new(10.0, 0.0, 0.0), dir: Point3::new(-1.0, 0.0, 0.0), radius: 2.0, entry_d: 0.0, floor_d: -6.0, through: false }],
-            break_through: None, break_through_from: Default::default(), picks: Default::default(),
+            break_through: None, break_through_from: Default::default(), picks: Default::default(), deep_peck: None,
         };
         assert!(!reread_under_plane(&cross), "a cross drill keeps its conviction");
     }

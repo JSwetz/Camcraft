@@ -3,8 +3,9 @@
 //! `3axis-vmc.mch` is missing or malformed must refuse the post by the
 //! file's name and write no program - never post with a null machine (no
 //! limits, no coolant words). The spawns are real processes: the CLI exe
-//! is copied beside a hand-made `assets/` folder, so the run-time lookup
-//! reads that folder and no other.
+//! is hard-linked beside a hand-made `assets/` folder (a copy where no link
+//! can be made, #7969), so the run-time lookup reads that folder and no
+//! other.
 //!
 //! The three post paths are pinned: one program, one file per mount, one
 //! file per operation. Each refusal writes no file at all, also none for a
@@ -16,6 +17,12 @@
 
 #[path = "default_machine_missing/disk_recovery.rs"]
 mod disk_recovery;
+#[path = "scratch_support/mod.rs"]
+mod scratch;
+#[path = "default_machine_missing/scratch_leftover_pins.rs"]
+mod scratch_leftover_pins;
+#[path = "default_machine_missing/scratch_pins.rs"]
+mod scratch_pins;
 
 use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, History, SetPostOptions, SetSetupMachine, SetStock};
 use camcraft_app::machine::Machine;
@@ -28,7 +35,8 @@ use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
-use std::path::{Path, PathBuf};
+use scratch::Scratch;
+use std::path::Path;
 use std::process::Command;
 
 /// Which document the CLI posts.
@@ -93,11 +101,11 @@ fn fixture(doc: Doc) -> World {
     world
 }
 
-/// A fresh folder with the CLI exe and `assets/posts` copied in, and an
-/// `assets/machines` folder that `machines` fills.
-fn install(tag: &str, machines: impl FnOnce(&Path)) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("camcraft-2319-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+/// A fresh folder with the CLI exe linked in, `assets/posts` copied in, and
+/// an `assets/machines` folder that `machines` fills. Removed on drop.
+fn install(tag: &str, machines: impl FnOnce(&Path)) -> Scratch {
+    let scratch = Scratch::new(&format!("2319-{tag}"));
+    let root = scratch.path();
     let posts = root.join("assets").join("posts");
     std::fs::create_dir_all(&posts).expect("posts folder");
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts");
@@ -110,9 +118,8 @@ fn install(tag: &str, machines: impl FnOnce(&Path)) -> PathBuf {
     let mdir = root.join("assets").join("machines");
     std::fs::create_dir_all(&mdir).expect("machines folder");
     machines(&mdir);
-    let exe = Path::new(env!("CARGO_BIN_EXE_camcraft-cli"));
-    std::fs::copy(exe, root.join(exe.file_name().expect("exe name"))).expect("copy cli");
-    root
+    scratch.place_exe(Path::new(env!("CARGO_BIN_EXE_camcraft-cli")));
+    scratch
 }
 
 /// Posts the fixture with the installed CLI into `out/`: (exit code,
@@ -139,8 +146,8 @@ fn post_with(root: &Path, doc: Doc) -> (i32, String, Vec<String>) {
 
 fn assert_refused(tag: &str, doc: Doc, machines: impl FnOnce(&Path)) -> String {
     let root = install(tag, machines);
-    let (code, err, written) = post_with(&root, doc);
-    let _ = std::fs::remove_dir_all(&root);
+    let (code, err, written) = post_with(root.path(), doc);
+    drop(root);
     assert!(written.is_empty(), "{tag}: no file is written; got:\n{}", written.join("\n----\n"));
     assert_eq!(code, 1, "{tag}: the post refuses: {err}");
     assert!(err.contains("3axis-vmc.mch"), "{tag}: the refusal names the file: {err}");
@@ -197,8 +204,8 @@ fn a_good_default_machine_file_still_posts() {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/3axis-vmc.mch");
         std::fs::copy(src, dir.join("3axis-vmc.mch")).expect("copy default machine");
     });
-    let (code, err, written) = post_with(&root, Doc::Plain);
-    let _ = std::fs::remove_dir_all(&root);
+    let (code, err, written) = post_with(root.path(), Doc::Plain);
+    drop(root);
     assert_eq!(code, 0, "{err}");
     assert_eq!(written.len(), 1, "one program is written");
     assert!(written[0].contains("G01") && written[0].contains("M8"), "a program with coolant:\n{}", written[0]);

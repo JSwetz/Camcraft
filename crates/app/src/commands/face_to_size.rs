@@ -240,15 +240,16 @@ fn check_numbers(s: &FaceToSizeSpec) -> Result<(), CommandError> {
     Ok(())
 }
 
-/// The tool must be a document tool at least as wide as the stepover:
-/// a wider stepover leaves ribs standing between the rows.
+/// The tool must be a document tool that clears the stepover in one row
+/// (the Face's own limit, #8127): a wider one leaves ribs between the rows.
 fn check_tool(world: &World, s: &FaceToSizeSpec) -> Result<(), CommandError> {
     let entity = model::find_by_name(world, &s.tool).ok_or_else(|| CommandError::NotFound(s.tool.clone()))?;
     let tool = model::tool_of(world, &entity).ok_or_else(|| invalid(format!("'{}' is not a tool", s.tool)))?;
-    if s.stepover > tool.diameter {
+    let limit = tool.face_width();
+    if s.stepover > limit + 1e-9 {
         return Err(invalid(format!(
-            "the stepover {} is wider than the tool '{}' ({} mm): ribs would stand between the rows",
-            s.stepover, s.tool, tool.diameter
+            "the stepover {} is wider than the tool '{}' clears in one row ({limit:.3} mm): ribs would stand between the rows",
+            s.stepover, s.tool
         )));
     }
     Ok(())

@@ -29,17 +29,25 @@ const TOOL: &str = "EM-0400-2FL";
 
 /// Wake as the hidden loop does until the timer stops (at most a minute).
 /// Returns the number of wakes that asked for a next wake.
+///
+/// #8292: `seen` samples the state before each wake, not after it. One
+/// wake polls the workers, lands a finished round and stages the next
+/// round in one call, so a sample after the wake misses every round that
+/// finished before it. The first round is staged before the first wake
+/// exists; on a loaded machine it can land inside that first wake, and a
+/// after-wake sample then sees only the later rounds. A sample before
+/// the poll observes every staged round, finished or not.
 fn run_hidden(state: &mut State, mut seen: impl FnMut(&State)) -> usize {
     let end = Instant::now() + Duration::from_secs(60);
     let mut timed = 0;
     loop {
+        seen(state);
         let now = Instant::now();
         assert!(now < end, "the hidden loop did not end: {}", state.status);
         match wake(state, now) {
             Some(next) => {
                 assert_eq!(next, now + INTERVAL, "the next wake is one interval on");
                 timed += 1;
-                seen(state);
                 std::thread::sleep(Duration::from_millis(5));
             }
             None => return timed,

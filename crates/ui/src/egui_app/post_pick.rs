@@ -4,7 +4,8 @@
 //! on top, sorts naturally like the Machines list (#5987), keeps a
 //! non-matching saved post selected and marked, shows all posts when the
 //! machine or post lacks match data, and keeps every post reachable via
-//! "Show all posts".
+//! "Show all posts". The Library page of the Post process window draws the
+//! list (#6571); the setup page shows the selected text.
 //!
 //! Provenance: our own rule, from PR #2414 (post name resolution) and
 //! issue #6077 (machine-aware post filtering); no vendor material.
@@ -15,19 +16,15 @@ use std::path::PathBuf;
 use camcraft_app::machine::Machine;
 use camcraft_app::posting::{self, FolderScan};
 use camcraft_app::schema::PostRef;
-use egui::Ui;
-
-use crate::state::{CommandKind, State};
 
 #[path = "post_pick_extra.rs"]
 mod extra;
 #[path = "post_pick_match.rs"]
 mod matching;
 
+pub(super) use matching::{MachineFilter, Mismatch};
 #[cfg(test)]
-use matching::{fits_spec, spec, MachineFilter, PostSpec};
-#[cfg(not(test))]
-use matching::MachineFilter;
+use matching::{fits_spec, spec, PostSpec};
 
 /// The text after a post's name when its file is not in the post folder.
 pub(super) const MISSING: &str = "(file missing)";
@@ -35,33 +32,37 @@ pub(super) const MISSING: &str = "(file missing)";
 /// The text after a saved post's name when it does not match the mounted machine.
 pub(super) const NOT_MATCHING: &str = "(does not match machine)";
 
-/// The AccessKit label of the post picker's toggle to show every post.
+/// The AccessKit label of the Library page's toggle to show every post.
 pub(super) const SHOW_ALL_LABEL: &str = "Show all posts";
 
-/// One built-in entry in the post combo.
+/// One built-in entry of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct PostEntry {
     pub name: &'static str,
     pub label: String,
     pub selected: bool,
     pub matches: bool,
+    /// Why it does not match the machine; `None` for a post that matches.
+    pub why: Option<Mismatch>,
 }
 
-/// One extra `.cps` entry in the post combo.
+/// One extra `.cps` entry of the list.
 pub(super) struct ExtraEntry<'a> {
     pub label: String,
     pub path: &'a PathBuf,
     pub selected: bool,
+    /// Why it does not match the machine; `None` for a post that matches.
+    pub why: Option<Mismatch>,
 }
 
-/// What the post combo shows for one document post, folder scan, and machine.
+/// What the post list shows for one document post, folder scan, and machine.
 pub(super) struct PostChoice<'a> {
     /// Built-in posts to list, in display order (machine's named post on
     /// top, matching posts naturally sorted, then non-matching if shown).
     pub entries: Vec<PostEntry>,
     /// User / session `.cps` files, naturally sorted.
     pub extra: Vec<ExtraEntry<'a>>,
-    /// The combo's selected text: always the post that the program uses.
+    /// The text of the setup's post: always the post that the program uses.
     pub text: String,
 }
 
@@ -88,14 +89,13 @@ pub(super) fn choose<'a>(
 
     let named = filter.named_post.as_deref();
     let mut fits_list: Vec<&'static str> = Vec::new();
-    let mut non_matching: Vec<&'static str> = Vec::new();
+    let mut non_matching: Vec<(&'static str, Mismatch)> = Vec::new();
     for &n in &present {
-        let matches = matching::fits_builtin(n, &filter);
         let is_selected = wanted == Some(n);
-        if matches {
-            fits_list.push(n);
-        } else if show_all || is_selected {
-            non_matching.push(n);
+        match matching::why_not_builtin(n, &filter) {
+            None => fits_list.push(n),
+            Some(why) if show_all || is_selected => non_matching.push((n, why)),
+            Some(_) => {}
         }
     }
     fits_list.sort_by(|a, b| {
@@ -103,17 +103,17 @@ pub(super) fn choose<'a>(
         let b_top = named == Some(*b);
         b_top.cmp(&a_top).then_with(|| natural_order(a, b))
     });
-    non_matching.sort_by(|a, b| natural_order(a, b));
+    non_matching.sort_by(|a, b| natural_order(a.0, b.0));
 
     let mut entries = Vec::with_capacity(fits_list.len() + non_matching.len());
     for n in fits_list {
         let selected = wanted == Some(n);
-        entries.push(PostEntry { name: n, label: n.to_owned(), selected, matches: true });
+        entries.push(PostEntry { name: n, label: n.to_owned(), selected, matches: true, why: None });
     }
-    for n in non_matching {
+    for (n, why) in non_matching {
         let selected = wanted == Some(n);
         let label = if selected { format!("{n} {NOT_MATCHING}") } else { n.to_owned() };
-        entries.push(PostEntry { name: n, label, selected, matches: false });
+        entries.push(PostEntry { name: n, label, selected, matches: false, why: Some(why) });
     }
 
     let mut sorted_extra: Vec<&(String, PathBuf)> = scan.extra.iter().collect();
@@ -126,10 +126,10 @@ pub(super) fn choose<'a>(
     let mut extra = Vec::new();
     for (n, p) in sorted_extra {
         let selected = file_sel_path.is_some_and(|f| p.display().to_string() == f);
-        let matches = extra::fits_extra(p, &filter);
-        if matches || show_all || selected {
-            let label = if selected && !matches { format!("{n} {NOT_MATCHING}") } else { n.clone() };
-            extra.push(ExtraEntry { label, path: p, selected });
+        let why = extra::why_not_extra(p, &filter);
+        if why.is_none() || show_all || selected {
+            let label = if selected && why.is_some() { format!("{n} {NOT_MATCHING}") } else { n.clone() };
+            extra.push(ExtraEntry { label, path: p, selected, why });
         }
     }
 
@@ -142,74 +142,7 @@ pub(super) fn choose<'a>(
     PostChoice { entries, extra, text }
 }
 
-/// Draw the post picker row, `"Show all posts"` toggle, and folder errors.
-pub(super) fn draw(ui: &mut Ui, state: &mut State, current: &PostRef) {
-    let scan = scan();
-    let (_, machine) = camcraft_app::machine::of(&state.world);
-    let show_id = egui::Id::unique("post_picker_show_all");
-    let mut show_all: bool = ui.ctx().data(|d| d.get_temp(show_id)).unwrap_or(false);
-
-    // Keep the actions reachable when a selected file uses most of the row.
-    ui.horizontal_wrapped(|ui| {
-        let PostChoice { entries, extra, text } = choose(current, &scan, machine.as_ref(), show_all);
-        let mut pick: Option<String> = None;
-        let mut pick_file: Option<PathBuf> = None;
-        let r = egui::ComboBox::from_id_salt("post_registry")
-            .truncate()
-            .selected_text(text.as_str())
-            .show_ui(ui, |ui| {
-                let mut had_match = false;
-                let mut sep_shown = false;
-                for entry in &entries {
-                    if entry.matches {
-                        had_match = true;
-                    } else if had_match && !sep_shown {
-                        ui.separator();
-                        sep_shown = true;
-                    }
-                    if ui.selectable_label(entry.selected, &entry.label).clicked() {
-                        pick = Some(entry.name.to_owned());
-                    }
-                }
-                if !entries.is_empty() && !extra.is_empty() {
-                    ui.separator();
-                }
-                for e in &extra {
-                    if ui.selectable_label(e.selected, &e.label).clicked() {
-                        pick_file = Some(e.path.clone());
-                    }
-                }
-            });
-        let _ = super::fields::named(r.response.on_hover_text(text.as_str()), "Post");
-        let refresh = ui.button("Refresh").on_hover_text("Read the post folder again");
-        if super::fields::named(refresh, super::pages::REFRESH_POSTS).clicked() {
-            posting::rescan();
-        }
-        if let Some(name) = pick {
-            state.pending.push_back(CommandKind::SelectPostNamed(name));
-        }
-        if let Some(p) = pick_file {
-            state.pending.push_back(CommandKind::SelectPostFile(p));
-        }
-        if crate::browser_files::button(ui, state.browser_refusal_of(&CommandKind::SelectPostDialog), "Load post (.cps)", "") {
-            state.pending.push_back(CommandKind::SelectPostDialog);
-        }
-        if matches!(current, PostRef::File(_)) && ui.button("Built-in").clicked() {
-            state.pending.push_back(CommandKind::SelectPostBuiltin);
-        }
-    });
-
-    ui.checkbox(&mut show_all, SHOW_ALL_LABEL)
-        .on_hover_text("Show every post even when it does not match the mounted machine");
-    ui.ctx().data_mut(|d| d.insert_temp(show_id, show_all));
-
-    if let Some(why) = &scan.problem {
-        let msg = folder_problem(why);
-        super::error_text::error_text(ui, super::colorvision::text_inks(ui, &state.session_prefs).error, &msg);
-    }
-}
-
-/// The line under the picker when the post folder did not read.
+/// The line under the post when the post folder did not read.
 pub(super) fn folder_problem(why: &str) -> String {
     format!("The post folder could not be read: {why}")
 }
@@ -222,12 +155,17 @@ thread_local! {
 }
 
 /// The post folder as last scanned (a test can set its own on its thread).
-pub(super) fn scan() -> FolderScan {
+pub(super) fn folder_scan() -> FolderScan {
     #[cfg(test)]
     if let Some(s) = SCAN_FOR_TEST.with(|s| s.borrow().clone()) {
         return s;
     }
-    with_session(posting::post_scan())
+    posting::post_scan()
+}
+
+/// The folder scan and the session's own posts: what the list offers.
+pub(super) fn scan() -> FolderScan {
+    with_session(folder_scan())
 }
 
 /// #2950: the session's own posts (the browser's picks and drops) join

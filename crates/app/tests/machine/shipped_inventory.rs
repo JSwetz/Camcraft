@@ -91,6 +91,8 @@ fn every_shipped_machine_mounts_and_speaks_its_declaration() {
         ("AC trunnion 5-axis (Mach4, example)", Kind::Mill),
         // #4081: the Grbl laser template - X and Y only, declared laser.
         ("Grbl laser cutter (template)", Kind::Laser),
+        // #7522: a horizontal A swivel carrying a B table - both turn the work: a mill.
+        ("Horizontal 5-axis A/B (G550-style, MMS2)", Kind::Mill),
     ];
     assert_eq!(camcraft_app::posting::shipped_machines().expect("the shipped machines read").len(), expectations.len(), "the pane offers what the tests pin");
     for ((name, text), (want_name, want_kind)) in camcraft_app::posting::shipped_machines().expect("the shipped machines read").iter().zip(expectations) {

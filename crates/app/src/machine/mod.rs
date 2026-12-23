@@ -130,6 +130,14 @@ pub fn kind_of(world: &World) -> Kind {
     kind_of_setup(world, crate::setup::active(world).as_deref())
 }
 
+/// The kind that the work of the active setup is judged as
+/// (`part_in_spindle::work_kind`): what the window offers to create. `None` as
+/// a declared setup means the FIRST setup, never the active one.
+#[must_use]
+pub fn active_work_kind(world: &World) -> Kind {
+    crate::part_in_spindle::work_kind(world, crate::setup::active(world).as_deref())
+}
+
 pub use crate::setup_mount::kind_of_setup;
 
 /// Check the WHOLE program - the same op walk the sim and the post

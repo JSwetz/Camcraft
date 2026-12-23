@@ -60,7 +60,7 @@ fn drilled() -> Toolpath {
         entry_z: 0.0,
         peck: 0.0,
         dwell: 0.0,
-        first_move: 0,
+        first_move: 0, deep: None,
     });
     t.breaks.push(EdgeBreak { edge: vec![p(0.0, 0.0, 0.0), p(5.0, 0.0, 0.0)], depth: 0.5, slope: 1.0, volume: None });
     t

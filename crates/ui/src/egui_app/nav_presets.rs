@@ -76,7 +76,7 @@ pub(crate) struct NavPreset {
     pub(crate) help: &'static str,
     /// Dragging down zooms in instead of out.
     pub(crate) reverse_drag_zoom: bool,
-    /// #7558: choosing this mapping turns the wheel's zoom direction on.
+    /// #7558: choosing this mapping turns "Reverse zoom direction" on.
     pub(crate) reverse_wheel: bool,
     bindings: &'static [NavBinding],
     /// While the middle button drags, holding one of these buttons too does

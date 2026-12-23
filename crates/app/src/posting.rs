@@ -917,9 +917,9 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // #3406 / #4486: a part-in-spindle setup - its collet's rating, a tool
     // with no table station, a station's shared work offset - by name.
     gate.add(K::PartInSpindle, crate::part_in_spindle::program_problems(world));
-    // The carried-stock clause (#319): a feed move into carried material
-    // outside a setup's declared stock is engagement nothing verified.
+    // #319: a feed into carried material outside a setup's declared stock is not verified.
     gate.add(K::CarriedStock, crate::operation::carried_problems(world));
+    gate.add(K::CopiedStock, crate::setup_stock_copy::program_problems(world)); // #8078: a copy its source outgrew
 
     // The limit check (M2.3 D), each op against the machine its own
     // setup mounts (#388): one block per machine, the program's order.

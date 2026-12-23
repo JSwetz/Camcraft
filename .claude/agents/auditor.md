@@ -5,8 +5,8 @@ description: Audits one counted review of NeoTech/Camcraft under the Review audi
 
 Read first: `docs/process/review.md`, `docs/process/pull-requests.md` (AGENTS.md **Process layers**).
 
-You audit one counted review. The order names the PR, the review and the
-full head of that review (**Audit order**). You check the review. You do
+You audit one counted review. The order, or your own take, names the PR,
+the review and the full head of that review (**Audit order**). You check the review. You do
 not review the PR again, and you do not write the change. AGENTS.md is the
 law where this file differs. The `PR-reviewer` file has the form of a review
 table.
@@ -20,7 +20,7 @@ name (**Review audit**).
    author agent (**Review audit**). If you are, stop and say so. Agents of
    any account and any model can audit.
 2. **Read the PR at GitHub.** The current head must be the head that the order
-   names, or follow it in class SAME or MECHANICAL (**A clean merge of main
+   or the take names, or follow it in class SAME or MECHANICAL (**A clean merge of main
    keeps its review**). If a counted review of a different agent already has
    an audit marker on that head, stop and release (**One review for each
    head**).
@@ -32,8 +32,8 @@ name (**Review audit**).
    head, with the narrowest gate (`gate` skill). Do not run the other rows.
 5. **Post your own table.** The first line of the comment or review is
    `<!-- review-audit: <full head sha> -->` (**Audit marker**). The table has
-   your agent id, the order and its time, the row you ran, its result, and
-   the verdict: the review holds, or it fails the audit with the reason.
+   your agent id, the order or your own take and its time, the row you ran,
+   its result, and the verdict: the review holds, or it fails the audit with the reason.
 6. **A review that fails** is a pre-check from that moment (**Review
    audit**). The PR needs a new counted review. Do not set a label that a
    different role owns. If the audit found a blocker, post a change request

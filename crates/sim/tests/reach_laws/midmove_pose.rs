@@ -211,3 +211,106 @@ fn contact_claimed_along_a_leaning_cut_is_judged_at_mid_travel() {
         other => panic!("expected mid-travel rest, got {other:?}"),
     }
 }
+
+#[test]
+fn leaning_plunge_chain_landing_on_part_is_not_convicted_in_air() {
+    use camcraft_cl::cl::{Move, MoveKind, Toolpath};
+    use camcraft_cl::geometry::Point3;
+
+    let r = 3.175;
+    let tol = 0.05;
+    let tilt = 15.0_f64.to_radians();
+    let pose = [-tilt.sin(), 0.0, tilt.cos()];
+    let z_land = 10.0 + r * (1.0 - tilt.cos());
+
+    let mut facets = box_facets([0.0, 0.0, 0.0], [60.0, 30.0, 10.0]);
+    facets.extend(box_facets([48.0, 0.0, 10.0], [60.0, 30.0, 28.0]));
+
+    let path = Toolpath::new(vec![
+        Move::new(
+            MoveKind::Rapid,
+            Point3::new(42.0, 15.0, 30.0),
+            Point3::new(42.0, 15.0, 24.0),
+            None,
+        ),
+        Move::new(
+            MoveKind::Plunge,
+            Point3::new(42.0, 15.0, 24.0),
+            Point3::new(42.0, 15.0, 18.0),
+            Some(500.0),
+        )
+        .with_axis(pose),
+        Move::new(
+            MoveKind::Plunge,
+            Point3::new(42.0, 15.0, 18.0),
+            Point3::new(42.0, 15.0, 13.0),
+            Some(500.0),
+        )
+        .with_axis(pose),
+        Move::new(
+            MoveKind::Plunge,
+            Point3::new(42.0, 15.0, 13.0),
+            Point3::new(42.0, 15.0, z_land),
+            Some(500.0),
+        )
+        .with_axis(pose),
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(42.0, 15.0, z_land),
+            Point3::new(38.0, 15.0, z_land),
+            Some(1500.0),
+        )
+        .with_axis(pose),
+    ]);
+
+    assert_eq!(posed_contact(&path, &facets, &ball(), r, tol, 0.0), None);
+}
+
+#[test]
+fn leaning_plunge_chain_ending_in_air_reports_final_move_and_true_part_distance() {
+    use camcraft_cl::cl::{Move, MoveKind, Toolpath};
+    use camcraft_cl::geometry::Point3;
+
+    let r = 3.175;
+    let tol = 0.05;
+    let tilt = 15.0_f64.to_radians();
+    let pose = [-tilt.sin(), 0.0, tilt.cos()];
+
+    let mut facets = box_facets([0.0, 0.0, 0.0], [60.0, 30.0, 10.0]);
+    facets.extend(box_facets([48.0, 0.0, 10.0], [60.0, 30.0, 28.0]));
+
+    let path = Toolpath::new(vec![
+        Move::new(
+            MoveKind::Rapid,
+            Point3::new(41.0, 15.0, 28.0),
+            Point3::new(41.0, 15.0, 26.0),
+            None,
+        ),
+        Move::new(
+            MoveKind::Plunge,
+            Point3::new(41.0, 15.0, 26.0),
+            Point3::new(41.0, 15.0, 24.0),
+            Some(500.0),
+        )
+        .with_axis(pose),
+        Move::new(
+            MoveKind::Plunge,
+            Point3::new(41.0, 15.0, 24.0),
+            Point3::new(41.0, 15.0, 22.0),
+            Some(500.0),
+        )
+        .with_axis(pose),
+    ]);
+
+    let expected_rest = (48.0 - (41.0 - r * tilt.sin())) - r;
+    match posed_contact(&path, &facets, &ball(), r, tol, 0.0) {
+        Some(Warning::Envelope { at, rest_mm, .. }) => {
+            assert_eq!(at, 2);
+            assert!(
+                (rest_mm - expected_rest).abs() < 1e-3,
+                "expected true part rest {expected_rest:.4}, got {rest_mm:.4}"
+            );
+        }
+        other => panic!("expected final plunge rest, got {other:?}"),
+    }
+}

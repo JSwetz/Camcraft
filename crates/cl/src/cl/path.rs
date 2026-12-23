@@ -106,7 +106,7 @@ impl Toolpath {
                     && c.entry_z.is_finite()
                     && c.bottom_z.is_finite()
                     && c.peck.is_finite()
-                    && c.dwell.is_finite()
+                    && c.dwell.is_finite() && c.deep.is_none_or(|d| d.is_finite())
             })
     }
 

@@ -92,7 +92,7 @@ fn part_in_spindle_rows_and_ribbon_gating_on_mill_setup() {
     // ribbon/menu work_kind resolves to Lathe, admitting Turning + Drill and hiding milling.
     assert!(h.query_by_label("Machine mode: Milling").is_some());
     assert!(h.query_by_label("Machine mode: Turning").is_none());
-    let wk = part_in_spindle::work_kind(&h.state().state.world, None);
+    let wk = part_in_spindle::active_work_kind(&h.state().state.world);
     assert_eq!(wk, Kind::Lathe);
     let drill = KindInfo::ALL.iter().find(|k| k.ty == OpType::Drill).expect("drill");
     let contour = KindInfo::ALL.iter().find(|k| k.ty == OpType::Contour).expect("contour");

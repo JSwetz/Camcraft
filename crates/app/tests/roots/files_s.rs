@@ -74,6 +74,8 @@ mod f0_setup_reorder;
 mod f0_setup_sheet;
 #[path = "../setup_stock_carried.rs"]
 mod f0_setup_stock_carried;
+#[path = "../setup_stock_copy.rs"]
+mod f0_setup_stock_copy;
 #[path = "../setup_stock_source.rs"]
 mod f0_setup_stock_source;
 #[path = "../setup_stock_view.rs"]

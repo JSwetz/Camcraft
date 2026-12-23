@@ -6,6 +6,8 @@ use std::f64::consts::TAU;
 
 /// Refusal reason: a cut locus end of a front that does not meet exactly one other end.
 pub const CUT_END_UNPAIRED: &str = "a front has an end at the cut locus that does not meet exactly one other end: the two sides of the island cannot be told";
+/// Refusal reason: a branch of a front that has no pieces.
+pub const EMPTY_BRANCH: &str = "a front has a branch with no pieces: its width and start cannot be told";
 /// Two widths, or two distances to S, within this (mm) are equal (Q17, "within the tolerance"): the flattening tolerance of the region, `ARC_TOL` (5 um), as two mirror sides of a flattened wall differ by that much (`docs/decisions/4895-b2-branch-order.md`).
 pub const TIE_TOL: f64 = camcraft_geometry::geo2d::ARC_TOL;
 
@@ -174,7 +176,9 @@ pub fn branch_order(field: &DistanceField) -> Result<Verdict<BranchOrder>, Refus
         let mut cands = Vec::new();
         let mut tips: Vec<(usize, End, Point2)> = Vec::new();
         for (index, b) in front.branches().iter().enumerate() {
-            let (Some(first), Some(last)) = (b.pieces().first(), b.pieces().last()) else { continue };
+            let (Some(first), Some(last)) = (b.pieces().first(), b.pieces().last()) else {
+                return Err(Refusal::new(Stage::Order, EMPTY_BRANCH));
+            };
             let (a, z) = (first.point(0.0), last.point(1.0));
             // A branch starts on a wall and ends at the cut locus: the start is the nearer of the ends that are not at the cut locus.
             let (ea, ez) = b.ends().map_or((End::Wall, End::Wall), |e| (e[0], e[1]));
@@ -198,8 +202,9 @@ pub fn branch_order(field: &DistanceField) -> Result<Verdict<BranchOrder>, Refus
 
 #[cfg(test)]
 mod tests {
-    //! #4895 step b2: the tie rules of the order and the refusal of a cut end that cannot be paired.
+    //! #4895 step b2: the tie rules of the order, the refusal of a cut end that cannot be paired, and the refusal of an empty branch.
     use super::*;
+    use crate::distance::{About, Branch, Front, Piece};
 
     fn cand(index: usize, width: f64, x: f64, y: f64) -> Cand {
         Cand { index, width, start: Point2::new(x, y) }
@@ -254,6 +259,21 @@ mod tests {
         for bad in [vec![(0, a)], vec![(0, a), (1, a), (1, a)]] {
             let e = pair(0, &bad).unwrap_err();
             assert_eq!((e.stage(), e.reason(), e.place()), (Stage::Order, CUT_END_UNPAIRED, Some(a)));
+        }
+    }
+
+    #[test]
+    fn an_empty_branch_is_refused_by_name() {
+        let s = Point2::new(0.0, 0.0);
+        let full = Piece::new_for_test(s, 2.0, 0.0, TAU, About::Seed);
+        let only_empty = DistanceField::from_fronts_for_test(s, vec![Front::new_for_test(2.0, vec![Branch::new_for_test(Vec::new(), None)])]);
+        let mixed = DistanceField::from_fronts_for_test(
+            s,
+            vec![Front::new_for_test(2.0, vec![Branch::new_for_test(vec![full], None), Branch::new_for_test(Vec::new(), None)])],
+        );
+        for field in [&only_empty, &mixed] {
+            let e = branch_order(field).unwrap_err();
+            assert_eq!((e.stage(), e.reason(), e.place()), (Stage::Order, EMPTY_BRANCH, None));
         }
     }
 

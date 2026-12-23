@@ -1058,7 +1058,7 @@ fn seed_drill(c: &Carried) -> OpParams {
         // the full cutting diameter so a twist drill's point exits clean.
         break_through: None,
         break_through_from: crate::drilling::BreakThroughFrom::FullDiameter,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: crate::path_picks::PathPicks::default(), deep_peck: None,
     }
 }
 

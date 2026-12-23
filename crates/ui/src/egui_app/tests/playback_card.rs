@@ -31,6 +31,7 @@ mod keys;
 mod readout;
 mod reveal_order;
 mod tools;
+mod uncut;
 
 const OPS: [&str; 3] = ["Face1", "Contour2", "Pocket3"];
 

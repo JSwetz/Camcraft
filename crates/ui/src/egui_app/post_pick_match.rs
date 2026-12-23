@@ -9,7 +9,7 @@ use camcraft_app::posting;
 
 /// Control families declared by built-in posts and machine files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ControlFamily {
+pub(in crate::egui_app) enum ControlFamily {
     Fanuc,
     Haas,
     Sinumerik,
@@ -40,7 +40,7 @@ pub(super) struct PostSpec {
 /// Matching data extracted from the mounted machine. Any `None` field
 /// means the machine did not declare that dimension and filters nothing on it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct MachineFilter {
+pub(in crate::egui_app) struct MachineFilter {
     pub kind: Option<Kind>,
     pub axis_count: Option<usize>,
     pub control_family: Option<ControlFamily>,
@@ -48,7 +48,7 @@ pub(super) struct MachineFilter {
 }
 
 impl MachineFilter {
-    pub(super) fn from_machine(machine: Option<&Machine>) -> Self {
+    pub(in crate::egui_app) fn from_machine(machine: Option<&Machine>) -> Self {
         let Some(m) = machine else {
             return Self::default();
         };
@@ -161,29 +161,62 @@ pub(super) fn spec(name: &str) -> Option<PostSpec> {
     })
 }
 
-/// Whether a post with `kind_ok` and optional `spec` matches `filter`.
-pub(super) fn fits_spec(filter: &MachineFilter, kind_ok: bool, post: Option<PostSpec>) -> bool {
-    if filter.kind.is_some() && !kind_ok {
-        return false;
+/// Why a post does not match the mounted machine: the first dimension that
+/// differs, in the order kind, axis count, control.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mismatch {
+    Kind(Kind),
+    Axes(usize),
+    Control,
+}
+
+impl Mismatch {
+    /// The reason in words, for the detail card and the hover text.
+    pub(in crate::egui_app) fn words(self) -> String {
+        match self {
+            Self::Kind(kind) => format!("Does not serve {} machines", kind.label()),
+            Self::Axes(n) => format!("Does not support a machine with {n} axes"),
+            Self::Control => "Is for a different control than the machine's".to_owned(),
+        }
     }
-    let Some(post) = post else {
-        return true;
-    };
+}
+
+/// Why a post with `kind_ok` and optional `spec` does not match `filter`;
+/// `None`: it matches.
+pub(super) fn why_not_spec(filter: &MachineFilter, kind_ok: bool, post: Option<PostSpec>) -> Option<Mismatch> {
+    if let Some(kind) = filter.kind
+        && !kind_ok
+    {
+        return Some(Mismatch::Kind(kind));
+    }
+    let post = post?;
     if let Some(axes) = filter.axis_count
         && (post.min_axes.is_some_and(|min| axes < min) || post.max_axes.is_some_and(|max| axes > max))
     {
-        return false;
+        return Some(Mismatch::Axes(axes));
     }
     if let Some(cf) = filter.control_family
         && post.control_family.is_some_and(|pf| pf != cf)
     {
-        return false;
+        return Some(Mismatch::Control);
     }
-    true
+    None
+}
+
+/// Why built-in post `name` does not match `filter`; `None`: it matches.
+pub(super) fn why_not_builtin(name: &str, filter: &MachineFilter) -> Option<Mismatch> {
+    let kind_ok = filter.kind.is_none_or(|k| posting::post_serves(name, k));
+    why_not_spec(filter, kind_ok, spec(name))
+}
+
+/// Whether a post with `kind_ok` and optional `spec` matches `filter`.
+#[cfg(test)]
+pub(super) fn fits_spec(filter: &MachineFilter, kind_ok: bool, post: Option<PostSpec>) -> bool {
+    why_not_spec(filter, kind_ok, post).is_none()
 }
 
 /// Whether built-in post `name` fits `filter`.
+#[cfg(test)]
 pub(super) fn fits_builtin(name: &str, filter: &MachineFilter) -> bool {
-    let kind_ok = filter.kind.is_none_or(|k| posting::post_serves(name, k));
-    fits_spec(filter, kind_ok, spec(name))
+    why_not_builtin(name, filter).is_none()
 }

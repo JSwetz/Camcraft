@@ -1,32 +1,54 @@
-//! #2501: the document's post section of the setup pages (the post picker, its options and the post offer banner), moved verbatim out of `pages` at the 400-line law; our own port, specced from imgui setup.rs (our code), no HSMWorks material involved.
+//! #2501, #6571: the document's post section of the setup pages: the post in
+//! use as one summary line with "Change..." (the picker, Refresh, Load and
+//! Built-in are on the Library page of the Post process window), the
+//! options of the program, and the post offer. All of it on the SolidCraft
+//! kit; our own port, specced from imgui setup.rs (our code), no HSMWorks
+//! material involved.
 
 use super::*;
+use solidcraft_ui_kit::{StatusTone, row, status_line};
 
-/// The AccessKit name of the post picker's Refresh button (#2380).
-pub(in crate::egui_app) const REFRESH_POSTS: &str = "Refresh post list";
+use super::super::layout::{button, checkbox};
 
-/// The document's post script (M3.3 A/B): setup furniture, read live
-/// off the world singleton like the machine section above. The label
-/// is exactly what the post resolves - one truth, so a pane can never
-/// advertise a script the gate did not run. The combo offers the five
-/// shipped posts BY NAME (an index would silently re-point the
-/// document when the registry grows or reorders); loading a `.cps` of
-/// your own and returning to the default are commands too - undo puts
-/// the previous post back.
+/// The label of the summary line's button; it brings the Library page to the front.
+pub(in crate::egui_app) const CHANGE: &str = "Change...";
+
+/// The document's post script (M3.3 A/B): setup furniture, read live off the
+/// world singleton like the machine section above. The words are exactly what
+/// the post resolves - one truth, so a page can never advertise a script the
+/// gate did not run. A pick is a command: the Library page queues it, so
+/// undo puts the previous post back.
 pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
     let current = posting::post_of(&state.world);
-    ui.label("Post");
-    super::super::issues_card::separation_reason::post_row(ui, state);
+    // #2380: the folder as last scanned - a removed file has no entry.
+    let scan = super::super::post_pick::scan();
+    // #6077: a post that does not match the mounted machine stays, and says so.
+    let (_, machine) = camcraft_app::machine::of(&state.world);
+    let choice = super::super::post_pick::choose(&current, &scan, machine.as_ref(), false);
+    // A shipped post says what it is; a file, a missing post or a post that
+    // does not match the machine says what the list calls it.
+    let words = if choice.entries.iter().any(|e| e.selected && e.matches) { posting::post_label(&state.world) } else { choice.text };
+    super::super::issues_card::separation_reason::post_row(ui, state, &words);
+    let mut change = false;
+    row(ui, "", |ui| {
+        let r = button(ui, CHANGE).on_hover_text("Choose a post from the library");
+        change = super::super::fields::named(r, CHANGE).clicked();
+    });
+    if change {
+        state.post_pane.page = super::super::machines_window::Page::Library;
+        super::super::post_process_window::library::show(state);
+    }
+    if let Some(why) = &scan.problem {
+        status_line(ui, &super::super::post_pick::folder_problem(why), StatusTone::Error);
+    }
     // #902: the unit the program is written in - the document's own.
-    super::super::post_options::units_row(ui, state, "Program units");
+    super::super::post_options::program_units_row(ui, state);
     post_offer_banner(ui, state);
-    // #2380 / #6077: filter, sort, and draw the post picker and "Show all posts".
-    super::super::post_pick::draw(ui, state, &current);
-    // #110: post the program straight through - every operation keeps
-    // its stop or trip home, the post leaves them all out. A command.
+    // #110: post the program straight through - every operation keeps its
+    // stop or trip home, the post leaves them all out. A command.
     let skip = posting::post_options(&state.world).skip_stops;
     let mut want = skip;
-    ui.checkbox(&mut want, "Skip pauses and homes").on_hover_text(
+    checkbox(ui, &mut want, "Skip pauses and homes").on_hover_text(
         "post without any operation's optional stop, program stop or trip home - the operations keep their choices",
     );
     if want != skip {
@@ -37,12 +59,9 @@ pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
     let per_op = posting::post_options(&state.world).per_op;
     let mut pick = per_op;
     let rows = [(false, "One program".to_owned(), None), (true, "One file per operation".to_owned(), None)];
-    ui.horizontal(|ui| {
-        let lab = ui.label("Output");
-        let r = super::super::layout::kit_choice(ui, "post_output", &mut pick, &rows, 140.0)
-            .on_hover_text("one file per operation writes each operation as its own standalone program into a folder, so it can be rerun on its own");
-        // #1119: the row's label is the combo's accessible name.
-        let _ = r.labelled_by(lab.id);
+    row(ui, "Output", |ui| {
+        super::super::layout::kit_choice(ui, "post_output", &mut pick, &rows, 140.0)
+            .on_hover_text("one file per operation writes each operation as its own standalone program into a folder, so it can be rerun on its own")
     });
     if pick != per_op {
         state.pending.push_back(CommandKind::SetPerOpOutput(pick));
@@ -78,7 +97,7 @@ fn post_offer_banner(ui: &mut Ui, state: &mut State) {
         posting::OfferWhy::Kind(serves) => format!("the current post serves a {serves}; switch to {name}?"),
     };
     super::super::layout::status_banner(ui, "post_offer", &line, super::super::layout::Tone::Warn, &[]);
-    if ui.button("Switch post").clicked() {
+    if button(ui, "Switch post").clicked() {
         state.pending.push_back(match offer.post {
             PostRef::Builtin => CommandKind::SelectPostBuiltin,
             PostRef::Named(n) => CommandKind::SelectPostNamed(n),

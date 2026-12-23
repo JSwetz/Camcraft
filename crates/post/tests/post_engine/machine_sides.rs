@@ -113,6 +113,7 @@ const OPEN: &[(&str, &str)] = &[
     ("sodick-alc400g.mch", "no maker document states whether X and Y move the table or the column"),
     ("sodick-aq600l.mch", "no maker document states whether X and Y move the table or the column"),
     ("tormach-xstech-pro.mch", "the maker's parts diagram is of the xsTECH; none was found for the Pro"),
+    ("horizontal-ab-5axis-g550style.mch", "#7522: the game's player did not state which member moves in X, Y and Z"),
     // On a lathe the `head` part is the work spindle: the slides move the
     // tool and no nesting under that head can say so.
     ("lathe.mch", "the head of a lathe file is the work spindle"),

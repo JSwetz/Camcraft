@@ -1174,7 +1174,7 @@ impl OpParams {
                 plunge_feed,
                 holes,
                 cross,
-                break_through,
+                break_through, deep_peck,
                 ..
             } => {
                 // An empty hole list is sane here: a new Drill op exists
@@ -1194,7 +1194,7 @@ impl OpParams {
                     && holes.iter().all(|h| h.is_usable())
                     && cross.iter().all(|h| h.is_usable())
                     // #1557: a stated break-through is a length.
-                    && break_through.is_none_or(nneg)
+                    && break_through.is_none_or(nneg) && deep_peck.is_none_or(|d| d.is_finite() && cross.is_empty())
             }
             // The facing ladder's door (M5.2 stage A): the wrap
             // ladder's numbers without the pattern's - a positive

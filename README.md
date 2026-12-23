@@ -162,6 +162,9 @@ Actions runs only on a pushed release tag (`release.yml`).
   its notes.
 - [SolidCraft and CamCraft over MCP](docs/user-guide/solidcraft-camcraft-mcp.md):
   one external agent, a local CAD-to-CAM walkthrough, and cross-app safety limits.
+- [Testing in Milling Machine Simulator 2](docs/user-guide/milling-machine-simulator-2.md):
+  the horizontal A/B five-axis machine file, the post option, an air-cut kit and
+  what to check in the game.
 - `AGENTS.md`: engineering rules (clean-room protocol, the never-crash /
   never-gouge directive, layering, testing).
 - `RELEASE_NOTES.md`, `TESTING.md`: the current release.

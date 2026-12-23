@@ -7,7 +7,8 @@
 //!
 //! Gate map (#637): covers sim::stock_sim::carried (CarriedStock,
 //! FieldBody, clip_columns_under, lattice_of_grid), carried_read
-//! (FieldBody::body).
+//! (FieldBody::body), carry (Body::volume's blank clip),
+//! carry_bounds (blank_xy, image_box) - the #8289 blank clip on both engines.
 //! Provenance: our own fixtures.
 
 use camcraft_sim::cl::{Move, MoveKind};
@@ -225,4 +226,40 @@ fn a_degenerate_field_block_is_refused_by_name() {
     assert!(FieldBody::block(Lattice { nx: 0, ..lat }, 0.0, 1.0, FIELD_BAND).is_err(), "empty lattice");
     assert!(FieldBody::block(Lattice { cell: 0.0, ..lat }, 0.0, 1.0, FIELD_BAND).is_err(), "zero cell");
     assert!(FieldBody::mesh(lat, &[], FIELD_BAND).is_err(), "no mesh");
+}
+
+/// #8289: a lattice that overhangs the blank reads the blank's volume on
+/// both engines. The field arm's read-back carries the declared stock's XY
+/// bounds and clips its columns to them, as the column arm's history clips;
+/// the blank rides a carry like the lattice does.
+#[test]
+fn the_field_read_back_clips_its_volume_to_the_blank() {
+    // 20.3 x 12.3 over the 0.5 cell: the lattice overhangs 0.2 a side.
+    let dex = Dexel::block(X0, Y0, X0 + 20.3, Y0 + 12.3, TOP, CELL).expect("block");
+    let blank = 20.3 * 12.3 * (TOP - FLOOR);
+    let column = Body::on_floor(dex.clone(), FLOOR).volume();
+    assert!((column - blank).abs() < 1e-6 * blank, "column {column} vs blank {blank}");
+    // Without the blank the overhanging lattice over-reports: the bug (#8289).
+    let unclipped = FieldBody::block(lattice_of_grid(&dex), FLOOR, TOP, FIELD_BAND)
+        .expect("field block")
+        .body()
+        .expect("read-back")
+        .volume();
+    assert!(unclipped > blank + 1.0, "the overhanging lattice must over-report without the blank: {unclipped}");
+    // With the blank, the read-back reads the blank's volume.
+    let field = FieldBody::block(lattice_of_grid(&dex), FLOOR, TOP, FIELD_BAND)
+        .expect("field block")
+        .with_blank(dex.blank_xy())
+        .body()
+        .expect("read-back");
+    assert!((field.volume() - blank).abs() < 1e-6 * blank, "field {} vs blank {blank}", field.volume());
+    // The blank rides the carry: a quarter turn keeps the clipped volume.
+    let q = turn([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], [0.0, 0.0, 0.0]);
+    let turned = FieldBody::block(lattice_of_grid(&dex), FLOOR, TOP, FIELD_BAND)
+        .expect("field block")
+        .with_blank(dex.blank_xy())
+        .carry(&q)
+        .body()
+        .expect("read-back");
+    assert!((turned.volume() - blank).abs() < 1e-6 * blank, "turned {} vs blank {blank}", turned.volume());
 }

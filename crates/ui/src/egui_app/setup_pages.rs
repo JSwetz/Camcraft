@@ -202,11 +202,11 @@ pub(super) fn post_body(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     ownership(ui, state, ctx, Mount::Post);
     // No setups: the hint runs straight into the post, as before.
     if ctx.is_some() {
-        ui.separator();
+        ui.add_space(8.0);
     }
     super::agie_inspection::section(ui, state, ctx);
     pages::post_section(ui, state);
-    ui.separator();
+    ui.add_space(8.0);
     super::setup_post_page::options_ownership(ui, state, ctx);
     super::post_script_options::section(ui, state);
 }

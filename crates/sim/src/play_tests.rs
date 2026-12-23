@@ -141,7 +141,7 @@ fn prog_b() -> Toolpath {
 
 /// A dwell of `secs` on move `first_move` (bottom at the slots' z).
 fn dwell(first_move: usize, secs: f64) -> Cycle {
-    Cycle { kind: CycleKind::Drill, xy: Point2::new(0.0, 0.0), r_z: 10.0, bottom_z: 8.0, entry_z: 0.0, peck: 0.0, dwell: secs, first_move }
+    Cycle { kind: CycleKind::Drill, xy: Point2::new(0.0, 0.0), r_z: 10.0, bottom_z: 8.0, entry_z: 0.0, peck: 0.0, dwell: secs, first_move, deep: None }
 }
 
 /// The plan for `(name, path)` ops over the 20 x 20 x 10 block.

@@ -262,8 +262,16 @@ path in the label. Check this path when two scripts have similar names.
   you change the file. The post
   lifts to the machine's Z, writes `G0 A` alone on its line, traverses X Y,
   and cuts the tilted operation in G94. An upright operation writes `G0 A0`
-  the same way. An A that turns during an operation, a B or C tilt, an angle
-  past the stated A travel, a drill cycle or an arc on a turned side, a setup
+  the same way. A rotary operation (Rotary Guided, Rotary Parallel) that turns
+  A between its cuts gets the same lift and `G0 A` for each turn. A cut that
+  turns A is written in inverse-time feed: `G93`, with an F on every `G1`,
+  then `G94` again. Its F gives the tool tip the operation's feed on the part.
+  A move that would run X, Y, Z or A over its `max_normal_speed` is refused,
+  and the message names the feed that this move permits. A does not roll over:
+  a cut that goes on past 180 degrees needs an A travel that the machine really
+  has. An arc while A turns, a drill cycle in a rotary operation, a move of it
+  with no A angle while A is not at 0, a B or C tilt, an angle past the stated
+  A travel, a drill cycle or an arc on a turned side, a setup
   that turns the part, and a machine with no safe Z are refused by name. The
   program ends with A at the angle of its last operation; the next program
   states its own A first. Every other machine file refuses a tilted move, as
@@ -412,14 +420,15 @@ program gets longer. The change is one undo step.
 ### Stops between setups
 
 For a setup-change stop, Haas, Mazak, Doosan DNM, Sinumerik, Heidenhain,
-grblHAL, TinyG and Carvera lift Z and name the next setup before the M0
-or M1. Ordinary operation stops keep their existing behavior. Heidenhain
-uses the section's work clearance and refuses missing or unsafe clearance;
-it preserves a tip already above that height. Carvera uses the section's
-clearance height (else its retract height), keeps a tip that is already
-higher, and refuses the stop when neither is stated. Sinumerik refuses a
-missing machine retract. This does not establish a safe home position for
-every machine: inspect the retract and the setup before running it.
+grblHAL and TinyG lift Z and name the next setup before the M0 or M1.
+Ordinary operation stops keep their existing behavior. Heidenhain uses the
+section's work clearance and refuses missing or unsafe clearance; it
+preserves a tip already above that height. Carvera refuses setup-change
+stops because stock Makera firmware implements neither M0 nor M1 as a stop:
+choose **One file per setup** or **Run straight on** under **Between
+setups**. Sinumerik refuses a missing machine retract. This does not
+establish a safe home position for every machine: inspect the retract and
+the setup before running it.
 
 ### Heidenhain DIN/ISO and Klartext
 

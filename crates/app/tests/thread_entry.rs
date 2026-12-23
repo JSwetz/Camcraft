@@ -258,7 +258,7 @@ fn clevis_thread_result(far_lug: bool, drill_offset: f64, thread_offset: f64) ->
         plunge_feed: 100.0,
         holes: vec![dr_hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-1400", SrcRef::Stock, dr_params).expect("drill"));
     h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generate drill"));

@@ -537,6 +537,10 @@ pub fn serialize(records: &[Record]) -> String {
 pub enum CncError {
     #[error("line {line}: {why}")]
     Syntax { line: usize, why: String },
+    /// #7999: a text field of a record holds a control character. A record
+    /// of the CL text is one line of printable text.
+    #[error("record {record}: {why}")]
+    Text { record: usize, why: String },
 }
 
 /// Split one word into (key, value-text): `X: 5`, `X=5`, or the joined

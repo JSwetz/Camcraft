@@ -56,7 +56,7 @@ fn add_face(state: &mut State, name: &str) {
 
 /// A 60 x 60 x 16 part in a stock Z -2..18, Setup1 facing the top, and
 /// Setup2 (from Setup1's datum, holding the part alike) facing too.
-pub(super) fn two_setups() -> State {
+pub(crate) fn two_setups() -> State {
     let mut state = State::new();
     let w = &state.world;
     let part = ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 16.0)));

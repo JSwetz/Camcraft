@@ -170,6 +170,12 @@ A script may define a top-level `declaredOptions` map so the host renders typed 
   before the `COMP` record arrives reads it (`sodick-ln2w.cps`).
 - `machine.travel`: the linear axes' stated strokes, `{X, Y, Z}`, each
   `[min, max]` in mm or `null` when the machine file states none.
+- `machine.linearFeeds` (#8076): the `max_normal_speed` of each linear
+  axis, `{X, Y, Z}` in mm/min, `null` when unstated
+  (`machine.feedRateMax` is the fastest of them).
+- `programTurnsInCut` (global, before `onOpen`, #8076): `true` when a
+  feed of a `simultaneous 5-axis` section changes A, B or C, for a
+  header note (`grbl.cps`).
 
 Output is only what `writeln`/`write`/`writeBlock` push into `OUT`;
 `message(s)` is a COUNTED WARNING, not text — in-app it blocks the

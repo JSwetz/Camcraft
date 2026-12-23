@@ -1,10 +1,83 @@
 //! The stepping ladder of the facing rows and its pass budget (#691),
-//! split from `face` (400-line law).
+//! split from `face` (400-line law), and the reach law of a pass spacing:
+//! the widest step that leaves no band between two passes (#8127).
 //!
-//! Provenance: our own; a plain arithmetic ladder. No vendor material
-//! consulted.
+//! Provenance: our own; a plain arithmetic ladder, and the flat of a
+//! bull-nose is its diameter less two corner radii (plain cutter
+//! geometry). No vendor material consulted.
 
+use super::face::FaceParams;
 use super::gen_error::GenError;
+use super::pocket::MIN_STEP;
+use crate::geo2d::Region;
+
+/// Refuses a pass spacing `step` wider than the `reach` one pass clears:
+/// a band of material would stand between the passes. The one law of the
+/// 2D Pocket and the Face; `whose` says what sets the reach. The stated
+/// limit is rounded down, so the number in the text is always accepted.
+pub(super) fn within_reach(what: &str, step: f64, reach: f64, whose: &str) -> Result<(), GenError> {
+    if step <= reach + 1e-9 {
+        return Ok(());
+    }
+    let most = (reach * 1e3 + 1e-6).floor() * 1e-3;
+    Err(GenError::Invalid(format!(
+        "{what} {step:.3} mm leaves bands the tool cannot reach (at most {most:.3} mm for {whose})"
+    )))
+}
+
+/// Refuses by name a Face stepover wider than its tool clears (#8127).
+/// Only rows side by side can leave a band: a face that takes one row reads
+/// no stepover and passes. `width` is what the tool cuts flat at the face in
+/// one row (`Tool::face_width`: the diameter at the tip less two corner
+/// radii), which [`FaceParams`] does not carry; `face` itself asks with the
+/// diameter, the bound that holds for every tool.
+pub fn face_stepover_clears(region: &Region, p: &FaceParams, width: f64) -> Result<(), GenError> {
+    p.validate()?;
+    let Some((lo, hi)) = region.bounds() else {
+        return Ok(()); // the facing law refuses an empty footprint by name
+    };
+    rows_clear(face_rows(lo.y, hi.y, p)?.len(), p, width)
+}
+
+/// [`face_stepover_clears`] for a face of `rows` rows.
+pub(super) fn rows_clear(rows: usize, p: &FaceParams, width: f64) -> Result<(), GenError> {
+    if rows < 2 {
+        return Ok(());
+    }
+    let d = p.tool_diameter;
+    if width.is_nan() || width < MIN_STEP {
+        return Err(GenError::Invalid(format!(
+            "stepover {:.3} mm leaves ridges between the rows: the corner radius of the {d:.3} mm tool leaves it no flat to face with - use a flat end mill, or a bull-nose with a smaller corner radius",
+            p.stepover
+        )));
+    }
+    if width < d - 1e-9 {
+        let whose = format!("this tool: of its {d:.3} mm diameter, only the flat at the tip clears the face");
+        return within_reach("stepover", p.stepover, width, &whose);
+    }
+    within_reach("stepover", p.stepover, width, "this tool")
+}
+
+/// The Y of each row of a face over `lo..hi`, low to high.
+pub(super) fn face_rows(lo: f64, hi: f64, p: &FaceParams) -> Result<Vec<f64>, GenError> {
+    let (d, r, [o0, o1]) = (p.tool_diameter, p.tool_diameter * 0.5, p.edge_over);
+    if hi - lo + o0 + o1 > d {
+        return band(lo - o0, hi + o1, r, p.stepover);
+    }
+    // One pass. Centred, its flat (the diameter less two overruns) covers
+    // the band where both edges are free. With one free edge the band can be
+    // wider than the flat: the row then moves its flat to that edge (#8127).
+    // It goes less far past the other edge than the centred row does.
+    if hi - lo > d - 2.0 * o0.max(o1) {
+        if o1 == 0.0 && o0 > 0.0 {
+            return Ok(vec![lo - o0 + r]);
+        }
+        if o0 == 0.0 && o1 > 0.0 {
+            return Ok(vec![hi + o1 - r]);
+        }
+    }
+    band(lo, hi, r, p.stepover)
+}
 
 /// Row centers banding [a + r, b - r]: start at the low edge's coverage
 /// center, stride by `step`, and always end exactly at the high edge's

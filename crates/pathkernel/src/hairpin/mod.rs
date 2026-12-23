@@ -6,6 +6,8 @@
 //!   (G3): the uncut side is on the right of the travel.
 //! - The new material of each stroke is read over all its moves, with the
 //!   strokes cut in front order; the list of the plan is not a cut order.
+//!   Each stroke is read when it is made, and one more time against the paths
+//!   of the final plan (`plan.rs`).
 //! - A stroke is refused by name: [`HAIRPIN_NO_ROOM`], [`HAIRPIN_UNCUT`], [`HAIRPIN_LOAD`],
 //!   [`HAIRPIN_AHEAD`], [`HAIRPIN_LEAVES`], [`HAIRPIN_DIRECTION`] and [`BAD_HAIRPIN_INPUT`].
 
@@ -13,6 +15,9 @@ mod check;
 mod fit;
 mod load;
 mod path;
+mod plan;
+
+pub use plan::HairpinPlan;
 
 use crate::distance::DistanceField;
 use crate::order::BranchOrder;
@@ -239,19 +244,6 @@ impl Stroke {
     }
 }
 
-/// The output of the stage: the strokes, branch A first (by rank, then by front). The list is not a cut order: the rank of a branch can change from front to front, so a stroke can be in the list before a stroke of the front before it, and a cut in the order of the list can take two steps of new material. The link stage (b4) orders the strokes: a stroke of a front is cut only after the strokes of the fronts before it (the new material of each stroke is read in that order; law `hairpin_load`, `docs/decisions/7937-hairpin-list-order.md`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct HairpinPlan {
-    strokes: Vec<Stroke>,
-}
-
-impl HairpinPlan {
-    #[must_use]
-    pub fn strokes(&self) -> &[Stroke] {
-        &self.strokes
-    }
-}
-
 fn order_matches(field: &DistanceField, order: &BranchOrder) -> bool {
     let (ff, of) = (field.fronts(), order.fronts());
     ff.len() == of.len()
@@ -283,14 +275,8 @@ pub fn hairpin(r: &KernelRegion, field: &DistanceField, order: &BranchOrder, inp
             if let (Err(e), Some(i)) = (&result, from)
                 && [HAIRPIN_NO_ROOM, HAIRPIN_UNCUT, HAIRPIN_LOAD].contains(&e.reason())
             {
-                // The reading uses a copy. The stored biarc stays until the retry succeeds, and is dropped below.
-                let view = strokes_for_retry(&strokes, i);
-                result = fit::stroke(&ctx, fit::Job { s0: 0.0, ..job }, &view);
-                if let (Ok(_), Some(prev)) = (&result, strokes.get_mut(i)) {
-                    if prev.moves.last().is_some_and(|m| m.kind == MoveKind::Biarc) {
-                        prev.moves.pop();
-                    }
-                    prev.join = None;
+                result = retry(&mut strokes, i, |before| fit::stroke(&ctx, fit::Job { s0: 0.0, ..job }, before));
+                if result.is_ok() {
                     notes.push(Note::new(
                         Stage::Hairpin,
                         format!("front {k} branch {j}: the biarc of the stroke before lands where no cut fits, so it is dropped"),
@@ -320,8 +306,18 @@ pub fn hairpin(r: &KernelRegion, field: &DistanceField, order: &BranchOrder, inp
             });
         }
     }
-    strokes.sort_by_key(|s| (s.rank, s.front));
-    Ok(Verdict::Done { out: HairpinPlan { strokes }, fallbacks: Vec::new(), notes })
+    Ok(Verdict::Done { out: HairpinPlan::checked(strokes, input)?, fallbacks: Vec::new(), notes })
+}
+
+/// The second fit of a stroke that follows the stroke `prev`. `fit` gets only the list without the biarc of `prev`: the strokes are borrowed here, so it cannot read the stored ones (#7990). When the fit passes, the list that it read is the list that stays; when it is refused, nothing changes.
+fn retry(strokes: &mut Vec<Stroke>, prev: usize, fit: impl FnOnce(&[Stroke]) -> Result<fit::Done, Refusal>) -> Result<fit::Done, Refusal> {
+    let mut view = strokes_for_retry(strokes, prev);
+    let done = fit(&view)?;
+    if let Some(stroke) = view.get_mut(prev) {
+        stroke.join = None;
+    }
+    *strokes = view;
+    Ok(done)
 }
 
 /// The strokes the retry passes to the new-material reading of the stroke after `prev`. That stroke loses its last move when the move is a biarc: the retry drops the biarc when it succeeds, so the reading must not count a path the plan will not keep (#7939). The stored strokes are unchanged.

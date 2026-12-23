@@ -11,8 +11,10 @@
 // #7321: the Carbide Motion refusals cite Carbide 3D's public guide
 // "Supported G-codes" (behaviour only).
 // #8076: the indexed A is the design of our own linuxcnc.cps (#6743) and
-// grblhal.cps (#714), for Grbl builds that have an A axis.
-description = "Grbl 1.1 (3-axis mill, G20/G21 from the document, G2/G3, drill cycles written as G0/G1/G4 moves, M0 tool change; no G41/G42, no tapping, no probing; indexes the A of a Grbl 4-axis machine, not verified on a machine)";
+// grblhal.cps (#714), for Grbl builds that have an A axis. The turning A
+// (G93) is the design of linuxcnc.cps, with the stricter readings that
+// docs/decisions/8076-grbl-a-turning.md names.
+description = "Grbl 1.1 (3-axis mill, G20/G21 from the document, G2/G3, drill cycles written as G0/G1/G4 moves, M0 tool change; no G41/G42, no tapping, no probing; indexes and turns (G93) the A of a Grbl 4-axis machine, not verified on a machine)";
 vendor = "Camcraft";
 legal = "Original clean-room work; public documentation only";
 certificationLevel = 1;
@@ -250,7 +252,7 @@ function tiltOk(p) {  // this post is 3-axis: a tilted record is refused
 
 // ------------------------------------------------------ the 4th axis
 // #8076: on the machine model "Grbl 4-axis" (as grblhal.cps reads
-// "grblHAL 4-axis", #714) its one work-turning A about +X is INDEXED. Stock
+// "grblHAL 4-axis", #714) its one work-turning A about +X is written. Stock
 // Grbl 1.1 has three axes; the machine needs a build with an A. What turns
 // the A on is open, and the model name is the narrow reading of it. Sources:
 // docs/decisions/8076-grbl-indexed-a.md.
@@ -260,6 +262,7 @@ function tiltOk(p) {  // this post is 3-axis: a tilted record is refused
 //   a jog or the last program left the table.
 // - Then the moves are 3-axis, in the turned frame: the tip relative to
 //   the work offset turned by -A about X. So Y0 Z0 is the A centerline.
+// - An operation that turns A after its index: see "a turning A" below.
 // - What it cannot write is refused by name: see indexFor.
 // On any other machine, a stated A included, tiltOk judges a tilt as before.
 // A "Grbl 4-axis" whose A this post cannot turn gets the reason in the refusal.
@@ -307,30 +310,42 @@ function toolAngle(a0, b0, c0) {
 }
 // Before every motion: true when the record may post. The section's first
 // motion indexes A. `what` names a record that is no straight move.
+// In an operation that turns A, a later record at another angle sets aTurn
+// for onRapid / onLinear to post (see "a turning A" below).
 function indexFor(p, what) {
-  var ax = aRotary();
-  if (ax === null) return tiltOk(p);
+  aTurn = null;
+  if (aRotary() === null) return tiltOk(p);
   if (aRefused) return false;
   if (partTurned) {
     return aRefuse("the setup turns the part - this post does not index a turned setup; tilt the operations of one setup instead, or post the setup on a machine file without an A and clamp the part again");
   }
   if (Math.abs(wcsYaw) > A_EPS) return aRefuse("a work offset turned about Z on a machine with an A about X - the A centerline would leave the X axis");
-  if (sectionMode === "simultaneous 5-axis") return aRefuse("A turns inside the operation - the Grbl 1.1 post writes an indexed A only");
   var tilted = has(p.A) || has(p.B) || has(p.C), a = 0;
   if (tilted) {
     var a0 = Number(p.A) || 0, b0 = Number(p.B) || 0, c0 = Number(p.C) || 0;
     a = toolAngle(a0, b0, c0);
     if (a === null) return aRefuse("tilt A" + fa(a0) + " B" + fa(b0) + " C" + fa(c0) + " - an A about X cannot reach it, and the Grbl 1.1 post writes no B or C word");
     a = Number(fa(a));     // the frame turns by the angle that is written
+  } else if (sectionMode === A_TURNS && aSection !== null && aSection !== 0) {
+    // The app states A0 on the first upright move after a tilt. A move with
+    // no angle holds the last one there, but is upright in a `.cl` text.
+    return aRefuse((what || "move") + " without an A angle while A stands at A" + fa(aSection) + " in an operation that turns A - it can mean upright or the angle that stands; state A0 for an upright move");
   } else if (aSection !== null ? aSection !== 0 : (sectionMode === "3+2 indexed" || (previousA !== 0 && sectionMode !== "3-axis"))) {
     return aRefuse((what || "move") + " without an A angle in or after an indexed section - its pose is not stated");
   }
-  if (aSection !== null && a !== aSection) return aRefuse("A turns inside the operation - the Grbl 1.1 post writes an indexed A only");
+  if (aSection !== null) {
+    // The short way from the angle that stands, so a cut counts on past 180.
+    var d = a - aSection, to = Number(fa(aSection + d - 360 * Math.round(d / 360)));
+    if (to !== aSection) {
+      if (sectionMode !== A_TURNS) return aRefuse("A turns inside the operation - the Grbl 1.1 post turns A only in an operation that states the SectionMode " + A_TURNS);
+      if (what) return aRefuse(what + " while A turns - the Grbl 1.1 post turns A on straight moves only");
+      aTurn = { cut: to, index: a };
+      return true;
+    }
+  }
   if (a !== 0 && what) return aRefuse("indexed " + what + " - the Grbl 1.1 post writes straight moves only on an indexed A");
   if (aSection !== null) return true;
-  var t = ax.travel;
-  if (!t || !has(t[0]) || !has(t[1])) return aRefuse("the machine states no A travel - the post cannot check A" + fa(a));
-  if (a < t[0] || a > t[1]) return aRefuse("A" + fa(a) + " is outside the stated A travel " + fa(t[0]) + " to " + fa(t[1]));
+  if (!travelOk(a, "")) return false;
   var z = machineSafeZ();
   if (z === null) return aRefuse("the machine states no safe Z - A turns only at the Z axis's safe_retract (machine coordinates) of a machine that homes");
   block(["G53", "G0", "Z" + fu(z)]);
@@ -339,9 +354,16 @@ function indexFor(p, what) {
   xyUnknown = true;        // the turned frame has its own X Y
   return true;
 }
+function travelOk(a, more) {
+  var t = aRotary().travel;
+  if (!t || !has(t[0]) || !has(t[1])) return aRefuse("the machine states no A travel - the post cannot check A" + fa(a));
+  if (a < t[0] || a > t[1]) return aRefuse("A" + fa(a) + " is outside the stated A travel " + fa(t[0]) + " to " + fa(t[1]) + more);
+  return true;
+}
 // The tip in the turned frame, relative to the work offset (mm).
-function turnedTip(x, y, z) {
-  var t = aSection * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+function turnedTip(x, y, z) { return tipAt(x, y, z, aSection); }
+function tipAt(x, y, z, a) {
+  var t = a * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
   return [x - orgX, (y - orgY) * c + (z - orgZ) * s, (z - orgZ) * c - (y - orgY) * s];
 }
 function indexNotes() {  // the header, only on a machine this post indexes
@@ -350,6 +372,137 @@ function indexNotes() {  // the header, only on a machine this post indexes
   note("NEEDS A GRBL BUILD WITH AN A AXIS - STOCK GRBL 1.1 HAS THREE");
   note("HOME FIRST - A0 = PART UPRIGHT, +A TURNS ITS -Y FACE UP");
   note("WORK ZERO: Y0 Z0 ON THE A CENTERLINE");
+  if (typeof programTurnsInCut !== "undefined" && programTurnsInCut) {
+    note("A TURNS DURING A CUT: G93 INVERSE TIME, F ON EACH G1, THEN G94");
+    note("THE BUILD MUST SUPPORT G93 AND READ A IN DEGREES");
+  }
+}
+
+// ------------------------------------------------------ a turning A
+// #8076 slice 2: an operation that states A_TURNS (Rotary Parallel, Rotary
+// Guided) may change its A after the index. Straight moves only.
+// - A rapid that turns A is an index: Z to the machine's safe height, then
+//   `G0 A..` alone, within -180 to 180. Z stays up over a chain of them.
+//   X Y, then Z, go to the last one's end when the next move needs it.
+// - A feed that turns A is written in G93: the move takes 1/F minutes, and
+//   every G1 has its own F. F = the operation's feed / the length of the
+//   tip's path on the turning part, taken from the words as written. So a
+//   pure rotation is timed by the tip's arc. F is floored: never faster.
+//   In a cut A counts on past 180 (no rollover), inside the stated travel.
+// - X Y Z run straight while A turns, so the tip bows off the straight move
+//   on the part. The move is split until the bow is within TURN_TOL.
+// - G94 is stated again before any other motion and at the section's end,
+//   and the first feed after it must have its own F.
+// - Refused by name: see turnFeed and rateOk.
+var A_TURNS = "simultaneous 5-axis"; // the SectionMode of an operation that turns A
+var TURN_TOL = 0.005;    // mm (0.0002 in)
+var TURN_MAX = 256;      // pieces
+var aTurn = null;        // {cut, index}: the A of this record, when it turns A
+var aloft = null;        // the end of a rapid that turned A: Z is still at the safe height
+var g93 = false;         // the control is in G93
+var feedOwed = false;    // G93 has ended and no G94 feed has stated its F yet
+function g94() { if (g93) { block(["G94"]); g93 = false; feedOwed = true; } }
+function turnRapid(p) {
+  if (!travelOk(aTurn.index, "")) return;
+  if (aloft === null) block(["G53", "G0", "Z" + fu(machineSafeZ())]);
+  block(["G0", "A" + fa(aTurn.index)]);
+  aSection = aTurn.index;
+  aloft = [p.X, p.Y, p.Z];
+}
+function land() {  // from the safe height to the end of the last rapid
+  if (aloft === null) return;
+  var q = turnedTip(aloft[0], aloft[1], aloft[2]);
+  aloft = null;
+  block(["G0", w("X", q[0]), w("Y", q[1])]);
+  block(["G0", w("X", q[0]), w("Y", q[1]), w("Z", q[2])]);
+}
+// Before a G94 feed: G94, the height, and a feed rate of its own where the
+// F that stands is not one (it is a G93 F, or nobody stated it).
+function plainFeed(p) {
+  if (aRotary() === null) return true;
+  if ((feedOwed || g93 || sectionMode === A_TURNS) && !(p.FeedRate > 0 && ff(p.FeedRate) !== "0")) {
+    return aRefuse("a feed move with no feed rate in or after an operation that turns A");
+  }
+  g94();
+  feedOwed = false;
+  land();
+  return true;
+}
+function lerp3(a, b, u) { return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]; }
+// The largest bow (mm) of the move s -> e turning a0 -> a1 split in n: the
+// distance on the part between the tip's path and the straight move.
+function turnBow(s, e, a0, a1, n) {
+  var worst = 0;
+  for (var i = 0; i < n; i++) {
+    var u0 = i / n, u1 = (i + 1) / n, b0 = a0 + (a1 - a0) * u0, b1 = a0 + (a1 - a0) * u1;
+    var p0 = lerp3(s, e, u0), p1 = lerp3(s, e, u1);
+    var m0 = tipAt(p0[0], p0[1], p0[2], b0), m1 = tipAt(p1[0], p1[1], p1[2], b1);
+    for (var k = 1; k <= 3; k++) {  // both in the frame at this angle
+      var q = lerp3(p0, p1, k / 4), m = lerp3(m0, m1, k / 4), t = tipAt(q[0], q[1], q[2], b0 + (b1 - b0) * k / 4);
+      var dx = m[0] - t[0], dy = m[1] - t[1], dz = m[2] - t[2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (!(d <= worst)) worst = d;  // a NaN reads as the worst
+    }
+  }
+  return worst;
+}
+// The length (mm) of the tip's path on the part while the machine runs
+// m0 -> m1 straight and A turns da degrees: the integral of |v + w x m|,
+// by Simpson's rule.
+function turnLength(m0, m1, da) {
+  var r = da * Math.PI / 180, v = [m1[0] - m0[0], m1[1] - m0[1], m1[2] - m0[2]], sum = 0, N = 16;
+  for (var i = 0; i <= N; i++) {
+    var m = lerp3(m0, m1, i / N), dy = v[1] - r * m[2], dz = v[2] + r * m[1];
+    sum += (i === 0 || i === N ? 1 : (i % 2 ? 4 : 2)) * Math.sqrt(v[0] * v[0] + dy * dy + dz * dz);
+  }
+  return sum / (3 * N);
+}
+// The speed of each axis on one G93 line, against the max_normal_speed that
+// the machine file states for it. The post does not slow the cut by itself.
+function rateOk(d, F, feed) {
+  var names = ["X", "Y", "Z", "A"], lf = machine.linearFeeds || {}, sp = machine.rotaries[0].speeds || {};
+  for (var i = 0; i < 4; i++) {
+    if (d[i] === 0) continue;
+    var n = names[i], max = Number(n === "A" ? sp.normal : lf[n]), v = Math.abs(d[i]) * F;
+    if (!(max > 0)) return aRefuse("a feed that turns A moves " + n + ", and the machine states no feed rate limit for " + n + " (max_normal_speed) - the post cannot check it");
+    if (v > max * (1 + 1e-9)) {
+      return aRefuse("a feed that turns A runs " + n + " at " + Math.ceil(v) + ", over the " + trim(max.toFixed(3)) + (n === "A" ? " deg/min" : " mm/min") +
+        " that the machine states - at this move the feed can be " + Math.floor(feed * max / v) + " mm/min at most");
+    }
+  }
+  return true;
+}
+function turnFeed(p) {
+  var f = Number(p.FeedRate), a0 = aSection, a1 = aTurn.cut, u = inch ? 25.4 : 1;
+  if (!(f > 0)) return aRefuse("a feed that turns A has no feed rate");
+  if (Math.abs(a1 - a0) > 179.999) return aRefuse("a feed that turns A by a half turn in one move - its direction is not stated");
+  if (!travelOk(a1, " - A does not roll over: in a cut it counts on past 180")) return false;
+  var s = [p.StartX, p.StartY, p.StartZ], e = [p.X, p.Y, p.Z], n = 1;
+  while (n < TURN_MAX && !(turnBow(s, e, a0, a1, n) <= TURN_TOL)) n *= 2;
+  if (!(turnBow(s, e, a0, a1, n) <= TURN_TOL)) return aRefuse("a feed that turns A leaves its straight path by more than " + TURN_TOL + " mm in " + TURN_MAX + " pieces - shorten the moves of the toolpath");
+  var from = null, lines = [];
+  for (var i = 0; i <= n; i++) {
+    var b = i === 0 ? a0 : (i === n ? a1 : Number(fa(a0 + (a1 - a0) * i / n)));
+    var q = lerp3(s, e, i / n), m = tipAt(q[0], q[1], q[2], b), t = [fu(m[0]), fu(m[1]), fu(m[2]), fa(b)];
+    var at = [Number(t[0]) * u, Number(t[1]) * u, Number(t[2]) * u, Number(t[3])];
+    if (from !== null) {
+      var d = [at[0] - from[0], at[1] - from[1], at[2] - from[2], at[3] - from[3]];
+      if (d[0] === 0 && d[1] === 0 && d[2] === 0 && d[3] === 0) continue;  // under the output step
+      var L = turnLength(from, at, d[3]);
+      if (!(L > 1e-9)) return aRefuse("a feed that turns A moves the tip no distance on the part (it is on the A centerline) - a feed in mm/min gives the turn no time");
+      var F = Math.floor(f / L * 1000 + 1e-9) / 1000;
+      if (!(F > 0) || !isFinite(F)) return aRefuse("a feed that turns A would take over 1000 minutes - its G93 F cannot be written");
+      if (!rateOk(d, F, f)) return false;
+      lines.push(["G1", "X" + t[0], "Y" + t[1], "Z" + t[2], "A" + t[3], "F" + trim(F.toFixed(3))]);
+    }
+    from = at;
+  }
+  land();
+  for (var k = 0; k < lines.length; k++) {
+    block((g93 ? [] : ["G93"]).concat(lines[k]));
+    g93 = true;
+  }
+  aSection = a1;
+  return true;
 }
 
 // ------------------------------------------------------------ coolant
@@ -692,6 +845,8 @@ function endPreamble() {
   if (!sectionOpen) return;
   restorePlane();            // the plane never leaks past its section
   sectionOpen = false;
+  g94();                     // #8076: no section leaves G93 behind
+  aloft = null;              // Z is up already, and the next section states its own X Y
   previousA = aSection || 0; // #8076: the next section states its own pose
   aSection = null;
   sectionMode = "";
@@ -777,6 +932,7 @@ function xyFirst(x, y, z) {
 // the feed runs only the stretch it planned.
 function startXY(p) {  // false: refused (#1682), the caller writes nothing
   if (!xyUnknown) return true;
+  if (sectionMode === A_TURNS && aSection !== null) return aRefuse("the first move of an operation that turns A is a feed - the A angle of its start is not stated");
   if (aSection !== null) {   // #8076: the engine's modal start is in the last section's frame
     if (!(statedStart.StartX && statedStart.StartY && statedStart.StartZ)) return aRefuse("the first move after the index is a feed, and the section states no start point");
     if (!(p.FeedRate > 0)) return aRefuse("the first move after the index is a feed with no feed rate");
@@ -799,6 +955,9 @@ function onRapid() {
   startPreamble();
   seeZ(properties.Z);
   if (!indexFor(properties, "")) return;
+  g94();
+  if (aTurn !== null) { turnRapid(properties); return; }
+  land();
   if (!xyFirst(properties.X, properties.Y, properties.Z)) return;  // #1682: refused - the move is not written
   block(["G0"].concat(xyz(properties)));
 }
@@ -807,6 +966,8 @@ function onLinear() {
   seeZ(properties.Z); seeZ(properties.StartZ);
   if (!indexFor(properties, "")) return;
   if (spindleStopped("feed move G1")) return;
+  if (aTurn !== null) { turnFeed(properties); return; }
+  if (!plainFeed(properties)) return;
   if (!startXY(properties)) return;  // #1682: refused - the move is not written
   block(["G1"].concat(xyz(properties), [fw(properties.FeedRate)]));
   dwellAtBottom(properties.Z);
@@ -814,11 +975,14 @@ function onLinear() {
 function onCircular() {
   startPreamble();
   // #3442: an arc whose written ends coincide is no arc block (arcFate, PRELUDE).
+  // #8076: an arc that turns A is refused, also one too short to be written.
+  if (sectionMode === A_TURNS && aSection !== null && !indexFor(properties, "arc")) return;
   var fate = arcFate(arcWord, arcIncOf(fu));  // #3474: I J K are increments from the start
   if (fate !== "arc") { if (fate === "linear") onLinear(); return; }
   if (!indexFor(properties, "arc")) return;
   if (spindleStopped("arc move " + (properties.CircularDirection === "CW" ? "G2" : "G3"))) return;
   var p = properties;
+  if (!plainFeed(p)) return;
   seeZ(p.Z); seeZ(p.StartZ);
   if (!startXY(p)) return;  // #1682: refused - the move is not written
   var g = p.CircularDirection === "CW" ? "G2" : "G3";
@@ -917,6 +1081,7 @@ var pendingDwell = null; // {z, s}: the open hole's dwell, owed at its bottom
 function onCycle() {
   startPreamble();
   owedDwell();
+  if (aRotary() !== null && sectionMode === A_TURNS) { aRefuse("drill cycle in an operation that turns A - the Grbl 1.1 post turns A on straight moves only"); return; }
   if (aRotary() !== null && (sectionMode === "3+2 indexed" || aSection)) { aRefuse("indexed drill cycle - the Grbl 1.1 post writes straight moves only on an indexed A"); return; }
   var p = properties;
   seeZ(p.R);

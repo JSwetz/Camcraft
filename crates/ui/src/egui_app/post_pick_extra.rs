@@ -12,7 +12,7 @@ use std::sync::{Mutex, OnceLock};
 use camcraft_app::machine::Kind;
 use camcraft_app::posting;
 
-use super::matching::{fits_spec, MachineFilter, PostSpec};
+use super::matching::{why_not_spec, MachineFilter, Mismatch, PostSpec};
 
 #[derive(Clone, Debug, Default)]
 struct ExtraMeta {
@@ -59,10 +59,11 @@ fn meta_for(path: &Path) -> ExtraMeta {
     meta
 }
 
-pub(super) fn fits_extra(path: &Path, filter: &MachineFilter) -> bool {
+/// Why the `.cps` file at `path` does not match `filter`; `None`: it matches.
+pub(super) fn why_not_extra(path: &Path, filter: &MachineFilter) -> Option<Mismatch> {
     let meta = meta_for(path);
     let kind_ok = filter.kind.is_none_or(|k| meta.kind_ok(k));
-    fits_spec(filter, kind_ok, Some(meta.spec))
+    why_not_spec(filter, kind_ok, Some(meta.spec))
 }
 
 fn parse_header(text: &str) -> ExtraMeta {

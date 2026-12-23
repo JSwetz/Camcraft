@@ -60,6 +60,7 @@ pub(crate) fn update(ui: &egui::Ui, state: &mut State, over_view: bool) {
             moved = true;
         }
         if !open {
+            // PageUp and PageDown have one step, with or without Shift (#7558 Decision 5).
             match key {
                 Key::PageUp => state.cam.zoom(PAGE_ZOOM_IN_STEPS),
                 Key::PageDown => state.cam.zoom(PAGE_ZOOM_OUT_STEPS),

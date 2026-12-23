@@ -87,7 +87,7 @@ fn drill_op(at: (f64, f64), through: bool, bottom: Option<f64>) -> OpParams {
             stepped: false,
         }],
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 

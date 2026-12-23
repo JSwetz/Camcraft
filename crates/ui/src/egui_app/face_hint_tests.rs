@@ -212,9 +212,10 @@ fn stated_matches_automatic(stepover: f64, climb: bool) {
 
 #[test]
 fn stating_start_and_exit_keeps_an_odd_and_an_even_raster() {
-    // Stock 60 mm in Y, a 4 mm tool: stepover 8 mm is an even row count,
-    // stepover 7 mm is an odd one (the band from the low coverage centre).
-    stated_matches_automatic(8.0, true);
-    stated_matches_automatic(7.0, true);
-    stated_matches_automatic(8.0, false);
+    // Stock 60 mm in Y, a 4 mm tool: stepover 3 mm is an even row count (20),
+    // stepover 4 mm is an odd one (15; the band from the low coverage centre).
+    // #8127: a stepover over the 4 mm that the tool clears is refused.
+    stated_matches_automatic(3.0, true);
+    stated_matches_automatic(4.0, true);
+    stated_matches_automatic(3.0, false);
 }

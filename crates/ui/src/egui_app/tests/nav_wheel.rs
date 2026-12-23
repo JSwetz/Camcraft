@@ -219,7 +219,8 @@ fn ctrl_wheel_lines_are_left_out_of_the_smooth_off_sum() {
     };
     let ctx = egui::Context::default();
     ctx.begin_pass(egui::RawInput {
-        events: vec![wheel_ev(1.0, Modifiers::COMMAND), wheel_ev(2.0, Modifiers::NONE)],
+        // On macOS the Ctrl key alone sets `ctrl` and not `command`.
+        events: vec![wheel_ev(1.0, Modifiers::COMMAND), wheel_ev(4.0, Modifiers::CTRL), wheel_ev(2.0, Modifiers::NONE)],
         ..Default::default()
     });
     let off = WheelPrefs { smooth_wheel_zoom: false, ..WheelPrefs::default() };
@@ -258,8 +259,9 @@ fn wheel_speed_does_not_change_drag_zoom() {
     assert_eq!(drag_ratio(1.0), drag_ratio(4.0), "the speed is for the wheel only");
 }
 
-/// Two fingers that start at `c -/+ 35` px and spread to `c -/+ 70` px
-/// (a pinch of 2), as the touch tests send them.
+/// Two fingers that start at `c -/+ 35` px and spread to `c -/+ 40` px
+/// (a pinch of 8/7). The pinch stays inside the 0.5 to 2 clamp of
+/// `Camera::zoom`, so a speed factor on the pinch would change the ratio.
 fn touch_spread(h: &mut Harness<'static, ShellUi>, c: egui::Pos2) {
     const DEVICE: egui::TouchDeviceId = egui::TouchDeviceId(9);
     let touch = |id: u64, phase: egui::TouchPhase, pos: egui::Pos2| Event::Touch {
@@ -278,7 +280,7 @@ fn touch_spread(h: &mut Harness<'static, ShellUi>, c: egui::Pos2) {
     h.run();
     h.input_mut().events.push(touch(2, egui::TouchPhase::Start, b));
     h.run();
-    let (a2, b2) = (c + egui::vec2(-70.0, 0.0), c + egui::vec2(70.0, 0.0));
+    let (a2, b2) = (c + egui::vec2(-40.0, 0.0), c + egui::vec2(40.0, 0.0));
     h.input_mut().events.extend([touch(1, egui::TouchPhase::Move, a2), Event::PointerMoved(a2), touch(2, egui::TouchPhase::Move, b2)]);
     h.run();
     h.run_steps(2);

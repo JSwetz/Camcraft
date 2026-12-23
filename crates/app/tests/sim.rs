@@ -152,7 +152,7 @@ fn drilling_timeline_carries_every_cycle_dwell() {
         feed: 200.0,
         plunge_feed: 60.0,
         tool: &tool,
-        holes: &holes,
+        holes: &holes, deep: None,
     };
     let t = drilling::drill(&p).expect("drill");
     let sc = script([("D1", &t)], &tr());
@@ -202,7 +202,7 @@ fn two_operations_form_one_continuous_timeline() {
         feed: 200.0,
         plunge_feed: 60.0,
         tool: &tool,
-        holes: &holes,
+        holes: &holes, deep: None,
     };
     let d = drilling::drill(&dp).expect("drill");
 

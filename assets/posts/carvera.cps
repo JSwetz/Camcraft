@@ -7,7 +7,15 @@
 // repo's Clean-Room Protocol. Where M6 leaves the spindle (#1616): the
 // firmware's open GPL source on GitHub (MakeraInc/CarveraFirmware and
 // Carvera-Community/Carvera_Community_Firmware, ATCHandler.cpp and
-// Robot.cpp, read 2026-11-14), read for behavior only. The hook contract from Autodesk's published
+// Robot.cpp, read 2026-11-14), read for behavior only. Stop codes (#7930):
+// stock Makera firmware (MakeraInc/CarveraFirmware master, Robot.cpp
+// line 800 comments out M0; Player.cpp, GcodeDispatch.cpp and
+// SimpleShell.cpp handle neither M0 nor M1) and Makera's Supported Codes
+// wiki (wiki.makera.com, lists neither M0 nor M1) do not stop on M0 or M1.
+// Carvera-Community/Carvera_Community_Firmware (Dev, Robot.cpp line 1304)
+// also leaves M0 commented out, and handles M1 in Player.cpp line 407 only
+// during SD playback when Community-Firmware-only M334 is enabled. Read for
+// behavior only. The hook contract from Autodesk's published
 // post docs. No vendor post script text and no CAM post's output used;
 // original work. Structure follows our own tormach.cps; drilling as its
 // expanded chain follows our own heidenhain.cps.
@@ -23,7 +31,11 @@ axisInversion = true; // verified on the engine's mirrored stream for a flipped 
 workOffsetIndex = true; // reads PARAM WorkOffset as the 1-based offset number (#931)
 workOffsetMax = 6;      // G54..G59; extended offsets not verified for this firmware (#931)
 coolantModes = true; // reads PARAM Coolant (#869): the op's ask is posted, or refused by name
-afterModes = true;   // reads PARAM AfterOperation (M1 / M0) and PARAM SetupChange; Go home refused by name
+// No afterModes (#7930): stock Makera Carvera firmware implements neither
+// M0 nor M1 as a stop (M0 is commented out in Robot.cpp; M1 is unhandled),
+// so emitting either would run straight into the next setup with no pause.
+// Without afterModes, the engine refuses AfterOperation and SetupChange
+// asks by name (directing multi-setup jobs to One file per setup).
 programUnits = "mm"; // #902: millimetres only - the engine refuses an inch document by name
 endUnits = "note";   // #2189: mm-only firmware halts on G20; notes once when asked for inch
 explains = "paren"; // #1389: trailing RS-274 comments; shared helper guards their text
@@ -48,7 +60,7 @@ declaredOptions = {
   writeMachine: { type: "boolean", title: "Write machine header", group: "Header & comments", description: "Emit a comment naming the machine in the header", default: false },
   writeToolList: { type: "boolean", title: "Write tool list", group: "Header & comments", description: "Emit a summary comment per tool at program start", default: false },
   writeVersion: { type: "boolean", title: "Write post version", group: "Header & comments", description: "Emit post version metadata comment in the header", default: false },
-  optionalStop: { type: "boolean", title: "Optional stop (M1)", group: "Behavior", description: "Write M1 before tool changes after the first operation", default: false },
+  // No optionalStop (M1) option (#7930): stock Carvera firmware ignores M1.
 };
 
 // Determinism law: no timestamps, no randomness - the same stream
@@ -62,8 +74,6 @@ var spindleWait = false;   // TOOL, SECTION - the preamble writes them
 var toolWait = false;      // when the first motion needs them legal
 var tNo = 0;
 var loadedTool = null;     // #3445: the tool this program wrote M6 for; null = unknown
-var afterAsk = "";         // PARAM AfterOperation for this section
-var setupNext = null;      // PARAM SetupChange for this section
 var coolant = "";          // the M-code this section started, if any
 var coolantAsk = "flood";  // the section's PARAM Coolant (#869), flood when unstated
 var coolantOp = "";        // the section's OperationName, for refusals
@@ -91,7 +101,6 @@ function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
 function fw(v) { return has(v) ? "F" + ff(v) : ""; }
 var seqNum = 0;
 var seqNextForce = false;
-var secStarted = 0;
 function optBool(k, def) {
   return typeof postOptions !== "undefined" && postOptions && typeof postOptions[k] === "boolean" ? postOptions[k] : def;
 }
@@ -148,9 +157,7 @@ function writeHeaderExtras() {
 }
 function wo(letter, v, o) { return has(v) ? letter + fu(v - o) : ""; }  // axis word, origin-relative
 function arcWord(k, v) { return wo(k, v, k === "X" ? orgX : (k === "Y" ? orgY : orgZ)); }  // #3442: a position word as written, for arcFate
-var tipZ = null;  // #1647: the world Z of the last Z word written; null = unknown
-function zWord(v) { if (has(v)) tipZ = Number(v); return wo("Z", v, orgZ); }  // a written Z word
-function xyz(p) { return [wo("X", p.X, orgX), wo("Y", p.Y, orgY), zWord(p.Z)]; }
+function xyz(p) { return [wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ)]; }
 function msg(s) {  // counted warning where the host offers message()
   if (typeof message === "function") message(s); else writeln("(" + s + ")");
 }
@@ -353,8 +360,6 @@ function onParameter(name, value) {
   else if (name === "WcsFlip") wcsFlip = String(value || "");
   else if (name === "ClearancePlane") clearZ = has(value) ? Number(value) : null;  // #1616
   else if (name === "RetractPlane") hopZ = has(value) ? Number(value) : null;  // #1616
-  else if (name === "AfterOperation") afterAsk = String(value || "").trim().toLowerCase();
-  else if (name === "SetupChange") setupNext = clean(value);
 }
 
 function onSpindleSpeed() {
@@ -401,8 +406,6 @@ function smoothOff() {
 function startPreamble() {
   if (sectionOpen) return;
   sectionOpen = true;
-  var secIdx = secStarted;
-  secStarted += 1;
   if (optStr("showSequenceNumbers", "off") === "op-start") seqNextForce = true;
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
@@ -411,10 +414,9 @@ function startPreamble() {
   planeG = 17;
   if (toolWait) {
     toolNote();
-    // #3445: a tool this program already loaded, with no stop since, stays in
-    // the spindle: skip the redundant M6 (and its ATC / quick-changer re-probe).
+    // #3445: a tool this program already loaded stays in the spindle: skip
+    // the redundant M6 (and its ATC / quick-changer re-probe).
     if (loadedTool !== tNo) {
-      if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
       if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
       block(["M6", "T" + ni(tNo)]);
       loadedTool = tNo;
@@ -436,36 +438,6 @@ function startPreamble() {
   smoothOn();
 }
 
-function afterOp() {
-  var ask = afterAsk;
-  var next = setupNext;
-  afterAsk = "";
-  setupNext = null;
-  if (!ask) return;
-  if (next !== null && (ask === "optional-stop" || ask === "stop")) {
-    // #1647: lift Z before inviting the operator to re-clamp the part, to
-    // the section's work clearance (no G53 height is guessed, see the
-    // footer), never below a tip that already stands higher. With no
-    // clearance stated the stop is refused by name, not written unlifted.
-    var lz = traverseZ(tipZ);
-    if (lz === null) {
-      msg(coolantWho() + "setup change stop with no clearance height stated (no ClearancePlane or RetractPlane) - the post will not stop for a setup change without a Z lift");
-      loadedTool = null;
-      return;
-    }
-    block(["G0", zWord(lz)]);
-    note("SETUP CHANGE - NEXT: " + (next || "UNNAMED SETUP"));
-  }
-  // The operator may change or remove the tool at either stop (#3445).
-  if (ask === "optional-stop") { block(["M1"]); loadedTool = null; return; }
-  if (ask === "stop") { block(["M0"]); loadedTool = null; return; }
-  if (ask === "home") {
-    msg(coolantWho() + "going home after an operation is not posted by the Carvera post - pick Optional stop or Program stop");
-    return;
-  }
-  msg(coolantWho() + "unknown after-operation ask " + ask);
-}
-
 function endPreamble() {
   if (!sectionOpen) return;
   owedDwell();
@@ -479,7 +451,6 @@ function endPreamble() {
   spindleOn = false;
   probeSection = false;
   kindProbe = false;         // the next section states its own tool kind
-  afterOp();
 }
 
 function onSection() { startPreamble(); }
@@ -532,7 +503,7 @@ function xyFirst(x, y, z) {
     }
     return false;
   }
-  block(["G0", zWord(tz)]);
+  block(["G0", wo("Z", tz, orgZ)]);
   block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
   traversedAt = tz;
   xyUnknown = false;
@@ -545,7 +516,7 @@ function startXY(p) {  // false: refused (#1682), the caller writes nothing
   // #1616: not when the stated traverse height already is it.
   if (!xyUnknown && has(p.StartZ) && has(p.Z) && p.StartZ > p.Z &&
       !(has(traversedAt) && Math.abs(traversedAt - p.StartZ) < 1e-9)) {
-    block(["G0", zWord(p.StartZ)]);
+    block(["G0", wo("Z", p.StartZ, orgZ)]);
   }
   return true;
 }
@@ -576,7 +547,7 @@ function onCircular() {
   block([
     planeWord(planeOf(p)),
     p.CircularDirection === "CW" ? "G2" : "G3",
-    wo("X", p.X, orgX), wo("Y", p.Y, orgY), zWord(p.Z),
+    wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ),
   ].concat(centerWords(p)).concat([fw(p.FeedRate)]));
 }
 

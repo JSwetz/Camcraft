@@ -1,0 +1,277 @@
+# V2 parity: each parameter of each phase-1 kind on the V2 path planner
+
+Part of #4023 and #4895. Issue #8186.
+
+This file is the one inventory of the parameters of the phase-1 kinds
+(`PHASE1_KINDS`, `crates/app/src/operation/planner_switch.rs:17-34`) and
+their state on the V2 path planner (the path kernel, behind DEBUGGING V2
+PATHS). The rows read the code on `main` at the date of the last change of
+the file. An open pull request does not change a row until it merges.
+
+The columns:
+
+- **Old planner**: `yes` when a value of the parameter changes the path of
+  the old planner, or is refused by name, under some setting of the kind
+  (a field that the planner only copies, or only checks to be in range,
+  is `no`). For `picks` the test checks the cell against the pick
+  capability of the kind (`KindInfo::pick()`,
+  `crates/app/src/operation/pick_kinds.rs`); for `stepover` and
+  `optimal_load` against `PocketStrategy::steps_by_load()`. The section
+  "How the old-planner column was checked" at the end has the evidence of
+  each cell.
+- **V2**: one of `planned` (V2 plans each value), `partly planned` (V2
+  plans some values and refuses each other value by name), `refused by
+  name` (V2 refuses each value that is not the default, by name),
+  `ignored` (V2 does not read the parameter: the old planner reads it only
+  with an option that V2 refuses by name, so while that option is off no
+  value of it changes the path) or `not wired` (no V2 planner of the kind
+  is on `main`).
+- **What V2 does**: the values that V2 plans and the values that it refuses.
+- **Law, test or code**: the code of the refusal (file and line) or a test
+  that reads the parameter on V2, or `-` for a row that is `not wired`.
+- **Issue**: the open issue that plans the rest. A row that V2 does not
+  plan always names one.
+
+The test `crates/app/tests/view_prefs/v2_parity.rs` (binary
+`files_u_to_w`) reads this file. It fails when:
+
+- a field of `OpParams::Contour`, `OpParams::Pocket` or
+  `OpParams::Adaptive2D` (`crates/app/src/operation/types/params.rs`) has
+  no row, or a row names no field. A new field of one of these three
+  variants does not compile until its author names it in the test, and
+  then it needs a row here;
+- a row of the 2D Contour job inputs is missing or new: the test keeps
+  the list of the inputs;
+- a row has no state, or a record that is not a file and line range that
+  exists, or a test that exists (`module::name`, a `fn name(` in that
+  module's file);
+- a row that V2 does not plan names no issue;
+- the `picks` cell of the old planner does not match `KindInfo::pick()`,
+  or a `stepover` or `optimal_load` cell does not match
+  `PocketStrategy::steps_by_load()`, or a changed 2D Adaptive `stepover`
+  changes the old path while its cell reads `no`;
+- a phase-1 kind has no section, or a kind that has a V2 planner module in
+  `crates/app/src/operation/generate/v2/` still reads `not wired`. The PR
+  that adds such a module updates the section of its kind.
+
+The test is in the `view_prefs` suite. The quick gate selects it when a
+file of `crates/` changes; a change of this file alone runs it at the batch
+gate and at the cut, not in the quick gate.
+
+The paths of the code below are short forms: `app v2/contour.rs` is
+`crates/app/src/operation/generate/v2/contour.rs`, and `motion
+contour_v2.rs` is `crates/motion/src/machining2d/contour_v2.rs`. The tests
+`planner_compare` and `planner_compare_frames` are in
+`crates/app/tests/view_prefs/`, and `contour_v2_tests` is
+`crates/motion/src/machining2d/contour_v2_tests.rs`.
+
+## 2D Contour
+
+V2 plans the inside of picked closed walls that an earlier pass roughed
+(#7774). The kind issue is #4886.
+
+| Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
+|---|---|---|---|---|---|
+| `floor_stock` | yes | refused by name | 0 only | app v2/contour.rs:141 | #7778 |
+| `stock_to_leave` | yes | refused by name | 0 only | motion contour_v2.rs:84-86 | #7778 |
+| `clearance_z` | yes | planned | the rapid plane of the job | `contour_v2_tests::a_roughed_round_wall_gets_a_lap_to_the_wall_on_each_level` | #4886 |
+| `retract_z` | yes | planned | the plane above each plunge | `contour_v2_tests::a_roughed_round_wall_gets_a_lap_to_the_wall_on_each_level` | #4886 |
+| `top_z` | yes | planned | the first level | `planner_compare::v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest` | #4886 |
+| `bottom_z` | yes | planned | the last level | `planner_compare::v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest` | #4886 |
+| `stepdown` | yes | planned | the level ladder | `contour_v2_tests::a_roughed_round_wall_gets_a_lap_to_the_wall_on_each_level` | #4886 |
+| `feed` | yes | planned | the feed of the leads and the lap | motion contour_v2.rs:353-355 | #4886 |
+| `plunge_feed` | yes | planned | the feed of each plunge | motion contour_v2.rs:346 | #4886 |
+| `climb` | yes | partly planned | climb; conventional is refused | motion contour_v2.rs:81-83 | #7775 |
+| `side` | yes | partly planned | inside, and Auto that finds inside; outside is refused | motion contour_v2.rs:78-80, app v2/contour.rs:163-170 | #7775 |
+| `lead` | yes | partly planned | Arc; Perpendicular under In control and Wear (#7779); None, Linear, Tangential and Perpendicular otherwise are refused | motion contour_v2.rs:112-126 | #8182 |
+| `tolerance` | yes | planned | the corner places and the fit of the lap | motion contour_v2.rs:264, 273 | #4886 |
+| `tab_count` | yes | refused by name | 0 only | motion contour_v2.rs:87-89 | #7778 |
+| `tab_width` | yes | ignored | read only with tabs, which are refused | motion contour_v2.rs:64, 87-89 | #7778 |
+| `tab_height` | yes | ignored | read only with tabs, which are refused | motion contour_v2.rs:65, 87-89 | #7778 |
+| `entry` | yes | partly planned | Plunge in cleared material; Ramp, Helix and Arc are refused | motion contour_v2.rs:93-101 | #8183 |
+| `helix_radius` | yes | ignored | read only with the Helix entry, which is refused | motion contour_v2.rs:67, 93-101 | #8183 |
+| `blend_turns` | yes | refused by name | off only | motion contour_v2.rs:102-104 | #8184 |
+| `blend_radius` | yes | ignored | read only with blends, which are refused | motion contour_v2.rs:69, 102-104 | #8184 |
+| `links` | yes | partly planned | the level and pass links and the stay-down limit (#7781); the Plunge transition; Ramp, Helix and Arc transitions and each Lead in / Lead out approach setting that is not its default are refused | motion contour_v2.rs:129-145, `planner_compare_frames::v2_contour_plans_each_level_link_of_the_old_planner` | #8182, #8183 |
+| `tilt` | yes | refused by name | none only | app v2/contour.rs:142 | #7928 |
+| `chain_overrides` | yes | refused by name | none only | app v2/contour.rs:144 | #8185 |
+| `finish` | yes | refused by name | none only | app v2/contour.rs:143 | #7778 |
+| `finish_feed` | yes | refused by name | none only | app v2/contour.rs:143 | #7778 |
+| `picks` | yes | refused by name | no start pick and no exit pick | motion contour_v2.rs:105-110 | #7537 |
+
+Inputs of the job that are not fields of `OpParams::Contour`:
+
+| Input | V2 | Code | Issue |
+|---|---|---|---|
+| A whole model or the stock as the source | refused by name | app v2/contour.rs:153-155, motion contour_v2.rs:75-77 | #7780 |
+| Open chains | refused by name | app v2/contour.rs:157-159 | #7780 |
+| A DXF sketch source | refused by name | app v2/contour.rs:145 | #7780 |
+| Boundary settings | refused by name | app v2/contour.rs:146 | #7780 |
+| 'Do not touch' items | refused by name | app v2/contour.rs:147 | #7780 |
+| A tool that is not a flat end mill | refused by name | app v2/contour.rs:148 | #8185 |
+| A rotated WCS | planned | `planner_compare_frames::v2_contour_under_a_rotated_wcs_comes_to_the_wall_in_the_setup_frame` | #4886 |
+| Compensation In control or Wear | partly planned: with the Perpendicular lead only | `crates/motion/src/machining2d/contour_v2_comp.rs:39-46` | #8182 |
+| Cleared material of the earlier passes | partly planned: a wall that no earlier pass cleared is refused | `contour_v2_tests::a_wall_that_no_earlier_pass_cleared_is_refused` | #7782 |
+
+## 2D Pocket
+
+No V2 planner of 2D Pocket is on `main`. The wiring is #7786 (PR #7797).
+Each gap issue names the parameters that it plans.
+
+| Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
+|---|---|---|---|---|---|
+| `floor_stock` | yes | not wired | - | - | #7793 |
+| `stepover` | yes | not wired | - | - | #7786 |
+| `stock_to_leave` | yes | not wired | - | - | #7793 |
+| `clearance_z` | yes | not wired | - | - | #7786 |
+| `retract_z` | yes | not wired | - | - | #7786 |
+| `top_z` | yes | not wired | - | - | #7786, #7793 |
+| `bottom_z` | yes | not wired | - | - | #7786 |
+| `stepdown` | yes | not wired | - | - | #7786 |
+| `feed` | yes | not wired | - | - | #7786 |
+| `plunge_feed` | yes | not wired | - | - | #7786 |
+| `climb` | yes | not wired | - | - | #7795 |
+| `strategy` | yes | not wired | - | - | #7786, #7790 |
+| `entry` | yes | not wired | - | - | #7794 |
+| `helix_radius` | yes | not wired | - | - | #7794, #7786 |
+| `links` | yes | not wired | - | - | #7792, #7796 |
+| `optimal_load` | yes | not wired | - | - | #7786 |
+| `blend_turns` | yes | not wired | - | - | #7794 |
+| `blend_radius` | yes | not wired | - | - | #7794 |
+| `rest` | yes | not wired | - | - | #7795 |
+| `corner_relief` | yes | not wired | - | - | #7795 |
+| `tilt` | yes | not wired | - | - | #7796, #7945 |
+| `pass_start` | yes | not wired | - | - | #7794 |
+| `picks` | no | not wired | the old planner takes no start or exit pick (`PICK_OWED`) | - | #3325, #7794 |
+
+Inputs of the job that are not fields: islands and several outlines
+(#7791), sharp inside corners (#7792), a rotated WCS and compensation
+(#7796), Boundary, the other sources and the tool kinds (#7945), and the
+entry arcs as G2/G3 (#7438).
+
+## 2D Adaptive
+
+No V2 planner of 2D Adaptive is on `main`. The wiring is #7798 (PR #7894).
+
+| Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
+|---|---|---|---|---|---|
+| `stepover` | no | not wired | the old planner steps by `optimal_load`; `stepover` must be above 0 and changes no path (`PocketStrategy::steps_by_load`) | - | #7798 |
+| `stock_to_leave` | yes | not wired | - | - | #7801 |
+| `clearance_z` | yes | not wired | - | - | #7798 |
+| `retract_z` | yes | not wired | - | - | #7798 |
+| `top_z` | yes | not wired | - | - | #7798, #7801 |
+| `bottom_z` | yes | not wired | - | - | #7798 |
+| `stepdown` | yes | not wired | - | - | #7798 |
+| `feed` | yes | not wired | - | - | #7798 |
+| `plunge_feed` | yes | not wired | - | - | #7798 |
+| `climb` | yes | not wired | - | - | #7801 |
+| `entry` | yes | not wired | - | - | #7801 |
+| `helix_radius` | yes | not wired | - | - | #7801 |
+| `links` | yes | not wired | - | - | #7802 |
+| `optimal_load` | yes | not wired | - | - | #7798 |
+| `method` | yes | not wired | - | - | #7799 |
+| `troch` | yes | not wired | - | - | #7799 |
+| `blend_turns` | yes | not wired | - | - | #7801 |
+| `blend_radius` | yes | not wired | - | - | #7801 |
+| `rest` | yes | not wired | - | - | #7801 |
+| `corner_relief` | yes | not wired | - | - | #7801 |
+| `tilt` | yes | not wired | - | - | #7802 |
+| `pass_start` | yes | not wired | - | - | #7801 |
+| `picks` | yes | not wired | the old planner takes a start pick; an exit pick is refused by name (#3327) | - | #7801 |
+
+Inputs of the job that are not fields: straight walls, outlines that are
+not star-shaped, islands and several outlines (#7800), and a rotated WCS,
+compensation, Boundary, the other sources and the tool kinds (#7802). The
+old planner's fallback to offset rings is #7377.
+
+## 2D Offset
+
+All parameters: not wired. Kind issue #4884.
+
+## Face
+
+All parameters: not wired. Kind issue #4885.
+
+## Circular
+
+All parameters: not wired. Kind issue #4888.
+
+## Bore
+
+All parameters: not wired. Kind issue #4889.
+
+## Thread
+
+All parameters: not wired. Kind issue #4890.
+
+## Trace
+
+All parameters: not wired. Kind issue #4891.
+
+## Engrave
+
+All parameters: not wired. Kind issue #4892.
+
+## 2D Chamfer
+
+All parameters: not wired. Kind issue #4893.
+
+## V-Carve
+
+All parameters: not wired. Kind issue #4894.
+
+## Slot
+
+All parameters: not wired. Kind issue #4896.
+
+## Trochoidal slot
+
+All parameters: not wired. Kind issue #4897.
+
+## Slot Undercut
+
+All parameters: not wired. Kind issue #4898.
+
+## 3D Pocket
+
+All parameters: not wired. Kind issue #4887.
+
+## How the old-planner column was checked
+
+Each `yes` cell of 2D Contour, 2D Pocket and 2D Adaptive was checked on
+`main` (2026-12-22) with a probe. The probe generates the old path of a
+picked square pocket (and of a picked round pocket for `tolerance` and
+2D Adaptive `stepover`) with one value and with a second value of the
+field, and compares the moves. A field that is read only under another
+option was probed with that option on:
+
+| Kind | Fields | Setting of the probe |
+|---|---|---|
+| 2D Contour | `retract_z` | Retract level and pass links |
+| 2D Contour | `tolerance` | the round pocket (the square one has no arc to fit) |
+| 2D Contour | `tab_width`, `tab_height` | tabs on |
+| 2D Contour | `helix_radius` | the Helix entry |
+| 2D Contour | `blend_radius` | blends on |
+| 2D Contour | `finish_feed` | the finish sequence on |
+| 2D Pocket | `optimal_load` | the Offset rings strategy (`steps_by_load`) |
+| 2D Pocket | `pass_start` | the Waterline strategy |
+| 2D Pocket, 2D Adaptive | `helix_radius`, `blend_radius` | the Helix entry, blends on |
+| 2D Adaptive | `retract_z` | Retract level and pass links |
+| 2D Adaptive | `plunge_feed` | the Plunge entry |
+| 2D Adaptive | `troch` | the Trochoidal method |
+
+A value that the old planner refuses by name on the probe job counts as
+read: 2D Contour `side` (Outside on a hole), `tilt` of the three kinds (a
+tilted plane on a picked selection), `corner_relief` of 2D Pocket and 2D
+Adaptive (the relief leaves the stock), and 2D Adaptive `rest` (an entered
+previous tool; the previous-operations source plans). 2D Contour
+`chain_overrides` is read by the sketch contour
+(`crates/app/src/operation/contour_sketch_pick.rs:328-330`) and was not
+probed. The `picks` cells follow `KindInfo::pick()`.
+
+Result: each other field changed the path. 2D Adaptive `stepover` did
+not: 2 against 3 and 0.5 against 50 give the same moves on the square
+pocket with Spiral, 2 against 3 with Trochoidal, and 0.5 against 3 on the
+round pocket. Its cell is `no`, and the test
+`v2_parity_adaptive_stepover_changes_no_old_path` keeps it so.
+

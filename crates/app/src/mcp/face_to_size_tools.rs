@@ -87,7 +87,7 @@ fn s_face_to_size() -> Value {
             "top_z": { "type": "number", "description": "The Z of the first pass's top, program Z, mm." },
             "final_z": { "type": "number", "description": "The finished Z, program Z, mm; below top_z." },
             "stepdown": { "type": "number", "description": "Depth per pass, mm." },
-            "stepover": { "type": "number", "description": "Radial stepover between rows, mm; not wider than the tool." },
+            "stepover": { "type": "number", "description": "Radial stepover between rows, mm; not wider than the tool clears in one row (its cutting diameter at the tip, DC for an indexable mill, less two corner radii)." },
             "climb": { "type": "boolean", "description": "Climb cut (default true); false cuts conventional." },
             "feed": { "type": "number", "description": "Cutting feed, mm/min (default 1200)." },
             "plunge_feed": { "type": "number", "description": "Plunge feed, mm/min (default 300)." },

@@ -64,7 +64,7 @@ fn cycle_anchors_follow_their_copy() {
         entry_z: 0.0,
         peck: 0.0,
         dwell: 0.0,
-        first_move: 1,
+        first_move: 1, deep: None,
     });
     let n = tp.moves.len();
     let out = copies(&tp, &[[0.0; 3], [20.0, 0.0, 0.0], [40.0, 0.0, 0.0]], 10.0).expect("joins");

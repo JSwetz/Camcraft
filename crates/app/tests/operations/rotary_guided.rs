@@ -22,6 +22,8 @@
 
 #[path = "rotary_guided/golden.rs"]
 mod golden;
+#[path = "rotary_guided/grbl.rs"]
+mod grbl;
 #[path = "rotary_guided/leads.rs"]
 mod leads;
 #[path = "rotary_guided/refusals.rs"]

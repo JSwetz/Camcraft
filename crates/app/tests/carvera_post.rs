@@ -99,7 +99,7 @@ fn a_two_tool_pocket_posts_in_the_carveras_own_words() {
     }
     assert_eq!(p.lines().last(), Some("M2"), "the program ends M2 (M30 is no action on a Carvera):\n{p}");
     // Words the firmware's tables do not list are never written.
-    for word in ["G43", "G49", "G40", "G80", "G91.1", "G20", "M8", "M30", "G53"] {
+    for word in ["G43", "G49", "G40", "G80", "G91.1", "G20", "M0", "M1", "M8", "M30", "G53"] {
         assert!(!p.split_whitespace().any(|w| w == word), "`{word}` is not a Carvera word:\n{p}");
     }
     common::write_golden("nc/carvera/two_tool_pocket.nc", p);
@@ -158,7 +158,7 @@ fn sections_stream(sections: &[(u32, &str)]) -> String {
 }
 
 #[test]
-fn repeated_same_tool_writes_one_m6_and_reloads_after_stop() {
+fn repeated_same_tool_writes_one_m6_and_stops_are_refused() {
     fn m6s(p: &str) -> Vec<&str> {
         p.lines().filter(|l| l.starts_with("M6 T")).collect()
     }
@@ -178,32 +178,29 @@ fn repeated_same_tool_writes_one_m6_and_reloads_after_stop() {
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert_eq!(m6s(&out.program), ["M6 T11", "M6 T31", "M6 T11"], "{}", out.program);
 
-    // Program stop (M0) and optional stop (M1) each emit their code and reload the tool next section.
-    let out = post(&carvera(), &sections_stream(&[(11, "stop"), (11, "")]));
-    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(out.program.lines().any(|l| l == "M0"), "{}", out.program);
-    assert_eq!(m6s(&out.program), ["M6 T11", "M6 T11"], "{}", out.program);
-
-    let out = post(&carvera(), &sections_stream(&[(11, "optional-stop"), (11, "")]));
-    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(out.program.lines().any(|l| l == "M1"), "{}", out.program);
-    assert_eq!(m6s(&out.program), ["M6 T11", "M6 T11"], "{}", out.program);
-
-    // Go home is still refused by name.
-    let out = post(&carvera(), &sections_stream(&[(11, "home")]));
-    assert!(out.warnings.iter().any(|w| w.contains("going home")), "{:?}", out.warnings);
+    // #7930: stock Makera Carvera firmware implements neither M0 nor M1 as a stop;
+    // every AfterOperation stop or home ask is refused by name and never writes M0 or M1.
+    for (ask, forbidden) in [("stop", "M0"), ("optional-stop", "M1"), ("home", "G28")] {
+        let out = post(&carvera(), &sections_stream(&[(11, ask), (11, "")]));
+        assert!(out.warnings.iter().any(|w| w.contains("afterModes")), "{ask}: {:?}", out.warnings);
+        assert!(
+            !out.program.split_whitespace().any(|w| w == forbidden),
+            "{ask}: must never write {forbidden}:\n{}",
+            out.program
+        );
+    }
 }
 
 #[test]
-fn setup_change_comment_sanitizes_comment_delimiters_and_realtime_chars() {
+fn setup_change_stop_and_optional_stop_option_are_refused_by_name() {
     use cnc::Record as R;
     let recs = vec![
         R::Param { name: "OperationName".into(), value: json!("Op1") },
         R::Param { name: "Coolant".into(), value: json!("off") },
         R::Param { name: "SpindleSpeed".into(), value: json!(12000) },
         R::Param { name: "ClearancePlane".into(), value: json!(5.0) },
+        R::Param { name: "SetupChange".into(), value: json!("Setup2") },
         R::Param { name: "AfterOperation".into(), value: json!("stop") },
-        R::Param { name: "SetupChange".into(), value: json!("A) M3 S24000 (B; !~?%") },
         R::Tool { number: 11, name: "T11 FLAT".into() },
         R::Section { begin: true },
         mv(MoveKind::Rapid, 5.0, 5.0, 5.0, None),
@@ -213,21 +210,19 @@ fn setup_change_comment_sanitizes_comment_delimiters_and_realtime_chars() {
         R::Section { begin: false },
     ];
     let out = post(&carvera(), &cnc::serialize(&recs));
-    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    let setup_line = out
-        .program
-        .lines()
-        .find(|l| l.contains("SETUP CHANGE - NEXT:"))
-        .expect("setup change comment emitted");
-    assert!(setup_line.starts_with('(') && setup_line.ends_with(')'), "{setup_line}");
-    let inner = &setup_line[1..setup_line.len() - 1];
     assert!(
-        !inner.contains(['(', ')', ';', '%', '!', '~', '?']),
-        "setup comment must strip delimiters and Grbl realtime chars: {setup_line}"
+        out.warnings.iter().any(|w| w.contains("Setup2") && w.contains("afterModes")),
+        "setup change stop must be refused by name: {:?}",
+        out.warnings
     );
+    assert!(!out.program.split_whitespace().any(|w| w == "M0" || w == "M1"), "{}", out.program);
+    assert!(!out.program.contains("SETUP CHANGE"), "{}", out.program);
+
+    // #7930: optionalStop (M1) is not offered in declaredOptions for Carvera.
+    let schema = camcraft_app::post::options::declared_options(&read("assets/posts/carvera.cps"))
+        .expect("carvera declaredOptions");
     assert!(
-        !out.program.lines().any(|l| !l.starts_with('(') && l.contains("S24000")),
-        "setup name must not inject live G-code:\n{}",
-        out.program
+        !schema.iter().any(|o| o.key == "optionalStop"),
+        "Carvera must not declare optionalStop (M1)"
     );
 }

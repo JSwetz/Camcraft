@@ -6,10 +6,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // remains refused. The chain must run its steps sequentially - a v1
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v101
-    // and #7127's v102 and #6137's v103 read natively.
-    file.version = super::contour_tab_version::read_natively(super::max_chip_load_version::read_natively(super::manual_load_version::read_natively(
-        super::op_spindle_version::read_natively(super::tip_form_read_version(file.version)),
-    ))); // #7882's v104 too
+    // and #7127's v102, #6137's v103, #7882's v104 and #4095's v108 read natively.
+    file.version = super::deep_peck_version::read_natively(super::contour_tab_version::read_natively(super::max_chip_load_version::read_natively(
+        super::manual_load_version::read_natively(super::op_spindle_version::read_natively(super::tip_form_read_version(file.version))),
+    )));
     // #6509 (v100), then #6132 (v99) and #4718 (v98): conditional steps read natively.
     super::edge_follow_dto::normalize_conditional_versions(&mut file);
     let from = file.version;

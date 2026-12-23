@@ -76,6 +76,8 @@ pub struct Row {
     pub from: String,
     /// "vendor · kind · units · control", each where the file states it.
     pub about: String,
+    /// The display wording of the Kind property, when recognized.
+    pub kind_label: Option<String>,
     /// The validation line.
     pub verdict: String,
 }

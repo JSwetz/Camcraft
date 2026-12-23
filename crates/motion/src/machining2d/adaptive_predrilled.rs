@@ -12,8 +12,6 @@
 //!
 //! A hole seats the plan only when
 //! - the pass start is Auto (Inside and Outside keep their own start);
-//! - the tool is centre-cutting (the plunge law cannot yet read a hole
-//!   the tool did not cut);
 //! - its centre stands inside the cutter-centre area, off the wall;
 //! - it is proved open to the LAST cut level: a shallower hole would
 //!   leave the lower levels with an entry the plan did not count on.
@@ -51,9 +49,6 @@ const Z_EPS: f64 = 1e-6;
 pub(super) fn seat(center: &Region, p: &PocketParams, holes: &[PreHole], start: PassStart) -> Result<Result<EntryRoom, String>, GenError> {
     if start != PassStart::Auto {
         return Ok(Err(format!("Pass starts at {} keeps its own start", start.label())));
-    }
-    if !p.links.approach.center_cutting {
-        return Ok(Err("the tool is not centre-cutting, and the plunge law cannot yet read a hole it did not cut".to_owned()));
     }
     let last = cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?.into_iter().fold(f64::INFINITY, f64::min);
     if !last.is_finite() {

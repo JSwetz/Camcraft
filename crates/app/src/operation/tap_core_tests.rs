@@ -29,7 +29,7 @@ fn drill() -> (Tool, OpParams) {
         plunge_feed: 80.0,
         holes: vec![hole(0.0), hole(20.0)],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     (Tool { diameter: 6.8, ..tool }, params)
 }

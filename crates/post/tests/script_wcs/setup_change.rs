@@ -4,7 +4,7 @@
 //! assets/posts/doosan-dnm.cps, assets/posts/sinumerik.cps,
 //! assets/posts/heidenhain.cps, assets/posts/grblhal.cps, assets/posts/tinyg.cps,
 //! assets/posts/fanuc.cps, assets/posts/tormach.cps, assets/posts/linuxcnc.cps,
-//! assets/posts/carvera.cps, camcraft_post::post::engine.
+//! camcraft_post::post::engine.
 
 #[path = "setup_change/tool_change_retract.rs"]
 mod tool_change_retract; // #4341: Z up before a later tool change's G49
@@ -17,7 +17,7 @@ use camcraft_post::post::{AfterOperation, Dump, cnc, dump, engine};
 use serde_json::{Value, json};
 use std::path::Path;
 
-const POSTS: &[&str] = &["haas", "mazak", "doosan-dnm", "sinumerik", "heidenhain", "grblhal", "tinyg", "carvera"];
+const POSTS: &[&str] = &["haas", "mazak", "doosan-dnm", "sinumerik", "heidenhain", "grblhal", "tinyg"];
 
 fn read(rel: &str) -> String {
     std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel))
@@ -101,11 +101,6 @@ fn pin(stem: &str, name: &str, displayed: &str, stops: &[(AfterOperation, &str)]
                 assert!(has_block(lift, &["G00", "Z+20"]), "{stem}: clearance in the work offset before note:\n{first}");
                 assert!(!has_block(lift, &["G53"]) && !has_block(lift, &["M91"]), "no guessed machine datum: {first}");
             }
-            // #7264: the Carvera states no G53 height; it lifts to the work clearance.
-            "carvera" => {
-                assert!(has_block(lift, &["G0", "Z20"]), "{stem}: clearance in the work offset before note:\n{first}");
-                assert!(!lift.contains("G53") && !lift.contains("G28"), "no guessed machine datum: {first}");
-            }
             _ => unreachable!(),
         }
         for l in first.lines() {
@@ -145,7 +140,6 @@ pin_post!(sinumerik_setup_change_retracts_and_names_next, "sinumerik");
 pin_post!(heidenhain_setup_change_retracts_and_names_next, "heidenhain");
 pin_post!(grblhal_setup_change_retracts_and_names_next, "grblhal");
 pin_post!(tinyg_setup_change_retracts_and_names_next, "tinyg");
-pin_post!(carvera_setup_change_retracts_and_names_next, "carvera");
 
 // A permitted name can disappear entirely in comment cleaning. Each stop mode
 // has its own pin so both bypasses are visible when the handler is regressed.
@@ -166,7 +160,6 @@ pin_empty_setup_name!(sinumerik_empty_setup_name_m0, sinumerik_empty_setup_name_
 pin_empty_setup_name!(heidenhain_empty_setup_name_m0, heidenhain_empty_setup_name_m1, "heidenhain");
 pin_empty_setup_name!(grblhal_empty_setup_name_m0, grblhal_empty_setup_name_m1, "grblhal");
 pin_empty_setup_name!(tinyg_empty_setup_name_m0, tinyg_empty_setup_name_m1, "tinyg");
-pin_empty_setup_name!(carvera_empty_setup_name_m0, carvera_empty_setup_name_m1, "carvera");
 
 #[test]
 fn ordinary_stops_do_not_add_setup_change_motion() {
@@ -222,47 +215,6 @@ fn heidenhain_setup_change_never_lowers_a_tip_already_above_clearance() {
     let first = gap(&out.program, "Cut2");
     assert!(has_block(&first, &["G00", "Z+35"]), "keep the higher tip position: {first}");
     assert!(!has_block(&first, &["G00", "Z+20"]), "never descend at setup change: {first}");
-}
-
-/// The first section with its last move ending at world Z `z`.
-fn records_ending_at(z: f64) -> Vec<cnc::Record> {
-    let mut r = records(AfterOperation::ProgramStop, Some("Flip B"));
-    let end = r.iter().position(|v| matches!(v, cnc::Record::Section { begin: false })).expect("end");
-    let last = r[..end].iter_mut().rev().find_map(|v| match v {
-        cnc::Record::Move(m) => Some(m), _ => None,
-    }).expect("last move");
-    last.z = z;
-    r
-}
-
-// #7264: the tool at cut depth (no rapid up at the section's end) is lifted
-// to the work clearance; a tip above it is never lowered.
-#[test]
-fn carvera_setup_change_lifts_from_depth_and_never_lowers_a_higher_tip() {
-    for (z, want, never) in [(10.0, "Z20", None), (40.0, "Z35", Some("Z20"))] {
-        let out = post("carvera", &machine(), &records_ending_at(z));
-        assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-        let first = gap(&out.program, "Cut2");
-        let note = first.find("SETUP CHANGE").expect("note");
-        assert!(has_block(&first[..note], &["G0", want]), "lift to {want} before the note: {first}");
-        if let Some(n) = never { assert!(!has_block(&first, &["G0", n]), "never descend at setup change: {first}"); }
-    }
-}
-
-#[test]
-fn carvera_setup_change_refuses_an_unstated_clearance_by_name() {
-    let mut r = records(AfterOperation::ProgramStop, Some("Flip B"));
-    let end = r.iter().position(|v| matches!(v, cnc::Record::Section { begin: false })).expect("end");
-    for record in &mut r[..end] {
-        if let cnc::Record::Param { name, .. } = record
-            && (name == "ClearancePlane" || name == "RetractPlane") {
-            *name = "Unused".into();
-        }
-    }
-    let out = post("carvera", &machine(), &r);
-    assert!(out.warnings.iter().any(|w| w.contains("Cut1") && w.contains("setup change")), "named refusal: {:?}", out.warnings);
-    let first = gap(&out.program, "Cut2");
-    assert!(!first.contains("SETUP CHANGE") && !has_block(&first, &["M0"]), "no unlifted invitation to change setup: {first}");
 }
 
 #[test]

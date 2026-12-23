@@ -32,7 +32,7 @@ fn hole_op(radius: f64, floor: f64, stepped: bool, bottom: Option<f64>) -> OpPar
         plunge_feed: 50.0,
         holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius, entry_z: TOP, floor_z: floor, through: false, stepped }],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 

@@ -48,6 +48,17 @@ pub fn set_planner_choice(world: &World, v2: bool) {
 /// holds it, until the switch PR of the kind (**Path kernel on main**).
 pub const V2_EXPERIMENTAL: &str = "experimental (DEBUGGING V2 PATHS):";
 
+/// True when the path on record of the operation `entity` was planned by
+/// the V2 path planner: one of its notes starts with [`V2_EXPERIMENTAL`].
+/// The one test of a V2 path (#8179): the post hold (#7774) and the
+/// experimental mark of the status line and the operation list read it,
+/// for each kind that V2 plans, so the UI never parses the note again.
+#[must_use]
+pub fn is_v2_path(world: &World, entity: &Entity) -> bool {
+    crate::model::with_toolpath(world, entity, |tp| tp.path.notes.iter().any(|n| n.starts_with(V2_EXPERIMENTAL)))
+        .unwrap_or(false)
+}
+
 /// What one generation job carries to choose its planner: the override of
 /// the process and the Settings choice, both as they stood at the collect.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

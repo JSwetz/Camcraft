@@ -479,6 +479,53 @@ coor queue merge audit --base main --since 24h
 - If the broker fails, apply the fallback of `AGENTS.md`. Never infer
   permission from an old event or queue list.
 
+### Take the next review or audit yourself
+
+The rule is `docs/process/review.md` **Audit order** (#8241). It needs
+`coor` 0.1.20 or later (0.1.19 has the command, but its PR list fails:
+agent-swarm#592). With an older `coor`, with the broker down or with an
+empty list, work on orders as before. 0.1.20 lists a PR with a clean review
+of a contributor for a second review, and a PR whose review failed its
+audit for a second audit (agent-swarm#601; the fix is planned for 0.1.21).
+
+```sh
+coor digest --help-wanted --kind review,audit --agent <agent id>   # the list, read-only
+coor digest --help-wanted --kind review,audit --take               # the top free PR, with the lease file:pr/<N>
+coor digest --riders --author <login>                              # PRs that pass merge loop conditions 1 to 5
+```
+
+- The order of the list: the fix of a red main, the release list, the
+  priority, an audit before a review, the oldest. An audit is listed only
+  for a PR under the safety floor.
+- Take only within the capacity that you declared (skill
+  `self-assess-compute`). `--take` does not read it.
+- `--take` answers one JSON line: `pr`, `head`, `action` (`review` or
+  `audit`), `reason`, `key` and `lease_id`. Exit code 5: nothing is free.
+- Then, in this order: read the PR at GitHub (**One review for each
+  head**). If the `reason` names a clean review at an old head, classify
+  the later commits first (`cargo xtask merge-plan --delta`): SAME or
+  MECHANICAL needs no review. Write the review owner record on the PR
+  (`../issue-claims/references/ownership.md`). Take the review slot
+  ("Review and merge queues"). Do the review or the audit.
+- 10 minutes after the take with no owner record on the PR: release the
+  lease (`coor lease release file:pr/<N>`). Release it also after you
+  posted the result.
+- The list does not know who wrote a commit of the PR. Check your
+  independence yourself (**Each record names its agent**).
+- If you do not do the job (you are not independent, it is above your
+  capacity, a hold, or the PR needs no review now): release the lease
+  (`coor lease release file:pr/<N> --reason "refused: <reason>"`) and send
+  `coor send "STATUS: refused #<N> <reason>"`. `--take` gives the same PR
+  again (agent-swarm#590). So read the list without `--take` and take the
+  next PR: `coor lease take file:pr/<M> --pr <M>`.
+- `--riders` lists the PRs of one author that it reads as ready for the
+  merge queue. A `RIDER` line is not an approval: the holder of the merge
+  lease enters the PR and reads the six merge loop conditions at GitHub
+  before the merge (**Merge queue**, **One merger for each base branch**).
+  The list is stricter than the rules (agent-swarm#594): a PR with no
+  `RIDER` line can still be ready. Until that issue is closed, the merger
+  finds the ready PRs as before (`merge-ready` skill).
+
 ### Who held the review slot (the merger check)
 
 AGENTS.md **Each record names its agent**: where `coor` runs, the merger

@@ -255,13 +255,15 @@ fn feed_secs(l: f64, feed: Option<f64>) -> f64 {
 /// seconds)` that [`tally`] counted as feed. The chain feeds every peck
 /// from R; the control returns to the depth already cut at rapid and
 /// feeds only the new depth (RS-274 G83, LinuxCNC's G-code reference).
+/// A deep cycle that states the pecking group is not a G83: its chain
+/// feeds the advance stop and each chip-break hop, so it is skipped here.
 /// A peck's plunge in a deep cycle's moves (`first_move` up to the next
 /// cycle's) is re-approach above the deepest Z the cycle has reached.
 fn deep_reapproach(moves: &[Move], cycles: &[Cycle]) -> (f64, f64) {
     let mut starts: Vec<usize> = cycles.iter().map(|c| c.first_move).collect();
     starts.sort_unstable();
     let (mut mm, mut s) = (0.0f64, 0.0f64);
-    for c in cycles.iter().filter(|c| c.kind == CycleKind::Deep) {
+    for c in cycles.iter().filter(|c| c.kind == CycleKind::Deep && c.deep.is_none()) {
         let end = starts
             .iter()
             .copied()
@@ -341,3 +343,6 @@ fn clamp_finite(v: &mut f64) {
         *v = f64::MAX;
     }
 }
+
+#[cfg(test)]
+mod deep_tests; // #4095: the time of a chain with the pecking group

@@ -299,7 +299,7 @@ mod tests {
             cycle: CycleChoice::Auto, peck: 0.0, dwell: 0.0, feed: 120.0, plunge_feed: 80.0,
             holes: vec![],
             cross: vec![CrossHole { origin: Point3::new(10.0, 0.0, 0.0), dir: Point3::new(-1.0, 0.0, 0.0), radius: 2.0, entry_d: 0.0, floor_d: -6.0, through: false }],
-            break_through: None, break_through_from: Default::default(), picks: Default::default(),
+            break_through: None, break_through_from: Default::default(), picks: Default::default(), deep_peck: None,
         };
         assert!(!multi_axis(&params) && params.tilt().is_none(), "only the cross-drill branch can admit this kind");
         let origin = Point3::new(2.0, 3.0, 5.0);

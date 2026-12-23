@@ -153,6 +153,7 @@ fn fine_then_deep(peck: f64) -> Toolpath {
         peck,
         dwell: 0.0,
         first_move,
+        deep: None,
     };
     b.push_cycle(hole(CycleKind::FineBore, x, 0.0, fm));
     b.push(MoveKind::Rapid, Point3::new(x, y, HOP), None);

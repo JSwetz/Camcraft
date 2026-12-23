@@ -217,3 +217,39 @@ pub fn distance_field(r: &KernelRegion, seed: &Seed, input: &DistInput) -> Resul
     let fronts = fronts::all(&walls, input)?;
     Ok(Verdict::done(DistanceField { at, fronts, walls }))
 }
+
+#[cfg(test)]
+impl Piece {
+    pub(crate) fn new_for_test(centre: Point2, radius: f64, start: f64, sweep: f64, about: About) -> Self {
+        Self { centre, radius, start, sweep, about }
+    }
+}
+
+#[cfg(test)]
+impl Branch {
+    pub(crate) fn new_for_test(pieces: Vec<Piece>, ends: Option<[End; 2]>) -> Self {
+        Self { pieces, ends }
+    }
+}
+
+#[cfg(test)]
+impl Front {
+    pub(crate) fn new_for_test(rho: f64, branches: Vec<Branch>) -> Self {
+        Self { rho, branches }
+    }
+}
+
+#[cfg(test)]
+impl DistanceField {
+    pub(crate) fn from_fronts_for_test(at: Point2, fronts: Vec<Front>) -> Self {
+        let sq = crate::Loop::new(vec![
+            Point2::new(-10.0, -10.0),
+            Point2::new(10.0, -10.0),
+            Point2::new(10.0, 10.0),
+            Point2::new(-10.0, 10.0),
+        ])
+        .unwrap();
+        let walls = walls::Walls::new(&crate::Region::new(vec![sq]).unwrap(), at).unwrap();
+        Self { at, fronts, walls }
+    }
+}

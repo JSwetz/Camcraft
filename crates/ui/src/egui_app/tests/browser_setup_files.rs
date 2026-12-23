@@ -170,14 +170,8 @@ fn setup_combos_label_session_entries_and_their_selections() {
             super::machines_window::close_window(&mut h);
             continue;
         }
-        let node = h.get_by(move |node| {
-            node.role() == egui::accesskit::Role::ComboBox && node.label().as_deref() == Some(combo)
-        });
-        assert_eq!(node.accesskit_node().value().as_deref(), Some(label));
-        node.click();
-        h.run_steps(3);
-        h.query_by_label(label).unwrap_or_else(|| panic!("the opened {combo} list should show {label}")).click();
-        h.run_steps(3);
+        // #6571: the post page names its post on a summary line, as the machine page does.
+        assert!(h.query_by_label(label).is_some(), "the {combo} line says {label}");
     }
     assert_eq!(machine_path(&h), "label-3531.mch");
     assert_eq!(posting::post_of(&h.state().state.world), PostRef::File("label-3531.cps".into()));
@@ -263,7 +257,12 @@ fn the_machine_and_post_load_buttons_are_live_in_the_browser() {
         assert_eq!(node.accesskit_node().role(), egui::accesskit::Role::Button, "{label}");
         assert!(!node.accesskit_node().is_disabled(), "{label} is live in the browser");
     }
+    // The Machines window is open from the step before: close it, so "Change..." is the post line's.
+    h.state_mut().state.machines_pane.window = None;
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Post));
+    h.run_steps(3);
+    // #6571: Load post is a library action: "Change..." brings the Library page to the front.
+    h.get_by_label("Change...").click();
     h.run_steps(3);
     let post = h.get_by_label("Load post (.cps)");
     assert_eq!(post.accesskit_node().role(), egui::accesskit::Role::Button);

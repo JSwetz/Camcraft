@@ -6,12 +6,14 @@
 //! cut on the way out. The retract is at or above the material top, so no
 //! rapid move runs in material. Where no lead-out fits, the tool goes
 //! straight up from the end of the cut, and the exit names that fallback
-//! (#4407).
+//! (#4407). In its level the lead-out crosses no move of the level
+//! (#4629).
 //! Provenance: the tangential lead-out of general machining practice
 //! (RS-274 / ISO 6983 G17 G2/G3); our own design record
 //! (`RECOMMENDED.md`, `## #4024`) "Stage 6: Entry and exit".
 
 use super::air::arc_onto;
+use super::level::{Move, crosses};
 use super::proof::{Area, Lead};
 use super::room::{ROOM_TOL, geo, legal_room, path_of, planar, unit};
 use super::stage::EntryStage;
@@ -110,8 +112,13 @@ impl Exit {
         if self.lead_out.is_some() {
             return Err(Refusal::new(Stage::Exit, BAD_EXIT));
         }
+        self.lifted(reason)
+    }
+    /// This exit with its lead-out dropped, named by `reason`: the tool goes
+    /// straight up from the end of the cut to the same retract (#4629).
+    pub(super) fn lifted(self, reason: &'static str) -> Result<Self, Refusal> {
         let fb = Fallback::new(Stage::Exit, LEAD_OUT_NAME, STRAIGHT_UP_NAME, reason)?;
-        Ok(Self { fallback: Some(fb), ..self })
+        Ok(Self { lead_out: None, fallback: Some(fb), ..self })
     }
     #[must_use]
     pub fn lead_out(&self) -> Option<&[PlanePoint]> {
@@ -152,8 +159,9 @@ fn free_room(last: &Cut, depth: f64, p: &crate::region::PlanarRegion, cleared: &
 }
 
 /// The exit of `last`: a lead-out arc where it fits, at the asked radius or
-/// a smaller one, on the side where the tool cuts nothing; else none.
-pub(super) fn plan(stage: &EntryStage, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal> {
+/// a smaller one, on the side where the tool cuts nothing and across no
+/// move of `avoid` (#4629); else none.
+pub(super) fn plan(stage: &EntryStage, last: &Cut, r: &KernelRegion, cleared: &Region, avoid: &[Move]) -> Result<Exit, Refusal> {
     let p = planar(r)?;
     let (retract, top) = (stage.heights().retract(), stage.heights().top());
     let straight = |why: &'static str| Exit::proved(last, None, retract, top)?.without_lead_out(why);
@@ -181,6 +189,13 @@ pub(super) fn plan(stage: &EntryStage, last: &Cut, r: &KernelRegion, cleared: &R
             xy.reverse();
             let pts = xy.iter().map(|q| PlanePoint::new(*q, end.depth())).collect::<Result<Vec<_>, _>>()?;
             match Lead::new(pts, &free) {
+                // An arc that fits but crosses a move of the level is a
+                // named miss (#4629): the next side or radius is tried.
+                Ok(_) if crosses(avoid, &xy) => {
+                    if why == NO_LEAD_OUT_ROOM {
+                        why = super::LEAD_OUT_CROSSES;
+                    }
+                }
                 Ok(lead) => return Exit::proved(last, Some(lead), retract, top),
                 Err(r) if r.reason() != super::LEAD_OFF_ROOM && why == NO_LEAD_OUT_ROOM => why = r.reason(),
                 Err(_) => {}

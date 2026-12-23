@@ -218,7 +218,8 @@ fn the_post_page_without_setups_has_no_extra_separator() {
     let hint = one("A document without setups uses the document's machine and post.");
     let post = h.query_all_by_label("Post").map(|n| n.rect()).filter(|r| r.top() > hint.bottom()).fold(None::<egui::Rect>, |a, r| a.map_or(Some(r), |b| Some(if r.top() < b.top() { r } else { b }))).expect("the Post caption under the hint");
     let gap = post.top() - hint.bottom();
-    assert!(gap < 6.0, "hint and post rows sit one item spacing apart, got {gap}");
+    // #6571: the post line is a kit row (28 pt, its text 7 pt in); a separator would add 8 pt and more.
+    assert!(gap < 14.0, "hint and post rows sit one item spacing apart, got {gap}");
 }
 
 /// A rotary machine's raised-rotary rows still come last, under the

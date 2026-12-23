@@ -58,6 +58,12 @@ pub struct FieldBody {
     pub(super) carried: CarriedField,
     pub(super) lat: Lattice,
     pub(super) ceilings: Vec<Ceiling>,
+    /// The declared stock's XY bounds `(x0, x1, y0, y1)` in the current
+    /// frame, when the lattice overhangs them (#8289): the read-back's
+    /// `volume` clips its columns to this box, as the column arm's
+    /// `History` clips them. It rides `carry` like the lattice does.
+    /// `None`: the lattice stands for the whole stock.
+    pub(super) blank: Option<(f64, f64, f64, f64)>,
 }
 
 /// Is `lat` a finite, non-empty lattice?
@@ -131,7 +137,7 @@ impl FieldBody {
         }
         let (w, h) = (lat.nx as f64 * lat.cell, lat.ny as f64 * lat.cell);
         let field = SdfField::from_box(Point3::new(0.0, 0.0, floor), Point3::new(w, h, top), lat.cell, band)?;
-        Ok(FieldBody { carried: CarriedField::new(field, turn), lat, ceilings: Vec::new() })
+        Ok(FieldBody { carried: CarriedField::new(field, turn), lat, ceilings: Vec::new(), blank: None })
     }
 
     /// A stock that is a closed mesh (`facets` in the frame of `lat`).
@@ -144,7 +150,7 @@ impl FieldBody {
         let back = |p: Point3| Point3::new(p.x - lat.x0, p.y - lat.y0, p.z);
         let own: Vec<Triangle> = facets.iter().map(|t| Triangle::new(back(t.a), back(t.b), back(t.c))).collect();
         let field = SdfField::from_mesh(&own, lat.cell, band)?;
-        Ok(FieldBody { carried: CarriedField::new(field, turn), lat, ceilings: Vec::new() })
+        Ok(FieldBody { carried: CarriedField::new(field, turn), lat, ceilings: Vec::new(), blank: None })
     }
 
     /// The lattice the verdict columns stand on, in the current frame.
@@ -153,12 +159,24 @@ impl FieldBody {
         self.lat
     }
 
+    /// The declared stock's XY bounds (x0, x1, y0, y1) in the current
+    /// frame, for a lattice that overhangs them: the read-back's `volume`
+    /// clips its columns to this box, as the column arm's `History` clips
+    /// them (#8289). `None`: the lattice stands for the whole stock.
+    #[must_use]
+    pub fn with_blank(mut self, blank: Option<(f64, f64, f64, f64)>) -> Self {
+        self.blank = blank;
+        self
+    }
+
     /// The same body seen through `turn` (no value moves: `CarriedField`).
     #[must_use]
     pub fn carry(self, turn: &LatticeTurn) -> FieldBody {
         let lat = image(&self.lat, turn);
+        // #8289: the blank rides the carry like the lattice does.
+        let blank = self.blank.map(|b| super::carry_bounds::image_box(b, turn));
         let ceilings = self.ceilings.into_iter().map(|c| Ceiling { grid: c.grid, since: c.since.then(*turn) }).collect();
-        FieldBody { carried: self.carried.then(*turn), lat, ceilings }
+        FieldBody { carried: self.carried.then(*turn), lat, ceilings, blank }
     }
 
     /// Clip under the entered setup's own stock `grid` (current frame):

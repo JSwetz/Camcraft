@@ -47,3 +47,68 @@ fn the_reader_puts_each_posted_cut_on_its_side_of_the_part() {
         assert!(near(m.axis.unwrap_or(up), axis), "the tool direction at A{wa}: {:?}", m.axis);
     }
 }
+
+/// The goldens of `grbl_turning_a` (#8076 slice 2).
+const BETWEEN: &str = include_str!("../../../post/tests/script_rotary/grbl_turning_a/between.nc");
+const TURNING: &str = include_str!("../../../post/tests/script_rotary/grbl_turning_a/turning.nc");
+
+fn grbl() -> ParseOptions {
+    ParseOptions {
+        dialect: Dialect { name: "grbl".to_string(), ..Dialect::rs274() },
+        indexed_a: Some(IndexedA { reversed: false }),
+        references: ReferencePositions { g53_origin: Some(Point3::new(0.0, 0.0, -150.0)), ..Default::default() },
+        ..Default::default()
+    }
+}
+
+/// The tip on the radial of its own angle, `r` from the A centerline.
+fn radial(x: f64, r: f64, a: f64) -> [f64; 3] {
+    let (s, c) = a.to_radians().sin_cos();
+    [x, -r * s, r * c]
+}
+
+/// An A that turns between the passes: the reader puts each pass on its own radial.
+#[test]
+fn the_reader_puts_each_pass_of_a_guided_operation_on_its_radial() {
+    let p = parse_in_time(BETWEEN, &grbl()).unwrap_or_else(|e| panic!("the reader refuses the posted program: {e:?}"));
+    let moves = p.sections.iter().flat_map(|s| s.toolpath.moves.iter());
+    let cuts: Vec<_> = moves.filter(|m| m.feed.is_some() && (m.to.x - m.from.x).abs() > 1.0).collect();
+    let want = [(170.0, 40.0), (-175.0, 40.0), (0.0, 30.0)];
+    assert_eq!(cuts.len(), want.len(), "{cuts:?}");
+    for (m, (a, x)) in cuts.iter().zip(want) {
+        assert!(near([m.from.x, m.from.y, m.from.z], radial(0.0, 20.0, a)), "A{a}: {m:?}");
+        assert!(near([m.to.x, m.to.y, m.to.z], radial(x, 20.0, a)), "A{a}: {m:?}");
+    }
+}
+
+/// The reader does not read `G93`, and says so. So each `G93` line is given to it as the index and
+/// the line that end at the same words, and it puts each end point of the operation on the part.
+/// This proves the points and their order, not the motion between them and not the time. The ring
+/// (X6, A-66 to A-56) moves no X Y Z, so here it is one index: its end is where the next cut starts.
+#[test]
+fn the_reader_puts_the_end_of_each_turning_cut_on_the_part() {
+    let refused = parse_in_time(TURNING, &grbl()).expect_err("G93 is not read");
+    assert!(format!("{refused:?}").contains("G93"), "{refused:?}");
+    let (mut inverse, mut text) = (false, String::new());
+    for l in TURNING.lines() {
+        inverse = (inverse || l.starts_with("G93")) && l != "G94";
+        if inverse {
+            let a = l.split(' ').find(|w| w.starts_with('A')).expect("a G93 line turns A");
+            let rest: Vec<&str> = l.split(' ').filter(|w| *w != "G93" && *w != a).collect();
+            text += &format!("G0 {a}\n{}\n", rest.join(" "));
+        } else {
+            text += &format!("{l}\n");
+        }
+    }
+    let p = parse_in_time(&text, &grbl()).unwrap_or_else(|e| panic!("{e:?}\n{text}"));
+    let ends: Vec<[f64; 3]> = p.sections.iter().flat_map(|s| &s.toolpath.moves).filter(|m| m.feed.is_some()).flat_map(|m| [m.from, m.to]).map(|p| [p.x, p.y, p.z]).collect();
+    let mut want = vec![radial(0.0, 20.0, -90.0)];
+    want.extend((1..=6).map(|i| radial(f64::from(i), 20.0, -90.0 + 4.0 * f64::from(i))));
+    want.extend([radial(6.0, 20.0, -56.0), radial(16.0, 20.0, -56.0), radial(30.0, 18.0, -40.0), radial(30.0, 30.0, -40.0)]);
+    want.extend([radial(0.0, 20.0, 40.0), radial(2.0, 20.0, 43.0)]);
+    let mut from = 0;
+    for w in want {
+        let at = ends[from..].iter().position(|e| (0..3).all(|k| (e[k] - w[k]).abs() < 1.5e-3));
+        from += 1 + at.unwrap_or_else(|| panic!("{w:?} is not met in order after {from}: {ends:?}"));
+    }
+}

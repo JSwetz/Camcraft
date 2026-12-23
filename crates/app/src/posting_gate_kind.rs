@@ -43,6 +43,8 @@ pub enum GateProblemKind {
     PartInSpindle,
     /// #319: a feed move into carried material outside the declared stock.
     CarriedStock,
+    /// #8078: a setup on an unedited copy of a stock that is larger now.
+    CopiedStock,
     /// M2.3 D, #388: a machine limit that the program outruns.
     MachineLimits,
     /// #2598: a hole operation that feeds above its tool's stated feed.
@@ -75,11 +77,11 @@ pub enum GateProblemKind {
 
 impl GateProblemKind {
     /// Every kind, in the order of the gate's clauses.
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::ModelFidelity, Self::MigrationReview, Self::Waterjet, Self::StockSim, Self::Plasma,
         Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange,
         Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
-        Self::CarriedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
+        Self::CarriedStock, Self::CopiedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
         Self::IndexSwing, Self::SwingPivot, Self::SwingStanding, Self::Fixture,
         Self::CarriedFixture, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::PostServes,
         Self::SharedOffsetWord, Self::EmptyProgram,
@@ -104,6 +106,7 @@ impl GateProblemKind {
             Self::SheetJob => "sheet_job",
             Self::PartInSpindle => "part_in_spindle",
             Self::CarriedStock => "carried_stock",
+            Self::CopiedStock => "copied_stock",
             Self::MachineLimits => "machine_limits",
             Self::FeedRating => "feed_rating",
             Self::SyncedFeed => "synced_feed",
