@@ -371,6 +371,10 @@ fn the_one_post_orchestration_refuses_two_outputs_that_reach_one_file() {
 #[path = "posting/swallowed_on_command.rs"]
 mod swallowed_on_command;
 
+// #7999: a stored tool name with a line break is refused by each post.
+#[path = "posting/one_line_names.rs"]
+mod one_line_names;
+
 // #6896 (review of PR #7333): a named post keeps the per-run options.
 #[path = "posting/run_post_options.rs"]
 mod run_post_options;

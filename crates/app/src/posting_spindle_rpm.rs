@@ -38,6 +38,19 @@ pub fn posted_rpm_for(op: &crate::schema::Operation, tool: &crate::tools::Tool) 
     }
 }
 
+/// #8143: the spindle speed a program commands for `op` with `tool` in
+/// `world`: the operation's own speed, else the speed of the tool's row for
+/// the material in force on the operation's setup (`cutting_rows::rpm_in`).
+/// Every consumer of the S word reads this one answer.
+#[must_use]
+pub fn posted_rpm_in(world: &flecs_ecs::prelude::World, op: &crate::schema::Operation, tool: &crate::tools::Tool) -> f64 {
+    if !spins_spindle(tool.kind) {
+        0.0
+    } else {
+        op.spindle_rpm.unwrap_or_else(|| crate::cutting_rows::rpm_in(world, op.setup.as_deref(), tool))
+    }
+}
+
 /// True when `op` with `tool` posts constant RPM (`G97`) rather than
 /// constant surface speed (`G96`): an explicit `op.spindle_rpm` override
 /// always runs constant RPM (#5172).

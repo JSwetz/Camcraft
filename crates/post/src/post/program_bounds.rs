@@ -25,6 +25,38 @@ fn as_move(from: (f64, f64, f64), m: &MoveRec) -> Move {
     }
 }
 
+/// Whether a feed of a simultaneous section turns the tool or the part: its
+/// angles differ from the ones that stand. Published as `programTurnsInCut`
+/// (#8076), so a header can say what such a cut needs before the program
+/// starts. A record with no angles holds the ones that stand ([`super::dump`]
+/// states zero angles on the first upright move after a tilt), and it is
+/// upright where nothing stands yet.
+pub fn turns_in_cut(records: &[Record]) -> bool {
+    const STEP: f64 = 1e-4; // degrees, under each post's output step
+    let (mut turning, mut held) = (false, None::<[f64; 3]>);
+    for r in records {
+        match r {
+            Record::Param { name, value } if name == "SectionMode" => {
+                turning = value.as_str() == Some(super::SectionMode::SIMULTANEOUS_5_AXIS_STR);
+                held = None;
+            }
+            Record::Section { begin: false } => turning = false,
+            Record::Move(m) if turning => {
+                let abc = m.abc.or(held).unwrap_or_default();
+                let turns = held.is_some_and(|h| h.iter().zip(abc).any(|(h, a)| (h - a).abs() > STEP));
+                if turns && m.kind != MoveKind::Rapid {
+                    return true;
+                }
+                if turns || held.is_none() {
+                    held = Some(abc);
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 /// The XY box of every cutting record (feeds, plunges, arcs at their
 /// quarter points, cycle centres), as `{minX, maxX, minY, maxY}` in mm,
 /// or `null` when the stream cuts nothing. Rapids do not count: the box
@@ -180,6 +212,38 @@ mod tests {
             plane: ArcPlane::Xy,
             abc: None,
         })
+    }
+
+    #[test]
+    fn only_a_feed_that_turns_in_a_simultaneous_section_is_a_turning_cut() {
+        let go = |kind, a: f64| match sample_feed() {
+            Record::Move(m) => Record::Move(MoveRec { kind, abc: Some([a, 0.0, 0.0]), ..m }),
+            r => r,
+        };
+        let run = |mode: &str, moves: &[(MoveKind, f64)]| {
+            let mut r = vec![Record::Param { name: "SectionMode".into(), value: json!(mode) }, Record::Section { begin: true }];
+            r.extend(moves.iter().map(|(k, a)| go(*k, *a)));
+            r.push(Record::Section { begin: false });
+            turns_in_cut(&r)
+        };
+        use MoveKind::{Feed, Rapid};
+        let sim = super::super::SectionMode::SIMULTANEOUS_5_AXIS_STR;
+        assert!(run(sim, &[(Rapid, 0.0), (Feed, 0.0), (Feed, 1.0)]));
+        assert!(!run(sim, &[(Rapid, 0.0), (Feed, 0.0), (Rapid, 9.0), (Feed, 9.0)]), "it turns between the cuts only");
+        assert!(!run("3+2 indexed", &[(Rapid, 0.0), (Feed, 1.0)]));
+        // A move with no angles holds the pose that stands; it is upright when it is the first.
+        let silent = |kind| match sample_feed() {
+            Record::Move(m) => Record::Move(MoveRec { kind, abc: None, ..m }),
+            r => r,
+        };
+        let mode = || Record::Param { name: "SectionMode".into(), value: json!(sim) };
+        assert!(!turns_in_cut(&[mode(), go(Rapid, 4.0), silent(Feed), go(Feed, 4.0)]));
+        assert!(turns_in_cut(&[mode(), go(Rapid, 4.0), silent(Feed), go(Feed, 0.0)]));
+        assert!(!turns_in_cut(&[mode(), silent(Rapid), go(Feed, 0.0)]));
+        assert!(turns_in_cut(&[mode(), silent(Rapid), go(Feed, 4.0)]));
+        // Steps under the threshold add up.
+        assert!(run(sim, &[(Rapid, 0.0), (Feed, 0.000_08), (Feed, 0.000_16)]));
+        assert!(!turns_in_cut(&[]));
     }
 
     #[test]

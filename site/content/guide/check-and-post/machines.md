@@ -115,7 +115,9 @@ the data sheet of one maker: X ±300 mm, Y ±400 mm and Z ±70 mm of travel, an 
 6000 to 24000 rpm, a manual collet change, no coolant and no safe retract.
 X and Y cut at 2000 mm/min with a 2500 mm/min rapid; Z cuts at 800 mm/min
 with a 1000 mm/min rapid. Confirm each value for your own machine in the
-Machines file editor before you post.
+Machines file editor before you post. **FluidNC 4-axis**
+(`fluidnc-4axis.mch`) is an example for a FluidNC mill with an A table about
++X; see "FluidNC A axis" in [Posting](@/guide/check-and-post/posting.md).
 **Doosan DNM 5700** is the 3-axis machine; **Doosan DNM 5700 + rotary
 table** is the separate rotary configuration. Pick the one that matches
 your installed hardware.

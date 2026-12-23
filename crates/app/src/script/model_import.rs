@@ -25,20 +25,20 @@ pub(super) fn land(
     let name = given_name.unwrap_or(&automatic_name).to_string();
     // A free explicit name is a new model. It does not depend on the links
     // of other models, so an unrelated missing source file cannot block it.
-    if given_name.is_some() && model::name_is_free(&env.world, &name) {
-        env.history.execute(&env.world, import.renamed(&name));
+    if given_name.is_some() && model::name_is_free(env.session.world(), &name) {
+        env.session.execute(import.renamed(&name));
         return Ok(Landed {
             name,
             updated_models: None,
             picks: None,
         });
     }
-    let links = crate::model_source::linked_models_at(&env.world, path, env.doc_path.as_deref())
+    let links = crate::model_source::linked_models_at(env.session.world(), path, env.session.path())
         .map_err(|error| format!("cannot resolve linked model path {}: {error}", path.display()))?;
     let requested_linked_name =
         given_name.is_some_and(|requested| links.iter().any(|(linked, _)| linked == requested));
     let linked = if given_name.is_none() || requested_linked_name {
-        LinkedModelUpdate::new(&env.world, &import, path, env.doc_path.as_deref())
+        LinkedModelUpdate::new(env.session.world(), &import, path, env.session.path())
             .map_err(|error| error.to_string())?
     } else {
         None
@@ -51,15 +51,15 @@ pub(super) fn land(
             names.first().cloned().unwrap_or_else(|| name.clone())
         };
         let picks = plan.picks();
-        env.history.execute(&env.world, plan.into_command());
+        env.session.execute(plan.into_command());
         return Ok(Landed {
             name: first,
             updated_models: Some(names),
             picks,
         });
     }
-    let picks = if model::find_by_name(&env.world, &name).is_some() {
-        let command = UpdateModel::new(&env.world, &name, import.mesh().clone())
+    let picks = if model::find_by_name(env.session.world(), &name).is_some() {
+        let command = UpdateModel::new(env.session.world(), &name, import.mesh().clone())
             .map_err(|error| error.to_string())?
             .with_fidelity(import.coarse_mm())
             .with_file_tolerance(import.file_tolerance())
@@ -71,13 +71,13 @@ pub(super) fn land(
             .with_brep_faces(import.brep_faces())
             .with_threads(import.threads());
         let picks = command.follow_report().to_json();
-        env.history.execute(&env.world, command);
+        env.session.execute(command);
         picks
     } else {
-        if !model::name_is_free(&env.world, &name) {
+        if !model::name_is_free(env.session.world(), &name) {
             return Err(format!("name conflict: '{name}'"));
         }
-        env.history.execute(&env.world, import.renamed(&name));
+        env.session.execute(import.renamed(&name));
         None
     };
     Ok(Landed {

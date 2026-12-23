@@ -102,7 +102,7 @@ pub(super) fn params<'a>(tool: &'a Tool, holes: &'a [Hole]) -> CycleParams<'a> {
         feed: 500.0,
         plunge_feed: 100.0,
         tool,
-        holes,
+        holes, deep: None,
     }
 }
 

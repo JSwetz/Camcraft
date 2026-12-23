@@ -15,7 +15,9 @@ use crate::geometry::Triangle;
 /// cotangent of the cone's half-angle from the axis, moves read as the
 /// path of the virtual sharp on the axis. `ball`, `cone` and `corner`
 /// are the kind's exclusive choice upstream, and `simulate` refuses
-/// any contradictory pair rather than silently preferring one atom.
+/// any contradictory pair rather than silently preferring one atom -
+/// except `cone` with `corner`, a flat- or ball-tip taper (#3371, the
+/// pair law of `taper_tip`).
 #[derive(Clone, Copy, Debug)]
 pub struct SimOp<'a> {
     pub moves: &'a [Move],
@@ -191,12 +193,14 @@ pub fn simulate(dex: &mut Dexel, ops: &[SimOp]) -> Result<(), StockError> {
 /// Subtract `moves` (a contiguous slice of `op.moves`) from `dex` using
 /// `op`'s cutter atom. Shared by `simulate` and the NC rapid-stock probe.
 pub(crate) fn subtract_moves(dex: &mut Dexel, op: &SimOp, moves: &[Move], chord_tol: f64) {
+    let tip = super::taper_tip::TaperTip::of(op);
     for m in moves {
-        match (op.cone, op.corner) {
-            (Some(cot), _) => dex.subtract_cone(m, op.radius, cot, chord_tol),
-            (None, Some(c)) => dex.subtract_bull(m, op.radius, c, chord_tol),
-            (None, None) if op.ball => dex.subtract_ball(m, op.radius, chord_tol),
-            (None, None) => dex.subtract(m, op.radius, chord_tol),
+        match (tip, op.cone, op.corner) {
+            (Some(t), _, _) => dex.subtract_tip(m, op.radius, t, chord_tol),
+            (None, Some(cot), _) => dex.subtract_cone(m, op.radius, cot, chord_tol),
+            (None, None, Some(c)) => dex.subtract_bull(m, op.radius, c, chord_tol),
+            (None, None, None) if op.ball => dex.subtract_ball(m, op.radius, chord_tol),
+            (None, None, None) => dex.subtract(m, op.radius, chord_tol),
         }
     }
 }
@@ -239,13 +243,15 @@ pub(crate) fn check_ops(ops: &[SimOp]) -> Result<(), StockError> {
                 "op {i} carries a non-finite move - the sim refuses instead of cutting nothing silently"
             )));
         }
-        if op.ball && op.cone.is_some() {
+        if op.ball && op.cone.is_some() && op.corner.is_none() {
             return Err(StockError::Invalid(format!(
                 "op {i} asks for a ball and a cone at once - no tool is both"
             )));
         }
-        if let Some(c) = op.corner {
-            if op.ball || op.cone.is_some() {
+        if op.cone.is_some() && op.corner.is_some() {
+            super::taper_tip::check_tip(i, op)?;
+        } else if let Some(c) = op.corner {
+            if op.ball {
                 return Err(StockError::Invalid(format!(
                     "op {i} asks for a bull-nose corner on a ball or a cone - no tool is both"
                 )));

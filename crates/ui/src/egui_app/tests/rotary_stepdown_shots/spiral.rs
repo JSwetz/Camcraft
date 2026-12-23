@@ -77,6 +77,7 @@ fn shell(style: RotaryLinkStyle) -> ShellUi {
         stock_to_leave: 0.0,
         stepdown: Some(1.5),
         max_passes: None,
+        pass_lead: Default::default(),
     };
     let picks = SrcRef::Selection(rings.into_iter().map(|(_, g)| g).collect());
     st.history.execute(w, CreateOperation::new(w, "Rotary Flow", "BN-0600", picks, params).expect("create"));

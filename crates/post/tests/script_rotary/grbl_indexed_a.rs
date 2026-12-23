@@ -21,40 +21,40 @@ use camcraft_post::post::{cnc, engine, machine};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-const POST: &str = include_str!("../../../../assets/posts/grbl.cps");
-const FOUR: &str = include_str!("../../../../assets/machines/grbl-4axis.mch");
-const THREE: &str = include_str!("../../../../assets/machines/grbl-3axis.mch");
+pub(super) const POST: &str = include_str!("../../../../assets/posts/grbl.cps");
+pub(super) const FOUR: &str = include_str!("../../../../assets/machines/grbl-4axis.mch");
+pub(super) const THREE: &str = include_str!("../../../../assets/machines/grbl-3axis.mch");
 /// The work offset of the streams, a point of the A centerline (mm).
-const ORG: [f64; 3] = [5.0, 2.0, 7.0];
-const NOTES: [&str; 4] = [
+pub(super) const ORG: [f64; 3] = [5.0, 2.0, 7.0];
+pub(super) const NOTES: [&str; 4] = [
     "(4TH AXIS OUTPUT NOT VERIFIED ON A MACHINE - AIR CUT FIRST)",
     "(NEEDS A GRBL BUILD WITH AN A AXIS - STOCK GRBL 1.1 HAS THREE)",
     "(HOME FIRST - A0 = PART UPRIGHT, +A TURNS ITS -Y FACE UP)",
     "(WORK ZERO: Y0 Z0 ON THE A CENTERLINE)",
 ];
 
-fn mirrored(text: &str) -> Value {
+pub(super) fn mirrored(text: &str) -> Value {
     machine::mirror(&parse_mch(text).expect("the machine file parses"))
 }
 
-fn param(name: &str, value: Value) -> cnc::Record {
+pub(super) fn param(name: &str, value: Value) -> cnc::Record {
     cnc::Record::Param { name: name.into(), value }
 }
 
-fn mv(kind: MoveKind, x: f64, y: f64, z: f64, abc: Option<[f64; 3]>) -> cnc::Record {
+pub(super) fn mv(kind: MoveKind, x: f64, y: f64, z: f64, abc: Option<[f64; 3]>) -> cnc::Record {
     let feed = (kind != MoveKind::Rapid).then_some(600.0);
     cnc::Record::Move(cnc::MoveRec { kind, x, y, z, feed, center: None, ccw: false, plane: Default::default(), abc })
 }
 
 /// The tip `r` out from the A centerline and `side` across it, under a
 /// tool that stands at angle `a` (the tool axis (0, -sin a, cos a)).
-fn at(kind: MoveKind, x: f64, side: f64, r: f64, a: f64) -> cnc::Record {
+pub(super) fn at(kind: MoveKind, x: f64, side: f64, r: f64, a: f64) -> cnc::Record {
     let (s, c) = a.to_radians().sin_cos();
     mv(kind, ORG[0] + x, ORG[1] + side * c - r * s, ORG[2] + side * s + r * c, Some([a, 0.0, 0.0]))
 }
 
 /// One section with its operation's parameters; `mode` is its SectionMode, "" for none.
-fn section(name: &str, mode: &str, moves: Vec<cnc::Record>) -> Vec<cnc::Record> {
+pub(super) fn section(name: &str, mode: &str, moves: Vec<cnc::Record>) -> Vec<cnc::Record> {
     let mut records = vec![
         param("OperationName", json!(name)),
         param("SpindleSpeed", json!(6000)),
@@ -76,7 +76,7 @@ fn section(name: &str, mode: &str, moves: Vec<cnc::Record>) -> Vec<cnc::Record> 
 }
 
 /// A short cut on the side that angle `a` brings up.
-fn side(name: &str, a: f64) -> Vec<cnc::Record> {
+pub(super) fn side(name: &str, a: f64) -> Vec<cnc::Record> {
     use MoveKind::{Feed, Rapid};
     section(
         name,
@@ -85,22 +85,22 @@ fn side(name: &str, a: f64) -> Vec<cnc::Record> {
     )
 }
 
-fn face(name: &str) -> Vec<cnc::Record> {
+pub(super) fn face(name: &str) -> Vec<cnc::Record> {
     use MoveKind::{Feed, Rapid};
     let m = |k, x, y, z| mv(k, x, y, z, None);
     section(name, "3-axis", vec![m(Rapid, 5.0, 2.0, 32.0), m(Feed, 5.0, 2.0, 27.0), m(Feed, 35.0, 2.0, 27.0), m(Rapid, 35.0, 2.0, 40.0)])
 }
 
-fn post_in(units: &str, mch: &Value, records: &[cnc::Record]) -> engine::PostOutput {
+pub(super) fn post_in(units: &str, mch: &Value, records: &[cnc::Record]) -> engine::PostOutput {
     engine::run_with(POST, mch, &cnc::serialize(records), &json!({ "Units": units })).expect("the post runs")
 }
 
-fn post(mch: &Value, records: &[cnc::Record]) -> engine::PostOutput {
+pub(super) fn post(mch: &Value, records: &[cnc::Record]) -> engine::PostOutput {
     post_in("mm", mch, records)
 }
 
 /// The words of `letter` outside the comments, in program order.
-fn words(program: &str, letter: char) -> Vec<String> {
+pub(super) fn words(program: &str, letter: char) -> Vec<String> {
     let blocks = program.lines().filter(|l| !l.starts_with('('));
     blocks.flat_map(str::split_whitespace).filter(|w| w.starts_with(letter)).map(str::to_owned).collect()
 }

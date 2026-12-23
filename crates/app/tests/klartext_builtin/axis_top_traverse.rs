@@ -21,6 +21,9 @@ use std::process::Command;
 
 use super::generated_contour_and_face;
 
+#[path = "../scratch_support/mod.rs"]
+mod scratch;
+
 /// The clearance height of both operations is Z 25; the clamp tops out at Z 30.
 const CLAMP_TOP: f64 = 30.0;
 const HELD: &str = "under the fixture top at Z30.000";
@@ -180,12 +183,11 @@ fn an_edited_data_dir_post_is_read_at_the_clearance_height() {
     ];
 
     let source = std::env::current_exe().expect("test executable");
-    let exe_name = source.file_name().expect("executable name");
     for (label, edited, expect_same_len) in cases {
         assert_ne!(edited, shipped, "{label}: in-place edit must alter the post text");
         assert_eq!(edited.len() == shipped.len(), expect_same_len, "{label}: unexpected byte length");
 
-        let root = tempfile::tempdir().expect("isolated install folder");
+        let root = scratch::Scratch::new(&format!("5769-{label}"));
         let posts_dir = root.path().join("assets").join("posts");
         let machines_dir = root.path().join("assets").join("machines");
         std::fs::create_dir_all(&posts_dir).expect("posts folder");
@@ -195,8 +197,7 @@ fn an_edited_data_dir_post_is_read_at_the_clearance_height() {
         }
         std::fs::write(posts_dir.join("heidenhain-klartext.cps"), &edited).expect("write edited data-dir post");
 
-        let exe = root.path().join(exe_name);
-        std::fs::copy(&source, &exe).expect("copy test executable");
+        let exe = root.place_exe(&source);
         let output = Command::new(exe)
             .args(["--exact", EDITED_DATA_DIR_TEST, "--nocapture", "--test-threads=1"])
             .env(EDITED_DATA_DIR_CHILD, label)

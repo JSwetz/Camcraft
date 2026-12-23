@@ -11,13 +11,18 @@ use camcraft_app::setup_post_options;
 
 use crate::state::{CommandKind, State};
 
+/// A kit note line.
+fn kit_note(ui: &mut Ui, key: &str, words: &str) {
+    solidcraft_ui_kit::text(ui, words, solidcraft_ui_kit::Text::Note(key));
+}
+
 /// The own / follow-the-document choice of a setup's post options.
 pub(super) fn options_ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     let Some(name) = ctx else {
-        ui.label(RichText::new("A document without setups posts with the document's post options.").weak());
+        kit_note(ui, "post-opts-none", "A document without setups posts with the document's post options.");
         return;
     };
-    ui.label(RichText::new("Post options").strong());
+    solidcraft_ui_kit::section_heading(ui, "Post options");
     let owns = setup_post_options::own(&state.world, Some(name)).is_some()
         || setup_post_options::script_own(&state.world, Some(name)).is_some();
     let mut pick = owns;
@@ -35,9 +40,9 @@ pub(super) fn options_ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str
     } else {
         "Skip pauses and homes, Output and Threading above are the document's, shared by every setup that follows it."
     };
-    ui.label(RichText::new(note).weak());
+    kit_note(ui, "post-opts-note", note);
     // #1526: say by name where an option changed on this page lands.
-    ui.label(options_target_line(name, state.post_options_target().as_deref() == Some(name)));
+    kit_note(ui, "post-opts-target", &options_target_line(name, state.post_options_target().as_deref() == Some(name)));
 }
 
 /// Where a post option changed on setup `name`'s page lands (#1526, the

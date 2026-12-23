@@ -17,6 +17,9 @@ use serde_json::{json, Value};
 
 use crate::machine::store::{write_atomic, write_atomic_new};
 use crate::post::{dialect, engine, js::Script, options};
+use camcraft_post::data_scan::FolderScan;
+use camcraft_post::post_library::{PostEntry, PostSource};
+use camcraft_post::session_files;
 
 /// The override: an absolute folder of user `.cps` files.
 pub const ENV_VAR: &str = "CAMCRAFT_POSTS";
@@ -181,6 +184,53 @@ pub fn save(dir: &Path, file: &str, source: &str, overwrite: bool) -> Result<(Pa
     Ok((path, false))
 }
 
+// #6571: the post library's list, built from the same rows as `list_posts`.
+thread_local! {
+    /// How many times this thread read the library (the frame-cost tests read it).
+    static READS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times this thread built the list: each build reads every script.
+#[must_use]
+pub fn library_reads() -> u64 {
+    READS.with(std::cell::Cell::get)
+}
+
+/// The library for `scan` (the post folder as last read) and the posts of
+/// this session: the shipped posts in table order, then the folder's other
+/// files, then the session's.
+#[must_use]
+pub fn library(scan: &FolderScan) -> Vec<PostEntry> {
+    READS.with(|r| r.set(r.get().saturating_add(1)));
+    let mut out: Vec<PostEntry> = crate::posting::BUILTINS
+        .iter()
+        .filter(|(n, _)| scan.present.contains(n))
+        .map(|(n, _)| PostEntry::from_row(&builtin_row(n), (*n).to_owned(), (*n).to_owned(), PostSource::Builtin))
+        .collect();
+    for (label, path) in &scan.extra {
+        let id = path.display().to_string();
+        out.push(PostEntry::from_row(&user_row(path), id, label.clone(), PostSource::File(path.clone())));
+    }
+    for name in session_files::post_names() {
+        // A session post that a folder file of that name already stands for is one entry.
+        if out.iter().any(|e| matches!(&e.source, PostSource::File(p) if p.as_path() == std::path::Path::new(&name))) {
+            continue;
+        }
+        let row = session_files::post_text(&name).map_or_else(
+            || serde_json::json!({ "problem": format!("{name}: this session no longer holds the script") }),
+            |cps| {
+                let mut row = manifest(&cps);
+                if let (Some(o), Ok(Some(k))) = (row.as_object_mut(), dialect::declared_serves(&cps)) {
+                    o.insert("serves".into(), serde_json::json!(k.iter().map(|k| k.word()).collect::<Vec<_>>()));
+                }
+                row
+            },
+        );
+        out.push(PostEntry::from_row(&row, name.clone(), format!("{name} (this session)"), PostSource::Session));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -256,6 +306,21 @@ mod tests {
                 file_in(d, name).is_ok(),
                 "{name:?} is an ordinary lookalike"
             );
+        }
+    }
+
+    #[test]
+    fn the_shipped_posts_are_entries_that_state_what_the_tool_states() {
+        use crate::machine::Kind;
+        let scan = crate::posting::post_scan();
+        let list = library(&scan);
+        let shipped: Vec<_> = list.iter().filter(|e| e.source == PostSource::Builtin).collect();
+        assert!(!shipped.is_empty() && shipped.len() == scan.present.len());
+        for e in shipped {
+            let row = builtin_row(&e.id);
+            assert_eq!(e.problem.is_some(), row.get("problem").is_some(), "{}", e.name);
+            assert_eq!(e.serves.as_ref().map(Vec::len), row["serves"].as_array().map(Vec::len), "{}", e.name);
+            assert_eq!(e.serves_kind(Kind::Mill, crate::posting::post_serves), Some(crate::posting::post_serves(&e.id, Kind::Mill)));
         }
     }
 }

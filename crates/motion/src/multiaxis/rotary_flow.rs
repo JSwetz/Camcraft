@@ -77,6 +77,9 @@ use super::tilt::AxisControl;
 
 #[cfg(test)]
 mod rotary_flow_tests;
+#[path = "rotary_flow_over.rs"]
+mod over; // the 400-line law
+pub use over::rotary_flow_over;
 
 /// The corner-lattice step for chain points (the drive-curve walk's
 /// own DUST law, curve.rs): two reads of one CAD vertex differ by
@@ -159,23 +162,6 @@ pub fn rotary_flow(
     c: &AxisControl,
 ) -> Result<Toolpath, GenError> {
     rotary_flow_over(chains, facets, None, ax, p, c)
-}
-
-/// [`rotary_flow`] over the setup's raw `stock` (#6323): the exit
-/// feeds out past the stock's largest radius about `ax` (never less
-/// than the part's own) plus a tool diameter, then rapids to the
-/// clearance cylinder. `None`, or an empty stock, feeds the exit all
-/// the way to clearance.
-pub fn rotary_flow_over(
-    chains: &[Vec<Point3>],
-    facets: &[Triangle],
-    stock: Option<&[Triangle]>,
-    ax: &Axis,
-    p: &RotaryFlowParams<'_>,
-    c: &AxisControl,
-) -> Result<Toolpath, GenError> {
-    flow_core(chains, facets, stock, ax, p, c, None, (None, 0.0))?
-        .ok_or_else(|| GenError::Empty("Rotary Flow planned no moves - no band survived the picks".into()))
 }
 
 /// [`rotary_flow_over`], its passes cut only on the stock spans when `air`

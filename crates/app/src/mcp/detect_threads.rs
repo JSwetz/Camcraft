@@ -34,17 +34,17 @@ fn s_detect_threads() -> Value {
 /// The record of a new scan of the STEP text of `name`, when it stands on
 /// the facets that the model holds.
 fn rescan(env: &Env, name: &str) -> Result<Arc<ThreadRecord>, String> {
-    let entity = model::find_by_name(&env.world, name).ok_or_else(|| format!("detect_threads: no model named {name:?}"))?;
-    if !model::is_model(&env.world, &entity) {
+    let entity = model::find_by_name(env.session.world(), name).ok_or_else(|| format!("detect_threads: no model named {name:?}"))?;
+    if !model::is_model(env.session.world(), &entity) {
         return Err(format!("detect_threads: {name:?} is not a model"));
     }
-    let text = crate::step_source::of(&env.world, &entity)
+    let text = crate::step_source::of(env.session.world(), &entity)
         .ok_or_else(|| format!("detect_threads: {name:?} has no STEP text: only a STEP model is scanned for modeled threads"))?;
-    let budget = crate::model_fidelity::budget_of(&env.world, &entity).unwrap_or(step_budget::DEFAULT);
+    let budget = crate::model_fidelity::budget_of(env.session.world(), &entity).unwrap_or(step_budget::DEFAULT);
     let budget = usize::try_from(budget).map_err(|_| "detect_threads: the facet budget of the model does not fit".to_owned())?;
     let graded = import::parse_model_open_in(text.as_bytes(), Format::Step, budget, None)
         .map_err(|e| format!("detect_threads: the STEP text of {name:?} does not read again ({e}); import the file again"))?;
-    let now = model::facets_of(&env.world, &entity).ok_or_else(|| format!("detect_threads: {name:?} has no facets"))?;
+    let now = model::facets_of(env.session.world(), &entity).ok_or_else(|| format!("detect_threads: {name:?} has no facets"))?;
     if graded.mesh.facets[..] != now[..] {
         return Err(format!(
             "detect_threads: the facets of {name:?} differ from its STEP text (the model was repaired or changed, or imported with other settings): a scan of the text would not stand on these facets; import the file again"
@@ -57,8 +57,9 @@ fn rescan(env: &Env, name: &str) -> Result<Arc<ThreadRecord>, String> {
 fn detect_threads(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "model")?;
     let record = rescan(env, name)?;
-    let cmd = DetectThreads::new(&env.world, name, record).map_err(cmd_err)?;
-    cmd.run(&mut env.history, &env.world);
-    let entity = model::find_by_name(&env.world, name).ok_or_else(|| format!("detect_threads: no model named {name:?}"))?;
-    Ok(super::thread_tools::readout(name, &modeled_threads::read(&env.world, &entity)))
+    let cmd = DetectThreads::new(env.session.world(), name, record).map_err(cmd_err)?;
+    let (world, history) = env.session.parts();
+    cmd.run(history, world);
+    let entity = model::find_by_name(env.session.world(), name).ok_or_else(|| format!("detect_threads: no model named {name:?}"))?;
+    Ok(super::thread_tools::readout(name, &modeled_threads::read(env.session.world(), &entity)))
 }

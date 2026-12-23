@@ -175,7 +175,20 @@ room, CamCraft refuses with
 `cannot face clear of protected 'Do not touch' <names>: no safe facing room remains`.
 Protected items stay highlighted while the operation is selected.
 
-**Common refusals:** "staged facing needs a positive stepdown";
+**The widest stepover.** A Face refuses a stepover wider than its tool
+clears in one row: a rib would stand between two rows. An end mill clears
+its diameter. A bull-nose clears its flat, the diameter less two corner
+radii: a 10 mm bull-nose with a 1 mm corner radius takes at most 8 mm. An
+indexable face mill clears its cutting diameter at the tip (DC) less two
+nose radii, not the wider diameter at the top of its cut: a 45 degree mill
+with DC 50 and a 0.8 mm nose takes at most 48.4 mm. Beside a wall, such a
+mill leaves a band that it cannot reach, and the operation says so. A
+new Face starts at 3 mm for each tool, so set a smaller stepover for a
+2 mm end mill. A face that takes only one row reads no stepover.
+
+**Common refusals:** "stepover ... mm leaves bands the tool cannot reach
+(at most ... mm for this tool)";
+"staged facing needs a positive stepdown";
 "Top Z (first cut level) is below Cut Z"; "clearance plane not above the
 first cut level"; "cannot face down to Cut Z ... clear of protected 'Do not touch' ...".
 
@@ -413,6 +426,14 @@ Where tabs stand at the level, or the lead-in and ring are too short for
 the ramp angle, the path instead uses a grazing dive at the lead-in and
 names the reason. Inspect these notes and the generated descent. This does
 not promise a ramp between every ring at the same depth.
+
+An **Arc** entry on an outside contour goes down beside the wall, on an
+arc that ends in the direction of the first cut. The rapid stops at the
+**Plunge height** above the stock top (2 mm by default), as for the other
+entries. The tool then moves down to the start of the arc at the plunge
+feed. The full arc runs at the cutting feed, its steep first part
+included. To make the arc slower, set **Entry feeds > Ramp / helix / arc
+feed**.
 
 A ramp over a curved or arc lead-in stays inside the lead-in air when the
 drop fits there, and runs on the ring only when the lead-in is empty or too
@@ -1596,6 +1617,15 @@ proved clear by the ring law, so the tool does not climb and enter again at
 each ring. A link that cannot be proved lifts instead, and a note on the
 path names the reason. The ring radii and the arcs of each ring do not
 change.
+
+A flat Circular takes a start point and an exit point (the Geometry tab, or
+a click in the viewport). Each point is read as a ray from the middle of the
+circle; only its X and Y count. The first ring of the **Pass starts at**
+order starts on the start ray, and each next ring starts on the opposite
+ray. On the last level, the last ring cuts a full turn and then runs on, in
+the cut direction, to the exit ray. A point at the middle, outside the
+circle, or on a vault Circular, or on a tilted Circular, is refused by name.
+With no point set, the path does not change.
 
 With a **Perpendicular** lead-out, the last ring of each level leaves the
 wall at the cutting feed, straight toward the middle of the circle, before

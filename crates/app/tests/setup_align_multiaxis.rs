@@ -89,13 +89,10 @@ fn bench_machine() -> Machine {
     }
 }
 
-fn box_stock(dx: f64, dy: f64, dz: f64, z: f64) -> (StockShape, Location) {
-    (StockShape::Box { dx, dy, dz }, Location { pos: Point3::new(0.0, 0.0, z), rot: IDENTITY_Q })
-}
-
-fn cyl_stock(diameter: f64, height: f64, pos: Point3, rot: [f64; 4]) -> (StockShape, Location) {
-    (StockShape::Cylinder { diameter, height }, Location { pos, rot })
-}
+// The box and bar stock fixtures lives in its own file (the 400-line law).
+#[path = "setup_align_multiaxis/stocks.rs"]
+mod stocks;
+use stocks::{box_stock, cyl_stock};
 
 fn document(raw: Vec<Triangle>, deg: [f64; 3], case: Case, stock: &(StockShape, Location), mount: bool) -> (World, History) {
     let world = new_world();
@@ -131,7 +128,7 @@ fn generate_and_post(world: &World, h: &mut History, case: Case, tool: &str, src
     let e = model::find_by_name(world, "OP").expect("op");
     let op = e.entity_view(world).try_get::<&Operation>(Clone::clone).expect("Operation");
     let cached = model::toolpath_of(world, &e).ok_or_else(|| format!("no path: {:?}", operation::status_of(world, &e)))?;
-    assert!(!cached.path.moves.is_empty(), "{case:?}: empty toolpath");
+    assert!(!cached.path.moves.is_empty() && camcraft_app::chip_pair::feeds::unlisted(&op.params, &cached.path).is_empty(), "{case:?}: empty toolpath, or a feed that the chip check does not read (#8143)");
     if case == Case::Modelled {
         return Ok((cached.path, String::new(), op));
     }
@@ -524,6 +521,7 @@ fn turned_rotary_flow_routes_its_band_chains_through_setup_frame() {
             lead_deg: 0.0,
             lag_deg: 0.0,
             max_tilt_deg: 60.0,
+            pass_lead: camcraft_app::multiaxis::RotaryLead::None,
             stated_axis: None,
             stock_to_leave: 0.0,
             stepdown: None,

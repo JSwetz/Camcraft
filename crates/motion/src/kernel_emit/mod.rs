@@ -17,6 +17,9 @@
 //! - An exit retracts to its own height, which must be at or above the
 //!   clearance height; an exit with a named fallback (no lead-out) writes
 //!   that fallback to the notes.
+//! - A finish lap (#7613) is one G2/G3 move for each arc of its lead in, lap
+//!   and lead out, at the cut feed, each within 0.005 of its arc and of the
+//!   proved points (`entry_arcs`); a failed check is refused by name.
 //! - A cut whose curve holds an exact circle becomes arcs (G2/G3); each other
 //!   cut, lead and descent is the plan's chords, as feeds.
 //! - An entry with exact arcs (`Entry::arcs()`, #4895 a1) is one G2/G3 move
@@ -33,6 +36,8 @@ mod arcs;
 mod entry_arcs;
 #[cfg(test)]
 mod entry_tests;
+#[cfg(test)]
+mod finish_tests;
 mod pen;
 #[cfg(test)]
 mod tests;
@@ -87,6 +92,13 @@ pub const ENTRY_ARC_FIT: &str = "an exact arc of the entry cannot be written as 
 /// Refusal reason: an exact arc of an entry that the path would hold as a
 /// straight move (an arc under the arc floor): never a silent chord (#7438).
 pub const ENTRY_ARC_CHORD: &str = "an exact arc of the entry would be written as a straight move: the converter keeps each entry arc as G2/G3";
+/// Refusal reason: an arc of a finish lap that cannot be written as one
+/// G2/G3 move within the fit tolerance of its kernel arc and of the proved
+/// points it replaces (#7613, design 4.6).
+pub const FINISH_ARC_FIT: &str = "an arc of the finish lap cannot be written as one G2/G3 move within 0.005 mm of the arc and of the proved moves it replaces";
+/// Refusal reason: an arc of a finish lap that the path would hold as a
+/// straight move (an arc under the arc floor): never a silent chord (#7613).
+pub const FINISH_ARC_CHORD: &str = "an arc of the finish lap would be written as a straight move: the converter keeps each finish arc as G2/G3";
 
 /// The heights that the converter reads, in setup Z: the clearance height
 /// (the plane of each lateral rapid and of each lift) and the stock top.
@@ -207,6 +219,10 @@ pub struct Emitted {
     /// The move range of each cut, in plan order: one range for each cut
     /// step of the plans, never empty.
     pub cut_moves: Vec<Range<usize>>,
+    /// The move range of each finish lap (#7613), in plan order, never empty.
+    pub finish_moves: Vec<Range<usize>>,
+    /// The count of finish laps emitted.
+    pub finishes: usize,
     /// The count of entries, stay-down links, lifts and exits emitted.
     pub entries: usize,
     pub stays: usize,
@@ -232,6 +248,7 @@ pub fn emit_levels(levels: &[LevelPlan<'_>], h: EmitHeights, f: EmitFeeds) -> Re
             let done = match step {
                 Step::Entry(e) => pen.entry(e),
                 Step::Cut(c) => pen.cut(c),
+                Step::Finish(f) => pen.finish_lap(f),
                 Step::Link(hop) => pen.link(hop),
                 Step::Exit(x) => pen.exit(x),
                 _ => Err(EmitRefusal::new(UNKNOWN_STEP)),

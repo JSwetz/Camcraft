@@ -226,11 +226,33 @@ fn radial_context_by(
         None => axis::fit(&part).map_err(|e| e.to_string())?,
     };
     let part_rho = rho_max(&part, &ax).ok_or_else(|| "the model has no radius about its axis".to_string())?;
-    let stock = crate::model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
-        .and_then(|e| crate::model::world_facets(world, &e));
+    // #7976: the stock the setup stands on - the carried one where it takes
+    // one. A refused carry or an origin setup with no stock is named: its
+    // radius is not known, and the part's radius alone would let a rapid
+    // cylinder stand inside the bar.
+    let stock = crate::setup_stock::effective_stock_facets(world, setup);
+    if stock.is_none() && crate::setup_stock::uses_carried_stock(world, setup) {
+        return Err(carried_stock_error(world, setup));
+    }
     let stock_rho = stock.as_deref().and_then(|s| rho_max(s, &ax)).filter(|r| *r > 0.0);
     let span = stock.as_deref().and_then(|s| stations(s, &ax)).or_else(|| stations(&part, &ax));
     Ok(RadialContext { axis: ax, part_rho, stock_rho, span })
+}
+
+fn carried_stock_error(world: &World, setup: Option<&str>) -> String {
+    if let Some(why) = crate::setup_stock::carry_refusal_for(world, setup) {
+        return why;
+    }
+    let mut cur = crate::setup::effective(world, setup);
+    let limit = crate::setup::names(world).len();
+    for _ in 0..limit {
+        let Some(name) = cur.as_deref() else { break };
+        if crate::setup_stock::effective(world, name) != Some(crate::setup_stock::StockSource::FromPrevious) {
+            return format!("setup '{name}' has no stock to carry");
+        }
+        cur = crate::setup_stock::previous(world, name);
+    }
+    "the origin setup has no stock to carry".to_string()
 }
 
 /// Resolve every radial height of `params` against the world. A non-rotary
@@ -279,6 +301,11 @@ pub fn radial_gate(world: &World, setup: Option<&str>, src: &super::types::SrcRe
     let [clearance, retract, top, bottom] = radial_fields(params)?;
     if clearance.is_none() && retract.is_none() && top.is_none() && bottom.is_none() {
         return None;
+    }
+    if crate::setup_stock::uses_carried_stock(world, setup)
+        && crate::setup_stock::effective_stock_facets(world, setup).is_none()
+    {
+        return Some(carried_stock_error(world, setup));
     }
     let c = radial_context(world, setup, src, params).ok()?;
     let floor = c.part_rho.max(c.stock_rho.unwrap_or(0.0));

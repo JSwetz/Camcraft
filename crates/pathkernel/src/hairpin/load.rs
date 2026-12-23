@@ -1,7 +1,13 @@
 //! The new material of one stroke (#4895 step b3, design 4.3 invariant and 5.1 "new material of each stroke is at most the step"): the construction reading of the radial depth, as the distance of each point of a move to the nearest path that is cut before it (the parallel-curve distance of the shortest path map; Lee and Preparata 1984).
-use super::{Arc2, HairpinInput, Move, MoveKind, Stroke};
+use super::{Arc2, HAIRPIN_LOAD, HairpinInput, Move, MoveKind, Stroke};
 use crate::Point2;
+use crate::verdict::{Refusal, Stage};
 use std::f64::consts::TAU;
+
+/// The refusal for the point `q` that [`over`] found.
+pub(super) fn refusal(q: Point2) -> Refusal {
+    Refusal::new(Stage::Hairpin, HAIRPIN_LOAD).at(q).fix("take a smaller step or another first front, or plan this pocket with another strategy")
+}
 
 /// The least room below the depth limit, as a share of the step (0.001 mm at the step 1.6): a point with less room is over the limit. It is also the least advance of the reading along a move.
 const LEAST_ROOM: f64 = 1.0 / 1600.0;

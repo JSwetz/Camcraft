@@ -8,7 +8,8 @@
 //! load - into them. Specced from ROADMAP M13.2.
 //!
 //! The honesty law is the unstated-limit law's: an estimate is claimed
-//! only where every input is STATED - the document's material, the
+//! only where every input is STATED - the material in force (the setup
+//! stock's, else the document's: `stock_material::in_force`), the
 //! tool's flute count, and an engagement the operation's numbers fix.
 //! Where any is missing, nothing is claimed (and nothing is suggested);
 //! a guess dressed as an estimate would be the silent wrong answer.
@@ -223,7 +224,9 @@ pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
             tool.kind
         ));
     }
-    let material = material_of(world).ok_or("no workpiece material is stated - pick one first")?;
+    // #8143: the material in force on the operation's setup - its stock's, else the document's.
+    let material = crate::stock_material::in_force(world, op.setup.as_deref())
+        .ok_or("no workpiece material is stated - state it on the Stock page or the document")?;
     if crate::cutting_turn::css_op(&op.params) {
         return crate::cutting_turn::suggest(world, &op, &tool, material);
     }

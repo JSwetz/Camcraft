@@ -75,7 +75,7 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
             base: base.as_deref(),
             can_ask: crate::egui_app::kit_prompt::live_approval::can_ask(state),
         };
-        match state.live_approval.gate(request.line(), &window, std::time::Instant::now()) {
+        match state.live_approval.gate(request.line(), &window, camcraft_app::clock::Instant::now()) {
             camcraft_app::mcp::Verdict::Run(approved) => approved,
             camcraft_app::mcp::Verdict::Answer(reply) => {
                 if state.live_approval.pending().is_some() {

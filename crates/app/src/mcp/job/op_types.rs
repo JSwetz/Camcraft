@@ -55,6 +55,10 @@ pub(in crate::mcp) fn list_operation_types(_env: &mut Env, a: &Map<String, Value
             if matches!(key.as_str(), "drill" | "bore" | "thread") {
                 push_missing_fields(&mut fields, &[("break_through", "number", Value::Null)]);
             }
+            // #4095: the deep-hole pecking group is skipped when off.
+            if key == "drill" {
+                push_missing_fields(&mut fields, &[("deep_peck", "object", Value::Null)]);
+            }
             if matches!(key.as_str(), "face" | "contour" | "pocket") {
                 push_missing_fields(&mut fields, &[("floor_stock", "number", json!(0.0))]);
             }

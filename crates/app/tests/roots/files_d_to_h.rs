@@ -15,6 +15,8 @@ mod f0_deburr_edge_filters;
 mod f0_deburr_links;
 #[path = "../deburr_unreachable.rs"]
 mod f0_deburr_unreachable;
+#[path = "../deep_peck.rs"]
+mod f0_deep_peck;
 #[path = "../default_machine_limits.rs"]
 mod f0_default_machine_limits;
 #[path = "../dirty_flag.rs"]
@@ -83,6 +85,8 @@ mod f0_explain_option;
 mod f0_face_air;
 #[path = "../face_blend.rs"]
 mod f0_face_blend;
+#[path = "../face_finish_beside_stock.rs"]
+mod f0_face_finish_beside_stock;
 #[path = "../face_finish_plane.rs"]
 mod f0_face_finish_plane;
 #[path = "../face_holes.rs"]
@@ -111,6 +115,8 @@ mod f0_feature_pick_wire;
 mod f0_fidelity_copies;
 #[path = "../fine_bore_cycle.rs"]
 mod f0_fine_bore_cycle;
+#[path = "../finish3d_bent_chords.rs"]
+mod f0_finish3d_bent_chords;
 #[path = "../finish3d_direction.rs"]
 mod f0_finish3d_direction;
 #[path = "../finish3d_holder_tilt.rs"]
@@ -169,6 +175,8 @@ mod f0_fixture_profile_collision;
 mod f0_fixture_profiles;
 #[path = "../fixture_route.rs"]
 mod f0_fixture_route;
+#[path = "../fixture_smoothing.rs"]
+mod f0_fixture_smoothing;
 #[path = "../fixture_step_library.rs"]
 mod f0_fixture_step_library;
 #[path = "../fixture_turn.rs"]

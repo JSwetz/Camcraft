@@ -33,7 +33,7 @@ fn hole(radius: f64, floor: f64, r_plane: f64, bottom: f64) -> OpParams {
         plunge_feed: 50.0,
         holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius, entry_z: TOP, floor_z: floor, through: false, stepped: false }],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 

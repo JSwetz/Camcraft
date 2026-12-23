@@ -158,10 +158,18 @@ arrangement to restore it, or **Delete** to remove it. **Reset layout** returns 
 default arrangement.
 
 The saved arrangement keeps open panels, split sizes, tab order, active
-tabs, collapsed panels and floating-window positions. **Auto-load** is on
-by default and restores the arrangement on the next start. Turn it off
-to start with the default layout. A corrupt or older settings file falls
-back to the default layout and reports why.
+tabs, collapsed panels and floating-window positions.
+
+You do not need a saved setup to keep the panels where you put them. When
+CamCraft closes, it keeps the arrangement of that moment, and the next
+start opens with it: a Properties pane that you moved to the left, under
+the Browser, is still there. **Open with the panels as they were at the
+last close** is on by default. Turn it off to start with the default
+layout. A reset (**Reset layout**, or **Reset to default** in this
+window) before you close gives the default layout at the next start. If
+the arrangement of the last close cannot be read, the last setup you
+saved or loaded is used, else the default layout, and the status line
+says why.
 
 Panel setups are application settings in `panel-setups.json`, separate
 from the project. Loading an arrangement changes view state and does not

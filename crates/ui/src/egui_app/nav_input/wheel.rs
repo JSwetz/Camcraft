@@ -13,7 +13,8 @@ use crate::state::State;
 /// This frame's wheel steps, in lines: `smooth_dy` is egui's smoothed
 /// wheel delta in pixels (used when smooth zoom is on). With smooth zoom
 /// off, the raw line events of this frame are summed, except a wheel turn
-/// with Ctrl or Cmd held, which the pinch path zooms already.
+/// with Ctrl or Cmd held, which the pinch path zooms already. The test is
+/// egui's own zoom test, which takes Ctrl on macOS too.
 /// Non-finite input gives 0.
 pub(crate) fn wheel_steps(ctx: &egui::Context, wheel: &WheelPrefs, smooth_dy: f32, line_px: f32) -> f32 {
     let steps = if wheel.smooth_wheel_zoom {
@@ -29,7 +30,7 @@ pub(crate) fn wheel_steps(ctx: &egui::Context, wheel: &WheelPrefs, smooth_dy: f3
                         delta,
                         modifiers,
                         ..
-                    } if !modifiers.command => delta.y,
+                    } if !modifiers.matches_any(egui::Modifiers::COMMAND) => delta.y,
                     _ => 0.0,
                 })
                 .sum::<f32>()

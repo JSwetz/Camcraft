@@ -4,8 +4,7 @@
 //! (behavior only, never text, per the Clean-Room Protocol) - the
 //! `.cps` script, the `.mch` machine, and our own intermediate, all
 //! consumed by this Rust engine (a from-scratch boa_engine host; no
-//! vendor binary or code is involved). Formats:
-//! `docs/CNC-INTERMEDIATE.md`.
+//! vendor binary or code is involved). Formats: `docs/CNC-INTERMEDIATE.md`.
 //!
 //! Hook coverage, honestly stated (M3.3 A): the driver calls
 //! `onParameter`+`onSpindleSpeed` for `PARAM`s (the spindle word is
@@ -26,8 +25,10 @@
 //! as an undersize part.
 
 mod after_op;
+mod deep_chain;
 pub mod arc_start;
 pub mod cnc;
+pub mod cnc_line;
 pub mod cnc_arc_lattice;
 pub mod cnc_thread;
 pub mod cnc_signal;
@@ -70,9 +71,12 @@ mod manual_load;
 pub mod trunnion_config;
 mod trunnion_dogleg;
 mod trunnion_frame;
-mod trunnion_ik;
+// The fixture track (`kinematics::turning_chain`, #1973) reads the pass's
+// options and pose test, so the module is crate-visible.
+pub(crate) mod trunnion_ik;
 mod trunnion_opening;
 pub mod trunnion_mount;
+mod rotary_a; // #8076
 pub mod rotary_cap;
 pub mod arc_fit;
 pub mod arc_guard;
@@ -325,7 +329,7 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     }
     out.push(Record::Param { name: "OperationName".into(), value: json!(d.op_name) });
     out.push(Record::Param { name: "ToolDiameter".into(), value: json!(d.tool_diameter) });
-    comment_params(d, &mut out);
+    comment_params(d, &mut out); deep_chain::mark(t, &mut out);
     out.push(Record::Param { name: "SpindleSpeed".into(), value: json!(d.rpm) });
     // #931: the stream carries the 1-based offset index; the post maps
     // it to its word (and the engine refuses one it cannot express).
@@ -435,8 +439,7 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
         });
     }
 
-    // Hole groups lead with their cycle record: bucket cycles by the
-    // move index they anchor at.
+    // Hole groups lead with their cycle record: bucket cycles by the move index they anchor at.
     let mut owned: Vec<CycleRec> = t
         .cycles
         .iter()
@@ -454,8 +457,7 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
         })
         .collect();
     owned.sort_by_key(|c| c.first_move);
-    // Each cycle's cutting feed is the first cutting move of its
-    // group - the chain is the agreement-law witness (M1.6 law A).
+    // Each cycle's cutting feed is the first cutting move of its group - the chain is the agreement-law witness (M1.6 law A).
     for ci in 0..owned.len() {
         let start = owned[ci].first_move.min(t.moves.len());
         let end = cycles_end(t, &owned, ci).max(start);
@@ -466,7 +468,8 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
             .and_then(|m| m.feed);
         owned[ci].feed = feed;
     }
-    let cycles: Vec<&CycleRec> = owned.iter().collect();
+    // #4095: a deep-hole pecking hole posts as the plain moves of its chain: no cycle record reaches the script.
+    let cycles: Vec<&CycleRec> = deep_chain::plain_cycles(t, &owned);
 
     let mut ci = 0usize;
     // Whether the machine stands tilted entering this move: the

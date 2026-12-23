@@ -1041,7 +1041,7 @@ mod tests {
             entry_z: 0.0,
             peck: 0.0,
             dwell: 1.0,
-            first_move: 0,
+            first_move: 0, deep: None,
         });
         let sc = script([("D1", &t)], &tr);
         assert!((sc.segs[1].dwell - 1.0).abs() < 1e-12);

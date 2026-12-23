@@ -236,11 +236,8 @@ fn march_curve_seek(
                     }
                     Some(c) if delta > delta_min => {
                         let cur = cz.unwrap_or(c);
-                        let mid = (t + tn) * 0.5;
-                        let dev = match ask(pos(mid)) {
-                            Some(cm) => (cm - (cur + c) * 0.5).abs(),
-                            None => f64::INFINITY, // straddles an edge: refine
-                        };
+                        let (mid, zm) = ((t + tn) * 0.5, (cur + c) * 0.5);
+                        let dev = super::march_chord::off(pos(t), pos(mid), pos(tn), zm, eps_chord, &ask);
                         if dev > eps_chord {
                             // The staircase halts AT the floor, not
                             // below it: a floor of 0.3 means no cut

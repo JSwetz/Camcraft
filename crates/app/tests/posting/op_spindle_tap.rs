@@ -25,7 +25,7 @@ fn hole_params(cycle: CycleChoice) -> OpParams {
         plunge_feed: 100.0,
         holes: vec![Hole { xy: Point2::new(30.0, 30.0), radius: 2.5, entry_z: 20.0, floor_z: 12.0, through: false, stepped: false }],
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 

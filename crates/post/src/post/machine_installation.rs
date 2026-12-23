@@ -150,6 +150,7 @@ fn spindle_direction_output(m: &Value) -> Option<bool> {
 }
 
 pub(super) fn script_props(m: &Value, props: &mut Value) {
+    props["linearFeeds"] = super::machine_travel::linear_feeds(m); // #8076
     if let Some(id) = m.pointer("/controller/identity").filter(|v| !v.is_null()) {
         props["controllerIdentity"] = id.clone();
         // #4095: the HEIDENHAIN dialect of the stated control, or the refusal by name.

@@ -21,7 +21,7 @@ fn source_name(source: Option<SourceLocation<'_>>) -> String {
 }
 
 /// The fix that a spindle-range finding names (#3792).
-pub const SPINDLE_FIX: &str = "set the tool's speed (edit_tool) or apply_cutting_data";
+pub const SPINDLE_FIX: &str = "set the speed of the tool's row for the material (edit_tool), or the operation's own spindle speed, or apply_cutting_data";
 
 /// Each stated spindle limit that `rpm` is outside of, as (side, limit):
 /// the maximum first. A zero RPM is an unspun tool and is never outside.

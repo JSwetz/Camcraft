@@ -387,7 +387,7 @@ fn an_axial_drill_posts_through_the_document_with_the_lathe_post_chosen() {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     create(&world, &mut history, "AX1", "DR-0400", params);
     history.execute(

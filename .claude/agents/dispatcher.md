@@ -38,7 +38,10 @@ This file has no `model:` line.
    coor**). Typical jobs: review this head, audit this review, take this
    issue, build this train, fix this PR. Do not give one order two jobs.
 5. **Give every idle agent a job in the same tick.** If no job fits, give a
-   read-only job that starts at once (**Waiting is idle**).
+   read-only job that starts at once (**Waiting is idle**). The list is
+   the fallback: when you have no order for an agent, it takes the next
+   review or audit itself (**Audit order**). Do not order a PR whose
+   `file:pr/<N>` lease a different agent holds (`coor lease list`).
 6. **Match the job to the role.** Never order refresh or fix work (a merge of
    `main`, a push to a PR branch) to an agent that only reviews. Never order
    a review or an audit to the agent that wrote the change or gave the

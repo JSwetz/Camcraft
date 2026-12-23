@@ -385,7 +385,7 @@ issues = [1842, 3408, 3409]
 id = "turning-m2"
 name = "Lathe jobs a user cannot post"
 goal = "Lathe posts and setups that users need exist and accept ordinary words."
-issues = [4599, 3643, 612, 3481, 4229, 5555, 3410, 4487, 5566, 3407, 33]
+issues = [4599, 3643, 612, 3481, 4229, 5555, 3410, 4487, 5566, 3407, 33, 8441]
 
 [[area.milestone]]
 id = "turning-m3"

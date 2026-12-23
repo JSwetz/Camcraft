@@ -247,19 +247,23 @@ fn stamp_full(
     if stamp_face {
         h.write(b"face-feed-height-stage-6549");
     }
+    face_sweep::write(params, &mut h); // #8152: a Face reads the stock under its tool's swept disc
     super::stamp_7498::write(params, &mut h); super::stamp_6594::write(world, src, params, &mut h); // #7498: the ladder's entry descent at the plunge feed; #6594: exact edge loops
     super::failure::lost_salt(params, &mut h); super::stamp_7442::write(params, &mut h); // #7072: lost-coverage notes; #7442: the 2D Chamfer entry from its retract plane
+    super::stamp_8136::write(world, tool_name, params, &mut h); // #8136: a Waterline stepover past one tool radius
+    super::stamp_8127::write(world, tool_name, params, &mut h); // #8127: a Face whose tool's flat is narrower than its stepover or its diameter
+    super::stamp_8279::write(params, &mut h); // #8279: the 2D Contour arc entry's rapid stop
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
     if crate::part_in_spindle::of(world, setup).is_some() {
         h.write(crate::part_in_spindle::work_kind(world, setup).word().as_bytes());
     }
-    super::stamp_tool::write(world, tool_name, params, &mut h)?;
+    super::stamp_tool::write(world, tool_name, setup, params, &mut h)?; // #8143: a tap digests the speed of its setup's row
     if let OpParams::WireContour(op) = params {
         super::wire_op::stamp_condition(world, setup, tool_name, op, &mut h);
     }
     sinker::write(world, op_name, setup, params, &mut h);
-    params.stamp_with(world, setup, Some(src), &mut h);
+    params.stamp_with(world, setup, Some(src), &mut h); super::stamp_8208::write(params, &mut h); // #8208: the chord's own middle
     super::contour_sketch_pick::stamp_authored_direction(world, src, params, &mut h);
     if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
         super::deburr_picks::stamp_inputs(world, setup, src, exclude_edges, &mut h)?;
@@ -288,6 +292,12 @@ fn stamp_full(
     // until the op is generated again (and judged by the kerf law).
     if matches!(params, OpParams::Part { .. }) {
         h.write(b"part-off-kerf-side-v1");
+    }
+    // #8181: a kind that the V2 planner plans digests that choice, so a
+    // path of the other planner reads Stale after DEBUGGING V2 PATHS flips;
+    // the v1 stamp is the stamp of before, and other kinds do not change.
+    if super::planner_choice::Planner::of(world).plans_v2(params.kind()) {
+        h.write(b"planner-v2-8181");
     }
     setup_frame::write(world, setup, params, &mut h);
     source::write(world, setup, src, params, op_name, sketch_chamfer, &mut h)?;
@@ -334,6 +344,9 @@ fn stamp_full(
 
 #[path = "stamp_setup.rs"]
 mod setup_frame;
+
+#[path = "stamp_8152.rs"]
+mod face_sweep;
 
 #[path = "stamp_sinker.rs"]
 mod sinker;

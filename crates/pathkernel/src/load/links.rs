@@ -84,8 +84,9 @@ fn lines(plan: &Plan) -> Vec<Walk> {
                 out.push(Walk { line, link: false });
             }
             Step::Link(Hop::Stay(path)) => out.push(Walk { line: path.points(), link: true }),
-            // A lift, an entry and an exit: not walked (module doc).
-            Step::Link(Hop::Lift(_)) | Step::Entry(_) | Step::Exit(_) => {}
+            // A lift, an entry, an exit and a finish lap: not walked (module
+            // doc; the finish lap is exempt from the load limit, design 5).
+            Step::Link(Hop::Lift(_)) | Step::Entry(_) | Step::Exit(_) | Step::Finish(_) => {}
         }
     }
     out

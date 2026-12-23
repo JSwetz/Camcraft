@@ -31,14 +31,14 @@ fn set_operation_suppressed(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         None | Some(Value::Null) => return Err("\"suppressed\" is required".into()),
         Some(other) => return Err(format!("\"suppressed\" must be true or false, got {other}")),
     };
-    let now = model::find_by_name(&env.world, &key)
-        .and_then(|e| model::operation_of(&env.world, &e))
+    let now = model::find_by_name(env.session.world(), &key)
+        .and_then(|e| model::operation_of(env.session.world(), &e))
         .is_some_and(|o| o.suppressed);
     // The state it already has: no command, so no empty undo step.
     if now == suppressed {
         return Ok(json!({ "operation": key, "suppressed": suppressed, "changed": false }));
     }
-    let cmd = EditOperationParams::with_suppressed(&env.world, &key, suppressed).map_err(|e| e.to_string())?;
+    let cmd = EditOperationParams::with_suppressed(env.session.world(), &key, suppressed).map_err(|e| e.to_string())?;
     // The operation-edit door the other op tools share: one undo step,
     // and no new history call site (the boundary ratchet, #6886).
     apply_edit(env, Some(cmd), &key, None)?;

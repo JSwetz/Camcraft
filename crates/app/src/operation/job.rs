@@ -132,10 +132,10 @@ pub struct GenJob {
     /// The tagged models' meshes beside their boxes (#339): the mesh
     /// law acquits what a box flagged and the real steel does not meet.
     pub(super) fixture_meshes: Vec<crate::fixture::MeshedFixture>,
-    /// The rotary axis line a rotary kind turns its part about, in the
-    /// world frame; None stands the machine-frame judgement down and the
-    /// fixed steel keeps the path-frame verdict (the conservative one).
-    pub(super) rotary_axis: Option<crate::verify::RotaryAxis>,
+    /// The rotary axis line a rotary kind turns its part about, in the world frame (None stands
+    /// the machine-frame judgement down: fixed steel keeps the path-frame verdict), and whether
+    /// the setup's machine posts that turn the short way (#8085, `fixture::a_turn_short_of`).
+    pub(super) rotary_axis: (Option<crate::verify::RotaryAxis>, bool),
     /// Whether `material` is a finished PART (a named model, or picks
     /// made only on models) rather than the setup's stock: the depth-
     /// aware verify judges the 2D kinds against its solid only then -
@@ -175,6 +175,11 @@ pub struct GenJob {
     /// #3100: what the setup's post declares about its first traverse
     /// (`first_traverse_posed::post_order`), read with the world here.
     pub(super) post_order: super::first_traverse_posed::PostOrder,
+    /// #7971 audit: why the posed first-traverse law refuses this op's
+    /// setup where it reads the turning chain
+    /// (`first_traverse_posed::chain_read_refusal`, read with the world
+    /// here), or None.
+    pub(super) posed_turn_refusal: Option<String>,
     /// #319: carried material outside the declared stock, said by name on
     /// the path once it exists (`carried_stock::Overhang::note`) - the post
     /// gate refuses when a feed move reaches it.
@@ -284,8 +289,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let fold_frame = opframe.checked_frame().ok().flatten();
     let hs = resolve_params_folded(world, setup, Some(&op.src), &op.params, fold_frame.as_ref())
         .map_err(GenError::Invalid)?;
-    // #6120: indexable mill safety guards (lead angle, APMX, plunge, ramp angle).
-    super::indexable_gate::check(&op.tool, &tool, &op.params, &hs)?;
+    super::waterline_reach::check(&tool, &op.params)?; // #8136: no post between the rings
+    super::indexable_gate::check(&op.tool, &tool, &op.params, &hs)?; // #6120: lead angle, APMX, plunge, ramp angle
     // #2774: the rotary kinds' radial heights, resolved against the same
     // world so the generator reads numbers, never a source.
     let radial = super::radial_heights::resolve_radial(world, setup, Some(&op.src), &op.params)
@@ -636,7 +641,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         z_stroke,
         workholding,
         fixture_meshes,
-        rotary_axis,
+        rotary_axis: (rotary_axis, crate::fixture::a_turn_short_of(world, setup)),
         part_solid,
         around_part,
         keep_parts,
@@ -648,6 +653,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         spindle_note,
         part_off_side,
         post_order: super::first_traverse_posed::post_order(world, setup, &op.params),
+        posed_turn_refusal: super::first_traverse_posed::chain_read_refusal(world, setup, &op.params),
         carried_overhang,
         wire,
         wire_ruled,

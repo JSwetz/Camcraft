@@ -102,7 +102,7 @@ fn dwells_that_sum_past_finite_time_stop_the_build() {
             entry_z: 0.0,
             peck: 0.0,
             dwell: 1e308,
-            first_move,
+            first_move, deep: None,
         });
     }
     let sc = script([("D", &t)], &Traverse::default());
@@ -120,7 +120,7 @@ fn dwell_at(first_move: usize, bottom_z: f64, dwell: f64) -> Cycle {
         entry_z: 0.0,
         peck: 0.0,
         dwell,
-        first_move,
+        first_move, deep: None,
     }
 }
 

@@ -71,7 +71,7 @@ pub fn warnings(world: &World) -> Vec<GateWarning> {
             let machine = setup_mount::machine_of(world, here.as_deref()).1?;
             let (range, range_name) = chosen(&machine.spindle_ranges, ask)?;
             let tool = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t))?;
-            let message = outside(super::posted_rpm_for(&op, &tool), range, &range_name)?;
+            let message = outside(super::posted_rpm_in(world, &op, &tool), range, &range_name)?;
             Some(GateWarning { op: name.clone(), kind: KIND, message })
         })
         .collect()

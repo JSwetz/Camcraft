@@ -29,6 +29,10 @@ Where the text says "this file", it means `AGENTS.md` and all its layers in
     read, a question to a scout, or a check of a PR at GitHub.
   - The answer goes on `coor`. A session on the same machine also gets it
     as a direct message (SendMessage or its pane).
+  - Before it reports idle, an agent whose role and declared capacity
+    permit reviews takes the next review or audit itself (**Audit order**,
+    #8241). If it gets none, it reports idle, and the coordinator answers
+    as above.
   - The **Counter-measure against stalling** stays.
 - **A hold stops new work only** (#5369). A hold of an agent (an order of a
   verified sender, or a hold in the roster record) stops its new work: no

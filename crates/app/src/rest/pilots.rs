@@ -60,10 +60,13 @@ pub fn drills_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<Drill
         .map(|a| {
             // The meridian reader takes a cylinder or cone. An oversize nose reaches full width at its rim;
             // a corner steeper than the standard drill point uses the convex nose secant `corner / radius` (#7659).
-            let oversize = a.corner.filter(|&c| c > a.radius);
+            // A tapered tip (#3371) states its face or ball in `corner`, which is no nose: it keeps its pointed
+            // cone here, which lies inside the tool.
+            let nose = a.corner.filter(|_| a.tip.is_none());
+            let oversize = nose.filter(|&c| c > a.radius);
             let cone = if oversize.is_some() {
                 None
-            } else if let Some(c) = a.corner {
+            } else if let Some(c) = nose {
                 let base = if a.flat_bottom { 0.0 } else { a.cone.unwrap_or(STANDARD_POINT_COT) };
                 Some(base.max(c / a.radius))
             } else if a.flat_bottom {

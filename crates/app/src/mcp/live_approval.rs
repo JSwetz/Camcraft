@@ -15,12 +15,13 @@
 //! Provenance: our own state machine over the gate of `live.rs` (#1942).
 //! Clean-room, public sources only.
 
+use crate::clock::Instant;
 use super::live::{is_live_refused, requires_approval, ApprovedCall};
 use super::live_approval_paths::describe;
 use super::tool_err;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// How long a request, or the approval of one, stays valid.
 pub const LIFETIME: Duration = super::live::APPROVAL_LIFETIME;

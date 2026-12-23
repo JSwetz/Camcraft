@@ -76,9 +76,9 @@ pub(crate) fn profile_view(world: &World, name: &str) -> Option<Value> {
 /// skipped entities.
 pub(crate) fn v_import_dxf(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     let (path, setup, options) = import_args(&args, "importDxf", "a DXF path")?;
-    let cmd = ImportDxf::new(&env.world, setup.as_deref(), &path, &options).map_err(|e| e.to_string())?;
+    let cmd = ImportDxf::new(env.session.world(), setup.as_deref(), &path, &options).map_err(|e| e.to_string())?;
     let name = cmd.name().to_owned();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     placed(env, &name, "DXF")
 }
 
@@ -88,9 +88,9 @@ pub(crate) fn v_import_dxf(env: &mut Env, args: Vec<Value>) -> Result<Value, Str
 /// without it, and a file that states its size refuses it. One undo step.
 pub(crate) fn v_import_svg(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     let (path, setup, options) = import_args(&args, "importSvg", "an SVG path")?;
-    let cmd = ImportSvg::new(&env.world, setup.as_deref(), &path, &options).map_err(|e| e.to_string())?;
+    let cmd = ImportSvg::new(env.session.world(), setup.as_deref(), &path, &options).map_err(|e| e.to_string())?;
     let name = cmd.name().to_owned();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     placed(env, &name, "SVG")
 }
 
@@ -132,7 +132,7 @@ pub(crate) fn append_warning_summary(mut summary: String, view: &Value) -> Strin
 
 /// The view of a profile that just landed, with its one-line summary.
 fn placed(env: &Env, name: &str, kind: &str) -> Result<Value, String> {
-    let mut out = profile_view(&env.world, name).ok_or_else(|| format!("the {kind} profile '{name}' did not land"))?;
+    let mut out = profile_view(env.session.world(), name).ok_or_else(|| format!("the {kind} profile '{name}' did not land"))?;
     let used = out["units"]["used"].as_str().unwrap_or_default().to_owned();
     let summary = format!(
         "'{name}' placed on the stock top: {} primitives read in {used}, {} closed and {} open chains, {} rejected, {} entities skipped",

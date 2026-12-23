@@ -37,5 +37,6 @@ mod rest_corner_relief;
 mod rest_previous;
 mod rest_relief;
 mod rest_zigzag;
+mod rest_zigzag_pins;
 mod slot_full_width;
 mod tiny_step;

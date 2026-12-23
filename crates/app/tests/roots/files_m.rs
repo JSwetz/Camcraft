@@ -125,6 +125,8 @@ mod f0_mcp_tool_body;
 mod f0_mcp_tool_number;
 #[path = "../mcp_undercut_fixture.rs"]
 mod f0_mcp_undercut_fixture;
+#[path = "../mcp_planner.rs"]
+mod f0_mcp_planner;
 #[path = "../mcp_units.rs"]
 mod f0_mcp_units;
 #[path = "../mcp_verify.rs"]

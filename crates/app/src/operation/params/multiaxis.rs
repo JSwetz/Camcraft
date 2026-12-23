@@ -255,6 +255,7 @@ impl OpParams {
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
+                pass_lead,
                 stated_axis,
             } => {
                 w(h, *tolerance);
@@ -284,6 +285,8 @@ impl OpParams {
                 for v in [*lead_deg, *lag_deg, *max_tilt_deg] {
                     w(h, v);
                 }
+                // #6762 part 1b: a lead edit regenerates; off keeps the hash.
+                digest::w_tagged(h, b"rotary-flow-tangential-lead", pass_lead.radius());
                 if let Some(v) = stated_axis {
                     h.write(b"rotary-op-stated-axis");
                     for c in v {

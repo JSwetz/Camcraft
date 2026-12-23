@@ -32,7 +32,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | TinyG | `tinyg.cps` | Synthetos TinyG | `tinyg-3axis.mch` |
 | LinuxCNC | `linuxcnc.cps` | LinuxCNC RS274NGC | `linuxcnc-3axis.mch`, `linuxcnc-4axis.mch` |
 | Grbl 1.1 | `grbl.cps` | Grbl 1.1 | `grbl-3axis.mch`, `grbl-4axis.mch` (needs a Grbl build with an A axis; not verified on a machine) |
-| FluidNC | `fluidnc.cps` | FluidNC; not verified on a machine | `fluidnc-3040.mch` (typical 3040 router values; confirm them for your machine) |
+| FluidNC | `fluidnc.cps` | FluidNC; not verified on a machine | `fluidnc-3040.mch` (typical 3040 router values; confirm them for your machine), `fluidnc-4axis.mch` (an A axis; an example to fill in) |
 | Grbl 1.1 Laser | `grbl-laser.cps` | Grbl 1.1 laser mode; not verified on a control | `grbl-laser.mch` |
 | Doosan DNM | `doosan-dnm.cps` | Fanuc 0i/31i-M on Doosan DNM | `doosan-dnm-3axis.mch`, `doosan-dnm.mch` |
 | Makera Carvera | `carvera.cps` | Makera Carvera | `makera-carvera.mch`, `makera-carvera-air.mch`, `makera-z1.mch`, `makera-z1-pro.mch` |
@@ -262,12 +262,34 @@ path in the label. Check this path when two scripts have similar names.
   you change the file. The post
   lifts to the machine's Z, writes `G0 A` alone on its line, traverses X Y,
   and cuts the tilted operation in G94. An upright operation writes `G0 A0`
-  the same way. An A that turns during an operation, a B or C tilt, an angle
-  past the stated A travel, a drill cycle or an arc on a turned side, a setup
+  the same way. A rotary operation (Rotary Guided, Rotary Parallel) that turns
+  A between its cuts gets the same lift and `G0 A` for each turn. A cut that
+  turns A is written in inverse-time feed: `G93`, with an F on every `G1`,
+  then `G94` again. Its F gives the tool tip the operation's feed on the part.
+  A move that would run X, Y, Z or A over its `max_normal_speed` is refused,
+  and the message names the feed that this move permits. A does not roll over:
+  a cut that goes on past 180 degrees needs an A travel that the machine really
+  has. An arc while A turns, a drill cycle in a rotary operation, a move of it
+  with no A angle while A is not at 0, a B or C tilt, an angle past the stated
+  A travel, a drill cycle or an arc on a turned side, a setup
   that turns the part, and a machine with no safe Z are refused by name. The
   program ends with A at the angle of its last operation; the next program
   states its own A first. Every other machine file refuses a tilted move, as
   before. This output is not verified on a machine: run an air cut first.
+- **FluidNC A axis:** the FluidNC post writes the same A output, with the
+  same refusals, for the machine model "FluidNC 4-axis" only
+  (`fluidnc-4axis.mch`; keep that name when you change the file). The `a:`
+  axis of your FluidNC configuration must state its steps per degree. State
+  the `max_rate_mm_per_min` of each axis as its `max_normal_speed` in the
+  machine file. The post checks the programmed A against the A travel of the
+  machine file. It cannot see the A work offset, so the check assumes an
+  offset of 0. With any other A offset, set `soft_limits: true` and the real
+  `max_travel_mm` for the `a:` axis: FluidNC does not check the travel by
+  default. Keep `idle_ms` at 255, so that the table also holds its angle at a
+  stop. Home the machine before each program. A does not roll over, so an
+  index across the +/-180 seam turns the long way, close to a full turn, at the
+  safe Z: the part and the fixture must clear that whole swing there. This
+  output is not verified on a machine: run an air cut first.
 - **Tormach indexed A:** after an index, a section that does not state its
   first A angle is refused, unless the section declares fixed vertical
   milling.
@@ -412,14 +434,15 @@ program gets longer. The change is one undo step.
 ### Stops between setups
 
 For a setup-change stop, Haas, Mazak, Doosan DNM, Sinumerik, Heidenhain,
-grblHAL, TinyG and Carvera lift Z and name the next setup before the M0
-or M1. Ordinary operation stops keep their existing behavior. Heidenhain
-uses the section's work clearance and refuses missing or unsafe clearance;
-it preserves a tip already above that height. Carvera uses the section's
-clearance height (else its retract height), keeps a tip that is already
-higher, and refuses the stop when neither is stated. Sinumerik refuses a
-missing machine retract. This does not establish a safe home position for
-every machine: inspect the retract and the setup before running it.
+grblHAL and TinyG lift Z and name the next setup before the M0 or M1.
+Ordinary operation stops keep their existing behavior. Heidenhain uses the
+section's work clearance and refuses missing or unsafe clearance; it
+preserves a tip already above that height. Carvera refuses setup-change
+stops because stock Makera firmware implements neither M0 nor M1 as a stop:
+choose **One file per setup** or **Run straight on** under **Between
+setups**. Sinumerik refuses a missing machine retract. This does not
+establish a safe home position for every machine: inspect the retract and
+the setup before running it.
 
 ### Heidenhain DIN/ISO and Klartext
 

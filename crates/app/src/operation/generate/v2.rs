@@ -35,6 +35,30 @@ enum V2Kind {
 }
 
 impl V2Kind {
+    /// The variant has its V2 arm in [`plan`]; each other one is refused by
+    /// name. The kinds with an arm are `V2_PLANNED`, which the stamp reads
+    /// (#8181); a unit test holds the two equal.
+    const fn has_arm(self) -> bool {
+        match self {
+            Self::Contour => true,
+            Self::Face
+            | Self::Pocket
+            | Self::Adaptive2D
+            | Self::Offset2D
+            | Self::Engrave
+            | Self::VCarve
+            | Self::Chamfer2D
+            | Self::Circular
+            | Self::Slot
+            | Self::TrochoidalSlot
+            | Self::Trace
+            | Self::SlotUndercut
+            | Self::Thread
+            | Self::Bore
+            | Self::Pocket3D => false,
+        }
+    }
+
     fn of(kind: OpType) -> Option<Self> {
         Some(match kind {
             OpType::Face => Self::Face,
@@ -89,26 +113,9 @@ fn plan(job: GenJob, kind: OpType) -> Result<(Toolpath, Vec<Warning>), GenError>
         // #7774: the Contour arm of `run_job_arms` reads the engine and
         // plans with `contour`, so that each verification of the old
         // path runs on the V2 path too. It calls no old planner.
-        Some(V2Kind::Contour) => run_job_arms(job),
-        Some(
-            V2Kind::Face
-            | V2Kind::Pocket
-            | V2Kind::Adaptive2D
-            | V2Kind::Offset2D
-            | V2Kind::Engrave
-            | V2Kind::VCarve
-            | V2Kind::Chamfer2D
-            | V2Kind::Circular
-            | V2Kind::Slot
-            | V2Kind::TrochoidalSlot
-            | V2Kind::Trace
-            | V2Kind::SlotUndercut
-            | V2Kind::Thread
-            | V2Kind::Bore
-            | V2Kind::Pocket3D,
-        ) => not_yet(),
+        Some(v) if v.has_arm() => run_job_arms(job),
         // A kind added to `PHASE1_KINDS` alone is refused too.
-        None => not_yet(),
+        Some(_) | None => not_yet(),
     }
 }
 
@@ -122,5 +129,16 @@ mod tests {
         assert_eq!(variants.len(), PHASE1_KINDS.len());
         assert!(variants.iter().enumerate().all(|(i, v)| !variants[..i].contains(v)));
         assert_eq!(V2Kind::of(OpType::Drill), None);
+    }
+
+    /// #8181: the kinds that the stamp marks as planned by V2 are the
+    /// phase-1 kinds with a V2 arm, no more and no fewer.
+    #[test]
+    fn v2_planned_is_the_kinds_with_a_v2_arm() {
+        use crate::operation::planner_choice::V2_PLANNED;
+        assert!(V2_PLANNED.iter().all(|k| PHASE1_KINDS.contains(k)));
+        for k in PHASE1_KINDS {
+            assert_eq!(V2_PLANNED.contains(&k), V2Kind::of(k).is_some_and(V2Kind::has_arm), "{k}");
+        }
     }
 }

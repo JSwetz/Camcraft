@@ -19,6 +19,17 @@ pub const SIM_NOTE_TILTED: &str = "The simulation cannot cut a stock that is til
      The viewport shows it, but the simulation stops with a message.";
 
 impl StockUi {
+    /// Back to the first numbers for a setup without a stock (#8276). The
+    /// fit margins are no part of the stock, so they stay.
+    pub(super) fn reset_stock(&mut self) {
+        *self = Self {
+            fit_margin: self.fit_margin,
+            fit_per_side: self.fit_per_side,
+            fit_sides: self.fit_sides,
+            ..Self::default()
+        };
+    }
+
     /// The draft's shape, as Apply sends it.
     #[must_use]
     pub fn draft_shape(&self) -> StockShape {

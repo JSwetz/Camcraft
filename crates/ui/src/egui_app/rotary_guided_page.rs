@@ -87,9 +87,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     }
 }
 
-/// The tangential lead (#6762 part 2): a group armed by its checkbox,
-/// then its radius. Off is the radial plunge and lift.
-fn pass_lead_editor(ui: &mut Ui, u: Unit, lead: &mut RotaryLead) {
+/// The tangential lead (#6762 part 2; Rotary Flow's too, part 1b): a
+/// group armed by its checkbox, then its radius. Off is the radial
+/// plunge and lift.
+pub(super) fn pass_lead_editor(ui: &mut Ui, u: Unit, lead: &mut RotaryLead) {
     let mut armed = lead.radius().is_some();
     let g = group(ui, "Tangential lead", Some(&mut armed), |ui| {
         if let RotaryLead::Tangential { radius } = lead {

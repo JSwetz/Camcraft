@@ -185,6 +185,8 @@ pub struct ToolLibraryView {
     /// #7697: the tool a Delete in the editor asks about, by name. The
     /// question names it, and only its confirm queues `DeleteTool`.
     pub tool_delete_ask: Option<String>,
+    /// #8275: a leave of the editor that waits for its question (`leave_prompt`).
+    pub leave_ask: Option<super::LeaveEditor>,
     /// #3898: the "My library" list's view.
     pub components: ComponentsView,
     /// #3898: the document component open in the component editor.
@@ -259,8 +261,8 @@ impl State {
         view.source = ToolSource::Document;
         view.page = LibraryPage::Tools;
         view.rename = None;
-        // #7697: a question about another tool drops with its subject.
-        view.tool_delete_ask = None;
+        // #7697, #8275: a question about another tool drops with its subject.
+        (view.tool_delete_ask, view.leave_ask) = (None, None);
         view.editor = Some(ToolEditorView {
             draft: ToolUi { name: name.to_owned(), ..ToolUi::default() },
             // An empty name never matches, so the first draw reads the tool.
@@ -293,9 +295,7 @@ impl State {
     /// #3893: close the editor; the window shows the full list again.
     pub(crate) fn close_tool_in_library(&mut self) {
         if let Some(view) = self.tool_library.as_mut() {
-            view.editor = None;
-            view.rename = None;
-            view.tool_delete_ask = None;
+            (view.editor, view.rename, view.tool_delete_ask, view.leave_ask) = (None, None, None, None);
         }
     }
 

@@ -64,7 +64,7 @@ fn role_pick(env: &Env, v: &Value) -> Result<(GeoSel, Role), String> {
     let feature = parse_feature_id(req_str(m, "id")?)?;
     let role = role_of(req_str(m, "role")?)?;
     let pick = GeoSel { entity: entity.to_owned(), feature };
-    check_pickable(&env.world, &pick)?;
+    check_pickable(env.session.world(), &pick)?;
     Ok((pick, role))
 }
 
@@ -82,12 +82,12 @@ fn wcs_location(a: &Alignment) -> Result<Location, String> {
 }
 
 fn set_wcs_from_features(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let active = setup::active(&env.world);
+    let active = setup::active(env.session.world());
     // `SetWcsOrigin` places the ACTIVE setup's WCS; naming another setup
     // is refused, never a silent move of the wrong work zero (the GUI
     // greys Apply on an inactive setup's row the same way).
     if let Some(s) = opt_str(a, "setup")? {
-        if !setup::exists(&env.world, s) {
+        if !setup::exists(env.session.world(), s) {
             return Err(format!("no setup named '{s}'"));
         }
         if active.as_deref() != Some(s) {
@@ -101,11 +101,11 @@ fn set_wcs_from_features(env: &mut Env, a: &Map<String, Value>) -> Result<Value,
         None | Some(Value::Null) => return Err("\"picks\" is required".into()),
         Some(other) => return Err(format!("\"picks\" must be an array of picks, got {other}")),
     };
-    let fit = align_roles(&env.world, &picks)?;
+    let fit = align_roles(env.session.world(), &picks)?;
     let loc = wcs_location(&fit)?;
-    let cmd = SetWcsOrigin::new(&env.world, loc).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    let w = &env.world;
+    let cmd = SetWcsOrigin::new(env.session.world(), loc).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    let w = env.session.world();
     let placed = setup::wcs_entity(w, active.as_deref()).and_then(|e| model::transform_of(w, &e)).unwrap_or_default();
     let dir = |v: [f64; 3]| json!([fnum(v[0]), fnum(v[1]), fnum(v[2])]);
     let mut out = loc_view(&placed);

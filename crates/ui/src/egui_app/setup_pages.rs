@@ -166,7 +166,9 @@ pub(super) fn ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str>, which
 pub(super) fn own_choice(ui: &mut Ui, key: (&str, &str), pick: &mut bool, labels: [String; 2]) {
     let mut at = usize::from(*pick);
     let names = [labels[0].as_str(), labels[1].as_str()];
-    let config = solidcraft_ui_kit::Segments { intrinsic: true, ..Default::default() };
+    // #7695 (review): this choice row takes the same guarded flag as every
+    // other choice row, so the page does not keep a second look.
+    let config = solidcraft_ui_kit::Segments { intrinsic: true, primary: super::layout::choice_primary(ui, true), ..Default::default() };
     if ui.push_id(("own-choice", key), |ui| solidcraft_ui_kit::segmented(ui, &mut at, &names, config)).inner {
         *pick = at == 1;
     }
@@ -202,11 +204,11 @@ pub(super) fn post_body(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     ownership(ui, state, ctx, Mount::Post);
     // No setups: the hint runs straight into the post, as before.
     if ctx.is_some() {
-        ui.separator();
+        ui.add_space(8.0);
     }
     super::agie_inspection::section(ui, state, ctx);
     pages::post_section(ui, state);
-    ui.separator();
+    ui.add_space(8.0);
     super::setup_post_page::options_ownership(ui, state, ctx);
     super::post_script_options::section(ui, state);
 }

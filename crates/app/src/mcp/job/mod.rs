@@ -33,7 +33,7 @@ fn src_view(src: &SrcRef) -> Value {
 /// none is declared, else every declared one, each with its stock and
 /// its one WCS (#342) with the word the post writes for it.
 fn setups_view(env: &Env) -> Vec<Value> {
-    let w = &env.world;
+    let w = env.session.world();
     let mut declared: Vec<Option<String>> = setup::names(w).into_iter().map(Some).collect();
     if declared.is_empty() {
         declared.push(None);
@@ -61,6 +61,8 @@ fn setups_view(env: &Env) -> Vec<Value> {
             json!({
                 "name": s,
                 "stock": stock.as_ref().map(project::stock_to_json),
+                // #8143: the material this setup's operations read: its stock's, else the document's.
+                "material_in_force": crate::stock_material::in_force(w, d).map(|m| m.word()),
                 "stock_bounds": crate::setup_stock::effective_stock_aabb(w, d).as_ref().map(aabb),
                 "stock_source": d.and_then(|n| crate::setup_stock::effective(w, n)).map(|src| src.word()),
                 "stock_source_description": d.and_then(|n| crate::setup_stock::describe(w, n)),
@@ -89,7 +91,7 @@ fn setups_view(env: &Env) -> Vec<Value> {
 /// One operation with its whole definition: what `edit_operation`
 /// patches is `params[<kind key>]`.
 fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operation::OpStatus) -> Value {
-    let w = &env.world;
+    let w = env.session.world();
     let op = model::operation_of(w, e);
     let hold = operation::post_hold(w, e);
     let needs_review = model::operation_meta_of(w, e).needs_review;
@@ -122,6 +124,7 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
     if let Some(notes) = notes.flatten() {
         v["notes"] = json!(notes);
     }
+    crate::posting::planner_fields(w, e, &mut v);
     api::mark_incomplete(w, e, status, &mut v);
     v
 }
@@ -139,7 +142,7 @@ fn machine_view(w: &flecs_ecs::prelude::World) -> Value {
 pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     // #1944: the short form for a model's context window.
     let summary = super::compact::flag(a, "summary")?;
-    let w = &env.world;
+    let w = env.session.world();
     let models: Vec<Value> = model::model_entities(w)
         .iter()
         .filter(|(_, e)| !model::is_stock(w, e))
@@ -203,7 +206,7 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         })
         .collect();
     let mut job = json!({
-        "document": env.doc_path.as_ref().map(|p| p.display().to_string()),
+        "document": env.session.path().map(|p| p.display().to_string()),
         // #902: the document's unit - display and posted program.
         "units": super::units_tools::word(w),
         "active_setup": setup::active(w),
@@ -219,8 +222,8 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         "program_time": crate::program_time::program(w).to_json(),
         "program_entries": program_entries,
         "machine": machine_view(w),
-        "can_undo": env.history.can_undo(),
-        "can_redo": env.history.can_redo(),
+        "can_undo": env.session.history().can_undo(),
+        "can_redo": env.session.history().can_redo(),
     });
     // #3012: pattern folders, only when the document has one (a document
     // without folders reads exactly as before).
@@ -253,13 +256,13 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
         .unwrap_or_default();
     let mut findings = Vec::new();
     for key in &scope {
-        let Some(e) = model::find_by_name(&env.world, key) else { continue };
-        let label = model::operation_label(&env.world, key, &e);
+        let Some(e) = model::find_by_name(env.session.world(), key) else { continue };
+        let label = model::operation_label(env.session.world(), key, &e);
         // #5855: a suppressed operation is not in the program, so its
         // warnings are shown and block no post.
-        let absent = crate::active_program::is_suppressed(&env.world, &e);
+        let absent = crate::active_program::is_suppressed(env.session.world(), &e);
         findings.extend(
-            operation::first_traverse_entity_warnings(&env.world, &e)
+            operation::first_traverse_entity_warnings(env.session.world(), &e)
                 .iter()
                 .map(|w| {
                     let mut f = finding(&label, w);

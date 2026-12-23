@@ -83,6 +83,7 @@ pub fn layer_tool(op: &SimOp, stock: &Stock) -> Result<SdfTool, StockError> {
     let lowest = op.moves.iter().flat_map(|m| [m.from.z, m.to.z]).fold(f64::INFINITY, f64::min);
     let slack = 2.0 * f.cap() + 4.0 * f.cell();
     let flank = if lowest.is_finite() && ceiling.is_finite() { (ceiling - lowest).max(0.0) + slack } else { slack };
+    super::taper_tip::field_refusal(std::slice::from_ref(op))?;
     let tool = super::backend::op_sdf_tool(op, flank, false, false);
     twin_refusal(op.moves, &tool)?;
     Ok(tool)

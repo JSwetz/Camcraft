@@ -65,14 +65,6 @@ fn an_a_that_turns_inside_the_operation_is_refused() {
 }
 
 #[test]
-fn a_simultaneous_section_is_refused_before_its_first_move() {
-    let moves = vec![at(MoveKind::Rapid, 10.0, 0.0, 30.0, 90.0), at(MoveKind::Feed, 10.0, 0.0, 20.0, 90.0)];
-    let records = section("Wrap", "simultaneous 5-axis", moves);
-    refused(&four(), &records, "operation Wrap: A turns inside the operation", 0);
-    assert!(words(&post(&four(), &records).program, 'A').is_empty());
-}
-
-#[test]
 fn a_b_or_c_tilt_is_refused() {
     for (abc, said) in [([0.0, 30.0, 0.0], "tilt A0 B30 C0"), ([90.0, 0.0, 45.0], "tilt A90 B0 C45")] {
         let records = section("Lean", "3+2 indexed", vec![mv(MoveKind::Rapid, 0.0, 0.0, 30.0, Some(abc))]);

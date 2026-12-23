@@ -9,6 +9,8 @@
 //! Provenance: our own tests over our own MCP server and setup commands.
 
 use super::Client;
+#[path = "../scratch_support/mod.rs"]
+mod scratch;
 use serde_json::{json, Value};
 use std::process::Command;
 
@@ -152,10 +154,9 @@ fn load_machine_refusal_names_cause_when_machine_folder_missing() {
         return;
     }
 
-    let root = tempfile::tempdir().expect("isolated install folder");
-    let source = std::env::current_exe().expect("test executable");
-    let exe = root.path().join(source.file_name().expect("executable name"));
-    std::fs::copy(source, &exe).expect("copy test executable");
+    // The executable is linked into a scratch folder with no assets (#7969).
+    let root = scratch::Scratch::new("6132-missing-assets");
+    let exe = root.place_exe(&std::env::current_exe().expect("test executable"));
     let output = Command::new(exe)
         .args(["--exact", MISSING_ASSETS_TEST, "--nocapture", "--test-threads=1"])
         .env(MISSING_ASSETS_CHILD, "1")

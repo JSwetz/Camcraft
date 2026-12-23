@@ -40,6 +40,8 @@ mod cross;
 // #4798: the radial traverse law, split from `cross.rs`.
 mod cross_travel;
 mod cycle;
+// #4095: the Deep cycle's optional deep-hole pecking chain.
+mod deep_peck;
 mod fine_bore;
 // #7032: a local bore exit is an unresolved floor, not a confirmed one.
 mod floor;
@@ -104,13 +106,15 @@ mod tests_bore_door;
 mod tests_spot_cone;
 #[cfg(test)]
 mod tests_kind_cycle;
+#[cfg(test)]
+mod tests_deep_peck;
 
 pub use axial::{axial_doors, axial_warnings, AXIAL_TOL};
 pub use boss::recognize_bosses;
 pub use bottom_note::bottom_opening_note;
 pub use counterbore::{recognize_counterbores, Counterbore};
 pub use cross::{cross_drill, cross_drill_with_mesh_entry, CrossParams};
-pub use cycle::drill;
+pub use cycle::{drill, drill_in};
 pub use fine_bore::FINE_BORE_MAX_SHIFT_UM;
 pub use floor::{floor_state, FloorState};
 pub use group::{classify_hole, group_holes, HoleGroup, HoleType, DIAMETER_GROUP_TOL, TAP_MATCH_TOL};

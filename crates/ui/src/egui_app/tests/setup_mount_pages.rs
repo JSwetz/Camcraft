@@ -45,13 +45,28 @@ pub(super) fn pick(h: &mut Harness<'static, ShellUi>, now: &str, to: &str) {
     h.run_steps(3);
 }
 
+/// Pick a shipped post the way a user does since #6571: "Change..." on the
+/// page opens the Library page, the row is selected, and "Use for <setup>"
+/// writes the active setup's post.
+pub(super) fn pick_post(h: &mut Harness<'static, ShellUi>, name: &str) {
+    h.get_by_label("Change...").click();
+    h.run_steps(3);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, name).scroll_to_me();
+    h.run_steps(8);
+    let at = h.get_by_role_and_label(egui::accesskit::Role::Button, name).rect().center();
+    super::machines_pane::click_steps(h, at);
+    let active = camcraft_app::setup::active(&h.state().state.world).expect("an active setup");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, &format!("Use for {active}")).click();
+    h.run_steps(3);
+}
+
 #[test]
-fn the_setup_post_page_takes_its_own_post_through_the_picker() {
+fn the_setup_post_page_takes_its_own_post_through_the_library() {
     let mut h = shell_harness();
     two_setups(&mut h, SetupPage::Post);
     h.get_by_label("This setup has its own post").click();
     h.run_steps(3);
-    pick(&mut h, "Fanuc", "Haas");
+    pick_post(&mut h, "Haas");
     let st = &h.state().state;
     assert_eq!(camcraft_app::setup_mount::own_post(&st.world, Some("Setup2")), Some(camcraft_app::schema::PostRef::Named("Haas".into())), "status: {}", st.status);
     assert_eq!(camcraft_app::setup_mount::own_post(&st.world, Some("Setup1")), None, "Setup1 is untouched");
@@ -174,7 +189,7 @@ fn each_setup_picks_its_own_machine_and_post_and_posts_one_file_per_mount() {
     h.run_steps(2);
     h.get_by_label("This setup has its own post").click();
     h.run_steps(3);
-    pick(&mut h, "Fanuc", "Haas");
+    pick_post(&mut h, "Haas");
     // Generate after the picks: a mount change clears the cached toolpath.
     h.state_mut().state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
     h.state_mut().state.pending.push_back(CommandKind::GenerateOperation("Face2".into()));

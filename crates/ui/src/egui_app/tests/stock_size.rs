@@ -33,9 +33,11 @@ fn the_stock_page_is_laid_out_in_groups_like_the_wcs_page() {
     assert!(rect(&harness, "Length (X)").top() > tops[1] && rect(&harness, "Length (X)").top() < tops[2]);
     assert!(rect(&harness, "X center").top() > tops[2] && rect(&harness, "X center").top() < tops[3]);
     assert!(rect(&harness, "Fit margin").top() > tops[3]);
-    // The actions come under the last group.
-    let a = rect(&harness, "Apply");
-    assert!(a.top() > rect(&harness, "Fit margin").bottom(), "actions come last");
+    // Apply sits in the fixed footer beside Close (#8276).
+    let pane = harness.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties");
+    let a = pane.get_by_label("Apply").rect();
+    let c = pane.get_by_label("Close").rect();
+    assert!(a.max.x <= c.min.x && (a.center().y - c.center().y).abs() <= 2.0, "Apply sits beside Close in footer: {a:?} / {c:?}");
     super::fit_rule::reachable_at_min_window(&mut harness, "Stock page", super::fit_rule::Room::Leaf(Tab::Properties), &["Apply", "Fit to Models"]);
 }
 

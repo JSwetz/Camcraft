@@ -47,7 +47,7 @@ fn drill() -> OpParams {
         cross: Vec::new(),
         break_through: Some(1.0),
         break_through_from: BreakThroughFrom::FullDiameter,
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 

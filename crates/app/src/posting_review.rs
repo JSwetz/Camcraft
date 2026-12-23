@@ -40,12 +40,21 @@ pub(crate) fn experimental_problem(world: &World, key: &str, entity: &Entity) ->
     })
 }
 
-/// True when the path on record was planned by the V2 path planner.
+/// True when the path on record was planned by the V2 path planner: the
+/// one test that the UI mark reads too (#8179).
 pub(crate) fn is_experimental(world: &World, entity: &Entity) -> bool {
-    model::with_toolpath(world, entity, |tp| {
-        tp.path.notes.iter().any(|n| n.starts_with(crate::operation::planner_choice::V2_EXPERIMENTAL))
-    })
-    .unwrap_or(false)
+    crate::operation::planner_choice::is_v2_path(world, entity)
+}
+
+/// #8180: the planner of the current path of `entity`, `planner` (v1 or v2)
+/// and `experimental` (a v2 path, which the post refuses), on an operation
+/// row of MCP and the script; no key when the operation has no path.
+pub(crate) fn planner_fields(world: &World, entity: &Entity, row: &mut serde_json::Value) {
+    if model::with_toolpath(world, entity, |_| ()).is_some() {
+        let v2 = is_experimental(world, entity);
+        row["planner"] = serde_json::json!(if v2 { "v2" } else { "v1" });
+        row["experimental"] = serde_json::json!(v2);
+    }
 }
 
 /// Every unsuppressed operation still carrying migration `needs_review` notes (#1517).

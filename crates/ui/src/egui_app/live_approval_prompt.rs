@@ -11,9 +11,9 @@
 //! Provenance: our own layout over the kit's `Confirm`, after the overwrite
 //! prompt (#3608). No HSMWorks material.
 
+use camcraft_app::clock::Instant;
 use egui::Id;
 use solidcraft_ui_kit::{Action, Tone};
-use std::time::Instant;
 
 use crate::state::State;
 

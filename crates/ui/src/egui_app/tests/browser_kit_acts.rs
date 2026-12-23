@@ -17,7 +17,7 @@ mod browser_header_row;
 type H = Harness<'static, (BrowserState, Vec<Act>)>;
 
 fn row(label: &str, kind: tree_rows::Kind, depth: usize) -> tree_rows::Row {
-    tree_rows::Row { label: label.into(), suffix: String::new(), kind, icon: None, state: None, live: None, selected: false, hidden: false, depth }
+    tree_rows::Row { label: label.into(), suffix: String::new(), kind, icon: None, state: None, live: None, mark: None, selected: false, hidden: false, depth }
 }
 
 /// The rows in the kit Browser, the acts of each pass kept.

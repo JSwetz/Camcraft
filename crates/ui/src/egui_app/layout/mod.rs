@@ -39,7 +39,7 @@ pub(crate) use row_name::*;
 pub(crate) use kit_fill::field_width;
 #[cfg(test)]
 pub(crate) use kit_fill::book_len as fill_book_len;
-pub(crate) use segments::{Look, Seg, choice_line, kit_segments};
+pub(crate) use segments::{Look, Seg, choice_line, choice_primary, kit_segments};
 pub(crate) mod shelf_popup;
 pub(crate) use searchable_combo::{SearchItem, searchable_combo};
 pub(crate) use kit_icons::ensure_installed as ensure_kit_icons;

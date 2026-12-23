@@ -180,7 +180,7 @@ fn drill_op(at: Point2, floor: f64, bottom: Option<f64>) -> OpParams {
         plunge_feed: 100.0,
         holes: vec![Hole { xy: at, radius: 2.0, entry_z: 20.0, floor_z: floor, through: false, stepped: false }],
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 

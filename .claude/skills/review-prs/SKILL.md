@@ -65,6 +65,11 @@ enter the normal review list; otherwise post one comment naming what is
 missing. A draft that reaches a reviewer is still skipped by
 `PR-reviewer.md`.
 
+A free agent with `coor` 0.1.20 or later can take the next review or audit
+with `coor digest --help-wanted --take` in place of the list below (`coor`
+skill, "Take the next review or audit yourself"; `docs/process/review.md`
+**Audit order**). Each later step of this skill is the same.
+
 If the user named a PR (`/review-prs 58`), check it first:
 `gh pr view <N> --json isDraft,state --jq '.isDraft, .state'`. If it is a
 draft (or not open), say "PR #N is a draft - not reviewed until it is marked
@@ -87,8 +92,14 @@ commit messages.
 The scan tests "a counted review is on this exact head", not "a marker
 exists". A record is counted by the scan only when each of these is true:
 
-- a collaborator posted it;
+- a contributor or a collaborator posted it (the maintainer's order of
+  2026-12-10); when the PR author account has no write access, its author
+  account is not the author account of the PR (AGENTS.md **Each record
+  names its agent**: the account does not decide independence);
 - its first line is the marker with the full current head sha;
+- it is not an old record edited onto the head: its `lastEditedAt` is
+  empty or not after the commit date of the head, or its review was
+  submitted not before that commit date;
 - it has an `Agent:` line, and its agent id is not the id of the PR body;
   or it has no `Agent:` line and its date is before `RULE_FROM`, the merge
   time of PR #5253. While that PR is not merged, `RULE_FROM` is `9999` and

@@ -71,7 +71,7 @@ fn drill(r_plane: f64) -> OpParams {
         cross: vec![],
         break_through: None,
         break_through_from: Default::default(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -128,7 +128,7 @@ fn deep_drill() -> OpParams {
         cross,
         break_through,
         break_through_from,
-        picks,
+        picks, deep_peck: None,
     }
 }
 

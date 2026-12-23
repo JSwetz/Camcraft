@@ -23,7 +23,7 @@ pub(super) fn gate_json(env: &Env, r: &GateReport) -> Value {
         if let Some(slot) = out.get_mut(*i) {
             *slot = keys
                 .iter()
-                .map(|k| model::find_by_name(&env.world, k).map_or_else(|| k.clone(), |e| model::operation_label(&env.world, k, &e)))
+                .map(|k| model::find_by_name(env.session.world(), k).map_or_else(|| k.clone(), |e| model::operation_label(env.session.world(), k, &e)))
                 .collect();
         }
     }

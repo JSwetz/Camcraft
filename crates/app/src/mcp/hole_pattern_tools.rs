@@ -129,7 +129,7 @@ fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
     };
     let top = match num(a, "top", "the hole")? {
         Some(t) => t,
-        None => hole_pattern_op::default_top(&env.world)
+        None => hole_pattern_op::default_top(env.session.world())
             .ok_or("the setup has no stock to start the holes on - give \"top\" (the Z where the holes start)")?,
     };
     let patch = match a.get("params") {
@@ -143,7 +143,7 @@ fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         Some(n) => n.to_owned(),
         // #6882: the one free-name rule, refused by name when no serial
         // is free.
-        None => operation::free_name(&env.world, kind.label()).ok_or_else(|| format!("no free name for {}", kind.label()))?,
+        None => operation::free_name(env.session.world(), kind.label()).ok_or_else(|| format!("no free name for {}", kind.label()))?,
     };
 
     let spot = match a.get("spot") {
@@ -163,7 +163,8 @@ fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         }
     };
     let spec = HolePatternSpec { kind, tool: tool.to_owned(), name: name.clone(), points: pts, diameter, depth, top, through, patch, spot };
-    let made = hole_pattern_op::add(&env.world, &mut env.history, spec, &|base, full| patched(base, &Value::Object(full)))?;
+    let (world, history) = env.session.parts();
+    let made = hole_pattern_op::add(world, history, spec, &|base, full| patched(base, &Value::Object(full)))?;
 
     let mut out = json!({ "operations": made.operations, "holes": made.holes, "top": made.top, "status": "never" });
     if !made.off_stock.is_empty() {

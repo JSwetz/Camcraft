@@ -287,7 +287,7 @@ fn layout_window_panel_setups() {
             "Save the open panels as they stand, or put a saved setup back.",
             "Saved setups",
             "No saved setups yet.",
-            "Load the last setup when CamCraft starts",
+            "Open with the panels as they were at the last close",
             "Reset to default",
         ],
     );

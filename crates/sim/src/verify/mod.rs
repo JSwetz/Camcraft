@@ -199,6 +199,7 @@ mod arc_bulge;
 mod arc_wall;
 mod arc_wall_plane;
 mod c_steel;
+mod chain_steel;
 mod contact;
 mod crossing;
 mod crossing_arcs;
@@ -237,6 +238,8 @@ pub mod plasma;
 pub mod wire;
 mod posed_steel;
 // #7520: the gouge read of a flat or bull-nose cutter on a leaning move.
+// #8197: the dip of that cutter's rim into the part.
+mod posed_dip;
 mod posed_erode;
 mod posed_gouge;
 mod prior;
@@ -308,6 +311,7 @@ mod thread_opening;
 mod thread_wall_grant_tests;
 mod turn_cells;
 mod turn_hidden;
+mod turning_chain;
 mod types;
 mod warning;
 pub(crate) mod wall_sliver;
@@ -376,6 +380,8 @@ pub use workholding::{
 pub use body_bands::{BodyBands, NeckBands, BODY_BANDS_CAP};
 pub use probe::Cutter;
 pub use rotary::{rotary_hits, RotaryAxis, RotaryLaw};
+pub use turning_chain::{ChainLink, ChainSpan, TurningChain};
+pub use chain_steel::{chain_work_hits, WorkHit, STEP_MM};
 pub use hole_wall::{HoleAxis, WALL_SAG, hole_is_round};
 pub use seat::{seat_skin, undersides, MARK_FLOOR};
 pub use solid::{SolidLaw, solid_hits, solid_hits_relieved, solid_hits_threaded, solid_hits_walled, stack_hits};

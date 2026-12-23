@@ -176,11 +176,17 @@ A post that declares `failOnWarning = true` refuses the complete program if the 
 - `programFirstSectionTilted` — `true` when a motion record of the first
   section commands A, B or C off zero (#3364); set before `onOpen`, so a
   header block that states no work plane can be left out
+- `programTurnsInCut` — `true` when a feed of a section with the
+  `SectionMode` `simultaneous 5-axis` changes A, B or C (#8076); set
+  before `onOpen`, so a header can say what such a cut needs from the
+  control (`grbl.cps`, `fluidnc.cps`)
 - `machine` — the `.mch` flattened: `rapidRate`, `feedRateMax`,
   `spindleMax`, `coolants[]`, `rotaries[]` (letter + stated direction
   + travel in degrees, geometry never speeds), `travel` (#1882: the
   linear strokes `{X, Y, Z}`, each `[min, max]` mm or `null` when
-  unstated), and `rtcp` — a
+  unstated), `linearFeeds` (#8076: the `max_normal_speed` of each
+  linear axis `{X, Y, Z}`, mm/min or `null`; `feedRateMax` is the
+  fastest of them), and `rtcp` — a
   geometric judgment, true when some rotary states a direction that
   is not the Z column (an A about X tilts; a spindle-column C turns
   in plane). A script may output RTCP modes only when `rtcp` is true;

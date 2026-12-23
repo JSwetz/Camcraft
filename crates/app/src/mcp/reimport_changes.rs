@@ -41,7 +41,7 @@ pub(super) struct Before(HashMap<String, Snapshot>);
 /// (the given name, or the file stem), so the answer's own `model` selects
 /// the entry afterwards, and the stem rule is not copied here.
 pub(super) fn before(env: &Env) -> Before {
-    let w = &env.world;
+    let w = env.session.world();
     Before(
         model::named_entities(w)
             .into_iter()
@@ -59,7 +59,7 @@ pub(super) fn add(env: &Env, before: &Before, out: &mut Value) {
     let Some(name) = out.get("model").and_then(Value::as_str).map(str::to_owned) else {
         return;
     };
-    let w = &env.world;
+    let w = env.session.world();
     let Some(e) = model::find_by_name(w, &name) else {
         return;
     };

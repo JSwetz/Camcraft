@@ -267,7 +267,7 @@ fn rows(ui: &mut Ui, state: &mut State, source: ToolSource, rows: &[&ToolRow]) {
         }
     });
     if let Some(name) = picked.edit {
-        state.open_tool_in_library(&name);
+        super::leave_prompt::open_tool(state, &name);
     }
     if let Some((name, tool)) = picked.add {
         state.pending.push_back(CommandKind::AddCatalogTool { name, tool });

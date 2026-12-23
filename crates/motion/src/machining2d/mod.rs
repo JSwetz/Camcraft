@@ -243,7 +243,7 @@ pub use chamfer_ride::{
     partial_loop_note as chamfer_partial_loop_note, ride_loops as chamfer_ride_loops,
     ride_loops_with_note as chamfer_ride_loops_with_note, wall_lean as chamfer_wall_lean,
 };
-pub use circular::{circular, CircularParams};
+pub use circular::{CIRCULAR_PICK_Z_UNREAD, CircularParams, CircularPicks, circular, circular_picked};
 pub use edge_trace::{edge_trace, EdgeKeep, EdgeSide, EdgeTraceParams};
 pub use contour::{contour, contour_on_bodies, contour_on_part, contour_on_picked, ContourParams, Lead, Side};
 pub use contour_v2::{contour_v2, contour_v2_finish, V2_CONTOUR, V2_NOT_ROUGHED, WallPass};
@@ -278,6 +278,7 @@ pub use crate::links::{Link, Links};
 pub use equal_steps::{cut_levels_for, equal_stepdown, ladder_stepdown};
 pub use face::{face, face_led, face_over, face_over_kept, face_picked, FaceKeep, FaceParams, GenError, MAX_PASSES};
 pub use face_holes::FaceHoles;
+pub use face_rows::face_stepover_clears;
 pub use ghost::Ghost;
 pub use face_entry::{air_lead, AIR_MARGIN};
 pub use fillet::{fillet_corners, Legal};

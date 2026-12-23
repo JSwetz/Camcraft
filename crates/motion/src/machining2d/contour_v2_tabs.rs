@@ -131,8 +131,16 @@ pub(super) fn emit_lap(
     let ride_z = (tab_top + TAB_RIDE_LIFT).min(cp.retract_z);
     let can_ride = whole_top && tab_top >= z - Z_TOL && ride_z <= cp.retract_z + Z_TOL;
 
+    let lf = cp.links.approach.lead_feed(cp.feed);
     let mut cut_runs: Vec<Vec<Point2>> = Vec::with_capacity(windows.len() + 3);
-    arcs(b, &run.lead_in, z, cp.feed);
+    if !run.lead_in.is_empty() {
+        arcs(b, &run.lead_in, z, lf);
+    } else if let Some(seam) = lap.lead_in().last() {
+        let to = Point3::new(seam.x, seam.y, z);
+        if (to.x - b.at().x).hypot(to.y - b.at().y) > 0.0 || to.z != b.at().z {
+            b.push(MoveKind::Feed, to, Some(lf));
+        }
+    }
     if lap.lead_in().len() > 1 {
         cut_runs.push(lap.lead_in().to_vec());
     }
@@ -165,7 +173,14 @@ pub(super) fn emit_lap(
         }
     }
 
-    arcs(b, &run.lead_out, z, cp.feed);
+    if !run.lead_out.is_empty() {
+        arcs(b, &run.lead_out, z, lf);
+    } else if let Some(&(out, lift)) = lap.lead_out().last() {
+        let to = Point3::new(out.x, out.y, z + lift);
+        if (to.x - b.at().x).hypot(to.y - b.at().y) > 0.0 || to.z != b.at().z {
+            b.push(MoveKind::Feed, to, Some(lf));
+        }
+    }
     let out_xy: Vec<Point2> = lap.lead_out().iter().map(|q| q.0).collect();
     if out_xy.len() > 1 {
         cut_runs.push(out_xy);

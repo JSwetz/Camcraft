@@ -92,23 +92,49 @@ fn known_panels(envelope: &LayoutEnvelope) -> Result<(), String> {
     }
 }
 
-/// The layout the window starts with: the last setup the user saved or
-/// loaded, when auto-load is on and it reads back; otherwise the default,
-/// with the refusal on the status line.
+/// The layout the window starts with, while auto-load is on: the
+/// arrangement the window last closed with (#7841), else the last setup
+/// the user saved or loaded. One that does not read back is named on the
+/// status line and the next one in that order is tried; none gives the
+/// default.
 pub(super) fn start_layout(state: &mut State) -> Option<Layout> {
     if !state.panel_setups.auto_load {
         return None;
     }
-    let name = state.panel_setups.last.clone()?;
-    let saved = state.panel_setups.find(&name).map(|s| s.dock.clone())?;
-    match decode_setup(&saved) {
-        Ok(layout) => Some(layout),
-        Err(why) => {
-            let line = format!("panel setup '{name}' not restored: {why} - the default layout is in use");
-            diag_warn!("{line}");
-            *state.status = line;
-            None
+    let mut lost = None;
+    if let Some(saved) = state.panel_setups.at_close.clone() {
+        match decode_setup(&saved) {
+            Ok(layout) => return Some(layout),
+            Err(why) => {
+                let line = format!("the panels of the last close not restored: {why}");
+                diag_warn!("{line}");
+                lost = Some(line);
+            }
         }
+    }
+    let named = state.panel_setups.last.clone().and_then(|n| state.panel_setups.find(&n).map(|s| (n, s.dock.clone())));
+    let (line, layout) = match named.map(|(name, saved)| (decode_setup(&saved), name)) {
+        Some((Ok(layout), name)) => (lost.map(|l| format!("{l} - panel setup '{name}' is in use")), Some(layout)),
+        Some((Err(why), name)) => {
+            let line = format!("panel setup '{name}' not restored: {why} - the default layout is in use");
+            (Some(lost.map_or(line.clone(), |l| format!("{l}; {line}"))), None)
+        }
+        None => (lost.map(|l| format!("{l} - the default layout is in use")), None),
+    };
+    if let Some(line) = line {
+        diag_warn!("{line}");
+        *state.status = line;
+    }
+    layout
+}
+
+/// Keep the arrangement the window closes with (#7841): the next start
+/// shows it while auto-load is on. One that cannot be written is logged
+/// and the file keeps what it had.
+pub(crate) fn keep_at_close(state: &mut State, ws: &Workspace) {
+    match encode_setup(ws) {
+        Ok(json) => state.remember_at_close(json),
+        Err(why) => diag_warn!("panels at close not kept: {why}"),
     }
 }
 

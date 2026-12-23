@@ -278,7 +278,8 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         None => {
             if let Some(name) = open_tool {
                 close(state);
-                state.open_tool_in_library(&name);
+                // #8275: asks first while the editor holds drafts of another tool.
+                super::leave_prompt::open_tool(state, &name);
             }
         }
     }

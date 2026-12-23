@@ -35,8 +35,8 @@ use super::probe::{Atom, Prof};
 /// would stop short of the rim by about `a` over the slope's sine - a
 /// shipped round insert has corner 6 on flute 5), or when `a` leaves no
 /// core. The caller then keeps the radial reading, which never reads less
-/// than the core would; at a sharp rim it too can undercount the rim's
-/// dip (#8197).
+/// than the core would; at a sharp rim it too undercounts the rim's dip,
+/// which the caller reads apart (#8197, [`super::posed_dip`]).
 pub(super) fn eroded(atoms: &[Atom], a: f64) -> Option<Vec<Atom>> {
     if !(a.is_finite() && a > 0.0) || atoms.iter().any(|t| t.cap || t.seat) {
         return None;

@@ -7,6 +7,7 @@ mod common;
 
 mod entry_approach;
 mod entry_arc;
+mod contour_lead_out_depth;
 mod contour_stay_down_closed;
 mod entry_ramp_angle;
 mod equal_steps;
@@ -24,4 +25,5 @@ mod stand_in_dive;
 mod top_z_level;
 mod top_z_stock_over;
 mod vertical_arc_entry;
+mod wall_arc_rapid_stop;
 mod xy_arc_entry;

@@ -25,6 +25,7 @@ pub mod data_scan;
 pub mod kinematics;
 pub mod machine;
 pub mod post;
+pub mod post_library;
 pub mod session_files;
 pub mod text_pdf;
 

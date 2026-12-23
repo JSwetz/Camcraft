@@ -143,13 +143,13 @@ pub fn run_program_with<'a>(
     let stream_record = |i: usize| came.get(i).copied().unwrap_or(i); // the pass drops, splits, adds: name the STREAM record
     // #3477: a section that opens upright after a tilted section, on a
     // script that does not declare the return - refused by name below.
-    let upright = super::upright_after_tilt::refusal(&mut s, &records)?;
+    let upright = super::upright_after_tilt::refusal(&mut s, mch, &records)?;
     // #3592: a setup's trunnion pivot or work datum on a script that does
     // not read it would post on the machine file's datum - refused by name.
     let mount = super::trunnion_mount::refusal(&mut s, mch, &records)?;
     s.set_machine(&machine::flatten(mch))?;
     // #1882: the cut XY box, published before `onOpen`.
-    s.eval_src(&format!("programBounds = {};", super::program_bounds::bounds(&records)?))?;
+    s.eval_src(&format!("programBounds = {}; var programTurnsInCut = {};", super::program_bounds::bounds(&records)?, super::program_bounds::turns_in_cut(&records)))?; // #8076
     // #542: whether the manifest's `serves` (#1266) names a sinker EDM -
     // the one script that may voice a sinker section (below).
     let serves_sinker = s

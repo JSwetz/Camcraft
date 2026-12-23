@@ -33,6 +33,18 @@ impl Frame {
     pub(super) const IDENTITY: Self =
         Self { q: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], t: Point3 { x: 0.0, y: 0.0, z: 0.0 } };
 
+    /// Does this frame leave every point where it stands (#8309)? Exact:
+    /// a composed signed permutation and translation either equals the
+    /// identity or is not it. A frame that only nearly is one reads as not
+    /// the identity, and a caller that refuses on it stays on its safe side.
+    pub(super) fn is_identity(&self) -> bool {
+        let id = Frame::IDENTITY;
+        (0..3).all(|i| (0..3).all(|j| self.q[i][j] == id.q[i][j]))
+            && self.t.x == 0.0
+            && self.t.y == 0.0
+            && self.t.z == 0.0
+    }
+
     pub(super) fn lattice(turn: &LatticeTurn) -> Self {
         let (m, s) = turn.linear();
         Self {

@@ -11,6 +11,22 @@ use crate::tools::Tool;
 /// Slack (mm) of a diameter against its body's range: rounding only.
 const RANGE_TOL: f64 = 1e-6;
 
+impl Tool {
+    /// The width that one straight pass of this mill leaves flat at its tip
+    /// plane, mm (#8127): the cutting diameter at the tip less two corner
+    /// radii. The one source of a Face's stepover limit and edge rows.
+    ///
+    /// `diameter` is that width for a square end mill only. An indexable
+    /// mill with a lead angle under 90 degrees sweeps `diameter` at the top
+    /// of its cut (`APMX`) and only `DC` at the face. Two full nose radii
+    /// come off at each lead angle: the true tangent flat is never narrower.
+    #[must_use]
+    pub fn face_width(&self) -> f64 {
+        let at_tip = self.indexable.as_ref().map_or(self.diameter, |f| f.nominal_diameter.min(self.diameter));
+        (at_tip - 2.0 * self.tip_corner_r().max(0.0)).max(0.0)
+    }
+}
+
 /// Cutter body material (kept separate from insert grade).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -65,7 +65,7 @@ pub(super) fn parse_feature_id(s: &str) -> Result<FeatureSel, String> {
 /// A part by name: a model the user imported, never stock, a tool, an
 /// operation, a setup, a work offset or a fixture.
 pub(super) fn req_model(env: &Env, name: &str) -> Result<Entity, String> {
-    let w = &env.world;
+    let w = env.session.world();
     let e = model::find_by_name(w, name).ok_or_else(|| format!("no model named '{name}'"))?;
     if !model::is_model(w, &e) {
         return Err(format!("'{name}' is not a model"));
@@ -78,7 +78,7 @@ pub(super) fn req_model(env: &Env, name: &str) -> Result<Entity, String> {
 
 /// A pickable entity for operation geometry: an imported part model or a placed DXF profile.
 pub(super) fn req_pick_target(env: &Env, name: &str) -> Result<Entity, String> {
-    let w = &env.world;
+    let w = env.session.world();
     let e = model::find_by_name(w, name)
         .ok_or_else(|| format!("no model named '{name}' - import a model or DXF profile first"))?;
     if crate::sketch::is_sketch(w, &e) {
@@ -105,7 +105,7 @@ pub(super) fn pick_on(env: &Env, v: &Value, target: fn(&Env, &str) -> Result<Ent
     let feature = parse_feature_id(req_str(m, "id")?)?;
     let pick = GeoSel { entity: entity.to_owned(), feature };
     // #692: the one pick rule - an id is taken only if a click could land on it.
-    crate::pick::check_pickable(&env.world, &pick)?;
+    crate::pick::check_pickable(env.session.world(), &pick)?;
     Ok(pick)
 }
 
@@ -136,7 +136,7 @@ fn contour_pick_of(env: &Env, v: &Value) -> Result<ContourPick, String> {
     req_pick_target(env, entity)?;
     let feature = parse_feature_id(req_str(m, "id")?)?;
     let pick = GeoSel { entity: entity.to_owned(), feature };
-    crate::pick::check_pickable(&env.world, &pick)?;
+    crate::pick::check_pickable(env.session.world(), &pick)?;
     let side = match m.get("side") {
         None => None,
         Some(sv) => parse_chain_side(sv)?,
@@ -236,21 +236,21 @@ pub(super) fn set_operation_geometry(env: &mut Env, a: &Map<String, Value>) -> R
         }
         items.push(parsed.sel);
     }
-    let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
-    let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
-    kind_door(&env.world, &op.params, &items)?;
+    let e = model::find_by_name(env.session.world(), &key).ok_or_else(|| format!("no operation named '{key}'"))?;
+    let op = model::operation_of(env.session.world(), &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
+    kind_door(env.session.world(), &op.params, &items)?;
     let cmd = if matches!(op.params, OpParams::Contour { .. } | OpParams::PlasmaProfile(_)) {
-        SetOperationGeometry::with_chain_overrides(&env.world, &key, items, overrides)
+        SetOperationGeometry::with_chain_overrides(env.session.world(), &key, items, overrides)
     } else if !overrides.is_empty() {
         return Err(format!(
             "per-chain overrides apply to 2D Contour and Plasma Profile only, not {}",
             op.params.kind()
         ));
     } else {
-        SetOperationGeometry::new(&env.world, &key, items)
+        SetOperationGeometry::new(env.session.world(), &key, items)
     }
     .map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     geometry_view(env, &key)
 }
 
@@ -262,7 +262,7 @@ pub(super) fn get_operation_geometry(env: &mut Env, a: &Map<String, Value>) -> R
 }
 
 pub(super) fn geometry_view(env: &Env, key: &str) -> Result<Value, String> {
-    let w = &env.world;
+    let w = env.session.world();
     let e = model::find_by_name(w, key).ok_or_else(|| format!("no operation named '{key}'"))?;
     let op = model::operation_of(w, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
     let (source, notes) = match &op.src {

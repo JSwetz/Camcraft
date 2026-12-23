@@ -306,7 +306,7 @@ fn judge_cycle_of(
             entry_z,
             peck: 0.0,
             dwell: 0.0,
-            first_move: 1,
+            first_move: 1, deep: None,
         }],
         ..Toolpath::default()
     };

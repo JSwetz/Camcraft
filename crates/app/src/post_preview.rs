@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::post::options::OptionValue;
 use crate::post::preview::{PreviewSample, DEFAULT_VMC_JSON};
-use crate::post::{cnc, engine};
+use crate::post::engine;
 use crate::schema::PostRef;
 use crate::{posting, setup};
 
@@ -141,7 +141,7 @@ pub fn preview(world: &World, req: PreviewRequest<'_>) -> Result<ScriptPreview, 
                 return Err("\"machine\" applies to a sample only; the document uses the machine of its mount".into());
             }
             let context = posting::program_context(world, req.cps, req.path)?;
-            let stream = cnc::serialize(&context.records);
+            let stream = crate::post::cnc_line::text(&context.records).map_err(|e| e.to_string())?;
             let setups = crate::setup_mount::program_mounts(world, file.is_none())
                 .into_iter()
                 .next()

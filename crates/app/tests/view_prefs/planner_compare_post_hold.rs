@@ -149,9 +149,12 @@ fn the_script_post_holds_a_v2_path() {
     assert!(kept.iter().all(|p| *p == file || *p == each), "a held post writes no NC text: {kept:?}");
 }
 
-/// Route 4: the CLI `process` (generate what is stale, post, verify).
+/// Route 4: the CLI `process` (generate what is stale, post, verify). #8181:
+/// under v1, the default of a new session, the saved V2 path reads stale,
+/// so the CLI generates it again under v1 and posts that path. The V2 path
+/// itself is never posted.
 #[test]
-fn the_cli_holds_a_v2_path() {
+fn the_cli_generates_a_saved_v2_path_again_under_v1_and_posts_no_v2_path() {
     let (dir, file) = saved(&v2_job(), "cli");
     let nc = dir.path().join("cli.nc");
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_camcraft-cli"))
@@ -159,9 +162,13 @@ fn the_cli_holds_a_v2_path() {
         .env_remove("CAMCRAFT_PLANNER")
         .output()
         .expect("the CLI runs");
-    assert!(!out.status.success(), "the CLI refuses the V2 path");
-    assert_held("cli", &format!("{}{}", String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout)));
-    assert_no_nc("cli", dir.path(), Some(&file));
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout));
+    assert!(out.status.success(), "the CLI posts the path that it generated under v1: {text}");
+    assert!(!text.contains(&hold()) && nc.is_file(), "a v1 program, not the V2 hold: {text}");
+    let back = camcraft_app::world::new_world();
+    project::load(&back, &file).expect("load");
+    let e = camcraft_app::model::find_by_name(&back, OP).expect("op");
+    assert_eq!(camcraft_app::operation::status_of(&back, &e), camcraft_app::operation::OpStatus::Stale, "the saved V2 path stays stale under v1");
 }
 
 fn call(server: &mut mcp::Server, name: &str, args: Value) -> (bool, String) {

@@ -567,7 +567,7 @@ fn cycle(xy_hole: Point2, entry_z: f64, bottom_z: f64, first_move: usize) -> Cyc
         entry_z,
         peck: 0.0,
         dwell: 0.0,
-        first_move,
+        first_move, deep: None,
     }
 }
 

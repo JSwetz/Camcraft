@@ -47,7 +47,7 @@ pub struct ToolProfileUi {
     pub points: Vec<SpunPoint>,
     /// The world body the draft last mirrored (identity): Apply, Undo,
     /// Redo or Open re-mirror.
-    seen: Option<Arc<[Triangle]>>,
+    pub(super) seen: Option<Arc<[Triangle]>>,
     /// The outline an Apply refused (`None` after any other outcome):
     /// once the draft moves off it and validates, the refusal retires.
     refused: Option<Vec<SpunPoint>>,
@@ -84,17 +84,13 @@ impl State {
     pub(crate) fn sync_tool_profile_ui(&mut self) {
         let landed = self.editor_tool_body();
         let facets = landed.as_ref().map(|b| Arc::clone(&b.facets));
-        let same = match (&facets, &self.tool_profile_ui.seen) {
-            (None, None) => true,
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-            _ => false,
-        };
-        if self.tool_profile_ui.tool != self.tool_ui.name || !same {
+        if self.tool_profile_ui.tool != self.tool_ui.name || !self.tool_profile_ui.mirrors(facets.as_ref()) {
             let column = self.tool_profile_ui.column;
             let mut d = ToolProfileUi { tool: self.tool_ui.name.clone(), column, ..ToolProfileUi::default() };
             // The holder pick is the user's choice for this tool: it
-            // survives a re-mirror (its own Apply lands a body).
-            if self.tool_profile_ui.tool == self.tool_ui.name {
+            // survives a re-mirror after its own Apply (#8275).
+            let pick = self.tool_profile_ui.library.as_deref();
+            if self.tool_profile_ui.tool == self.tool_ui.name && pick.is_some_and(|p| self.holder_pick_landed(&self.tool_ui.name, p, landed.as_ref())) {
                 d.library = self.tool_profile_ui.library.take();
                 d.gauge = self.tool_profile_ui.gauge;
                 d.projection = self.tool_profile_ui.projection;

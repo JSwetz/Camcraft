@@ -115,7 +115,7 @@ fn shape_json(s: &HolderShape) -> Value {
 
 fn edit_user_holder(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let id = req_str(a, "id")?.trim();
-    let row = ta::component(&env.world, id).ok_or_else(|| format!("the document holds no tool component '{id}'"))?;
+    let row = ta::component(env.session.world(), id).ok_or_else(|| format!("the document holds no tool component '{id}'"))?;
     let held = HolderShape::of(row.component.kind(), &row.geometry, ADAPTIVE_PORT).ok_or_else(|| {
         format!("the tool component '{id}' has no holder shape outline - its shape fields cannot be edited (use upsert_tool_component)")
     })?;
@@ -128,8 +128,8 @@ fn edit_user_holder(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
     // the form's text (#4455).
     let (kind, geometry) = shape.component(ADAPTIVE_PORT).map_err(|e| format!("holder not changed: {e}"))?;
     let component = ToolComponent::new(id, &name, kind).map_err(|e| format!("holder not changed: {e}"))?;
-    let cmd = EditDocumentComponent::new(&env.world, component, geometry).map_err(cmd_err)?;
+    let cmd = EditDocumentComponent::new(env.session.world(), component, geometry).map_err(cmd_err)?;
     let updated = cmd.updated_tools();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({ "id": id, "name": name, "shape": shape_json(&shape), "updated_tools": updated }))
 }

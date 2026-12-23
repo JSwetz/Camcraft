@@ -107,6 +107,15 @@ declaredOptions = {
   probeSkipAlarm: { type: "enum", title: "Probe trip checks", group: "Probing", description: "position - after each G31 the program compares #5061-#5063 with the move's end (a protected move that stopped short hit something, a touch that reached its end touched nothing); mcode - the control alarms by itself: M78 on a protected move (a trip), M79 on a touch (no trip). The classic control's manual (96-8000 rev V) states #5061-#5069 hold the last skip signal's position, not a move's end", choices: [{ id: "position", title: "Compare the skip position" }, { id: "mcode", title: "M78 / M79" }], default: "position" },
   toolInSpindle: { type: "integer", title: "Tool loaded by hand", group: "Probing", description: "The tool number the operator has put in the spindle by hand (a probe kept out of the magazine): no T.. M6, the program alarms unless the spindle holds it (#3026); 0 changes tools as usual", min: 0, max: 200, default: 0 },
   probeResultVar: { type: "integer", title: "First probe result variable", group: "Probing", description: "A result's deviations, found less expected, go to #n, #n+1, #n+2", min: 100, max: 997, default: 190 },
+  // #8272 (BLOCKER 1): the kept results live in variables the user names.
+  // The fixed #500 base of the first version wrote over the probe
+  // calibration variables with no ask and no warning: the Renishaw
+  // Inspection Plus package keeps its stylus ball radius and X, Y
+  // offsets in #500-#503 (data sheet 7849, TE415), and the Haas manual
+  // (H-2000-6222) reserves #500-#519, lists #540-#555 as purchased
+  // device variables and gives #556-#599 to probe use, so probeKeepVars
+  // refuses a range that touches #500-#599.
+  probeKeepVars: { type: "string", title: "Kept result variables", group: "Probing", description: "The first variable and the count of the kept measure-only results, as 'first,count' (for example '600,20'): each result holds its measured trip and its deviation in one pair, and the summary names the pairs. Empty: the program keeps no result values and the summary names no variable. A range that touches #500-#599 is refused", default: "" },
   rotaryBrake: { type: "boolean", title: "Use rotary brake codes", group: "Rotary & 4th axis", description: "Write M11 (release the 4th-axis brake) before and M10 (engage it) after each A index (on an A B trunnion also M13 and M12 for B)", default: false },
   // A touch probe kept on through every move of its operations, so the control alarms on any touch (M78).
   probeArmedMoves: { type: "enum", title: "Probe armed through moves", group: "Probing", description: "g93 - in touch-probe operations the probe is switched on (probeOn) at the first move and stays on into each touch-probe operation that follows with no tool change; every move is G31 ... M78, so the control alarms if anything touches the probe: a positioning move at probeArmedFeed, a simultaneous A B move G93 G31 at its inverse-time F. G53 lifts and table indexes stay G0, and a back-off after a touch stays G1, as it starts on the face it touched. No G94 form: a classic control times a G94 move that turns a rotary from Settings 34 and 79, which the post cannot read, by a rule its manual does not give", choices: [{ id: "off", title: "Off" }, { id: "g93", title: "G31 M78, simultaneous moves in G93" }], default: "off" },
@@ -352,6 +361,12 @@ function writeHeaderExtras() {
       note("T" + ni(pt.number) + (desc.length ? " - " + desc.join(" ") : ""));
     }
   }
+  // #8272 (BLOCKER 1): the kept range is the user's own choice
+  // (probeKeepVars) and is named here in the header. The parse refuses
+  // a malformed or unsafe range at the first lines of the program,
+  // before any cut runs (validate early, Prime Directive).
+  var kr = probeKeepRange();
+  if (kr) note("KEPT PROBE RESULTS IN #" + kr.base + "-#" + (kr.base + 2 * kr.count - 1));
 }
 function retractHome(xyToo) {
   if (feedRefused) return;
@@ -2307,6 +2322,16 @@ function onProbeMove() {
   if (has(p.Measure) && p.Measure >= 0) {
     var b = probeBase() + 3 * p.Measure, r = optInt("probeResultVar", 190);
     if (b + 2 > 999 || (b <= r + 2 && b + 2 >= r)) throw new Error("probe: touch " + p.Measure + " would keep its trip in #" + b + "-#" + (b + 2) + ", past #999 or over the result variables from #" + r);
+    // #8272 (BLOCKER 1): a trip written after a measure-only result was
+    // kept must not overwrite a kept pair; the summary would then name a
+    // variable another operation wrote over. The kept range is the
+    // user's own (probeKeepVars); an empty option keeps nothing, so
+    // nothing can be over it.
+    var kr = probeKeepRange();
+    if (kr && probeResults.length > 0) {
+      var keptHi = kr.base + 2 * probeResults.length - 1;
+      if (b <= keptHi && b + 2 >= kr.base) throw new Error("probe: touch " + p.Measure + " would keep its trip in #" + b + "-#" + (b + 2) + ", over the kept results in #" + kr.base + "-#" + keptHi);
+    }
     block(["#" + b + "=" + skipVar(0)]);
     block(["#" + (b + 1) + "=" + skipVar(1)]);
     block(["#" + (b + 2) + "=" + skipVar(2)]);
@@ -2373,6 +2398,32 @@ function onProbeResult() {
   var org = [orgX, orgY, orgZ];
   var axes = p.Axes || [];
   var dev = optInt("probeResultVar", 190);  // #190.. (the option) hold each axis's deviation, found - expected
+  var setOffset = has(p.SetWorkOffset) && p.SetWorkOffset >= 0;  // #7135: a measure-only result is kept
+  var sizes = p.Sizes || [];
+  // #8272 (BLOCKER 1): a measure-only result keeps its trip and deviation
+  // in the kept range of probeKeepVars (probeKeep). A deviation, a size
+  // or a trip variable of this operation that falls in that range is
+  // written over before the tolerance test or the summary reads it - a
+  // silent wrong answer. Refuse by name, as the touch guard of
+  // onProbeMove and the size check below do. An empty probeKeepVars
+  // keeps nothing, so nothing can be over it.
+  var keeps = probeResults.length + (setOffset ? 0 : axes.length);
+  var kr = probeKeepRange();
+  if (kr && keeps > 0) {
+    var keepHi = kr.base + 2 * Math.min(kr.count, keeps) - 1;
+    var resHi = dev + axes.length + sizes.length - 1;
+    var maxMeasure = 0;
+    for (var mq = 0; mq < axes.length; mq++) {
+      var mw = axes[mq].Measures || [];
+      for (var mwj = 0; mwj < mw.length; mwj++) if (mw[mwj] > maxMeasure) maxMeasure = mw[mwj];
+    }
+    for (var msz = 0; msz < sizes.length; msz++) {
+      if (sizes[msz].High > maxMeasure) maxMeasure = sizes[msz].High;
+      if (sizes[msz].Low > maxMeasure) maxMeasure = sizes[msz].Low;
+    }
+    if (dev <= keepHi && resHi >= kr.base) throw new Error("probe: the kept results would live in #" + kr.base + "-#" + keepHi + ", over the result variables #" + dev + "-#" + resHi + " of this operation");
+    if (probeBase() <= keepHi && probeBase() + 3 * maxMeasure + 2 >= kr.base) throw new Error("probe: the kept results would live in #" + kr.base + "-#" + keepHi + ", over the trip variables #" + probeBase() + "-#" + (probeBase() + 3 * maxMeasure + 2) + " of this operation");
+  }
   for (var i = 0; i < axes.length; i++) {
     var a = axes[i];
     var ai = axisIx(a.Axis);
@@ -2384,6 +2435,7 @@ function onProbeResult() {
     var ex = a.Expected - org[ai];
     var op = ex < 0 ? "+" : "-";
     block(["#" + (dev + i) + "=" + mean + op + fn(Math.abs(ex))]);
+    if (!setOffset) probeKeep(a.Axis, mean, dev + i, ex, p.Tolerance);  // #7135
     block(["IF[ABS[#" + (dev + i) + "]GT" + fn(p.Tolerance) + "]THEN#3000=1(PROBE " + a.Axis + " OUT OF TOLERANCE)"]);
   }
   // #6669 (as #6143 in tormach.cps): a bore or a boss also keeps its
@@ -2394,7 +2446,6 @@ function onProbeResult() {
   // #3006 stop). The touch guard of onProbeMove covers three result
   // variables only, so a size variable is checked here: a common variable
   // (#100-#199, #500-#999) that is not one of the trips it reads.
-  var sizes = p.Sizes || [];
   var sizeVar = [];
   for (var s = 0; s < sizes.length; s++) {
     var sv = dev + axes.length + s;
@@ -2414,7 +2465,7 @@ function onProbeResult() {
     var hi = probeBase() + 3 * z.High + zi, lo = probeBase() + 3 * z.Low + zi;
     block([sizeVar[s2] + "=" + minusU("[#" + hi + "-#" + lo + "]", z.Span)]);
   }
-  if (has(p.SetWorkOffset) && p.SetWorkOffset >= 0) {
+  if (setOffset) {
     // #1979: a Set writes G54..G59 only (G10 L2 P1..P6). Measured in a G154
     // offset it would overwrite a G54..G59 offset - perhaps another fixture's
     // zero - while the program goes on cutting in the uncorrected G154 offset,
@@ -2439,6 +2490,93 @@ function onProbeResult() {
   }
 }
 
+// ------------------------------------------------------ probe summary
+// #7135: the #7108 summary of a measure-only program, ported to this
+// family. This control has no non-stopping display channel: the summary
+// is program text, comment lines before the end word, in the #7108 line
+// format. A comment shows its text as written - the control substitutes
+// no #n value into one - so MEAS and DEV name the variables that hold the
+// values, and the operator reads them on the macro variable screen.
+// #8272 (BLOCKER 2): the post writes no PASS word. The program text
+// cannot see the measured values, and after a restart the operator can
+// reset an alarm and start at the next operation: the program then
+// reaches the end word with kept values this run did not write. The
+// line states the nominal and the limit; the operator compares them
+// with the kept value. The summary says when a kept value can be old.
+// #8272 (BLOCKER 1): the kept range is the user's own choice. The
+// fixed #500 base of the first version wrote over the probe
+// calibration variables with no ask and no warning: the Renishaw
+// Inspection Plus package keeps its stylus ball radius and X, Y
+// offsets in #500-#503 (data sheet 7849, TE415), and the Haas manual
+// (H-2000-6222) reserves #500-#519, lists #540-#555 as purchased
+// device variables and gives #556-#599 to probe use, so probeKeepVars
+// refuses a range that touches #500-#599. probeKeepVars
+// ("first,count") names the range; empty (the default) keeps no
+// values and the summary names no variable. The header names the
+// range, and a range that does not fit is refused by name.
+var probeResults = [];     // the kept measure-only results, in order
+var probeDropped = 0;      // results past the kept count
+var probeKeepRangeCache;   // undefined: not parsed yet; null: the option is empty; else {base, count}
+// Parses the probeKeepVars option once. Refuses by name a range this
+// post must not keep results in: not two whole numbers, a count below
+// 1, a base below #200 (#100-#199 hold the trips and the deviations of
+// the probe code), a range past #999, or a range that touches the
+// #500-#599 the Haas manual gives to reserved, purchased-device and
+// probe variables.
+function probeKeepRange() {
+  if (probeKeepRangeCache !== undefined) return probeKeepRangeCache;
+  var s = optStr("probeKeepVars", "").trim();
+  if (s === "") { probeKeepRangeCache = null; return null; }
+  var parts = s.split(",");
+  var base = parts.length === 2 ? Number(parts[0]) : NaN;
+  var count = parts.length === 2 ? Number(parts[1]) : NaN;
+  if (parts.length !== 2 || !isFinite(base) || base !== Math.floor(base) || !isFinite(count) || count !== Math.floor(count)) {
+    throw new Error("probe: probeKeepVars '" + s + "' is not 'first,count' - two whole numbers, for example '600,20'");
+  }
+  if (count < 1) throw new Error("probe: probeKeepVars '" + s + "' asks for " + count + " kept results - the count is 1 or more");
+  if (base < 200) throw new Error("probe: probeKeepVars '" + s + "' would keep results from #" + base + " - #100-#199 hold the trips and the deviations of the probe code; the kept range starts at #200 or above");
+  if (base + 2 * count - 1 > 999) throw new Error("probe: probeKeepVars '" + s + "' would keep results past #999");
+  // The Haas manual (H-2000-6222) reserves #500-#519, lists #540-#555
+  // as purchased device variables and gives #556-#599 to probe use:
+  // the kept range stays clear of #500-#599.
+  if (base <= 599 && base + 2 * count - 1 >= 500) throw new Error("probe: probeKeepVars '" + s + "' would keep results in #500-#599 - the Haas manual (H-2000-6222) reserves #500-#519, lists #540-#555 as purchased device variables and gives #556-#599 to probe use; the kept range stays clear of #500-#599");
+  probeKeepRangeCache = { base: base, count: count };
+  return probeKeepRangeCache;
+}
+// Keeps one measure-only result. With a kept range it holds its
+// measured trip (the mean of its touches, section WCS, program unit)
+// and its deviation (#devVar) in the next pair; a result past the
+// count is dropped, and the summary says how many. With an empty
+// option the program writes no value and the summary names no
+// variable. The operation name goes through clean() first, so no name
+// can end the summary comment early and post stray G-code (#8272).
+function probeKeep(axis, mean, devVar, nominal, tol) {
+  var kr = probeKeepRange();
+  if (kr && probeResults.length >= kr.count) { probeDropped += 1; return; }
+  var m = kr ? kr.base + 2 * probeResults.length : -1;
+  if (kr) {
+    block(["#" + m + "=" + mean]);
+    block(["#" + (m + 1) + "=#" + devVar]);
+  }
+  probeResults.push({ op: clean(coolantOp).replace(/#/g, "").replace(/\s+/g, " ").trim() || "PROBE", axis: axis, nom: fu(nominal), tol: fu(tol), m: m });
+}
+// Writes the summary before the end word, when the program kept any
+// result: the #7108 lines with the limit in place of a verdict, then
+// the kept-count statement, then the statement that this family writes
+// no results to a file (no documented external-output word form, #7135).
+function probeSummary() {
+  if (probeResults.length === 0) return;
+  var kr = probeKeepRange();
+  note("SUMMARY OF " + probeResults.length + " PROBE RESULT" + (probeResults.length === 1 ? "" : "S") + " - " + (inch ? "IN" : "MM"));
+  for (var r = 0; r < probeResults.length; r++) {
+    var k = probeResults[r];
+    note("R" + (r + 1) + " " + k.op + " " + k.axis + " NOM " + k.nom + (kr ? " MEAS #" + k.m + " DEV #" + (k.m + 1) : "") + " LIMIT " + k.tol);
+  }
+  if (kr && probeDropped > 0) note("SUMMARY HOLDS " + kr.count + " RESULTS - " + probeDropped + " WERE NOT KEPT");
+  if (kr) note("A KEPT VALUE CAN BE OLD AFTER A RESTART");
+  note("RESULTS ARE NOT WRITTEN TO A FILE ON THIS CONTROL");
+}
+
 // ------------------------------------------------------------ footer
 // #2189: on Haas, G20 / G21 verifies Setting 9 and alarms on mismatch,
 // so switching units at program end is unsafe; note the ask once.
@@ -2460,6 +2598,7 @@ function onClose() {
   }
   noteEndUnits();
   writeEndProgramLines();
+  probeSummary();  // #7135: the kept measure-only results, before the end word
   block(["M30"]);
   writeln("%");
 }

@@ -10,7 +10,9 @@
 //! allowance, and the interval count keeps it under half of it. The rest
 //! of the allowance is read as a TRUE depth (#8168): on the cutter's core
 //! ([`super::posed_erode`]), not radially, because a radial reading of a
-//! sloped bull-nose corner grows by the slope and the swing does not. A move that
+//! sloped bull-nose corner grows by the slope and the swing does not. The
+//! dip of a sharp rim into the part is read beside it (#8197,
+//! [`super::posed_dip`]): the core reads it short. A move that
 //! needs more intervals than [`MAX_STEPS`], or that is not straight and
 //! finite, is not judged, and the caller says so by name (the post stays
 //! held): never a pass.
@@ -22,6 +24,7 @@
 //! source.
 
 use super::midpose::{self, Pose};
+use super::posed_dip;
 use super::posed_erode;
 use super::probe::{Atom, Frame};
 use super::solid_index::SolidIndex;
@@ -62,8 +65,8 @@ fn angle(a: [f64; 3], b: [f64; 3]) -> f64 {
 /// the slope of a bull-nose corner and read a graze as a gouge. A stack
 /// the core does not describe (or a bull whose flute ends inside its
 /// corner) keeps the radial reading at `tight`, which never reads less
-/// than the core would; at a sharp rim it too can undercount the rim's
-/// dip (#8197).
+/// than the core would. At a sharp rim both undercount the rim's dip, so
+/// the dip is read beside them (#8197, [`super::posed_dip::dips`]).
 pub(super) fn leaning_hits(
     model: &mut SolidIndex,
     m: &Move,
@@ -113,7 +116,9 @@ pub(super) fn leaning_hits(
             Some(core) => model.hits(&frame, frame.local(p1), &core, 0.0, 0.0, &[], &[], false, &[]),
             None => model.hits(&frame, frame.local(p1), atoms, tight, 0.0, &[], &[], false, &[]),
         };
-        if hit {
+        // #8197: the converse depth, a point of the cutter in the part. Its
+        // true pose too stands within `swing * reach` of the middle one.
+        if hit || posed_dip::dips(model, &frame, frame.local(p1), atoms, tight) {
             return Ok(true);
         }
     }

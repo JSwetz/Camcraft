@@ -465,5 +465,5 @@ pub(super) fn job_tool(world: &World, op: &Operation) -> Result<JobTool, crate::
             op.tool
         )));
     }
-    Ok((tool, body, lathe_body, neck))
+    Ok((crate::tools::Tool { rpm: crate::cutting_rows::rpm_in(world, op.setup.as_deref(), &tool), ..tool }, body, lathe_body, neck)) // #8143: the speed is the op's row's (a tap's feed is pitch x it)
 }

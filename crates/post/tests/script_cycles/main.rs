@@ -8,6 +8,7 @@ mod recorded;
 
 mod bore_cycle;
 mod cycle_dwell;
+mod deep_peck_chain;
 mod cycle_hop;
 mod doosan_rigid_tap;
 mod dwell_cycles_modal_p;

@@ -95,6 +95,7 @@ const SIDES: &[(&str, &str, &str)] = &[
 /// why: its sides are not the physical ones.
 const OPEN: &[(&str, &str)] = &[
     ("fluidnc-3040.mch", "a generic class: 3040 routers are built with a moving gantry and with a moving table"),
+    ("fluidnc-4axis.mch", "a controller profile: it names no machine"),
     ("g-edm.mch", "a template: each build is different"),
     ("grbl-3axis.mch", "a controller profile: it names no machine"),
     ("grbl-4axis.mch", "a controller profile: it names no machine"),
@@ -113,6 +114,7 @@ const OPEN: &[(&str, &str)] = &[
     ("sodick-alc400g.mch", "no maker document states whether X and Y move the table or the column"),
     ("sodick-aq600l.mch", "no maker document states whether X and Y move the table or the column"),
     ("tormach-xstech-pro.mch", "the maker's parts diagram is of the xsTECH; none was found for the Pro"),
+    ("horizontal-ab-5axis-g550style.mch", "#7522: the game's player did not state which member moves in X, Y and Z"),
     // On a lathe the `head` part is the work spindle: the slides move the
     // tool and no nesting under that head can say so.
     ("lathe.mch", "the head of a lathe file is the work spindle"),

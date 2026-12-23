@@ -5,6 +5,7 @@
 //! HSMWorks material involved.
 
 use camcraft_app::machine::library::{MachineEntry, MachineSource};
+use camcraft_app::machine::Kind;
 use camcraft_app::prefs::LibraryPrefs;
 use solidcraft_ui_kit::natural_cmp;
 
@@ -99,6 +100,16 @@ pub(super) fn row(index: usize, e: &MachineEntry, in_use: bool, marks: &LibraryP
         in_use,
         from: e.source.label(),
         about: about.join(" · "),
+        kind_label: stated(e, "Kind").and_then(kind_label),
         verdict: verdict(e),
+    }
+}
+
+fn kind_label(value: &str) -> Option<String> {
+    let inferred = " (inferred from the axes)";
+    if let Some(word) = value.strip_suffix(inferred) {
+        Kind::from_word(word).map(|kind| format!("{}{inferred}", kind.label()))
+    } else {
+        Kind::from_word(value).map(|kind| kind.label().to_owned())
     }
 }

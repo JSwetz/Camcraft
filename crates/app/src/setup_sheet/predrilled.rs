@@ -209,7 +209,7 @@ mod tests {
                 plunge_feed: 50.0,
                 holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius, entry_z: 20.0, floor_z: 16.0, through: false, stepped: false }],
                 cross: vec![],
-                picks: Default::default(),
+                picks: Default::default(), deep_peck: None,
             };
             for (op, tool, radius) in [("A", "D1", 0.5), ("B", "BAR", 4.0)] {
                 h.execute(&world, CreateOperation::new(&world, op, tool, SrcRef::Entity("Part".into()), drill(radius)).expect("create"));

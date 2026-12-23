@@ -16,6 +16,8 @@ mod script_centroid_mill;
 mod script_centroid_dry_run;
 #[path = "script_centroid/refusals.rs"]
 mod script_centroid_refusals;
+#[path = "script_centroid/smoothing.rs"]
+mod script_centroid_smoothing;
 mod script_doosan_dnm;
 mod script_fanuc;
 mod script_fanuc_lathe;

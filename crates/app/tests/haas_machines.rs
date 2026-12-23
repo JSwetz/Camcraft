@@ -321,6 +321,49 @@ fn vf2_family_refuses_a_span_longer_than_the_slide() {
     }
 }
 
+/// #8057: the DT-1, Mini Mill and VF-2SS YT state each slide's stroke as its
+/// travel, from the Haas documents their descriptions name. An X span one
+/// millimetre longer than the slide is refused although each end is inside
+/// the travel; a span of the slide's length is not.
+#[test]
+fn dt1_mini_mill_and_vf2ss_yt_refuse_a_span_longer_than_the_slide() {
+    for (name, stroke, feed, rpm) in [
+        ("Haas DT-1", [508.0, 406.0, 394.0], 30480.0, 10000.0),
+        ("Haas Mini Mill", [406.0, 356.0, 381.0], 10160.0, 8000.0),
+        ("Haas VF-2SS YT", [762.0, 508.0, 508.0], 21158.0, 12000.0),
+    ] {
+        let m = shipped(name);
+        let stated: Vec<_> = ["X", "Y", "Z"]
+            .iter()
+            .map(|l| m.axes.iter().find(|a| a.name == *l).and_then(|a| a.stroke))
+            .collect();
+        assert_eq!(stated, stroke.map(Some), "{name}");
+        let half = stroke[0] / 2.0;
+        let long = judged_from(
+            &m,
+            [-half - 0.5, 0.0, 0.0],
+            [half + 0.5, 0.0, 0.0],
+            feed,
+            rpm,
+        );
+        let span = format!("spans {:.3} mm in X", stroke[0] + 1.0);
+        let slide = format!("slide is {:.3} mm", stroke[0]);
+        assert!(
+            long.problems
+                .iter()
+                .any(|p| p.contains(&span) && p.contains(&slide)),
+            "{name}: an X span 1 mm longer than the slide must be refused: {:?}",
+            long.problems
+        );
+        let fits = judged_from(&m, [-half, 0.0, 0.0], [half, 0.0, 0.0], feed, rpm);
+        assert!(
+            fits.is_ok(),
+            "{name}: an X span of the slide's length fits: {:?}",
+            fits.problems
+        );
+    }
+}
+
 #[test]
 fn vf2ss_yt_admits_extended_y_moves_that_vf2ss_refuses() {
     let vf2ss = shipped("Haas VF-2SS");

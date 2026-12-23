@@ -181,7 +181,7 @@ pub fn fixture(name: &str) -> (World, PostOptions) {
                 break_through_from: Default::default(),
                 clearance_z: h(30.0), retract_z: None, top_z: h(20.0), bottom_z: None, cycle: CycleChoice::Auto,
                 peck: 0.0, dwell: 0.0, feed: 120.0, plunge_feed: 80.0, holes: vec![hole], cross: vec![],
-                picks: Default::default(),
+                picks: Default::default(), deep_peck: None,
             };
             create(&w, &mut hi, "AX1", "DR-0400", p);
             (w, plain)

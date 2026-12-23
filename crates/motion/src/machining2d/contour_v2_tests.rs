@@ -8,8 +8,8 @@ use crate::approach::Approach;
 use crate::geo2d::Loop;
 use crate::links::{Link, Links};
 
-const R_WALL: f64 = 20.0;
-const R_TOOL: f64 = 3.0;
+pub(super) const R_WALL: f64 = 20.0;
+pub(super) const R_TOOL: f64 = 3.0;
 const N: usize = 360;
 
 fn circle(r: f64) -> Vec<Point2> {
@@ -21,7 +21,7 @@ fn circle(r: f64) -> Vec<Point2> {
         .collect()
 }
 
-fn walls() -> Region {
+pub(super) fn walls() -> Region {
     Region::new(vec![Loop::new(circle(R_WALL)).expect("loop")]).expect("region")
 }
 
@@ -40,13 +40,13 @@ fn ring(r: f64, z: f64, upto: usize) -> Vec<Move> {
 
 /// A roughing that leaves `leave` on the wall at `z`: rings at most one
 /// tool diameter apart, the innermost over the centre.
-fn roughing(leave: f64, z: f64) -> WallPass {
+pub(super) fn roughing(leave: f64, z: f64) -> WallPass {
     let outer = R_WALL - R_TOOL - leave;
     let moves = [2.5, 7.0, 12.0, outer].iter().flat_map(|&r| ring(r, z, N + 1)).collect();
     WallPass { moves, leave }
 }
 
-fn params() -> ContourParams {
+pub(super) fn params() -> ContourParams {
     ContourParams {
         tool_diameter: 2.0 * R_TOOL,
         stock_to_leave: 0.0,
@@ -75,7 +75,7 @@ fn params() -> ContourParams {
     }
 }
 
-fn refusal(cp: &ContourParams, passes: &[WallPass]) -> String {
+pub(super) fn refusal(cp: &ContourParams, passes: &[WallPass]) -> String {
     match contour_v2(cp, &walls(), passes) {
         Ok(p) => panic!("must be refused, got {} moves", p.moves.len()),
         Err(e) => e.to_string(),
@@ -83,7 +83,7 @@ fn refusal(cp: &ContourParams, passes: &[WallPass]) -> String {
 }
 
 /// The cut points of a path at `z`, arcs sampled.
-fn cut_points(path: &Toolpath, z: f64) -> Vec<Point2> {
+pub(super) fn cut_points(path: &Toolpath, z: f64) -> Vec<Point2> {
     path.moves
         .iter()
         .filter(|m| m.kind == MoveKind::Feed && (m.to.z - z).abs() < 1e-9 && (m.from.z - z).abs() < 1e-9)
@@ -114,7 +114,7 @@ fn a_roughed_round_wall_gets_a_lap_to_the_wall_on_each_level() {
     }
 }
 
-fn square_walls() -> Region {
+pub(super) fn square_walls() -> Region {
     let h = 20.0;
     Region::new(vec![Loop::new(vec![Point2::new(-h, -h), Point2::new(h, -h), Point2::new(h, h), Point2::new(-h, h)]).expect("loop")]).expect("region")
 }
@@ -137,7 +137,7 @@ fn square_ring(h: f64, z: f64) -> Vec<Move> {
 }
 
 /// A square roughing that leaves `leave` on the walls at `z`.
-fn square_roughing(leave: f64, z: f64) -> WallPass {
+pub(super) fn square_roughing(leave: f64, z: f64) -> WallPass {
     let outer = 20.0 - R_TOOL - leave;
     WallPass { moves: [2.5, 7.0, 12.0, outer].iter().flat_map(|&h| square_ring(h, z)).collect(), leave }
 }
@@ -218,9 +218,7 @@ fn each_option_that_v2_does_not_honour_is_refused_by_name() {
             },
             "stated tab positions",
         ),
-        (ContourParams { entry: Entry3D::Ramp, ..base.clone() }, "a ramp entry"),
-        (ContourParams { entry: Entry3D::Helix, ..base.clone() }, "a helix entry"),
-        (ContourParams { entry: Entry3D::Arc, ..base.clone() }, "an arc entry"),
+        (ContourParams { entry: Entry3D::Arc, ..base.clone() }, "an arc entry yet: no kernel stage proves an arc ramp"),
         (ContourParams { blend_turns: true, ..base.clone() }, "blends"),
         (
             ContourParams {
@@ -242,19 +240,15 @@ fn each_option_that_v2_does_not_honour_is_refused_by_name() {
             },
             "picked exit point",
         ),
-        (ContourParams { lead: Lead::None, ..base.clone() }, "Arc lead only: no lead"),
-        (ContourParams { lead: Lead::Linear { length: 3.0 }, ..base.clone() }, "Arc lead only: the Linear lead"),
-        (ContourParams { lead: Lead::Tangential { radius: 3.0 }, ..base.clone() }, "Arc lead only: the Tangential lead"),
-        (ContourParams { lead: Lead::Perpendicular { length: 3.0 }, ..base.clone() }, "Arc lead only: the Perpendicular lead"),
-        (links(Links { transition: Some(Entry3D::Helix), ..Links::PLANAR }), "a helix level transition"),
-        (links(Links { transition: Some(Entry3D::Ramp), ..Links::PLANAR }), "a ramp level transition"),
-        (links(Links { transition: Some(Entry3D::Arc), ..Links::PLANAR }), "an arc level transition"),
+        // #8182: the leads that start on the wall, where the leave is; a
+        // line along a round wall leaves it.
+        (ContourParams { lead: Lead::None, ..base.clone() }, "cannot enter by no lead"),
+        (ContourParams { lead: Lead::Linear { length: 3.0 }, ..base.clone() }, "no straight lead of the length asked"),
+        (links(Links { transition: Some(Entry3D::Arc), ..Links::PLANAR }), "an arc level transition yet: no kernel stage proves"),
         (approach(Approach { compensation: crate::approach::Compensation::Control, ..Approach::DEFAULT }), "needs a straight lead-in"),
-        (approach(Approach { overlap: 1.0, ..Approach::DEFAULT }), "approach setting overlap"),
         (approach(Approach { lead_out: Some(Lead::Linear { length: 2.0 }), ..Approach::DEFAULT }), "approach setting lead-out shape"),
         (approach(Approach { ext_in: 1.0, ..Approach::DEFAULT }), "approach setting extension in"),
         (approach(Approach { ext_out: 1.0, ..Approach::DEFAULT }), "approach setting extension out"),
-        (approach(Approach { lead_feed_pct: 50.0, ..Approach::DEFAULT }), "approach setting lead feed"),
         (approach(Approach { ramp_angle: Approach::DEFAULT.ramp_angle + 1.0, ..Approach::DEFAULT }), "approach setting ramp"),
         (approach(Approach { helix_cw: !Approach::DEFAULT.helix_cw, ..Approach::DEFAULT }), "approach setting helix"),
         (approach(Approach { level_exit_arc: true, ..Approach::DEFAULT }), "approach setting level lead-out arc"),
@@ -320,13 +314,13 @@ fn a_compensated_lap_without_a_proved_straight_lead_is_refused_by_name() {
 }
 
 /// `params()` with two levels and the level link `level`.
-fn two_levels(level: Link, max_stay_down: f64) -> ContourParams {
+pub(super) fn two_levels(level: Link, max_stay_down: f64) -> ContourParams {
     ContourParams { stepdown: 2.5, links: Links { level, max_stay_down, ..Links::PLANAR }, ..params() }
 }
 
 /// The moves between the last cut of the first level and the first cut of
 /// the second.
-fn between_levels(path: &Toolpath) -> Vec<Move> {
+pub(super) fn between_levels(path: &Toolpath) -> Vec<Move> {
     let cuts = |m: &&Move| m.kind == MoveKind::Feed && m.from.z == m.to.z;
     let last_up = path.moves.iter().rposition(|m| cuts(&m) && (m.to.z + 2.5).abs() < 1e-9).expect("a cut at Z-2.5");
     let next = path.moves.iter().position(|m| cuts(&m) && (m.to.z + 5.0).abs() < 1e-9).expect("a cut at Z-5");

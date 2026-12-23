@@ -78,26 +78,10 @@ fn bar(axis: usize) -> Vec<Triangle> {
     f
 }
 
-fn flow(stated_axis: Option<[f64; 3]>, clearance: f64) -> OpParams {
-    OpParams::RotaryFlow {
-        tolerance: 0.1,
-        stepover: Some(2.0),
-        clearance_z: Height::fixed(clearance),
-        retract_z: None,
-        feed: 500.0,
-        plunge_feed: 100.0,
-        climb: true,
-        link_style: camcraft_app::multiaxis::RotaryLinkStyle::Lift,
-        lateral_shift: 0.0,
-        lead_deg: 0.0,
-        lag_deg: 0.0,
-        max_tilt_deg: 60.0,
-        stated_axis,
-        stock_to_leave: 0.0,
-        stepdown: None,
-        max_passes: None,
-    }
-}
+// The Rotary Flow params fixture lives in its own file (the 400-line law).
+#[path = "rotary_flow_band/flow_params.rs"]
+mod flow_params;
+use flow_params::{flow};
 
 /// The band's guide chains: the model's RING chains - the long
 /// closed chains whose points all stand at ONE station each. A

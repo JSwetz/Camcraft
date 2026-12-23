@@ -183,6 +183,9 @@ pub struct CycleParams<'a> {
     /// stock over a mouth counts as material. Empty (or a non-finite
     /// entry): the mouth alone.
     pub material_top: &'a [f64],
+    /// The Deep cycle's optional deep-hole pecking group (#4095): the chain
+    /// is then made by [`super::deep_peck`] and posted as plain moves.
+    pub deep: Option<crate::cl::DeepPeck>,
 }
 
 /// A spot drill's dimple depth below the entry plane, unless the floor

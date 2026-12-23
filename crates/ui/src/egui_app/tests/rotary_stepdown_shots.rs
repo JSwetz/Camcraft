@@ -129,6 +129,7 @@ fn shot(stepdown: Option<f64>) -> Vec<u8> {
         stock_to_leave: 0.0,
         stepdown,
         max_passes: None,
+        pass_lead: camcraft_app::multiaxis::RotaryLead::None,
     };
     let picks = SrcRef::Selection(items.into_iter().map(|(_, g)| g).collect());
     h.execute(&state.world, CreateOperation::new(&state.world, "OP", "BN-0600", picks, params).expect("create"));

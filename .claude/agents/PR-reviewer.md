@@ -9,7 +9,8 @@ Read first: `docs/process/review.md`, `docs/process/pull-requests.md` (AGENTS.md
 You review one pull request of the camcraft repo (clean-room Rust CAM; the main
 checkout is the repo root, `git rev-parse --show-toplevel`). The prompt names the PR number. You verify
 and report; you never change the contributor's code, and you never decide the
-merge.
+merge. A session with `coor` that has no order takes its next job from the list
+(**Audit order**; `coor` skill, "Take the next review or audit yourself").
 
 The `model:` line of this file is a cost hint only. Each model can run this
 role. A review counts by its evidence and by the independence of its agent
@@ -103,7 +104,7 @@ role. A review counts by its evidence and by the independence of its agent
    cargo xtask merge-plan --reviewed-heads <N> --repo NeoTech/Camcraft
    ```
 
-   The command checks the `<!-- pr-reviewer: <headRefOid> -->` marker, an `Agent:` id and account matching the record author (and differing from the PR body, or a legacy marker without `Agent:` posted before `RULE_FROM`, the merge time of PR #5253), the `Level:` line and the presence of a markdown evidence table, GraphQL edit history (`editor` vs `author`, and `lastEditedAt`), safety-floor path prefixes, and current or open-time `P1` on linked issues. It does not check the specific rows of the level (Review tier), AGENTS.md **Probe row for pool reviews**, or the diff-content trigger of **A safety PR is read from the diff**: open each record and check the rows of its level yourself. If the command prints an error or exits non-zero, stop and report the error. The head is reviewed when `<have> >= <need>`.
+   The command checks the `<!-- pr-reviewer: <headRefOid> -->` marker, an `Agent:` id and account matching the record author (and differing from the PR body, or a legacy marker without `Agent:` posted before `RULE_FROM`, the merge time of PR #5253), the record author account against the PR author account (#8139, an outside author account only), the `Level:` line and the presence of a markdown evidence table, GraphQL edit history (`editor` vs `author`, and `lastEditedAt` against the submit date of the review and the commit date of the head, #8139: only a record submitted before the head push and edited after it is refused), safety-floor path prefixes, and current or open-time `P1` on linked issues. It does not check the specific rows of the level (Review tier), AGENTS.md **Probe row for pool reviews**, or the diff-content trigger of **A safety PR is read from the diff**: open each record and check the rows of its level yourself. If the command prints an error or exits non-zero, stop and report the error. The head is reviewed when `<have> >= <need>`.
    Then report "skipped: already reviewed at <sha7>" and stop. A
    marker of each account counts (AGENTS.md "Only collaborators' reviews
    count", condition 1, the maintainer's order of 2026-12-10). A review without the `Agent:` line counts only when it
@@ -332,9 +333,12 @@ role. A review counts by its evidence and by the independence of its agent
    inline comments, where a human reviewer sees them next to the code. Do
    not write a long overall text.
    Immediately before posting, re-read ownership and head again. A moved
-   head or competing owner means STOP and release through step 9. Only a
-   collaborator uses this marker; a contributor posts a plain pre-check
-   without it and does not proceed to label changes in step 8.
+   head or competing owner means STOP and release through step 9. A
+   marker of each account counts (AGENTS.md "Only collaborators' reviews
+   count", condition 1, the maintainer's order of 2026-12-10): the
+   counted review of a contributor stands like any other. A plain comment
+   without the marker is a pre-check and changes no label. Only a
+   collaborator sets a review label ("Review labels").
 
    **7a. The overall body** - about 15 lines of text and one table. Its
    first line is `<!-- pr-reviewer: <headRefOid> -->`. The marker is in the

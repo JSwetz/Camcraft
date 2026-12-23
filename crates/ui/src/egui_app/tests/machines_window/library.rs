@@ -77,6 +77,14 @@ fn off(h: &H, label: &str) -> bool {
     h.get_by_role_and_label(Role::Button, label).accesskit_node().is_disabled()
 }
 
+#[test]
+fn the_detail_sheet_names_the_kind_as_milling() {
+    let mut h = library_page();
+    click_machine(&mut h, "VMC 3-axis");
+    h.get_by_role_and_label(Role::Label, "Kind");
+    h.get_by_role_and_label(Role::Label, "milling");
+}
+
 /// The window law's layout check at both small screens: the header in one
 /// row, the heads left to right, the table left of the detail, the footer
 /// under both, and every action in reach.

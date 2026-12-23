@@ -35,10 +35,10 @@ fn s_get_setup_incoming_stock() -> Value {
 
 fn get_setup_incoming_stock(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = setup_or_active(env, a)?.ok_or("no setup is declared - add_setup first")?;
-    let i = setup_stock::incoming(&env.world, &name)?;
+    let i = setup_stock::incoming(env.session.world(), &name)?;
     Ok(json!({
         "setup": name,
-        "stock_source": setup_stock::effective(&env.world, &name).map(StockSource::word),
+        "stock_source": setup_stock::effective(env.session.world(), &name).map(StockSource::word),
         "min": i.min.map(fnum),
         "max": i.max.map(fnum),
         "volume_mm3": fnum(i.volume),
@@ -60,11 +60,11 @@ fn set_setup_stock_source(env: &mut Env, a: &Map<String, Value>) -> Result<Value
     let word = req_str(a, "source")?;
     let source = StockSource::from_word(word)
         .ok_or_else(|| format!("\"source\" must be \"own\" or \"from_previous\", got {word:?}"))?;
-    let cmd = SetSetupStockSource::new(&env.world, name, source).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetSetupStockSource::new(env.session.world(), name, source).map_err(cmd_err)?;
+    env.session.execute(cmd);
     Ok(json!({
         "setup": name,
         "stock_source": source.word(),
-        "stock_source_description": setup_stock::describe(&env.world, name),
+        "stock_source_description": setup_stock::describe(env.session.world(), name),
     }))
 }

@@ -292,6 +292,13 @@ paths stale.
 setup from a copy of the active setup's stock and work-offset placement;
 re-place the copy to describe how the part is re-clamped.
 
+The copy is made one time. If the first setup's stock is made larger later
+and the new setup still uses its own, unedited copy, the post is held: the
+message names both setups and how far the larger stock stands past the copy.
+Set the stock of the new setup again, or let it take what the setup before
+it leaves behind. A copy of a copy is compared with the first stock it came
+from. A stock that you set yourself is not compared.
+
 On the Settings page of any setup after the first, the stock source can
 instead be what the setup before it leaves behind. Verification, rest
 machining and the fixture checks of that setup then see the material the

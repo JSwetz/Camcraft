@@ -14,8 +14,9 @@
 //! #6721: so does the linked-model regenerate choice (`view_prefs/regenerate_linked.rs`).
 //! #7382: so does the planner choice (`view_prefs/debug_v2_paths.rs`).
 //! #7754: and one job under both planners (`view_prefs/planner_compare.rs`).
+//! #8186: and the V2 parity table of each phase-1 kind (`view_prefs/v2_parity.rs`).
 //!
-//! Gate map (M4.4): covers app::prefs, app::prefs_mcp, app::commands (theme, color_vision),
+//! Gate map (M4.4): covers app::prefs, app::prefs_disk, app::prefs_mcp, app::prefs_wheel, app::commands (theme, color_vision),
 //! app::operation (planner_choice, generate/v2 dispatch).
 
 use std::path::PathBuf;
@@ -30,6 +31,7 @@ mod regenerate_linked;
 #[path = "view_prefs/library_marks.rs"] mod library_marks;
 #[path = "view_prefs/debug_v2_paths.rs"] mod debug_v2_paths;
 #[path = "view_prefs/planner_compare.rs"] mod planner_compare;
+#[path = "view_prefs/v2_parity.rs"] mod v2_parity;
 
 /// A fresh, empty folder for one test.
 fn dir(tag: &str) -> PathBuf {

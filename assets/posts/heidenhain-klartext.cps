@@ -210,7 +210,7 @@ function onParameter(name, value) {
       section[name] = value;
       return;
     case "SetupChange": refuse(ONE_SETUP + "; setup " + cleanText(value) + " follows, and this program cannot hold its re-clamp stop - " + SPLIT); // #7048: never drop the stop
-    case "ToolKind": case "ToolDiameter": case "ToolCornerRadius":
+    case "ToolKind": case "ToolDiameter": case "ToolCornerRadius": case "DeepPeckChain": // #4095: DeepPeckChain marks a section of deep-hole pecking chains
       if (section[name] !== undefined && section[name] !== value) {
         refuse("conflicting " + name + " declarations in one section");
       }
@@ -650,12 +650,12 @@ function owedHop() {
     refuse(hole.name + " retracts to the second set-up clearance Q204 (Z" + hole.hop + "), but the hole chain does not");
   }
 }
-// A drill or tap cuts only along the axis of a drilling cycle's hole.
+// A drill or tap cuts only along the axis of a drilling cycle's hole. #4095: inside a section that the dump marks DeepPeckChain (the plain-move chain of a deep-hole pecking hole) a drill also feeds straight down its own axis with no cycle open; nowhere else.
 function axialOnly(what) {
   var kind = toolKindWord();
   if (kind !== "drill" && kind !== "tap") return;
   var p = properties;
-  if (kind === "tap" || !sameHole(p) || Math.abs(p.StartX - p.X) > CYCLE_TOL ||
+  if (kind === "tap" || (!(section.DeepPeckChain === true && p.Z <= p.StartZ + CYCLE_TOL) && !sameHole(p)) || Math.abs(p.StartX - p.X) > CYCLE_TOL ||
       Math.abs(p.StartY - p.Y) > CYCLE_TOL || what === "arc") {
     refuse("a " + kind + " tool cuts only inside its drilling cycle (" + what + ")");
   }

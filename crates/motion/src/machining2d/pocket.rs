@@ -12,6 +12,7 @@ use crate::links::Links;
 use crate::machining3d::LevelSeam;
 use super::corner_relief::{CornerRelief, ResolvedRelief};
 use super::face::GenError;
+use super::face_rows::within_reach;
 use super::arcs::ARC_FIT_TOL;
 use super::fillet_tally::corner_arc_radius;
 use super::level_rings::ring_plan;
@@ -30,7 +31,7 @@ pub use super::pocket_strategy::PocketStrategy;
 /// moves whose rounded endpoints are the same word - zero-length motion
 /// the machine cannot execute. The door in `validate` refuses a smaller
 /// step by name rather than post it.
-const MIN_STEP: f64 = 1e-3;
+pub(super) const MIN_STEP: f64 = 1e-3;
 
 
 /// 2D pocketing: clear every bit of material inside a region down to
@@ -144,13 +145,8 @@ impl PocketParams {
                 self.tool_diameter * 0.5
             }
         };
-        if self.tiling_step() > reach {
-            let what = if self.strategy.steps_by_load() { "optimal-load step" } else { "stepover" };
-            return Err(GenError::Invalid(format!(
-                "{what} {:.3} mm leaves bands the tool cannot reach (at most {reach:.3} mm for this strategy)",
-                self.tiling_step()
-            )));
-        }
+        let what = if self.strategy.steps_by_load() { "optimal-load step" } else { "stepover" };
+        within_reach(what, self.tiling_step(), reach, "this strategy")?;
         if self.feed <= 0.0 || self.plunge_feed <= 0.0 {
             return Err(GenError::Invalid("feeds must be positive".into()));
         }

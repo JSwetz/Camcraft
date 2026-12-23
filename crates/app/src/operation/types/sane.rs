@@ -169,8 +169,8 @@ impl OpParams {
             OpParams::Contour { stock_to_leave, finish, finish_feed, .. } => crate::machining2d::stock_to_leave_refusal(*stock_to_leave)
                 .or_else(|| finish.and_then(|f| f.refusal(*stock_to_leave)))
                 .or_else(|| crate::machining2d::finish_feed_refusal(*finish_feed)),
-            // #6762 part 2: the tangential lead radius, in the kernel's words.
-            OpParams::RotaryGuided { pass_lead, .. } => pass_lead.validate("Rotary Guided").err().map(|e| e.to_string()),
+            // #6762 parts 2 and 1b: the tangential lead radius, in the kernel's words.
+            OpParams::RotaryGuided { pass_lead, .. } | OpParams::RotaryFlow { pass_lead, .. } => flow::lead_refusal(self, *pass_lead),
             // #5639: the lean and the tilt cap, by field, range and value.
             OpParams::MultiAxisDeburr { lead_deg, lag_deg, max_tilt_deg, .. } => {
                 crate::operation::multiaxis_deburr_op::lean_refusal(*lead_deg, *lag_deg, *max_tilt_deg)
@@ -1174,7 +1174,7 @@ impl OpParams {
                 plunge_feed,
                 holes,
                 cross,
-                break_through,
+                break_through, deep_peck,
                 ..
             } => {
                 // An empty hole list is sane here: a new Drill op exists
@@ -1194,7 +1194,7 @@ impl OpParams {
                     && holes.iter().all(|h| h.is_usable())
                     && cross.iter().all(|h| h.is_usable())
                     // #1557: a stated break-through is a length.
-                    && break_through.is_none_or(nneg)
+                    && break_through.is_none_or(nneg) && deep_peck.is_none_or(|d| d.is_finite() && cross.is_empty())
             }
             // The facing ladder's door (M5.2 stage A): the wrap
             // ladder's numbers without the pattern's - a positive

@@ -196,7 +196,7 @@ impl State {
         rx: std::sync::mpsc::Receiver<Result<ImportModel, CommandError>>,
     ) -> (Arc<AtomicBool>, Arc<AtomicBool>) {
         self.import.file = Some(path);
-        self.import.started = Some(std::time::Instant::now());
+        self.import.started = Some(camcraft_app::clock::Instant::now());
         self.import.rx = Some(rx);
         let worker = ImportWorker::new();
         let flags = (worker.stop.clone(), worker.ended.clone());

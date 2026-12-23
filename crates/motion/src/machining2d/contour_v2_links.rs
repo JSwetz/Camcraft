@@ -78,16 +78,9 @@ fn stay(cp: &ContourParams, end: &End, to: Point2, z: f64) -> Result<(), &'stati
 /// supported by the V2 contour planner, refusing unsupported ones by name.
 pub(super) fn supported(links: &Links) -> Result<(), GenError> {
     let Links { transition, ramp_angle: _, helix_pitch: _, level: _, pass: _, max_stay_down: _, approach } = links;
-    // #7781: each level is entered by a plunge where the finish stage
-    // names a point in cleared material; the Plunge transition is that.
-    let shaped = match transition {
-        None | Some(Entry3D::Plunge) => None,
-        Some(Entry3D::Ramp) => Some("a ramp"),
-        Some(Entry3D::Helix) => Some("a helix"),
-        Some(Entry3D::Arc) => Some("an arc"),
-    };
-    if let Some(shape) = shaped {
-        return Err(refuse(&format!("does not plan {shape} level transition yet: it enters each level by a plunge in cleared material")));
+    // #7781, #8183: each level is entered as its entry (`entry::asked`).
+    if *transition == Some(Entry3D::Arc) {
+        return Err(refuse(&format!("does not plan an arc level transition yet: {}", super::entry::NO_ARC)));
     }
     match approach::setting(approach) {
         Some(what) => Err(refuse(&format!("does not plan the Lead in / Lead out approach setting {what} yet"))),

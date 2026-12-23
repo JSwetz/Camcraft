@@ -164,6 +164,64 @@ fn nest_sheet_refuses_bad_input_by_name() {
 }
 
 #[test]
+fn nest_sheet_places_a_mirrored_part_at_90_in_the_stated_order() {
+    // #8149: the tool description and the guide state one order for applying
+    // a placement: mirror X (x to -x) when mirrored, then turn
+    // counter-clockwise about the origin of the part coordinates by
+    // angle_deg, then move by tx and ty. This test pins the position of a
+    // mirrored part at 90 degrees: the solver's placement fields, and the
+    // sheet corner each part point maps to under the stated order.
+    let mut c = Client::new();
+    let out = c.ok(
+        "nest_sheet",
+        json!({
+            "sheet": { "width": 300.0, "height": 150.0, "edge_margin": 4.0, "cut_width": 1.0, "part_gap": 5.0 },
+            "parts": [
+                { "id": "tri", "quantity": 16, "outer": [[12.0, 8.0], [52.0, 8.0], [12.0, 38.0]], "allow_mirror": true },
+                { "id": "frame", "quantity": 1,
+                  "outer": [[0.0, 0.0], [90.0, 0.0], [90.0, 70.0], [0.0, 70.0]],
+                  "holes": [[[10.0, 10.0], [80.0, 10.0], [80.0, 60.0], [10.0, 60.0]]] }
+            ]
+        }),
+    );
+    let sheets = out["sheets"].as_array().expect("sheets");
+    assert_eq!(sheets.len(), 1);
+    let placements = sheets[0]["placements"].as_array().expect("placements");
+    let p = placements
+        .iter()
+        .find(|p| p["part_id"] == "tri" && p["instance_index"] == 8)
+        .expect("the mirrored placement of tri#8");
+    assert_eq!(p["mirrored"].as_bool(), Some(true));
+    assert_eq!(p["angle_deg"].as_f64(), Some(90.0));
+    let tx = p["tx"].as_f64().expect("tx");
+    let ty = p["ty"].as_f64().expect("ty");
+    assert!((tx - 303.0).abs() < 1e-6, "tx is {tx}, pinned at 303.0");
+    assert!((ty - 68.25978).abs() < 1e-6, "ty is {ty}, pinned at 68.25978");
+    // The stated order applied to the part points (12, 8), (52, 8), (12, 38):
+    // mirror X: (x, y) -> (-x, y); turn 90 deg counter-clockwise about the
+    // origin: (-x, y) -> (-y, -x); move by tx, ty: (-y + tx, -x + ty).
+    let stated = |x: f64, y: f64| (-y + tx, -x + ty);
+    let corners = [stated(12.0, 8.0), stated(52.0, 8.0), stated(12.0, 38.0)];
+    let pinned = [(295.0, 56.25978), (295.0, 16.25978), (265.0, 56.25978)];
+    for (got, want) in corners.iter().zip(pinned) {
+        assert!(
+            (got.0 - want.0).abs() < 1e-6 && (got.1 - want.1).abs() < 1e-6,
+            "corner {got:?}, pinned at {want:?}"
+        );
+    }
+    // A different order gives a different position for this mirrored part at
+    // 90 degrees: turn first, then mirror X:
+    // (x, y) -> (-y, x) -> (y, x) -> (y + tx, x + ty).
+    let turned_first = |x: f64, y: f64| (y + tx, x + ty);
+    let other = turned_first(12.0, 8.0);
+    let stated_first = stated(12.0, 8.0);
+    assert!(
+        (other.0 - stated_first.0).abs() > 1.0 || (other.1 - stated_first.1).abs() > 1.0,
+        "the two orders must differ at this placement"
+    );
+}
+
+#[test]
 fn nest_sheet_is_registered_and_read_only() {
     let mut c = Client::new();
     c.request(

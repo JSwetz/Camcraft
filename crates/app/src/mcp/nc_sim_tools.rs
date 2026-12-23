@@ -118,7 +118,7 @@ fn references(args: &Map<String, Value>, wcs: Option<WorkOffset>) -> Result<Refe
 
 /// The setup's work offset (`G54`..`G59`), or `None` for an offset outside them.
 fn setup_offset(env: &Env, setup: Option<&str>) -> Option<WorkOffset> {
-    WorkOffset::ALL.get(crate::setup::wcs_slot(&env.world, setup)).copied()
+    WorkOffset::ALL.get(crate::setup::wcs_slot(env.session.world(), setup)).copied()
 }
 
 /// The work offsets (`G54`..`G59`) that a refusal's code names.
@@ -233,7 +233,7 @@ fn run(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let text = read_nc(Path::new(path))?;
     let program = camcraft_gcode::parse_with_move_limit(&text, &parse, MAX_NC_MOVES)
         .map_err(|e| parse_refusal(&e, wcs))?;
-    let report = nc_sim::simulate_nc(&env.world, &program, &opts).map_err(|err| {
+    let report = nc_sim::simulate_nc(env.session.world(), &program, &opts).map_err(|err| {
         if let NcSimError::UnmappedTools { numbers, .. } = &err
             // The simulator lists unmapped numbers in first-use order.
             && let Some(&tool) = numbers.first()

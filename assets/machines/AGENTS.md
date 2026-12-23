@@ -262,7 +262,10 @@ unstated capability into existence.
     and `controller.rtcp` (#1970); an empty field removes the key. `ac-trunnion-mach4.mch` is the
     shipped XYZAC example for the Mach4 post: every number in it is invented and its description
     starts EXAMPLE, so the user replaces them with measured values. Invalid vectors, types, or rotary
-    keys on linear parts refuse by name.
+    keys on linear parts refuse by name. A B about Y that rides on a table A about X, with no
+    `travel` and an explicit `rollover: false`, is an endless multi-turn axis (#7522): the shared
+    tilt-chain solver gives it the stream's B plus the whole turns nearest to the held B, so a cut
+    across B 180 does not turn back; `horizontal-ab-5axis-g550style.mch` states it.
   - `type: "head"` parts carry the spindle and station, first match
     wins: `spindle { min_speed, max_speed }` rpm, `power` kW (stated,
     not judged — the sheet renders it, no model consumes it),
