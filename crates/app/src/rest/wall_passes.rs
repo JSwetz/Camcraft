@@ -111,9 +111,18 @@ fn wall_tool_of(a: &Ahead, tool: &Tool) -> Option<WallTool> {
     if !(a.radius.is_finite() && a.radius > EPS) || a.nose.is_some() || a.band > 0.0 {
         return None;
     }
-    // A lead angle below 90 degrees: the stated diameter is not cut at the tip.
-    if tool.indexable.as_ref().is_some_and(|f| !f.can_cut_square_shoulder()) {
-        return None;
+    // An indexable cutter proves the stated upright column only when its tip
+    // diameter (nominal DC) equals both the tool diameter and the pass's swept
+    // diameter, with a 90-degree square lead (no taper across APMX).
+    if let Some(f) = &tool.indexable {
+        let d = 2.0 * a.radius;
+        let tip_proved = f.nominal_diameter.is_finite()
+            && (f.nominal_diameter - tool.diameter).abs() <= EPS
+            && (f.nominal_diameter - d).abs() <= EPS
+            && f.lead_angle_deg.is_some_and(|k| (k - 90.0).abs() <= EPS);
+        if !tip_proved {
+            return None;
+        }
     }
     use ToolKind as K;
     match tool.kind {
@@ -287,6 +296,23 @@ mod tests {
             engaged_edges_per_insert: 1,
         });
         assert_eq!(wall_tool_of(&a, &mill_45), None);
+
+        // An 89-degree lead passes can_cut_square_shoulder(), yet its 9.3 mm
+        // tip leaves 0.35 mm/side uncut relative to the 10 mm max diameter.
+        let mut mill_89 = mill_45.clone();
+        mill_89.indexable = Some(IndexableFacts {
+            nominal_diameter: 9.3,
+            max_diameter: 10.0,
+            diameter_basis: DiameterBasis::Max,
+            lead_angle_deg: Some(89.0),
+            apmx: 20.0,
+            max_ramp_angle_deg: None,
+            insert_grade: None,
+            body_material: None,
+            occupied_seats: 2,
+            engaged_edges_per_insert: 1,
+        });
+        assert_eq!(wall_tool_of(&a, &mill_89), None);
 
         let mut mill_90 = mill_45.clone();
         mill_90.indexable = Some(IndexableFacts {

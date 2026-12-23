@@ -73,37 +73,37 @@ V2 plans the inside of picked closed walls that an earlier pass roughed
 | Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
 |---|---|---|---|---|---|
 | `floor_stock` | yes | refused by name | 0 only | app v2/contour.rs:141 | #7778 |
-| `stock_to_leave` | yes | refused by name | 0 only | motion contour_v2.rs:84-86 | #7778 |
+| `stock_to_leave` | yes | refused by name | 0 only | motion contour_v2.rs:73-75 | #7778 |
 | `clearance_z` | yes | planned | the rapid plane of the job | `contour_v2_tests::a_roughed_round_wall_gets_a_lap_to_the_wall_on_each_level` | #4886 |
 | `retract_z` | yes | planned | the plane above each plunge | `contour_v2_tests::a_roughed_round_wall_gets_a_lap_to_the_wall_on_each_level` | #4886 |
 | `top_z` | yes | planned | the first level | `planner_compare::v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest` | #4886 |
 | `bottom_z` | yes | planned | the last level | `planner_compare::v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest` | #4886 |
 | `stepdown` | yes | planned | the level ladder | `contour_v2_tests::a_roughed_round_wall_gets_a_lap_to_the_wall_on_each_level` | #4886 |
-| `feed` | yes | planned | the feed of the leads and the lap | motion contour_v2.rs:353-355 | #4886 |
-| `plunge_feed` | yes | planned | the feed of each plunge | motion contour_v2.rs:346 | #4886 |
-| `climb` | yes | partly planned | climb; conventional is refused | motion contour_v2.rs:81-83 | #7775 |
-| `side` | yes | partly planned | inside, and Auto that finds inside; outside is refused | motion contour_v2.rs:78-80, app v2/contour.rs:163-170 | #7775 |
-| `lead` | yes | partly planned | Arc; Perpendicular under In control and Wear (#7779); None, Linear, Tangential and Perpendicular otherwise are refused | motion contour_v2.rs:112-126 | #8182 |
-| `tolerance` | yes | planned | the corner places and the fit of the lap | motion contour_v2.rs:264, 273 | #4886 |
-| `tab_count` | yes | refused by name | 0 only | motion contour_v2.rs:87-89 | #7778 |
-| `tab_width` | yes | ignored | read only with tabs, which are refused | motion contour_v2.rs:64, 87-89 | #7778 |
-| `tab_height` | yes | ignored | read only with tabs, which are refused | motion contour_v2.rs:65, 87-89 | #7778 |
-| `entry` | yes | partly planned | Plunge in cleared material; Ramp, Helix and Arc are refused | motion contour_v2.rs:93-101 | #8183 |
-| `helix_radius` | yes | ignored | read only with the Helix entry, which is refused | motion contour_v2.rs:67, 93-101 | #8183 |
-| `blend_turns` | yes | refused by name | off only | motion contour_v2.rs:102-104 | #8184 |
-| `blend_radius` | yes | ignored | read only with blends, which are refused | motion contour_v2.rs:69, 102-104 | #8184 |
-| `links` | yes | partly planned | the level and pass links and the stay-down limit (#7781); the Plunge transition; Ramp, Helix and Arc transitions and each Lead in / Lead out approach setting that is not its default are refused | motion contour_v2.rs:129-145, `planner_compare_frames::v2_contour_plans_each_level_link_of_the_old_planner` | #8182, #8183 |
+| `feed` | yes | planned | the feed of the leads and the lap | motion contour_v2.rs:260-262 | #4886 |
+| `plunge_feed` | yes | planned | the feed of each plunge | motion contour_v2.rs:253 | #4886 |
+| `climb` | yes | partly planned | climb; conventional is refused | motion contour_v2.rs:70-72 | #7775 |
+| `side` | yes | partly planned | inside, and Auto that finds inside; outside is refused | motion contour_v2.rs:67-69, app v2/contour.rs:163-170 | #7775 |
+| `lead` | yes | partly planned | Arc; Perpendicular under In control and Wear (#7779); None, Linear, Tangential and Perpendicular otherwise are refused | motion contour_v2.rs:101-115 | #8182 |
+| `tolerance` | yes | planned | the corner places and the fit of the lap | motion contour_v2.rs:170, 179 | #4886 |
+| `tab_count` | yes | refused by name | 0 only | motion contour_v2.rs:76-78 | #7778 |
+| `tab_width` | yes | ignored | read only with tabs, which are refused | motion contour_v2.rs:53, 76-78 | #7778 |
+| `tab_height` | yes | ignored | read only with tabs, which are refused | motion contour_v2.rs:54, 76-78 | #7778 |
+| `entry` | yes | partly planned | Plunge in cleared material; Ramp, Helix and Arc are refused | motion contour_v2.rs:82-90 | #8183 |
+| `helix_radius` | yes | ignored | read only with the Helix entry, which is refused | motion contour_v2.rs:56, 82-90 | #8183 |
+| `blend_turns` | yes | refused by name | off only | motion contour_v2.rs:91-93 | #8184 |
+| `blend_radius` | yes | ignored | read only with blends, which are refused | motion contour_v2.rs:58, 91-93 | #8184 |
+| `links` | yes | partly planned | the level and pass links and the stay-down limit (#7781); the Plunge transition; Ramp, Helix and Arc transitions and each Lead in / Lead out approach setting that is not its default are refused | motion contour_v2.rs:118-134, `planner_compare_frames::v2_contour_plans_each_level_link_of_the_old_planner` | #8182, #8183 |
 | `tilt` | yes | refused by name | none only | app v2/contour.rs:142 | #7928 |
 | `chain_overrides` | yes | refused by name | none only | app v2/contour.rs:144 | #8185 |
 | `finish` | yes | refused by name | none only | app v2/contour.rs:143 | #7778 |
 | `finish_feed` | yes | refused by name | none only | app v2/contour.rs:143 | #7778 |
-| `picks` | yes | refused by name | no start pick and no exit pick | motion contour_v2.rs:105-110 | #7537 |
+| `picks` | yes | refused by name | no start pick and no exit pick | motion contour_v2.rs:94-99 | #7537 |
 
 Inputs of the job that are not fields of `OpParams::Contour`:
 
 | Input | V2 | Code | Issue |
 |---|---|---|---|
-| A whole model or the stock as the source | refused by name | app v2/contour.rs:153-155, motion contour_v2.rs:75-77 | #7780 |
+| A whole model or the stock as the source | refused by name | app v2/contour.rs:153-155, motion contour_v2.rs:64-66 | #7780 |
 | Open chains | refused by name | app v2/contour.rs:157-159 | #7780 |
 | A DXF sketch source | refused by name | app v2/contour.rs:145 | #7780 |
 | Boundary settings | refused by name | app v2/contour.rs:146 | #7780 |

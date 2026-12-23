@@ -165,7 +165,6 @@ fn a_larger_flat_end_mill_clears_a_round_wall_and_leaves_tight_corners_refused()
             }
             b.finish().moves
         })
-        .chain(fill_rings(10.0, r_big * 1.5, -5.0))
         .collect();
     let corner_pass = WallPass { moves: big_moves, leave, tool: WallTool::Flat { radius: r_big } };
     let err = contour_v2(&params(), &sq, &[corner_pass]).expect_err("unreached corner must be refused");
@@ -248,7 +247,6 @@ fn sharp_square_corner_after_larger_tool_is_refused() {
             }
             b.finish().moves
         })
-        .chain(fill_rings(12.0, r_big * 1.5, -5.0))
         .collect();
     let pass = WallPass { moves: big_moves, leave, tool: WallTool::Flat { radius: r_big } };
     let err = contour_v2(&params(), &sq, &[pass]).expect_err("sharp corner after larger tool must be refused");
