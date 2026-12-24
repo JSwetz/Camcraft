@@ -467,6 +467,7 @@ mod menu_shots;
 mod menu_acts;
 // #5232: the kit's application bar, its document tab and quick actions.
 mod app_bar;
+mod app_bar_caption;
 mod app_bar_documents;
 // #1946: native AI chat dock panel, worker, Inbox::channel MCP dispatch, and offline UI tests.
 mod ai_chat;
@@ -3020,19 +3021,17 @@ fn tips_match_the_imgui_table() {
 
 // ------------------------------------------------------------- M1.1: units
 
-/// The Units radio on the setup page is the whole lens control: it rides
+/// The Program units choice on the Post page is the whole lens control: it rides
 /// `SetUnits` through the queue (a command, not a field poke), undo puts
 /// the millimeter default back, and a document never changes because of
 /// it - the world's numbers stay exactly as they were.
 #[test]
 fn units_radio_flips_the_lens_and_undo_puts_it_back() {
-    let mut harness = shell_harness();
-    harness.state_mut().state.ui_target = UiTarget::Stock;
-    harness.run();
-    harness.run();
+    // #7696: the unit is not a stock setting; its one place is the Post page.
+    let mut harness = page_layout::page(UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Post));
     assert_eq!(harness.state().state.units(), Unit::Millimeters);
 
-    harness.get_by_label("Inches").click();
+    harness.pick_choice("Program units", "Inches");
     harness.run();
     assert_eq!(
         units::of(&harness.state().state.world),
@@ -3043,7 +3042,7 @@ fn units_radio_flips_the_lens_and_undo_puts_it_back() {
     // A second click on the already-shown choice queues nothing: a no-op
     // does not belong in the history (SetUnits validates at construction).
     let before = harness.state().state.history.can_redo();
-    harness.get_by_label("Inches").click();
+    harness.pick_choice("Program units", "Inches");
     harness.run();
     assert_eq!(harness.state().state.history.can_redo(), before, "no-op must be inert");
 
@@ -3077,7 +3076,7 @@ fn inch_mode_drag_keeps_px_parity_and_types_onto_the_lattice() {
     let mut harness = shell_harness();
     harness.state_mut().state.ui_target = UiTarget::Stock;
     harness.run();
-    harness.get_by_label("Inches").click();
+    harness.state_mut().state.pending.push_back(CommandKind::SetUnits(Unit::Inches));
     harness.run();
     assert_eq!(harness.state().state.units(), Unit::Inches);
 

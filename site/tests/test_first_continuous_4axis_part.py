@@ -44,7 +44,7 @@ UI_STRINGS = {
     "Deviate": UI + "panes/table.rs",
     "Machine": UI + "browser_tree.rs",
     "Library": UI + "machine_page.rs",
-    "Units": UI + "stock_page.rs",
+    "Program units": UI + "post_options.rs",
     "Inches": "crates/geometry/src/geometry/units.rs",
     "Box": UI + "stock_page.rs",
     "Apply": UI + "stock_page/footer.rs",

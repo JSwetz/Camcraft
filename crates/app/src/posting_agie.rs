@@ -129,6 +129,17 @@ fn checked(world: &World, dest: Option<&Path>, extra: Option<&BTreeMap<String, O
             "The Agie Wire EDM job uses the job directory name; clear the NC program number and comment".into(),
         );
     }
+    if operations.len() > 1
+        && operations.len() != 2
+        && operations.iter().all(|(_, o)| {
+            matches!(
+                &o.params,
+                crate::operation::OpParams::WireContour(w) if w.side == crate::operation::WireSide::Die
+            )
+        })
+    {
+        return Err(group::DIE_GROUP_TWO_ONLY.into());
+    }
 
     // Use the ordinary post's current operation order, freshness, warning
     // records, setup laws and verification. The wire centres in the stream

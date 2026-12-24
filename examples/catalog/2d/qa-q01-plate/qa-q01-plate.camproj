@@ -166,7 +166,7 @@
             "tolerance": 0.01
           }
         },
-        "stamp": 5806530245041361372,
+        "stamp": 3623064107005776508,
         "cache": {
           "moves": [
             {
@@ -1385,7 +1385,7 @@
             "climb": true
           }
         },
-        "stamp": 15221219576206914493,
+        "stamp": 12561218192004405346,
         "cache": {
           "moves": [
             {
@@ -1910,7 +1910,7 @@
             "helix_radius": 1.0
           }
         },
-        "stamp": 12726284909733476349,
+        "stamp": 16654544073800654309,
         "cache": {
           "moves": [
             {
@@ -8284,7 +8284,7 @@
               "feed": 1200.0
             },
             {
-              "kind": "feed",
+              "kind": "rapid",
               "from": [
                 65.0,
                 16.19213594183276,
@@ -8292,26 +8292,15 @@
               ],
               "to": [
                 65.0,
-                8.19213594183276,
-                0.0
-              ],
-              "feed": 1200.0
-            },
-            {
-              "kind": "rapid",
-              "from": [
-                65.0,
-                8.19213594183276,
-                0.0
-              ],
-              "to": [
-                65.0,
-                8.19213594183276,
+                16.19213594183276,
                 28.0
               ]
             }
           ],
-          "warnings": []
+          "warnings": [],
+          "notes": [
+            "tabs: the tabbed levels have no lead-out - it starts beside a tab, where the levels above left the stock at its full height; the tool lifts off the wall there"
+          ]
         }
       }
     },
@@ -8401,7 +8390,7 @@
             "break_through_from": "full_diameter"
           }
         },
-        "stamp": 2709297782512158107,
+        "stamp": 5785700142883216709,
         "cache": {
           "moves": [
             {
@@ -23205,7 +23194,7 @@
             "break_through_from": "full_diameter"
           }
         },
-        "stamp": 8173143722526795985,
+        "stamp": 15706086569798181242,
         "cache": {
           "moves": [
             {
@@ -23710,7 +23699,7 @@
             "break_through_from": "full_diameter"
           }
         },
-        "stamp": 12467088694822898457,
+        "stamp": 6836599240071591345,
         "cache": {
           "moves": [
             {
@@ -23840,7 +23829,7 @@
             "break_through_from": "full_diameter"
           }
         },
-        "stamp": 15235151698609370474,
+        "stamp": 7146121656786375658,
         "cache": {
           "moves": [
             {

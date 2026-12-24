@@ -25,3 +25,27 @@ The rpm of each row did not change. The rows state no tool material, and
 their surface speeds (about 310-465 SFM) are above the same page's
 200-300 SFM for high-speed-steel drills in aluminium. Lower the rpm for a
 high-speed-steel drill; the feed per revolution stays the same.
+
+## Jobber drills (`DRJ-` rows), length outside the holder (#8504)
+
+Source: DIN 338, the full length and the flute length of a jobber drill
+for each diameter. The flute length of a row is that of the standard.
+
+`shank_len` is the plain shank between the flutes and the holder. It is
+not the whole free shank of the drill: a part of the shank is in the chuck
+or the collet. Each row takes this clamped length off the full length:
+
+| Diameter | Clamped length |
+|---|---|
+| 2 to 4.2 mm | 20 mm |
+| 5 to 6.8 mm | 25 mm |
+| 8 to 12 mm | 30 mm |
+
+Thus `shank_len = full length - flute length - clamped length`. Example:
+an 8 mm drill is 117 mm long with 75 mm of flutes. 30 mm is in the holder,
+12 mm of shank is free, and the holder starts 87 mm above the tip.
+
+The clamped lengths are our choice for a usual chuck or collet, not a
+value of the standard. A drill that is held shorter or deeper needs its
+measured length in the tool. The test pins a clamped length of 20 to 30 mm
+for each row.

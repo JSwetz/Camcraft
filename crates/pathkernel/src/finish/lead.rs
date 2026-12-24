@@ -52,6 +52,27 @@ fn left(t: Point2) -> Point2 {
     Point2::new(-t.y, t.x)
 }
 
+/// The side of a lead with the signed `sweep`: the left of the travel for a
+/// positive sweep (climb), its right for a negative one (conventional, #7775).
+fn side(t: Point2, sweep: f64) -> Point2 {
+    let n = left(t);
+    if sweep < 0.0 { Point2::new(-n.x, -n.y) } else { n }
+}
+
+impl super::FinishInput {
+    /// The same input for a conventional finish (#7775): each lap runs
+    /// against its loop (the interior on its right), the leads on the right.
+    #[must_use]
+    pub fn conventional(self) -> Self {
+        Self { conventional: true, ..self }
+    }
+
+    /// The sign of the lead sweeps: 1 for climb, -1 for conventional.
+    pub(super) fn hand(&self) -> f64 {
+        if self.conventional { -1.0 } else { 1.0 }
+    }
+}
+
 fn dir(a: f64) -> Point2 {
     Point2::new(a.cos(), a.sin())
 }
@@ -69,9 +90,9 @@ fn arc(c: Point2, r: f64, a0: f64, sweep: f64) -> Vec<Point2> {
 }
 
 /// The lead into the lap at `p`, where the lap leaves `p` in the unit
-/// direction `t`: from its start to `p`.
+/// direction `t`: from its start to `p`, on the side of the signed `sweep`.
 pub(super) fn lead_in(kind: LeadKind, r: f64, sweep: f64, p: Point2, t: Point2) -> Vec<Point2> {
-    let n = left(t);
+    let n = side(t, sweep);
     let c = Point2::new(p.x + r * n.x, p.y + r * n.y);
     let ap = (p.y - c.y).atan2(p.x - c.x);
     let second = arc(c, r, ap - sweep, sweep);
@@ -85,7 +106,7 @@ pub(super) fn lead_in(kind: LeadKind, r: f64, sweep: f64, p: Point2, t: Point2) 
             // At q the motion runs in the direction t turned back by sweep;
             // the first arc turns right about the centre on its right side.
             let tq = dir((t.y).atan2(t.x) - sweep);
-            let nq = left(tq);
+            let nq = side(tq, sweep);
             let c1 = Point2::new(q.x - r * nq.x, q.y - r * nq.y);
             let aq = (q.y - c1.y).atan2(q.x - c1.x);
             let mut out = arc(c1, r, aq + sweep, -sweep);
@@ -100,9 +121,9 @@ pub(super) fn lead_in(kind: LeadKind, r: f64, sweep: f64, p: Point2, t: Point2) 
 /// direction `t`: each point with its rise above the floor, from 0 at `p`
 /// to `lift` at the end, in proportion to the angle (a straight one: a
 /// line of length `r` square to the lap, to the cleared side, or along
-/// `t`; none: `p` alone).
+/// `t`; none: `p` alone; on the side of the signed `sweep`).
 pub(super) fn lead_out(kind: LeadKind, r: f64, sweep: f64, lift: f64, p: Point2, t: Point2) -> Vec<(Point2, f64)> {
-    let n = left(t);
+    let n = side(t, sweep);
     let c = Point2::new(p.x + r * n.x, p.y + r * n.y);
     let ap = (p.y - c.y).atan2(p.x - c.x);
     let pts = match kind {

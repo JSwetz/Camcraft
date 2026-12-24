@@ -23,6 +23,7 @@ use carry::Carry;
 use crate::boundary::CornerPlace;
 use crate::finish::{Finish, FinishInput, LEAD_OUT_SWEEP, LeadIn, LeadOut, finish, straight};
 use crate::fit::{FitArc, FitPart, fit_lap, fit_round};
+use crate::order::Direction;
 use crate::region_build::wall_on_stock;
 use crate::verdict::{Refusal, Stage, Verdict};
 use crate::{Bounds, MaterialSide, PlannerEngine, Point2, Region, Selection, ToolShape, WorkPlane, region};
@@ -75,6 +76,9 @@ pub struct ContourRecipe<'a> {
     /// (#7775) laps the part walls only, clockwise (climb with M3, as an
     /// island), never the stock outline; it needs the stock in `bounds`.
     pub side: MaterialSide,
+    /// Climb (a lap with the material on its right, M3), or conventional
+    /// (#7775: each lap the other way round, its leads on its right).
+    pub direction: Direction,
     /// The stock that the clearing left on the walls (mm).
     pub leave: f64,
     /// The tolerance of the finish (mm).
@@ -141,6 +145,7 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
     let line = straight(l.lead_in.kind());
     let out = LeadOut::of(l.lead_in.kind(), l.out_radius, LEAD_OUT_SWEEP, l.lift)?;
     let input = FinishInput::new(rc.leave, rc.tol, l.lead_in, out, l.overlap)?;
+    let input = if rc.direction == Direction::Conventional { input.conventional() } else { input };
     let laps = region(rc.selection, rc.side, rc.bounds, rc.plane, rc.tool, 0.0)?;
     // #7775: a loop that is part wall and part stock outline is no lap.
     if let (MaterialSide::Outside, Some(p), Some(s)) = (rc.side, laps.planar(), rc.bounds.stock())

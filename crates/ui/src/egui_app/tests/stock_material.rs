@@ -1,5 +1,5 @@
 //! #2015: the Stock page states the stock's workpiece material - a
-//! Material group under Shape, and a pick is one undoable
+//! Material group after Size, and a pick is one undoable
 //! `SetStockMaterial` through the shell's queue.
 //! Provenance: our own page law.
 
@@ -27,7 +27,8 @@ fn the_stock_page_states_the_stock_material_through_one_undo_step() {
     harness.run();
     let top = |h: &Harness<'static, ShellUi>, l: &str| h.get_by_label(l).rect().top();
     let (shape, material, size) = (top(&harness, "Shape"), top(&harness, "Material"), top(&harness, "Size"));
-    assert!(shape < material && material < size, "Material sits between Shape and Size: {shape} {material} {size}");
+    // #7696: the shape sits directly above the size; the material follows it.
+    assert!(shape < size && size < material, "Size sits between Shape and Material: {shape} {size} {material}");
     assert!(harness.query_by_label("Workpiece material").is_some(), "the picker's row");
     let st = &mut harness.state_mut().state;
     let active = camcraft_app::setup::active(&st.world);

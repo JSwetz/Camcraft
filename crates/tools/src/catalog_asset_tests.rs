@@ -329,3 +329,28 @@ fn the_catalog_carries_jobber_drills_and_metric_taps_m3_to_m12() {
         assert!(t.flute_len > dia && t.rpm > 0.0 && t.feed > 0.0 && t.is_sane(), "{name}");
     }
 }
+
+/// #8504: a jobber drill row states the length that stands out of the
+/// holder, not the full length of the drill (DIN 338, see
+/// `assets/tools/SOURCES.md`). 20 to 30 mm of shank is in the holder, no
+/// flute is in it, and the holder that the checks sweep starts there.
+#[test]
+fn a_catalog_jobber_drill_leaves_its_clamped_shank_in_the_holder() {
+    let full_lengths = [
+        ("DRJ-0200", 49.0), ("DRJ-0250", 57.0), ("DRJ-0300", 61.0), ("DRJ-0330", 65.0), ("DRJ-0400", 75.0),
+        ("DRJ-0420", 75.0), ("DRJ-0500", 86.0), ("DRJ-0550", 93.0), ("DRJ-0600", 93.0), ("DRJ-0680", 109.0),
+        ("DRJ-0800", 117.0), ("DRJ-0850", 117.0), ("DRJ-1000", 133.0), ("DRJ-1020", 133.0), ("DRJ-1200", 151.0),
+    ];
+    let shipped: Vec<_> = catalog().into_iter().map(|(n, _)| n).filter(|n| n.starts_with("DRJ-")).collect();
+    assert_eq!(shipped, full_lengths.map(|(n, _)| n), "each jobber row has a full length here");
+    let mut last = 0.0;
+    for (name, full) in full_lengths {
+        let t = tool(name);
+        let holder = crate::holder_profile::HolderStack::cylinder(&t.geom()).bands[0].above;
+        let clamped = full - holder;
+        assert!((20.0..=30.0).contains(&clamped), "{name}: {clamped} mm of {full} mm is in the holder");
+        assert!(clamped >= last, "{name}: a thicker drill is not held shorter");
+        last = clamped;
+        assert!(holder > t.flute_len, "{name}: the flutes stay out of the holder");
+    }
+}

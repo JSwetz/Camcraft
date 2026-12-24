@@ -11,8 +11,9 @@
 //! enclosed region is cut free: a die's slug, or the punch itself).
 //! Our own code.
 
-use super::passes::Pass;
-use super::{CutSide, Wire, WireFinding, WireJob, WireVerdict, SLUG_AREA_TOL};
+use super::passes::{self, Pass};
+use super::{kerf, CutSide, Wire, WireFinding, WireJob, WireVerdict, SLUG_AREA_TOL};
+use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
 
 /// A piece the closed cut frees at one height.
@@ -108,6 +109,110 @@ struct Scan {
     any_product: bool,
 }
 
+/// One earlier wire cut whose kerf and enclosed slugs are already gone
+/// from the plate at heights `z` within `z_span` (#8360).
+pub struct PriorCut<'a> {
+    pub name: &'a str,
+    pub path: &'a Toolpath,
+    pub kerf_offset: f64,
+    pub skim_offsets: &'a [f64],
+    pub side: CutSide,
+    pub taper: bool,
+    pub z_span: (f64, f64),
+}
+
+/// The kerf at height `z`: each pass swept by its own offset and joined
+/// (#536, #538).
+fn kerf_of(w: &Wire, passes: &[Pass], z: f64) -> Result<Region, String> {
+    let pts = w.at(z);
+    let mut kerf: Option<Region> = None;
+    for p in passes {
+        let Some(run) = p.of(&pts) else { continue };
+        let r = Region::sweep(&[run.to_vec()], p.k).map_err(|e| e.to_string())?;
+        kerf = Some(match kerf {
+            None => r,
+            Some(acc) => acc.union(&r).map_err(|e| e.to_string())?,
+        });
+    }
+    kerf.ok_or_else(|| "the path has no pass".to_owned())
+}
+
+fn kerf_hull(kerf: &Region) -> Result<Region, String> {
+    let pts: Vec<Point2> = kerf.loops().iter().flat_map(|l| l.points().iter().copied()).collect();
+    let hull = Loop::convex_hull(&pts).map_err(|e| e.to_string())?.ok_or_else(|| "the kerf encloses no area".to_owned())?;
+    Region::new(vec![hull]).map_err(|e| e.to_string())
+}
+
+/// Remove the material cut away by an earlier wire operation `prior`
+/// from `stock` at height `z` (#8360): its swept kerf across all
+/// passes, and for a closed cut every enclosed piece (and any loose
+/// scrap left wholly inside the kerf's convex hull). Returns `stock`
+/// unchanged when `z` lies outside `prior.z_span`.
+///
+/// # Errors
+/// An earlier cut whose path, passes, or remaining plate cannot be
+/// read, or when `closed_follower` is true and an earlier cut splits a
+/// plate piece into more than one separate piece (nothing states which
+/// piece remains clamped).
+pub fn cut_stock(
+    stock: &Region,
+    z: f64,
+    prior: &PriorCut<'_>,
+    closed_follower: bool,
+) -> Result<Region, String> {
+    if stock.is_empty() || z < prior.z_span.0 - 1e-6 || z > prior.z_span.1 + 1e-6 {
+        return Ok(stock.clone());
+    }
+    if !(prior.kerf_offset.is_finite() && prior.kerf_offset > 0.0) {
+        return Err(format!("earlier wire cut '{}' has kerf offset {} (not a positive number)", prior.name, prior.kerf_offset));
+    }
+    let wire = kerf::polyline(prior.path, prior.taper).map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
+    let open = matches!(prior.side, CutSide::Open | CutSide::Centre);
+    let passes = if open {
+        passes::split_open(&wire, prior.kerf_offset, prior.skim_offsets)
+    } else {
+        passes::split(&wire.pts, prior.kerf_offset, prior.skim_offsets)
+    }
+    .map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
+    let kerf = kerf_of(&wire, &passes, z).map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
+    let hull = if open {
+        None
+    } else {
+        Some(kerf_hull(&kerf).map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?)
+    };
+    let mut remaining = Vec::new();
+    for piece in components(stock)? {
+        if piece.area() <= SLUG_AREA_TOL {
+            continue;
+        }
+        let after = match &hull {
+            None => piece.difference(&kerf).map_err(|e| e.to_string())?,
+            Some(h) => plate_at(&piece, &kerf, h)?,
+        };
+        let subs: Vec<Region> = components(&after)?
+            .into_iter()
+            .filter(|p| p.area() > SLUG_AREA_TOL)
+            .collect();
+        if subs.len() > 1 && closed_follower {
+            return Err(format!(
+                "the wire laws cannot judge the remaining stock: earlier {} cut '{}' split the plate into {} separate pieces (none is stated as clamped)",
+                prior.side.word(),
+                prior.name,
+                subs.len()
+            ));
+        }
+        remaining.extend(subs);
+    }
+    let mut it = remaining.into_iter();
+    let Some(mut acc) = it.next() else {
+        return Ok(Region::empty());
+    };
+    for p in it {
+        acc = acc.union(&p).map_err(|e| e.to_string())?;
+    }
+    Ok(acc)
+}
+
 /// `whole` is `None` to judge `wire` alone: a piece is freed when it
 /// lies inside `wire`'s own filled outline. For a tabbed cut's main cut
 /// it is the whole path (#8347): a piece the main cut leaves is held only
@@ -116,31 +221,13 @@ struct Scan {
 /// stock's edge cut off holds nothing.
 fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], opening: bool) -> Result<Scan, WireFinding> {
     let unreadable = |why: String| WireFinding::Unreadable(format!("the slug cannot be judged - {why}"));
-    // The kerf at one height: the wire's own section there (#536 - a
-    // vertical wire's is the same at every height), each pass swept by
-    // its own kerf offset and joined (#538).
-    let kerf_of = |w: &Wire, z: f64| -> Result<Region, String> {
-        let pts = w.at(z);
-        let mut kerf: Option<Region> = None;
-        for p in passes {
-            let Some(run) = p.of(&pts) else { continue };
-            let r = Region::sweep(&[run.to_vec()], p.k).map_err(|e| e.to_string())?;
-            kerf = Some(match kerf {
-                None => r,
-                Some(acc) => acc.union(&r).map_err(|e| e.to_string())?,
-            });
-        }
-        kerf.ok_or_else(|| "the path has no pass".to_owned())
-    };
     let kerf_at = |z: f64, material: &Region| -> Result<(Region, Hold), String> {
-        let kerf = kerf_of(wire, z)?;
+        let kerf = kerf_of(wire, passes, z)?;
         let hold = match whole {
             None => Hold::Outside(Region::new(kerf.loops().iter().filter(|l| l.area() > 0.0).cloned().collect()).map_err(|e| e.to_string())?),
             Some(w) => {
-                let whole_kerf = kerf_of(w, z)?;
-                let pts: Vec<Point2> = whole_kerf.loops().iter().flat_map(|l| l.points().iter().copied()).collect();
-                let hull = Loop::convex_hull(&pts).map_err(|e| e.to_string())?.ok_or_else(|| "the kerf encloses no area".to_owned())?;
-                Hold::Plate(plate_at(material, &whole_kerf, &Region::new(vec![hull]).map_err(|e| e.to_string())?)?)
+                let whole_kerf = kerf_of(w, passes, z)?;
+                Hold::Plate(plate_at(material, &whole_kerf, &kerf_hull(&whole_kerf)?)?)
             }
         };
         Ok((kerf, hold))

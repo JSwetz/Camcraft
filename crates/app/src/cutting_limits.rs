@@ -11,10 +11,66 @@
 //! #6137: the maximum chip load is the tool's own stated limit, not the
 //! machine's: [`Limits::with_tool_chip_load`] adds it to the machine's
 //! limits, one mapping for every reader.
+//! #6981: an operation that follows a surface can put its whole feed on
+//! Z, so its suggestion is held to the slowest of X, Y and Z
+//! ([`hold_to_driven_axes`]).
 
 use flecs_ecs::prelude::World;
 
+use crate::cutting::Suggestion;
 use crate::machine::Machine;
+use crate::operation::OpParams;
+
+/// #6981: can this operation's cutting moves (its entries, ramps and leads
+/// aside) climb or fall at any slope? Then a move at the cutting feed can
+/// drive Z at nearly the whole feed: a finish on a steep wall, a V-carve
+/// into a corner, a trace or a deburr along a sloped 3D edge. The
+/// multi-axis and rotary kinds are here too: their leaning paths are judged
+/// by the slowest axis that a move drives (`machine::path_posed`). The
+/// kinds that cut in level planes are not.
+#[must_use]
+pub fn follows_slopes(p: &OpParams) -> bool {
+    match p {
+        OpParams::Trace { edge, .. } => edge.is_some(),
+        OpParams::VCarve { .. }
+        | OpParams::Finish3D { .. }
+        | OpParams::Deburr { .. }
+        | OpParams::MultiAxisDeburr { .. }
+        | OpParams::Contour5D { .. }
+        | OpParams::Parallel5D { .. }
+        | OpParams::Swarf { .. }
+        | OpParams::AdvancedSwarf { .. }
+        | OpParams::RotaryContour { .. }
+        | OpParams::RotaryParallel { .. }
+        | OpParams::RotaryOffset { .. }
+        | OpParams::RotaryFlow { .. }
+        | OpParams::RotaryGuided { .. }
+        | OpParams::MultiAxisRough { .. }
+        | OpParams::MultiAxisContour { .. }
+        | OpParams::Flow5D { .. } => true,
+        _ => false,
+    }
+}
+
+/// Hold the suggested feed of an operation that [`follows_slopes`] to the
+/// slowest stated feed of X, Y and Z, and say so (#6981). A move at that
+/// feed keeps each axis inside its own limit whatever its direction, so the
+/// post's machine check takes the suggestion. An unstated Z feed holds
+/// nothing.
+pub fn hold_to_driven_axes(s: &mut Suggestion, p: &OpParams, machine: Option<&Machine>) {
+    if !follows_slopes(p) {
+        return;
+    }
+    let Some(ceil) = machine.and_then(|m| m.feed_ceiling([1.0, 1.0, 1.0])) else {
+        return;
+    };
+    let feed = s.feed;
+    if feed > ceil {
+        s.notes.push(format!("{feed:.0} mm/min held to the machine's {ceil:.0}"));
+        s.notes.push("a steep cut of this operation can drive Z at the whole feed".into());
+        s.feed = ceil.floor();
+    }
+}
 
 /// The machine a setup's milling data answers to (#6000): its mounted
 /// machine, or - with none mounted - the limits the default machine file

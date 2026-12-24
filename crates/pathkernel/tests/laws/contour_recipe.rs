@@ -17,6 +17,7 @@ use super::common::{square_region, tool};
 use super::finish_lap::{Clearing, LEAVE, LIFT, OUT_R, OVERLAPS, SWEEPS, center, check_laps, lap_region, loops_of, spiral_clearing, t_pocket};
 use camcraft_pathkernel::boundary::corner_places;
 use camcraft_pathkernel::finish::{BAD_FINISH_INPUT, FINISH_NO_LEAD, FINISH_UNCLEARED, LEAD_OUT_SWEEP, LeadIn, LeadKind};
+use camcraft_pathkernel::order::Direction;
 use camcraft_pathkernel::recipe_contour::{
     ContourCleared, ContourLeads, ContourPlan, ContourRecipe, ContourRefusal, RECIPE_CONTOUR_NARROW, RECIPE_CONTOUR_OLD, contour_recipe,
 };
@@ -61,6 +62,7 @@ pub(super) fn recipe<'a>(s: &'a Setup, c: &'a Clearing, l: ContourLeads) -> Cont
         plane: WorkPlane::setup_xy(-4.0).unwrap(),
         tool: tool(4.0, false),
         side: MaterialSide::Inside,
+        direction: Direction::Climb,
         leave: s.leave,
         tol: TOL,
         cleared: ContourCleared { cuts: &c.cuts, swept: &c.swept, places: &c.places },
@@ -256,6 +258,40 @@ fn contour_recipe_an_outside_contour_without_stock_is_refused_by_name() {
     rc.side = MaterialSide::Outside;
     let e = refused(&rc);
     assert_eq!(e.stage(), Stage::Region, "{}", e.text());
+}
+
+/// #7775: conventional milling runs each lap the other way round, its
+/// leads on its right: inside a pocket clockwise, round a part
+/// counter-clockwise; on the same wall, and each lead in cleared material.
+#[test]
+fn contour_recipe_a_conventional_contour_laps_each_wall_the_other_way_round() {
+    let s = setup(circle(p(0.0, 0.0), OUTER_R), vec![]);
+    let mut rc = recipe(&s, &s.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0));
+    rc.direction = Direction::Conventional;
+    let plan = done(&rc);
+    let (lap, a) = (&plan.finish.laps[0], &plan.arcs[0]);
+    for q in lap.lap() {
+        assert!((q.x.hypot(q.y) - (OUTER_R - 4.0)).abs() <= TOL, "on the wall at the tool radius: {q:?}");
+    }
+    check(&flat(lap.lap()), &a.lap.iter().filter_map(|x| x.arc()).collect::<Vec<_>>());
+    assert!(a.lap.iter().all(|x| x.arc().is_some_and(|arc| !arc.ccw())), "clockwise inside the pocket");
+    for q in lap.lead_in().iter().chain(lap.lead_out().iter().map(|q| &q.0)) {
+        assert!(q.x.hypot(q.y) <= OUTER_R - 4.0 + TOL, "a lead stays in the pocket: {q:?}");
+    }
+    assert!(a.lead_in.iter().chain(&a.lead_out).all(|x| !x.ccw()), "the leads turn with the lap");
+
+    let mut s = setup(circle(p(0.0, 0.0), OUTER_R), vec![]);
+    let rough: KernelRegion = region(&s.sel, MaterialSide::Outside, &s.bounds, WorkPlane::setup_xy(-4.0).unwrap(), tool(4.0, false), LEAVE).unwrap();
+    s.clearing = Clearing { cuts: loops_of(center(&rough)), swept: center(&rough).clone(), places: vec![] };
+    let mut rc = recipe(&s, &s.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0));
+    (rc.side, rc.direction) = (MaterialSide::Outside, Direction::Conventional);
+    let plan = done(&rc);
+    let (lap, a) = (&plan.finish.laps[0], &plan.arcs[0]);
+    check(&flat(lap.lap()), &a.lap.iter().filter_map(|x| x.arc()).collect::<Vec<_>>());
+    assert!(a.lap.iter().all(|x| x.arc().is_some_and(|arc| arc.ccw())), "counter-clockwise round the part");
+    for q in lap.lead_in().iter().chain(lap.lead_out().iter().map(|q| &q.0)) {
+        assert!(q.x.hypot(q.y) >= OUTER_R + 4.0 - TOL, "a lead stays off the part: {q:?}");
+    }
 }
 
 /// #7775, audit of #8051: with the part nearer to the stock edge than the

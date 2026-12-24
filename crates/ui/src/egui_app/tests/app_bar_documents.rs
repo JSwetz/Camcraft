@@ -123,6 +123,38 @@ fn the_tab_strip_moves_hidden_documents_to_its_own_menu() {
 }
 
 #[test]
+fn the_narrow_tab_strip_keeps_plus_before_the_right_controls() {
+    for width in [700.0, 900.0] {
+        let mut h = shell_harness();
+        h.set_size(egui::Vec2::new(width, 768.0));
+        h.run_steps(3);
+        for index in 0..4 {
+            h.state_mut().state.project_path =
+                Some(std::path::PathBuf::from(format!("document-{index}.camproj")));
+            create_setup(&mut h);
+            h.state_mut().state.pending.push_back(CommandKind::NewDocument);
+            h.run_steps(3);
+        }
+        h.state_mut().state.project_path =
+            Some("a-long-project-name-for-the-fixture-plate.camproj".into());
+        h.state_mut().state.history.mark_clean();
+        h.run_steps(3);
+        let active = panes::document_name(&h.state().state);
+        let tab = h.get_by_role_and_label(Role::Tab, &active).rect();
+        let overflow = h.get_by_role_and_label(Role::Button, panes::MORE_TABS).rect();
+        let plus = h.get_by_role_and_label(Role::Button, panes::NEW_TAB).rect();
+        assert!(tab.right() <= overflow.left() + 1.0, "{width}: tab {tab:?}, overflow {overflow:?}");
+        assert!(overflow.right() <= plus.left() + 1.0, "{width}: overflow {overflow:?}, plus {plus:?}");
+        let right = [panes::FEEDBACK, panes::HELP, super::super::settings_drop::SETTINGS]
+            .into_iter()
+            .filter_map(|name| h.query_by_role_and_label(Role::Button, name).map(|node| node.rect().left()))
+            .reduce(f32::min)
+            .expect("a right-side control is visible");
+        assert!(plus.right() <= right + 1.0, "{width}: plus {plus:?}, controls start at {right}");
+    }
+}
+
+#[test]
 fn the_parked_tab_cross_closes_its_document_and_asks_for_dirty_work() {
     let mut h = shell_harness();
     h.run_steps(3);

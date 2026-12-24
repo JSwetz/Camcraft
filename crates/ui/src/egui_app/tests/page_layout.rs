@@ -178,7 +178,7 @@ fn layout_shell_light() {
 fn layout_page_stock() {
     let _g = snapshot_guard();
     let mut h = page(UiTarget::Stock);
-    assert_page_layout(&h, "Stock", &["Shape", "Size", "Position and rotation", "Stock axis", "Fit to models", "Profiles", "Add text…", "Quick op", "Add quick op"]);
+    assert_page_layout(&h, "Stock", &["Shape", "Size", "Material", "Position and rotation", "Stock axis", "Fit to models", "Profiles", "Add text…", "Quick op", "Add quick op"]);
     // #8276: "Apply" sits in the footer beside Close.
     assert_page_reachable(&mut h, "Stock", &["Fit to models", "Apply", "Close", "Add text…", "Add quick op"]);
 }

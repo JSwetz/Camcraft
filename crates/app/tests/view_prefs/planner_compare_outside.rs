@@ -63,8 +63,9 @@ fn face_at(world: &World, z: f64) -> SrcRef {
 }
 
 /// The boss in its stock, the floor round it roughed to 0.2 by a 2D
-/// Pocket, and a 2D Contour of the outside of the boss's top face.
-fn boss_job() -> (World, History) {
+/// Pocket, and a 2D Contour of the outside of the boss's top face, climb
+/// or conventional (#7775).
+fn boss_job(climb_milling: bool) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
@@ -81,7 +82,8 @@ fn boss_job() -> (World, History) {
     h.execute(&world, CreateOperation::new(&world, "Op0", TOOL, face_at(&world, FLOOR), p).expect("rough"));
     h.execute(&world, GenerateOperation::new(&world, "Op0").expect("generate the roughing"));
     let mut p = operation::seed_params(OpType::Contour.ordinal());
-    if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, stepdown, side, lead, .. } = &mut p {
+    if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, stepdown, side, lead, climb, .. } = &mut p {
+        *climb = climb_milling;
         (*clearance_z, *retract_z) = (Height::fixed(20.0), Height::fixed(10.0));
         (*top_z, *bottom_z, *stepdown) = (Height::fixed(TOP), Height::fixed(FLOOR), 5.0);
         (*side, *lead) = (Side::Outside, Lead::Arc { radius: 3.0 });
@@ -95,7 +97,7 @@ fn boss_job() -> (World, History) {
 fn judged(path: &Toolpath, planner: &str) {
     let cuts = floor_cuts(path);
     let wall = |i: usize| (wall_point(BOSS_R, i, FLOOR), wall_point(BOSS_R, i + 1, FLOOR));
-    let r_tool = 3.0;
+    let r_tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t.diameter * 0.5).expect("catalog");
     let nearest = cuts
         .iter()
         .map(|&p| (0..FACETS).map(|i| to_segment(p, wall(i).0, wall(i).1)).fold(f64::INFINITY, f64::min))
@@ -113,16 +115,22 @@ fn judged(path: &Toolpath, planner: &str) {
 #[test]
 fn an_outside_contour_of_a_roughed_boss_neither_gouges_nor_leaves_rest_on_both_planners() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let (world, mut h) = boss_job();
+    for climb in [true, false] {
+        outside_contour_judged(climb);
+    }
+}
+
+fn outside_contour_judged(climb: bool) {
+    let (world, mut h) = boss_job(climb);
     set_planner_choice(&world, false);
     let e = model::find_by_name(&world, OP).expect("op");
     let op = model::operation_of(&world, &e).expect("operation");
     let (old, _) = operation::generate(&world, &op, OP).expect("v1 generates");
-    judged(&old, "v1");
+    judged(&old, if climb { "v1" } else { "v1 conventional" });
     set_planner_choice(&world, true);
     h.execute(&world, GenerateOperation::new(&world, OP).expect("v2 generates"));
     let path = cached(&world).expect("path");
-    judged(&path, "v2");
+    judged(&path, if climb { "v2" } else { "v2 conventional" });
     let sim = simulate_document(&world).expect("the simulation judges the V2 path");
     assert_eq!(sim.dev.gouge_cells, 0, "the simulation finds a gouge of the V2 path");
 }

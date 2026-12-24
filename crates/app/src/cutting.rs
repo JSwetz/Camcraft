@@ -240,6 +240,7 @@ pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
     let z = tool.flutes.ok_or_else(|| format!("tool {} states no flute count", op.tool))?;
     let (machine, default) = crate::cutting_limits::judged_machine(world, op.setup.as_deref());
     let mut s = compute(&op.tool, &tool, z, tm, material, adaptive_load(&op.params), machine.as_ref())?;
+    crate::cutting_limits::hold_to_driven_axes(&mut s, &op.params, machine.as_ref());
     if default {
         for n in &mut s.notes {
             *n = n.replace("the machine's", "the default machine's");

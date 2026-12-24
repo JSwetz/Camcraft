@@ -26,6 +26,9 @@ mod arc_lead;
 // #3332: the exit pick on a selected chain.
 #[path = "wire_dxf_selection/exit_pick.rs"]
 mod exit_pick;
+// #8360: a cut of an earlier setup in the same hold is not fresh stock.
+#[path = "wire_dxf_selection/same_hold.rs"]
+mod same_hold;
 
 const FIXTURE: &str = include_str!("edm/wire-iso-fixture.mch");
 const DXF: &str = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\

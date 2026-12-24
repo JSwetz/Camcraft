@@ -350,6 +350,9 @@ mod notes;
 #[path = "retract_link_tests.rs"]
 mod retract_links;
 
+#[path = "height_marks_tests.rs"]
+mod marks;
+
 /// #5231: the heights key card has one row for each plane the scene draws,
 /// in the plane's colour, with the plane's name at the left and its value
 /// with the document unit ("mm" or "in") for the right-hand column.

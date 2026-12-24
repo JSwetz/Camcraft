@@ -156,10 +156,8 @@ pub(crate) fn shell_layout(
         crate::locate_pick::disarm(state);
     }
     state.locate_form_drawn = false;
-    // #5232: the application bar is 36 points tall, the old menu bar was 24.
-    // The cards give the 12 points back at the panel's margin: none above
-    // them (the ribbon's own bottom gap stays) and 4 below, so no page loses
-    // a row. The sides keep their 8.
+    // #7030: the native application bar is 34 points tall. The cards keep no
+    // top margin; the ribbon has its own bottom gap and the sides keep 8.
     let central = egui::Frame::central_panel(ui.style()).inner_margin(egui::Margin { left: 8, right: 8, top: 0, bottom: 4 });
     // #2384: the start page stands in for the dock while it is up. The
     // kit's page is its own central panel (#5961).

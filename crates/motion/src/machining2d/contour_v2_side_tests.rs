@@ -1,4 +1,5 @@
-//! Pins for #7775: the V2 2D Contour of the outside of the picked walls.
+//! Pins for #7775: the V2 2D Contour of the outside of the picked walls,
+//! and conventional milling.
 //! Provenance: our own tests, over the helpers of the contour tests.
 
 use super::*;
@@ -36,6 +37,61 @@ fn a_roughed_round_part_gets_a_clockwise_lap_round_it_on_each_level() {
         let turn: f64 = lap.windows(2).map(|w| w[0].x * w[1].y - w[0].y * w[1].x).sum();
         assert!(turn < 0.0, "clockwise round the part: {turn}");
     }
+}
+
+/// #7775: conventional milling laps the wall the other way round: inside
+/// the pocket clockwise, round the part counter-clockwise; no gouge.
+#[test]
+fn a_conventional_contour_laps_each_wall_the_other_way_round() {
+    let walls = walls();
+    let turn_at = |path: &Toolpath, ring_r: f64| -> f64 {
+        let pts = cut_points(path, -5.0);
+        let lap: Vec<&Point2> = pts.iter().filter(|p| (p.x.hypot(p.y) - ring_r).abs() <= 0.01).collect();
+        lap.windows(2).map(|w| w[0].x * w[1].y - w[0].y * w[1].x).sum()
+    };
+    let cp = ContourParams { climb: false, ..params() };
+    let path = contour_v2(&cp, inside(&walls, &[roughing(0.2, -5.0)])).expect("conventional inside");
+    assert!(cut_points(&path, -5.0).iter().all(|p| p.x.hypot(p.y) <= R_WALL - R_TOOL + 0.005), "no gouge");
+    assert!(turn_at(&path, R_WALL - R_TOOL) < 0.0, "clockwise inside the pocket");
+
+    let cp = ContourParams { climb: false, stepdown: 5.0, side: Side::Outside, ..params() };
+    let stock = Region::new(vec![Loop::new([(-40.0, -40.0), (40.0, -40.0), (40.0, 40.0), (-40.0, 40.0)].map(|(x, y)| Point2::new(x, y)).to_vec()).expect("loop")]).expect("stock");
+    let rough = WallPass { moves: [R_WALL + R_TOOL + 0.2, 28.0, 33.0, 38.0].iter().flat_map(|&r| ring(r, -5.0, N + 1)).collect(), leave: 0.2, tool: WallTool::Flat { radius: R_TOOL } };
+    let path = contour_v2(&cp, ContourJob { walls: &walls, stock: Some(&stock), passes: &[rough] }).expect("conventional round");
+    assert!(cut_points(&path, -5.0).iter().all(|p| p.x.hypot(p.y) >= R_WALL + R_TOOL - 0.005), "no gouge");
+    assert!(turn_at(&path, R_WALL + R_TOOL) > 0.0, "counter-clockwise round the part");
+
+    // The leads of #8182 and the entries of #8183 turn with the lap: each
+    // one plans where climb plans, on the cleared side of its wall, and is
+    // refused with the same text where climb is.
+    let leads = [Lead::Perpendicular { length: 2.0 }, Lead::Tangential { radius: 1.0 }, Lead::Arc { radius: 1.0 }, Lead::Arc { radius: 3.0 }];
+    let (part, stock, rough) = round_part();
+    let (within, round) = ([roughing(0.2, -5.0)], [rough]);
+    let mut planned = 0;
+    for lead in leads {
+        for entry in [Entry3D::Plunge, Entry3D::Ramp, Entry3D::Helix] {
+            for side in [Side::Inside, Side::Outside] {
+                let plan = |climb: bool| {
+                    let cp = ContourParams { climb, lead, entry, side, ..params() };
+                    let job = if side == Side::Inside { inside(&walls, &within) } else { ContourJob { walls: &part, stock: Some(&stock), passes: &round } };
+                    contour_v2(&cp, job).map_err(|e| e.to_string())
+                };
+                let what = format!("{side:?} {lead:?} {entry:?}");
+                match (plan(true), plan(false)) {
+                    (Ok(_), Ok(path)) => {
+                        planned += 1;
+                        let pts = cut_points(&path, -5.0);
+                        let (sign, ring_r) = if side == Side::Inside { (-1.0, R_WALL - R_TOOL) } else { (1.0, R_WALL + R_TOOL) };
+                        assert!(pts.iter().all(|p| (p.x.hypot(p.y) - ring_r) * sign >= -0.005), "{what}: no gouge");
+                        assert!(turn_at(&path, ring_r) * sign > 0.0, "{what}: the other way round");
+                    }
+                    (Err(a), Err(b)) => assert_eq!(a, b, "{what}: one refusal for the two directions"),
+                    (a, b) => panic!("{what}: climb {:?}, conventional {:?}", a.err(), b.err()),
+                }
+            }
+        }
+    }
+    assert!(planned >= 18, "most of the 24 cases plan: {planned}");
 }
 
 /// #7775 with the entries of #8183: a helix and a ramp into an outside

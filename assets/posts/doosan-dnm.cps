@@ -4,7 +4,7 @@
 //   * Section 3.3 (p. 19/33, p. 20/34), Section 14.1 (p. 377-386): Machining Condition Selecting Function
 //     G5.1 Q1 Rx (R1 to R10), G5.1 Q0 (cancel). Requires Fanuc AICC I (A02B-0340-S603) or AICC II (A02B-0340-S605).
 //   * Section 3.3.2 (p. 22/36): Canned cycle cancel (G80) required, G5.1 Q0 required before drilling cycles (G73-G89).
-//   * Rigid tapping (#4350, option rigidTapM29): M29 S before G84 selects rigid mode; G80 ends it.
+//   * Rigid tapping (#4350, option rigidTapM29, on by default since #8423): M29 S before G84 selects rigid mode; G80 ends it.
 //   * G-code dialect and Fanuc command structure from public ISO 6983 / RS-274.
 // - Renishaw MP700 Probe System Installation and User's Guide (H-2000-5142-02-A):
 //   * Chapter 4 (p. 4-2 to 4-17): Optical machine start / turn on sequence G65 P9832 (probe on) and G65 P9833 (probe off).
@@ -100,8 +100,9 @@ declaredOptions = {
     default: "G28",
   },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
-  // #4350 (as #2603 for fanuc.cps): off by default - a control with the rigid-tap parameter set taps rigid on G84 alone.
-  rigidTapM29: { type: "boolean", title: "Rigid tap M29 before G84", group: "Cycles & arcs", description: "Write M29 S<rpm> before each G84 cycle group - for a control that taps rigid only after M29", default: false },
+  // #4350, on by default since #8423: on a control without the rigid-tap parameter set, a bare G84 is a floating
+  // tap, and a tap in a rigid holder can break or strip the thread. M29 S before G84 taps rigid either way.
+  rigidTapM29: { type: "boolean", title: "Rigid tap M29 before G84", group: "Cycles & arcs", description: "Write M29 S<rpm> before each G84 cycle group, so the control taps rigid even without its rigid-tap parameter (a bare G84 is then a floating tap). On by default; turn off only for a control that must not get M29", default: true },
   rotaryBrake: { type: "boolean", title: "Use rotary brake codes", group: "Rotary & 4th axis", description: "Command default rotary clamp/unclamp M-codes around indexing moves", default: false },
   rotaryClamp: { type: "string", title: "Rotary clamp M-code", group: "Rotary & 4th axis", description: "Custom M-code to clamp rotary axis (empty uses machine default)", default: "" },
   rotaryUnclamp: { type: "string", title: "Rotary unclamp M-code", group: "Rotary & 4th axis", description: "Custom M-code to unclamp rotary axis (empty uses machine default)", default: "" },
@@ -1551,7 +1552,7 @@ function onCycle() {
     return;
   }
   if (spindleStopped("canned cycle " + g)) return;
-  if (g === "G84" && optBool("rigidTapM29", false) && !(sRpm > 0)) {
+  if (g === "G84" && optBool("rigidTapM29", true) && !(sRpm > 0)) {
     msg("rigid tap M29 needs the section's spindle speed - G84 is refused, not posted without M29 S");
     return;
   }
@@ -1569,7 +1570,7 @@ function onCycle() {
     block(["G99"]);            // #994: each hole returns to R
     // #4350: rigid mode (M29 S, B-64604EN-2/01 rigid tapping) ends at G80, so
     // each G84 group states it again, with no axis move before the G84.
-    if (g === "G84" && optBool("rigidTapM29", false)) block(["M29", "S" + ni(sRpm)]);
+    if (g === "G84" && optBool("rigidTapM29", true)) block(["M29", "S" + ni(sRpm)]);
     var words = [g, wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), wo("R", p.R, orgZ)];
     if ((p.CycleType === "PECK" || p.CycleType === "DEEP") && has(p.Q) && p.Q > 0) {
       words.push(w("Q", p.Q));

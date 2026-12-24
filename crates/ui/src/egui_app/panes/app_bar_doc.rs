@@ -113,23 +113,6 @@ pub(super) fn divider(ui: &Ui, at: Pos2, ink: Color32) {
     ui.painter().line_segment([Pos2::new(at.x, at.y - half), Pos2::new(at.x, at.y + half)], egui::Stroke::new(1.0, ink.gamma_multiply(0.3)));
 }
 
-/// The Home button, drawn by the app after the quick actions: it toggles
-/// the Home view (the path of the kit's Home button that it replaces).
-pub(super) fn home_button(ui: &mut Ui, state: &mut State, bar: Rect, x: f32, skin: &theme::AppBar) {
-    let size = solidcraft_ui_kit::app_bar::ITEM_HEIGHT;
-    let rect = Rect::from_center_size(Pos2::new(x, bar.center().y), Vec2::new(size, super::menu_bar::bar_item_h(bar.height())));
-    let resp = ui.interact(rect, ui.scope_id().with("camcraft-app-bar-home"), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, crate::egui_app::home::HOME));
-    if resp.hovered() || resp.is_pointer_button_down_on() {
-        ui.painter().rect_filled(rect, CornerRadius::same(solidcraft_ui_kit::app_bar::ITEM_RADIUS), skin.hover);
-    }
-    let glyph = Rect::from_center_size(rect.center(), Vec2::splat(solidcraft_ui_kit::app_bar::ITEM_ICON_SIZE));
-    solidcraft_ui_kit::icons::paint_ink(ui.painter(), glyph, "home", skin.text);
-    if resp.on_hover_text(crate::egui_app::home::HOME).clicked() {
-        crate::egui_app::home::toggle(state);
-    }
-}
-
 /// The × of a tab closes that document through the lifecycle guard.
 pub(in crate::egui_app) fn close_document(state: &mut State, id: DocumentId) {
     crate::actions::close_document(state, id);
@@ -257,7 +240,11 @@ pub(super) fn doc_tab(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         let Some(document) = documents.get(index) else {
             continue;
         };
-        let width = widths[index];
+        let width = if shown_count == 1 {
+            widths[index].min(tab_room)
+        } else {
+            widths[index]
+        };
         let rect = Rect::from_min_size(
             pos2(left, bar.top()),
             Vec2::new(width, bar.height()),
@@ -293,15 +280,17 @@ pub(super) fn doc_tab(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             Color32::TRANSPARENT
         };
         ui.painter().rect_filled(rect, CornerRadius::same(5), fill);
-        let text = Rect::from_min_max(
-            rect.min + Vec2::new(12.0, 0.0),
-            pos2(cross.left() - 4.0, body.bottom()),
-        );
-        let galley = ui.painter().layout_no_wrap(name, font.clone(), skin.text);
-        let at = Pos2::new(text.left(), rect.center().y - galley.size().y / 2.0);
-        ui.painter()
-            .with_clip_rect(text.intersect(ui.clip_rect()))
-            .galley(at, galley, skin.text);
+        if width >= 12.0 + 6.0 + CLOSE_BOX + 4.0 {
+            let text = Rect::from_min_max(
+                rect.min + Vec2::new(12.0, 0.0),
+                pos2(cross.left() - 4.0, body.bottom()),
+            );
+            let galley = ui.painter().layout_no_wrap(name, font.clone(), skin.text);
+            let at = Pos2::new(text.left(), rect.center().y - galley.size().y / 2.0);
+            ui.painter()
+                .with_clip_rect(text.intersect(ui.clip_rect()))
+                .galley(at, galley, skin.text);
+        }
         let path = document.path.as_ref().map_or_else(
             || "Not saved yet".to_owned(),
             |path| path.display().to_string(),

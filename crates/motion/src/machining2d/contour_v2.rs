@@ -13,6 +13,7 @@ use crate::links::Links;
 use camcraft_pathkernel::boundary::corner_places;
 use camcraft_pathkernel::finish::{FINISH_SWEPT_NOT_CUT, FINISH_UNCLEARED};
 use camcraft_pathkernel::fit::{FitArc, FitPart};
+use camcraft_pathkernel::order::Direction;
 use camcraft_pathkernel::recipe_contour::{ContourCleared, ContourEntry, ContourLeads, ContourPlan, ContourRecipe, contour_recipe};
 use camcraft_pathkernel::{Bounds, MaterialSide, PlannerEngine, Selection, ToolShape, Verdict, WorkPlane, region};
 
@@ -66,13 +67,12 @@ fn supported(cp: &ContourParams) -> Result<comp::LapLead, GenError> {
     if stock_solid.is_some() {
         return Err(refuse("does not plan the stock start of a whole-model contour yet"));
     }
-    // #7775: an outside contour (Auto means Outside here) laps the part
-    // walls; the V2 span of the control's compensation is proved inside only.
+    // #7775: the control's V2 span is proved inside only (Auto means Outside here), climb only.
     if *side != Side::Inside && super::contour_comp::wanted(cp) {
         return Err(refuse("does not plan cutter compensation on an outside contour yet: choose In computer"));
     }
-    if !*climb {
-        return Err(refuse("does not plan conventional milling yet"));
+    if !*climb && super::contour_comp::wanted(cp) {
+        return Err(refuse("does not plan cutter compensation with conventional milling yet: choose In computer"));
     }
     if *stock_to_leave != 0.0 {
         return Err(refuse("does not plan stock to leave yet: set it to 0"));
@@ -159,8 +159,7 @@ fn level(
     // sharp convex vertex the finish lap must reach, with its exact round of
     // `leave`, the rounding an earlier pass may have left on the corner.
     let clearing = geometry(region(selection, side, &bounds, plane, tool, cleared.leave))?;
-    // #7775: an outside lap never runs on the stock outline, so a corner of
-    // the outline is no place of the finish; only the part walls' corners are.
+    // #7775: an outside lap never runs on the stock outline: its corners are no places.
     let stock_edge = clearing.planar().map_or(&[][..], |p| p.stock_edge());
     let on_stock = |v: Point2| stock_edge.iter().any(|l| l.points().iter().any(|q| (q.x - v.x).hypot(q.y - v.y) <= cp.tolerance));
     let places: Vec<_> = geometry(corner_places(&clearing, cleared.leave, cp.tolerance))?.into_iter().filter(|c| !on_stock(c.vertex())).collect();
@@ -171,6 +170,7 @@ fn level(
         plane,
         tool,
         side,
+        direction: if cp.climb { Direction::Climb } else { Direction::Conventional },
         leave: cleared.leave,
         tol: cp.tolerance,
         cleared: ContourCleared { cuts: &cleared.cuts, swept: &cleared.swept, places: &places },

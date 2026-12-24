@@ -30,6 +30,7 @@ use egui::Ui;
 use crate::state::State;
 
 mod app_bar;
+mod app_bar_controls;
 mod app_bar_doc;
 mod app_bar_row;
 mod cmd;
@@ -76,11 +77,10 @@ pub(super) use app_bar::{FEEDBACK, FILE_MENU, HELP, HELP_URL, HIDE_DONATE, NAME}
 #[cfg(test)]
 pub(super) use app_bar_doc::{CLOSE_TAB, MORE_TABS, NEW_TAB, QUICK, document_name, tab_fill};
 #[cfg(test)]
-pub(super) use app_bar_row::MORE;
 #[cfg(test)]
-pub(super) use menu_bar::{MENU_GAP, MENU_TYPE, menu_cmds, ribbon_cmds};
+pub(super) use menu_bar::{menu_cmds, ribbon_cmds};
 #[cfg(test)]
-pub(super) use view_menus::{COLOUR_VISION, dots};
+pub(super) use view_menus::dots;
 pub(super) use table::TABLE;
 
 pub(super) use run::run_cmd;

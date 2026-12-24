@@ -12,6 +12,8 @@ use camcraft_app::sketch_data::SketchData;
 use camcraft_app::units::Unit;
 use flecs_ecs::prelude::{Entity, World};
 
+#[path = "height_memo_chain.rs"]
+mod chain;
 #[path = "pocket_fit_memo.rs"]
 pub(crate) mod pocket_fit;
 
@@ -48,6 +50,7 @@ struct Key {
     setup: Option<String>,
     definition: Option<SetupDef>,
     default_definition: Option<(String, SetupDef)>,
+    chain: Option<chain::Chain>,
     tilt: Option<Tilt>,
     bodies: Vec<Body>,
     excluded_part: Option<Entity>,
@@ -63,6 +66,7 @@ impl Key {
             // Untilting retains the shipped default-stock bounds read.
             default_definition: camcraft_app::setup::effective(world, None)
                 .and_then(|name| camcraft_app::setup::def_of(world, &name).map(|def| (name, def))),
+            chain: chain::Chain::of(world, setup),
             tilt,
             excluded_part: camcraft_app::stock_source::stock_only_model(world),
             // Include furniture origins, geometry membership and fixture tags as well

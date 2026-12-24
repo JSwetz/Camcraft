@@ -10,7 +10,7 @@ v0.8.1).
 
 | Commit | Date | Change | Version |
 |---|---|---|---|
-| ee30e4187 | 2026-12-23 | The two stock engines read the same volume in a carried-stock Verify: the field read-back clips its columns to the declared blank. (#8289, PR #8302) | 0.33.0 |
+| ee30e4187 | 2026-12-23 | The two stock engines read the same volume in a carried-stock Verify (development switch only, debug builds; box stock only): the field read-back clips its columns to the declared blank. (#8289, PR #8302) | 0.33.0 |
 | 005b715be | 2026-12-22 | A Face refuses a stepover wider than its tool clears in one row, and names the widest permitted value. (#8127, PR #8140) | 0.33.0 |
 | fe06a4368 | 2026-12-22 | Grbl 1.1 post: on the machine "Grbl 4-axis", rotary operations post. A turns between cuts at the safe height, and in a cut in inverse-time feed (`G93`). Not verified on a machine. (#8076, PR #8178) | 0.33.0 |
 | 27bf2275b | 2026-12-22 | New machine "Horizontal 5-axis A/B (G550-style, MMS2)" for the five-axis mill of Milling Machine Simulator 2; Fanuc post option "Tool offset words" (mounted tool: no H/D words); an endless B on an A/B table chain takes the shortest way across 180 deg. (#7522, PR #7532) | 0.33.0 |

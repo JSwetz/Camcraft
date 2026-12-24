@@ -37,24 +37,125 @@ mod tests {
 
     /// Sources that read std's `Instant` and never run in a browser: each is
     /// compiled for native targets only, or stops before its clock.
-    const NATIVE_ONLY: [&str; 6] = [
+    /// (`commands/import_dwg.rs` is not here: its module is not cfg'd, so it
+    /// reads the seam.)
+    const NATIVE_ONLY: [&str; 5] = [
         "app/src/clock.rs",                        // the seam
-        "app/src/commands/import_dwg.rs",          // times a dwg2dxf process
         "app/src/geometry/import/cadmpeg/run.rs",  // cfg(not wasm32) at `mod cadmpeg`
         "app/src/mcp/external_child.rs",           // cfg(not wasm32) at its `mod`
         "app/src/mcp/external_client.rs",          // cfg(not wasm32) at its `mod`
         "ui/src/egui_app/shell_window",            // cfg(not wasm32) at `mod shell_window`
     ];
 
-    /// True when `source` names std's `Instant` outside a comment.
+    /// True for a test source: a `tests` or `*_tests` folder, `tests.rs`,
+    /// `*_tests.rs` or `testkit.rs`. A name that only contains "test" (`latest.rs`) is not.
+    fn is_test_path(name: &str) -> bool {
+        let mut parts: Vec<&str> = name.split('/').collect();
+        let stem = parts.pop().unwrap_or_default().trim_end_matches(".rs");
+        parts.iter().any(|d| *d == "tests" || d.ends_with("_tests")) || stem == "tests" || stem == "testkit" || stem.ends_with("_tests")
+    }
+
+    /// Source text without `//` comments, with spaces kept only between words.
+    fn tidy(source: &str) -> String {
+        let mut code = source.lines().map(|l| l.split("//").next().unwrap_or_default()).collect::<Vec<_>>().join(" ");
+        code = code.split_whitespace().collect::<Vec<_>>().join(" ");
+        for (from, to) in [(" ::", "::"), (":: ", "::"), ("{ ", "{"), (" }", "}"), (" ,", ","), (", ", ","), (" {", "{"), (" ;", ";")] {
+            while code.contains(from) {
+                code = code.replace(from, to);
+            }
+        }
+        code
+    }
+
+    /// Each path of a `use` tree: `std::{time::{A, B}}` gives `std::time::A` and `std::time::B`.
+    fn expand(prefix: &str, tree: &str, out: &mut Vec<String>) {
+        let Some(open) = tree.find('{') else {
+            out.push(format!("{prefix}{tree}"));
+            return;
+        };
+        let head = format!("{prefix}{}", &tree[..open]);
+        let (mut depth, mut start) = (0, open + 1);
+        for (i, c) in tree.char_indices().skip(open) {
+            match c {
+                '{' => depth += 1,
+                '}' | ',' if depth == 1 => {
+                    expand(&head, &tree[start..i], out);
+                    start = i + 1;
+                    if c == '}' {
+                        break;
+                    }
+                    continue;
+                }
+                _ => {}
+            }
+            if c == '}' {
+                depth -= 1;
+            }
+        }
+    }
+
+    /// True when `source` names std's `Instant` outside a comment: by its full
+    /// path, in any `use` tree, through a `std::time::*` glob, or through a
+    /// `use std::time;` module name (also renamed) followed by `name::Instant`.
     fn names_std_instant(source: &str) -> bool {
-        let code: String = source
-            .lines()
-            .map(|l| l.split("//").next().unwrap_or_default())
-            .flat_map(|l| l.chars().filter(|c| !c.is_whitespace()))
-            .collect();
-        code.contains("std::time::Instant")
-            || code.split("std::time::{").skip(1).any(|r| r.split('}').next().is_some_and(|u| u.split(',').any(|n| n == "Instant" || n.starts_with("Instantas"))))
+        let code = tidy(source);
+        if code.replace(' ', "").contains("std::time::Instant") {
+            return true;
+        }
+        let mut modules = Vec::new();
+        for (at, _) in code.match_indices("use ").filter(|(i, _)| !code[..*i].ends_with(|c: char| c.is_alphanumeric() || c == '_')) {
+            let stmt = code[at + 4..].split(';').next().unwrap_or_default();
+            let mut paths = Vec::new();
+            expand("", stmt, &mut paths);
+            for p in paths {
+                let (path, alias) = p.split_once(" as ").map_or((p.as_str(), None), |(a, b)| (a, Some(b)));
+                match path {
+                    "std::time::Instant" | "std::time::*" => return true,
+                    "std::time" | "std::time::self" => modules.push(alias.unwrap_or("time").to_string()),
+                    _ => {}
+                }
+            }
+        }
+        modules.iter().any(|m| {
+            code.match_indices(&format!("{m}::Instant")).any(|(i, _)| !code[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == ':'))
+        })
+    }
+
+    #[test]
+    fn the_scan_names_each_import_form_of_std_instant() {
+        for hit in [
+            "use std::time::{Duration, Instant};",
+            "use std::{time::{Duration, Instant}};",
+            "use std::{\n    time::{Duration,\n Instant},\n};",
+            "use std::{collections::HashMap, time::Instant as Clock};",
+            "use std::time;\nlet t = time::Instant::now();",
+            "use std::time as t;\nlet n = t::Instant::now();",
+            "use std::{time::{self, Duration}};\nfn f(_: time::Instant) {}",
+            "use std::time::*;",
+            "use std::{time::*};",
+            "let t = std::time::Instant::now();",
+        ] {
+            assert!(names_std_instant(hit), "missed: {hit}");
+        }
+        for miss in [
+            "// std::time::Instant\nuse std::time::Duration;",
+            "use std::time::Duration;",
+            "use std::time;\nlet d = time::Duration::ZERO;",
+            "use web_time::Instant;",
+            "use std::{collections::HashMap, time::Duration};",
+        ] {
+            assert!(!names_std_instant(miss), "false hit: {miss}");
+        }
+    }
+
+    #[test]
+    fn only_real_test_paths_are_exempt() {
+        for test in ["app/src/selection_tests.rs", "app/src/testkit.rs", "ui/src/egui_app/tests/fold_pill.rs", "app/src/x/tests.rs", "ui/src/model_link_tests/duplicates.rs"] {
+            assert!(is_test_path(test), "{test}");
+        }
+        for prod in ["app/src/latest.rs", "app/src/contest.rs", "ui/src/attestation.rs", "app/src/testing_ground/run.rs"] {
+            assert!(!is_test_path(prod), "{prod}");
+        }
     }
 
     fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
@@ -80,7 +181,7 @@ mod tests {
         let bad: Vec<String> = files
             .iter()
             .map(|f| (f, f.strip_prefix(crates).expect("under crates").to_string_lossy().replace('\\', "/")))
-            .filter(|(_, name)| !name.contains("test") && !NATIVE_ONLY.iter().any(|n| name.starts_with(n)))
+            .filter(|(_, name)| !is_test_path(name) && !NATIVE_ONLY.iter().any(|n| name.starts_with(n)))
             .filter(|(f, _)| names_std_instant(&std::fs::read_to_string(f).expect("source")))
             .map(|(_, name)| name)
             .collect();

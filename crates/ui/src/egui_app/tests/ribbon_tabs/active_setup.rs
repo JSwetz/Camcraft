@@ -50,10 +50,9 @@ fn activate(h: &mut H, name: &str) {
     assert_eq!(camcraft_app::setup::active(&h.state().state.world).as_deref(), Some(name));
 }
 
-/// The tabs, the Operations menu (in the bar, and behind "More") and the
-/// command search all offer the kinds of `yes`, and none of `no`.
+/// The tabs and command search offer the kinds of `yes`, and none of `no`.
+/// Stage five removes the old Operations menu and its More overflow.
 fn offers(h: &mut H, yes: Section, no: Section) {
-    let buttons = |h: &H, s: Section| h.query_all_by_role_and_label(Role::Button, s.label()).count();
     let tab = |h: &H, s| h.query_by_role_and_label(Role::Tab, section_word(s)).is_some();
     assert!(tab(h, yes) && !tab(h, no), "the tabs offer {yes:?}, not {no:?}");
     for i in yes.kinds() {
@@ -69,20 +68,9 @@ fn offers(h: &mut H, yes: Section, no: Section) {
     for width in [1366.0, 420.0] {
         h.set_size(Vec2::new(width, 768.0));
         h.run_steps(4);
-        let before = (buttons(h, yes), buttons(h, no));
-        if width > 500.0 {
-            h.get_by_role_and_label(Role::Button, "Operations menu").click();
-            h.run_steps(3);
-        } else {
-            h.get_by_role_and_label(Role::Button, panes::MORE).click();
-            h.run_steps(3);
-            let row = h.query_all_by_role_and_label(Role::Button, "Operations").find(|n| n.rect().top() > 40.0);
-            row.expect("Operations is behind More").click();
-            h.run_steps(4);
-        }
-        assert_eq!((buttons(h, yes), buttons(h, no)), (before.0 + 1, before.1), "{width}: the menu lists {yes:?}, not {no:?}");
-        h.key_press(egui::Key::Escape);
-        h.run_steps(3);
+        assert!(h.query_by_role_and_label(Role::Button, "Operations menu").is_none(), "{width}: the old menu is gone");
+        assert!(!h.query_all_by_role_and_label(Role::Button, "More").any(|n| n.rect().top() < 40.0), "{width}: no top-bar More");
+        assert!(tab(h, yes) && !tab(h, no), "{width}: the ribbon tabs still follow the active setup");
     }
     h.set_size(Vec2::new(1366.0, 768.0));
     h.run_steps(4);

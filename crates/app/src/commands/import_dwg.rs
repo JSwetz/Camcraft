@@ -7,10 +7,11 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command as ProcessCommand, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use flecs_ecs::prelude::World;
 
+use crate::clock::Instant;
 use crate::commands::import_dxf::{DxfOptions, ImportDxf};
 use crate::commands::{Command, CommandError};
 use camcraft_geometry::drawing;

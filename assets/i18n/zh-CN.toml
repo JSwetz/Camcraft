@@ -3085,6 +3085,7 @@
 "{display_name} tab cut-off" = "{display_name} 连接片切断"
 "{extended} open run{} extended to the stock boundary" = "{extended} 开放段 {} 已延伸至毛坯边界"
 "{feed:.0} mm/min held to the machine's {ceil:.0}" = "{feed:.0} mm/min 已限制为机床的 {ceil:.0}"
+"a steep cut of this operation can drive Z at the whole feed" = "此工序的陡峭切削可能使 Z 轴以全部进给速度移动"
 "{feed:.0} mm/min is over the machine's feed ceiling {ceil:.0}" = "{feed:.0} mm/min 超过机床进给上限 {ceil:.0}"
 "{field_pointer}: not a coolant entry" = "{field_pointer}：不是冷却液条目"
 "{head} - a tilted plane is not supported yet in an aligned setup" = "{head}——对齐装夹中暂不支持倾斜平面"

@@ -99,10 +99,11 @@ mod finish_links;
 mod stamp_6124;
 mod stamp_6168; mod stamp_7026; mod stamp_8118;
 mod stamp_6548;
-mod stamp_7117; mod stamp_7342; mod stamp_7346; mod stamp_7442; mod stamp_7498; mod stamp_6594; mod stamp_8127; mod stamp_8136; mod stamp_8137; mod stamp_8134; mod waterline_reach; mod stamp_8279;
+mod stamp_7117; mod stamp_8369; mod stamp_7342; mod stamp_7346; mod stamp_7442; mod stamp_7498; mod stamp_6594; mod stamp_8127; mod stamp_8136; mod stamp_8137; mod stamp_8134; mod stamp_8135; mod waterline_reach; mod stamp_8279;
 mod stamp_deburr;
 mod stamp_tool;
 mod stamp_deburr_holder; mod stamp_8267;
+mod stamp_8398; // #8398: the bore side's straight Ramp chord meets at most one step of stock
 pub use stamp::*;
 mod stamp_stock; mod stamp_8208;
 pub use stamp_stock::reads_setup_stock;

@@ -213,6 +213,12 @@ path in the label. Check this path when two scripts have similar names.
 - **Mach4:** a back-bore with a dwell of 0 posts G85. A whole-second dwell
   has a decimal point, for example `P1.`. The post writes a comment that
   states the smoothing request.
+- **Mach4, the same tool:** the post option **Skip tool change for the same
+  tool** (`skipSameToolChange`, off by default) writes no spindle stop, no
+  retract and no `M6` between two operations of a setup that use the same
+  tool, speed and direction. A new speed or direction stops and retracts, with
+  no second `M6`. A new tool, a new setup or work offset, a stop between the
+  operations, a hand-loaded tool and a probe get the full change.
 - **LinuxCNC:** the header clears G92 offsets and states G97. In preview
   mode the probe measure check is guarded. The comment guard also finds
   active comment keywords written with spaces, and PYRELOAD.

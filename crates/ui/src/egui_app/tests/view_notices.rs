@@ -20,6 +20,8 @@ use super::structural::painted;
 use super::*;
 use egui_kittest::kittest::NodeT;
 
+mod step_refusal;
+
 fn import_row(h: &Harness<'static, ShellUi>) -> Option<String> {
     painted(h).into_iter().map(|(t, _)| t).find(|t| t.starts_with("Importing "))
 }

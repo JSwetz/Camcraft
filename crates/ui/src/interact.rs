@@ -943,7 +943,7 @@ pub(crate) fn overlay_parts(
     *arrows = paths.arrows;
     *marks = paths.marks;
     out.own(time("scene/overlay.regions", || region_lines(state)));
-    out.own(time("scene/overlay.height_planes", || height_plane_lines(state)));
+    out.own(time("scene/overlay.height_planes", || crate::height_marks::lines(state)));
     // #1863: the active setup's DXF profiles on its stock top.
     out.append(time("scene/overlay.sketches", || crate::sketch_overlay::sketch_parts(state)));
     out.share(&time("scene/overlay.height_cylinders", || crate::radial_view::drawn(state)).lines, usize::MAX);
@@ -1318,7 +1318,7 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
 /// stock), padded outward past the tool so a rectangle always sits clear
 /// of the material. Nothing resolvable, or a non-finite pad, leaves the
 /// planes unplaced - never a rectangle of nonsense extent.
-fn plane_rect(state: &State) -> Option<[f64; 4]> {
+pub(crate) fn plane_rect(state: &State) -> Option<[f64; 4]> {
     let b = crate::height_display::bounds(state)?;
     let pad = crate::interact_heights::tool_pad(state);
     let rect = [b.min.x - pad, b.min.y - pad, b.max.x + pad, b.max.y + pad];

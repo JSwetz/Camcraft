@@ -38,8 +38,6 @@ pub(super) enum Act {
     Shortcuts,
     /// Help > User guide (a browser tab).
     Guide,
-    /// The More menu's Home row.
-    Home,
     /// View > Theme > More themes…: the Settings window's full list (#5964).
     MoreThemes,
 }
@@ -91,7 +89,6 @@ impl Rows {
             Some(Act::Tips) => state.tips_open = true,
             Some(Act::Shortcuts) => state.shortcuts_open = true,
             Some(Act::Guide) => super::app_bar::open_guide(ui, state),
-            Some(Act::Home) => crate::egui_app::home::toggle(state),
             Some(Act::MoreThemes) => {
                 crate::egui_app::settings_window::open_at(state, crate::egui_app::settings_window::Section::Appearance);
             }

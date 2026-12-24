@@ -2,13 +2,18 @@
 //! (a CLFile cut in a stock box, moved from the sim crate) and the
 //! `check` subcommand (a posted 3-axis G-code file judged against a
 //! machine file, a post manifest, the stock and the tools), and the play
-//! seed of such a file (#2587).
+//! seed of such a file (#2587). `viewer` is what a window shows of a
+//! check; `window` draws it (feature `window`).
 //! Provenance: our own command line over the sim, post and gcode crates.
 
 pub mod bundle_cmd;
 pub mod check;
 pub mod cl_cmd;
 pub mod play_seed;
+pub mod playback;
+pub mod viewer;
+#[cfg(feature = "window")]
+pub mod window;
 
 /// The exit code of a run: 0 each check ran and passed, 1 bad input,
 /// 2 a check failed, 3 one or more checks were not judged.

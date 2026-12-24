@@ -51,6 +51,7 @@ mod mach_manual_load; // #7144: Mach3 & Mach4 manualLoadTools stops, never M6
 mod mach4_feed_decimals;
 mod mach4_post;
 mod mach4_safe_start;
+mod mach4_same_tool; // #3565: skipSameToolChange, off by default
 mod mazak_feed_mode;
 mod mazak_guards;
 mod mazak_spindle_words;

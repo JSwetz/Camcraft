@@ -45,8 +45,11 @@ pub(super) type Applied = (StockShape, Option<Location>);
 pub(super) fn stock_page(ui: &mut Ui, state: &mut State) -> Option<Applied> {
     let u = state.units();
     group(ui, "Shape", None, |ui| shape_section(ui, state));
+    group(ui, "Size", None, |ui| {
+        models_size(ui, state, u);
+        size_fields(ui, state, u);
+    });
     group(ui, "Material", None, |ui| super::stock_material_row::stock_material_row(ui, state));
-    group(ui, "Size", None, |ui| size_fields(ui, state, u));
     group(ui, "Position and rotation", None, |ui| position_fields(ui, state, u));
     if state.stock_ui.shape != 2 {
         group(ui, "Fit to models", None, |ui| fit_fields(ui, state, u));
@@ -66,12 +69,10 @@ pub(super) fn stock_page(ui: &mut Ui, state: &mut State) -> Option<Applied> {
     stock
 }
 
-/// Units, the shape choice and the models' size it is sized against.
+/// The shape choice. #7696: the document's unit is not a stock setting; it
+/// lives on the Post page ("Program units"), and the shape sits directly
+/// above the Size group it picks the fields of.
 fn shape_section(ui: &mut Ui, state: &mut State) {
-    // The document's unit (display and posted program, #902) - the
-    // numbers below re-render from the world next pass.
-    super::post_options::units_row(ui, state, "Units");
-    let u = state.units();
     let before = state.stock_ui.shape;
     choice_line(ui, true, |ui| {
         let opts = [Seg::new(0_i32, "Box"), Seg::new(1, "Cylinder"), Seg::new(2, "From model")];
@@ -88,10 +89,13 @@ fn shape_section(ui: &mut Ui, state: &mut State) {
         state.feedback_at = None;
         state.feedback_ghost = None;
     }
-    // #197: the models' size, right above the numbers it informs.
+}
+
+/// #197: the models' size, right above the numbers it informs.
+fn models_size(ui: &mut Ui, state: &State, u: camcraft_app::units::Unit) {
     match super::stock_info::part_size_lines(&state.world, u) {
         Some([size, extents]) => {
-            ui.label(size).on_hover_text("The models' bounding box - what Fit to Models wraps, plus the fit margin");
+            ui.label(size).on_hover_text("The models' bounding box - what Fit to Models wraps, plus the extra material");
             ui.label(RichText::new(extents).weak());
         }
         None => {
@@ -166,10 +170,10 @@ fn fit_fields(ui: &mut Ui, state: &mut State, u: camcraft_app::units::Unit) {
     prop_grid(ui, "stock_fit_grid", |ui| {
         if per_side {
             for (i, name) in ["-X", "+X", "-Y", "+Y", "Bottom", "Top"].iter().enumerate() {
-                grid_row(ui, format!("Fit margin {name}"), |ui| num(ui, u, &mut state.stock_ui.fit_sides[i]));
+                grid_row(ui, format!("Extra material {name}"), |ui| num(ui, u, &mut state.stock_ui.fit_sides[i]));
             }
         } else {
-            grid_row(ui, "Fit margin", |ui| num(ui, u, &mut state.stock_ui.fit_margin));
+            grid_row(ui, "Extra material", |ui| num(ui, u, &mut state.stock_ui.fit_margin));
         }
     });
 }

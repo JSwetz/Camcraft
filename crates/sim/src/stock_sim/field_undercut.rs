@@ -35,7 +35,7 @@ use crate::cl::{Move, MoveKind};
 /// tip its moves ride at.
 fn pieces(cutter: &Undercut, neck_len: f64) -> [(f64, SdfTool); 2] {
     let head = match cutter.head {
-        Head::Disc => SdfTool::Flat { r: cutter.r, flank: cutter.height },
+        Head::Disc { .. } => SdfTool::Flat { r: cutter.r, flank: cutter.height },
         Head::Dove { cot, corner_r } => SdfTool::Dovetail { r: cutter.r, cot, corner: corner_r, flank: cutter.height },
         Head::Ball => SdfTool::Ball { r: cutter.r },
     };

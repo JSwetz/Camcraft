@@ -20,7 +20,7 @@ use super::contour_stay_default::push_lead_out;
 use super::contour_step::{Said, Step, engage_level};
 use super::levels::{Cert, Motion};
 use super::ring::Ring;
-use super::tab_bridge::{at_seat, cached, fit_tabs, keep_cut, ride_leads};
+use super::{tab_bridge::{at_seat, cached, fit_tabs, keep_cut}, tab_leads::CutLeads};
 use super::face::GenError;
 use super::fillet::Legal;
 use super::fillet_tally::{FilletTally, fillet_floor};
@@ -62,7 +62,7 @@ pub(super) fn emit_band(
     let eng = Engage { p, center: &band.center, cert: &cert, plan: &band.plan, m: &m, legal: &legal, prior: &band.prior };
     let prog = &band.prog;
     let hop = p.retract_z.min(p.clearance_z);
-    let mut first_entry = true;
+    let (mut first_entry, mut whole) = (true, CutLeads::default());
     let mut lifted = LinkTally::default();
     // The dive links cut on one plane (the bore side's descents): planar
     // feeds a keep-down ring link at that plane must not cross.
@@ -140,16 +140,17 @@ pub(super) fn emit_band(
             // (lead_fit.rs), meet the wall on its own tangent, and stay
             // off each other at the seam (contour_entry::seam_leads); the
             // extensions ride the same room (lead_ext).
-            let Some((poly, walk, entry, lead, lead_off)) = keep_cut(&ring, ke, p, &legal, lead_notes, tally).map(|c| ride_leads(c, k, keeps.len())) else {
+            let Some(cut) = keep_cut(&ring, ke, p, &legal, lead_notes, tally) else {
                 continue;
             };
             if picked.is_some() && k == 0 && at_seat(&ring, ke) {
                 // The first window begins at the pick (tabbed levels too);
                 // a later one begins after a tab, the tab law's start -
                 // also a first one that a tab grew over the pick moved
-                // (#2734; its `tabs:` note names the move).
-                contour_start::lead_held(p, poly[0], &lead)?;
+                // (#2734; its `tabs:` note names the move). Before #8369 drops a lead.
+                contour_start::lead_held(p, cut.0[0], &cut.3)?;
             }
+            let (poly, walk, entry, lead, lead_off) = whole.leads(li, rzi.checked_sub(1).and_then(|i| rz.get(i)).copied(), cut, (k, keeps.len()), (tabbed, rz.first().is_some_and(|&t| is_tabbed(t))), lead_notes);
             // The overlap (M11.3 C): the walk retraces its own first
             // moves - the same segments, so the same chords, never a new
             // crossing - and the lead-out leaves from where that ends.
@@ -261,8 +262,8 @@ pub(super) fn emit_band(
                 super::contour_tab_ride::tab_ride(b, p, &ring, over, e2, (z, lead_top), (hop_z, rz), uncut_floor(p, rz, rzi), legal.air_left);
             }
             first_entry = false;
-            let at = b.at();
-            let lead_at = b.moves_len();
+            whole.cut(li, z, poly[0], e2, &lead); // #8369: the level below may cut it too
+            let (at, lead_at) = (b.at(), b.moves_len());
             if at.x == e2.x && at.y == e2.y && at.z > z {
                 push_lead_down(b, &lead, at.z, z, lf);
             } else {

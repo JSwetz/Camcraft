@@ -158,7 +158,7 @@ pub(crate) fn drawn(state: &State) -> Arc<Drawn> {
 /// stands at the screen-right edge of its end circles, as a plane's does at
 /// its corners, and follows the camera.
 pub(crate) fn height_labels(state: &State, aspect: f64) -> Vec<([f32; 2], [f32; 3], &'static str)> {
-    let mut out = interact::height_plane_labels(state, aspect);
+    let mut out = crate::height_marks::labels(state, aspect);
     let mvp = state.cam.mvp(aspect);
     out.extend(cylinders(state).into_iter().filter_map(|(h, c)| {
         let right = c

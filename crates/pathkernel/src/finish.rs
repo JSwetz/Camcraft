@@ -2,7 +2,8 @@
 //!
 //! - The laps are the wall loops of the cutter-centre area at leave 0, in the
 //!   direction of the loop (its interior on the left): the outer wall
-//!   counter-clockwise, an island clockwise (climb with M3). The outer laps
+//!   counter-clockwise, an island clockwise (climb with M3); a conventional
+//!   finish runs each loop the other way, its leads on the right (#7775). The outer laps
 //!   come first, then the islands; each lap starts at the edge middle
 //!   nearest to where the tool comes from (the end of the clearing, then the
 //!   end of the lap before) where both leads fit.
@@ -131,6 +132,7 @@ pub struct FinishInput {
     lead_in: LeadIn,
     lead_out: LeadOut,
     overlap: f64,
+    conventional: bool, // #7775: the laps run against the loop, the leads on its right
 }
 
 impl FinishInput {
@@ -140,7 +142,7 @@ impl FinishInput {
     /// Refused ([`BAD_FINISH_INPUT`]) for a value that is not finite, below
     /// 0 (the tolerance: not above 0) or above 1e12.
     pub fn new(leave: f64, tol: f64, lead_in: LeadIn, lead_out: LeadOut, overlap: f64) -> Result<Self, Refusal> {
-        (length_ok(leave, true) && length_ok(tol, false) && length_ok(overlap, true)).then_some(Self { leave, tol, lead_in, lead_out, overlap }).ok_or_else(bad)
+        (length_ok(leave, true) && length_ok(tol, false) && length_ok(overlap, true)).then_some(Self { leave, tol, lead_in, lead_out, overlap, conventional: false }).ok_or_else(bad)
     }
 }
 
@@ -334,7 +336,7 @@ pub fn finish(lap: &KernelRegion, swept: &Region, cuts: &[Vec<Point2>], places: 
     let order = walls.iter().filter(|l| l.is_ccw()).chain(walls.iter().filter(|l| !l.is_ccw()));
     let (mut laps, reach) = (Vec::new(), lap.tool().radius());
     for l in order {
-        let lp = l.points();
+        let lp: &[Point2] = &if input.conventional { l.points().iter().rev().copied().collect() } else { l.points().to_vec() };
         let perimeter: f64 = (0..lp.len()).map(|i| (lp[(i + 1) % lp.len()].x - lp[i].x).hypot(lp[(i + 1) % lp.len()].y - lp[i].y)).sum();
         if input.overlap >= perimeter {
             return Err(refused(Stage::Finish, FINISH_OVERLAP_LONG, lp.first().copied()));
@@ -365,9 +367,9 @@ fn one_lap(
     let (li, lo) = (input.lead_in, input.lead_out);
     for i in lap::starts(lp, from, 2.0 * input.tol) {
         let Some(walk) = lap::walk(lp, i, input.overlap) else { continue };
-        let lead_in = lead::lead_in(li.kind, li.radius, li.sweep, walk.start, walk.t_start);
+        let lead_in = lead::lead_in(li.kind, li.radius, li.sweep * input.hand(), walk.start, walk.t_start);
         let end = walk.pts.last().copied().unwrap_or(walk.start);
-        let lead_out = lead::lead_out(lo.kind, lo.radius, lo.sweep, lo.lift, end, walk.t_end);
+        let lead_out = lead::lead_out(lo.kind, lo.radius, lo.sweep * input.hand(), lo.lift, end, walk.t_end);
         let out_xy: Vec<Point2> = lead_out.iter().map(|q| q.0).collect();
         if !inside(room, &lead_in)? || !inside(room, &out_xy)? {
             continue;

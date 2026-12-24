@@ -1097,7 +1097,10 @@ dependencies = [
  "camcraft-gcode",
  "camcraft-post",
  "camcraft-sim",
+ "eframe",
+ "egui",
  "tracing-subscriber",
+ "winit",
 ]
 
 [[package]]
