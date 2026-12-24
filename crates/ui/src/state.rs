@@ -1306,11 +1306,11 @@ pub struct State {
     /// A failed Windows hook or the OpenGL fallback keeps the system frame.
     pub custom_titlebar: bool,
     /// M2.3 program material sim: None while the Deviate cell is dark,
-    /// `Some` while its sheet paints the stock's place. Frozen evidence
-    /// of one program state, exactly like [`PostView`]'s text - never a
-    /// command, never saved, retired by a document switch; an edit does
-    /// not silently re-run it, re-arming re-judges.
+    /// `Some` while its sheet paints the stock's place. Frozen evidence of one
+    /// program state, like [`PostView`]'s text: never a command, never saved,
+    /// retired by a document switch; only re-arming re-judges an edit.
     pub program_sim: Option<camcraft_app::stock_sim::ProgramSim>,
+    pub(crate) play_elsewhere: bool, // #8304: the view shows another setup than the active one (`play_setup`)
     /// M7.2 B3b: the program walked through the field arm, for the
     /// traced viewport stock. `None` until a GPU-backed frame asks for
     /// it (`actions::ensure_field_view`), then the view or its refusal -

@@ -5,7 +5,7 @@
 use super::*;
 
 fn bore(minor: f64) -> ThreadBore {
-    ThreadBore { xy: Point2::new(0.0, 0.0), minor, major: minor + 0.5413, top: 20.0, exit: None, opening_floor: None, insert: None }
+    ThreadBore { xy: Point2::new(0.0, 0.0), minor, major: minor + 0.5413, top: 20.0, exit: None, opening_floor: None, wall: None, insert: None }
 }
 
 /// A vertical wall facet on the chord between plan points `a` and `b`.

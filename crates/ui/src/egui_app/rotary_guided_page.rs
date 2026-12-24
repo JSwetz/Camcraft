@@ -55,8 +55,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     }
     if tab == SEC_PASSES {
         rotary_stated_axis_editor(ui, stated_axis);
-        prop_row(ui, "Lateral shift", |ui| num(ui, u, lateral_shift));
-        hint(ui, "the ball stands this far beside the axis along axis x radial (+ is the front, machine -Y, on an A axis about +X). Needs a stated axis; the heights stay the radial component");
+        // #8249: the same choice as Rotary Flow's, with Tilt held off.
+        let r = super::off_tip::Rows { lead: lead_deg, lag: lag_deg, max_tilt: None, shift: lateral_shift };
+        super::off_tip::rows(ui, u, "rg_offtip", r, Some(super::off_tip::GUIDED_NO_TILT));
         super::rotary_page::leave_row(ui, u, stock_to_leave);
         super::rotary_page::stepdown_rows(ui, u, stepdown, max_passes, STEPDOWN_NEEDS);
         auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", (24.0 * tolerance.max(1e-9)).sqrt(), |ui, s| {
@@ -67,14 +68,6 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law");
         hint(ui, "the guides steer, they do not bound: the passes follow the picked guide chains' twist and cover the whole part along the axis (or the axial window), all the way round. Picks that share an end join into one guide; the Geometry tab names them Guide 1, Guide 2, ...");
         axial_window_editor(ui, u, axial_window);
-        hint(ui, "the tool stands on the radial from the axis: no lead or side tilt on this kind yet");
-        // A lead or side tilt stated by a project or MCP is refused at
-        // generate; the rows show only then, so it can be set to 0 here.
-        if *lead_deg != 0.0 || *lag_deg != 0.0 {
-            prop_row(ui, super::kind_editors::pose_rows::LEAD, |ui| num_unit(ui, lead_deg, "°"));
-            prop_row(ui, super::kind_editors::pose_rows::SIDE_TILT, |ui| num_unit(ui, lag_deg, "°"));
-            hint(ui, "stated by the project and refused at generate: set both to 0");
-        }
     }
     if tab == SEC_LEADS {
         pass_lead_editor(ui, u, pass_lead);
@@ -155,3 +148,26 @@ pub(super) fn pick_row(ui: &mut Ui, params: &OpParams) -> Option<egui::Response>
 #[cfg(test)]
 #[path = "tests/rotary_guided_stepdown_page.rs"]
 mod stepdown_page_tests;
+
+/// Rotary Flow's link style row (#5084, #5584), moved verbatim out of
+/// `multiaxis_page.rs` (the 400-line law); it sits here beside the
+/// shared lead editor since #8249 retired `rotary_flow_lean.rs`.
+pub(super) fn link_style_row(ui: &mut Ui, link_style: &mut camcraft_app::multiaxis::RotaryLinkStyle) {
+    let mut link_idx = match link_style {
+        camcraft_app::multiaxis::RotaryLinkStyle::Lift => 0,
+        camcraft_app::multiaxis::RotaryLinkStyle::Spiral => 1,
+        camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap => 2,
+    };
+    let before_link = link_idx;
+    prop_row(ui, "Link style", |ui| {
+        combo(ui, "rf_linkstyle", &mut link_idx, &["Lift", "Spiral", "Spiral lap"])
+    });
+    if link_idx != before_link {
+        *link_style = match link_idx {
+            1 => camcraft_app::multiaxis::RotaryLinkStyle::Spiral,
+            2 => camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap,
+            _ => camcraft_app::multiaxis::RotaryLinkStyle::Lift,
+        };
+    }
+    hint(ui, "Lift: every pass retracts onto the link cylinder and steps over, as always. Spiral: the tool stays in the cut - on a full band (both edges closed loops within the stepover) one continuous spiral advances one stepover per revolution, entering on the first edge and leaving on the second; on an open pair one ramp on the band surface advances one stepover per lap, and where the surface cannot certify the crossing, the Lift hop stands. Spiral lap: the lap+link ramp kept selectable, even on a full band. Refused on a machine whose C travel is limited (no link to unwind the C at)");
+}

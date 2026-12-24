@@ -156,3 +156,44 @@ fn the_writer_refuses_what_it_cannot_state() {
     }
     assert!(write_plan(dir.path(), &[]).is_err());
 }
+
+#[test]
+fn a_plan_needs_the_setup_frame() {
+    let dir = TempDir::new("plan-frame");
+    let plan = written(&dir);
+    for frame in [Some("world"), None] {
+        write_setup(&dir, Some(&plan));
+        edit_manifest(&dir, |m| match frame {
+            Some(f) => m["frame"] = json!(f),
+            None => {
+                m.as_object_mut().expect("manifest").remove("frame");
+            }
+        });
+        let why = load(&dir).expect_err("refused").to_string();
+        assert!(why.contains("plan: needs the manifest frame \"setup\""), "{why}");
+    }
+    // A bundle with no plan keeps any frame.
+    write_setup(&dir, None);
+    edit_manifest(&dir, |m| m["frame"] = json!("world"));
+    assert_eq!(load(&dir).expect("loads").provenance.frame, "world");
+}
+
+#[test]
+fn a_plan_tool_listed_two_times_is_refused() {
+    let dir = TempDir::new("plan-twice");
+    let plan = written(&dir);
+    write_setup(&dir, Some(&plan));
+    let tool = json!({ "number": 3, "name": "a", "dia_mm": 6.0 });
+    let other = json!({ "number": 5, "name": "b", "dia_mm": 4.0 });
+    let tools = json!({ "units": "mm", "source_units": "mm", "tools": [tool, other, tool] });
+    dir.write("tools.json", tools.to_string().as_bytes());
+    let why = load(&dir).expect_err("refused").to_string();
+    assert!(why.contains("tools.json does not list tool 3 exactly once"), "{why}");
+}
+
+fn edit_manifest(dir: &TempDir, change: impl FnOnce(&mut Value)) {
+    let file = dir.path().join("setup.json");
+    let mut setup: Value = serde_json::from_slice(&std::fs::read(file).expect("setup")).expect("json");
+    change(&mut setup["sim_bundle"]);
+    dir.write("setup.json", setup.to_string().as_bytes());
+}

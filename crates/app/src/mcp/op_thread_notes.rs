@@ -53,8 +53,12 @@ fn notes_of(env: &Env, key: &str, seen: &mut Seen) -> Option<Vec<Value>> {
                         "hole": i + 1,
                         "thread": t.label,
                         "thread_id": t.id,
-                        "replaced": false,
-                        "note": format!("this hole holds modeled thread {}, not replaced yet", t.label),
+                        "replaced": t.replaced,
+                        "note": if t.replaced {
+                            format!("this hole is the tap-drill bore of thread {}, which replaced the modeled thread", t.label)
+                        } else {
+                            format!("this hole holds modeled thread {}, not replaced yet", t.label)
+                        },
                     }));
                 }
             }

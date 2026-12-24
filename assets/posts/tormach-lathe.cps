@@ -299,7 +299,7 @@ function joinDash(parts) {
 // keyword in any case (LinuxCNC G-code manual, "Comments", "Messages",
 // "Probe Logging", "Logging", "Debug Messages"). A comment whose text
 // would open with one is led by "- ", so user text stays inert.
-var ACTIVE = /^\s*(MSG|DEBUG|PRINT|LOG|LOGOPEN|LOGAPPEND|LOGCLOSE|PROBEOPEN|PROBECLOSE|ABORT|AXIS|PY|PYRUN)\b/i;
+var ACTIVE = ACTIVE_COMMENT; // #8170: the PRELUDE's one rule, RPY and pyreload included
 function note(s) { block(["(" + (ACTIVE.test(s) ? "- " + s : s) + ")"]); }
 function commentParam(name, value) {
   if (name === "SetupName") setupName = clean(value);

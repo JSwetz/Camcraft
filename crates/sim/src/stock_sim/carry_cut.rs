@@ -93,7 +93,9 @@ impl Cut {
     /// Ambiguous surface intervals remain material, including sub-cell skins.
     pub(super) fn keep(&self, x: f64, y: f64, span: Span, budget: &mut usize, out: &mut Vec<Span>) -> Result<(), String> {
         let (p, direction) = self.frame.ray(x, y);
-        if direction[2] != 0.0 {
+        // Along the cutter's own axis: its floor. A slanted ray (#5435)
+        // takes the subdivision below, a level one the flat span.
+        if direction[0] == 0.0 && direction[1] == 0.0 {
             let floor = self.profile.floor(p.x, p.y);
             if floor == f64::INFINITY {
                 out.push(span);
@@ -109,14 +111,18 @@ impl Cut {
             }
             return Ok(());
         }
-        if self.profile.straight_flat() {
+        if direction[2] == 0.0 && self.profile.straight_flat() {
             match self.profile.flat_span(p, direction) {
                 Some(removed) => out.extend(minus(vec![span], removed)),
                 None => out.push(span),
             }
             return Ok(());
         }
-        if let Some(kept) = self.level_flat_keep(span, p, direction) {
+        // The section's chord holds along a level ray only: a slanted one
+        // leaves the section's band, so it takes the subdivision (#5435).
+        if direction[2] == 0.0
+            && let Some(kept) = self.level_flat_keep(span, p, direction)
+        {
             out.extend(kept);
             return Ok(());
         }

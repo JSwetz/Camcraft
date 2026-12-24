@@ -749,9 +749,9 @@ pub enum OpParams {
         /// still authors the pass spacing and the verdict budget. See
         /// [`camcraft_motion::finishing3d::chord_budget`].
         chord_tolerance: Option<f64>,
+        stock_to_leave: f64, // #8072: mm a ball leaves along the normal; 0 is every older file
         clearance_z: Height,
-        /// Hop plane between rings of one level; `None` hops to
-        /// clearance, like the pocket family.
+        /// Hop plane between rings of one level; `None`: clearance.
         retract_z: Option<Height>,
         /// Tip-Z of the first (highest) ring.
         top_z: Height,
@@ -1125,6 +1125,12 @@ pub enum OpParams {
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
+        /// #7479: the tangential lead-in and lead-out where a radial
+        /// plunge or lift joins a ring (`RotaryLead`, the 2D Contour's
+        /// lead kind and radius). `None` (every older file) is today's
+        /// program, bit for bit; a lead that is not proven is left out
+        /// with a note.
+        pass_lead: crate::multiaxis::RotaryLead,
         /// #2772 parts 1-2: the op's own stated rotation axis, a
         /// DIRECTION (a ratio, never unit-scaled - the machine
         /// file's own law for its `axis` vector) through the
@@ -1183,6 +1189,9 @@ pub enum OpParams {
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
+        /// #7479: the tangential lead of each pass - see
+        /// [`Self::RotaryContour`]`'s `pass_lead`.
+        pass_lead: crate::multiaxis::RotaryLead,
         /// #2772 parts 1-2: the op's own stated rotation axis - see
         /// [`Self::RotaryContour`]`'s `stated_axis`.
         stated_axis: Option<[f64; 3]>,

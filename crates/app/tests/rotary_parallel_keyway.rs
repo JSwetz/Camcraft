@@ -63,6 +63,7 @@ fn keyed_bar_toolpath() -> Toolpath {
     h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 20.4, height: 60.0 }, loc).expect("bar stock"));
     h.execute(&world, ImportModel::from_mesh("key", Mesh::from_facets(keyway_bar())));
     let op = OpParams::RotaryParallel {
+        pass_lead: Default::default(),
         tolerance: 0.1,
         chord_tolerance: None,
         stepover: Some(1.5),

@@ -50,10 +50,7 @@ fn resolve_box_tile(
     work: &mut ScanWork,
 ) {
     let [x, y, z] = bounds;
-    // The verdict is settled once one region holds steel past tol: stop.
-    // The depth reported is then the deepest the column reads proved (the
-    // `worst` the scan is seeded with), or, when the columns found none, the
-    // first exact region past tol. Pass or fail never changes.
+    // The settled verdict (law of `carried_boundary_scan`).
     if worst.is_some_and(|w| w > tol) {
         return;
     }
@@ -104,8 +101,7 @@ fn resolve_box_tile(
 /// Refine a box-vs-carried-stock check over sub-pitch boundaries when
 /// continuous history is retained. With its own [`SCAN_WORK_BUDGET`]; a
 /// spent budget answers the box's whole reach into the stock (#7147).
-/// Stops once the verdict is settled: the result is the seed `worst` when
-/// it is already past `tol`, else the first exact region past `tol`.
+/// Stops at the settled verdict (law of `carried_boundary_scan`).
 #[must_use]
 pub fn boundary_box_penetration(body: &Body, b: &FixtureBox, worst: Option<f64>) -> Option<f64> {
     let mut work = ScanWork::new(SCAN_WORK_BUDGET);

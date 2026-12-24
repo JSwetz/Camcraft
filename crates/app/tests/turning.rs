@@ -40,6 +40,8 @@ mod turning_contour_stock;
 mod turning_face_approach;
 #[path = "turning/face_seed.rs"]
 mod turning_face_seed;
+#[path = "turning/new_op_source.rs"]
+mod turning_new_op_source;
 #[path = "turning/form.rs"]
 mod turning_form;
 #[path = "turning/final_picks.rs"]

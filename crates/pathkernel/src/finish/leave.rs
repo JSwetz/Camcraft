@@ -185,9 +185,9 @@ pub(super) fn lower(cuts: &[Vec<Point2>], laps: &Grid, limit: f64) -> Result<(f6
     Ok(best)
 }
 
-/// The loops of `r` as closed polylines (the first point repeated).
-pub(super) fn closed(r: &Region) -> Vec<Vec<Point2>> {
-    r.loops().iter().map(Loop::points).filter(|p| !p.is_empty()).map(|p| p.iter().chain(p.first()).copied().collect()).collect()
+/// The loops as closed polylines (the first point repeated).
+pub(super) fn closed<'a>(loops: impl IntoIterator<Item = &'a Loop>) -> Vec<Vec<Point2>> {
+    loops.into_iter().map(Loop::points).filter(|p| !p.is_empty()).map(|p| p.iter().chain(p.first()).copied().collect()).collect()
 }
 
 #[cfg(test)]

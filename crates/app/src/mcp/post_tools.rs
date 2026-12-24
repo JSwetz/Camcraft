@@ -266,6 +266,8 @@ pub(super) fn post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
     }
     // #7222: the posted program's time by operation, as get_job reads it.
     out["program_time"] = crate::program_time::program(env.session.world()).to_json();
+    // #7223: minimum signed distances from tools/holders to fixtures.
+    out["fixture_clearance"] = crate::fixture_clearance::program(env.session.world()).to_json();
     Ok(out)
 }
 

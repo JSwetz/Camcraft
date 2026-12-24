@@ -85,7 +85,7 @@ fn draggable(state: &State) -> Option<(String, Entity)> {
 /// The one selected, shown part - the body a Move or a Rotate handle grabs
 /// (#1198 b, #2047). None for no selection, several, a fixture or the stock.
 pub(crate) fn one_part(state: &State) -> Option<(String, Entity)> {
-    if matches!(state.pane_target(), UiTarget::ModelGroup(_)) {
+    if state.play_elsewhere || matches!(state.pane_target(), UiTarget::ModelGroup(_)) {
         return None;
     }
     let mut picked = model::model_entities(&state.world).into_iter().filter(|(name, e)| {

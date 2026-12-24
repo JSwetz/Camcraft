@@ -24,6 +24,7 @@
 //! tracing of implicit surfaces). No vendor material consulted.
 
 use super::carry::{Body, LatticeTurn};
+use super::carry_exact::Frame;
 use super::cut::SimOp;
 use super::deviate::Deviation;
 use super::dexel::Dexel;
@@ -214,7 +215,11 @@ impl CarriedStock {
     /// `Body::carry`'s (a lattice the image cannot hold).
     pub fn carry(self, turn: &LatticeTurn) -> Result<CarriedStock, String> {
         Ok(match self {
-            CarriedStock::Column(b) => CarriedStock::Column(b.carry(turn)?),
+            CarriedStock::Column(b) => {
+                let mut out = b.carry(turn)?;
+                out.memory = std::sync::Arc::new(b.memory_through(Frame::lattice(turn), false));
+                CarriedStock::Column(out)
+            }
             CarriedStock::Field(f) => CarriedStock::Field(Box::new((*f).carry(turn))),
         })
     }
@@ -241,7 +246,9 @@ impl CarriedStock {
                 let mut dex = b.dex.clone();
                 super::cut::simulate(&mut dex, ops)?;
                 if let Some(h) = dex.history.as_ref().filter(|h| h.active) {
-                    *b = h.read(b.floor_judged()).map_err(StockError::Invalid)?;
+                    let mut read = h.read(b.floor_judged()).map_err(StockError::Invalid)?;
+                    read.memory = std::mem::take(&mut b.memory);
+                    *b = read;
                 } else { b.dex = dex; }
                 Ok(())
             }
@@ -265,7 +272,10 @@ impl CarriedStock {
     pub fn into_body(self) -> Result<Body, String> {
         match self {
             CarriedStock::Column(b) => match b.dex.history.as_ref().filter(|h| h.active) {
-                Some(h) => h.read(b.floor_judged()),
+                Some(h) => h.read(b.floor_judged()).map(|mut read| {
+                    read.memory = b.memory.clone();
+                    read
+                }),
                 None => Ok(b),
             },
             CarriedStock::Field(f) => f.body(),

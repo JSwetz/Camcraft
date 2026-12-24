@@ -9,7 +9,8 @@ use crate::state::State;
 /// typed name is not) and its eye is on.
 pub(crate) fn operation_shown(state: &State) -> bool {
     let name = &state.op_ui.name;
-    !name.is_empty()
+    // #8304: a playback shows one setup, and the planes of another have no place in it.
+    !name.is_empty() && !crate::play_setup::elsewhere(state, name)
         && !state.hidden_paths.contains(name)
         && model::find_by_name(&state.world, name).is_some_and(|e| model::operation_of(&state.world, &e).is_some())
 }

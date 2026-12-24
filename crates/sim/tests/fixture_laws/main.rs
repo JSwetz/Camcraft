@@ -3,6 +3,7 @@
 //! module keeps its own provenance and Gate map.
 
 mod c_axis_fixture;
+mod clearance_7223;
 mod fixture_arc_sagitta;
 mod fixture_mesh;
 mod fixture_mesh_column;
@@ -21,6 +22,7 @@ mod posed_fixture;
 mod posed_fixture_midpose;
 mod sim_bundle;
 mod sim_bundle_plan;
+mod sim_bundle_tools;
 mod turning_chain;
 mod undercut_fixture_envelope;
 mod urdf_fixture;

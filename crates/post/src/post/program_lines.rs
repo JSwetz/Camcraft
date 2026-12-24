@@ -1,7 +1,9 @@
 //! Shared validation and emission helper for user-supplied
 //! `programStartLines` / `programEndLines` post options (#7217).
 //!
-//! Provenance: RS-274 / ISO 6983 tracked machine-state words per #7216/#7217;
+//! Provenance: RS-274 / ISO 6983 tracked machine-state words per #7216/#7217,
+//! LinuxCNC remap manual and G-code overview, grblHAL wiki (active
+//! comments: `py,`, `abort,`, the log and probe files) per #7992;
 //! original clean-room JS prelude helper.
 
 /// Appended to [`super::js::PRELUDE`]: plain JS, no host calls.
@@ -14,7 +16,20 @@
 /// (`N10G1X5`, `G1.`, `G01X5`). First, each character of the line, also in
 /// a comment, must be printable ASCII or a tab: the line is written as it
 /// is, and a control that reads a carriage return (or U+2028, U+0085 ...)
-/// as the end of a block would run the words after it. After the `( ... )`
+/// as the end of a block would run the words after it. Then each `( ... )`
+/// comment is refused (#7992) whose text, with its spaces removed and in
+/// any case, starts with:
+/// - `PY`: LinuxCNC runs the Python text of a `py,` hot comment (remap
+///   manual); each other word of this family (`pyrun,`, `pyreload`) too;
+/// - `ABORT,`: it stops the program (LinuxCNC remap manual; grblHAL wiki
+///   "Expressions and flow control", error 253);
+/// - `RPY`: a LinuxCNC comment that sets the orientation of later moves;
+/// - `LOGOPEN`, `LOGAPPEND`, `PROBEOPEN`: they open a file on the control
+///   at a path typed in the line, and `LOGOPEN` empties it (LinuxCNC G-code
+///   overview).
+///
+/// `MSG`, `DEBUG`, `PRINT`, `LOG,`, `LOGCLOSE`, `PROBECLOSE` and each other
+/// comment pass. After the `( ... )`
 /// comments are removed, the whole line must be made of these words, else
 /// it is refused:
 /// - `N` with a number (a line number);
@@ -40,6 +55,11 @@ function programLineForbiddenWord(line) {
   if (odd !== null) {
     var code = odd[0].charCodeAt(0).toString(16).toUpperCase();
     return "character U+" + ("0000" + code).slice(-4);
+  }
+  var comments = line.match(/\([^)]*\)/g) || [];
+  for (var c = 0; c < comments.length; c++) {
+    var body = comments[c].slice(1, -1).replace(/\s+/g, "").toUpperCase();
+    if (/^(PY|ABORT,|RPY|LOGOPEN|LOGAPPEND|PROBEOPEN)/.test(body)) return "comment that the control runs: " + comments[c];
   }
   var text = line.replace(/\([^)]*\)/g, " ").toUpperCase();
   var semi = text.indexOf(";");

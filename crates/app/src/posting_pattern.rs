@@ -157,6 +157,17 @@ pub(super) fn plan(world: &World, ops: &[(String, Entity)]) -> Result<Vec<Unit>,
     Ok(out)
 }
 
+/// Each section of the program as its operation and the shifts of the copies
+/// it cuts: one zero shift outside a folder. A folder that the post refuses
+/// ([`pattern_problems`] names it) leaves the members at their own place.
+pub(crate) fn placed_sections(world: &World, ops: &[(String, Entity)]) -> Vec<(String, Entity, Vec<[f64; 3]>)> {
+    let own = || vec![[0.0; 3]];
+    match plan(world, ops) {
+        Ok(units) => units.into_iter().map(|u| (u.name, u.entity, if u.offsets.is_empty() { own() } else { u.offsets })).collect(),
+        Err(_) => ops.iter().map(|(n, e)| (n.clone(), *e, own())).collect(),
+    }
+}
+
 /// The pattern clause of the verification gate: each shifted copy of a
 /// member is judged against its setup's machine travel and fixtures,
 /// as copy 1 is by the program's own clauses, and a 3D Finish copy also

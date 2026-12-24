@@ -31,6 +31,7 @@ mod params;
 mod plasma;
 mod sinker;
 mod sane;
+mod sane_microlift;
 // #6462: the Rotary Guided door, dispatched from `sane`.
 mod sane_rotary_guided;
 pub use sane_rotary_guided::window_sane as rotary_guided_window_sane;

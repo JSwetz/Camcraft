@@ -122,7 +122,8 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         None => operation::free_name(env.session.world(), label).ok_or_else(|| format!("no free name for {label}"))?,
     };
     let src = match opt_str(a, "source")? {
-        None => SrcRef::Stock,
+        // #8332: a turning kind takes the one part, as the ribbon's does.
+        None => operation::seed_source(env.session.world(), kind),
         Some(s) if s.eq_ignore_ascii_case("stock") => SrcRef::Stock,
         Some(s) => SrcRef::Entity(s.to_owned()),
     };

@@ -374,7 +374,7 @@ pub(crate) fn not_entered(world: &World, steps: &mut Vec<Option<String>>, name: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::{ActivateSetup, CreateSetup, History, ImportModel, SetSetupRelative, SetSetupStockSource, SetStock};
+    use crate::commands::{ActivateSetup, CreateSetup, History, ImportModel, SetSetupMachine, SetSetupStockSource, SetStock};
     use crate::geometry::{Point3, cube};
     use crate::stock::StockShape;
     use crate::world::new_world;
@@ -392,7 +392,7 @@ mod tests {
         let stock = SetStock::new(&world, StockShape::Box { dx: 20.0, dy: 20.0, dz: 10.0 }, Default::default()).expect("stock");
         h.execute(&world, stock);
         assert!(carried_origin_has_stock(&world, Some("Setup2")));
-        h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [30.0, 0.0, 0.0]).expect("skew"));
+        h.execute(&world, SetSetupMachine::builtin(&world, "Setup2", "Tormach 770M").expect("a machine change: refused (#404)"));
         assert!(carried_origin_stock(&world, Some("Setup2")).is_none());
         assert!(carried_origin_has_stock(&world, Some("Setup2")));
     }

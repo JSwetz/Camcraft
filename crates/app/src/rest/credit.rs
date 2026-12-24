@@ -76,6 +76,17 @@ pub(crate) fn of(tool: &Tool, params: &OpParams) -> Option<Credit> {
     }
 }
 
+/// The cot of the half point angle of a pointed `tool` (a drill, a spot drill or a taper with its own
+/// `tip_angle` in (0, 180)); `None` for any other tool or a point it does not state.
+pub(crate) fn point_cot(tool: &Tool) -> Option<f64> {
+    matches!(tool.kind, ToolKind::Taper | ToolKind::Drill | ToolKind::SpotDrill)
+        .then_some(tool.tip_angle)
+        .filter(|a| a.is_finite() && *a > 0.0 && *a < 180.0)
+        .map(|a| (a.to_radians() * 0.5).tan())
+        .filter(|x| x.is_finite() && *x > 0.0)
+        .map(|x| 1.0 / x)
+}
+
 /// `moves` with the tip raised by `lift` along each move's tool axis: the path of the credited column.
 pub(super) fn raised(moves: &[Move], lift: f64) -> Cow<'_, [Move]> {
     if lift == 0.0 {

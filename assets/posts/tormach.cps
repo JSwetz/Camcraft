@@ -57,8 +57,8 @@ declaredOptions = {
   probeLogFile: { type: "string", title: "Probe results log file", group: "Probing", description: "File name for the probe result summary (LOGOPEN / LOG); empty writes the summary on screen only", default: "" },
   recordVideo: { type: "boolean", title: "Record video", group: "Header & comments", description: "Start USB camera recording (M301) after the program header and stop (M302) before M30 (PathPilot 2.10.0+)", default: false },
   photoAtEnd: { type: "boolean", title: "Photo at the end", group: "Header & comments", description: "Take a USB camera picture (M303) before stopping video (M302) at program end", default: false },
-  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
-  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; a comment that starts with py, rpy, logopen, logappend, probeopen or 'abort,' and each other word are refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; a comment that starts with py, rpy, logopen, logappend, probeopen or 'abort,' and each other word are refused)", default: "" },
   // #7148: keep a job in one belt range of the machine (.mch spindle.ranges).
   spindleRange: {
     type: "enum",
@@ -417,7 +417,7 @@ function joinDash(parts) {  // the non-empty parts, " - " between
 // keyword in any case (LinuxCNC G-code manual, "Comments", "Messages",
 // "Probe Logging", "Logging", "Debug Messages"). A comment whose text
 // would open with one is led by "- ", so user text stays inert.
-var ACTIVE = /^\s*(MSG|DEBUG|PRINT|LOG|LOGOPEN|LOGAPPEND|LOGCLOSE|PROBEOPEN|PROBECLOSE|ABORT|AXIS|PY|PYRUN)\b/i;
+var ACTIVE = ACTIVE_COMMENT; // #8170: the PRELUDE's one rule, RPY and pyreload included
 function note(s) { block(["(" + (ACTIVE.test(s) ? "- " + s : s) + ")"]); }
 // Program notes use this dialect without truncating the stated bound.
 function onComment(s) { note(commentText(s)); }

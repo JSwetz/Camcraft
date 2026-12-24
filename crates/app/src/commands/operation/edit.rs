@@ -210,9 +210,9 @@ impl EditOperationParams {
             slot_gate(world, prev.setup.as_deref(), &prev.src, &params, &prev.tool)?;
         }
         // #1531: a pattern edit meets the 3D Finish pattern law for the
-        // mounted tool.
-        if let (OpParams::Finish3D { pattern, .. }, OpParams::Finish3D { pattern: p0, .. }) = (&params, &prev.params)
-            && pattern != p0
+        // mounted tool; #8072: so does an edit of the stock to leave.
+        if let (OpParams::Finish3D { pattern, stock_to_leave, .. }, OpParams::Finish3D { pattern: p0, stock_to_leave: l0, .. }) = (&params, &prev.params)
+            && (pattern != p0 || stock_to_leave != l0)
             && let Some(msg) = crate::operation::finish3d_tool::door(world, &params, &prev.tool)
         {
             return Err(CommandError::Invalid(msg));

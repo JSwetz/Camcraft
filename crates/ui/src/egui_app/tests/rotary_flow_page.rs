@@ -89,15 +89,15 @@ fn the_flow_passes_tab_draws_the_axis_group_the_band_rows_and_the_guide_hint() {
     // The stated rotation axis group, armed and off like the twins'.
     assert!(h.query_by_label("Stated rotation axis").is_some(), "the axis group is drawn");
     // The band rows are named and editable.
-    for label in ["Stepover", "Link style", "Tool lead angle", "Side tilt angle", "Max tilt", "Cusp height"] {
+    for label in ["Stepover", "Link style", super::super::off_tip::ROW, "Cusp height"] {
         let row = h.get_by_role_and_label(egui::accesskit::Role::Label, label);
         assert!(!row.accesskit_node().is_disabled(), "{label} is enabled");
     }
     h.get_by_label("Stepover");
     let spin = h.query_all_by(|n| n.role() == Role::SpinButton).count();
-    // Stepover is Auto by default (no spin), so 4: the pose trio and the
-    // cusp height row.
-    assert!(spin >= 4, "the number rows draw spin buttons: {spin}");
+    // Stepover is Auto by default (no spin), and the tip choice is Off
+    // (#8249: no pose rows), so 2: the stock to leave and the cusp height.
+    assert!(spin >= 2, "the number rows draw spin buttons: {spin}");
     // The guide hint rides the preceding row's hover, like every hint.
     h.ctx
         .style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
@@ -351,13 +351,17 @@ fn the_link_style_row_draws_and_writes_spiral_back_into_the_draft() {
     }
 }
 
-/// #6037: the Lateral shift row is named on the Passes tab and reads
-/// the seed's 0 - deleting the row goes red here.
+/// #6037, #8249: the seed's shift is 0, so the choice reads Off and no
+/// Lateral shift row draws; a stated shift reads Shift and draws it -
+/// deleting the row goes red here.
 #[test]
 fn the_lateral_shift_row_draws_on_the_passes_tab_with_the_seed_zero() {
-    let mut h = page(opened_flow());
+    let mut h = page(super::off_tip_page::flow_with(0.0, 0.0, 1.0));
     h.run();
     h.get_by_role_and_label(egui::accesskit::Role::Label, "Lateral shift");
+    let mut h = page(opened_flow());
+    h.run();
+    assert!(h.query_by_role_and_label(egui::accesskit::Role::Label, "Lateral shift").is_none(), "Off: no row");
     match &h.state().op_ui.params {
         OpParams::RotaryFlow { lateral_shift, .. } => assert_eq!(*lateral_shift, 0.0, "the seed is unshifted"),
         _ => panic!("the draft is not a Rotary Flow"),

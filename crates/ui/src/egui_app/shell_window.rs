@@ -214,7 +214,7 @@ impl Shell {
                 .map_err(|_| "viewport3d pipeline creation aborted".to_string())
         };
         let gpu_init::Bring { surface, adapter, device, queue, config, built: mut view } =
-            match gpu_init::bring_up(&window, &self.gpu_pick, self.gpu_want.as_deref(), build) {
+            match gpu_init::bring_up(&window, el.owned_display_handle(), &self.gpu_pick, self.gpu_want.as_deref(), build) {
                 Ok(b) => b,
                 Err(err) => {
                     refuse_dialog(&err);

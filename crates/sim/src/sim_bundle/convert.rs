@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use super::schema::{
-    finite_vec3, pick_mm, AnalyticStock, AnalyticStockShape, BundleHolder, BundleTool,
+    finite_vec3, pick_mm, AnalyticStock, AnalyticStockShape, BundleHolder, BundleTool, BundleToolKind,
     FixtureStatus, HolderSegment, LengthUnit, RawAnalyticStock, RawBundleManifest, RawHolder,
     RawToolEntry, RawWcsFrame, WcsFrame,
 };
@@ -209,12 +209,18 @@ pub(super) fn convert_tools(raw_tools: &[RawToolEntry]) -> Result<Vec<BundleTool
     for (i, t) in raw_tools.iter().enumerate() {
         let p = format!("tools[{i}]");
         let holder = t.holder.as_ref().map(|h| convert_holder(&format!("{p}.holder"), h)).transpose()?;
+        let dia_mm = check_opt_nonneg(&format!("{p}.dia_mm"), pick_mm(t.dia_mm, t.dia_in))?;
+        let corner_radius_mm =
+            check_opt_nonneg(&format!("{p}.corner_radius_mm"), pick_mm(t.corner_radius_mm, t.corner_radius_in))?;
+        let (kind, tip_angle_deg) = convert_kind(&p, t, dia_mm, corner_radius_mm)?;
         out.push(BundleTool {
             number: t.number,
             name: t.name.clone(),
-            dia_mm: check_opt_nonneg(&format!("{p}.dia_mm"), pick_mm(t.dia_mm, t.dia_in))?,
+            kind,
+            tip_angle_deg,
+            dia_mm,
             shank_dia_mm: check_opt_nonneg(&format!("{p}.shank_dia_mm"), pick_mm(t.shank_dia_mm, t.shank_dia_in))?,
-            corner_radius_mm: check_opt_nonneg(&format!("{p}.corner_radius_mm"), pick_mm(t.corner_radius_mm, t.corner_radius_in))?,
+            corner_radius_mm,
             loc_mm: check_opt_nonneg(&format!("{p}.loc_mm"), pick_mm(t.loc_mm, t.loc_in))?,
             flute_length_mm: check_opt_nonneg(&format!("{p}.flute_length_mm"), pick_mm(t.flute_length_mm, t.flute_length_in))?,
             shoulder_length_mm: check_opt_nonneg(&format!("{p}.shoulder_length_mm"), pick_mm(t.shoulder_length_mm, t.shoulder_length_in))?,
@@ -228,6 +234,44 @@ pub(super) fn convert_tools(raw_tools: &[RawToolEntry]) -> Result<Vec<BundleTool
         });
     }
     Ok(out)
+}
+
+/// Lengths closer than this (mm) are one length.
+const AGREE: f64 = 1e-6;
+
+/// The stated kind and point angle of a tool. A shape that the record states two ways is
+/// refused: a reader that took the wrong one would cut the wrong solid.
+fn convert_kind(
+    p: &str, t: &RawToolEntry, dia: Option<f64>, corner: Option<f64>,
+) -> Result<(Option<BundleToolKind>, Option<f64>), SimBundleError> {
+    let bad = |field: &str, reason: String| SimBundleError::InvalidField { label: format!("{p}.{field}"), reason };
+    let kind = match t.kind.as_deref() {
+        None => None,
+        Some(word) => Some(BundleToolKind::ALL.into_iter().find(|k| k.as_str() == word).ok_or_else(|| {
+            let words = BundleToolKind::ALL.map(BundleToolKind::as_str).join(", ");
+            bad("kind", format!("{word:?} is not a tool kind of the bundle ({words})"))
+        })?),
+    };
+    if kind == Some(BundleToolKind::Drill) {
+        let angle = t.tip_angle_deg.ok_or_else(|| bad("tip_angle_deg", "a drill states no point angle".to_owned()))?;
+        if !(angle > 0.0 && angle < 180.0) {
+            return Err(bad("tip_angle_deg", format!("a drill's included point angle must be over 0 and under 180 degrees, got {angle}")));
+        }
+    } else if t.tip_angle_deg.is_some() {
+        return Err(bad("tip_angle_deg", "a point angle is stated for a tool whose kind is not drill".to_owned()));
+    }
+    if let (Some(kind), Some(corner)) = (kind, corner) {
+        let radius = dia.map(|d| 0.5 * d);
+        let fits = match kind {
+            BundleToolKind::EndMill | BundleToolKind::Drill => corner <= AGREE,
+            BundleToolKind::BallNose => radius.is_none_or(|r| (corner - r).abs() <= AGREE),
+            BundleToolKind::BullNose => radius.is_none_or(|r| corner <= r + AGREE),
+        };
+        if !fits {
+            return Err(bad("kind", format!("kind {} contradicts corner_radius_mm {corner}", kind.as_str())));
+        }
+    }
+    Ok((kind, t.tip_angle_deg))
 }
 
 fn convert_holder(label: &str, h: &RawHolder) -> Result<BundleHolder, SimBundleError> {

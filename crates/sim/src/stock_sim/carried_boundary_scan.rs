@@ -1,6 +1,12 @@
 //! Sub-pitch carried-stock workholding checks over continuous history (#1580).
 //! Provenance: adaptive spatial subdivision (k-d bisection) pairing continuous stock
 //! classification against box AABBs and closed fixture meshes.
+//!
+//! **The settled verdict** (box and mesh scan alike): a scan stops once one
+//! region holds steel past the contact tolerance. The depth reported is then
+//! the deepest the column reads proved (the `worst` the scan is seeded with),
+//! or, when the columns found none, the first exact region past the
+//! tolerance. Pass or fail never changes.
 
 #[path = "carried_boundary_scan_box.rs"]
 mod box_scan;
@@ -123,10 +129,7 @@ impl<'a> MeshQuery<'a> {
 
     fn resolve(&self, bounds: [(f64, f64); 3], inside: bool, prefer_x: bool, budget: &mut u64, worst: &mut Option<f64>, work: &mut ScanWork) {
         let [x, y, z] = bounds;
-        // The verdict is settled once one region holds steel past tol: stop.
-        // The depth reported is then the deepest the column reads proved (the
-        // `worst` the scan is seeded with), or, when the columns found none, the
-        // first exact region past tol. Pass or fail never changes.
+        // The settled verdict (module law).
         if worst.is_some_and(|w| w > self.tol) {
             return;
         }
@@ -238,8 +241,7 @@ impl<'a> MeshQuery<'a> {
 /// Resolve sub-pitch side-face and step contact between `mesh` (with world
 /// AABB `b`) and `body` when continuous history is retained. With its own
 /// [`SCAN_WORK_BUDGET`]; a spent budget answers the box's whole reach.
-/// Stops once the verdict is settled: the result is the seed `worst` when
-/// it is already past `tol`, else the first exact region past `tol`.
+/// Stops at the settled verdict (module law).
 #[must_use]
 pub fn boundary_mesh_penetration(
     body: &Body,

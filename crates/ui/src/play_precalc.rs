@@ -88,7 +88,7 @@ pub const UNCUT_STOCK_WORDS: &str = "Uncut stock shown (display only)";
 /// stock is drawn in its place.
 #[must_use]
 pub fn stock_drawn_uncut(state: &State) -> bool {
-    state.program_sim.is_none() && !matches!(state.field_view, Some(Ok(_))) && !state.active_stock_hidden()
+    crate::play_setup::verdict(state).is_none() && !matches!(state.field_view, Some(Ok(_))) && !state.active_stock_hidden()
 }
 
 /// The refusal of a program that crosses setups, while the simulation

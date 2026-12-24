@@ -37,16 +37,12 @@ declaredOptions = {
     title: "Sequence numbers",
     group: "Format",
     description: "Where to emit optional N-word line numbers",
-    choices: [
-      { id: "off", title: "Off" },
-      { id: "every-block", title: "Every block" },
-      { id: "tool-change", title: "On tool change" },
-      { id: "op-start", title: "On operation start" },
-    ],
+    choices: [{ id: "off", title: "Off" }, { id: "every-block", title: "Every block" }, { id: "tool-change", title: "On tool change" }, { id: "op-start", title: "On operation start" }],
     default: "off",
   },
   sequenceNumberStart: { type: "integer", title: "First sequence number", group: "Format", description: "Starting N number", min: 1, max: 999999, default: 10 },
   sequenceNumberIncrement: { type: "integer", title: "Sequence number increment", group: "Format", description: "Step between sequence numbers", min: 1, max: 10000, default: 10 },
+  trailingZeroes: { type: "boolean", title: "Trailing zeroes", group: "Format", description: "Write every decimal place (X8.000 in G21, X1.0000 in G20; F 1/2 and dwell 2 places) instead of X8.", default: false },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R instead of I/J/K on non-full-circle arcs (full circles with R are refused)", default: false },
   cycleRetract: {
     type: "enum",
@@ -75,7 +71,7 @@ declaredOptions = {
 
 // ---------------------------------------------------------------- state
 var EPS = 1e-6;
-var inch = false;
+var inch = false, padZeroes = false;
 var seqNo = 10;
 var seqStep = 10;
 var seqMode = "off";
@@ -140,9 +136,12 @@ function writeComment(s) {
 function onComment(s) { writeComment(s); }
 
 // Decimal point rule (Mill-Operator p. 267): every length, cycle Q/P/L, and F word carries a decimal point.
+// Trailing zeroes (#8274, option off by default): the manual's own examples use both forms, X2 and
+// X2.0 (Mill-Operator v4.20 sec. 12.2 "G01 X2 Y3 Z4", sec. 12.3 "G02 X2.0 Y1.0 I-1.0 J0.0 Z0.0").
 function scale(v) { return inch ? Number(v) / 25.4 : Number(v); }
 function dec(v, dp) {
   var s = formatUnit(v, dp);
+  if (padZeroes) s = Number(s).toFixed(dp);
   if (s.indexOf(".") < 0) s += ".";
   return s;
 }
@@ -292,6 +291,7 @@ function onOpen() {
   seqMode = String(opt("showSequenceNumbers", "off"));
   seqNo = Number(opt("sequenceNumberStart", 10)) || 10;
   seqStep = Number(opt("sequenceNumberIncrement", 10)) || 10;
+  padZeroes = Boolean(opt("trailingZeroes", false));
 
   if (typeof program !== "undefined" && program && program.numbered) {
     var num = Math.round(Number(program.number));

@@ -306,12 +306,14 @@ earlier setup left, not the raw stock. CamCraft refuses that choice by
 name when it cannot verify the carry, for example between setups on
 different machines.
 
-A side-on setup can carry the earlier stock through a quarter turn
-(90 degrees about X or Y). Turns must be quarter turns about X, Y or Z;
-a skew turn is refused with both setup names. For a side-on carry the
-column simulation keeps a conservative hull: it can retain extra material,
-but never removes material merely because the setup turned. Read the
-carry note in the verification report.
+A side-on setup can carry the earlier stock through any turn about X, Y or Z,
+not only a quarter turn (90 degrees): a 30 degree trunnion tilt and a skew
+turn carry as well. What stays refused, by name, is a carry between setups
+on different machines, a turn that mirrors the part, a carry on a machine
+that is not a mill, and a tilted turn on stock that the field engine holds.
+For a side-on carry the column simulation keeps a conservative hull: it can
+retain extra material, but never removes material merely because the setup
+turned. Read the carry note in the verification report.
 
 When the cut history is too large to read exactly (the columns times the
 cuts pass ten million), as after a whole-model rough, a side-on setup is
@@ -323,8 +325,8 @@ the part. Any other refusal of the exact read, such as non-finite
 geometry, still refuses by name.
 
 A box stock that keeps its cut history also keeps the machined walls and
-cavities through a side-on quarter turn, not only the column heights. The
-carry keeps the swept-tool geometry and reads separate material intervals
+cavities through a side-on turn, quarter turn or not, not only the column
+heights. The carry keeps the swept-tool geometry and reads separate material intervals
 along the new columns, and later cuts, stock clips and further turns keep
 them. Fixture checks use those intervals, so a fixture can touch a finished
 wall or sit in a cavity without a false collision. A later cut through the

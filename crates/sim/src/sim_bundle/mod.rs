@@ -23,7 +23,7 @@ use crate::geometry::Triangle;
 
 pub use plan::{write_plan, PlanManifest, PlanManifestOp, PlanOpSource, PlannedOp, PLAN_DIR};
 pub use schema::{
-    AabbMm, AnalyticStock, AnalyticStockShape, BundleHolder, BundleTool, FixtureStatus,
+    AabbMm, AnalyticStock, AnalyticStockShape, BundleHolder, BundleTool, BundleToolKind, FixtureStatus,
     HolderSegment, LengthUnit, StockSource, WcsFrame, BUNDLE_SCHEMA, MM_PER_INCH,
 };
 use convert::{build_provenance, convert_tools, convert_wcs_frames};
@@ -110,6 +110,8 @@ pub struct LoadedFixture {
     pub provenance: String,
     pub provenances: Vec<String>,
     pub triangle_count: usize,
+    /// The facets as the file states them.
+    pub triangles: Arc<[Triangle]>,
     pub aabb: FixtureBox,
     pub geometry: FixtureGeometry,
 }
@@ -331,6 +333,13 @@ pub fn load_bundle(dir: &Path) -> Result<SimBundle, SimBundleError> {
     let (workholding, listed_wh) = load_workholding(dir, &manifest.workholding, &mut warnings)?;
     let unlisted_wh = scan_unlisted_workholding(dir, &listed_wh, &mut warnings)?;
     let toolpath = load_toolpath(dir, &manifest)?;
+    // The plan's coordinates are stated in the setup frame and no other.
+    if manifest.plan.is_some() && manifest.frame.as_deref() != Some("setup") {
+        return Err(SimBundleError::InvalidField {
+            label: "plan".to_owned(),
+            reason: format!("needs the manifest frame \"setup\" (got {:?})", manifest.frame.as_deref().unwrap_or("<missing>")),
+        });
+    }
     let plan = manifest
         .plan
         .as_ref()

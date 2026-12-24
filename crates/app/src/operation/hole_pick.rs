@@ -227,7 +227,16 @@ pub fn pick_hole(
         return Err(format!("{label}: the picked {shape} is gone"));
     };
     let (hole, ring_note) = as_listed(matches!(params, OpParams::Bore { .. }), hole, &rings, label)?;
-    if let Some(j) = list.iter().position(|h| same_hole(h, &hole)) {
+    // #6374: a replaced thread keeps its nominal size, so the list holds that.
+    let drawn = hole;
+    let mut alone = params.clone();
+    if let Some(holes) = holes_mut(&mut alone) {
+        *holes = vec![hole];
+    }
+    crate::thread_callout_ops::take_thread_radii(world, src, setup, &mut alone);
+    let hole = holes_mut(&mut alone).and_then(|h| h.first().copied()).unwrap_or(hole);
+    if let Some(j) = list.iter().position(|h| same_hole(h, &hole) || same_hole(h, &drawn)) {
+        // The same hole that Add finds, so Remove and Toggle take it out (#6374).
         if action == HolePickAction::Add {
             return Err(format!("{label}: that {} is already in the list as number {}", one, j + 1));
         }

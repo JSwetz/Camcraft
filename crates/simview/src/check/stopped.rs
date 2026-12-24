@@ -41,20 +41,20 @@ pub enum Cut {
 ///   prove the move clear;
 /// - each other move is not decided.
 ///
-/// A ball end is narrower than its radius near the tip, so for `ball` only the read on
-/// the tool axis can prove a cut.
+/// A ball or bull end is narrower than its radius near the tip, so only a read within
+/// `core` of the tool axis (the flat bottom: `r` for a flat end, 0 for a ball) can prove
+/// a cut.
 ///
 /// # Errors
 /// `Err(())` when the reads exceed `reads`.
 #[allow(clippy::too_many_arguments)] // the stock, the move's points, the tool and the read frame
 pub fn judge(
-    st: &Stock, pts: &[Point3], r: f64, ball: bool, flute_top: f64, z: [f64; 2], column: Option<&Column>, reads: &mut usize,
+    st: &Stock, pts: &[Point3], r: f64, core: f64, flute_top: f64, z: [f64; 2], column: Option<&Column>, reads: &mut usize,
 ) -> Result<Cut, ()> {
     let res = st.cell().max(0.01);
     let (deep, clear) = (DEEP * res, CLEAR * res);
     // The lowest plane that shows the material over the stock bottom (as the rapid probe).
     let floor = z[0] + (1.25 * res).min(0.5 * (z[1] - z[0]));
-    let core = if ball { 0.0 } else { r };
     let mut unsure = None;
     for &p in pts {
         let (all, inner) = match column {

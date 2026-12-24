@@ -1,9 +1,10 @@
-//! The `tools.json` records of a sim job: the milling cutter, its shank and
+//! The `tools.json` records of a sim job: the milling cutter or drill, its shank and
 //! its holder as the collision laws judge them. A shape that the bundle cannot
 //! describe is refused by name, never written as a plain cylinder.
-//! Provenance: our own record over `camcraft_tools` (end, ball and bull mill
-//! handbook geometry).
+//! Provenance: our own record over `camcraft_tools` (end, ball, bull mill and
+//! twist drill handbook geometry).
 
+use camcraft_sim::sim_bundle::BundleToolKind;
 use camcraft_tools::neck;
 use camcraft_tools::tools::{Tool, ToolKind};
 use flecs_ecs::prelude::World;
@@ -58,7 +59,7 @@ fn entry(world: &World, name: &str, number: u32) -> Result<Value, String> {
     if let Some(why) = stored.why_not_sane() {
         return Err(refuse(why.to_string()));
     }
-    let corner = corner_radius(&stored).map_err(refuse)?;
+    let (kind, corner) = shape(&stored).map_err(refuse)?;
     if !(stored.diameter > 0.0 && stored.flute_len > 0.0) {
         return Err(refuse("it states no diameter or no flute length".to_owned()));
     }
@@ -76,12 +77,16 @@ fn entry(world: &World, name: &str, number: u32) -> Result<Value, String> {
     let mut out = json!({
         "number": number,
         "name": name,
+        "kind": kind.as_str(),
         "dia_mm": stored.diameter,
         "corner_radius_mm": corner,
         "loc_mm": stored.flute_len,
         "flute_length_mm": stored.flute_len,
         "stickout_mm": stored.flute_len + stored.shank_len,
     });
+    if kind == BundleToolKind::Drill {
+        out["tip_angle_deg"] = json!(stored.tip_angle);
+    }
     if !(stored.shank_len.is_finite() && stored.shank_len >= 0.0) {
         return Err(refuse("its shank length is not a length".to_owned()));
     }
@@ -127,18 +132,26 @@ fn entry(world: &World, name: &str, number: u32) -> Result<Value, String> {
     Ok(out)
 }
 
-/// The corner radius that states the whole tip: an end, ball or bull mill.
-fn corner_radius(tool: &Tool) -> Result<f64, String> {
+/// The kind and corner radius that state the whole tip: an end, ball or bull mill, or a
+/// pointed drill (whose angle is stated beside them). A spot drill is not a `drill` of the
+/// bundle: the job would state another tool than the one that is mounted.
+fn shape(tool: &Tool) -> Result<(BundleToolKind, f64), String> {
     if tool.indexable.is_some() {
         return Err("an indexable cutter - the job cannot state its shape".to_owned());
     }
     let radius = tool.diameter * 0.5;
     match tool.kind {
-        ToolKind::EndMill if tool.corner_r == 0.0 => Ok(0.0),
+        ToolKind::EndMill if tool.corner_r == 0.0 => Ok((BundleToolKind::EndMill, 0.0)),
         ToolKind::EndMill => Err("a flat end mill with a corner radius - make it a bull nose".to_owned()),
-        ToolKind::BallNose => Ok(radius),
-        ToolKind::BullNose if tool.corner_r >= 0.0 && tool.corner_r <= radius => Ok(tool.corner_r),
+        ToolKind::BallNose => Ok((BundleToolKind::BallNose, radius)),
+        ToolKind::BullNose if tool.corner_r >= 0.0 && tool.corner_r <= radius => Ok((BundleToolKind::BullNose, tool.corner_r)),
         ToolKind::BullNose => Err("its corner radius is not within half the diameter".to_owned()),
-        kind => Err(format!("a {kind} - the job can state end, ball and bull mills only")),
+        ToolKind::Drill if tool.is_flat_drill() => Err("a flat-bottom drill - the job cannot state its point".to_owned()),
+        ToolKind::Drill if !(tool.tip_angle > 0.0 && tool.tip_angle < 180.0) => {
+            Err("its point angle is not over 0 and under 180 degrees".to_owned())
+        }
+        ToolKind::Drill if tool.corner_r != 0.0 => Err("a drill with a corner radius - the job cannot state its shape".to_owned()),
+        ToolKind::Drill => Ok((BundleToolKind::Drill, 0.0)),
+        kind => Err(format!("a {kind} - the job can state end, ball and bull mills and pointed drills only")),
     }
 }

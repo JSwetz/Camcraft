@@ -114,8 +114,8 @@ declaredOptions = {
     description: "Write G92.1 in the header to clear any G92 offset left on the control",
     default: true,
   },
-  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
-  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; a comment that starts with py, rpy, logopen, logappend, probeopen or 'abort,' and each other word are refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; a comment that starts with py, rpy, logopen, logappend, probeopen or 'abort,' and each other word are refused)", default: "" },
 };
 
 // Determinism law: no timestamps, no randomness - the same stream
@@ -406,7 +406,7 @@ function joinDash(parts) {  // the non-empty parts, " - " between
 // keyword in any case ("Comments", "Messages", "Probe Logging",
 // "Logging", "Debug Messages"). A comment whose text would open with one
 // is led by "- ", so user text stays inert.
-var ACTIVE = /^\s*(M\s*S\s*G|D\s*E\s*B\s*U\s*G|P\s*R\s*I\s*N\s*T|L\s*O\s*G\s*O\s*P\s*E\s*N|L\s*O\s*G\s*A\s*P\s*P\s*E\s*N\s*D|L\s*O\s*G\s*C\s*L\s*O\s*S\s*E|L\s*O\s*G|P\s*R\s*O\s*B\s*E\s*O\s*P\s*E\s*N|P\s*R\s*O\s*B\s*E\s*C\s*L\s*O\s*S\s*E|A\s*B\s*O\s*R\s*T|A\s*X\s*I\s*S|P\s*Y\s*R\s*E\s*L\s*O\s*A\s*D|P\s*Y\s*R\s*U\s*N|P\s*Y)\b/i;
+var ACTIVE = ACTIVE_COMMENT; // #8170: the PRELUDE's one rule, RPY and pyreload included
 function note(s) { block(["(" + (ACTIVE.test(s) ? "- " + s : s) + ")"]); }
 // Program notes use this dialect without truncating the stated bound.
 function onComment(s) { note(commentText(s)); }

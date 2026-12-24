@@ -21,6 +21,8 @@ pub enum GateProblemKind {
     MigrationReview,
     /// The waterjet clause.
     Waterjet,
+    /// #6374: a replaced modeled thread that no operation cuts as the model shows it.
+    ThreadCallout,
     /// The stock simulation (a gouge, or a program that it cannot judge).
     StockSim,
     /// #672: the plasma through-cut laws.
@@ -81,8 +83,8 @@ pub enum GateProblemKind {
 
 impl GateProblemKind {
     /// Every kind, in the order of the gate's clauses.
-    pub const ALL: [Self; 32] = [
-        Self::ModelFidelity, Self::MissingSetup, Self::MigrationReview, Self::Waterjet, Self::StockSim, Self::Plasma,
+    pub const ALL: [Self; 33] = [
+        Self::ModelFidelity, Self::MissingSetup, Self::MigrationReview, Self::Waterjet, Self::ThreadCallout, Self::StockSim, Self::Plasma,
         Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange,
         Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
         Self::CarriedStock, Self::CopiedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
@@ -99,6 +101,7 @@ impl GateProblemKind {
             Self::MissingSetup => "missing_setup",
             Self::MigrationReview => "migration_review",
             Self::Waterjet => "waterjet",
+            Self::ThreadCallout => "thread_callout",
             Self::StockSim => "stock_sim",
             Self::Plasma => "plasma",
             Self::Wire => "wire",
@@ -231,11 +234,13 @@ pub enum PostWarningKind {
     ChipLoad,
     /// #8305: the seat of a fixture that nobody could judge.
     FixtureSeat,
+    /// #7223: a tool or holder clears a fixture by less than the warning threshold.
+    FixtureClearance,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 5] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad, Self::FixtureSeat];
+    pub const ALL: [Self; 6] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad, Self::FixtureSeat, Self::FixtureClearance];
 
     /// The stable name that a client reads (`kind`).
     #[must_use]
@@ -246,6 +251,7 @@ impl PostWarningKind {
             Self::YawBake => "yaw_bake",
             Self::ChipLoad => "chip_load",
             Self::FixtureSeat => "fixture_seat_not_checked",
+            Self::FixtureClearance => "fixture_clearance",
         }
     }
 }
@@ -253,16 +259,25 @@ impl PostWarningKind {
 /// The non-blocking warnings of one written file and the kind of each, in
 /// the order that every post reports them: the post that differs from the
 /// machine's, the EXAMPLE condition rows, the baked yaw of each setup, the
-/// seats that were not checked (#8305).
+/// chip load pairs (#8143), the seats that were not checked (#8305), and any
+/// fixture clearance below threshold (#7223).
 pub(super) fn posted_warnings(
     mismatch: Option<String>,
     notices: Vec<String>,
     bake: Vec<String>,
     chip: Vec<String>,
     seat: Vec<String>,
+    clearance: Vec<String>,
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
-    let parts = [(PostWarningKind::PostMismatch, mismatch.into_iter().collect()), (PostWarningKind::ExampleCondition, notices), (PostWarningKind::YawBake, bake), (PostWarningKind::ChipLoad, chip), (PostWarningKind::FixtureSeat, seat)];
+    let parts = [
+        (PostWarningKind::PostMismatch, mismatch.into_iter().collect()),
+        (PostWarningKind::ExampleCondition, notices),
+        (PostWarningKind::YawBake, bake),
+        (PostWarningKind::ChipLoad, chip),
+        (PostWarningKind::FixtureSeat, seat),
+        (PostWarningKind::FixtureClearance, clearance),
+    ];
     for (kind, texts) in parts {
         for text in texts {
             out.0.push(text);

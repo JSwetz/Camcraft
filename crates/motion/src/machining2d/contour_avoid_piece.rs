@@ -5,12 +5,13 @@ use camcraft_sim::verify::AvoidSpec;
 
 use crate::cl::PathBuilder;
 use crate::geo2d::{Point2, Region};
-use crate::links::LinkTally;
+use crate::links::{Link, LinkTally};
 
 use super::arcs::{Seg, push_segs};
 use super::contour::{ContourParams, PreparedBand};
 use super::contour_avoid_clip::{Clip, clip_polyline, safe_walk, segs_clear_of, segs_cross_prior};
-use super::contour_entry::{Engage, crosses, flatten, seam_leads};
+use super::contour_avoid_stock::{Opened, stock_planes};
+use super::contour_entry::{Engage, crosses, flatten, say, seam_leads};
 use super::contour_link::{guard, ring_link};
 use super::contour_step::{Said, Step, engage_level};
 use super::fillet::{Legal, fillet_corners};
@@ -29,6 +30,8 @@ pub(super) struct AvoidSink {
     pub lifted: LinkTally,
     pub clipped_any: bool,
     pub blocked_any: bool,
+    /// Tool-center cuts already posted, with the Z they reached (#8397).
+    pub opened: Opened,
 }
 
 impl Default for AvoidSink {
@@ -41,6 +44,7 @@ impl Default for AvoidSink {
             lifted: LinkTally::default(),
             clipped_any: false,
             blocked_any: false,
+            opened: Opened::default(),
         }
     }
 }
@@ -256,8 +260,44 @@ pub(super) fn push_open_piece(
         // meets the part. Stop the rapid at the cap. A lead that fitted
         // starts out in the air, and keeps the scalar stop.
         let rapid_cap = clipped_rapid_cap(p, &lead, inside);
+        let mut lifted = None;
+        if !sink.first_entry {
+            // #8397: this piece can start, run or end where the levels above
+            // left stock standing. It is then cut one stepdown at a time.
+            let paths = [flatten(e2, &lead), flatten(sub[0], &walk), flatten(end, &lead_off)];
+            sink.opened.read(b.moves());
+            let (top, tool_r) = (p.entry_top(), p.tool_diameter * 0.5);
+            let mut planes = stock_planes(&sink.opened, top, p.stepdown, tool_r, &[&paths[0], &paths[1], &paths[2]], z);
+            planes.pop();
+            // A keep-down link feeds straight to the lead-in at depth: it
+            // stays down only where that line is opened too.
+            let at = Point2::new(b.at().x, b.at().y);
+            if p.links.pass == Link::KeepDown
+                && (!planes.is_empty() || stock_planes(&sink.opened, top, p.stepdown, tool_r, &[&[at, e2]], z).len() > 1)
+            {
+                sink.lifted.lift("the link would have cut more than one stepdown deep", at, z);
+                let mut c = p.clone();
+                c.links.pass = Link::Retract;
+                lifted = Some(c);
+            }
+            if lead_top > z {
+                say(
+                    &mut sink.lead_notes,
+                    "lead: the lead height stands down at a later piece beside 'Do not touch' - the tool dives to the level and the lead-in is flat".into(),
+                );
+            }
+            let p = lifted.as_ref().unwrap_or(p);
+            for (i, pz) in planes.into_iter().enumerate() {
+                let cap = if i == 0 { rapid_cap } else { None };
+                ring_link(b, p, legal_cut, &[&band.plan, &link_leads, prior_z], e2, pz, hop_z, tabbed, &mut sink.lifted, false, Some(arm), cap);
+                push_segs(b, &lead, pz, lf);
+                push_segs(b, &walk, pz, p.feed);
+                push_segs(b, &lead_off, pz, p.feed);
+            }
+        }
 
         if !sink.first_entry {
+            let p = lifted.as_ref().unwrap_or(p);
             let cut_dives = if dives.0.to_bits() == z.to_bits() { dives.1.as_slice() } else { &[] };
             // #6254: the dive into a later piece names its stand-in for `arm`.
             ring_link(b, p, legal_cut, &[&band.plan, cut_dives, &link_leads, prior_z], e2, z, hop_z, tabbed, &mut sink.lifted, false, Some(arm), rapid_cap);

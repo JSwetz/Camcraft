@@ -38,6 +38,8 @@ pub struct ThreadAt {
     pub z: Option<[f64; 2]>,
     pub major_mm: f64,
     pub minor_mm: f64,
+    /// The thread was replaced with a bore at its tap-drill size.
+    pub replaced: bool,
 }
 
 /// What the readout says of the threads of one model.
@@ -57,22 +59,22 @@ pub fn named(world: &World, entity: &Entity, setup: Option<&str>) -> Named {
     match modeled_threads::read(world, entity) {
         Read::NotStep => Named::NotApplicable,
         Read::Missing => Named::NotChecked("threads not checked: the model has STEP text and no scan record; run detect_threads".to_owned()),
-        Read::Record { record, ranges_valid } => {
+        Read::Record { record, ranges_valid, replaced } => {
             if let Some(why) = record.not_checked() {
                 return Named::NotChecked(format!("threads not checked: {why}"));
             }
             if !ranges_valid {
                 // Other facets landed since the scan: the zones may be wrong too, so no hole is named.
-                return Named::NotChecked("threads not checked: the model changed since the scan; run detect_threads, and if it refuses, import the file again".to_owned());
+                return Named::NotChecked("threads not checked: the model changed since the scan; import the file again".to_owned());
             }
             let pose = setup_align::pose_in(world, entity, setup).unwrap_or_default();
-            let threads = record.threads.iter().map(|t| at(t, pose.pos, pose.rot)).collect();
+            let threads = record.threads.iter().map(|t| at(t, pose.pos, pose.rot, replaced.as_ref().is_some_and(|r| r.callout(t.id).is_some()))).collect();
             Named::Checked { threads }
         }
     }
 }
 
-fn at(t: &modeled_threads::ModeledThread, pos: Point3, rot: [f64; 4]) -> ThreadAt {
+fn at(t: &modeled_threads::ModeledThread, pos: Point3, rot: [f64; 4], replaced: bool) -> ThreadAt {
     let f = &t.found;
     let o = Point3::new(f.axis_origin[0], f.axis_origin[1], f.axis_origin[2]);
     let d = Point3::new(f.axis_dir[0], f.axis_dir[1], f.axis_dir[2]);
@@ -86,7 +88,7 @@ fn at(t: &modeled_threads::ModeledThread, pos: Point3, rot: [f64; 4]) -> ThreadA
     } else {
         (None, None)
     };
-    let (state, cause) = t.state_cause(true, None);
+    let (state, cause) = if replaced { ("replaced", String::new()) } else { t.state_cause(true, None) };
     ThreadAt {
         id: t.id,
         label: t.label.clone(),
@@ -96,6 +98,7 @@ fn at(t: &modeled_threads::ModeledThread, pos: Point3, rot: [f64; 4]) -> ThreadA
         z,
         major_mm: f.major_mm,
         minor_mm: f.minor_mm,
+        replaced,
     }
 }
 

@@ -6,7 +6,7 @@
 //! read in `planner_compare_pocket`.
 //! Provenance: our own tests, specced from the issue's "Done means".
 //!
-//! Gate map (#7754, #7774, #7785, #7777, #7779, #7781, #7776, #8193, #8182): covers app::operation (generate/v2,
+//! Gate map (#7754, #7774, #7785, #7777, #7779, #7781, #7775, #7776, #8193, #8182): covers app::operation (generate/v2,
 //! run_job, generate/v2/contour, planner_choice, post_hold, kept_rejudge),
 //! app::posting (posting_review), app::rest (ahead), app::stock_sim,
 //! app::stock_play.
@@ -122,8 +122,8 @@ mod cleared;
 mod square;
 #[path = "planner_compare_post_hold.rs"] mod post_hold;
 #[path = "planner_compare_stamp.rs"] mod stamp;
-#[path = "planner_compare_parity.rs"]
-mod parity;
+#[path = "planner_compare_parity.rs"] mod parity;
+#[path = "planner_compare_outside.rs"] mod outside; // #7775: an outside contour under both planners
 #[path = "planner_compare_leads.rs"] mod leads;
 #[path = "planner_compare_entry.rs"] mod entry;
 

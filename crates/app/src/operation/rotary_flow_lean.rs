@@ -4,7 +4,7 @@
 //! plane the part turns in (as the shift does), a lag leans it out of
 //! that plane. So an operation states a lean or a shift, never a lean
 //! and a shift together; a project that states both is refused by name.
-//! The page holds the same rule (`rotary_flow_lean` in the ui).
+//! The page holds the same rule (`off_tip` in the ui, #8249: one choice).
 //!
 //! On a machine whose one rotary is a table's (a 4-axis A or B), the
 //! only lean the machine makes is a turn about that rotary. The lead is

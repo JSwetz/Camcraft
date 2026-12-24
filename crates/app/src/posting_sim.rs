@@ -82,7 +82,7 @@ pub fn sim_clause(world: &World) -> SimClause {
 fn sim_clause_named(world: &World) -> (SimClause, Vec<String>) {
     let (mut clause, ops) = judge_clause(world);
     // #1168: a verdict the field engine judged says so, never silently.
-    // #874: and a verdict read on stock turned side-on.
+    // #874, #5435: and a verdict read on stock turned onto a new tool axis.
     let notes = [crate::stock_source::void_note(world), crate::stock_sim::carry_engine_note(), crate::stock_sim::carry::side_on_note(world)];
     for note in notes.into_iter().flatten() {
         clause.not_judged = Some(match clause.not_judged.take() {

@@ -1,7 +1,7 @@
 //! #874: the machined body carried through a side-on quarter turn - the
 //! level axis re-indexed, the old heights cut into slabs, the turned
-//! faces never read short, and the named refusal of every turn off the
-//! quarter turns.
+//! faces never read short, and every turn off the quarter turns handed
+//! to the tilted carry (#5435).
 //! Provenance: our own fixtures (blocks with a step, a pocket or an
 //! emptied strip) over the rigid-body algebra; no vendor material
 //! consulted.
@@ -190,18 +190,22 @@ fn a_clean_block_turned_side_on_reads_no_gouge_and_no_judged_floor() {
 }
 
 #[test]
-fn turns_off_the_quarter_are_refused_by_name() {
+fn turns_off_the_quarter_go_to_the_tilted_carry() {
     for deg in [10f64, 30.0] {
         let (c, s) = (deg.to_radians().cos(), deg.to_radians().sin());
         for r in [[[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]], [[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]]] {
-            assert_eq!(CarryTurn::from_matrix(r, [0.0; 3]).expect_err("off the quarter"), CARRY_TURN_REFUSAL);
+            let turn = CarryTurn::from_matrix(r, [0.0; 3]).expect("a rigid turn");
+            assert!(matches!(turn, CarryTurn::Tilted(_)), "{deg} degrees: {turn:?}");
             assert_eq!(SideTurn::from_matrix(r, [0.0; 3]).expect_err("off the quarter"), CARRY_TURN_REFUSAL);
         }
     }
     // Entries of -1, 0, 1 that are no permutation of the axes.
     let doubled = [[1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
     assert_eq!(SideTurn::from_matrix(doubled, [0.0; 3]).expect_err("no permutation"), CARRY_TURN_REFUSAL);
-    assert_eq!(CarryTurn::from_matrix(doubled, [0.0; 3]).expect_err("no permutation"), CARRY_TURN_REFUSAL);
+    assert_eq!(
+        CarryTurn::from_matrix(doubled, [0.0; 3]).expect_err("no permutation"),
+        "the transform between the setups is not a rigid turn"
+    );
     let mirror = [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]];
     let err = CarryTurn::from_matrix(mirror, [0.0; 3]).expect_err("a mirror");
     assert!(err.contains("mirrors"), "{err}");

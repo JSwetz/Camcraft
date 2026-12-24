@@ -195,6 +195,31 @@ pub(crate) struct RawAnalyticStock {
     pub frame: Option<Value>,
 }
 
+/// The cutter shape that a tool record states, in the words of the project file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BundleToolKind {
+    EndMill,
+    BallNose,
+    BullNose,
+    /// A conical point of `tip_angle_deg` behind a flute of `dia_mm`.
+    Drill,
+}
+
+impl BundleToolKind {
+    pub const ALL: [Self; 4] = [Self::EndMill, Self::BallNose, Self::BullNose, Self::Drill];
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::EndMill => "end_mill",
+            Self::BallNose => "ball_nose",
+            Self::BullNose => "bull_nose",
+            Self::Drill => "drill",
+        }
+    }
+}
+
 /// Raw `tools.json` document.
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct RawToolsDoc {
@@ -209,6 +234,8 @@ pub(crate) struct RawToolsDoc {
 pub(crate) struct RawToolEntry {
     pub number: Option<i64>,
     pub name: Option<String>,
+    pub kind: Option<String>,
+    pub tip_angle_deg: Option<f64>,
     pub dia_mm: Option<f64>,
     pub dia_in: Option<f64>,
     pub shank_dia_mm: Option<f64>,
@@ -309,6 +336,12 @@ pub struct BundleHolder {
 pub struct BundleTool {
     pub number: Option<i64>,
     pub name: Option<String>,
+    /// The stated cutter shape; absent in bundles that do not state it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<BundleToolKind>,
+    /// A drill's INCLUDED point angle in degrees, over 0 and under 180; stated for a drill only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tip_angle_deg: Option<f64>,
     pub dia_mm: Option<f64>,
     /// Shank diameter below the holder; absent in bundles that do not state it.
     pub shank_dia_mm: Option<f64>,

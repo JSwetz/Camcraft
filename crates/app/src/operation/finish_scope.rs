@@ -155,8 +155,9 @@ pub(crate) fn copy_finish_problems(
         mode: Mode::Envelope,
         stock_top_z,
         clearance_z: job.hs.clearance,
-        stock_to_leave: 0.0,
-        ball_leave: 0.0,
+        // #8072: the copy answers to the operation's own allowance.
+        stock_to_leave: super::stock_to_leave_of(&op.params),
+        ball_leave: super::rotary_law::ball_leave_of(&op.params),
         gouge_tol: GOUGE_TOL,
         z_tol: Z_TOL,
         finish_tol: super::fidelity_law::finish_tol_of(&job.params),

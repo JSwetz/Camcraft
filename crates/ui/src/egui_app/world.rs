@@ -160,15 +160,15 @@ fn contour_params() -> OpParams {
 /// upload.
 #[must_use]
 pub fn collect(state: &State) -> Scene {
-    // #2235: one region build per operation for the whole scene.
-    crate::frame_memo::scene_scope(|| {
+    // #2235: one region build per operation for the whole scene. #8304: of the setup that plays.
+    crate::play_setup::seen(state, || crate::frame_memo::scene_scope(|| {
         let (parts, bodies, sources) = crate::frame_cost::time("scene/parts", || collect_parts(state));
         let shade = crate::frame_cost::time("scene/shade", || crate::shade_cache::collect(state, &parts, &bodies));
         let (mut arrows, mut marks) = Default::default();
         let overlay =
             crate::frame_cost::time("scene/overlay", || crate::overlay_parts::scene_overlay(state, &mut arrows, &mut marks));
         Scene { parts, shade, overlay, arrows, marks, sources }
-    })
+    }))
 }
 
 // ---------------------------------------------------------------- parts
@@ -227,7 +227,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
     parts.extend(crate::frame_cost::time("scene/parts.sim_body", || sim_body_part(state)));
     let stock = crate::frame_cost::span("scene/parts.stock");
     if !state.active_stock_hidden() {
-        match (&state.program_sim, crate::machined::mesh(state)) {
+        match (crate::play_setup::verdict(state), crate::machined::mesh(state)) {
             // The machined stock's extracted mesh (M13.1 owed) takes the
             // slot when the whole-program field view has one: the closed
             // shell the program leaves, through the stock pipeline like the

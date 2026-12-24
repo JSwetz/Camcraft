@@ -8,6 +8,10 @@
 //! kind's own module names its sources); no vendor material or text.
 
 use super::fields::*;
+mod axis_readback; // the resolved rotation axis rows (moved out by the 400-line law).
+mod rotary_lead_rows; // #7479: the rotary twins' Lead in / Lead out tab.
+
+pub(super) use axis_readback::axis_readback;
 
 /// #7409: the radial stock to leave of the rotary ball kinds (Rotary
 /// Parallel, Rotary Flow, Rotary Guided), one row for all three.
@@ -41,30 +45,6 @@ pub(super) fn stepdown_rows(ui: &mut Ui, u: Unit, stepdown: &mut Option<f64>, ma
     }
 }
 
-pub(super) fn axis_readback(ui: &mut Ui, unit: Unit, axis: Option<camcraft_app::rotary_stated::ResolvedAxis>) {
-    use super::layout::readout;
-    use camcraft_app::rotary_stated::AxisSource;
-
-    let source = match axis.map(|axis| axis.source) {
-        Some(AxisSource::Stated) => "Stated by operation",
-        Some(AxisSource::Machine) => "Stated by machine",
-        Some(AxisSource::Fitted) => "Fitted from model",
-        None => "Unavailable",
-    };
-    prop_row(ui, "Resolved rotation axis", |ui| readout(ui, source));
-    if let Some(axis) = axis {
-        let p = axis.line.origin;
-        let d = axis.line.dir;
-        let [x, y, z] = [p.x, p.y, p.z].map(|v| units::len(v, unit, 3));
-        prop_row(ui, "Axis point (setup frame)", |ui| {
-            readout(ui, format!("({x}, {y}, {z}) {}", unit.suffix()))
-        });
-        prop_row(ui, "Axis direction", |ui| {
-            readout(ui, format!("({:.4}, {:.4}, {:.4})", d.x, d.y, d.z))
-        });
-    }
-}
-
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
     let _ = (u, tab, op_ctx);
@@ -74,6 +54,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     // echo resolves about the same judged axis the generators turn about.
     // Read before the match - the arms borrow the draft's fields mutably.
     let stated = camcraft_app::rotary_stated::op_stated(params);
+    // #7479: the twins' pass lead is the whole Lead in / Lead out tab.
+    if tab == SEC_LEADS && rotary_lead_rows::rows(ui, u, params) {
+        return;
+    }
     match params {
         // The rotary twins (M5.1 stage E): the swarf family's panel
         // worded for the TURN - the axis is a reading of the model, so
@@ -82,6 +66,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         // spacing field for the or-pattern to name, so the arms hand
         // it in as data, the twins' law.
         OpParams::RotaryContour {
+            pass_lead: _,
             tolerance,
             chord_tolerance,
             clearance_z,
@@ -130,6 +115,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             }
         }
         OpParams::RotaryParallel {
+            pass_lead: _,
             tolerance,
             chord_tolerance,
             stepover,

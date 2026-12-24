@@ -192,6 +192,7 @@ mod tests {
         m.rotary = Some(15.0);
         live_path.moves.push(m);
         let rotary_op = OpParams::RotaryContour {
+            pass_lead: Default::default(),
             tolerance: 0.05,
             chord_tolerance: None,
             clearance_z: Height::fixed(25.0),

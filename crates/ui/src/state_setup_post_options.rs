@@ -110,6 +110,15 @@ impl State {
         per_op_dir: Option<PathBuf>,
         program_prefix: Option<String>,
     ) {
+        // #8489: the edit is of the settings that the window shows. A script
+        // that changed since then would post with values nobody saw.
+        if let Some(d) = self.post_dialog.as_mut()
+            && let Some(why) = d.reload_changed_script()
+        {
+            d.error = Some(why);
+            *self.status = String::from("Post settings not applied: the post script changed");
+            return;
+        }
         match SetPostSettings::new(&self.world, edit) {
             Ok(cmd) => {
                 if !cmd.is_empty() {

@@ -298,7 +298,7 @@ fn finish_parallel() -> OpParams {
         pass_start: camcraft_app::machining2d::PassStart::Auto,
         stepover: Some(2.0),
         tolerance: 0.05,
-        chord_tolerance: None,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: Height::fixed(40.0),
         retract_z: None,
         top_z: Height::fixed(10.0),

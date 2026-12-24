@@ -226,7 +226,9 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
     } else if total > 0.0 {
         timeline::draw(ui, Rows { bar, names, show_names: parts.names, tools: &op_tools }, sim, sc, &starts, held, &pal);
         readout = crate::sim_readout::line(&mut state.sim_readout_cache, &state.world, sc, sim.t, unit, fixture);
-        tools::place(sc, sim.t, sim_place(sc, sim.t, unit), &op_tools.tools)
+        let place = tools::place(sc, sim.t, sim_place(sc, sim.t, unit), &op_tools.tools);
+        // #8304: with more setups the card names the one that plays.
+        crate::play_setup::playing(state).map_or(place.clone(), |(_, of)| format!("{of} \u{b7} {place}"))
     } else if sc.truncated {
         // #5741: one message - the strip at the top of the view says it
         // on its own line (`play_precalc::TRUNCATED_NOTE`).

@@ -175,10 +175,13 @@ fn sweep(world: &World, chain: &Chain, min_r: f64, through_consumer: bool) -> Re
 }
 
 /// The block a later carried setup is entered with, bounded (#319): the
-/// origin setup's stock box carried through every turn of the chain,
-/// uncut. Cuts only remove material, so the real incoming body never
-/// stands outside it - the cheap superset, read with no simulation.
-/// `None` when the chain crosses no carried boundary.
+/// origin setup's stock carried through every turn of the chain, uncut,
+/// and boxed. Cuts only remove material, so the real incoming body never
+/// stands outside it - the cheap superset, read with no simulation. A
+/// from-model stock carries its own points: off the quarter its box's
+/// empty corners, turned, stand past the turned solid (#5435), and the
+/// carry's cells could stand there too. `None` when the chain crosses no
+/// carried boundary.
 pub(super) fn carried_block(world: &World, chain: &Chain) -> Result<Option<(Point3, Point3)>, String> {
     if !chain.crosses() {
         return Ok(None);
@@ -187,21 +190,41 @@ pub(super) fn carried_block(world: &World, chain: &Chain) -> Result<Option<(Poin
     let b = crate::model::stock_world_aabb_for(world, origin.as_deref()).ok_or_else(|| {
         format!("setup '{}' has no stock to carry", origin.as_deref().unwrap_or_default())
     })?;
-    let mut pts: Vec<Point3> = (0..8)
-        .map(|i| {
-            Point3::new(
-                [b.min.x, b.max.x][(i >> 2) & 1],
-                [b.min.y, b.max.y][(i >> 1) & 1],
-                [b.min.z, b.max.z][i & 1],
-            )
-        })
-        .collect();
+    let mut pts = mesh_stock_points(world, origin.as_deref()).unwrap_or_else(|| {
+        (0..8)
+            .map(|i| {
+                Point3::new(
+                    [b.min.x, b.max.x][(i >> 2) & 1],
+                    [b.min.y, b.max.y][(i >> 1) & 1],
+                    [b.min.z, b.max.z][i & 1],
+                )
+            })
+            .collect()
+    });
     for t in chain.segments.iter().filter_map(|s| s.turn.as_ref()) {
         for p in &mut pts {
             *p = t.apply(*p);
         }
     }
     Ok(bounds_of(&pts))
+}
+
+/// A from-model stock's vertices where its setup places it - the same
+/// points [`crate::model::stock_world_aabb_for`] boxes. `None` for any
+/// other stock: a box's corners are its own, and a cylinder's facets
+/// stand inside its round.
+fn mesh_stock_points(world: &World, setup: Option<&str>) -> Option<Vec<Point3>> {
+    let e = crate::setup::stock_entity(world, setup)?;
+    if !matches!(crate::model::stock_def_of(world, &e)?, crate::stock::StockShape::FromModel { .. }) {
+        return None;
+    }
+    let loc = crate::model::transform_of(world, &e).unwrap_or_default();
+    let pts: Vec<Point3> = crate::model::facets_of(world, &e)?
+        .iter()
+        .flat_map(|t| [t.a, t.b, t.c])
+        .map(|p| crate::geometry::transform_point(p, loc.pos, loc.rot))
+        .collect();
+    (!pts.is_empty()).then_some(pts)
 }
 
 /// The incoming body's own bounds (#319): the cells the carried grid

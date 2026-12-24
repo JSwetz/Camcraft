@@ -107,7 +107,7 @@ fn run_finish() -> Vec<Warning> {
         direction_angle: 0.0,
         stepover: Some(0.6),
         tolerance: 0.01,
-        chord_tolerance: None,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: Height::fixed(40.0),
         retract_z: Some(Height::fixed(25.0)),
         top_z: Height::fixed(TOP + 0.5),

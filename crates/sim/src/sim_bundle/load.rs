@@ -308,6 +308,7 @@ pub(super) fn load_workholding(
             provenance,
             provenances,
             triangle_count: tris.len(),
+            triangles: tris,
             aabb,
             geometry,
         });

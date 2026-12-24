@@ -9,12 +9,17 @@ use camcraft_sim::cl::{Move, MoveKind};
 use camcraft_sim::geometry::Point3;
 
 fn judge_text(tag: &str, text: &str, tools: &str) -> super::report::Report {
-    let path = std::env::temp_dir().join(format!("camcraft-7966-{tag}-{}.nc", std::process::id()));
+    judge_text_in("fanuc", tag, text, tools)
+}
+
+/// `judge_text` with the dialect `dialect`.
+fn judge_text_in(dialect: &str, tag: &str, text: &str, tools: &str) -> super::report::Report {
+    let path = std::env::temp_dir().join(format!("camcraft-7966-{dialect}-{tag}-{}.nc", std::process::id()));
     std::fs::write(&path, text).expect("write program");
     let args = vec![
         path.display().to_string(),
         "--dialect".into(),
-        "fanuc".into(),
+        dialect.into(),
         "--stock".into(),
         "-40,-20,-10,40,20,0".into(),
         "--tools".into(),
@@ -164,6 +169,53 @@ fn a_touch_probe_with_the_spindle_stopped_is_exempt() {
     assert!(text.contains("PASS        spindle"), "{text}");
     assert!(!text.contains("FAIL        spindle"), "{text}");
     assert_eq!(report.exit_code(), EXIT_NOT_JUDGED, "{text}");
+}
+
+/// Review of #7979 (#8015 finding 4): a tap with `S500` and no `M3` (line 7), then a slot
+/// (lines 9 and 10) with no spindle word.
+const TAP_THEN_CUT: &str = "\
+G21
+G90 G17 G94 G54 G40 G49 G80
+T1 M6
+G43 H1
+S500
+G0 X0. Y0. Z10.
+G99 G84 X0. Y0. Z-5. R2. F500.
+G80
+G0 X-30. Y0. Z2.
+G1 Z-2. F300.
+G0 Z10.
+M30
+";
+
+/// The Haas tapping cycle starts the spindle itself (Haas Mill NGC Operator's Manual, G84),
+/// so its tap is not a stopped-spindle cut. The spindle is stopped again after the cycle.
+/// On a FANUC program the same tap is a stopped-spindle cut.
+#[test]
+fn a_haas_tap_with_no_m3_is_not_a_stopped_cut_and_the_cut_after_it_is() {
+    let report = judge_text_in("haas", "tap", TAP_THEN_CUT, "T1=6:flute=20:holder=40x50");
+    let text = report.text();
+    assert!(spindle_lines(&text, 7).is_empty(), "{text}");
+    assert!(spindle_lines(&text, 10).iter().any(|l| l.starts_with("FAIL")), "{text}");
+    assert_eq!(report.exit_code(), EXIT_FAILED, "{text}");
+    let fanuc = judge_text("tap", TAP_THEN_CUT, "T1=6:flute=20:holder=40x50").text();
+    assert!(spindle_lines(&fanuc, 7).iter().any(|l| l.starts_with("FAIL")), "{fanuc}");
+}
+
+/// The pre-review of #8122: a Haas tap with no `S` word, or `S0`, has no speed to start, so
+/// it stays a stopped-spindle cut. So does a `G74`, which no public Haas mill text gives
+/// a spindle start.
+#[test]
+fn a_haas_tap_with_no_speed_or_a_left_hand_tap_is_a_stopped_cut() {
+    let no_s = TAP_THEN_CUT.replace("S500\n", "G4 P1.\n");
+    let s0 = TAP_THEN_CUT.replace("S500", "S0");
+    let left = TAP_THEN_CUT.replace("G84", "G74");
+    for (tag, nc) in [("nos", no_s), ("s0", s0), ("g74", left)] {
+        let report = judge_text_in("haas", tag, &nc, "T1=6:flute=20:holder=40x50");
+        let text = report.text();
+        assert!(spindle_lines(&text, 7).iter().any(|l| l.starts_with("FAIL")), "{tag}: {text}");
+        assert_eq!(report.exit_code(), EXIT_FAILED, "{tag}: {text}");
+    }
 }
 
 // #8015: a move that needs more sample points than the limit is read in part only.

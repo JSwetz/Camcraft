@@ -116,3 +116,6 @@ fn list_threads_is_read_only_and_an_unknown_model_is_refused_by_name() {
 
 #[path = "hole_threads.rs"]
 mod hole_threads; // #6374 S4: detect_holes names the threads
+
+#[path = "replace_threads.rs"]
+mod replace_threads; // #6374 S6b: replace_threads and restore_threads

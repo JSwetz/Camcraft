@@ -7,7 +7,7 @@
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Region};
 use crate::links::Links;
-use crate::machining2d::{self, ContourParams, GenError, Side, V2_CONTOUR, WallPass};
+use crate::machining2d::{self, AutoSide, ContourJob, ContourParams, GenError, Side, V2_CONTOUR, WallPass};
 use crate::operation::OpParams;
 use crate::operation::heights::ResolvedHeights;
 use crate::operation::material::req_z;
@@ -29,6 +29,9 @@ pub(in crate::operation::generate) struct Job {
     pub boundary: bool,
     pub avoid: bool,
     pub flat_end_mill: bool,
+    /// The stock outline in the frame of the walls (#7775: an outside
+    /// contour laps inside it). `None` where the kind does not read it.
+    pub stock: Option<Region>,
 }
 
 /// The walls and the V2 path of one 2D Contour job. `selection` and
@@ -113,6 +116,7 @@ pub(in crate::operation::generate) fn plan_job(
         flat_end_mill: job.flat_end_mill,
         selection,
         passes,
+        stock: job.stock,
     };
     plan(cp, extras)
 }
@@ -129,6 +133,7 @@ struct Extras<'a> {
     pub flat_end_mill: bool,
     pub selection: Option<Result<SelectionGeometry, GenError>>,
     pub passes: &'a [WallPass],
+    pub stock: Option<Region>,
 }
 
 /// The job settings that no V2 kind honours yet (#7786): the text of the
@@ -157,8 +162,9 @@ fn refuse(what: &str) -> GenError {
     GenError::Invalid(format!("{V2_CONTOUR} {what} (turn DEBUGGING V2 PATHS off for the old planner)"))
 }
 
-/// The walls of the job: picked closed rings, cut on their inside.
-fn walls(e: Extras<'_>, side: Side) -> Result<(Region, &[WallPass]), GenError> {
+/// The walls of the job (picked closed rings), the side that the contour
+/// cuts (Auto read from the picks, #7775) and the passes that cleared it.
+fn walls(e: Extras<'_>, side: Side) -> Result<(Region, Side, &[WallPass]), GenError> {
     if e.tilted {
         return Err(refuse("does not plan a 3+2 tilt yet: a tilted job plans a whole model, and V2 plans picked walls only"));
     }
@@ -182,22 +188,23 @@ fn walls(e: Extras<'_>, side: Side) -> Result<(Region, &[WallPass]), GenError> {
     if loops.is_empty() {
         return Err(refuse("needs a picked closed wall"));
     }
-    let inside = match side {
-        Side::Inside => true,
-        Side::Outside => false,
-        Side::Auto => auto == machining2d::AutoSide::Inside,
+    let side = match (side, auto) {
+        (Side::Inside, _) | (Side::Auto, AutoSide::Inside) => Side::Inside,
+        (Side::Outside, _) | (Side::Auto, AutoSide::Outside) => Side::Outside,
+        (Side::Auto, AutoSide::Undecided(why)) => return Err(GenError::Invalid(why)),
     };
-    if !inside {
-        return Err(refuse("cuts the inside of walls only: an outside contour is not planned yet"));
+    if side == Side::Outside && e.stock.is_none() {
+        return Err(refuse("needs the stock of the setup for an outside contour: define the stock"));
     }
-    Ok((Region::new(loops)?, e.passes))
+    Ok((Region::new(loops)?, side, e.passes))
 }
 
 /// The walls and the V2 path of one job.
 fn plan(cp: ContourParams, extras: Extras<'_>) -> Result<(Region, crate::cl::Toolpath), GenError> {
-    let (walls, passes) = walls(extras, cp.side)?;
-    let cp = ContourParams { side: Side::Inside, ..cp };
-    let mut path = machining2d::contour_v2(&cp, &walls, passes)?;
+    let stock = extras.stock.clone();
+    let (walls, side, passes) = walls(extras, cp.side)?;
+    let cp = ContourParams { side, ..cp };
+    let mut path = machining2d::contour_v2(&cp, ContourJob { walls: &walls, stock: stock.as_ref(), passes })?;
     path.notes.push(format!(
         "{V2_EXPERIMENTAL} the path kernel planned this 2D Contour; it can be shown and simulated, and it cannot be posted"
     ));
@@ -222,6 +229,7 @@ mod tests {
             flat_end_mill: true,
             selection: Some(Ok((Vec::new(), Vec::new(), AutoSide::Inside))),
             passes: &[],
+            stock: None,
         }
     }
 
@@ -248,5 +256,22 @@ mod tests {
             let text = err.to_string();
             assert!(text.contains(what) && text.contains("DEBUGGING V2 PATHS"), "{what}: {text}");
         }
+    }
+
+    /// #7775: an outside contour (or Auto that reads Outside) needs the
+    /// stock; Auto that the picks cannot decide is refused with their reason.
+    #[test]
+    fn an_outside_contour_without_stock_or_an_undecided_auto_is_refused_by_name() {
+        let square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)].map(|(x, y)| Point2::new(x, y)).to_vec();
+        let picked = |auto: AutoSide| Extras { selection: Some(Ok((vec![crate::geo2d::Loop::new(square.clone()).expect("loop")], Vec::new(), auto))), ..none() };
+        for (side, auto) in [(Side::Outside, AutoSide::Inside), (Side::Auto, AutoSide::Outside)] {
+            let Err(err) = walls(picked(auto), side) else { panic!("{side:?}: not refused") };
+            assert!(err.to_string().contains("needs the stock of the setup"), "{err}");
+        }
+        let Err(err) = walls(picked(AutoSide::Undecided("the picks disagree".into())), Side::Auto) else { panic!("undecided: not refused") };
+        assert!(err.to_string().contains("the picks disagree"), "{err}");
+        let stock = crate::geo2d::Region::new(vec![crate::geo2d::Loop::new(square.clone()).expect("loop")]).expect("stock");
+        let Ok((_, side, _)) = walls(Extras { stock: Some(stock), ..picked(AutoSide::Outside) }, Side::Auto) else { panic!("planned") };
+        assert_eq!(side, Side::Outside, "Auto reads Outside from the picks");
     }
 }

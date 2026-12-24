@@ -13,7 +13,7 @@ use crate::cl::{Move, MoveKind};
 use crate::geo2d::{GeoError, Point2, Region};
 
 use super::super::face::GenError;
-use super::{V2_CONTOUR, V2_NOT_ROUGHED};
+use super::{V2_CONTOUR, V2_NOT_ROUGHED, V2_OFF};
 
 /// How far (mm) a flattened arc of an earlier pass may sit from its circle.
 pub(super) const FLAT_TOL: f64 = 0.0005;
@@ -201,9 +201,15 @@ fn geo_err<E: std::fmt::Display>(e: E) -> GenError {
     GenError::Invalid(format!("{V2_CONTOUR} is refused: {e} (turn DEBUGGING V2 PATHS off for the old planner)"))
 }
 
-/// Collect the cleared material of `passes` inside `walls` at level `z` for a
-/// contour tool of radius `tool_r`.
-pub(super) fn cleared_at(passes: &[WallPass], walls: &Region, tool_r: f64, z: f64) -> Result<LevelCleared, GenError> {
+/// Collect the cleared material of `passes` on the cut side of the walls at
+/// level `z` for a contour tool of radius `tool_r`.
+pub(super) fn cleared_at(
+    passes: &[WallPass],
+    on_side: &dyn Fn(Point2) -> bool,
+    inside: bool,
+    tool_r: f64,
+    z: f64,
+) -> Result<LevelCleared, GenError> {
     let mut buckets: BTreeMap<u64, (f64, Vec<Vec<Point2>>)> = BTreeMap::new();
     let mut raw_cuts: Vec<Vec<Point2>> = Vec::new();
     let mut all_same_radius = true;
@@ -241,7 +247,7 @@ pub(super) fn cleared_at(passes: &[WallPass], walls: &Region, tool_r: f64, z: f6
                 .and_then(|r_eff| bucket_key(pass.tool, r_eff));
             let pts = key
                 .and_then(|_| flattened(m))
-                .filter(|p| p.iter().all(|q| walls.contains(*q)));
+                .filter(|p| p.iter().all(|q| on_side(*q)));
             let (Some(k), Some(mut pts)) = (key, pts) else {
                 flush_bucket(&mut buckets, &mut raw_cuts, &mut all_same_radius, &mut run, &mut run_key);
                 continue;
@@ -277,8 +283,9 @@ pub(super) fn cleared_at(passes: &[WallPass], walls: &Region, tool_r: f64, z: f6
     }
 
     if !any {
+        let side = if inside { "inside the walls" } else { "round the walls inside the stock" };
         return Err(GenError::Invalid(format!(
-            "{V2_NOT_ROUGHED}: no earlier operation clears inside the walls at Z{z:.3} or below"
+            "{V2_NOT_ROUGHED}: no earlier operation clears {side} at Z{z:.3} or below {V2_OFF}"
         )));
     }
 
@@ -295,8 +302,9 @@ pub(super) fn cleared_at(passes: &[WallPass], walls: &Region, tool_r: f64, z: f6
     }
     let swept = material.offset_fine(-tool_r, FLAT_TOL).map_err(geo_err)?;
     if swept.is_empty() {
+        let side = if inside { "inside the walls" } else { "round the walls inside the stock" };
         return Err(GenError::Invalid(format!(
-            "{V2_NOT_ROUGHED}: earlier cuts inside the walls at Z{z:.3} or below do not clear room for a {:.3} mm tool",
+            "{V2_NOT_ROUGHED}: earlier cuts {side} at Z{z:.3} or below do not clear room for a {:.3} mm tool {V2_OFF}",
             2.0 * tool_r
         )));
     }

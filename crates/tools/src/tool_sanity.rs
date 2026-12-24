@@ -191,6 +191,17 @@ impl Tool {
             ToolKind::Groove if !(w > 0.0 && w < d) => {
                 Some(format!("a grooving blade's width {w} mm must be over 0 and under the {d} mm diameter"))
             }
+            // #8424: the blade outline the lathe stock field builds
+            // (`LatheProfile::Blade`, `flute_len` tall) holds its corner
+            // within half the width and half the height; a full-radius
+            // blade (exactly half) is a blade.
+            ToolKind::Groove if self.corner_r > 0.5 * w => {
+                Some(format!("a grooving blade's corner radius {} mm is more than half its {w} mm width", self.corner_r))
+            }
+            ToolKind::Groove if self.corner_r > 0.5 * self.flute_len => Some(format!(
+                "a grooving blade's corner radius {} mm is more than half its {} mm height (flute length)",
+                self.corner_r, self.flute_len
+            )),
             // A thread V needs an opening and a width under the body.
             ToolKind::Thread if !(w > 0.0 && w < d) => {
                 Some(format!("a threading insert's width {w} mm must be over 0 and under the {d} mm diameter"))
@@ -323,3 +334,7 @@ impl TurningData {
 #[cfg(test)]
 #[path = "tool_sanity_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tool_sanity_groove_tests.rs"]
+mod groove_tests;

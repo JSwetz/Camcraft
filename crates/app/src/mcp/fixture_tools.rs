@@ -178,8 +178,14 @@ fn get_fixture_findings(env: &mut Env, _a: &Map<String, Value>) -> Result<Value,
                     let label = model::find_by_name(w, key).map_or_else(|| key.clone(), |e| model::operation_label(w, key, &e));
                     let mut f = super::job::finding(&label, hit);
                     f["key"] = json!(key);
-                    if let Warning::FixtureHit { fixture_part, .. } = hit {
+                    if let Warning::FixtureHit { at, fixture_part } = hit {
                         f["part"] = serde_json::to_value(fixture_part).unwrap_or(Value::Null);
+                        let hole = model::find_by_name(w, key)
+                            .and_then(|e| model::toolpath_of(w, &e))
+                            .and_then(|tp| crate::verify::clearance::hole_for_move(&tp.path, *at));
+                        if let Some(h) = hole {
+                            f["hole"] = json!(h);
+                        }
                     }
                     f
                 })

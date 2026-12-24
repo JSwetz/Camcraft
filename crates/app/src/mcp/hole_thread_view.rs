@@ -20,8 +20,12 @@ fn tag(t: &ThreadAt) -> Value {
         "label": t.label,
         "state": t.state,
         "cause": t.cause,
-        "replaced": false,
-        "note": format!("modeled thread {}, not replaced yet. The hole stays in its group. A tap or thread-mill check can flag the modeled crests until the thread is replaced.", t.label),
+        "replaced": t.replaced,
+        "note": if t.replaced {
+            format!("thread {}: this hole is its tap-drill bore. An operation must cut the thread.", t.label)
+        } else {
+            format!("modeled thread {}, not replaced yet. The hole stays in its group. A tap or thread-mill check can flag the modeled crests until the thread is replaced.", t.label)
+        },
     })
 }
 
@@ -69,13 +73,15 @@ pub(super) fn add(out: &mut Value, rows: &mut [Value], groups: &[HoleGroup], nam
             .enumerate()
             .map(|(i, t)| {
                 let holes = held[i].clone();
-                let note = if holes.is_empty() {
+                let note = if t.replaced {
+                    format!("thread {}: replaced with a bore at its tap-drill size", t.label)
+                } else if holes.is_empty() {
                     format!("modeled thread {}, not replaced: no axial hole of this model sits on its axis", t.label)
                 } else {
                     format!("modeled thread {}, not replaced: the hole stays in its group", t.label)
                 };
                 json!({
-                    "id": t.id, "label": t.label, "state": t.state, "cause": t.cause, "replaced": false,
+                    "id": t.id, "label": t.label, "state": t.state, "cause": t.cause, "replaced": t.replaced,
                     "major_mm": fnum(t.major_mm), "minor_mm": fnum(t.minor_mm),
                     "xy": t.xy.map(|p| [fnum(p[0]), fnum(p[1])]),
                     "holes": holes, "note": note,

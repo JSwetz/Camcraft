@@ -45,6 +45,7 @@ use super::rotary_contact::nearest_point;
 
 // The stock to leave (#7409) and "Do not touch" (#7407) on the wrap passes.
 #[path = "rotary_parallel_non_round_avoid.rs"] mod avoid;
+#[path = "rotary_parallel_non_round_lead.rs"] mod lead;
 #[path = "rotary_parallel_non_round_leave.rs"] mod leave;
 // #7912: the wrap passes' picked-faces refusal and the radial heights' judge.
 #[path = "rotary_parallel_non_round_picks.rs"] mod picks;
@@ -158,6 +159,7 @@ pub(super) fn parallel(stepover: Option<f64>) -> OpParams {
         stated_axis: None,
         picks: Default::default(),
         stock_to_leave: 0.0,
+        pass_lead: Default::default(),
         stepdown: None,
         max_passes: None,
     }

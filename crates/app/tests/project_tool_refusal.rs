@@ -6,6 +6,8 @@
 //! other door a name enters by (`control_chars`).
 //! #8065: the same law for setup and operation names
 //! (`setup_operation_names`).
+//! #8424: a grooving blade's corner over half its width, at each door
+//! (`groove_corner`).
 //!
 //! Gate map (#1186): covers app::project (validate: the tool arm),
 //! tools::tool_sanity, tools::tool_name, app::tool_library,
@@ -23,6 +25,8 @@ use camcraft_app::world::new_world;
 
 #[path = "project_tool_refusal/control_chars.rs"]
 mod control_chars;
+#[path = "project_tool_refusal/groove_corner.rs"]
+mod groove_corner;
 #[path = "project_tool_refusal/setup_operation_names.rs"]
 mod setup_operation_names;
 

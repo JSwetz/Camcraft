@@ -81,6 +81,10 @@ mod f0_rotary_letter;
 mod f0_rotary_parallel_flat_tool;
 #[path = "../rotary_parallel_keyway.rs"]
 mod f0_rotary_parallel_keyway;
+#[path = "../rotary_pass_lead.rs"]
+mod f0_rotary_pass_lead;
+#[path = "../rotary_pass_lead_combos.rs"]
+mod f0_rotary_pass_lead_combos;
 #[path = "../rotary_parallel_stepdown.rs"]
 mod f0_rotary_parallel_stepdown;
 #[path = "../rotary_rings_about_y.rs"]

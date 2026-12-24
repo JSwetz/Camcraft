@@ -20,6 +20,7 @@ mod machine_feed_share;
 mod machine_feed_share_posed;
 mod machine_feed_share_frame;
 mod machine_controller;
+mod machine_malformed_units;
 mod machine_sides;
 mod machine_specs;
 mod machine_specs_cases;

@@ -96,7 +96,7 @@ fn corner(state: &State, k: usize) -> Vec<GeoSel> {
         .collect()
 }
 
-fn painted_texts(h: &Harness<'static, State>) -> Vec<String> {
+pub(super) fn painted_texts(h: &Harness<'static, State>) -> Vec<String> {
     fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
         match shape {
             egui::Shape::Text(t) => out.push(t.galley.text().to_owned()),
@@ -127,11 +127,13 @@ fn live(state: &State) -> OpParams {
 fn the_guided_passes_tab_draws_its_rows_and_says_the_guides_steer() {
     let mut h = page(opened_guided());
     h.run();
-    for label in ["Stated rotation axis", "Lateral shift", "Stepover", "Cusp height", "Axial window"] {
+    for label in ["Stated rotation axis", super::super::off_tip::ROW, "Stepover", "Cusp height", "Axial window"] {
         h.get_by_role_and_label(Role::Label, label);
     }
-    // The pose is radial on this kind: no lead or side tilt rows to set.
+    // The pose is radial on this kind: no lead or side tilt rows to set,
+    // and the seed's shift is 0, so the choice reads Off (#8249).
     assert!(h.query_by_label("Tool lead angle").is_none(), "no lead row");
+    assert!(h.query_by_label("Lateral shift").is_none(), "Off: no shift row");
     assert!(h.query_by_label("Link style").is_none(), "Lift links only");
     h.ctx.style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
     h.hover_at(h.get_by_role_and_label(Role::Label, "Cusp height").rect().center());

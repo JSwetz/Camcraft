@@ -239,6 +239,7 @@ fn detect_holes_inner(
         return Err(format!("no {what} found in {place} - {note}{hint}"));
     }
     *holes = axial;
+    crate::thread_callout_ops::take_thread_radii(world, src, setup, &mut params); // #6374
     // #6535: a Bore op bores the counterbore ring that opens at the
     // mouth; a ring it cannot reach is named, never stored.
     let mut ring_notes = Vec::new();

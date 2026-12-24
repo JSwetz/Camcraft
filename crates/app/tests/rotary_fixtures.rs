@@ -68,6 +68,7 @@ fn world() -> (World, History) {
     h.execute(&world, stock.expect("bar stock"));
     h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(laid(16))));
     let params = OpParams::RotaryParallel {
+        pass_lead: Default::default(),
         tolerance: 0.1,
         chord_tolerance: None,
         stepover: Some(2.0),

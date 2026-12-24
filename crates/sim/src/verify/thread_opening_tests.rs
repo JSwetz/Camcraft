@@ -8,7 +8,7 @@ use crate::geo2d::Point2;
 fn bore() -> ThreadBore {
     ThreadBore {
         xy: Point2::new(0.0, 0.0), minor: 5.0, major: 5.5, top: 20.0,
-        exit: None, opening_floor: Some(10.0), insert: None,
+        exit: None, opening_floor: Some(10.0), wall: None, insert: None,
     }
 }
 
@@ -70,7 +70,7 @@ pub(super) const RIM: f64 = 5.0;
 const RING: f64 = 5.25;
 
 pub(in crate::verify) fn mouth_bore() -> ThreadBore {
-    ThreadBore { xy: Point2::new(0.0, 0.0), minor: RIM, major: RIM + 0.5413, top: 20.0, exit: None, opening_floor: Some(10.0), insert: None }
+    ThreadBore { xy: Point2::new(0.0, 0.0), minor: RIM, major: RIM + 0.5413, top: 20.0, exit: None, opening_floor: Some(10.0), wall: None, insert: None }
 }
 
 /// A 30 x 30 plate, Z 0..20, with a blind bore of radius [`RIM`] down to

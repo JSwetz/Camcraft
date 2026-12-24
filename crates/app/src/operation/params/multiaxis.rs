@@ -201,6 +201,7 @@ impl OpParams {
                         w(h, *c);
                     }
                 }
+                digest::w_tagged(h, b"rotary-pass-lead-tangential", self.pass_lead_radius()); // #7479
                 // #4627: only a stated chord tolerance digests (a tag
                 // byte, then the number), so every op from before it and
                 // every op at Auto keeps the stamp it had. Read back the

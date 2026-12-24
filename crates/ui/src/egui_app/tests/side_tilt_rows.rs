@@ -45,6 +45,11 @@ fn shell_of(kind: &str, tool: &str) -> Harness<'static, ShellUi> {
 fn pose_rows(h: &mut Harness<'static, ShellUi>, index: usize) -> (bool, bool, bool) {
     let st = &mut h.state_mut().state;
     st.op_ui.params = crate::operations::quick_params(index);
+    // #8249: Rotary Flow shows its tilt rows once Tilt is the choice; a
+    // stated lead makes it so.
+    if let OpParams::RotaryFlow { lead_deg, .. } = &mut st.op_ui.params {
+        *lead_deg = 5.0;
+    }
     st.op_tab = super::super::super::op_tabs::SEC_PASSES;
     h.run_steps(3);
     let one = |label: &str| match h.query_all_by_label(label).count() {
@@ -75,7 +80,8 @@ fn each_multi_axis_kind_names_the_lean_across_the_feed_side_tilt() {
             side.push(info.label);
         }
     }
-    // Each kind that shows the pose rows at its quick-add values. Rotary
+    // Each kind that shows the pose rows at its quick-add values (Rotary
+    // Flow with its lead stated: Tilt is its choice, #8249). Rotary
     // Guided shows them only when a project states a lean
     // (`rotary_guided_page`).
     assert_eq!(side, EXPECTED, "the kinds that show the side tilt row");

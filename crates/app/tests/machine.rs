@@ -83,6 +83,9 @@ mod shipped_inventory;
 mod ac_trunnion_swing;
 #[path = "machine/ac_trunnion_ops.rs"]
 mod ac_trunnion_ops;
+// #7223: the clearance report never passes an op on the turning chain.
+#[path = "machine/ac_trunnion_clearance.rs"]
+mod ac_trunnion_clearance;
 #[path = "machine/ac_trunnion_track.rs"]
 mod ac_trunnion_track;
 #[path = "machine/ac_trunnion_entry.rs"]

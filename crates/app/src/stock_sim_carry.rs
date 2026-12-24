@@ -22,13 +22,13 @@
 //! - **The carried body is the incoming stock.** A carried setup's own
 //!   stock entity is not read by the sim: the material the machine
 //!   holds is what the previous setup left.
-//! - **Refuse what is not verified.** A turn off the quarter turns and
-//!   a lathe or mill-turn machine refuse by name, naming both setups.
-//!   Lathe, rotary and posed programs are refused before the walk, as
-//!   before.
-//! - **A side-on turn keeps the gouges cut before it (#874).** Stood on
-//!   its edge the body is read again along the new tool axis
-//!   (`Body::carry_side`): never smaller than what stood, cavities
+//! - **Refuse what is not verified.** A lathe or mill-turn machine
+//!   refuses by name, naming both setups. Lathe, rotary and posed
+//!   programs are refused before the walk, as before.
+//! - **A side-on or tilted turn keeps the gouges cut before it (#874,
+//!   #5435).** Stood on its edge, or leaned at any angle, the body is
+//!   read again along the new tool axis (`Body::carry_side`,
+//!   `Body::carry_tilted`): never smaller than what stood, cavities
 //!   filled. That read can hide a gouge an earlier setup cut, so the
 //!   body is judged BEFORE the turn and its gouges fold into the final
 //!   verdict, as a block left behind for a new one folds (#320). The
@@ -136,11 +136,12 @@ pub(crate) fn one_machine(
 }
 
 /// The turn that carries the body from setup `from` into setup `to`: a
-/// lattice turn, or a side-on quarter turn (#874).
+/// lattice turn, a side-on quarter turn (#874) or a tilt by any angle
+/// (#5435).
 ///
 /// # Errors
-/// Setups on different machines (#404), a transform that cannot be
-/// carried exactly, a machine kind the carry is not verified on, or a
+/// Setups on different machines (#404), a transform that is not a
+/// rigid turn, a machine kind the carry is not verified on, or a
 /// setup `transform_between` refuses - each named with both setups.
 pub(crate) fn carry_turn(world: &flecs_ecs::prelude::World, from: &str, to: &str) -> Result<CarryTurn, String> {
     let head = carry_head(from, to);
@@ -154,15 +155,7 @@ pub(crate) fn carry_turn(world: &flecs_ecs::prelude::World, from: &str, to: &str
         return Err(format!("{head}: {}", carry_machine_refusal(kind)));
     }
     let t = crate::setup_relative::transform_between(world, from, to).map_err(|e| format!("{head}: {e}"))?;
-    CarryTurn::from_matrix(matrix_of(t.rot), [t.pos.x, t.pos.y, t.pos.z]).map_err(|e| {
-        if e == crate::stock_sim::CARRY_TURN_REFUSAL {
-            // #866: say WHICH turn, in the words the alignment row uses.
-            let [x, y, z] = crate::setup_align::angles_of(Some(t));
-            format!("{head}: '{to}' holds the part turned X {x}°, Y {y}°, Z {z}° from how '{from}' holds it, and {e}")
-        } else {
-            format!("{head}: {e}")
-        }
-    })
+    CarryTurn::from_matrix(matrix_of(t.rot), [t.pos.x, t.pos.y, t.pos.z]).map_err(|e| format!("{head}: {e}"))
 }
 
 /// Decide how the program enters setup `to` from setup `from`, by the
@@ -182,8 +175,9 @@ pub(crate) fn entry(world: &flecs_ecs::prelude::World, from: Option<&str>, to: O
 }
 
 /// The line a verdict carries when the program turns the carried stock
-/// side-on (#874): the first such setup change, named, and what the
-/// verdict then reads. `None` when no setup change is a side-on carry.
+/// onto a new tool axis - side-on (#874) or tilted (#5435): the first
+/// such setup change, named with its turn, and what the verdict then
+/// reads. `None` when no setup change reads the carried stock again.
 #[must_use]
 pub fn side_on_note(world: &flecs_ecs::prelude::World) -> Option<String> {
     let mut frame: Option<Option<String>> = None;
@@ -194,11 +188,11 @@ pub fn side_on_note(world: &flecs_ecs::prelude::World) -> Option<String> {
         if before == eff {
             continue;
         }
-        if matches!(entry(world, before.as_deref(), eff.as_deref()), Ok(Entry::Carry(t)) if t.side_on()) {
+        if matches!(entry(world, before.as_deref(), eff.as_deref()), Ok(Entry::Carry(t)) if t.re_read()) {
+            let (from, to) = (before.unwrap_or_default(), eff.unwrap_or_default());
+            let [x, y, z] = crate::setup_align::angles_of(crate::setup_relative::transform_between(world, &from, &to).ok());
             return Some(format!(
-                "the stock carried from setup '{}' into setup '{}' is turned side-on - its turned faces are read up to one grid cell outside the real stock, never inside it, and a gouge cut before the turn is counted from the setup that cut it",
-                before.unwrap_or_default(),
-                eff.unwrap_or_default()
+                "the stock carried from setup '{from}' into setup '{to}' is turned X {x}°, Y {y}°, Z {z}° and read again along the new tool axis - its turned faces are read up to a cell and a half outside the real stock, never inside it, and a gouge cut before the turn is counted from the setup that cut it"
             ));
         }
     }
@@ -270,8 +264,9 @@ pub(crate) fn walk(
                     clip_to_setup_stock(&mut held, world, eff.as_deref(), min_r)?;
                 }
                 Entry::Carry(turn) => {
-                    // #874: the side-on read can hide a gouge cut so far.
-                    if turn.side_on() {
+                    // #874, #5435: a read along the new tool axis (side-on
+                    // or tilted) can hide a gouge cut so far.
+                    if turn.re_read() {
                         let verdict = judge(world, &held, &frame, cut, &mut bore_credits, measure)?;
                         super::gouge_cell::keep(&mut left, verdict, &frame, block_start..planned.len());
                     }

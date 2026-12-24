@@ -34,6 +34,7 @@ pub mod export_files;
 pub mod document_copy;
 pub mod fixture;
 pub use camcraft_post::kinematics::turning_chain as fixture_chain;
+pub mod fixture_clearance;
 // #744: editable spun & extruded fixture profiles + DXF/STEP integration.
 pub mod fixture_profile;
 // #339 slice 6: the user fixture library file.
@@ -45,6 +46,9 @@ pub mod step_source;
 pub mod modeled_threads;
 pub mod thread_holes;
 pub mod detect_threads_cmd;
+pub mod thread_callouts;
+pub mod thread_callouts_cmd;
+pub mod thread_callout_ops;
 pub mod model_source;
 pub mod fixture_carried;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.

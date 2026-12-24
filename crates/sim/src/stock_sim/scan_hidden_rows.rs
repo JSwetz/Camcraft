@@ -122,8 +122,9 @@ pub(super) fn judge_rows(
                     continue; // not occluded: the ridge law already owns this top
                 }
                 // A top no upright pose of the ball can touch reads apart
-                // (`scan_reach`), judged by the same law below.
-                let slot = if f.reach.is_some_and(|len| beyond(hi, roof, len, f.r)) {
+                // (`scan_reach`), judged by the same law below. The ball is
+                // the real one, not one grown by an allowance (#8072).
+                let slot = if f.reach.is_some_and(|len| beyond(hi, roof, len, f.r - f.skin)) {
                     &mut out.beyond
                 } else {
                     &mut out.rest

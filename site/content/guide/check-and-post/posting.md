@@ -78,6 +78,11 @@ and **Apply**. When the post cannot run, the reason stands at the left of
 that footer. Enter belongs to the text fields and never presses **Post…**
 or **Apply**; Esc and the close button act as **Cancel**.
 
+If you edit the post script while the dialog is open and its settings
+change, the next press of **Post…** or **Apply** writes nothing. The dialog
+loads the settings again and names the ones that changed. Your own choices
+in the dialog stay. Check the values, then press again.
+
 The post runs its checks in the background: a card at the bottom of the view shows the file name, the time and **Cancel post**. Nothing is written until all checks have passed. **Cancel post** writes nothing, and a file from an earlier post stays. If you change the document while the post runs, nothing is written: press **Post…** again. A second post stops the first one and waits until it has ended.
 
 The scope label at the top right of the Post dialog names the selected
@@ -248,6 +253,15 @@ path in the label. Check this path when two scripts have similar names.
   non-ASCII character in a name or note is written as `_`. The TinyG post
   also leaves out `%` and writes `_` for a non-ASCII character in a user name
   or note.
+- **Tool loaded by hand on grblHAL and FluidNC:** the program stops at `M0`
+  and asks for a new Z zero. Set it at the stop if the control lets you jog
+  there. Do not resume without it: the program would cut with the previous
+  tool's Z zero, and a longer tool cuts deeper. If it will not jog:
+  for the program's first tool, reset, set the Z zero and start at the top.
+  For a later tool, reset, post that tool as its own program, set the Z zero
+  and start that program. It stops at the load stop again: the zero is set
+  now, so resume. Do not restart in the middle of a program: a reset can
+  change the units and the work offset.
 - **grblHAL indexed A:** the generic grblHAL four-axis machine has one A
   table about +X that indexes between operations. The post retracts to the
   machine's Z, writes a separate absolute `G0 A` block before the XY

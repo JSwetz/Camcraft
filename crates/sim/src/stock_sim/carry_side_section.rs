@@ -17,16 +17,18 @@ use super::carry_capsule::capsule;
 use super::carry_history::{Cut, History, Shape, Span};
 use super::carry_spans::minus;
 use super::dexel_arc::ArcSweep;
+use super::field_arc::{ArcKind, ArcPiece};
+use super::field_solid::RevKind;
 use super::field_sweep::Sweep;
 use crate::geometry::Point3;
 
 /// A level flat end mill's arc section: the arc swept by the tool disc
 /// of radius `r`, from the floor up to the flank top.
 pub(super) struct LevelFlatArc {
-    pub(super) sweep: ArcSweep,
-    pub(super) r: f64,
-    pub(super) floor: f64,
-    pub(super) flank: f64,
+    sweep: ArcSweep,
+    r: f64,
+    floor: f64,
+    flank: f64,
 }
 
 impl Cut {
@@ -38,17 +40,37 @@ impl Cut {
     pub(super) fn level_flat_keep(&self, span: Span, p: Point3, direction: [f64; 3]) -> Option<Vec<Span>> {
         let Shape::Sweep(s) = &self.shape else { return None };
         let Sweep::Arc(piece) = s.as_ref() else { return None };
-        let section = piece.level_flat()?;
+        let section = LevelFlatArc::of(piece)?;
         Some(section.chord(p, direction).into_iter().fold(vec![span], minus))
     }
 }
 
 impl LevelFlatArc {
+    /// The section of one arc piece: its own arc, the tool disc, the floor
+    /// and the flank top. `None` for a helical piece or another tool.
+    fn of(piece: &ArcPiece) -> Option<LevelFlatArc> {
+        let ArcKind::Rev(RevKind::Flat { r, flank }) = &piece.kind else { return None };
+        if !piece.level() || !(*r > 0.0 && r.is_finite() && flank.is_finite()) {
+            return None;
+        }
+        let sweep = ArcSweep {
+            ox: piece.ox,
+            oy: piece.oy,
+            rad: piece.rad,
+            a0: piece.b0,
+            dir: piece.dir,
+            span: piece.span,
+            from: piece.p0,
+            to: piece.p1,
+        };
+        Some(LevelFlatArc { sweep, r: *r, floor: piece.z0, flank: *flank })
+    }
+
     /// Removal along the level ray `p + t d` (`d` level and unit, in the
     /// arc's own frame): the two end discs and the ring. On the floor or
     /// the flank top nothing is removed: the tie is material, as
     /// `flat_tie` keeps it.
-    pub(super) fn chord(&self, p: Point3, d: [f64; 3]) -> Vec<Span> {
+    fn chord(&self, p: Point3, d: [f64; 3]) -> Vec<Span> {
         if !self.between(p.z) {
             return Vec::new();
         }
@@ -162,7 +184,7 @@ pub(super) fn side_uniform_remove(cut: &Cut, x: (f64, f64), y: (f64, f64), offse
         Some(a) if a.plane.is_xy() => {
             let Shape::Sweep(s) = &cut.shape else { return None };
             let Sweep::Arc(piece) = s.as_ref() else { return None };
-            let own = piece.level_flat()?;
+            let own = LevelFlatArc::of(piece)?;
             Some(LevelFlatArc { sweep: ArcSweep::of(m, a)?, ..own })
         }
         Some(_) => return None,

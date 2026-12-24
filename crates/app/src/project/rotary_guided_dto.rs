@@ -128,26 +128,3 @@ impl RotaryGuidedDto {
         }
     }
 }
-
-/// The file mirror of `multiaxis::RotaryLead` (#6762): only the kinds
-/// that write moves are tagged; off is the absent key. Named like the
-/// 2D lead's tag (`{"tangential": {"radius": r}}`).
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum RotaryLeadDto {
-    Tangential { radius: f64 },
-}
-
-impl RotaryLeadDto {
-    /// The key for `lead`; `None` (not written) with the lead off.
-    pub fn of(lead: RotaryLead) -> Option<Self> {
-        lead.radius().map(|radius| RotaryLeadDto::Tangential { radius })
-    }
-
-    /// The lead the key states.
-    pub fn lead(self) -> RotaryLead {
-        match self {
-            RotaryLeadDto::Tangential { radius } => RotaryLead::Tangential { radius },
-        }
-    }
-}

@@ -11,7 +11,8 @@ use super::super::types::{BoundaryMode, OpParams, SrcRef};
 use crate::schema::Operation;
 
 /// Write the salts that `op` takes; one of the three switches off is the
-/// stamp of a project saved before that fix (the test seams).
+/// stamp of a project saved before that fix (the test seams; #8397 has its
+/// own, below).
 pub(super) fn write(op: &Operation, salt_5678: bool, salt_5998: bool, salt_8063: bool, h: &mut std::hash::DefaultHasher) {
     let a = &op.area;
     // #5678: a 3D Pocket on picked faces whose one Boundary edit is a
@@ -34,4 +35,31 @@ pub(super) fn write(op: &Operation, salt_5678: bool, salt_5998: bool, salt_8063:
     if salt_8063 && matches!(op.params, OpParams::Finish3D { .. }) && a.extra.iter().any(|b| b.mode == BoundaryMode::Include) {
         h.write(b"camcraft-finish3d-include-8063");
     }
+    // #8397: a 2D Contour beside "Do not touch" items steps down where the
+    // levels above left stock standing; a path cached before can feed two or
+    // more stepdowns deep there. Which piece an item clips needs the whole
+    // plan, so each contour with an item is salted, and no other operation.
+    if matches!(op.params, OpParams::Contour { .. }) && !a.do_not_touch.is_empty() && !skip_8397() {
+        h.write(b"camcraft-contour-do-not-touch-stepdown-8397");
+    }
 }
+
+#[cfg(test)]
+thread_local! {
+    /// Test seam (#8397): digest as a project saved before the salt did.
+    static SKIP_8397: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn skip_8397() -> bool {
+    SKIP_8397.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_8397() -> bool {
+    false
+}
+
+#[cfg(test)]
+#[path = "stamp_8397_tests.rs"]
+mod contour_items_8397_tests;

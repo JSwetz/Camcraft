@@ -24,6 +24,7 @@ mod rotary_uncut;
 mod rotary_uncut_flat;
 mod rotary_uncut_v;
 mod rotary_seam_cut;
+mod rotary_tangent_lead;
 mod rotary_zigzag_rings;
 mod ruling;
 mod swarf_between_ends;

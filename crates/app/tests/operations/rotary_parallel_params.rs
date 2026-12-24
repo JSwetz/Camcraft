@@ -7,6 +7,7 @@ use camcraft_app::operation::{Height, OpParams};
 
 pub(super) fn rotary_parallel_params(top_z: f64, bottom_z: f64) -> OpParams {
     OpParams::RotaryParallel {
+        pass_lead: Default::default(),
         tolerance: 0.1,
         chord_tolerance: None,
         stepover: Some(2.0),

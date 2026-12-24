@@ -295,8 +295,8 @@ mod params_page;
 mod rotary_page;
 // #6463: Rotary Guided's fields (multiaxis_page.rs is at the line law).
 mod rotary_guided_page;
-// #7342: Rotary Flow's lean or shift, one or the other.
-mod rotary_flow_lean;
+// #8249: the rotary ball kinds' one "keep the cut off the tool's tip" choice.
+mod off_tip;
 mod turning_more_page;
 mod thread_infeed_page;
 mod turning_page;

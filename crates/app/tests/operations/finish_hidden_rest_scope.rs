@@ -61,7 +61,7 @@ fn finish_op(src: SrcRef, top_z: f64, bottom_z: f64) -> Operation {
             direction_angle: 90.0,
             stepover: Some(1.2),
             tolerance: 0.01,
-            chord_tolerance: None,
+            chord_tolerance: None, stock_to_leave: 0.0,
             clearance_z: Height::fixed(65.0),
             retract_z: Some(Height::fixed(45.0)),
             top_z: Height::fixed(top_z),

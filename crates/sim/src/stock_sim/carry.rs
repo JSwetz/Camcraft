@@ -17,8 +17,8 @@
 //!   maps every column centre onto a column centre of an image lattice
 //!   exactly. Such a carry moves numbers between cells and loses
 //!   nothing. A side-on quarter turn is `carry_side`'s (#874); a turn
-//!   off the quarter (30 degrees about Z) would need a re-sample at an
-//!   angle, and is refused by name ([`CARRY_TURN_REFUSAL`]), never guessed.
+//!   off the quarter (30 degrees about Z) is read again at its angle by
+//!   `carry_tilt` (#5435), never guessed.
 //! - **Two sides.** A column holds material from its floor up to its
 //!   top. Upright cuts only lower tops; a flip swaps the sides
 //!   (`top' = tz - floor`, `floor' = tz - top`). A column cut through
@@ -178,6 +178,10 @@ pub struct Body {
     pub dex: Dexel,
     pub(super) floor: Vec<f64>,
     floor_judged: bool,
+    /// The bodies kept before reads along a new tool axis (`carry_memory`).
+    /// Shared: with main's `blank_xy` beside it the column body would stand
+    /// past clippy's `large_enum_variant` bound in `CarriedStock`.
+    pub(super) memory: std::sync::Arc<Vec<super::carry_memory::Kept>>,
     /// The declared stock's XY bounds `(x0, x1, y0, y1)` in the current
     /// frame, for a body whose lattice overhangs them and whose `History`
     /// does not carry them: the field read-back's blank (#8289). `volume`
@@ -198,7 +202,7 @@ impl Body {
         let floor = (0..dex.nx * dex.ny).map(|k| {
             if dex.top_at(k).is_finite() { dex.stock_floor_at(k).unwrap_or(z) } else { f64::INFINITY }
         }).collect();
-        Body { dex, floor, floor_judged: false, blank_xy: None }
+        Body { dex, floor, floor_judged: false, blank_xy: None, memory: Default::default() }
     }
 
     /// A body whose floor is the lowest surface of a stock mesh (the
@@ -240,7 +244,7 @@ impl Body {
             }
         }
         let floor = bottom_surface(facets, &dex).into_iter().map(|b| if b.is_finite() { b } else { f64::INFINITY }).collect();
-        Body { dex, floor, floor_judged: false, blank_xy: None }
+        Body { dex, floor, floor_judged: false, blank_xy: None, memory: Default::default() }
     }
 
     /// The floor under column `k` (`+inf`: no material).
@@ -304,7 +308,7 @@ impl Body {
         if floor.len() != dex.nx * dex.ny {
             return Err(format!("a body of {} floors on a {}x{} lattice", floor.len(), dex.nx, dex.ny));
         }
-        Ok(Body { dex, floor, floor_judged, blank_xy: None })
+        Ok(Body { dex, floor, floor_judged, blank_xy: None, memory: Default::default() })
     }
 
     /// The same body seen through `turn`: its lattice re-indexed onto
@@ -357,7 +361,7 @@ impl Body {
         ));
         // #8289: the blank rides the carry like the history does.
         let blank_xy = self.blank_xy.map(|b| image_box(b, turn));
-        Ok(Body { dex, floor, floor_judged: self.floor_judged || turn.flips(), blank_xy })
+        Ok(Body { dex, floor, floor_judged: self.floor_judged || turn.flips(), blank_xy, memory: Default::default() })
     }
 
     /// The tops as the eye should draw them: a column with no material

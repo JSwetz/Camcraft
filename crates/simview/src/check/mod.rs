@@ -5,9 +5,11 @@
 //! Provenance: our own command over the gcode, post and sim crates.
 
 pub mod args;
+mod cutter;
 mod fixtures;
 pub mod frames;
 pub mod inputs;
+pub mod job;
 mod limits;
 mod mechanical;
 mod model;
@@ -18,6 +20,8 @@ mod sat;
 mod stock;
 mod stopped;
 pub mod urdf;
+
+use std::sync::Arc;
 
 use crate::{die, EXIT_OK};
 use args::{Args, Parsed};
@@ -59,6 +63,8 @@ pub struct Inputs {
     /// The name of the dialect the program was read in.
     pub dialect: String,
     pub program: Program,
+    /// The sim job of `--job` (#2588).
+    pub job: Option<Arc<job::Job>>,
 }
 
 /// Read the post, the machine file and the program of `a`, and refuse what
@@ -78,27 +84,36 @@ pub fn read_inputs(a: &Args) -> Result<Inputs, String> {
     }
     let dialect = inputs::choose_dialect(a.dialect.as_deref(), post.as_ref())?;
     let dialect_name = dialect.name.clone();
+    let job = a.job.as_deref().map(|j| job::load(j, a.setup.as_deref())).transpose()?.map(Arc::new);
+    let tools = job.as_ref().map_or(&a.tools, |j| &j.tools);
     let text = std::fs::read_to_string(&a.program).map_err(|e| format!("cannot read {}: {e}", a.program))?;
+    if let Some(j) = &job {
+        j.refuse_offset_writes(&a.program, &text)?;
+    }
     // #4784: the cutter radii of G41/G42 are the `--tools` radii under the stated `--comp` reading.
-    let radii: Vec<(u32, f64)> = a.tools.iter().map(|(n, t)| (*n, 0.5 * t.diameter)).collect();
+    let radii: Vec<(u32, f64)> = tools.iter().map(|(n, t)| (*n, 0.5 * t.diameter)).collect();
     let comp = a.comp.map(|reading| (reading, radii.as_slice()));
     let program = program::read_with(&text, dialect, &a.wcs, a.start, &a.passive_m, a.indexed_a, comp).map_err(|e| {
-        // #5091: an A word refused for want of the flag names the flag.
-        let hint = if a.indexed_a.is_none() && e.contains("rotary axis word 'A'") { " (state an indexed A axis with --indexed-a +X or -X)" } else { "" };
+        // #5091: an A word refused for want of the flag names the flag; `--job` refuses that flag.
+        let hint = if a.job.is_none() && a.indexed_a.is_none() && e.contains("rotary axis word 'A'") { " (state an indexed A axis with --indexed-a +X or -X)" } else { "" };
         // #4784: a compensated program with no stated reading names the flag.
         let hint = if a.comp.is_none() && e.contains("cutter radius compensation") { COMP_HINT } else { hint };
         format!("{}: {e}{hint}", a.program)
     })?;
+    if let Some(j) = &job {
+        j.refuse_other_offsets(&a.program, &program)?;
+    }
     // An unmapped T refuses: a guessed tool gives a wrong verdict (#2213).
     for s in &program.sections {
         if let Some(n) = s.tool
-            && !a.tools.contains_key(&n)
+            && !tools.contains_key(&n)
         {
             let line = s.lines.first().copied().unwrap_or_default();
-            return Err(format!("{}: line {line}: the program uses T{n}, and --tools does not state it", a.program));
+            let source = if job.is_some() { "the job" } else { "--tools" };
+            return Err(format!("{}: line {line}: the program uses T{n}, and {source} does not state it", a.program));
         }
     }
-    Ok(Inputs { post, machine, dialect: dialect_name, program })
+    Ok(Inputs { post, machine, dialect: dialect_name, program, job })
 }
 
 /// Read the inputs and run each check. An `Err` is bad input; the
@@ -108,11 +123,15 @@ pub fn read_inputs(a: &Args) -> Result<Inputs, String> {
 /// # Errors
 /// The bad input of [`read_inputs`].
 pub fn judge(a: &Args) -> Result<Report, String> {
-    let Inputs { post, machine, dialect: dialect_name, program } = read_inputs(a)?;
+    let Inputs { post, machine, dialect: dialect_name, program, job } = read_inputs(a)?;
+    let tools = job.as_ref().map_or(&a.tools, |j| &j.tools);
 
     let mut r = Report::default();
     r.note(&format!("program: {} ({} sections, dialect {dialect_name})", a.program, program.sections.len()));
     header(&mut r, post.as_ref(), machine.as_ref());
+    if let Some(j) = &job {
+        j.notes(&mut r);
+    }
     if let Some((line, why)) = program.first_sweep {
         r.not_judged(
             "first move sweep",
@@ -142,9 +161,14 @@ pub fn judge(a: &Args) -> Result<Report, String> {
             &format!("lines {first}-{last}: cut at A{index} (indexed A axis); the fixtures and the machine model are not judged on these moves (which fixtures turn with the A axis is not known)"),
         );
     }
-    stock::check(&program, a.stock, &a.tools, a.cell, &mut r);
-    fixtures::check(&program, &a.fixtures, &a.tools, &mut r);
-    limits::check(&program, machine.as_ref(), &a.tools, &mut r);
+    match &job {
+        Some(j) => j.check(&program, a.cell, &mut r),
+        None => {
+            stock::check(&program, a.stock, &a.tools, a.cell, &job::Shapes::default(), &mut r);
+            fixtures::check(&program, &a.fixtures, &a.tools, &mut r);
+        }
+    }
+    limits::check(&program, machine.as_ref(), tools, &mut r);
     mechanical::check(&program, machine.as_ref(), &mut r);
     model::check(&program, machine.as_ref(), &mut r);
     Ok(r)

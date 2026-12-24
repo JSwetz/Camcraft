@@ -33,6 +33,7 @@ uprightReturn = true; // #8076: on a FluidNC 4-axis machine, every section start
 uprightReturnModel = "FluidNC 4-axis"; // the declaration holds on this machine model only
 coolantModes = true; // reads PARAM Coolant (#112/#150)
 afterModes = true;   // reads PARAM AfterOperation (#110)
+manualLoadTools = true; // #7144: a tool loaded by hand gets load/unload stops, never T M6
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #2189: switches end units before M30 when asked
 
@@ -85,6 +86,10 @@ var toolWait = false;      // when the first motion needs them legal
 var toolsLoaded = 0;       // tools named so far: the first needs no stop
 var tNo = 0;
 var loadedTool = null;     // #3445: the tool the operator last loaded; null = unknown
+var toolManual = false;    // #7144: the coming tool is loaded by hand
+var manualIn = null;       // #7144: the hand-loaded tool in the spindle, until the unload stop
+var manualName = "";
+var manualRefused = false; // #7144: the T M6 refusal, once per program
 var coolant = "";          // the M-code this section started, if any
 var coolantAsk = "flood";  // the section's PARAM Coolant (#112), flood when unstated
 var afterAsk = "";         // the section's PARAM AfterOperation (#110), none when unstated
@@ -370,7 +375,7 @@ function joinDash(parts) {  // the non-empty parts, " - " between
 // FluidNC shows a (MSG,..) comment as a message, and grbl-family
 // senders and forks read more comment words as commands. A comment whose
 // text would open with one is led by "- ", so user text stays inert.
-var ACTIVE = /^\s*(MSG|DEBUG|PRINT|LOG|LOGOPEN|LOGAPPEND|LOGCLOSE|PROBEOPEN|PROBECLOSE|ABORT|AXIS|PY|PYRUN)\b/i;
+var ACTIVE = ACTIVE_COMMENT; // #8170: the PRELUDE's one rule, RPY and pyreload included
 function note(s) { s = rtFree(s); block(["(" + (ACTIVE.test(s) ? "- " + s : s) + ")"]); }
 // Program notes use this dialect without truncating the stated bound.
 function onComment(s) { note(commentText(rtFree(s))); }
@@ -500,10 +505,11 @@ function onSpindleSpeed() {
   }
 }
 
-function onToolChange(number, name) {
+function onToolChange(number, name, manual) {
   toolName = clean(name);
   tNo = number;
   toolWait = true;
+  toolManual = manual === true;
 }
 
 // #616: per-operation smoothing. FluidNC states path control G61
@@ -518,6 +524,45 @@ function smoothOn() {
 function smoothOff() {  // the next section states its own ask
   smoothTol = 0;
   smoothMode = "";
+}
+
+// #7144: the stop to put a hand-loaded tool in, once for its run of
+// operations. The name goes last: a cut line never loses the Z zero request.
+// Without a stated safe_retract the lift is in the work offset, so before
+// the program's first tool it is left out: that tool's Z zero is not set
+// yet, and the lift could go down. The lift after the stop is always there:
+// the operator has just touched the tool off on the part.
+// M0 is a hold, and the control may refuse a jog in it, so a line says what
+// to do then. It never says "restart here": a reset drops G20 and the work
+// offset, and only the program's top states the unit again.
+function loadManual(secIdx) {
+  if (manualIn !== tNo) {
+    if (secIdx > 0 || machineSafeZ() !== null) retract();
+    if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
+    if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
+    block(["M5"]);
+    spindleOn = false;
+    block(["(MSG, IF IT WILL NOT JOG - RESET, " + (secIdx > 0 ? "POST T" + ni(tNo) + " AS ITS OWN PROGRAM" : "SET Z ZERO, START AT THE TOP") + ")"]);
+    block(["(MSG, LOAD T" + ni(tNo) + " BY HAND - SET Z ZERO" + (toolName ? " - " + toolName : "") + ")"]);
+    block(["M0"]);
+    manualIn = tNo;
+    manualName = toolName;
+  }
+  retract();
+  loadedTool = null;         // the next tool that is not hand-loaded changes again
+}
+
+// #7144: the stop to take a hand-loaded tool out, after its last
+// operation: before the next tool goes in, or before M30.
+function unloadManual(lift) {
+  if (manualIn === null) return;
+  if (lift) retract();
+  if (spindleOn) { block(["M5"]); spindleOn = false; }
+  block(["(MSG, REMOVE T" + ni(manualIn) + " BY HAND" + (manualName ? " - " + manualName : "") + ")"]);
+  block(["M0"]);
+  manualIn = null;
+  manualName = "";
+  loadedTool = null;
 }
 
 // The preamble closes over everything a raw motion line needs to be a
@@ -545,11 +590,19 @@ function startPreamble() {
   // the Z lift and before the operator loads the probe.
   if (touchProbe) block(["M5"]);
   if (toolWait) {
+    if (manualIn !== null && (!toolManual || manualIn !== tNo)) unloadManual(true);  // #7144
     toolNote();
-    retract();
+    // #7144: with T M6 the controller holds the tool and its length offset,
+    // and a hand-loaded tool gets no M6: refused by name, no stop written.
+    var manualM6 = toolManual && optStr("toolChange", "m0") === "m6";
+    if (manualM6 && !manualRefused) {
+      manualRefused = true;
+      msg(coolantWho() + "T" + ni(tNo) + " is loaded by hand (manual load), but Tool change is T M6 - the controller would keep the last M6 tool and its length offset; set Tool change to M0 stop, or clear the tool's manual load mark");
+    }
+    if (toolManual && !manualM6) { loadManual(secIdx); toolsLoaded += 1; } else retract();
     // #3445: a tool loaded for this program, with no stop since, is still
     // in the spindle: no stop to load it again.
-    if (loadedTool !== tNo) {
+    if (!toolManual && loadedTool !== tNo) {
       if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
       if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
       if (optStr("toolChange", "m0") === "m6") {
@@ -878,6 +931,7 @@ function endUnitsWord() {
 function onClose() {
   endPreamble();
   retract();
+  unloadManual(false);  // #7144: the hand-loaded tool comes out before the end
   var u = endUnitsWord();
   if (u) block([u]);
   block(["M30"]);
