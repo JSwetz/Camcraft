@@ -349,3 +349,7 @@ mod tests;
 #[cfg(test)]
 #[path = "contour_v2_stock_tests.rs"]
 mod stock_tests;
+
+#[cfg(test)]
+#[path = "contour_v2_stock_outside_tests.rs"]
+mod stock_outside_tests;
