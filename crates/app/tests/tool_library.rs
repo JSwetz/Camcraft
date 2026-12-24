@@ -36,6 +36,8 @@ mod max_chip_load_6137;
 mod reamer_counterbore_3573;
 #[path = "tool_library/spot_kinds_897.rs"]
 mod spot_kinds_897;
+#[path = "tool_library/units_8342.rs"]
+mod units_8342;
 
 fn cat(name: &str) -> Tool {
     catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool")

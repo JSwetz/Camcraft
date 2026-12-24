@@ -76,7 +76,11 @@ fn import_dxf_fixture(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
     let path_arg = opt_str(a, "path")?;
     let dxf_arg = opt_str(a, "dxf")?;
     let bytes: Vec<u8> = match (path_arg, dxf_arg) {
-        (Some(p), None) => std::fs::read(p).map_err(|e| format!("cannot read '{p}': {e}"))?,
+        (Some(p), None) => {
+            let cap = u64::try_from(camcraft_geometry::drawing::ImportLimits::default().max_bytes).unwrap_or(u64::MAX);
+            crate::data_dir::read_bounded_bytes(Path::new(p), cap)
+                .map_err(|e| format!("cannot read '{p}': {e}"))?
+        }
         (None, Some(text)) => text.as_bytes().to_vec(),
         (Some(_), Some(_)) => return Err("give either \"path\" or \"dxf\", not both".into()),
         (None, None) => return Err("either \"path\" or \"dxf\" is required".into()),

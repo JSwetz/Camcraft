@@ -274,14 +274,15 @@ fn a_part_raised_in_its_setup_reads_its_raised_top() {
     assert_eq!(got, FinishPlane { face_z: 12.0, stock_top: Some(23.0), removal: Some(11.0) });
 }
 
-/// After this 30 degree turn Setup2 holds no stock, so the plane stands
-/// without a stock top or a removal - never one read from Setup1's stock.
+/// After this 30 degree turn about Z Setup2 starts from Setup1's stock
+/// turned (#5435): its top stands 2 higher, as the part does, and the
+/// removal is the same 11.
 #[test]
 fn a_part_turned_and_moved_in_its_setup_keeps_its_plane() {
     let turned = Location { pos: Point3::new(5.0, 5.0, 2.0), rot: quat_from_axis_angle(2, 30f64.to_radians()) };
     let got = in_setup(turned, |w| top(w, "block")).expect("a plane");
     assert!((got.face_z - 11.0).abs() < 1e-9, "{got:?}");
-    assert_eq!((got.stock_top, got.removal), (None, None), "{got:?}");
+    assert_eq!((got.stock_top, got.removal), (Some(22.0), Some(11.0)), "{got:?}");
 }
 
 #[test]

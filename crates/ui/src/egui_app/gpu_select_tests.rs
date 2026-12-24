@@ -267,3 +267,13 @@ fn an_adapter_that_cannot_present_is_not_offered() {
     ];
     assert_eq!(multi_gpu_hint(&list[1], &list), None);
 }
+
+/// #8320: a requested backend that did not answer is named, with the one used.
+#[test]
+fn a_skipped_backend_request_is_named() {
+    use crate::egui_app::gpu::GpuPick;
+    let note = backend_fallback_note(&GpuPick::Prefer(Backend::Gl), Backend::Vulkan).unwrap_or_default();
+    assert!(note.contains("gl backend was asked for") && note.contains("using vulkan"), "{note}");
+    assert_eq!(backend_fallback_note(&GpuPick::Prefer(Backend::Gl), Backend::Gl), None);
+    assert_eq!(backend_fallback_note(&GpuPick::Auto, Backend::Vulkan), None);
+}

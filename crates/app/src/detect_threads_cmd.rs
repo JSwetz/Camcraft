@@ -10,11 +10,11 @@
 
 use std::sync::Arc;
 
-use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError, History};
 use crate::model;
 use crate::modeled_threads::{self, ModeledThreads, ThreadRecord};
+use crate::thread_callouts::World;
 
 #[derive(Debug, Clone)]
 pub struct DetectThreads {
@@ -35,6 +35,9 @@ impl DetectThreads {
         }
         if crate::step_source::of(world, &entity).is_none() {
             return Err(CommandError::Invalid(format!("'{name}' has no STEP text: only a STEP model is scanned for modeled threads")));
+        }
+        if modeled_threads::raw(world, &entity).is_some_and(|t| t.replaced.is_some()) {
+            return Err(CommandError::Invalid(format!("'{name}' has replaced modeled threads: restore them before a new scan")));
         }
         Ok(DetectThreads { name: name.to_string(), record, prev: modeled_threads::raw(world, &entity) })
     }

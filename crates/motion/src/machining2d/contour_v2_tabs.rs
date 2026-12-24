@@ -166,7 +166,7 @@ pub(super) fn emit_lap(
         let to = if i < n { windows[i].0 } else { ring.len };
         let poly = ring.arc_between(from, to);
         if poly.len() >= 2 {
-            let segs = fit_arcs_sided(&poly, cp.tolerance, Some(true));
+            let segs = fit_arcs_sided(&poly, cp.tolerance, Some(!lap.island()));
             push_segs(b, &segs, z, cp.feed);
             cut_runs.push(poly);
         }
@@ -177,7 +177,7 @@ pub(super) fn emit_lap(
             if can_ride {
                 b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, ride_z), Some(cp.feed));
                 let over = ring.arc_between(ta, tb);
-                let over_segs = fit_arcs_sided(&over, cp.tolerance, Some(true));
+                let over_segs = fit_arcs_sided(&over, cp.tolerance, Some(!lap.island()));
                 push_segs(b, &over_segs, ride_z, cp.feed);
                 b.push(MoveKind::Feed, Point3::new(next_pt.x, next_pt.y, ride_z), Some(cp.feed));
             } else {

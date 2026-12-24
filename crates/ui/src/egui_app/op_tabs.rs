@@ -76,6 +76,9 @@ pub(crate) fn has_section(kind: OpType, s: usize) -> bool {
                 | OpType::Bore
                 | OpType::Pocket3D
                 | OpType::RotaryOffset
+                // The rotary twins' tangential pass lead (#7479).
+                | OpType::RotaryContour
+                | OpType::RotaryParallel
                 | OpType::MultiAxisRough
                 // The tangential lead of Rotary Guided (#6762 part 2).
                 | OpType::RotaryGuided

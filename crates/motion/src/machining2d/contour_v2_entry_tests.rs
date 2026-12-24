@@ -7,7 +7,7 @@
 //! and ramp entries as in public machining handbooks (Machinery's Handbook,
 //! milling entry practice).
 
-use super::tests::{R_TOOL, R_WALL, between_levels, params, refusal, roughing, two_levels, walls};
+use super::tests::{R_TOOL, R_WALL, between_levels, inside, params, refusal, roughing, two_levels, walls};
 use super::*;
 use crate::links::Link;
 use camcraft_pathkernel::entry::HELIX_NO_ROOM;
@@ -44,7 +44,7 @@ fn check(path: &Toolpath, cp: &ContourParams, deepest_plunge: f64, levels: &[f64
 fn a_helix_and_a_ramp_entry_plan_on_a_roughed_round_wall_in_cleared_material() {
     for entry in [Entry3D::Helix, Entry3D::Ramp] {
         let cp = ContourParams { entry, ..params() };
-        let path = contour_v2(&cp, &walls(), &[roughing(0.2, -5.0)]).unwrap_or_else(|e| panic!("{entry:?}: {e}"));
+        let path = contour_v2(&cp, inside(&walls(), &[roughing(0.2, -5.0)])).unwrap_or_else(|e| panic!("{entry:?}: {e}"));
         check(&path, &cp, cp.top_z, &[-5.0]);
     }
 }
@@ -66,7 +66,7 @@ fn the_helix_and_the_ramp_level_transitions_plan_on_two_levels() {
             let mut cp = two_levels(level, 0.0);
             cp.links.transition = Some(t);
             cp.links.ramp_angle = 10.0;
-            let path = contour_v2(&cp, &walls(), &rough).unwrap_or_else(|e| panic!("{t:?} {level:?}: {e}"));
+            let path = contour_v2(&cp, inside(&walls(), &rough)).unwrap_or_else(|e| panic!("{t:?} {level:?}: {e}"));
             // The first level plunges to the top, the second level enters by its transition.
             check(&path, &cp, -2.5, &[-5.0]);
             if t == Entry3D::Ramp {

@@ -12,7 +12,20 @@ USAGE:
     camcraft-sim check <file.nc> --stock <box> --tools <T map> (--post <file.cps> | --dialect <name>)
                        [--machine <file.mch>] [--wcs G54=x,y,z]... [--fixture <box>]... [--cell <mm>]
                        [--start x,y,z] [--passive-m <M codes>] [--indexed-a +X|-X] [--comp radius|wear]
+    camcraft-sim check <file.nc> --job <directory|project> (--post <file.cps> | --dialect <name>)
+                       [--setup <name>] [--machine <file.mch>] [--wcs G54=x,y,z]... [--cell <mm>]
+                       [--start x,y,z] [--passive-m <M codes>] [--comp radius|wear]
 
+    --job      the sim job of one setup, which gives the stock, the tools, the workholding
+               and the work offset: a camcraft.sim-bundle.v1 directory in the setup frame, or
+               a .cc or .camproj project (the camcraft-cli beside camcraft-sim writes the job
+               to a temporary folder, and it is removed). --stock, --tools, --fixture and
+               --indexed-a are refused with it, and so is a program that uses another work
+               offset than the job's, or G10, G52 or G92. What the job does not state
+               exactly is named as not judged (a mesh stock, a tool with no holder, no
+               workholding or a partial list of it). Exit 0 does not say that the program
+               matches the job's planned toolpaths or spares its part: neither is compared
+    --setup    the setup of the project; needed when it has more than one
     <box>      x0,y0,z0,x1,y1,z1 in mm, in the frame of the program's first work offset
     <T map>    T1=6,T2=10:ball,T3=8:flute=20:holder=40x50:shank=8x30,T4=6:probe
                the diameter in mm, then optional words: `ball`, `probe`, `flute=<length>`,
@@ -84,6 +97,11 @@ pub struct Args {
     pub indexed_a: Option<camcraft_gcode::IndexedA>,
     /// `--comp` (#4784): what the program's D register holds.
     pub comp: Option<camcraft_gcode::DReading>,
+    /// `--job` (#2588): the sim job that gives `stock`, `tools` and `fixtures`, which
+    /// then stay empty.
+    pub job: Option<String>,
+    /// `--setup`: the setup of a `--job` project.
+    pub setup: Option<String>,
 }
 
 /// What the command line asks for: a run, or the help text.
@@ -101,6 +119,16 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
         let mut value = |name: &str| it.next().cloned().ok_or_else(|| format!("{name} needs a value"));
         match word.as_str() {
             "-h" | "--help" => return Ok(Parsed::Help),
+            "--job" => {
+                if a.job.replace(value("--job")?).is_some() {
+                    return Err("--job is given two times".into());
+                }
+            }
+            "--setup" => {
+                if a.setup.replace(value("--setup")?).is_some() {
+                    return Err("--setup is given two times".into());
+                }
+            }
             "--machine" => a.machine = Some(value("--machine")?),
             "--post" => a.post = Some(value("--post")?),
             "--dialect" => a.dialect = Some(value("--dialect")?),
@@ -152,9 +180,12 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
     if a.program.is_empty() {
         return Err("expected a G-code file (try check --help)".into());
     }
-    a.stock = stock.ok_or("--stock is required: the stock box x0,y0,z0,x1,y1,z1")?;
-    if !tools {
-        return Err("--tools is required: a T map such as T1=6,T2=10:ball".into());
+    super::job::check_options(&a, stock.is_some(), tools)?;
+    if a.job.is_none() {
+        a.stock = stock.ok_or("--stock is required: the stock box x0,y0,z0,x1,y1,z1")?;
+        if !tools {
+            return Err("--tools is required: a T map such as T1=6,T2=10:ball".into());
+        }
     }
     if a.post.is_none() && a.dialect.is_none() {
         return Err("name the post (--post <file.cps>) or the dialect (--dialect <name>)".into());

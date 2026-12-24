@@ -7,10 +7,10 @@
 //! Provenance: our own fixtures (a faced block) over plain re-clamp
 //! practice; no vendor material consulted.
 //!
-//! Gate map (#874): covers app::stock_sim (carry: walk, entry,
-//! side_on_note; simulate_document, incoming_body), app::rest (across),
-//! app::setup_stock, app::posting (sim_clause), sim::stock_sim
-//! (carry_side).
+//! Gate map (#874, #5435): covers app::stock_sim (carry: carry_turn,
+//! walk, entry, side_on_note; simulate_document, incoming_body),
+//! app::rest (across, prior_plan), app::setup_stock, app::posting
+//! (sim_clause), sim::stock_sim (carry_side, carry_tilt).
 //! Lane shape (M4.4): all tests here run in seconds.
 
 use flecs_ecs::prelude::World;
@@ -28,6 +28,10 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::stock_sim::{Backend, DEV_TOL, FIELD_BAND, FIELD_SIDE_CARRY_REFUSAL, simulate_document, with_carry_engine};
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
+
+// #5435: a setup turned by any angle, in this binary (#3187).
+#[path = "setup_carry_side/tilted.rs"]
+mod tilted;
 
 const TOOL: &str = "EM-0400-2FL";
 
@@ -126,7 +130,8 @@ fn the_verdict_says_the_stock_was_turned_side_on() {
     let clause = camcraft_app::posting::sim_clause(&world);
     assert_eq!(clause.problem, None);
     let line = clause.not_judged.expect("the note");
-    assert!(line.starts_with("note: the stock carried from setup 'Setup1' into setup 'Setup2' is turned side-on"), "{line}");
+    let want = "note: the stock carried from setup 'Setup1' into setup 'Setup2' is turned X -90°, Y 0°, Z 0° and read again";
+    assert!(line.starts_with(want), "{line}");
     assert!(line.contains("never inside it"), "{line}");
     // A flip keeps the tool axis: no note.
     let flip = |w: &World| AlignPartToSetup::preset(w, "Setup2", AlignPreset::FlipX).expect("flip");

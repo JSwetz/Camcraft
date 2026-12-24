@@ -4,6 +4,7 @@
 
 use super::super::contour_finish::ContourFinish;
 use super::super::contour_tab_ride::TAB_RIDE_LIFT;
+use super::tests::inside;
 use super::*;
 use crate::approach::{Approach, Compensation};
 use crate::geo2d::Loop;
@@ -86,7 +87,7 @@ fn cut_points(path: &Toolpath, z: f64) -> Vec<Point2> {
 #[test]
 fn stock_to_leave_keeps_exact_radial_stock_and_refuses_already_cut_wall() {
     let cp = ContourParams { stock_to_leave: 0.2, ..params() };
-    let path = contour_v2(&cp, &walls(), &[roughing(0.5, -5.0)]).expect("plans leave 0.2 after 0.5");
+    let path = contour_v2(&cp, inside(&walls(), &[roughing(0.5, -5.0)])).expect("plans leave 0.2 after 0.5");
     let pts = cut_points(&path, -5.0);
     let target_r = R_WALL - R_TOOL - 0.2;
     let far = pts.iter().map(|p| p.x.hypot(p.y)).fold(0.0_f64, f64::max);
@@ -98,7 +99,7 @@ fn stock_to_leave_keeps_exact_radial_stock_and_refuses_already_cut_wall() {
         assert!((near - (R_TOOL + 0.2)).abs() <= 0.015, "radial stock at {k}: {near}");
     }
     // Earlier pass already left 0.1 mm < requested 0.2 mm: refused by name.
-    let err = contour_v2(&cp, &walls(), &[roughing(0.1, -5.0)]).expect_err("already cut nearer");
+    let err = contour_v2(&cp, inside(&walls(), &[roughing(0.1, -5.0)])).expect_err("already cut nearer");
     assert!(err.to_string().contains("already left 0.100 mm"), "{err}");
 
     // Compensation with stock_to_leave > 0 programs the offset wall under Control.
@@ -108,7 +109,7 @@ fn stock_to_leave_keeps_exact_radial_stock_and_refuses_already_cut_wall() {
         links: Links { approach: Approach { compensation: Compensation::Control, ..Approach::DEFAULT }, ..Links::PLANAR },
         ..params()
     };
-    let comp_path = contour_v2(&comp_cp, &walls(), &[roughing(0.5, -5.0)]).expect("compensated with leave");
+    let comp_path = contour_v2(&comp_cp, inside(&walls(), &[roughing(0.5, -5.0)])).expect("compensated with leave");
     assert_eq!(comp_path.comps.len(), 1);
     let on_wall = &comp_path.comps[0].programmed[..comp_path.comps[0].programmed.len() - 1];
     for m in on_wall {
@@ -122,7 +123,7 @@ fn stock_to_leave_keeps_exact_radial_stock_and_refuses_already_cut_wall() {
 #[test]
 fn tabs_cut_tab_top_whole_ride_over_bridges_and_hold_when_full() {
     let cp = ContourParams { tab_count: 3, tab_width: 4.0, tab_height: 2.0, stepdown: 5.0, ..params() };
-    let path = contour_v2(&cp, &walls(), &[roughing(0.2, -5.0)]).expect("tabbed contour");
+    let path = contour_v2(&cp, inside(&walls(), &[roughing(0.2, -5.0)])).expect("tabbed contour");
     let tab_top = -3.0;
     let ride_z = tab_top + TAB_RIDE_LIFT;
     // Tab-top level (-3.0) cuts the whole ring all round.
@@ -151,7 +152,7 @@ fn tabs_cut_tab_top_whole_ride_over_bridges_and_hold_when_full() {
     assert!(uncovered >= 20, "tab bridges stay uncut at Z-5: uncovered={uncovered} deg");
     // Tabs that fill the lap hold the tabbed level with a note.
     let full = ContourParams { tab_count: 20, tab_width: 8.0, tab_height: 2.0, stepdown: 5.0, ..params() };
-    let held = contour_v2(&full, &walls(), &[roughing(0.2, -5.0)]).expect("held tabbed level");
+    let held = contour_v2(&full, inside(&walls(), &[roughing(0.2, -5.0)])).expect("held tabbed level");
     assert!(held.notes.iter().any(|n| n.starts_with("tabs:")), "held note: {:?}", held.notes);
     assert!(cut_points(&held, -5.0).is_empty(), "held lap leaves bottom uncut");
 }
@@ -163,7 +164,7 @@ fn tabs_cut_tab_top_whole_ride_over_bridges_and_hold_when_full() {
 fn finish_sequence_plans_rough_finish_and_spring_bands_in_order() {
     let cp = params();
     let fin = ContourFinish { allowance: 0.3, passes: 2, spring_passes: 1 };
-    let path = contour_v2_finish(&cp, &walls(), &[roughing(0.5, -5.0)], &fin, Some(300.0)).expect("finish sequence");
+    let path = contour_v2_finish(&cp, inside(&walls(), &[roughing(0.5, -5.0)]), &fin, Some(300.0)).expect("finish sequence");
     // Collect distinct outer radii of feeds by band feed rate.
     let rough_r = path
         .moves
@@ -185,14 +186,14 @@ fn finish_sequence_plans_rough_finish_and_spring_bands_in_order() {
 
     // Refuses tabs and control compensation by name.
     let tabbed = ContourParams { tab_count: 2, ..params() };
-    let e_tab = contour_v2_finish(&tabbed, &walls(), &[roughing(0.5, -5.0)], &fin, None).expect_err("finish + tabs");
+    let e_tab = contour_v2_finish(&tabbed, inside(&walls(), &[roughing(0.5, -5.0)]), &fin, None).expect_err("finish + tabs");
     assert!(e_tab.to_string().contains("not tabs"), "{e_tab}");
     let comp = ContourParams {
         lead: Lead::Perpendicular { length: 4.0 },
         links: Links { approach: Approach { compensation: Compensation::Wear, ..Approach::DEFAULT }, ..Links::PLANAR },
         ..params()
     };
-    let e_comp = contour_v2_finish(&comp, &walls(), &[roughing(0.5, -5.0)], &fin, None).expect_err("finish + comp");
+    let e_comp = contour_v2_finish(&comp, inside(&walls(), &[roughing(0.5, -5.0)]), &fin, None).expect_err("finish + comp");
     assert!(e_comp.to_string().contains("compensation"), "{e_comp}");
 }
 
@@ -209,7 +210,7 @@ fn tabs_ignore_approach_overlap_and_fit_lap_refuses_unclosed_lap() {
         links: Links { approach: Approach { overlap: 10.0, ..Approach::DEFAULT }, ..Links::PLANAR },
         ..params()
     };
-    let path = contour_v2(&cp, &walls(), &[roughing(0.2, -5.0)]).expect("tabbed contour with overlap");
+    let path = contour_v2(&cp, inside(&walls(), &[roughing(0.2, -5.0)])).expect("tabbed contour with overlap");
     let bot_pts = cut_points(&path, -5.0);
     let far = bot_pts.iter().map(|p| p.x.hypot(p.y)).fold(0.0_f64, f64::max);
     assert!(far <= R_WALL - R_TOOL + 0.005, "no gouge with overlap: {far}");
@@ -233,7 +234,7 @@ fn tabs_ignore_approach_overlap_and_fit_lap_refuses_unclosed_lap() {
     // Directly verify `fit_lap` refuses an unclosed lap (e.g. from overlap > 0).
     let w = walls();
     let sel = super::selection_of_area(&w).expect("sel");
-    let (cuts, leave) = super::cleared::cuts_at(&[roughing(0.2, -5.0)], &w, -5.0);
+    let (cuts, leave) = super::cleared::cuts_at(&[roughing(0.2, -5.0)], &|q| w.contains(q), -5.0);
     let swept = Region::sweep(&cuts, R_TOOL).and_then(|u| u.offset(-R_TOOL)).expect("swept");
     let tool = ToolShape::disc(R_TOOL, 0.0, false, cp.top_z - cp.bottom_z + R_TOOL).expect("tool");
     let bounds = Bounds::new(None, Region::empty(), cp.top_z, cp.bottom_z).expect("bounds");
@@ -290,7 +291,7 @@ fn finish_spring_band_preserves_ramp_descent_plunge_feed_and_updates_lead_feed()
 
     // Zero-allowance finish replay from rough band (rough=600, lead=300 -> finish/spring=400, lead=200).
     let zero_allow = ContourFinish { allowance: 0.0, passes: 1, spring_passes: 1 };
-    let path_a = contour_v2_finish(&cp, &walls(), &rough, &zero_allow, Some(400.0)).expect("zero-allowance+spring");
+    let path_a = contour_v2_finish(&cp, inside(&walls(), &rough), &zero_allow, Some(400.0)).expect("zero-allowance+spring");
     let bands_a = split_bands(&path_a);
     assert_eq!(bands_a.len(), 3, "rough + finish + spring");
     for (idx, band) in [(1, &bands_a[1]), (2, &bands_a[2])] {
@@ -309,7 +310,7 @@ fn finish_spring_band_preserves_ramp_descent_plunge_feed_and_updates_lead_feed()
 
     // Finish -> spring replay at identical feed clones path as-is and preserves descent & lead feeds.
     let fin_spring = ContourFinish { allowance: 0.2, passes: 1, spring_passes: 1 };
-    let path_b = contour_v2_finish(&cp, &walls(), &rough, &fin_spring, Some(400.0)).expect("finish+spring");
+    let path_b = contour_v2_finish(&cp, inside(&walls(), &rough), &fin_spring, Some(400.0)).expect("finish+spring");
     let bands_b = split_bands(&path_b);
     assert_eq!(bands_b.len(), 3, "rough + finish + spring");
     assert_eq!(bands_b[2][1..], bands_b[1][1..], "same-feed spring band clones finish band verbatim");

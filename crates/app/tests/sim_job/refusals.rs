@@ -5,16 +5,16 @@
 //!
 //! Gate map (#2588): covers app::sim_job.
 
-use std::path::Path;
-
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AlignPartToSetup, CreatePatternFolder, CreateSetup, GenerateOperation, History, ImportModel, SetPartInSpindle, SetSetupMachine,
+    AlignPartToSetup, CreateOperation, CreatePatternFolder, CreateSetup, History, ImportModel, SetPartInSpindle, SetSetupMachine,
     SetSetupPost, SetSetupTrunnion, SetSetupWorkOffset, SetStock, SetToolCutter, SetWcsFlip,
     SetWcsOrigin,
+    TagFixture,
 };
-use camcraft_app::geometry::{Point3, cylinder};
+use camcraft_app::drilling::CycleChoice;
+use camcraft_app::geometry::{Mesh, Point3, cube, cylinder};
 use camcraft_app::links::{Approach, Compensation, Links};
 use camcraft_app::machining2d::Lead;
 use camcraft_app::milling_cutter::{DiameterBasis, IndexableFacts};
@@ -27,9 +27,11 @@ use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::sim_job::export_sim_job;
 use camcraft_app::spun::SpunPoint;
 use camcraft_app::stock::StockShape;
+use camcraft_app::tools::ToolKind;
 use camcraft_app::world::new_world;
 use camcraft_app::{model, model_fidelity, project};
 
+use super::drill::first_part;
 use super::machine::{mount, vmc_text};
 use super::{EM, Tmp, add_op, add_tool, catalog_tool, contour, document, generate, stock};
 
@@ -200,18 +202,52 @@ fn a_tool_number_clash_in_a_loaded_project_is_refused() {
     refuses("clash", "would both post as T1", None, &loaded);
 }
 
-/// The shipped first part drills its holes: the common case that this slice
-/// does not export.
+/// Each hole tool that reaches a generated operation and is not a pointed drill, on the
+/// shipped first part: a copy of its drilling operation with that tool.
 #[test]
-fn a_drill_of_a_loaded_project_is_refused() {
-    let world = new_world();
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/first-part.camproj");
-    project::load(&world, &path).expect("the example loads");
-    let mut h = History::default();
-    for name in ["Face1", "2D Pocket1", "Drill1"] {
-        h.execute(&world, GenerateOperation::new(&world, name).expect("generates"));
+fn a_hole_tool_the_job_cannot_state_is_refused() {
+    let mut spot = catalog_tool("DR-0600");
+    (spot.kind, spot.tip_angle) = (ToolKind::SpotDrill, 90.0);
+    let mut flat = catalog_tool("DR-0600");
+    flat.tip_angle = 180.0;
+    // (name, tool, hole radius, floor of a blind hole, the cause)
+    let cases = [
+        ("SPOT", spot, 3.0, None, "tool 'SPOT': a spot drill - "),
+        ("FLAT", flat, 3.0, None, "tool 'FLAT': a flat-bottom drill - "),
+        ("TAP-M6", catalog_tool("TAP-M6"), 3.0, Some(5.0), "tool 'TAP-M6': a tap - "),
+        ("BR-1000", catalog_tool("BR-1000"), 6.0, None, "tool 'BR-1000': a boring bar - "),
+        ("RM-0600", catalog_tool("RM-0600"), 3.0, None, "tool 'RM-0600': a reamer - "),
+        ("CM-0600-90", catalog_tool("CM-0600-90"), 3.0, None, "tool 'CM-0600-90': a chamfer mill - "),
+        ("CB-1100", catalog_tool("CB-1100"), 3.0, Some(7.0), "tool 'CB-1100': a counterbore - "),
+    ];
+    for (name, tool, radius, floor, cause) in cases {
+        let (world, mut h) = first_part();
+        let drill = model::operation_of(&world, &model::find_by_name(&world, "Drill1").expect("op")).expect("op");
+        if model::find_by_name(&world, name).is_none() {
+            add_tool(&world, &mut h, name, tool);
+        }
+        let mut params = drill.params.clone();
+        let OpParams::Drill { holes, cycle, bottom_z, .. } = &mut params else { panic!("Drill1 is a drill") };
+        for hole in holes.iter_mut() {
+            hole.radius = radius;
+            if let Some(z) = floor {
+                (hole.floor_z, hole.through) = (z, false);
+            }
+        }
+        if name == "SPOT" {
+            *cycle = CycleChoice::Spot;
+        }
+        if name == "CB-1100" {
+            *bottom_z = Some(Height::fixed(7.0));
+        }
+        let op = CreateOperation::new(&world, "Hole", name, drill.src.clone(), params).expect("create");
+        h.execute(&world, op);
+        generate(&world, &mut h, "Hole");
+        // A tap pairs with the drill before it, so that one is generated again.
+        generate(&world, &mut h, "Drill1");
+        generate(&world, &mut h, "Hole");
+        refuses(&format!("hole-{name}"), cause, None, &world);
     }
-    refuses("drill", "tool 'DR-0600': a drill - the job can state end, ball and bull mills only", None, &world);
 }
 
 #[test]
@@ -258,4 +294,27 @@ fn a_turning_operation_on_a_mill_setup_is_refused() {
     h.execute(&world, SetSetupMachine::new(&world, "Setup1", None).expect("unmount"));
     generate(&world, &mut h, "Faced");
     refuses("turning", "Faced: not a mill operation", None, &world);
+}
+
+/// A tagged fixture with no facets has no box that a check could judge.
+#[test]
+fn a_fixture_with_unreadable_geometry_is_refused() {
+    refused("ghost", "fixture 'ghost' has no readable geometry", None, |w, h| {
+        h.execute(w, ImportModel::from_mesh("ghost", Mesh::from_facets(Vec::new())));
+        h.execute(w, TagFixture::new(w, "ghost", Some("Setup1")).expect("fixture"));
+        regenerate(w, h);
+    });
+}
+
+#[test]
+fn a_coordinate_that_is_not_a_finite_length_is_refused() {
+    for (tag, bad) in [("nan", f64::NAN), ("huge", 1.0e9)] {
+        refused(tag, "fixture 'bad' has a coordinate that is not a finite length", None, |w, h| {
+            let mut tris = cube(Point3::new(70.0, 0.0, 0.0), Point3::new(80.0, 5.0, 5.0)).facets.to_vec();
+            tris[0].a.z = bad;
+            h.execute(w, ImportModel::from_mesh("bad", Mesh::from_facets(tris)));
+            h.execute(w, TagFixture::new(w, "bad", Some("Setup1")).expect("fixture"));
+            regenerate(w, h);
+        });
+    }
 }

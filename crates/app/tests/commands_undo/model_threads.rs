@@ -43,6 +43,8 @@ fn thread() -> FoundThread {
         hand: Some(ScanHand::Right),
         flank_deg: Some(60.0),
         turns: Some(12.0),
+        root_width_mm: Some(0.16),
+        crest_width_mm: Some(0.3),
         causes: Vec::new(),
         not_replaceable: None,
         unverified: Vec::new(),
@@ -71,7 +73,7 @@ fn seen(world: &World, name: &str) -> (&'static str, Option<(Arc<ThreadRecord>, 
     match read(world, &entity(world, name)) {
         Read::NotStep => ("not_step", None),
         Read::Missing => ("missing", None),
-        Read::Record { record, ranges_valid } => ("record", Some((record, ranges_valid))),
+        Read::Record { record, ranges_valid, .. } => ("record", Some((record, ranges_valid))),
     }
 }
 
@@ -362,3 +364,15 @@ fn a_record_that_is_not_valid_is_dropped_at_load_and_the_model_reads_as_not_chec
 
 #[path = "detect_threads.rs"]
 mod detect_threads; // #6374 S4: detect_threads and the not-checked word
+#[path = "thread_callouts.rs"]
+mod thread_callouts; // #6374 S6a: a modeled thread becomes a tap-drill bore
+#[path = "thread_callout_ops.rs"]
+mod thread_callout_ops; // #6374 S6a: the tap and the thread mill on that bore
+#[path = "thread_callout_mill.rs"]
+mod thread_callout_mill; // #6374 S6d: the thread mill on that bore, to the posted program
+#[path = "thread_callout_state.rs"]
+mod thread_callout_state; // #6374 S6a: a callout that the original does not prove, a fixture, an undo
+#[path = "thread_callout_reach.rs"]
+mod thread_callout_reach; // #6374 S6b: the copies and the true depth of a cut
+#[path = "thread_callout_plain.rs"]
+mod thread_callout_plain; // #6374 S6: the bore is a plain hole to each hole operation

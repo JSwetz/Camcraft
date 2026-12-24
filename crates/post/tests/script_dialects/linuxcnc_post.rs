@@ -206,7 +206,9 @@ fn active_comment_guard_catches_spaced_keywords_and_pyreload() {
         ("PROBEOPEN log.txt", "(- PROBEOPEN log.txt)"),
         ("P R O B E O P E N log.txt", "(- P R O B E O P E N log.txt)"),
         ("Message", "(Message)"),
-        ("Python", "(Python)"),
+        // #8170 r2: PY is a prefix (no word end), as in #8096's
+        // start/end-line rule; `Python` was plain under #4152.
+        ("Python", "(- Python)"),
     ] {
         let mut m: Value = serde_json::from_str(MACHINE_JSON).expect("machine json");
         m["name"] = json!(name);

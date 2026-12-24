@@ -31,7 +31,6 @@ pub(crate) fn stock_to_leave_of(params: &OpParams) -> f64 {
         // a leave number could only move the rest verdict (M2.5 E B).
         | OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. }
         | OpParams::Drill { .. }
-        | OpParams::Finish3D { .. }
         // The 5-axis kinds leave no stock - the ball path is the
         // finish's path, and the pose adds no material law. The swarf
         // family included: lying WITH the flank changes what the
@@ -100,6 +99,8 @@ pub(crate) fn stock_to_leave_of(params: &OpParams) -> f64 {
         // stands this far short of the model's circle (M2.4 C).
         | OpParams::Bore { stock_to_leave, .. }
         | OpParams::Pocket3D { stock_to_leave, .. }
+        // #8072: a ball finish keeps it off the model along the normal.
+        | OpParams::Finish3D { stock_to_leave, .. }
         // The ladder is the one rotary that LEAVES a shelf on purpose:
         // the finishing kinds own the ledge under a column's last cut,
         // so the wrap reads this number as a radial wall (E2).

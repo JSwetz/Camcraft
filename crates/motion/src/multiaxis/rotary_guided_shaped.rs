@@ -29,8 +29,9 @@
 //! What this slice does not prove for a flat or bull-nose tool is refused
 //! by name before any planning ([`refuse`]).
 //!
-//! The app offers the flat end mill only: the verifier cannot read a bull
-//! nose's corner on a turning pass yet (#7523 slice 3's decision file).
+//! The app offers the flat end mill and, since #8210, the bull nose (the
+//! verifier reads its corner on a turning pass on its core, #8190); a bull
+//! whose flute ends inside its corner is refused there by name.
 //!
 //! Provenance: drop-cutter seating along the tool axis from public CAM
 //! literature; our own composition of this codebase's guided ball

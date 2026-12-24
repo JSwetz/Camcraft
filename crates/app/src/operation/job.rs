@@ -103,6 +103,7 @@ pub struct GenJob {
     pub(super) turned_ahead: Vec<crate::rest::TurnedAhead>,
     /// The tap and its tap-drill partner on one axis (#6125): `tap_pair::pair_of`.
     pub(super) tap_pair: Option<super::tap_pair::TapPair>,
+    pub(super) thread_walls: crate::thread_callout_ops::ThreadWalls, // #6374: the bores of the callouts
     pub(super) is_mill: bool,
     /// The document's machine kind (M13.5): the lathe routes the Drill
     /// kind down the spindle axis, and the rotary kinds read their
@@ -630,6 +631,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         drills_ahead,
         turned_ahead,
         tap_pair: super::tap_pair::pair_of(world, op_name, &op.tool, &op.params, setup),
+        thread_walls: crate::thread_callout_ops::ThreadWalls::of(world, &op.src, setup, &op.params),
         is_mill,
         machine_kind,
         machine_rotaries,
@@ -655,9 +657,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         post_order: super::first_traverse_posed::post_order(world, setup, &op.params),
         posed_turn_refusal: super::first_traverse_posed::chain_read_refusal(world, setup, &op.params),
         carried_overhang,
-        wire,
-        wire_ruled,
-        wire_sketch,
+        wire, wire_ruled, wire_sketch,
         sinker_gap,
         has_marking_head: crate::machine::of_setup(world, setup).1.map(|m| m.marking_head.is_some()),
         sinker_pass,

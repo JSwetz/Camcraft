@@ -8,7 +8,7 @@ use flecs_ecs::prelude::World;
 use camcraft_app::cl::MoveKind;
 use camcraft_app::commands::{
     ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, EditOperationParams,
-    GenerateOperation, History, ImportModel, RegenerateProgram, SetSetupRelative, SetSetupStockSource,
+    GenerateOperation, History, ImportModel, RegenerateProgram, SetSetupMachine, SetSetupRelative, SetSetupStockSource,
     SetStock,
 };
 use camcraft_app::geometry::{Point3, cube};
@@ -24,7 +24,7 @@ use camcraft_app::schema::Location;
 use camcraft_app::setup_align::AlignPreset;
 use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
-use camcraft_app::stock_sim::CARRY_TURN_REFUSAL;
+use camcraft_app::stock_sim::CARRY_MACHINE_CHANGE_REFUSAL;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 
@@ -206,8 +206,8 @@ fn copied_flip_prior_op_shrink_and_grow_use_carried_not_copied_block() {
     h.execute(&world, RegenerateProgram::new(&world));
     assert!(posting::post_setup_unwritten(&world).is_ok(), "post failed: {:?}", posting::post_setup_unwritten(&world));
 
-    // A refused carry in FromPrevious mode must fail closed.
-    h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [30.0, 0.0, 0.0]).expect("skew turn"));
+    // A refused carry in FromPrevious mode must fail closed (a machine change, #404; a skew carries since #5435).
+    h.execute(&world, SetSetupMachine::builtin(&world, "Setup2", "Tormach 770M").expect("Setup2's own machine"));
     assert!(setup_stock::effective_stock_aabb(&world, Some("Setup2")).is_none());
     assert!(GenerateOperation::new(&world, "Face2").is_err());
     let op2_def = model::operation_of(&world, &op_e).expect("def");
@@ -359,7 +359,7 @@ fn pocket_and_boundary_ctx_read_carried_stock_and_stamp() {
 }
 
 #[test]
-fn multi_hop_carry_refusal_reports_upstream_skew_and_from_model_flag() {
+fn multi_hop_carry_refusal_reports_upstream_machine_change_and_from_model_flag() {
     let world = new_world();
     let mut h = History::default();
     h.execute(
@@ -372,14 +372,9 @@ fn multi_hop_carry_refusal_reports_upstream_skew_and_from_model_flag() {
     h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
     h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
     h.execute(&world, CreateSetup::new(&world, Some("Setup3"), Some("Setup2")).expect("Setup3"));
-    h.execute(
-        &world,
-        SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("Setup2 carry"),
-    );
-    h.execute(
-        &world,
-        SetSetupStockSource::new(&world, "Setup3", StockSource::FromPrevious).expect("Setup3 carry"),
-    );
+    for s in ["Setup2", "Setup3"] {
+        h.execute(&world, SetSetupStockSource::new(&world, s, StockSource::FromPrevious).expect("carry"));
+    }
 
     h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate Setup1"));
     h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "part".into() }, Location::default()).expect("from_model"));
@@ -391,10 +386,12 @@ fn multi_hop_carry_refusal_reports_upstream_skew_and_from_model_flag() {
         &world,
         CreateOperation::new(&world, "Face3", TOOL, SrcRef::Stock, face(Height::fixed(20.0), Height::fixed(8.0))).expect("Face3"),
     );
-    h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [30.0, 0.0, 0.0]).expect("skew"));
-
+    h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [30.0, 0.0, 0.0]).expect("skew")); // carries (#5435)
+    for s in ["Setup2", "Setup3"] {
+        h.execute(&world, SetSetupMachine::builtin(&world, s, "Tormach 770M").expect("refuses"));
+    }
     let why = setup_stock::carry_refusal_for(&world, Some("Setup3")).expect("multi-hop refusal");
-    assert!(why.contains(CARRY_TURN_REFUSAL), "expected carry refusal naming skew turn, got: {why}");
-    let err = GenerateOperation::new(&world, "Face3").err().expect("Setup3 gate must surface upstream skew");
-    assert!(err.to_string().contains(CARRY_TURN_REFUSAL), "{err}");
+    assert!(why.contains(CARRY_MACHINE_CHANGE_REFUSAL) && why.contains("into setup 'Setup2'"), "upstream hop: {why}");
+    let err = GenerateOperation::new(&world, "Face3").err().expect("Setup3 gate must surface the upstream refusal");
+    assert!(err.to_string().contains(CARRY_MACHINE_CHANGE_REFUSAL), "{err}");
 }

@@ -120,6 +120,7 @@ mod rings_opening_tests;
 #[cfg(test)]
 mod rings_tests;
 mod ladder;
+mod leave;
 // #8208: the step test at the curve's middle and at the chord's own.
 mod march_chord;
 #[cfg(test)]
@@ -130,6 +131,9 @@ mod morph;
 mod pencil;
 mod flow;
 mod march;
+// #8118: the chord to the end of a run.
+#[cfg(test)]
+mod march_end_tests;
 mod params;
 mod polar;
 mod raster;
@@ -173,6 +177,7 @@ pub use deburr_seam::ChainSeam;
 pub use deburr_filter::DeburrEdges;
 pub use deburr_size::{BreakMode, BreakProfile, DeburrBreak};
 pub use fill::{fill_openings, Filled};
+pub use leave::{leave_refusal, Leave};
 pub use flat::{flat, flat_from};
 pub use geodesic::geodesic;
 pub use pencil::{corner, pencil};

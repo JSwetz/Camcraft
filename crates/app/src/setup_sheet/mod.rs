@@ -45,6 +45,7 @@
 //! list in `tools`, and the cutting time by operation in `cut_time`
 //! (#7222). Every public path stays here.
 
+mod clearance;
 mod cut_time;
 mod heights;
 mod operations;
@@ -122,6 +123,7 @@ pub fn render(world: &World, setup_name: Option<&str>) -> Result<String, String>
     render_datum(world, ctx, &mut out);
     render_machine_axes(world, ctx, &mut out);
     render_fixtures(world, ctx, &mut out);
+    clearance::render_clearance(world, ctx, &mut out);
     render_operations(world, target.as_ref(), &mut out);
     render_tool_list(world, ctx, &mut out);
     cut_time::render_cut_time(world, ctx, &mut out);

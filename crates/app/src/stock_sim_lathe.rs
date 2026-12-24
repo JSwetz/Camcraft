@@ -146,3 +146,31 @@ pub(crate) fn lathe_plan(
     }
     Ok(Some(LathePlan { profile, axis }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #8424: a blade the rack accepts is a blade outline the lathe
+    /// stock field can build, and the field's refusal of a corner over
+    /// half the width or the height is the rack's refusal too.
+    #[test]
+    fn a_sane_blade_is_a_blade_outline_the_field_builds() {
+        let (_, base) = crate::tools::catalog().into_iter().find(|(n, _)| *n == "GT-0300").expect("the 3 mm blade");
+        let mut judged = 0;
+        for width in [1.0, 2.0, 3.0, 4.0] {
+            for corner_r in [0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 2.5] {
+                for flute_len in [0.5, 1.0, 2.0, 3.0, 8.0] {
+                    let t = Tool { diameter: 20.0, width, corner_r, flute_len, ..base.clone() };
+                    let outline = profile_of(&t).expect("a blade profile").validate();
+                    assert_eq!(t.is_sane(), outline.is_ok(), "{t:?}: rack {:?}, field {outline:?}", t.why_not_sane());
+                    judged += 1;
+                }
+            }
+        }
+        assert_eq!(judged, 160);
+        for (name, t) in crate::tools::catalog().into_iter().filter(|(_, t)| t.kind == ToolKind::Groove) {
+            assert!(profile_of(&t).expect("a blade profile").validate().is_ok(), "{name}");
+        }
+    }
+}

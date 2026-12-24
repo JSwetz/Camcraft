@@ -200,8 +200,10 @@ mod arc_wall;
 mod arc_wall_plane;
 mod c_steel;
 mod chain_steel;
+pub mod clearance;
 mod contact;
 mod crossing;
+mod crossing_apart;
 mod crossing_arcs;
 mod crossing_joint;
 mod crossing_meet;
@@ -212,10 +214,12 @@ mod excess;
 mod facet_grid;
 mod fine_bore;
 mod finish;
-pub use finish::rotary_ball_leave;
+pub use finish::{finish_ball_leave, rotary_ball_leave};
 // #7409: law (f) against the part grown by a rotary ball program's allowance.
 #[cfg(test)]
 mod finish_leave_tests;
+#[cfg(test)]
+mod finish3d_leave_tests;
 mod first_traverse;
 mod first_traverse_posed;
 // #3525: a cut deeper than the flute length, named by its cause.

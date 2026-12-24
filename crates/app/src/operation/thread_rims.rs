@@ -29,7 +29,14 @@ use super::*;
 /// as much as the rim stands under the nominal (never out past it), as
 /// `verify::thread_bore` reads it. Any other loop keeps the reading
 /// above, so a nominal that is not the model's wall grants nothing more.
-pub(super) fn major_rims(region: Region, holes: &[Hole], depth: f64, insert: Option<f64>) -> Result<Region, GenError> {
+///
+/// A hole whose callout states its bore (#6374, `walls`) has its model rim on
+/// that bore, which can be further out than the band of `rim_is` (6.152 over
+/// 5.998 mm for 9/16-12 UNC). Such a loop gives way too, each vertex within the
+/// solid law's tessellation allowance of the bore. The major circle stays the
+/// declared one, moved in by as much as the loop stands inside the bore. A
+/// loop on a stated bore is read this way before an insert's nominal is tried.
+pub(super) fn major_rims(region: Region, holes: &[Hole], depth: f64, insert: Option<f64>, walls: &crate::thread_callout_ops::ThreadWalls) -> Result<Region, GenError> {
     if holes.is_empty() {
         return Ok(region);
     }
@@ -42,7 +49,9 @@ pub(super) fn major_rims(region: Region, holes: &[Hole], depth: f64, insert: Opt
     for l in region.loops() {
         let mut theirs = false;
         for (k, h) in holes.iter().enumerate() {
-            if let Some(n) = nominal.filter(|n| *n <= h.radius)
+            let bore = walls.under(h).filter(|w| stands_on(l, *h, *w));
+            if bore.is_none()
+                && let Some(n) = nominal.filter(|n| *n <= h.radius)
                 && rim_is(l, Hole { radius: n, ..*h })
                 && (loop_nearest(l, h.xy).0 - n).abs() <= (0.02 * n).max(0.1)
             {
@@ -57,7 +66,7 @@ pub(super) fn major_rims(region: Region, holes: &[Hole], depth: f64, insert: Opt
                 }
                 continue;
             }
-            if rim_is(l, *h) {
+            if bore.is_some() || rim_is(l, *h) {
                 theirs = true;
                 // The loop's nearest point (a chord's middle), credited
                 // at most the solid law's tessellation allowance toward
@@ -66,6 +75,7 @@ pub(super) fn major_rims(region: Region, holes: &[Hole], depth: f64, insert: Opt
                 // stands (the same reading as `verify::thread_bore`).
                 let (edge, vertex) = loop_nearest(l, h.xy);
                 let near = edge + (vertex - edge).clamp(0.0, crate::verify::CHORD_CREDIT);
+                let near = bore.map_or(near, |w| h.radius + near - w);
                 if let Some(m) = minor.get_mut(k) {
                     *m = m.min(near);
                 }
@@ -79,6 +89,12 @@ pub(super) fn major_rims(region: Region, holes: &[Hole], depth: f64, insert: Opt
         loops.push(disk_loop(h.xy, r + depth)?);
     }
     Ok(Region::new(loops)?)
+}
+
+/// Whether `l` is the rim of a bore of radius `wall` about `h`.
+fn stands_on(l: &Loop, h: Hole, wall: f64) -> bool {
+    let pts = l.points();
+    pts.len() >= 8 && pts.iter().all(|p| ((p.x - h.xy.x).hypot(p.y - h.xy.y) - wall).abs() <= crate::verify::CHORD_CREDIT)
 }
 
 /// The plan distance from `c` to loop `l`'s nearest point - over its
@@ -127,9 +143,26 @@ pub(super) fn thread_bores(params: &OpParams, pitch: f64, form: crate::machining
             top: h.entry_z,
             exit: h.through.then_some(h.floor_z),
             opening_floor: (!h.through).then_some(h.floor_z),
+            wall: None, // `thread_callout_ops::ThreadWalls` states it
             insert: insert.map(|i| i.nominal_radius()),
         })
         .collect()
+}
+
+/// [`major_rims`] in the generation frame: a WCS yaw turns the holes of a job, so the stated
+/// bores turn with them (#6374). `yaw` is the carry that the job made, if any.
+pub(super) fn major_rims_in_gen(
+    region: Region,
+    holes: &[Hole],
+    depth: f64,
+    insert: Option<f64>,
+    walls: &crate::thread_callout_ops::ThreadWalls,
+    yaw: Option<super::wcs_yaw::WcsYaw>,
+) -> Result<Region, GenError> {
+    match yaw {
+        Some(yw) => major_rims(region, holes, depth, insert, &walls.turned(|p| yw.enter_xy(p))),
+        None => major_rims(region, holes, depth, insert, walls),
+    }
 }
 
 /// The wire-insert bores the program sim credits for an internal Thread
@@ -167,6 +200,14 @@ pub fn insert_bores(tool: &crate::tools::Tool, params: &OpParams) -> Vec<camcraf
 }
 
 #[cfg(test)]
+#[path = "thread_walls_tests.rs"]
+mod wall_tests;
+
+#[cfg(test)]
+#[path = "thread_walls_pick_tests.rs"]
+mod pick_tests;
+
+#[cfg(test)]
 mod insert_tests {
     use super::*;
 
@@ -180,7 +221,7 @@ mod insert_tests {
     /// drawn at `model`, the r 1.5 insert declared.
     fn crest(model: f64) -> f64 {
         let region = Region::new(vec![disk_loop(Point2::new(0.0, 0.0), model).expect("rim")]).expect("region");
-        let out = major_rims(region, &[sti_hole()], 0.2706, Some(1.5)).expect("rims");
+        let out = major_rims(region, &[sti_hole()], 0.2706, Some(1.5), &Default::default()).expect("rims");
         out.loops().iter().flat_map(|l| l.points().iter().map(|p| p.x.hypot(p.y))).fold(0.0, f64::max)
     }
 

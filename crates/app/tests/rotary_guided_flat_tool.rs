@@ -1,5 +1,7 @@
-//! #7523 slice 3: Rotary Guided takes a flat end mill (a bull nose is
-//! refused by name: the verifier cannot read its corner on a turning pass).
+//! #7523 slice 3: Rotary Guided takes a flat end mill, and (#8210) a bull
+//! nose again now that the verifier reads its corner on a turning pass on
+//! its core (#8190); a bull whose flute ends inside its corner stays
+//! refused by name.
 //! On the rotary suite's laid bar (a round wall, a shoulder cone, a neck,
 //! steered by a straight seam) and on the twisted hexagonal bar (six
 //! flats, steered by a helical crease), the program the app generates is
@@ -50,9 +52,14 @@ fn guided(f: impl FnOnce(&mut OpParams)) -> OpParams {
 /// stock on the microARC's A, with `tool` and the op "OP" over the
 /// straight seam; nothing generated.
 fn laid_bar(tool: &str, p: OpParams) -> World {
+    laid_bar_with(tool, catalog_tool(tool), p)
+}
+
+/// [`laid_bar`] with the tool `t` under the name `tool`.
+fn laid_bar_with(tool: &str, t: camcraft_app::tools::Tool, p: OpParams) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(&world, AddTool::new(&world, tool, catalog_tool(tool)).expect("tool"));
+    h.execute(&world, AddTool::new(&world, tool, t).expect("tool"));
     h.execute(&world, LoadMachine::builtin(&world, MICROARC).expect("machine"));
     let loc = Location { pos: Point3::new(-HALF_L, 0.0, 0.0), rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) };
     h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 2.0 * BAR_R, height: 2.0 * HALF_L }, loc).expect("stock"));
@@ -143,15 +150,16 @@ fn a_do_not_touch_item_is_refused_by_name_through_the_app() {
     assert!(msg.contains("Rotary Guided with a flat end mill: \"Do not touch\" items"), "{msg}");
 }
 
-/// A bull nose is not offered: the verifier cannot read its corner on a
-/// pass whose pose turns yet (the decision file of #7523 slice 3), so the
-/// operation is refused by name when it is made with one.
+/// #8210: a bull nose whose flute ends inside its corner keeps the
+/// verifier's radial reading there (#8190), so a proved turning pass can
+/// still read a false gouge: refused by name through the app.
 #[test]
-fn a_bull_nose_is_refused_by_name_until_the_verifier_reads_its_corner_on_a_turning_pass() {
-    let world = camcraft_app::world::new_world();
-    let mut h = History::default();
-    h.execute(&world, AddTool::new(&world, "BB-0600-R1", catalog_tool("BB-0600-R1")).expect("tool"));
-    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(laid_at(72))));
-    let e = CreateOperation::new(&world, "OP", "BB-0600-R1", guide_picks(&world), guided(|_| {})).map(|_| ()).expect_err("refused");
-    assert!(format!("{e:?}").contains("No ball-nose or flat end mill in the setup's tools - a Rotary Guided operation cuts with one"), "{e:?}");
+fn a_bull_nose_whose_flute_ends_inside_its_corner_is_refused_by_name() {
+    let mut t = catalog_tool("BB-0600-R1");
+    t.flute_len = 0.5 * t.corner_r;
+    let msg = refused(&laid_bar_with("SHORT-BULL", t, guided(|_| {})));
+    assert!(msg.contains("Rotary Guided with a bull-nose tool ('SHORT-BULL') whose flute length 0.500 is shorter than its corner radius"), "{msg}");
 }
+
+#[path = "rotary_guided_flat_tool/bull_nose.rs"]
+mod bull_nose;

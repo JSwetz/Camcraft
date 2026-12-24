@@ -9,7 +9,7 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
     ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
-    RegenerateProgram, SetSetupRelative, SetSetupStockSource, SetStock,
+    RegenerateProgram, SetSetupMachine, SetSetupRelative, SetSetupStockSource, SetStock,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::model;
@@ -21,7 +21,7 @@ use camcraft_app::schema::Location;
 use camcraft_app::setup_align::AlignPreset;
 use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
-use camcraft_app::stock_sim::CARRY_TURN_REFUSAL;
+use camcraft_app::stock_sim::CARRY_MACHINE_CHANGE_REFUSAL;
 use camcraft_app::tools::catalog;
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
@@ -175,11 +175,30 @@ fn a_refused_carry_gives_no_tilted_height_and_names_itself_to_the_radii() {
     let op = OpFrame::new(Some("Setup2".into()), Some(tilt()));
     let frame = op.checked_frame().expect("letters").expect("a frame");
     let top = Height::of(HeightReference::TopOfStock, 0.0);
+    // #5435: the 30 degree turn about X carries. By hand: the link turns the
+    // part about its bounds centre (0, 0, 8), so the 14 x 14 x 16 box
+    // (X, Y -7..7, Z 0..16) leans about X through that point: a corner at
+    // (y, 8 + w) goes to y' = y cos 30 - w sin 30, z' = 8 + y sin 30 + w cos 30.
+    // The 45 degree tilt reads z_local = s (z' - 5) - s y', s = sqrt(1/2)
+    // (its axis is (0, -s, s) from (0, 0, 5)), so
+    //   z_local = s (3 + y (sin 30 - cos 30) + w (sin 30 + cos 30)),
+    // highest at the corner y = -7, w = +8:
+    //   s (3 + 7 (cos 30 - sin 30) + 8 (cos 30 + sin 30)) = s (3.5 + 15 cos 30)
+    //   = 0.70711 x 16.49038 = 11.66046.
+    let s = 0.5_f64.sqrt();
+    let want = s * (3.5 + 15.0 * 30f64.to_radians().cos());
+    assert!((want - 11.660_46).abs() < 1e-5, "the arithmetic above: {want}");
+    let local = op.height_z_local(&world, top).expect("the carried top through the skew turn");
+    assert!((local - want).abs() < 1e-6, "seam: {local} vs {want}");
+    let fold = fold_height(&world, SETUP2, None, Some(&frame), top).expect("the fold's carried top") - 5.0;
+    assert!((fold - want).abs() < 1e-6, "fold: {fold} vs {want}");
+    // A refused carry (#404, a machine change) still gives no tilted height.
+    h.execute(&world, SetSetupMachine::builtin(&world, "Setup2", "Tormach 770M").expect("Setup2's own machine"));
     assert!(model::stock_world_aabb_for(&world, SETUP2).is_some(), "the copied block is still there");
     assert_eq!(op.height_z_local(&world, top), None);
     assert_eq!(fold_height(&world, SETUP2, None, Some(&frame), top), None);
     let why = radial_context_about(&world, SETUP2, &SrcRef::Entity("part".into()), None).err().expect("refused");
-    assert!(why.contains(CARRY_TURN_REFUSAL), "{why}");
+    assert!(why.contains(CARRY_MACHINE_CHANGE_REFUSAL), "{why}");
 }
 
 #[test]
@@ -216,6 +235,7 @@ fn rotary_contour_with_part_clearance() -> OpParams {
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
+        pass_lead: camcraft_app::multiaxis::RotaryLead::None,
         stated_axis: None,
         picks: Default::default(),
     }
@@ -224,7 +244,8 @@ fn rotary_contour_with_part_clearance() -> OpParams {
 #[test]
 fn rotary_radial_gate_refuses_under_carried_stock_and_when_origin_has_no_stock() {
     let part = bar(6.0);
-    // Refused with own d24 stock, with carried d20 stock, and with a refused carry.
+    // Refused with own d24 stock, with carried d20 stock, under the carried
+    // skew-turned box, and with a refused carry.
     let (world, mut h) = two_setups(part.clone(), StockShape::Cylinder { diameter: 24.0, height: 16.0 }, 0.0);
     h.execute(&world, ActivateSetup::new(&world, SETUP2).expect("activate Setup2"));
     h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::Own).expect("own"));
@@ -249,11 +270,21 @@ fn rotary_radial_gate_refuses_under_carried_stock_and_when_origin_has_no_stock()
     h_skew.execute(&skew_world, AddTool::new(&skew_world, "BN-0600", bn.clone()).expect("ball tool"));
     h_skew.execute(&skew_world, ActivateSetup::new(&skew_world, SETUP2).expect("activate Setup2"));
     h_skew.execute(&skew_world, SetSetupRelative::link(&skew_world, "Setup2", "Setup1", [30.0, 0.0, 0.0]).expect("skew turn"));
+    // #5435: the skew turn carries, and the box turns with the bar: about the
+    // bar's own axis its 14 x 14 section reaches the corner, sqrt(7^2 + 7^2)
+    // = 9.899, outside the clearance r 6 + 1 = 7.
+    let err = CreateOperation::new(&skew_world, "RC_skew", "BN-0600", SrcRef::Entity("part".into()), rotary_contour_with_part_clearance())
+        .err()
+        .expect("the carried, turned box refuses clearance r7")
+        .to_string();
+    assert!(err.contains("stands inside") && err.contains("9.899"), "{err}");
+    // A refused carry (#404, a machine change) refuses at creation by name.
+    h_skew.execute(&skew_world, SetSetupMachine::builtin(&skew_world, "Setup2", "Tormach 770M").expect("Setup2's own machine"));
     let err = CreateOperation::new(&skew_world, "RC_skew", "BN-0600", SrcRef::Entity("part".into()), rotary_contour_with_part_clearance())
         .err()
         .expect("refused carry refuses at creation")
         .to_string();
-    assert!(err.contains(CARRY_TURN_REFUSAL), "{err}");
+    assert!(err.contains(CARRY_MACHINE_CHANGE_REFUSAL), "{err}");
 
     // Refused at creation when Setup1 has no stock for a FromPrevious setup.
     let no_stock = new_world();

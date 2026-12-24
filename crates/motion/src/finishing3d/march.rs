@@ -180,8 +180,13 @@ fn march_curve_seek(
         } else {
             // Valid phase: march inside material.
             let mut delta = delta0;
+            let mut end = None; // the run's edge, once a step found it
             loop {
-                let tn = (t + delta * unit(t)).min(t1);
+                if end.is_some_and(|e| t >= e) {
+                    (cz, stride) = (None, seek0); // ground just ended: look close first
+                    break;
+                }
+                let tn = (t + delta * unit(t)).min(end.unwrap_or(t1));
                 // Two ways the parameter stops advancing: the step
                 // clamps onto t1 (the spiral's inner end sits exactly
                 // there, still valid ground), or float stagnation -
@@ -196,24 +201,16 @@ fn march_curve_seek(
                 }
                 match ask(pos(tn)) {
                     None => {
-                        // End of the run: bisect to its edge from
-                        // the last known valid point.
-                        let (mut lo, mut loc, mut hic) = (t, cz.unwrap_or(0.0), tn);
+                        // End of the run: bisect to its edge from the
+                        // last known valid point. The chord to it is a
+                        // step like any other (#8118): the arms below
+                        // test and refine it, then the run is over.
+                        let (mut lo, mut hic) = (t, tn);
                         for _ in 0..MAX_BISECT {
                             let mid = (lo + hic) * 0.5;
-                            match ask(pos(mid)) {
-                                Some(cm) => {
-                                    lo = mid;
-                                    loc = cm;
-                                }
-                                None => hic = mid,
-                            }
+                            if ask(pos(mid)).is_some() { lo = mid } else { hic = mid }
                         }
-                        push_run_pt(&mut line, pos(lo), loc);
-                        t = lo;
-                        cz = None;
-                        stride = seek0; // ground just ended: look close first
-                        break;
+                        end = Some(lo);
                     }
                     Some(c) if (c - cz.unwrap_or(c)).abs() > dist(t, tn) + tol => {
                         // Surface discontinuity: the center leapt

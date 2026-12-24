@@ -116,8 +116,8 @@ impl OpParams {
         }
         match self {
             // #5623: the holder tilt's lean, in the generator's words.
-            OpParams::Finish3D { direction_angle, holder_tilt, .. } => crate::finishing3d::parallel_angle_refusal(*direction_angle)
-                .map(str::to_owned)
+            OpParams::Finish3D { direction_angle, holder_tilt, stock_to_leave, .. } => crate::finishing3d::parallel_angle_refusal(*direction_angle)
+                .map(str::to_owned).or_else(|| crate::finishing3d::leave_refusal(*stock_to_leave))
                 .or_else(|| crate::multiaxis::holder_tilt_refusal(*holder_tilt)),
             OpParams::SinkerBurn(p) => p.compensation_refusal(),
             OpParams::SinkerSideBurn(p) => p.refusal(),
@@ -175,6 +175,10 @@ impl OpParams {
             OpParams::MultiAxisDeburr { lead_deg, lag_deg, max_tilt_deg, .. } => {
                 crate::operation::multiaxis_deburr_op::lean_refusal(*lead_deg, *lag_deg, *max_tilt_deg)
             }
+            // #7479: a tangential lead radius that is not finite or not
+            // above 0, in the lead law's own words.
+            OpParams::RotaryContour { pass_lead, .. } => lead_refusal(pass_lead, "Rotary Contour"),
+            OpParams::RotaryParallel { pass_lead, .. } => lead_refusal(pass_lead, "Rotary Parallel"),
             _ => None,
         }
     }
@@ -590,7 +594,7 @@ impl OpParams {
                 pencil_reference,
                 fill_openings,
                 chord_tolerance,
-                holder_tilt,
+                holder_tilt, stock_to_leave,
                 boundary_feed,
                 stepdown,
                 ..
@@ -605,7 +609,7 @@ impl OpParams {
                     && boundary_feed.is_none_or(pos)
                     && crate::finishing3d::parallel_angle_refusal(*direction_angle).is_none()
                     && crate::multiaxis::holder_tilt_refusal(*holder_tilt).is_none()
-                    && stepover.is_none_or(pos)
+                    && crate::finishing3d::leave_refusal(*stock_to_leave).is_none() && stepover.is_none_or(pos)
                     // #4627: a stated chord tolerance is a spacing like
                     // the raster's - finite and positive, or absent
                     // (Auto, riding the cusp height's quarter split).
@@ -1561,32 +1565,15 @@ impl OpParams {
             }
         }
     }
+}
 
-    /// The trochoidal slot's microlift bound (#774), on resolved heights:
-    /// the lifted return is a feed move, so it may rise at most the
-    /// clearance plane's height above the cut top - never feed above the
-    /// clearance plane. `None` for every other kind and for Retract.
-    /// Asked by the commands' heights door with `clearance` and `top`
-    /// resolved; the motion layer holds the same law as a backstop.
-    #[must_use]
-    pub fn microlift_refusal(&self, clearance: f64, top: f64) -> Option<String> {
-        let (who, height) = match self {
-            OpParams::TrochoidalSlot { ret: crate::machining2d::TrochoidReturn::Microlift { height }, .. } => {
-                ("the trochoidal slot's", *height)
-            }
-            OpParams::Adaptive2D {
-                method: crate::machining2d::AdaptiveMethod::Trochoidal,
-                troch: crate::machining2d::AdaptiveTrochParams { ret: Some(crate::machining2d::TrochoidReturn::Microlift { height }), .. },
-                ..
-            } => ("the 2D Adaptive (Trochoidal)", *height),
-            _ => return None,
-        };
-        let room = clearance - top;
-        (height > room + 1e-9).then(|| {
-            format!(
-                "a {height:.3} mm microlift would feed {who} return above the clearance plane - at most {room:.3} mm (the clearance above the top) fits; use the Retract return to hop higher"
-            )
-        })
+/// #7479: the rotary pass lead's door, the message without the error's
+/// own prefix.
+fn lead_refusal(lead: &crate::multiaxis::RotaryLead, kind: &str) -> Option<String> {
+    match lead.validate(kind) {
+        Ok(()) => None,
+        Err(crate::machining2d::GenError::Invalid(why)) => Some(why),
+        Err(e) => Some(e.to_string()),
     }
 }
 

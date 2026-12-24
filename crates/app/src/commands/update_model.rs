@@ -121,6 +121,18 @@ impl UpdateModel {
         self.threads = self.threads.with(threads);
         self
     }
+
+    /// State the finds and the callouts of a mesh that `thread_callouts`
+    /// built (#6374). They replace the record that a repair keeps.
+    #[must_use]
+    pub(crate) fn with_callouts(
+        mut self,
+        record: Arc<crate::modeled_threads::ThreadRecord>,
+        replaced: Option<Arc<crate::thread_callouts::Replaced>>,
+    ) -> Self {
+        self.threads = self.threads.with_callouts(record, replaced);
+        self
+    }
 }
 
 impl UpdateModel {
@@ -303,7 +315,7 @@ impl UpdateModel {
     /// not (#3915).
     #[must_use]
     pub fn summary(&self) -> String {
-        let moved = self.changes().describe();
+        let moved = format!("{}{}", self.changes().describe(), self.threads.dropped_note());
         match self.follow.report().describe() {
             Some(follow) => format!("{moved}; {follow}"),
             None => moved,

@@ -39,7 +39,6 @@
 //! - **Only upright mill tools.** A tilted pose and the lathe's
 //!   revolved footprint keep their chords (`field_cut`).
 
-use super::carry_side_section::LevelFlatArc;
 use super::dexel_arc::{piece_min, ArcSweep, SAMPLES};
 use super::field_bull::{bull_dist, bull_tie};
 use super::field_solid::{flat_tie, pose_dist, RevKind, ToolKind};
@@ -85,18 +84,18 @@ impl ArcKind {
 /// from bearing `b0` through `span` radians in `dir`, Z linear from
 /// `z0` to `z1`.
 pub(crate) struct ArcPiece {
-    ox: f64,
-    oy: f64,
-    rad: f64,
-    b0: f64,
-    dir: f64,
-    span: f64,
-    z0: f64,
+    pub(super) ox: f64,
+    pub(super) oy: f64,
+    pub(super) rad: f64,
+    pub(super) b0: f64,
+    pub(super) dir: f64,
+    pub(super) span: f64,
+    pub(super) z0: f64,
     z1: f64,
     sag: f64,
-    p0: Point3,
-    p1: Point3,
-    kind: ArcKind,
+    pub(super) p0: Point3,
+    pub(super) p1: Point3,
+    pub(super) kind: ArcKind,
 }
 
 impl ArcPiece {
@@ -109,7 +108,7 @@ impl ArcPiece {
         )
     }
 
-    fn level(&self) -> bool {
+    pub(super) fn level(&self) -> bool {
         self.z0 == self.z1
     }
 
@@ -210,27 +209,6 @@ impl ArcPiece {
         };
         let a = self.anchor(self.nearest_tau(q));
         Some(((q.x - a.x).hypot(q.y - a.y), disc, self.z0))
-    }
-
-    /// A level flat piece's section for its side-on reads
-    /// (`carry_side_section`): its own arc, the tool disc, the floor and
-    /// the flank top. `None` for a helical piece or another tool.
-    pub(super) fn level_flat(&self) -> Option<LevelFlatArc> {
-        let ArcKind::Rev(RevKind::Flat { r, flank }) = &self.kind else { return None };
-        if !self.level() || !(*r > 0.0 && r.is_finite() && flank.is_finite()) {
-            return None;
-        }
-        let sweep = ArcSweep {
-            ox: self.ox,
-            oy: self.oy,
-            rad: self.rad,
-            a0: self.b0,
-            dir: self.dir,
-            span: self.span,
-            from: self.p0,
-            to: self.p1,
-        };
-        Some(LevelFlatArc { sweep, r: *r, floor: self.z0, flank: *flank })
     }
 
     /// (lateral, along-axis) reach of the tool itself.

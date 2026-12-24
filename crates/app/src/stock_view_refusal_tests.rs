@@ -5,7 +5,7 @@
 
 use super::*;
 
-use crate::commands::{AlignPartToSetup, CreateSetup, History, ImportModel};
+use crate::commands::{AlignPartToSetup, CreateSetup, History, ImportModel, SetSetupMachine};
 use crate::geometry::cube;
 use crate::setup_align::AlignPreset;
 
@@ -25,8 +25,13 @@ fn only_a_setup_that_takes_the_carried_stock_is_named() {
     h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"));
     let named = format!("{MULTI_SETUP_REFUSAL}; the operations of Setup2 use what Setup1 leaves behind");
     assert_eq!(refusal(&world), named, "once for its two operations");
-    // A turn that the carry refuses hands Setup2 no stock.
+    // #5435: a 30 degree skew turn carries, so Setup2 still takes the stock.
     h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [0.0, 0.0, 30.0]).expect("skew"));
+    assert_eq!(crate::setup_stock::carry_refusal(&world, "Setup2"), None, "a skew turn carries");
+    assert_eq!(refusal(&world), named, "the skew-turned Setup2 takes the carried stock");
+    // A carry that is refused (#404, a machine change) hands Setup2 no stock.
+    h.execute(&world, SetSetupMachine::builtin(&world, "Setup2", "Tormach 770M").expect("Setup2's own machine"));
+    assert!(crate::setup_stock::carry_refusal(&world, "Setup2").is_some(), "a machine change is refused");
     assert_eq!(crate::setup_stock::effective(&world, "Setup2"), Some(crate::setup_stock::StockSource::FromPrevious));
     assert_eq!(refusal(&world), MULTI_SETUP_REFUSAL);
 }

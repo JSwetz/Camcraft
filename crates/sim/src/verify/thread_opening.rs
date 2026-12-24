@@ -185,7 +185,7 @@ pub(super) fn opening_facets(facets: &[Triangle], bores: &[ThreadBore]) -> HashM
 /// plane that face up - and of a through bore's exit plane that face
 /// down - reached across coplanar manifold edges from a facet sewn to the
 /// bore's own rim wall (drawn on [`ThreadBore::wall_circle`]: the minor
-/// circle, or a declared wire insert's nominal), and standing within the
+/// circle, a stated bore, or a declared wire insert's nominal), and standing within the
 /// major circle in plan. A face at the same height that is not joined to
 /// that rim, or that faces the other way, is never in it. The grant
 /// itself is [`ThreadBore::holds_mouth`], for the cutting edge only.

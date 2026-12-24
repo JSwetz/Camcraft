@@ -396,8 +396,8 @@ pub fn tool_problem(world: &World, op_name: &str, op: &Operation) -> Option<Stri
     if info.accepts(def.kind) {
         return unread_tip_refusal(&def, tool, info)
             .or_else(|| match &op.params {
-                // #1531: the pattern the tool cuts.
-                OpParams::Finish3D { pattern, .. } => super::finish3d_tool::refusal(tool, &def, *pattern),
+                // #1531: the pattern the tool cuts; #8072: and the stock to leave.
+                OpParams::Finish3D { .. } => super::finish3d_tool::params_refusal(tool, &def, &op.params),
                 _ => None,
             })
             .map(|why| format!("{op_name}'s tool {why}"))

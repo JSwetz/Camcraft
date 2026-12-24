@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 
 use super::urdf_fixture::{binary_stl, box_tris, TempDir};
 
-fn write_base_files(dir: &TempDir) -> (u64, u64, u64) {
+pub(super) fn write_base_files(dir: &TempDir) -> (u64, u64, u64) {
     let part = binary_stl(&box_tris([0.0, 0.0, 0.0], [50.0, 40.0, 20.0]));
     let stock = binary_stl(&box_tris([-5.0, -5.0, -2.0], [55.0, 45.0, 22.0]));
     let nc = b"%\nO0001\nG90 G54 G0 X0. Y0. Z25.\nM30\n%\n";
@@ -26,7 +26,7 @@ fn write_base_files(dir: &TempDir) -> (u64, u64, u64) {
     (part.len() as u64, stock.len() as u64, nc.len() as u64)
 }
 
-fn write_tools(dir: &TempDir, units: &str, source_units: &str, tools: Value) {
+pub(super) fn write_tools(dir: &TempDir, units: &str, source_units: &str, tools: Value) {
     let doc = json!({
         "units": units,
         "source_units": source_units,

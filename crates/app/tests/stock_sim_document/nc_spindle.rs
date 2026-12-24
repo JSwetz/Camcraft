@@ -71,7 +71,11 @@ fn line_of(text: &str, needle: &str) -> usize {
 }
 
 fn run(text: &str) -> NcSimReport {
-    let mut parse = ParseOptions::default();
+    run_in(text, camcraft_gcode::Dialect::default())
+}
+
+fn run_in(text: &str, dialect: camcraft_gcode::Dialect) -> NcSimReport {
+    let mut parse = ParseOptions { dialect, ..ParseOptions::default() };
     parse.dialect.initial_position = Point3::new(-34.0, 0.0, 40.0);
     let opts = NcSimOptions {
         initial_position_known: true,
@@ -187,4 +191,33 @@ fn an_arc_with_the_spindle_stopped_is_a_finding_on_the_arc_line() {
         "G0 Z25",
     ]);
     assert_cut(&text, &["G1 Z19", "G2 X20"], &[]);
+}
+
+/// #8015: a Haas tap ("The canned cycle starts and stops the spindle as needed", Haas
+/// AP-602 X1, G84, p. 2) with a stated speed is not a stopped-spindle cut, and the cut
+/// after it is. With no `S` word, `S0`, a `G74` or another control, the tap is a finding.
+#[test]
+fn a_haas_tap_with_a_speed_starts_the_spindle_and_no_other_tap_does() {
+    let tap = |speed: &str, word: &str| {
+        let mut body = vec![speed, "G0 X0 Y0 Z25"];
+        let cycle = format!("{word} X0 Y0 Z10 R22 F500");
+        body.push(&cycle);
+        body.extend(["G80", "G0 X-34 Y0 Z25", "G1 Z19 F300", "G1 X34 F600", "G0 Z25"]);
+        program(&body)
+    };
+    let haas = camcraft_gcode::Dialect::haas;
+    let text = tap("S500", "G84");
+    let lines = spindle_lines(&run_in(&text, haas()));
+    assert!(!lines.contains(&line_of(&text, "G84")), "{lines:?}");
+    assert!(lines.contains(&line_of(&text, "G1 X34")), "{lines:?}");
+    for (speed, word, dialect) in [
+        ("G4 P1.", "G84", haas()),
+        ("S0", "G84", haas()),
+        ("S500", "G74", haas()),
+        ("S500", "G84", camcraft_gcode::Dialect::fanuc()),
+    ] {
+        let text = tap(speed, word);
+        let lines = spindle_lines(&run_in(&text, dialect));
+        assert!(lines.contains(&line_of(&text, word)), "{speed} {word}: {lines:?}");
+    }
 }

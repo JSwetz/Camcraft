@@ -205,3 +205,17 @@ fn a_lead_angle_with_a_bull_nose_is_refused_by_name() {
     let msg = refusal("BB-0600-R1", params(0.0, 5.0));
     assert!(msg.contains("Rotary Parallel with a bull-nose tool: a lead or lag angle"), "{msg}");
 }
+
+/// #7479 meets #7523: the pass lead #7479 added to Rotary Parallel is
+/// proven for a ball only, so a flat or bull-nose tool with one set is
+/// refused by the flat-tool law's own message, never cut with a lead.
+#[test]
+fn a_pass_lead_with_a_flat_or_bull_nose_tool_is_refused_by_name() {
+    for (tool, says) in [("EM-0600-4FL", "a flat end mill"), ("BB-0600-R1", "a bull-nose tool")] {
+        let mut op = params(0.0, 0.0);
+        let OpParams::RotaryParallel { pass_lead, .. } = &mut op else { unreachable!() };
+        *pass_lead = camcraft_app::multiaxis::RotaryLead::Tangential { radius: 1.0 };
+        let msg = refusal(tool, op);
+        assert!(msg.contains(&format!("Rotary Parallel with {says}: a pass lead")), "{tool}: {msg}");
+    }
+}

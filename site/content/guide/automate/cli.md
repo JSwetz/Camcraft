@@ -169,7 +169,7 @@ current: `sim-job` does not generate. Exit: 0 written, 1 refused, 2 usage.
 | File | Content |
 |---|---|
 | `setup.json` | the manifest, the work offset origin and, for a box or cylinder, the analytic stock |
-| `tools.json` | the tools of the operations: cutter, shank and holder |
+| `tools.json` | the tools of the operations: kind, cutter, shank and holder, and the included point angle of a drill (`tip_angle_deg`) |
 | `part.stl` | the part, turned as the setup holds it |
 | `stock.stl` | the stock, when it is not an axis-square box or an upright cylinder |
 | `workholding/NN.stl` | the fixtures of the setup and the machine table |
@@ -181,8 +181,9 @@ work offset.
 
 `sim-job` writes nothing and names the reason when the job cannot state the
 truth: a stale or missing toolpath, no stock or part, stock left by an
-earlier setup, a tool other than an end, ball or bull mill, a lathe, sheet,
-wire, tilted or rotary operation, a posted pattern, or a rotated or flipped
+earlier setup, a tool other than an end, ball or bull mill or a pointed drill
+(a spot drill, a flat-bottom drill, a tap and the other hole tools are
+refused), a lathe, sheet, wire, tilted or rotary operation, a posted pattern, or a rotated or flipped
 work offset. A job states geometry and paths. It is no proof that the program
 is free of collisions.
 
@@ -352,7 +353,10 @@ to its diameter in mm, with optional words: `ball`, `probe`, `flute=<length>`,
 `T1=6,T2=10:ball,T3=8:flute=20:holder=40x50:shank=8x30,T4=6:probe`. The
 spindle check fails each feed, arc or cycle move that cuts stock while the
 spindle is stopped (no `M3` or `M4` since the start, an `M5` or a tool
-change); `probe` marks a touch probe, which removes no stock, and exempts
+change); with `--dialect haas`, a `G84` tapping cycle with a speed over
+zero starts the spindle itself, so its moves turn the spindle, and the
+spindle is stopped again after the cycle (a `G84` with no `S` word or `S0`,
+and a `G74`, still count as cuts with the spindle stopped); `probe` marks a touch probe, which removes no stock, and exempts
 that tool. A move with the spindle stopped that runs within about two stock
 cells of material without a cut that the stock grid can show is named as not
 judged. `--wcs G54=x,y,z`
@@ -364,6 +368,37 @@ stock grid; without it the cell comes from the smallest tool.
 axis, such as a clamp or a door: each one is kept and moves nothing. A
 code that the reader already knows (M0 to M9, M30, M88, M89) and M98 or
 M99 are refused.
+
+### Check against a sim job
+
+```sh
+camcraft-cli sim-job part.camproj --setup Setup1 -o part-job
+camcraft-sim check part.nc --job part-job --dialect linuxcnc --start 0,0,25
+```
+
+With `--job` the stock, the tools, the fixtures and the work offset come from
+the sim job of one setup, so `--stock`, `--tools` and `--fixture` are refused.
+`--job` also takes the `.cc` or `.camproj` project itself, with `--setup` when
+the project has several setups: the `camcraft-cli` in the same folder as
+`camcraft-sim` writes the job to a temporary folder, which is removed.
+
+The check refuses a program that uses another work offset than the job's, or
+`G10`, `G52` or `G92`. It does not judge what the job does not state exactly,
+and says so: a stock given as a mesh, a tool without a complete holder, and a
+job with no fixtures or with a fixture list that is not complete (a machine
+table with no fixture model is such a list). A fixture whose mesh is not
+closed is judged as its bounding box.
+
+A drill is cut with its point cone, through each peck of its canned cycle. A
+rapid that goes straight up reads the drill with that cone, so backing out of
+a hole is clear. Every other rapid reads the full diameter of the drill down to
+its tip, so it can report material that the point would miss, for example a
+rapid back down into a drilled hole. A stopped spindle that only touches a
+drilled hole is not judged. A tool with no stated kind in `tools.json` is
+judged as an end, ball or bull mill, and a note names it.
+
+A pass does **not** say that the program matches the planned toolpaths of the
+job, or that it spares the part: neither is compared.
 
 The older headless stock simulation of a CLFile is now `camcraft-sim cl`.
 `camcraft-sim cl --help` and `camcraft-sim check --help` print the options

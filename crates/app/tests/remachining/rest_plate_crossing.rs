@@ -25,6 +25,10 @@ use camcraft_app::tools::{catalog, ToolKind};
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 
+// #8220: the helices of one rest-rough 3D Pocket on a pyramid.
+#[path = "rest_pyramid_helix.rs"]
+mod rest_pyramid_helix;
+
 /// Grid cell of the height field, mm.
 const CELL: f64 = 0.508;
 const NX: usize = 150;

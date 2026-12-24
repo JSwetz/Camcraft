@@ -236,6 +236,19 @@ pub fn refusal(failures: &[String], skipped: &[String]) -> String {
     s
 }
 
+/// #8320: the line to log when a backend the user asked for was not the one
+/// that answered; `None` when nothing was asked for or it was used.
+pub fn backend_fallback_note(pick: &super::gpu::GpuPick, used: wgpu::Backend) -> Option<String> {
+    let super::gpu::GpuPick::Prefer(asked) = *pick else { return None };
+    (asked != used).then(|| {
+        format!(
+            "gpu: the {} backend was asked for (--gpu-backend / CAMCRAFT_GPU_BACKEND) but was not used; using {} instead",
+            super::gpu::backend_name(asked),
+            super::gpu::backend_name(used)
+        )
+    })
+}
+
 #[cfg(test)]
 #[path = "gpu_select_tests.rs"]
 mod tests;

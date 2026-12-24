@@ -116,7 +116,7 @@ impl LoadStage {
         }
         let base = Stock::over(lo, hi, stock, tool_r)?;
         let full = base.full_width(tool_r);
-        let reads = read_walk(&base, &lines, tool_r);
+        let reads = read_walk(base, &lines, tool_r);
         let why = |rd: &Read| if rd.load >= full { LINK_FULL_WIDTH } else { LINK_OVER };
         let (readings, over, notes) = name_over(&reads, limit, "load of the stay-down links", "link", why)?;
         Ok(Verdict::Done { out: LinkLoad::new(readings, over, limit)?, fallbacks: Vec::new(), notes })

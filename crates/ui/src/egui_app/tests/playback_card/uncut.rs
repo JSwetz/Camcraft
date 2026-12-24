@@ -61,12 +61,18 @@ fn the_playback_of_a_carried_setup_says_that_the_stock_is_shown_uncut() {
     let mut h = playing(turned_over());
     assert!(matches!(h.state().state.field_view, Some(Err(_))), "the picture is refused");
     assert!(says(&h, CARD), "the card says it");
+    assert!(says(&h, "Setup1 \u{b7} Face1"), "and names the setup that plays (#8304), not the active one");
     assert!(says(&h, LINE), "the line over the view says it");
     assert!(says(&h, CARRIED), "and which stock the operations use");
     // The hidden stock has its own line: no block is drawn to speak of.
     let st = &mut h.state_mut().state;
-    let stock = camcraft_app::setup::stock_entity_name(&st.world, Some("Setup2"));
-    st.hidden_stocks.push(stock);
+    // Setup1 plays, so the view shows its stock (#8304), not that of the active Setup2.
+    let of = |st: &State, setup| camcraft_app::setup::stock_entity_name(&st.world, Some(setup));
+    st.hidden_stocks.push(of(st, "Setup2"));
+    h.run_steps(2);
+    assert!(says(&h, CARD) && !says(&h, crate::play_precalc::STOCK_HIDDEN_NOTE), "the stock of Setup1 is on screen");
+    let st = &mut h.state_mut().state;
+    st.hidden_stocks.push(of(st, "Setup1"));
     h.run_steps(2);
     assert!(says(&h, crate::play_precalc::STOCK_HIDDEN_NOTE));
     assert!(!says(&h, CARD) && !says(&h, LINE), "no uncut block is on screen");
@@ -77,8 +83,14 @@ fn a_judged_sheet_is_not_called_uncut() {
     let mut state = turned_over();
     crate::actions::toggle_deviate(&mut state);
     assert!(state.program_sim.is_some(), "the sheet stands: {}", *state.status);
-    let h = playing(state);
+    let mut h = playing(state);
     assert!(matches!(h.state().state.field_view, Some(Err(_))), "the picture is refused");
+    // The sheet is in the frame of Setup2: while Setup1 plays, its raw block is drawn (#8304).
+    assert!(says(&h, CARD) && says(&h, LINE), "Setup1 plays: the block is uncut");
+    let st = &mut h.state_mut().state;
+    let end = crate::egui_app::shell::cached_script(st).total;
+    st.sim = Some(Sim { t: end, playing: false, speed: 1.0 });
+    h.run_steps(2);
     assert!(!says(&h, CARD) && !says(&h, LINE), "the sheet is the stock after the program");
 }
 

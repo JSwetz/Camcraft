@@ -155,7 +155,7 @@ pub(crate) fn encode(
     // The traced stock (M7.2 B3b) takes the sheet's slot when the eye
     // has a frame; the field view is walked once per Deviate arming.
     let mut traced = false;
-    if let Some(se) = stock_eye.as_mut().filter(|_| !state.active_stock_hidden()) {
+    if let Some(se) = stock_eye.as_mut().filter(|_| !crate::play_setup::seen(state, || state.active_stock_hidden())) {
         // #3336: a playback that starts now may cut on the GPU layer only
         // for an eye that draws the packed frame (`play_layer`).
         state.layer_play.eye = se.traces_on_gpu();

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use super::carry_exact::{Frame, box_span};
 use super::carry_profile::Profile;
-use super::carry_spans::{intersect_with_span, joined, minus};
+use super::carry_spans::{cylinder_span, intersect_with_span, joined, minus};
 use super::cut::SimOp;
 use super::cut_reach_index::ReachCache;
 use super::dexel::Dexel;
@@ -21,6 +21,11 @@ use crate::geometry::Point3;
 pub(super) const RAY_SPENT: &str = "exact side-on carry exhausted its ray budget";
 
 pub(super) use super::carry_cut::{Cut, Shape};
+
+/// A stock mesh is read along an axis only (`steel_on_axis_line`): a
+/// slanted line is refused by name, and the tilted carry takes the
+/// column hull (#5435).
+pub(super) const SLANTED_MESH: &str = "exact carry reads a stock mesh along an axis only - not along a slanted line";
 
 pub(super) type Span = (f64, f64);
 const RAY_BUDGET: usize = 100_000;
@@ -177,6 +182,9 @@ impl History {
         }
         let mut spans = if let Some(mesh) = &self.mesh {
             let (a, d) = self.frame.ray(x, y);
+            if d.iter().filter(|v| **v != 0.0).count() != 1 {
+                return Err(SLANTED_MESH.into());
+            }
             let mut mesh_budget = MESH_RAY_BUDGET;
             let raw = mesh
                 .steel_on_axis_line(a, d, &mut mesh_budget)
@@ -254,23 +262,4 @@ impl History {
         }
         Ok(spans)
     }
-}
-
-fn cylinder_span(frame: Frame, cx: f64, cy: f64, r: f64, x: f64, y: f64) -> Option<Span> {
-    let (a, d) = frame.ray(x, y);
-    if d[2] != 0.0 {
-        return ((a.x - cx).hypot(a.y - cy) <= r).then_some((f64::NEG_INFINITY, f64::INFINITY));
-    }
-    let (perp, axis_a, axis_d) = if d[0] != 0.0 {
-        (a.y - cy, a.x - cx, d[0])
-    } else {
-        (a.x - cx, a.y - cy, d[1])
-    };
-    let rest = r * r - perp * perp;
-    if rest < 0.0 {
-        return None;
-    }
-    let half = rest.sqrt();
-    let (u, v) = ((-half - axis_a) / axis_d, (half - axis_a) / axis_d);
-    Some((u.min(v), u.max(v)))
 }

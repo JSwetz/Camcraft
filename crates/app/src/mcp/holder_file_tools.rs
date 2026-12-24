@@ -51,7 +51,11 @@ fn export_holders(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String
 
 fn import_holders(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let path = req_str(a, "path")?.trim();
-    let text = std::fs::read_to_string(path).map_err(|e| format!("holder file {path} is not read: {e}"))?;
+    let text = crate::data_dir::read_bounded_text(
+        std::path::Path::new(path),
+        crate::data_dir::MAX_LIBRARY_BYTES,
+    )
+    .map_err(|e| format!("holder file {path} is not read: {e}"))?;
     // A new id keeps clear of the library ids. An unreadable library is
     // refused by name: without its ids, a new id could equal a library id.
     let library = full_library(a)

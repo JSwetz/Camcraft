@@ -134,7 +134,7 @@ fn finish() -> OpParams {
         pass_start: camcraft_app::machining2d::PassStart::Auto,
         stepover: None,
         tolerance: 0.1,
-        chord_tolerance: None,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: Height::fixed(16.0),
         retract_z: None,
         top_z: Height::of(HeightReference::TopOfModel, -0.5),

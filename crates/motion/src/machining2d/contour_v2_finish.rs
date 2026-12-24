@@ -6,24 +6,22 @@
 //! `docs/decisions/7778-v2-contour-stock-tabs-finish.md` and `contour_finish.rs`.
 
 use crate::cl::Toolpath;
-use crate::geo2d::Region;
 
 use super::super::contour_finish::{
     BandKind, ContourFinish, append_band, finish_feed_refusal, finish_schedule, in_band,
 };
 use super::super::contour_params::ContourParams;
 use super::super::face::GenError;
-use super::{WallPass, contour_v2};
+use super::{ContourJob, WallPass, contour_v2};
 
-/// Plans the radial finish sequence (`finish`) of a V2 2D Contour on `walls`
-/// after `passes` cleared the cavity. The rough band cuts at `cp.feed`, the
-/// finishing and spring bands at `finish_feed.unwrap_or(cp.feed)`, rising to
-/// `cp.clearance_z` between bands. Each band appends its moves as a cleared
-/// [`WallPass`] at its own radial allowance for the bands that follow.
+/// Plans the radial finish sequence (`finish`) of a V2 2D Contour on `job`
+/// after `job.passes` cleared the cavity or outer band. The rough band cuts at
+/// `cp.feed`, the finishing and spring bands at `finish_feed.unwrap_or(cp.feed)`,
+/// rising to `cp.clearance_z` between bands. Each band appends its moves as a
+/// cleared [`WallPass`] at its own radial allowance for the bands that follow.
 pub fn contour_v2_finish(
     cp: &ContourParams,
-    walls: &Region,
-    passes: &[WallPass],
+    job: ContourJob<'_>,
     finish: &ContourFinish,
     finish_feed: Option<f64>,
 ) -> Result<Toolpath, GenError> {
@@ -49,7 +47,7 @@ pub fn contour_v2_finish(
         return Err(GenError::Invalid(why));
     }
     let count = bands.len();
-    let mut prior: Vec<WallPass> = passes.to_vec();
+    let mut prior: Vec<WallPass> = job.passes.to_vec();
     let mut path = Toolpath::new(Vec::new());
     let mut last_band: Option<(f64, f64, Toolpath)> = None;
     for (k, band) in bands.iter().enumerate() {
@@ -84,7 +82,7 @@ pub fn contour_v2_finish(
                 replay
             }
         } else {
-            let planned = contour_v2(&bp, walls, &prior)
+            let planned = contour_v2(&bp, ContourJob { walls: job.walls, stock: job.stock, passes: &prior })
                 .map_err(|e| in_band(e, k + 1, count, band).after_moves(&path.moves))?;
             prior.push(WallPass { moves: planned.moves.clone(), leave: band.leave });
             last_band = Some((band.leave, bp.feed, planned.clone()));

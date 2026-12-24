@@ -41,6 +41,8 @@ pub(crate) fn summary(env: &Env) -> Value {
         "rapid_mm": fnum(rapid),
         // #7222: cutting, rapid and tool-change time by operation.
         "program_time": crate::program_time::program(env.session.world()).to_json(),
+        // #7223: minimum signed distances from tools/holders to fixtures.
+        "fixture_clearance": crate::fixture_clearance::program(env.session.world()).to_json(),
     })
 }
 

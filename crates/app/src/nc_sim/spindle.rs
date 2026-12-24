@@ -1,6 +1,7 @@
 //! A cut made while the spindle is stopped (#7966).
 //! Provenance: `ParsedSection::spindle_dir` is the parser's `M3` / `M4` / `M5`
-//! state, stopped after a tool change `M6` (RS-274/NGC §3.7.3). A touch probe
+//! state, stopped after a tool change `M6` (RS-274/NGC §3.7.3) and turning in a
+//! tapping cycle of a dialect whose tap starts the spindle (#8015). A touch probe
 //! measures and removes no stock, so it stays exempt.
 
 use camcraft_gcode::SpindleDir;

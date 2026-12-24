@@ -132,6 +132,7 @@ fn seam_world() -> (flecs_ecs::prelude::World, History, [Seam; 2]) {
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
+        pass_lead: crate::multiaxis::RotaryLead::None,
         stated_axis: Some([1.0, 0.0, 0.0]),
         picks: Default::default(),
         stock_to_leave: 0.0,

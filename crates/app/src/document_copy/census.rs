@@ -19,6 +19,7 @@ use crate::modeled_threads::ModeledThreads;
 use crate::operation::planner_choice::PlannerChoice;
 use crate::operation::ProbeResults;
 use crate::post_source::{PostRef, PostSource};
+use crate::fixture_clearance::FixtureClearanceThreshold;
 use crate::schema::*;
 
 /// How a copy made through the project file holds a component.
@@ -178,6 +179,7 @@ pub fn rows() -> Vec<Row> {
         row!(SetupDef, entity),
         row!(ActiveSetup, singleton),
         row!(FixtureDef, entity),
+        row!(FixtureClearanceThreshold, singleton),
         row!(ModeledThreads, entity),
         row!(PlannerChoice, SessionOnly, Some(PLANNER), None),
     ]

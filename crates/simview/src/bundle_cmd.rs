@@ -20,6 +20,11 @@ workholding/*.stl, and toolpath references in millimeters, builds closed
 FixtureMesh indices (with explicit AABB fallback on MeshError), and prints
 one JSON provenance summary on stdout.
 
+A bundle may state its toolpath as sim_bundle.plan (the planned paths, in the
+setup frame) with no program.nc and no motion.json.gz. This command loads a
+bundle and judges no move: exit 0 says nothing about any toolpath. To judge a
+program against a sim job: camcraft-sim check <file.nc> --job <directory>.
+
 EXIT:
     0  valid bundle loaded, all declared workholding meshes closed and complete
     1  bad input (missing/malformed bundle, unsupported units, unsafe path,

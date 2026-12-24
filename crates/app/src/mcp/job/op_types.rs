@@ -101,6 +101,10 @@ pub(in crate::mcp) fn list_operation_types(_env: &mut Env, a: &Map<String, Value
                 }
                 fields.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
             }
+            // #8072: 0 is skipped in the saved form; the field is authored.
+            if key == "finish3d" {
+                push_missing_fields(&mut fields, &[("stock_to_leave", "number", json!(0.0))]);
+            }
             // The zero default is omitted by ParamsDto to preserve old
             // project bytes, but it is still an authored operation
             // parameter on the MCP surface (#3153).
@@ -132,6 +136,14 @@ pub(in crate::mcp) fn list_operation_types(_env: &mut Env, a: &Map<String, Value
             {
                 top["description"] = json!(
                     "R plane (feed starts here): where the canned cycle rapid stops and feed begins, not the hole mouth; defaults to 2 mm above model top for approach clearance and tap run-in."
+                );
+            }
+            // #8072: which tool leaves it, and how verify reads it.
+            if key == "finish3d"
+                && let Some(leave) = fields.iter_mut().find(|f| f["name"] == "stock_to_leave")
+            {
+                leave["description"] = json!(
+                    "Material left on the model, mm (0 or more), measured along the surface normal on flats, slopes and walls. Ball-nose only: a flat end mill or bull-nose refuses a value that is not 0. A concave corner tighter than the ball radius plus this value keeps more. verify judges the path against the part grown by it: a cut into the allowance past the tolerance is a gouge and holds the post."
                 );
             }
             // #7189: the spot cycle's own depth law, said where the word is chosen.

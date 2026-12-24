@@ -141,3 +141,7 @@ fn parallel_direction_uses_mcp_history_and_survives_project_round_trip() {
     assert_eq!(added["operation"], "Boundary");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// #8072: the stock to leave, on the same tools.
+#[path = "finish3d_stock_to_leave.rs"]
+mod stock_to_leave;

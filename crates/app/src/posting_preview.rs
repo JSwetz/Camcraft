@@ -56,7 +56,7 @@ pub(super) fn gate(
     // the viewer (the PostView law: a verdict about an older world
     // must not release this one's metal).
     // #1174: the workholding clause reads the dialect of THIS script.
-    let voice = post::dialect::work_voice(cps).map_err(|e| format!("post engine: {e}"))?;
+    let voice = post::dialect::work_voice(cps).map_err(|e| format!("post engine: {}", e.shown()))?;
     let mut report = verification_report_by(world, &|_| voice);
     report.add_first(K::PostServes, unserved);
     // #760: Control mode checks against the explicit script when invoked directly.

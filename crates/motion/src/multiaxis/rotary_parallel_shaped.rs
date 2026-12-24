@@ -96,6 +96,9 @@ pub fn rotary_parallel_shaped(
     let drop = ShapedDrop::new(facets, &ax, cut)?;
     let seat = Seat { drop: &drop, ax: &ax, r: cut.radius, budget, cut, rho: part_rho(facets, &ax), depth: proof_depth(cut, p.tolerance, budget) };
     let mut out = seat.path(&ball)?;
+    // A turn past the letters' pole is cut there, so the controller walks
+    // the circle the seat proved (#8171, `rotary_shaped_letters`).
+    out.moves = super::rotary_shaped_letters::split_at_poles(out.moves)?;
     out.notes.push(format!(
         "{KIND}: cut with {} (diameter {:.3}, corner {:.3}) - each point of the ball passes is moved out along its \
          radial until the real cutter rests on the part; the rest it leaves is not measured yet, so the program cannot be posted",
@@ -345,3 +348,7 @@ mod tests;
 #[cfg(test)]
 #[path = "rotary_parallel_shaped_proof_tests.rs"]
 mod proof_tests;
+
+#[cfg(test)]
+#[path = "rotary_parallel_shaped_letters_tests.rs"]
+mod letters_tests;

@@ -96,6 +96,7 @@ impl TagFixture {
                 "'{name}' belongs to model group '{group}'; remove it from the group before using it as a fixture"
             )));
         }
+        crate::thread_callouts::fixture_problem(world, &entity).map_or(Ok(()), |why| Err(CommandError::Invalid(format!("'{name}' {why}"))))?;
         if let Some(s) = setup_name
             && !setup::exists(world, s)
         {

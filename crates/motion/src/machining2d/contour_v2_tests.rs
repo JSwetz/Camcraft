@@ -21,6 +21,11 @@ fn circle(r: f64) -> Vec<Point2> {
         .collect()
 }
 
+/// The job of an inside contour: the walls and the passes, no stock.
+pub(super) fn inside<'a>(walls: &'a Region, passes: &'a [WallPass]) -> ContourJob<'a> {
+    ContourJob { walls, stock: None, passes }
+}
+
 pub(super) fn walls() -> Region {
     Region::new(vec![Loop::new(circle(R_WALL)).expect("loop")]).expect("region")
 }
@@ -76,7 +81,7 @@ pub(super) fn params() -> ContourParams {
 }
 
 pub(super) fn refusal(cp: &ContourParams, passes: &[WallPass]) -> String {
-    match contour_v2(cp, &walls(), passes) {
+    match contour_v2(cp, inside(&walls(), passes)) {
         Ok(p) => panic!("must be refused, got {} moves", p.moves.len()),
         Err(e) => e.to_string(),
     }
@@ -94,7 +99,7 @@ pub(super) fn cut_points(path: &Toolpath, z: f64) -> Vec<Point2> {
 #[test]
 fn a_roughed_round_wall_gets_a_lap_to_the_wall_on_each_level() {
     let cp = ContourParams { stepdown: 2.5, ..params() };
-    let path = contour_v2(&cp, &walls(), &[roughing(0.2, -5.0)]).expect("roughed");
+    let path = contour_v2(&cp, inside(&walls(), &[roughing(0.2, -5.0)])).expect("roughed");
     for z in [-2.5, -5.0] {
         let pts = cut_points(&path, z);
         let far = pts.iter().map(|p| p.x.hypot(p.y)).fold(0.0_f64, f64::max);
@@ -148,7 +153,7 @@ fn a_roughed_square_wall_gets_line_moves_and_reaches_its_walls() {
     // walls and it comes to each wall. The sharp corners keep the physical
     // rest of a round tool at a corner (`docs/decisions/7776-straight-walls.md`).
     let cp = ContourParams { stepdown: 2.5, ..params() };
-    let path = contour_v2(&cp, &square_walls(), &[square_roughing(0.2, -5.0)]).expect("roughed");
+    let path = contour_v2(&cp, inside(&square_walls(), &[square_roughing(0.2, -5.0)])).expect("roughed");
     let lines = |z: f64| {
         path.moves
             .iter()
@@ -205,7 +210,7 @@ fn each_option_that_v2_does_not_honour_is_refused_by_name() {
     let links = |l: Links| ContourParams { links: l, ..base.clone() };
     let approach = |a: Approach| links(Links { approach: a, ..Links::PLANAR });
     let cases = [
-        (ContourParams { side: Side::Outside, ..base.clone() }, "outside contour"),
+        (ContourParams { side: Side::Outside, ..approach(Approach { compensation: crate::approach::Compensation::Control, ..Approach::DEFAULT }) }, "compensation on an outside contour"),
         (ContourParams { climb: false, ..base.clone() }, "conventional"),
         (
             ContourParams {
@@ -273,7 +278,7 @@ fn under_control_and_wear_a_roughed_round_wall_gets_one_span_with_straight_leads
     use crate::approach::Compensation;
     use crate::cl::CompSide;
     for c in [Compensation::Control, Compensation::Wear] {
-        let path = contour_v2(&compensated(c, 4.0), &walls(), &[roughing(0.2, -5.0)]).expect("compensated");
+        let path = contour_v2(&compensated(c, 4.0), inside(&walls(), &[roughing(0.2, -5.0)])).expect("compensated");
         assert_eq!(path.comps.len(), 1, "{c:?}: one span for the one level");
         let s = &path.comps[0];
         assert_eq!((s.side, s.radius, s.wear), (CompSide::Left, R_TOOL, c == Compensation::Wear), "{c:?}");
@@ -334,12 +339,12 @@ pub(super) fn between_levels(path: &Toolpath) -> Vec<Move> {
 #[test]
 fn each_level_link_is_proved_or_lifts_by_name() {
     let rough = [roughing(0.2, -5.0)];
-    let retract = contour_v2(&two_levels(Link::Retract, 0.0), &walls(), &rough).expect("retract");
+    let retract = contour_v2(&two_levels(Link::Retract, 0.0), inside(&walls(), &rough)).expect("retract");
     let hop = between_levels(&retract);
     assert!(hop.iter().all(|m| m.kind != MoveKind::Feed && m.to.z <= 2.0 + 1e-9), "{hop:?}");
     assert!(hop.iter().any(|m| m.kind == MoveKind::Rapid && (m.to.z - 2.0).abs() < 1e-9), "{hop:?}");
 
-    let down = contour_v2(&two_levels(Link::KeepDown, 0.0), &walls(), &rough).expect("keep down");
+    let down = contour_v2(&two_levels(Link::KeepDown, 0.0), inside(&walls(), &rough)).expect("keep down");
     // Only the first descent and the last lift are rapids: no lift between.
     assert_eq!(down.moves.iter().filter(|m| m.kind == MoveKind::Rapid).count(), 2, "no lift between the levels");
     let dive = down.moves.iter().position(|m| m.kind == MoveKind::Plunge && (m.from.z + 2.5).abs() < 1e-9).expect("a plunge from Z-2.5");
@@ -351,13 +356,13 @@ fn each_level_link_is_proved_or_lifts_by_name() {
     }
     assert!(down.notes.iter().all(|n| !n.contains("lifts")), "{:?}", down.notes);
 
-    let short = contour_v2(&two_levels(Link::KeepDown, 1e-3), &walls(), &rough).expect("short");
+    let short = contour_v2(&two_levels(Link::KeepDown, 1e-3), inside(&walls(), &rough)).expect("short");
     assert!(between_levels(&short).iter().any(|m| m.kind == MoveKind::Rapid && (m.to.z - 2.0).abs() < 1e-9));
     assert!(short.notes.iter().any(|n| n.contains("lifts to the retract plane") && n.contains(crate::links::TOO_LONG)), "{:?}", short.notes);
 
     // The Plunge transition is the V2 entry of each level.
     let plunge = ContourParams { links: Links { transition: Some(Entry3D::Plunge), ..Links::PLANAR }, stepdown: 2.5, ..params() };
-    assert!(contour_v2(&plunge, &walls(), &rough).is_ok());
+    assert!(contour_v2(&plunge, inside(&walls(), &rough)).is_ok());
 }
 
 /// #7781: a keep-down link between the laps of two pockets that no cut
@@ -376,7 +381,7 @@ fn a_keep_down_link_across_uncut_material_lifts_by_name() {
     let rough = roughing(0.2, -5.0);
     let moves = [-30.0, 30.0].iter().flat_map(|&dx| rough.moves.iter().map(move |m| shift(m, dx))).collect();
     let cp = ContourParams { links: Links { pass: Link::KeepDown, ..Links::PLANAR }, ..params() };
-    let path = contour_v2(&cp, &two, &[WallPass { moves, leave: 0.2 }]).expect("two pockets");
+    let path = contour_v2(&cp, inside(&two, &[WallPass { moves, leave: 0.2 }])).expect("two pockets");
     assert!(path.notes.iter().any(|n| n.contains("lifts to the retract plane") && n.contains(crate::links::NOT_PROVED)), "{:?}", path.notes);
     for m in path.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z) {
         let near = [-30.0, 30.0].iter().map(|dx| (m.to.x - dx).hypot(m.to.y)).fold(f64::INFINITY, f64::min);
@@ -384,3 +389,5 @@ fn a_keep_down_link_across_uncut_material_lifts_by_name() {
     }
 }
 
+#[path = "contour_v2_side_tests.rs"]
+mod side; // #7775: the outside contour

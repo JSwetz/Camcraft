@@ -4,7 +4,7 @@
 //! 400-line file rule.
 
 use crate::cl::{Move, MoveKind};
-use crate::geo2d::{Point2, Region};
+use crate::geo2d::Point2;
 
 /// How far (mm) a flattened arc of an earlier pass may sit from its circle.
 const FLAT_TOL: f64 = 0.0005;
@@ -42,11 +42,12 @@ pub(super) fn flattened(m: &Move) -> Option<Vec<Point2>> {
     Some(out)
 }
 
-/// The tool-centre cuts of `passes` inside `walls` at or below `z`, as
-/// polylines in cut order, and the least leave of the passes that cut.
-/// A rapid, a move above `z` or out of the walls, a tilted move and a
-/// vertical-plane arc prove nothing and are left out.
-pub(super) fn cuts_at(passes: &[super::WallPass], walls: &Region, z: f64) -> (Vec<Vec<Point2>>, f64) {
+/// The tool-centre cuts of `passes` on the cut side of `walls` at or below
+/// `z` (inside them, or for an outside contour outside them and inside the
+/// stock, #7775), as polylines in cut order, and the least leave of the
+/// passes that cut. A rapid, a move above `z` or off that side, a tilted
+/// move and a vertical-plane arc prove nothing and are left out.
+pub(super) fn cuts_at(passes: &[super::WallPass], on_side: &dyn Fn(Point2) -> bool, z: f64) -> (Vec<Vec<Point2>>, f64) {
     let mut cuts: Vec<Vec<Point2>> = Vec::new();
     let mut leave = f64::INFINITY;
     for pass in passes {
@@ -56,7 +57,7 @@ pub(super) fn cuts_at(passes: &[super::WallPass], walls: &Region, z: f64) -> (Ve
             let pts = (m.kind != MoveKind::Rapid && upright && m.from.z <= z + SAME && m.to.z <= z + SAME)
                 .then(|| flattened(m))
                 .flatten()
-                .filter(|p| p.iter().all(|q| walls.contains(*q)));
+                .filter(|p| p.iter().all(|q| on_side(*q)));
             let Some(mut pts) = pts else {
                 flush(&mut cuts, &mut run);
                 continue;

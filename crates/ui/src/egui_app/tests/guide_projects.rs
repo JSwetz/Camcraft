@@ -227,7 +227,7 @@ pub(super) fn build_3d_world() -> World {
         // #7769: 0.08 mm left the finish 0.06 mm into the model, and the
         // program gate (0.01 mm) refused the guide. 0.01 mm posts.
         pattern: FinishPattern::Parallel, direction_angle: 0.0, stepover: Some(2.0), tolerance: 0.01,
-        chord_tolerance: None,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: top_clr, retract_z: Some(ret_z),
         top_z: Height::of(HeightReference::TopOfModel, 0.0),
         bottom_z: Height::of(HeightReference::BottomOfModel, 0.0),

@@ -149,7 +149,8 @@ pub(crate) fn export_tools(
         .iter()
         .filter(|(_, e)| model::tool_of(env.session.world(), e).is_some())
         .count();
-    std::fs::write(path, out.text)
+    crate::data_dir::check_written_size(path, out.text.len(), crate::data_dir::MAX_LIBRARY_BYTES)
+        .and_then(|()| std::fs::write(path, out.text))
         .map_err(|e| format!("tool library not written to {}: {e}", path.display()))?;
     // #8035: each tool the file states less of than the document holds.
     Ok(json!({ "path": path.display().to_string(), "tools": count, "format": out.format.label(), "warnings": out.warnings }))
@@ -192,7 +193,7 @@ pub(crate) fn import_tools(
     explicit_format: Option<crate::tool_table::ToolTableFormat>,
     explicit_unit: Option<crate::units::Unit>,
 ) -> Result<Value, String> {
-    let text = std::fs::read_to_string(path)
+    let text = crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_LIBRARY_BYTES)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let (format, library) = crate::tool_table::parse_import_for(
         env.session.world(),

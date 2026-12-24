@@ -300,6 +300,10 @@ pub fn collect(world: &World) -> ProjectFile {
             Some(&crate::posting::document_post_of(world)),
             crate::post_source::document(world),
         ),
+        fixture_clearance_threshold: {
+            let t = crate::fixture_clearance::stored_thresholds(world);
+            (!t.is_empty()).then_some(t)
+        },
         post: match crate::posting::document_post_of(world) {
             crate::schema::PostRef::Builtin => None,
             crate::schema::PostRef::Named(name) => Some(PostDto::Named(name)),
@@ -343,7 +347,7 @@ pub fn load(world: &World, path: &Path) -> Result<(), ProjectError> {
 
 /// [`load`], returning the load notes ([`open_noted`]).
 pub fn load_noted(world: &World, path: &Path) -> Result<Vec<String>, ProjectError> {
-    let text = std::fs::read_to_string(path).inspect_err(|e| {
+    let text = crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_PROJECT_BYTES).inspect_err(|e| {
         tracing::warn!(file = %crate::logging::file_name(path), "project not opened: {e}");
     })?;
     match open_noted(world, &text) {

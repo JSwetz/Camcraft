@@ -80,6 +80,7 @@ fn contour(stated_axis: Option<[f64; 3]>) -> OpParams {
         max_tilt_deg: 60.0,
         stated_axis,
         picks: Default::default(),
+        pass_lead: Default::default(),
     }
 }
 

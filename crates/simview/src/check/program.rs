@@ -90,7 +90,7 @@ fn code(line: &str) -> String {
 }
 
 /// The G words of one NC line, comments removed.
-fn g_words(line: &str) -> Vec<f64> {
+pub(super) fn g_words(line: &str) -> Vec<f64> {
     let text = code(line);
     let mut out = Vec::new();
     let mut rest = text.as_str();

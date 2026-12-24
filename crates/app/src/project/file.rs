@@ -415,9 +415,9 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(super::max_chip_load_version::newest_with(
+    super::thread_callouts_dto::newest_with(super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(super::max_chip_load_version::newest_with(
         super::manual_load_version::newest_with(super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry))),
-    ))) // #4095: v108 last
+    )))) // #4095: v108, #6374: v109 last
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -508,9 +508,9 @@ pub struct ProjectFile {
     /// every earlier document means - so the default writes no key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post_options: Option<PostOptionsDto>,
-    // From v41 a `theme` key lived here (M6.1 C). Since #877 the theme is a
-    // user preference (`app::prefs`): the key is no longer written, and an
-    // older file that carries it reads cleanly - serde ignores unknown keys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixture_clearance_threshold: Option<crate::fixture_clearance::FixtureClearanceThreshold>,
+    // Legacy v41 `theme` key is ignored on read (user preference since #877).
     /// The ribbon's pinned kinds (M6.2), v42+: registry indices in pin
     /// order. An absent key pins nothing - what every v41 document is,
     /// since the ribbon could not pin then. The indices ride the

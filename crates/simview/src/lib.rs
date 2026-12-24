@@ -26,6 +26,8 @@ USAGE:
     camcraft-sim check <file.nc> --stock <box> --tools <T map> (--post <file.cps> | --dialect <name>)
                        [--machine <file.mch>] [--wcs G54=x,y,z]... [--fixture <box>]... [--cell <mm>]
                        [--start x,y,z]
+    camcraft-sim check <file.nc> --job <directory|project> (--post <file.cps> | --dialect <name>)
+                       [--setup <name>] [--machine <file.mch>] [--wcs G54=x,y,z]... [--start x,y,z]
 
     camcraft-sim cl --help       the CLFile stock simulation
     camcraft-sim check --help    the G-code check

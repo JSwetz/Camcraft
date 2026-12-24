@@ -26,11 +26,13 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
 use camcraft_app::model;
-use camcraft_sim::sim_bundle::{LoadedStock, SimBundle, load_bundle};
+use camcraft_sim::sim_bundle::{BundleToolKind, LoadedStock, SimBundle, load_bundle};
 
-// The CLI and MCP doors, the refusals, and the unit and machine table cases.
+// The CLI and MCP doors, the drill, the refusals, and the unit and machine table cases.
 #[path = "sim_job/doors.rs"]
 mod doors;
+#[path = "sim_job/drill.rs"]
+mod drill;
 #[path = "sim_job/machine.rs"]
 mod machine;
 #[path = "sim_job/refusals.rs"]
@@ -278,6 +280,7 @@ fn the_job_loads_with_every_value_in_the_setup_frame() {
     let stored = catalog_tool(EM);
     assert_eq!((flat.dia_mm, flat.corner_radius_mm, flat.loc_mm), (Some(stored.diameter), Some(0.0), Some(stored.flute_len)));
     let bull = tool(BULL);
+    assert_eq!((flat.kind, bull.kind), (Some(BundleToolKind::EndMill), Some(BundleToolKind::BullNose)));
     let flute = catalog_tool(BULL).flute_len;
     assert_eq!((bull.dia_mm, bull.corner_radius_mm, bull.shank_dia_mm), (Some(6.0), Some(1.0), Some(8.0)));
     assert_eq!(bull.stickout_mm, Some(flute + 22.0));

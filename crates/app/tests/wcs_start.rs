@@ -99,7 +99,7 @@ fn finish() -> OpParams {
         pass_start: camcraft_app::machining2d::PassStart::Auto,
         stepover: Some(2.0),
         tolerance: 0.05,
-        chord_tolerance: None,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: Height::fixed(CLEAR),
         retract_z: None,
         gap_link: camcraft_motion::finishing3d::GapLink::Jump,

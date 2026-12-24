@@ -21,6 +21,11 @@ use flecs_ecs::prelude::World;
 mod naming;
 pub use naming::{free_name, free_name_avoiding};
 
+// #8332: the source of a new operation that names none.
+#[path = "seed_source.rs"]
+mod seed_source;
+pub use seed_source::seed_source;
+
 /// The seed params of operation kind `kind` (an index into `KindInfo::ALL`).
 #[must_use]
 pub fn seed_params(kind: usize) -> OpParams {

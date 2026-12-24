@@ -9,6 +9,7 @@ mod entry_approach;
 mod entry_arc;
 mod contour_arc_transition_depth;
 mod contour_lead_out_depth;
+mod contour_avoid_ring_depth;
 mod contour_stay_down_closed;
 mod entry_ramp_angle;
 mod equal_steps;

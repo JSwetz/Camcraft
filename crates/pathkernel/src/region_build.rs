@@ -61,6 +61,13 @@ fn on_stock_outline(l: &Loop, s: &Region) -> bool {
     })
 }
 
+/// The first vertex of a wall loop of `walls` that is on the outline of `s`
+/// (#7775): the loop runs along the stock there, not along the part. Where
+/// a loop changes between the two, it has a vertex.
+pub(crate) fn wall_on_stock(walls: &[Loop], s: &Region) -> Option<Point2> {
+    walls.iter().flat_map(|l| l.points()).copied().find(|q| on_outline(s, *q, ON_STOCK_TOL))
+}
+
 /// True when the region has an area above the kernel tolerance.
 fn has_area(r: &Region) -> bool {
     let a = r.area();

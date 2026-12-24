@@ -1,5 +1,6 @@
 //! Rotary Guided's door for a flat end mill or a bull nose (#7523, slice
-//! 3), and what the operation states that the seat must refuse by name.
+//! 3; the bull nose again since #8210), and what the operation states
+//! that the seat must refuse by name.
 //!
 //! The settings are read as the project file writes them, and each key
 //! must be known here. A setting this list does not know is refused, so
@@ -48,25 +49,30 @@ const READ: &[&str] = &[
 const NESTED: &[(&str, &[&str])] = &[("clearance_z", &["reference", "offset"]), ("retract_z", &["reference", "offset"])];
 
 /// The generator door of Rotary Guided: None for a ball (the kind as it
-/// was), the cutter for a flat end mill, and a refusal by name for
-/// anything else.
+/// was), the cutter for a flat end mill or a bull nose, and a refusal by
+/// name for anything else.
 ///
-/// A bull nose is seated and proved by the kernel like a flat, but the
-/// verifier cannot read it yet on a pass whose pose turns: it reads a cut
-/// ACROSS the cutter, and on the bull's corner near its flat a pose swing
-/// far inside the verifier's own swing allowance reads ten times deeper
-/// across than it is. Guided's passes turn on every twisting guide, so a
-/// proved bull program would be called a gouge; it is refused by name
-/// until the verifier reads that corner on its slope.
+/// #8210: the verifier reads a bull nose on a turning pass on its core at
+/// the true depth (#8190, `verify::posed_erode`), so a proved bull program
+/// is no longer called a gouge. That reading needs the flute to reach the
+/// whole corner: a flute that ends inside its corner ends on a sharp rim
+/// on the slope, the verifier keeps its radial reading there, and a
+/// proved pass whose pose turns can still read a false gouge (#8168). Such
+/// a tool is refused by name.
 pub(in crate::operation) fn guided_cutter(tool: &Tool, tool_name: &str) -> Result<Option<ShapedCutter>, GenError> {
     match tool.kind {
         ToolKind::BallNose => Ok(None),
-        ToolKind::EndMill => ShapedCutter::of(KIND, tool).map(Some),
-        ToolKind::BullNose => Err(GenError::Invalid(format!(
-            "{KIND} with a bull-nose tool ('{tool_name}'): the verifier cannot read its corner on a turning pass yet - \
-             use a flat end mill or a ball-nose tool"
+        ToolKind::BullNose if tool.flute_len < tool.corner_r => Err(GenError::Invalid(format!(
+            "{KIND} with a bull-nose tool ('{tool_name}') whose flute length {:.3} is shorter than its corner radius {:.3}: \
+             the verifier cannot read its corner on a turning pass - use a bull nose whose flute reaches its whole corner, \
+             a flat end mill or a ball-nose tool",
+            tool.flute_len, tool.corner_r
         ))),
-        _ => Err(GenError::Invalid(format!("{KIND} needs a ball-nose tool or a flat end mill, '{tool_name}' is a {}", tool.kind))),
+        ToolKind::EndMill | ToolKind::BullNose => ShapedCutter::of(KIND, tool).map(Some),
+        _ => Err(GenError::Invalid(format!(
+            "{KIND} needs a ball-nose, flat end mill or bull-nose tool, '{tool_name}' is a {}",
+            tool.kind
+        ))),
     }
 }
 

@@ -41,6 +41,8 @@ use super::rotary_parallel_non_round::{
     HALF, LEFT, MICROARC, OFF_CENTRE, R, TAU, cam, centre, ellipse, ellipsoid, feed_cuts, round, rounded_square, seg_dist, sphere,
 };
 
+#[path = "rotary_contour_non_round_lead.rs"] mod lead;
+
 /// The CL's micron lattice, as `rotary_flow_tests::digest` reads it.
 fn lattice(v: f64) -> f64 {
     (v * 1e6).round() / 1e6
@@ -89,6 +91,7 @@ fn contour() -> OpParams {
         max_tilt_deg: 60.0,
         stated_axis: None,
         picks: Default::default(),
+        pass_lead: Default::default(),
     }
 }
 

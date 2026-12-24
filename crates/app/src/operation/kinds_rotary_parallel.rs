@@ -9,6 +9,7 @@ use super::{Carried, OpParams, RadialHeight, RadialSource};
 
 pub(super) fn seed_rotary_parallel(c: &Carried) -> OpParams {
     OpParams::RotaryParallel {
+        pass_lead: crate::multiaxis::RotaryLead::None,
         tolerance: 0.05,
         chord_tolerance: None,
         stepover: None,

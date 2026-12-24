@@ -1,6 +1,6 @@
 //! Implements the finish stage (stage 7, #4895 step a6, design `docs/design/path-kernel-k0-rev3.md` 4.5 and 5.3; `docs/decisions/4895-leave-bound.md`, `docs/decisions/4895-convex-corner-place.md`, `docs/decisions/4895-finish-leads.md`, `docs/decisions/4895-a6-leave-finish.md`): for each wall loop one closed lap at the tool radius from the finished wall (leave 0) with a tangent lead in and a tangent lead out that rises by the lift, after the leave bounds of the clearing are shown (the contour-parallel finish pass of Held, On the Computational Geometry of Pocket Machining, 1991; tangent arc leads as in Smid, CNC Programming Handbook, 2003).
 //!
-//! - The laps are the loops of the cutter-centre area at leave 0, in the
+//! - The laps are the wall loops of the cutter-centre area at leave 0, in the
 //!   direction of the loop (its interior on the left): the outer wall
 //!   counter-clockwise, an island clockwise (climb with M3). The outer laps
 //!   come first, then the islands; each lap starts at the edge middle
@@ -24,7 +24,7 @@ mod leave;
 use crate::boundary::CornerPlace;
 use crate::region::KernelRegion;
 use crate::verdict::{Refusal, Stage, Verdict};
-use crate::{KERNEL_TOL, Point2, Region, finite, region_finite};
+use crate::{KERNEL_TOL, Loop, Point2, Region, finite, region_finite};
 use grid::Grid;
 use leave::{Bounds, Fail, Worst};
 
@@ -289,7 +289,9 @@ pub fn finish(lap: &KernelRegion, swept: &Region, cuts: &[Vec<Point2>], places: 
     if cuts.iter().map(Vec::len).sum::<usize>() > MAX_FINISH_READS {
         return Err(refused(Stage::Finish, FINISH_TOO_LONG, None));
     }
-    let loops = leave::closed(center);
+    // #7775: the laps are the part walls; a loop on the stock outline is no wall.
+    let walls: Vec<&Loop> = center.loops().iter().filter(|l| !p.stock_edge().contains(l)).collect();
+    let loops = leave::closed(walls.iter().copied());
     let mut bounds = Bounds { base: leave + FINISH_FIT_TOL, places: Vec::with_capacity(places.len()) };
     for pl in places {
         let corner = leave::lap_corner(pl, leave).filter(|c| loops.iter().flatten().any(|v| (v.x - c.x).hypot(v.y - c.y) <= tol));
@@ -304,7 +306,7 @@ pub fn finish(lap: &KernelRegion, swept: &Region, cuts: &[Vec<Point2>], places: 
     let (fine, mut w) = (tol / 8.0, Worst::default());
     // The swept region: its edge lies on the clearing cuts.
     let near_cut = Bounds { base: tol, places: Vec::new() };
-    for l in leave::closed(swept) {
+    for l in leave::closed(swept.loops()) {
         leave::scan(&l, &|q| grid.dist(q), &near_cut, fine, MAX_FINISH_READS, &mut w).map_err(fail(FINISH_SWEPT_NOT_CUT))?;
     }
     // The lower bound: each clearing cut keeps the leave from the laps.
@@ -329,7 +331,7 @@ pub fn finish(lap: &KernelRegion, swept: &Region, cuts: &[Vec<Point2>], places: 
     }
     let mut from =
         cuts.iter().rev().find_map(|c| c.last().copied()).or_else(|| loops.first().and_then(|l| l.first().copied())).unwrap_or(Point2::new(0.0, 0.0));
-    let order = center.loops().iter().filter(|l| l.is_ccw()).chain(center.loops().iter().filter(|l| !l.is_ccw()));
+    let order = walls.iter().filter(|l| l.is_ccw()).chain(walls.iter().filter(|l| !l.is_ccw()));
     let (mut laps, reach) = (Vec::new(), lap.tool().radius());
     for l in order {
         let lp = l.points();

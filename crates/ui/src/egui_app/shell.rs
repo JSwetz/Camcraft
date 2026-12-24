@@ -283,13 +283,9 @@ impl PaneBody for ShellTabs<'_> {
         match tab {
             Tab::Viewport => {
                 let _s = crate::frame_cost::span("ui/viewport");
-                viewport_panel(
-                    ui,
-                    self.state,
-                    self.tex,
-                    self.viewport_points,
-                    self.left_press,
-                );
+                let (tex, points, press) = (self.tex, &mut *self.viewport_points, &mut *self.left_press);
+                // #8304: the view shows the setup that plays.
+                crate::play_setup::seen_mut(self.state, |state| viewport_panel(ui, state, tex, points, press));
             }
             Tab::Browser => {
                 // Same seam, same table: every reader of the live theme
@@ -379,16 +375,17 @@ fn viewport_panel(
     // like every other camera move - no command.
     if let Some(ps) = &state.program_sim {
         let mut fly: Option<[f64; 3]> = None;
+        let placed = crate::play_setup::verdict(state).is_some(); // #8304
         let mut export = false;
         ui.add(egui::Label::new(crate::program_readout::program_readout(ps, state.units())).wrap()); // #7052: own row, wraps
         ui.horizontal(|ui| {
-            if ps.dev.rest_cells > 0
+            if placed && ps.dev.rest_cells > 0
                 && let Some(q) = ps.dev.max_rest_at
                 && ui.button("Frame rest").on_hover_text("Look at the worst uncut cell").clicked()
             {
                 fly = Some([q.x, q.y, q.z]);
             }
-            if ps.dev.gouge_cells > 0
+            if placed && ps.dev.gouge_cells > 0
                 && let Some(q) = ps.dev.max_gouge_at
                 && ui.button("Frame gouge").on_hover_text("Look at the deepest overcut cell").clicked()
             {
@@ -647,7 +644,7 @@ fn viewport_panel(
             && (p - egui::pos2(q[0], q[1])).length() <= interact::CLICK_TRAVEL_PX
             && interact::inside_viewport(state, parr(p))
         {
-            interact::pick_at(state, parr(p), mods);
+            crate::play_setup::pick_at(state, parr(p), mods);
         }
     }
     if !touch_frame.active && other_released && state.drag.is_some() {
@@ -904,7 +901,7 @@ fn viewport_panel(
         // where they happened. Same display law as every other overlay:
         // reads the frozen verdict, never the world, and drops points
         // that project behind the camera.
-        if let Some(ps) = &state.program_sim {
+        if let Some(ps) = crate::play_setup::verdict(state) {
             let mvp = state.cam.mvp(aspect);
             // M13.4: the rings wear the colour-vision palette (Off's
             // rest/gouge round to the 250,184,51 / 230,46,36 they were).

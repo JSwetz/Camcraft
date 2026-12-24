@@ -107,6 +107,7 @@ impl State {
             post_view: None,
             post_refusal: None,
             program_sim: None,
+            play_elsewhere: false,
             field_view: None,
             field_play: None,
             layer_play: crate::play_layer::LayerPlayback::default(),

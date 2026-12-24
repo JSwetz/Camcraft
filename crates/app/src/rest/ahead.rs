@@ -135,13 +135,7 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
                 .unwrap_or((false, 0, Vec::new()))
         };
         let flat_bottom = credit.is_some_and(|c| c.flat_bottom);
-        let cone = tool
-            .as_ref()
-            .filter(|t| matches!(t.kind, crate::tools::ToolKind::Taper | crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill))
-            .filter(|t| !flat_bottom && t.tip_angle.is_finite() && t.tip_angle > 0.0 && t.tip_angle < 180.0)
-            .map(|t| (t.tip_angle.to_radians() * 0.5).tan())
-            .filter(|x| x.is_finite() && *x > 0.0)
-            .map(|x| 1.0 / x);
+        let cone = tool.as_ref().filter(|_| !flat_bottom).and_then(credit::point_cot);
         let drill = cone.is_some()
             && tool.as_ref().is_some_and(|t| matches!(t.kind, crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill));
         // #3371: a flat or ball tip sweeps its own atom. A tip the pair law

@@ -19,6 +19,8 @@
 //! - A model with STEP text and no record, or a record that says
 //!   `NotChecked`, never reads as "no threads": it reads as "threads not
 //!   checked" ([`Read`], [`ThreadRecord::state`]).
+//! - The replaced threads ride the same component and the same stamp, so
+//!   delete, duplicate, undo and an update carry or drop both together.
 //! - The project file saves the record (`modeled_threads`, no version
 //!   step: `project/modeled_threads_dto.rs`).
 
@@ -30,6 +32,7 @@ use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::{Component, Entity, World};
 
 use crate::model;
+use crate::thread_callouts::Replaced;
 
 /// One modeled thread: the measurement, its match to the tables and the
 /// texts for the rows. The match is a pure function of the measurement, so
@@ -158,6 +161,10 @@ pub struct ModeledThreads {
     pub rev: u64,
     pub len: usize,
     pub record: Arc<ThreadRecord>,
+    /// The threads that were replaced with a bore, and the model before that
+    /// (`thread_callouts`). `record` then holds the finds with their ranges on
+    /// the facets that stand now.
+    pub replaced: Option<Arc<Replaced>>,
 }
 
 fn facet_count(world: &World, entity: &Entity) -> usize {
@@ -168,10 +175,15 @@ fn facet_count(world: &World, entity: &Entity) -> usize {
 /// `model::set_facets` and any `model::set_rev`: the record keeps the
 /// revision and the facet count that stand now.
 pub fn set(world: &World, entity: &Entity, record: Option<&Arc<ThreadRecord>>) {
+    set_with(world, entity, record, None);
+}
+
+/// [`set`], with the callouts that made these facets.
+fn set_with(world: &World, entity: &Entity, record: Option<&Arc<ThreadRecord>>, replaced: Option<&Arc<Replaced>>) {
     let view = entity.entity_view(world);
     match record {
         Some(r) => {
-            view.set(ModeledThreads { rev: model::rev_of(world, entity), len: facet_count(world, entity), record: Arc::clone(r) });
+            view.set(ModeledThreads { rev: model::rev_of(world, entity), len: facet_count(world, entity), record: Arc::clone(r), replaced: replaced.cloned() });
         }
         None => {
             view.remove(world.component::<ModeledThreads>());
@@ -201,7 +213,21 @@ pub fn put_raw(world: &World, entity: &Entity, saved: Option<&ModeledThreads>) {
 
 /// What the file loader lands: the record with the stamp the file kept.
 pub fn put_loaded(world: &World, entity: &Entity, rev: u64, len: usize, record: ThreadRecord) {
-    entity.entity_view(world).set(ModeledThreads { rev, len, record: Arc::new(record) });
+    entity.entity_view(world).set(ModeledThreads { rev, len, record: Arc::new(record), replaced: None });
+}
+
+/// Land loaded callouts on facets that are already there. The callouts and the
+/// geometry are made again from the original; `true` when the file says another
+/// thread or holds other facets: the callouts are then kept stale, and the post
+/// is held.
+pub(crate) fn land_replaced(world: &World, entity: &Entity, replaced: Replaced) -> bool {
+    let built = model::facets_of(world, entity).and_then(|f| replaced.proved_by(&f));
+    let same = built.is_some();
+    let replaced = Arc::new(replaced);
+    let record = built.map_or_else(|| Arc::clone(&replaced.original.record), |b| b.record);
+    let copy = Copied { record, replaced: Some(replaced), current: same };
+    put_copied(world, entity, Some(&copy));
+    !same
 }
 
 /// A record to copy onto another model with the same facets: the record,
@@ -209,6 +235,7 @@ pub fn put_loaded(world: &World, entity: &Entity, rev: u64, len: usize, record: 
 #[derive(Debug, Clone)]
 pub struct Copied {
     record: Arc<ThreadRecord>,
+    replaced: Option<Arc<Replaced>>,
     current: bool,
 }
 
@@ -217,7 +244,7 @@ pub struct Copied {
 pub fn copied(world: &World, entity: &Entity) -> Option<Copied> {
     let rev = model::rev_of(world, entity);
     let len = facet_count(world, entity);
-    raw(world, entity).map(|s| Copied { record: s.record, current: s.rev == rev && s.len == len })
+    raw(world, entity).map(|s| Copied { record: s.record, replaced: s.replaced, current: s.rev == rev && s.len == len })
 }
 
 /// Land a copy on `entity`, after its facets and its revision. A record
@@ -225,9 +252,9 @@ pub fn copied(world: &World, entity: &Entity) -> Option<Copied> {
 /// but its ranges were void already.
 pub fn put_copied(world: &World, entity: &Entity, copy: Option<&Copied>) {
     match copy {
-        Some(c) if c.current => set(world, entity, Some(&c.record)),
+        Some(c) if c.current => set_with(world, entity, Some(&c.record), c.replaced.as_ref()),
         Some(c) => {
-            let stamp = ModeledThreads { rev: model::rev_of(world, entity).wrapping_add(1), len: facet_count(world, entity), record: Arc::clone(&c.record) };
+            let stamp = ModeledThreads { rev: model::rev_of(world, entity).wrapping_add(1), len: facet_count(world, entity), record: Arc::clone(&c.record), replaced: c.replaced.clone() };
             entity.entity_view(world).set(stamp);
         }
         None => set(world, entity, None),
@@ -245,7 +272,7 @@ pub enum Read {
     /// A record. It can itself say `NotChecked`. `ranges_valid` is false
     /// when other facets landed since: the zones stand, the facet ranges
     /// are void.
-    Record { record: Arc<ThreadRecord>, ranges_valid: bool },
+    Record { record: Arc<ThreadRecord>, ranges_valid: bool, replaced: Option<Arc<Replaced>> },
 }
 
 /// The threads of `entity`, as they stand now.
@@ -258,7 +285,7 @@ pub fn read(world: &World, entity: &Entity) -> Read {
     let len = facet_count(world, entity);
     match raw(world, entity) {
         None => Read::Missing,
-        Some(s) => Read::Record { ranges_valid: s.rev == rev && s.len == len, record: s.record },
+        Some(s) => Read::Record { ranges_valid: s.rev == rev && s.len == len, record: s.record, replaced: s.replaced },
     }
 }
 
@@ -267,6 +294,7 @@ pub fn read(world: &World, entity: &Entity) -> Read {
 #[derive(Debug, Clone)]
 pub struct Swap {
     new: Option<Arc<ThreadRecord>>,
+    new_replaced: Option<Arc<Replaced>>,
     prev: Option<ModeledThreads>,
     /// The update reshapes the same facets (a repair): the record stays as it
     /// sits, and its stamp then marks the facet ranges void.
@@ -277,7 +305,7 @@ impl Swap {
     /// The old record of `entity`, now; the new one is none until stated.
     #[must_use]
     pub fn of(world: &World, entity: &Entity) -> Self {
-        Swap { new: None, prev: raw(world, entity), keep: false }
+        Swap { new: None, new_replaced: None, prev: raw(world, entity), keep: false }
     }
 
     /// State the record of the new import.
@@ -297,8 +325,29 @@ impl Swap {
     /// Land the new record, after the facets and the revision.
     pub fn apply(&self, world: &World, entity: &Entity) {
         if !self.keep {
-            set(world, entity, self.new.as_ref());
+            set_with(world, entity, self.new.as_ref(), self.new_replaced.as_ref());
         }
+    }
+
+    /// What an update says when it drops callouts; empty when it drops none.
+    #[must_use]
+    pub fn dropped_note(&self) -> String {
+        match self.prev.as_ref().and_then(|p| p.replaced.as_ref()) {
+            Some(r) if !self.keep && self.new_replaced.is_none() => {
+                format!("; {} thread callout(s) removed: the new mesh has its modeled threads again", r.callouts.len())
+            }
+            _ => String::new(),
+        }
+    }
+
+    /// State the finds and the callouts of a mesh that `thread_callouts`
+    /// built. They replace the record that `keeping` keeps.
+    #[must_use]
+    pub(crate) fn with_callouts(mut self, record: Arc<ThreadRecord>, replaced: Option<Arc<Replaced>>) -> Self {
+        self.new = Some(record);
+        self.new_replaced = replaced;
+        self.keep = false;
+        self
     }
 
     /// Put the old record back, after the old facets and revision.

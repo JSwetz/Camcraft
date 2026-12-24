@@ -69,7 +69,7 @@ fn finish(chord_tolerance: Option<f64>, top: f64, bottom: f64, stepover: Option<
         pass_start: Default::default(),
         stepover,
         tolerance: TOL,
-        chord_tolerance,
+        chord_tolerance, stock_to_leave: 0.0,
         clearance_z: Height::fixed(20.0),
         retract_z: None,
         top_z: Height::fixed(top),

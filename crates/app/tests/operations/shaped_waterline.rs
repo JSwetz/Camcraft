@@ -90,7 +90,7 @@ fn finish_between(pattern: FinishPattern, stepdown: Option<f64>, top: f64, botto
         pass_start: Default::default(),
         stepover: None,
         tolerance: 0.01,
-        chord_tolerance: None,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: Height::fixed(20.0),
         retract_z: None,
         top_z: Height::fixed(top),
