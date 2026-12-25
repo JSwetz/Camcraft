@@ -4,17 +4,18 @@
 //! the commands the Stock page uses. `insert_text` (#2679) places a typed
 //! string as a profile of engraving strokes through `InsertText`.
 //! `move_profile_chains` and `split_profile` (#4581) edit a placed
-//! drawing through `MoveChainsToLayer` and `SplitSketch`. Each is one
+//! drawing through `MoveChainsToLayer` and `SplitSketch`. `delete_profile`
+//! (#8609) removes a placed profile through `DeleteEntity`. Each is one
 //! History step, and every refusal is the command's own text, returned
 //! as a tool error.
 //!
 //! Provenance: our own tool surface over this repo's `ImportDxf`,
-//! `MoveSketch`, `InsertText`, `MoveChainsToLayer` and `SplitSketch`
-//! commands; no vendor material consulted.
+//! `MoveSketch`, `InsertText`, `MoveChainsToLayer`, `SplitSketch` and
+//! `DeleteEntity` commands; no vendor material consulted.
 
 use super::setup_tools::{cmd_err, obj};
 use super::tools::{opt_str, req_str, Tool};
-use crate::commands::{MoveChainsToLayer, MoveSketch, SplitSketch};
+use crate::commands::{DeleteEntity, MoveChainsToLayer, MoveSketch, SplitSketch};
 use crate::model;
 use crate::operation::FeatureSel;
 use crate::script::{dxf, text, Env};
@@ -52,6 +53,12 @@ pub(super) const TOOLS: &[Tool] = &[
         description: "Place a typed string as a profile of single-line engraving strokes on the top face of a setup's stock - the active setup by default. The strokes are tool-centreline paths in mm on the layer \"text\", made from CamCraft's own stroke font: capital letters, digits, the space and - _ . : / # + = ( ) only. height is the cap height in mm (0.5 to 1000). position [x, y] is the left end of the baseline in mm from the stock origin (default [0, 0]); angle turns the baseline in degrees about the face normal, counterclockwise seen from above (default 0). letter_spacing adds a gap between characters in mm (default 0). The result is a profile like one from import_dxf: move_dxf_profile moves it, and get_job lists it under \"profiles\". One undo step. Refused by name: an empty text, a character with no glyph (a lower-case letter is not changed to a capital), a height or spacing outside the limits, a setup with no stock, an unknown setup, a name in use.",
         schema: s_insert_text,
         run: insert_text,
+    },
+    Tool {
+        name: "delete_profile",
+        description: "Delete a placed profile (DXF, SVG, text, or sketch recipe) through DeleteEntity. One undo step restores it; redo deletes it again. Refused by name without changing history: an unknown name, a name that is not a profile, or a profile still used by an operation (source, selection, or area boundary). Remove those references first.",
+        schema: s_delete_profile,
+        run: delete_profile,
     },
 ];
 
@@ -175,6 +182,24 @@ fn split_profile(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String>
 
 fn s_split_profile() -> Value {
     obj(json!({ "name": { "type": "string", "description": "A placed DXF or SVG profile's name (get_job lists them under \"profiles\")." } }), &["name"])
+}
+
+fn delete_profile(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
+    let name = req_str(a, "name")?;
+    let w = env.session.world();
+    let Some(entity) = model::find_by_name(w, name) else {
+        return Err(format!("no profile named '{name}'"));
+    };
+    if !sketch::is_sketch(w, &entity) {
+        return Err(format!("'{name}' is not a profile"));
+    }
+    let cmd = DeleteEntity::unreferenced(w, name).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    Ok(json!({ "deleted": name }))
+}
+
+fn s_delete_profile() -> Value {
+    obj(json!({ "name": { "type": "string", "description": "A placed profile's name (get_job lists them under \"profiles\")." } }), &["name"])
 }
 
 /// The `get_job` rows: every placed profile, and for each setup what

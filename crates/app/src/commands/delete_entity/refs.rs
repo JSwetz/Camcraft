@@ -49,6 +49,19 @@ impl ModelUser {
             }
         }
     }
+
+    /// The refusal of a deletion of profile `name`: the user and what to do first.
+    #[must_use]
+    pub fn profile_refusal(&self, name: &str) -> String {
+        match self {
+            ModelUser::Operation(_) => {
+                format!("profile '{name}' is used by {self} - remove its profile references first; nothing deleted")
+            }
+            ModelUser::Stock(_) => {
+                format!("profile '{name}' is used by {self} - change that stock's source first; nothing deleted")
+            }
+        }
+    }
 }
 
 /// The first operation or from-model stock that names `name`, in document
@@ -80,7 +93,14 @@ impl DeleteEntity {
     pub fn unreferenced(world: &World, name: &str) -> Result<Self, CommandError> {
         let command = Self::new(world, name)?;
         match user_of(world, name) {
-            Some(user) => Err(CommandError::Needs(user.refusal(name))),
+            Some(user) => {
+                let why = if command.sketch.is_some() {
+                    user.profile_refusal(name)
+                } else {
+                    user.refusal(name)
+                };
+                Err(CommandError::Needs(why))
+            }
             None => Ok(command),
         }
     }
