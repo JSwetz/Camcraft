@@ -190,3 +190,7 @@ pub(crate) const VIEWED_HINT: &str = "Edit machine shows each refusal in Issues"
 
 /// The primary action's label in a document without setups.
 pub(crate) const USE_FOR_SETUP: &str = "Use for this setup";
+
+/// The primary action's label in a document without setups when the mounted
+/// file changed on disk (#8745).
+pub(crate) const UPDATE_SETUP_FROM_FILE: &str = "Update this setup from the file";

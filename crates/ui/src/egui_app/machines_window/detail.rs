@@ -30,8 +30,19 @@ pub(super) fn draw(ui: &mut Ui, e: &MachineEntry, row: &Row, why: Option<&str>) 
     if row.refused {
         status_line(ui, if row.in_use { "See Issues" } else { VIEWED_HINT }, StatusTone::Dim);
     }
+    if row.changed_on_disk {
+        status_line(ui, "Changed on disk", StatusTone::Warning);
+    }
     if let Some(why) = why {
         status_line(ui, why, StatusTone::Dim);
+    }
+    if !row.disk_diff.is_empty() {
+        ui.add_space(t.space_4);
+        section(ui, ("machine-sheet", "Changes on disk"), "Changes on disk", true, |ui| {
+            for (label, value) in &row.disk_diff {
+                value_row(ui, label, value);
+            }
+        });
     }
     ui.add_space(t.space_4);
     for g in &e.groups {

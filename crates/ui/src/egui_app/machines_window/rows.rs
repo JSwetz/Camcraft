@@ -72,6 +72,10 @@ pub struct Row {
     pub refused: bool,
     /// Whether it is the active setup's machine now.
     pub in_use: bool,
+    /// Whether this mounted machine's file on disk differs from the setup's copy (#8745).
+    pub changed_on_disk: bool,
+    /// What changes if the setup updates from the file on disk (#8745).
+    pub disk_diff: Vec<(String, String)>,
     /// Where it comes from (the hover text of the name).
     pub from: String,
     /// "vendor · kind · units · control", each where the file states it.
@@ -154,7 +158,7 @@ pub(crate) fn view(state: &mut State) -> Arc<View> {
             && k.order == browse.order
     });
     if !same {
-        p.rows.view = Arc::new(build(&list, (&used.mounted, &used.paths), browse, marks));
+        p.rows.view = Arc::new(build(&list, (&used.mounted, used.mounted_machine.as_ref(), &used.paths), browse, marks));
         p.rows.builds = p.rows.builds.saturating_add(1);
         p.rows.key = Some(Key { list, used, marks: marks.clone(), query: browse.query.clone(), source: browse.source, order: browse.order });
     }
@@ -199,7 +203,7 @@ mod tests {
         for column in [NAME, AXES, UNITS, POST, STATE, STAR] {
             for sort in [Sort::Listed, Sort::Ascending, Sort::Descending] {
                 let browse = Browse { order: sort::Order { column, sort }, ..Default::default() };
-                let view = build(&list, ("", &[]), &browse, &LibraryPrefs::default());
+                let view = build(&list, ("", None, &[]), &browse, &LibraryPrefs::default());
                 let mut seen: Vec<usize> = Vec::new();
                 for (g, r) in view.groups.iter().flat_map(|g| g.rows.iter().map(move |r| (g, r))) {
                     let e = &list[r.index];
@@ -218,7 +222,7 @@ mod tests {
         let list = builtins();
         let hits = |query: &str| {
             let browse = Browse { query: query.to_owned(), ..Default::default() };
-            let view = build(&list, ("", &[]), &browse, &LibraryPrefs::default());
+            let view = build(&list, ("", None, &[]), &browse, &LibraryPrefs::default());
             (names(&view).into_iter().map(str::to_owned).collect::<Vec<_>>(), view.count)
         };
         let (picomax, count) = hits("PICOMAX");
@@ -237,7 +241,7 @@ mod tests {
         list.push(MachineEntry::from_text("Shop", file.clone(), "{}"));
         let shown = |source: usize, mounted: &str, project: &[String]| {
             let browse = Browse { source, ..Default::default() };
-            let view = build(&list, (mounted, project), &browse, &LibraryPrefs::default());
+            let view = build(&list, (mounted, None, project), &browse, &LibraryPrefs::default());
             names(&view).len()
         };
         assert_eq!(shown(SHIPPED, "", &[]), list.len() - 1);
@@ -246,7 +250,7 @@ mod tests {
         assert_eq!(shown(IN_PROJECT, "", &[]), 0);
         assert_eq!(shown(IN_PROJECT, "", &[file.mount_path()]), 1);
         let mounted = list[0].source.mount_path();
-        let view = build(&list, (&mounted, &[]), &Browse::default(), &LibraryPrefs::default());
+        let view = build(&list, (&mounted, None, &[]), &Browse::default(), &LibraryPrefs::default());
         assert_eq!(view.row(0).map(|(_, r)| r.cells[STATE].as_str()), Some("in use"));
         assert_eq!(view.row(1).map(|(_, r)| r.cells[STATE].as_str()), Some(""));
         assert_eq!(view.row(list.len() - 1).map(|(_, r)| (r.cells[STATE].as_str(), r.refused)), Some(("refused", true)));
@@ -261,11 +265,11 @@ mod tests {
         list.push(MachineEntry::from_text("Broken", MachineSource::File("broken.mch".into()), "{"));
         let last = list.len() - 1;
         assert_eq!(list[last].kind, None);
-        let view = build(&list, ("", &[]), &Browse::default(), &LibraryPrefs::default());
+        let view = build(&list, ("", None, &[]), &Browse::default(), &LibraryPrefs::default());
         assert_eq!(view.row(last).map(|(slot, _)| GROUPS[slot]), Some((None, "Kind not known")));
         let group = view.groups.last().expect("groups");
         assert_eq!((group.slot, group.rows.len()), (GROUPS.len() - 1, 1), "it stands alone, under the kinds");
-        let found = build(&list, ("", &[]), &Browse { query: "kind not known".to_owned(), ..Default::default() }, &LibraryPrefs::default());
+        let found = build(&list, ("", None, &[]), &Browse { query: "kind not known".to_owned(), ..Default::default() }, &LibraryPrefs::default());
         assert_eq!(found.groups.iter().flat_map(|g| &g.rows).map(|r| r.index).collect::<Vec<_>>(), [last]);
     }
 
@@ -277,7 +281,7 @@ mod tests {
         let text = camcraft_app::posting::builtin_machine_text("Lathe").expect("shipped");
         camcraft_app::session_files::add_machine(name, text, |t| camcraft_app::machine::parse_mch(t).map_err(|e| e.to_string())).expect("the session keeps it");
         let of = |text: &str| MachineEntry::from_text("Mine", MachineSource::File(name.into()), text);
-        let state = |e: &MachineEntry, in_use: bool| row(0, e, in_use, &LibraryPrefs::default()).cells[STATE].clone();
+        let state = |e: &MachineEntry, in_use: bool| row(0, e, in_use, false, Vec::new(), &LibraryPrefs::default()).cells[STATE].clone();
         assert!(of(text).is_valid() && !of("{}").is_valid());
         assert_eq!(state(&of(text), false), "this session");
         assert_eq!(state(&of(text), true), "in use");
@@ -298,15 +302,15 @@ mod tests {
             ..LibraryPrefs::default()
         };
         let favourites = Browse { source: FAVOURITES, ..Default::default() };
-        let view = build(&list, ("", &[]), &favourites, &marks);
+        let view = build(&list, ("", None, &[]), &favourites, &marks);
         assert_eq!(view.groups.iter().flat_map(|g| &g.rows).map(|r| r.index).collect::<Vec<_>>(), [1], "only the starred machine that exists");
         assert!(view.row(1).is_some_and(|(_, r)| r.favorite && r.cells[STAR] == "*" && r.id == second));
-        let all = build(&list, ("", &[]), &Browse::default(), &marks);
+        let all = build(&list, ("", None, &[]), &Browse::default(), &marks);
         assert_eq!(all.row(0).map(|(_, r)| r.cells[STATE].as_str()), Some("default"));
-        let used = build(&list, (&first, &[]), &Browse::default(), &marks);
+        let used = build(&list, (&first, None, &[]), &Browse::default(), &marks);
         assert_eq!(used.row(0).map(|(_, r)| r.cells[STATE].as_str()), Some("in use"), "in use is the stronger word");
         let by_star = Browse { order: sort::Order { column: STAR, sort: solidcraft_ui_kit::Sort::Ascending }, ..Default::default() };
-        let sorted = build(&list, ("", &[]), &by_star, &marks);
+        let sorted = build(&list, ("", None, &[]), &by_star, &marks);
         let kind = list[1].kind;
         let top = sorted.groups.iter().find(|g| GROUPS[g.slot].0 == kind).and_then(|g| g.rows.first()).map(|r| r.index);
         assert_eq!(top, Some(1), "the star first within its kind");

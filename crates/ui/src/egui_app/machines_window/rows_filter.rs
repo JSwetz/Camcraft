@@ -5,7 +5,7 @@
 //! HSMWorks material involved.
 
 use camcraft_app::machine::library::{MachineEntry, MachineSource};
-use camcraft_app::machine::Kind;
+use camcraft_app::machine::{Kind, Machine};
 use camcraft_app::prefs::LibraryPrefs;
 use solidcraft_ui_kit::natural_cmp;
 
@@ -13,8 +13,13 @@ use super::rows::{AXES, FAVOURITES, GROUPS, Group, IN_PROJECT, MY_MACHINES, NAME
 use crate::egui_app::library_view::{Browse, matches, sort};
 use crate::egui_app::machines_pane::{row_label, session_suffix, verdict};
 
-/// `used`: the mounted machine and the project's machine paths.
-pub(super) fn build(list: &[MachineEntry], (mounted, project): (&str, &[String]), browse: &Browse, marks: &LibraryPrefs) -> View {
+/// `used`: the mounted machine (path and copy) and the project's machine paths.
+pub(super) fn build(
+    list: &[MachineEntry],
+    (mounted, mounted_machine, project): (&str, Option<&Machine>, &[String]),
+    browse: &Browse,
+    marks: &LibraryPrefs,
+) -> View {
     let query = browse.query.to_lowercase();
     let mut rows: Vec<(usize, Row)> = Vec::new();
     for (index, e) in list.iter().enumerate() {
@@ -34,7 +39,9 @@ pub(super) fn build(list: &[MachineEntry], (mounted, project): (&str, &[String])
             continue;
         }
         let slot = slot_of(e.kind);
-        let row = row(index, e, in_use, marks);
+        let changed_on_disk = e.differs_from(mounted, mounted_machine);
+        let disk_diff = e.diff_from(mounted, mounted_machine);
+        let row = row(index, e, in_use, changed_on_disk, disk_diff, marks);
         let text = [row.cells[NAME].as_str(), GROUPS[slot].1, &row.cells[AXES], &row.cells[POST], &row.about].join("\n");
         if matches(&text.to_lowercase(), &query) {
             rows.push((slot, row));
@@ -72,13 +79,22 @@ fn stated<'a>(e: &'a MachineEntry, label: &str) -> Option<&'a str> {
     rows.iter().find(|(l, _)| l == label).map(|(_, v)| v.as_str()).filter(|v| !v.is_empty() && *v != "not stated")
 }
 
-pub(super) fn row(index: usize, e: &MachineEntry, in_use: bool, marks: &LibraryPrefs) -> Row {
+pub(super) fn row(
+    index: usize,
+    e: &MachineEntry,
+    in_use: bool,
+    changed_on_disk: bool,
+    disk_diff: Vec<(String, String)>,
+    marks: &LibraryPrefs,
+) -> Row {
     let id = e.source.mount_path();
     let favorite = marks.machine_is_favorite(&id);
     let mut axes = e.axes.concat();
     axes.push_str(&e.rotaries.concat());
     let state = if !e.is_valid() {
         "refused"
+    } else if changed_on_disk {
+        "changed on disk"
     } else if in_use {
         "in use"
     } else if marks.default_machine.as_deref() == Some(id.as_str()) {
@@ -98,6 +114,8 @@ pub(super) fn row(index: usize, e: &MachineEntry, in_use: bool, marks: &LibraryP
         favorite,
         refused: !e.is_valid(),
         in_use,
+        changed_on_disk,
+        disk_diff,
         from: e.source.label(),
         about: about.join(" · "),
         kind_label: stated(e, "Kind").and_then(kind_label),

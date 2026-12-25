@@ -56,6 +56,7 @@ mod holders;
 pub use holders::{holder_lookup, parse_mch, tooling_refusal, tooling_refusals};
 
 // #287: the Machines pane's catalogue, property sheet and validator.
+pub mod diff;
 pub mod library;
 // #669: the machine check on a plasma table.
 mod plasma;

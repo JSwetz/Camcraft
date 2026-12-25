@@ -24,7 +24,7 @@ use crate::egui_app::colorvision::text_inks;
 use crate::egui_app::layout::kit_menu;
 use crate::egui_app::library_view::{self, Head};
 use crate::egui_app::machine_file_editor::{self as file_editor};
-use crate::egui_app::machines_pane::{CANNOT_ASSIGN, MachinesPane, OPEN_FAILED, USE_FOR_SETUP};
+use crate::egui_app::machines_pane::{CANNOT_ASSIGN, MachinesPane, OPEN_FAILED, UPDATE_SETUP_FROM_FILE, USE_FOR_SETUP};
 use crate::shortcut_keys::chord;
 use crate::state::{CommandKind, State};
 
@@ -49,6 +49,7 @@ pub(super) fn selected(p: &MachinesPane) -> Option<&MachineEntry> {
 pub(crate) struct Gate {
     pub label: String,
     why: Option<Cow<'static, str>>,
+    update: bool,
 }
 
 impl Gate {
@@ -60,6 +61,7 @@ impl Gate {
     pub(crate) fn hint(&self) -> String {
         match &self.why {
             Some(why) => why.to_string(),
+            None if self.update => format!("Update the setup from the changed file ({} undoes it)", chord("Z")),
             None => format!("Make this the setup's machine ({} undoes it)", chord("Z")),
         }
     }
@@ -68,12 +70,19 @@ impl Gate {
 /// The primary action now: it runs when a machine is selected and
 /// `assign_block` gives no reason.
 pub(crate) fn gate(state: &State) -> Gate {
-    let label = setup::active(&state.world).map_or_else(|| USE_FOR_SETUP.to_owned(), |s| format!("{USE_FOR} {s}"));
-    let why = match selected(&state.machines_pane) {
+    let picked = selected(&state.machines_pane);
+    let update = picked.is_some_and(|e| e.changed_on_disk(&state.world));
+    let label = match (update, setup::active(&state.world)) {
+        (true, Some(s)) => format!("Update {s} from the file"),
+        (true, None) => UPDATE_SETUP_FROM_FILE.to_owned(),
+        (false, Some(s)) => format!("{USE_FOR} {s}"),
+        (false, None) => USE_FOR_SETUP.to_owned(),
+    };
+    let why = match picked {
         Some(e) => blocked(e, state),
         None => Some(Cow::Borrowed(PICK_FIRST)),
     };
-    Gate { label, why }
+    Gate { label, why, update }
 }
 
 /// Why `e` cannot be assigned, in the window's words. A refused machine says

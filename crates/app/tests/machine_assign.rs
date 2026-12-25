@@ -137,3 +137,123 @@ fn a_setup_with_its_own_machine_takes_the_catalogue_machine() {
     let _ = std::fs::remove_file(&file);
     let _ = std::fs::remove_file(&bad);
 }
+
+fn rich_mill(
+    x_max: f64,
+    x_feed: f64,
+    spindle_max: f64,
+    coolants: serde_json::Value,
+    default_coolant: Option<&str>,
+) -> String {
+    let mut ts = serde_json::json!({ "coolants": coolants });
+    if let Some(dc) = default_coolant {
+        ts["default_coolant"] = serde_json::Value::String(dc.to_owned());
+    }
+    serde_json::json!({
+      "general": { "model": "SHOP MILL", "kind": "mill" },
+      "kinematics": { "default": { "units": { "length": "mm" }, "parts": [
+        { "name": "X", "type": "linear", "travel": { "min": -x_max, "max": x_max } },
+        { "name": "Y", "type": "linear" },
+        { "name": "Z", "type": "linear" },
+        { "name": "Head", "type": "head",
+          "spindle": { "min_speed": 100.0, "max_speed": spindle_max },
+          "tool_station": ts }
+      ] } },
+      "controller": { "synced_configuration": { "parts": {
+        "X": { "max_normal_speed": x_feed, "max_rapid_speed": 8000.0 }
+      } } }
+    })
+    .to_string()
+}
+
+/// #8745: editing a mounted machine file on disk allows updating the setup,
+/// reports what changes, and undoes back to the previous copy; an unchanged
+/// file stays a refused no-op.
+#[test]
+fn editing_a_mounted_machine_file_allows_update_reports_diff_and_undoes() {
+    let world = new_world();
+    let mut history = History::default();
+    let v1 = rich_mill(150.0, 3000.0, 10_000.0, serde_json::json!([{ "name": "Flood", "mCode": "M8" }]), None);
+    let file = temp_file("disk_edit", &v1);
+    let source = MachineSource::File(file.clone());
+
+    history.execute(&world, LoadMachine::from_catalogue(&world, &source).expect("initial mount"));
+    let mounted_v1 = machine::of(&world);
+    let used_v1 = setup_mount::MachineUse::read(&world);
+    assert!(used_v1.holds(&world));
+
+    let same_entry = library::MachineEntry::from_file(&file);
+    assert!(!same_entry.changed_on_disk(&world));
+    assert!(same_entry.disk_diff(&world).is_empty());
+    assert_eq!(same_entry.assign_block(&world).as_deref(), Some("it is already this setup's machine"));
+    assert!(LoadMachine::from_catalogue(&world, &source).is_err(), "unchanged file stays a no-op");
+
+    let v2 = rich_mill(
+        200.0,
+        4500.0,
+        12_000.0,
+        serde_json::json!([{ "name": "Flood", "mCode": "M8" }, { "name": "Mist", "mCode": "M7" }]),
+        Some("Off"),
+    );
+    std::fs::write(&file, &v2).expect("overwrite machine file on disk");
+
+    let edited = library::MachineEntry::from_file(&file);
+    assert!(edited.is_valid(), "{:?}", edited.refusals);
+    assert!(edited.changed_on_disk(&world), "file differs from the mounted copy");
+    assert_eq!(edited.assign_block(&world), None, "changed file can be assigned again");
+    let diff = edited.disk_diff(&world);
+    let joined: Vec<String> = diff.iter().map(|(k, v)| format!("{k}: {v}")).collect();
+    assert!(joined.iter().any(|s| s.contains("X travel") && s.contains("150") && s.contains("200")), "{joined:?}");
+    assert!(joined.iter().any(|s| s.contains("X feed") && s.contains("3000") && s.contains("4500")), "{joined:?}");
+    assert!(joined.iter().any(|s| s.contains("Spindle speed") && s.contains("10000") && s.contains("12000")), "{joined:?}");
+    assert!(joined.iter().any(|s| s.contains("Coolants") && s.contains("Mist (M7)")), "{joined:?}");
+    assert!(joined.iter().any(|s| s.contains("Default coolant") && s.contains("not stated -> Off")), "{joined:?}");
+
+    history.execute(&world, LoadMachine::from_catalogue(&world, &source).expect("update from disk"));
+    assert!(!used_v1.holds(&world), "same-path content update invalidates MachineUse");
+    let used_v2 = setup_mount::MachineUse::read(&world);
+    assert!(used_v2.holds(&world));
+    assert!(!edited.changed_on_disk(&world), "mounted copy now matches disk");
+    assert_eq!(edited.assign_block(&world).as_deref(), Some("it is already this setup's machine"));
+    assert_eq!(machine::of(&world).1.as_ref().and_then(|m| m.default_coolant), Some(camcraft_app::operation::CoolantMode::Off));
+
+    assert!(history.undo(&world));
+    assert!(!used_v2.holds(&world), "undo invalidates MachineUse");
+    assert_eq!(machine::of(&world), mounted_v1, "undo restores the previous machine");
+    assert!(edited.changed_on_disk(&world), "after undo the disk file differs again");
+    assert_eq!(edited.assign_block(&world), None);
+
+    assert!(history.redo(&world));
+    assert_eq!(machine::of(&world).1.as_ref().and_then(|m| m.default_coolant), Some(camcraft_app::operation::CoolantMode::Off));
+    let _ = std::fs::remove_file(&file);
+}
+
+/// #8745: a setup with its own machine also updates from a changed file and undoes cleanly.
+#[test]
+fn editing_a_setups_own_machine_file_allows_update_and_undoes() {
+    let world = new_world();
+    let mut history = History::default();
+    history.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+    let s = setup::active(&world).expect("active setup");
+    let v1 = rich_mill(150.0, 3000.0, 10_000.0, serde_json::json!([{ "name": "Flood", "mCode": "M8" }]), None);
+    let file = temp_file("own_disk_edit", &v1);
+    let source = MachineSource::File(file.clone());
+    history.execute(&world, SetSetupMachine::from_catalogue(&world, &s, &source).expect("mount own"));
+    let before = machine::of(&world);
+    let used_v1 = setup_mount::MachineUse::read(&world);
+    assert!(used_v1.holds(&world));
+
+    let v2 = rich_mill(150.0, 3000.0, 10_000.0, serde_json::json!([{ "name": "Flood", "mCode": "M8" }]), Some("Off"));
+    std::fs::write(&file, &v2).expect("edit on disk");
+    let edited = library::MachineEntry::from_file(&file);
+    assert!(edited.changed_on_disk(&world));
+    assert_eq!(edited.assign_block(&world), None);
+
+    history.execute(&world, SetSetupMachine::from_catalogue(&world, &s, &source).expect("update own"));
+    assert!(!used_v1.holds(&world), "own-machine update invalidates MachineUse");
+    assert_eq!(machine::of(&world).1.as_ref().and_then(|m| m.default_coolant), Some(camcraft_app::operation::CoolantMode::Off));
+
+    assert!(history.undo(&world));
+    assert_eq!(machine::of(&world), before);
+    let _ = std::fs::remove_file(&file);
+}

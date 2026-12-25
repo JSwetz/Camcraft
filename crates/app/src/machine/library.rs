@@ -80,6 +80,8 @@ pub struct MachineEntry {
     pub named_post: Option<String>,
     /// The read-only property sheet, grouped.
     pub groups: Vec<PropGroup>,
+    /// The parsed machine definition; `None` when the file does not parse.
+    pub machine: Option<super::Machine>,
     /// Empty = the file validates clean.
     pub refusals: Vec<Refusal>,
 }
@@ -94,6 +96,7 @@ impl MachineEntry {
     /// words for the pane's disabled button (issue #384); `None` = it
     /// can. A refused file names its first refusal; the machine already
     /// mounted names that (assigning it again would be a no-op command).
+    /// A mounted file whose content changed on disk (#8745) is allowed.
     #[must_use]
     pub fn assign_block(&self, world: &World) -> Option<String> {
         if let Some(first) = self.refusals.first() {
@@ -103,10 +106,52 @@ impl MachineEntry {
             };
             return Some(format!("fails validation - {first}{more}"));
         }
-        if super::of(world).0 == self.source.mount_path() {
+        let (mounted_path, mounted_machine) = super::of(world);
+        if mounted_path == self.source.mount_path() && mounted_machine == self.machine {
             return Some("it is already this setup's machine".to_owned());
         }
         None
+    }
+
+    /// Whether this valid entry is mounted on the active setup with
+    /// different content on disk (#8745).
+    #[must_use]
+    pub fn changed_on_disk(&self, world: &World) -> bool {
+        let (path, mounted) = super::of(world);
+        self.differs_from(&path, mounted.as_ref())
+    }
+
+    /// Whether this valid entry matches `mounted_path` with content that
+    /// differs from `mounted` (#8745).
+    #[must_use]
+    pub fn differs_from(&self, mounted_path: &str, mounted: Option<&super::Machine>) -> bool {
+        if !self.is_valid() || mounted_path.is_empty() || mounted_path != self.source.mount_path() {
+            return false;
+        }
+        match (&self.machine, mounted) {
+            (Some(disk), Some(current)) => disk != current,
+            _ => false,
+        }
+    }
+
+    /// What changes between the active setup's mounted copy and this file
+    /// on disk (`label`, `detail`), empty when unchanged (#8745).
+    #[must_use]
+    pub fn disk_diff(&self, world: &World) -> Vec<(String, String)> {
+        let (path, mounted) = super::of(world);
+        self.diff_from(&path, mounted.as_ref())
+    }
+
+    /// [`Self::disk_diff`] against a pre-read mount (`mounted_path`, `mounted`).
+    #[must_use]
+    pub fn diff_from(&self, mounted_path: &str, mounted: Option<&super::Machine>) -> Vec<(String, String)> {
+        if !self.differs_from(mounted_path, mounted) {
+            return Vec::new();
+        }
+        match (mounted, &self.machine) {
+            (Some(current), Some(disk)) => super::diff::describe(current, disk),
+            _ => Vec::new(),
+        }
     }
 
     /// Build an entry from a file's text. Never panics: a file that
@@ -130,7 +175,7 @@ impl MachineEntry {
             (Some(v), Some(m)) => super::sheet::groups(v, m, kind, &posts),
             _ => Vec::new(),
         };
-        Self { name: name.to_owned(), source, kind, axes, rotaries, units, posts, named_post, groups, refusals }
+        Self { name: name.to_owned(), source, kind, axes, rotaries, units, posts, named_post, groups, machine: parsed, refusals }
     }
 
     /// Read an entry from a `.mch` file. An unreadable file is an
