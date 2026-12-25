@@ -296,7 +296,8 @@ fn appearance(ui: &mut Ui, state: &mut State) {
     });
     language_row(ui, state);
     ui_scale_row(ui, state);
-    reopen_last_project_row(ui, state); super::panes::machine_type_row(ui, state); // D32, slice 43c
+    reopen_last_project_row(ui, state);
+    super::panes::machine_type_row(ui, state); // D32, slice 43c
     if let Some((_, cmd)) = chose_theme.and_then(|k| options.into_iter().nth(k)) {
         state.settings_pick(cmd);
     }

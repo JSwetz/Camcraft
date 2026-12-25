@@ -6,7 +6,7 @@ type on the ribbon", off by default, kept in the user's preferences
 of today stands at the left of the ribbon, names the machine kind of the
 active setup (which follows the selection since slice 43) and its list
 changes that setup's machine through the same command and the same question
-(`set_machine_mode`). Off, the ribbon starts with the tabs.
+(`set_machine_mode`). Off, the ribbon starts with the Setup group.
 
 **Kept from today, a difference to D32.** The list takes the shipped
 reference machine of the picked kind; taking the user's starred or default

@@ -122,3 +122,27 @@ fn the_help_button_user_guide_row_opens_the_guide() {
     };
     assert!(run_until(&mut h, opened), "Help > User guide opens {}", panes::HELP_URL);
 }
+
+/// The File popup closes when Help opens.
+#[test]
+fn opening_help_closes_the_file_popup() {
+    let mut h = shell_harness();
+    h.run();
+    let before_quit = tops(&h, Role::Button, "Quit");
+    let before_tips = tops(&h, Role::Button, "Tips");
+    h.get_by_role_and_label(Role::Button, panes::FILE_MENU).click();
+    assert!(
+        run_until(&mut h, |h| tops(h, Role::Button, "Quit")
+            .iter()
+            .any(|top| !before_quit.contains(top))),
+        "File opens"
+    );
+    h.get_by_role_and_label(Role::Button, panes::HELP).click();
+    assert!(
+        run_until(&mut h, |h| tops(h, Role::Button, "Tips")
+            .iter()
+            .any(|top| !before_tips.contains(top))),
+        "Help opens"
+    );
+    assert_eq!(tops(&h, Role::Button, "Quit"), before_quit, "File closes");
+}

@@ -2520,7 +2520,7 @@ fn ribbon_click_creates_through_the_actions_law() {
     // the app's own seam and click the cell the live ribbon draws.
     camcraft_app::ribbon::pinned_set(&harness.state().state.world, &[2]);
     harness.run();
-    // #5500: the kind stands on its section's tab.
+    // The kind stands in its section's group on the ribbon row.
     harness
         .get_by_role_and_label(egui::accesskit::Role::Button, "Pocket")
         .click();

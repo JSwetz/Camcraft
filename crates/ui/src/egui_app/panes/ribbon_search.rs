@@ -22,7 +22,7 @@ pub(in crate::egui_app) struct Hit {
     pub cmd: Cmd,
     /// The command's name, as on its button.
     pub name: String,
-    /// "Ribbon › Group" or "Menu › Row": where the command stands.
+    /// "Ribbon › Group", "File › Row" or the group name: where the command stands.
     pub path: String,
     /// The shortcut hint, empty when the command has no key.
     pub key: String,
@@ -100,7 +100,8 @@ fn entries(state: &State) -> Vec<Entry> {
             let Cmd::Create(i) = c else { continue };
             let name = text_of(c);
             let words = format!("{name} operations{}", kind_words(i));
-            out.push(Entry { cmd: c, name, path: format!("Operations › {}", section.label()), words: words.to_lowercase() });
+            // The bar has the File menu only: show the section name without a menu prefix.
+            out.push(Entry { cmd: c, name, path: section.label().to_owned(), words: words.to_lowercase() });
         }
     }
     out

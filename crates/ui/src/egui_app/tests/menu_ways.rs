@@ -30,16 +30,32 @@ fn the_search_finds_each_command_of_the_old_menus() {
     let h = file_only();
     let st = &h.state().state;
     let mut lost = Vec::new();
+    let mut saw_multi_axis = false;
+    let removed_menus: Vec<String> = panes::Menu::ALL
+        .into_iter()
+        .filter(|m| *m != panes::Menu::File)
+        .map(|m| format!("{} ›", m.title()))
+        .collect();
     let old = panes::TABLE.iter().filter(|r| r.menu.is_some_and(|m| m != panes::Menu::File));
     // The menu Operations lists the kinds of the active setup's machine.
     let kinds = camcraft_app::operation::KindInfo::ALL.iter().enumerate().filter(|(_, k)| k.admits(camcraft_app::machine::Kind::Mill)).map(|(i, k)| (k.label, Cmd::Create(i)));
     for (name, cmd) in old.map(|r| (r.label, r.cmd)).chain(kinds) {
         let found = panes::search_hits(st, name).into_iter().find(|x| x.field.is_none() && x.cmd == cmd);
         match found {
-            Some(hit) => assert!(!hit.path.starts_with("View ›") && !hit.path.starts_with("Edit ›"), "{name}: a path to a menu that is not there: {}", hit.path),
+            Some(hit) => {
+                assert!(
+                    removed_menus.iter().all(|prefix| !hit.path.starts_with(prefix)),
+                    "{name}: a path to a menu that is not there: {}",
+                    hit.path
+                );
+                if hit.path == "Multi-axis" {
+                    saw_multi_axis = true;
+                }
+            }
             None => lost.push(name),
         }
     }
+    assert!(saw_multi_axis, "a multi-axis kind on a 3-axis machine shows its section name without a menu prefix");
     assert!(lost.is_empty(), "no way in without the menus: {lost:?}");
 }
 
