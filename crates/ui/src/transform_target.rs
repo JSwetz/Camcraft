@@ -326,3 +326,11 @@ pub(crate) fn clear(state: &State) {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clear();
 }
+
+/// Cancel any live Move or Rotate drag preview when the geometric subject
+/// changes. A held preview belongs to its press-time target, so it never
+/// follows a new browser row (#5016).
+pub(crate) fn cancel_drags(state: &mut State) {
+    crate::move_drag::cancel(state);
+    crate::turn_drag::cancel(state);
+}

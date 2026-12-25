@@ -59,6 +59,9 @@ fn reviewed_ui_modules_do_not_grow_past_their_existing_budgets() {
         ("state_theme.rs", include_str!("../../state_theme.rs")),
         ("state_project_open.rs", include_str!("../../state_project_open.rs")),
         ("suites.rs", include_str!("../suites.rs")),
+        ("actions.rs", include_str!("../../actions.rs")),
+        ("actions/deviate.rs", include_str!("../../actions/deviate.rs")),
+        ("transform_target.rs", include_str!("../../transform_target.rs")),
     ];
     for (name, source) in extracted {
         assert!(source.lines().count() <= 400, "{name} exceeds 400 lines");
