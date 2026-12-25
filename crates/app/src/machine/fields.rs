@@ -224,7 +224,7 @@ pub fn groups(raw: &Value) -> Vec<FieldGroup> {
     if let Some(h) = &head {
         // #3246: the `spindle` refusal compares min_speed with max_speed,
         // so only the two speed fields carry it, not Spindle power.
-        for (label, k) in [("Spindle min speed", "min_speed"), ("Spindle max speed", "max_speed"), ("Spindle power", "power")] {
+        for (label, k) in [("Spindle min speed", "min_speed"), ("Spindle max speed", "max_speed"), ("Spindle power (kW)", "power")] {
             let mut keys = vec![format!("spindle {k}")];
             if k != "power" {
                 keys.push(s("spindle"));

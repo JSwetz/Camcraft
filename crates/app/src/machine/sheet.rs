@@ -76,6 +76,16 @@ fn val(v: Option<&Value>, unit: &str) -> String {
     }
 }
 
+/// Spindle power in kW with its watt equivalent (#8750), e.g. `"0.71 kW (710 W)"`.
+fn power_val(v: Option<&Value>) -> String {
+    match v {
+        Some(Value::Number(n)) if n.as_f64().is_some_and(|x| x.is_finite() && x > 0.0) => {
+            n.as_f64().map_or_else(|| n.to_string(), super::power::format_kw_and_watts)
+        }
+        other => val(other, "kW"),
+    }
+}
+
 /// The rigid-tapping row (#786): what the stated capability does to a
 /// program, not a bare JSON boolean. Anything else shows as itself (the
 /// validator names it).
@@ -184,7 +194,7 @@ pub(crate) fn groups(raw: &Value, m: &Machine, k: Option<Kind>, posts: &[&str]) 
     let mut g = PropGroup::new("Spindle");
     g.row("Min speed", val(sp.and_then(|s| s.get("min_speed")), "rpm"));
     g.row("Max speed", val(sp.and_then(|s| s.get("max_speed")), "rpm"));
-    g.row("Power", val(sp.and_then(|s| s.get("power")), "kW"));
+    g.row("Power (kW)", power_val(sp.and_then(|s| s.get("power"))));
     if let Some(r) = sp.and_then(|s| s.get("ranges")).and_then(Value::as_array) {
         for (i, r) in r.iter().enumerate() {
             g.row(

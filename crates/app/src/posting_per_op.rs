@@ -313,7 +313,7 @@ fn post_per_op_with(
         let line_pos = viewer_map(&records, &out);
         let bake = super::wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &setups, post_ref.as_ref(), Some(&cps));
         let mismatch = super::post_mismatch_warning(&mount_machine.1, post_ref.as_ref(), &cps);
-        let (warnings, warning_kinds) = super::gate_kind::posted_warnings(mismatch, out.notices, bake, crate::chip_pair::warning_texts(world, Some(std::slice::from_ref(name))), crate::seat_check::said(world, &setups), crate::fixture_clearance::warnings_for_setups(world, &setups), crate::posting_mesh_judged::texts(world, &report, &setups), crate::tool_body::drill_chuck::texts(world, Some(std::slice::from_ref(name))));
+        let (warnings, warning_kinds) = super::gate_kind::posted_warnings(mismatch, out.notices, bake, crate::chip_pair::warning_texts(world, Some(std::slice::from_ref(name))), crate::seat_check::said(world, &setups), crate::fixture_clearance::warnings_for_setups(world, &setups), crate::posting_mesh_judged::texts(world, &report, &setups), crate::tool_body::drill_chuck::texts(world, Some(std::slice::from_ref(name))), crate::machine::power::warning_for_machine_opt(&mount_machine.1));
         files.push(PostedFile {
             path: dir.join(format!("{}.{ext}", file_stem(program, index, name))),
             op: name.clone(),

@@ -33,6 +33,9 @@ pub(super) fn draw(ui: &mut Ui, e: &MachineEntry, row: &Row, why: Option<&str>) 
     if let Some(why) = why {
         status_line(ui, why, StatusTone::Dim);
     }
+    for warning in &e.warnings {
+        status_line(ui, warning, StatusTone::Warning);
+    }
     ui.add_space(t.space_4);
     for g in &e.groups {
         section(ui, ("machine-sheet", &g.title), &g.title, true, |ui| {

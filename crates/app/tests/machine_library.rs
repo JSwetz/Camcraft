@@ -22,6 +22,9 @@ mod mikron_wf3;
 // #6570: what a catalogue entry states about its file.
 #[path = "machine_library/entries.rs"]
 mod entries;
+// #8750: spindle power entered in watts warns without refusal.
+#[path = "machine_library/spindle_power_watts.rs"]
+mod spindle_power_watts;
 
 /// A good 3-axis mill; `patch` edits its JSON before it is written out.
 fn mill(patch: impl FnOnce(&mut serde_json::Value)) -> String {

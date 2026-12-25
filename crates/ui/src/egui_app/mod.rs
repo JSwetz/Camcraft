@@ -127,6 +127,7 @@ pub(crate) mod ai_chat;
 // pub(crate): `MachinesPane::editor` names its type (#383).
 pub(crate) mod machine_axis_chain;
 pub(crate) mod machine_file_editor;
+pub(crate) mod machine_power_warning;
 mod feeds_page;
 mod spindle_row;
 pub(crate) mod approach_page;

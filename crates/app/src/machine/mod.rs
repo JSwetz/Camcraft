@@ -72,6 +72,7 @@ pub mod draft;
 pub mod fields;
 mod marking_head_grid;
 pub mod order;
+pub mod power;
 pub mod store;
 // #647: a lathe's slides judged on the posted meridian radius.
 mod lathe_stroke;
@@ -164,6 +165,10 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
     }
     let ops = program.to_vec();
     let mut out = MachineCheck::default();
+    // #8750: warn (without blocking) if spindle power looks like watts.
+    if let Some(note) = power::warning_for_machine(machine) {
+        out.notes.push(note);
+    }
 
     // The changer (M3.3 C): a program whose ops draw on more distinct
     // tools than the drum holds physically cannot run, however each

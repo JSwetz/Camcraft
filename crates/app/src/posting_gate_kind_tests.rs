@@ -23,7 +23,7 @@ fn each_gate_problem_kind_has_its_own_stable_name() {
     );
     assert_eq!(names.iter().collect::<HashSet<_>>().len(), names.len(), "one name for each kind");
     let warn: Vec<&str> = PostWarningKind::ALL.iter().map(|k| k.name()).collect();
-    assert_eq!(warn, ["post_mismatch", "example_condition", "yaw_bake", "chip_load", "fixture_seat_not_checked", "fixture_clearance", "fixture_mesh_judged", "drill_chuck"]);
+    assert_eq!(warn, ["post_mismatch", "example_condition", "yaw_bake", "chip_load", "fixture_seat_not_checked", "fixture_clearance", "fixture_mesh_judged", "drill_chuck", "spindle_power"]);
 }
 
 /// A text with the join separator of the refusal is one problem with one
@@ -84,6 +84,7 @@ fn posted_warnings_keep_their_order_and_get_their_kinds() {
         vec!["Drill1: cutter clears 'Parallels' by 0.200 mm".into()],
         vec!["vise judged by its real faces".into()],
         vec!["Face1: a drill chuck does not hold side load".into()],
+        Some("710 kW is more than any shipped machine has (22.4 kW). Did you mean 0.71 kW (710 W)?".into()),
     );
     assert_eq!(
         texts,
@@ -96,7 +97,8 @@ fn posted_warnings_keep_their_order_and_get_their_kinds() {
             "seat of V",
             "Drill1: cutter clears 'Parallels' by 0.200 mm",
             "vise judged by its real faces",
-            "Face1: a drill chuck does not hold side load"
+            "Face1: a drill chuck does not hold side load",
+            "710 kW is more than any shipped machine has (22.4 kW). Did you mean 0.71 kW (710 W)?"
         ]
     );
     assert_eq!(
@@ -111,9 +113,10 @@ fn posted_warnings_keep_their_order_and_get_their_kinds() {
             PostWarningKind::FixtureClearance,
             PostWarningKind::FixtureMeshError,
             PostWarningKind::DrillChuck,
+            PostWarningKind::SpindlePower,
         ]
     );
-    let (texts, kinds) = posted_warnings(None, Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (texts, kinds) = posted_warnings(None, Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), None);
     assert!(texts.is_empty() && kinds.is_empty());
 }
 

@@ -229,7 +229,17 @@ pub(crate) fn preview_or_refused(world: &World, req: PreviewRequest<'_>) -> Resu
             let range = out.script_warning_range.clone();
             // #3596: notices and baked yaws are shown, never blocking.
             let bake = posting::bake_yaw_warnings_for_setups(world, &setups, post, Some(req.cps));
-            for (kind, texts) in [(PostWarningKind::ExampleCondition, out.notices), (PostWarningKind::YawBake, bake)] {
+            let spindle_power: Vec<String> = document
+                .then(|| crate::machine::of_setup(world, setup.as_deref()).1)
+                .flatten()
+                .and_then(|m| crate::machine::power::warning_for_machine(&m))
+                .into_iter()
+                .collect();
+            for (kind, texts) in [
+                (PostWarningKind::ExampleCondition, out.notices),
+                (PostWarningKind::YawBake, bake),
+                (PostWarningKind::SpindlePower, spindle_power),
+            ] {
                 findings.extend(texts.iter().map(|t| posting::warning_finding(Some(kind), t)));
                 out.warnings.extend(texts);
             }

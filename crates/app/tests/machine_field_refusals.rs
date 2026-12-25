@@ -36,13 +36,13 @@ fn the_spindle_speed_refusal_sits_on_the_speed_fields_and_not_on_spindle_power()
     let want = ["spindle: min_speed 1000 must not exceed max_speed 24"];
     assert_eq!(on("Spindle min speed"), want);
     assert_eq!(on("Spindle max speed"), want);
-    assert!(on("Spindle power").is_empty(), "Spindle power carries no speed refusal: {:?}", on("Spindle power"));
+    assert!(on("Spindle power (kW)").is_empty(), "Spindle power carries no speed refusal: {:?}", on("Spindle power (kW)"));
     assert!(fields::unplaced(&g, &refusals).is_empty(), "the refusal still has its fields");
-    // A refusal of the power value itself still sits on Spindle power.
-    edit(&mut m, "Spindle power", "-3");
+    // A refusal of the power value itself still sits on Spindle power (kW).
+    edit(&mut m, "Spindle power (kW)", "-3");
     let refusals = m.refusals();
     let g = m.groups();
-    let power: Vec<String> = field(&g, "Spindle power").refusals(&refusals).iter().map(|r| r.to_string()).collect();
+    let power: Vec<String> = field(&g, "Spindle power (kW)").refusals(&refusals).iter().map(|r| r.to_string()).collect();
     assert!(power.iter().all(|r| r.starts_with("spindle power:")) && power.len() == 1, "{power:?}");
 }
 

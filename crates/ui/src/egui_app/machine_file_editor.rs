@@ -226,8 +226,8 @@ fn choice(ui: &mut Ui, buf: &mut String, choices: &[String], id: &str) -> egui::
 }
 
 /// Draw the editor. `dir` is the user machines folder Save As writes to.
-pub(crate) fn draw(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, pal: &Tokens, error: egui::Color32) -> EditorOut {
-    let mut out = EditorOut::default();
+pub(crate) fn draw(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, pal: &Tokens, inks: super::colorvision::TextInks) -> EditorOut {
+    let (mut out, error) = (EditorOut::default(), inks.error);
     let refusals = ed.draft.refusals();
     let groups = ed.draft.groups();
 
@@ -288,7 +288,6 @@ pub(crate) fn draw(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, 
     let chain_edit = crate::frame_cost::time("ui/machines.editor.axis_chain", || {
         axis_chain::draw(ui, &chain, &mut ed.axis_form, &refusals, pal, error)
     });
-
     let mut edits: Vec<(String, fields::FieldKind, String)> = Vec::new();
     let mut add_coolant = false;
     let mut remove_coolant: Option<String> = None;
@@ -322,6 +321,8 @@ pub(crate) fn draw(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, 
                         list_row(ui, "");
                         list_row(ui, RichText::new(LOADED_REFUSED).color(error));
                         ui.end_row();
+                    } else if mine.is_empty() {
+                        super::machine_power_warning::file_field_row(ui, f, &mut ed.buffers, &mut edits, inks.warn);
                     } else {
                         for refusal in mine {
                             list_row(ui, "");

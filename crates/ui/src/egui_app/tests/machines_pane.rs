@@ -21,6 +21,8 @@ mod marking_head;
 mod order;
 #[path = "machines_pane/reasons_6300.rs"]
 mod reasons_6300;
+#[path = "machines_pane/spindle_power_watts.rs"]
+mod spindle_power_watts;
 
 fn blank_harness() -> Harness<'static, ShellUi> {
     harness_with_user_dir(None)

@@ -273,11 +273,13 @@ pub enum PostWarningKind {
     FixtureMeshError,
     /// A keyless drill chuck holds a tool that cuts sideways.
     DrillChuck,
+    /// #8750: machine spindle power looks entered in watts instead of kW.
+    SpindlePower,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::PostMismatch,
         Self::ExampleCondition,
         Self::YawBake,
@@ -286,6 +288,7 @@ impl PostWarningKind {
         Self::FixtureClearance,
         Self::FixtureMeshError,
         Self::DrillChuck,
+        Self::SpindlePower,
     ];
 
     /// The stable name that a client reads (`kind`).
@@ -300,6 +303,7 @@ impl PostWarningKind {
             Self::FixtureClearance => "fixture_clearance",
             Self::FixtureMeshError => crate::fixture_carried::MESH_JUDGED_KIND,
             Self::DrillChuck => "drill_chuck",
+            Self::SpindlePower => "spindle_power",
         }
     }
 }
@@ -320,6 +324,7 @@ pub(super) fn posted_warnings(
     clearance: Vec<String>,
     mesh: Vec<String>,
     chucks: Vec<String>,
+    spindle_power: Option<String>,
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
     let parts = [
@@ -331,6 +336,7 @@ pub(super) fn posted_warnings(
         (PostWarningKind::FixtureClearance, clearance),
         (PostWarningKind::FixtureMeshError, mesh),
         (PostWarningKind::DrillChuck, chucks),
+        (PostWarningKind::SpindlePower, spindle_power.into_iter().collect()),
     ];
     for (kind, texts) in parts {
         for text in texts {

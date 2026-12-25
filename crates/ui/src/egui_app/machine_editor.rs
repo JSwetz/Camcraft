@@ -47,7 +47,7 @@ const KIND_WORDS: [&str; 9] = [
 ];
 
 /// The rows of the editor, over the draft of one machine.
-fn body(ui: &mut Ui, u: Unit, machine: &mut Machine) {
+fn body(ui: &mut Ui, u: Unit, machine: &mut Machine, warn: egui::Color32) {
     ui.horizontal_wrapped(|ui| {
         list_row(ui, "Model");
         fields::named(text_field(ui, TextEdit::singleline(&mut machine.model).desired_width(150.0)), "Machine model");
@@ -70,7 +70,7 @@ fn body(ui: &mut Ui, u: Unit, machine: &mut Machine) {
             draw_axes(ui, u, machine);
         }
         _ => {
-            draw_spindle(ui, u, machine);
+            draw_spindle(ui, u, machine, warn);
             draw_axes(ui, u, machine);
             draw_tooling(ui, u, machine);
             draw_coolants(ui, machine);
@@ -102,8 +102,9 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         ("Apply", Some("Revert to mounted")),
         |ui| {
             // #8935: a number belongs to the machine that it was typed for.
+            let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
             let id = format!("machine {}", ed.path);
-            fields::owner::owned(ui, &id, &title, |ui| body(ui, u, &mut ed.machine));
+            fields::owner::owned(ui, &id, &title, |ui| body(ui, u, &mut ed.machine, warn));
         },
     );
     let (apply, revert, open) = (answer == Action::Ok, answer == Action::Apply, !closed);
@@ -167,7 +168,7 @@ fn draw_kind(ui: &mut Ui, m: &mut Machine) {
     list_row(ui, "auto follows the axes below: X/Y/Z is a mill, X/Z is a lathe, Y plus a rotary is a mill-turn; a plasma table must say plasma");
 }
 
-fn draw_spindle(ui: &mut Ui, u: Unit, m: &mut Machine) {
+fn draw_spindle(ui: &mut Ui, u: Unit, m: &mut Machine, warn: egui::Color32) {
     pages::field(ui, "Spindle (rpm)");
     ui.horizontal(|ui| {
         list_row(ui, "min");
@@ -185,6 +186,7 @@ fn draw_spindle(ui: &mut Ui, u: Unit, m: &mut Machine) {
         opt(ui, "Spindle body length above holder", |ui, v, n| fields::num_named(ui, u, v, n), &mut m.spindle_len);
         list_row(ui, "mm above holder");
     });
+    super::machine_power_warning::editor_row(ui, &mut m.spindle_power, warn);
 }
 
 fn draw_axes(ui: &mut Ui, u: Unit, m: &mut Machine) {

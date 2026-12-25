@@ -375,7 +375,7 @@ fn post_each(
         // #3596: an EXAMPLE condition row is a notice, not blocking.
         let bake = super::wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, mount_post, Some(&cps));
         let (warnings, warning_kinds) =
-            super::gate_kind::posted_warnings(super::post_mismatch_warning(&mount.machine.1, mount_post, &cps), out.notices, bake, crate::chip_pair::warning_texts(world, Some(&own_names)), crate::seat_check::said(world, &mount.setups), crate::fixture_clearance::warnings_for_setups(world, &mount.setups), crate::posting_mesh_judged::texts(world, &report, &mount.setups), crate::tool_body::drill_chuck::texts(world, Some(&own_names)));
+            super::gate_kind::posted_warnings(super::post_mismatch_warning(&mount.machine.1, mount_post, &cps), out.notices, bake, crate::chip_pair::warning_texts(world, Some(&own_names)), crate::seat_check::said(world, &mount.setups), crate::fixture_clearance::warnings_for_setups(world, &mount.setups), crate::posting_mesh_judged::texts(world, &report, &mount.setups), crate::tool_body::drill_chuck::texts(world, Some(&own_names)), crate::machine::power::warning_for_machine_opt(&mount.machine.1));
         files.push(PostedMount {
             path,
             mount,

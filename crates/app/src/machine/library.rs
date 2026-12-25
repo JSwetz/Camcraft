@@ -82,6 +82,8 @@ pub struct MachineEntry {
     pub groups: Vec<PropGroup>,
     /// Empty = the file validates clean.
     pub refusals: Vec<Refusal>,
+    /// Non-blocking warnings about the file's values (for example spindle power in watts, #8750).
+    pub warnings: Vec<String>,
 }
 
 impl MachineEntry {
@@ -130,7 +132,8 @@ impl MachineEntry {
             (Some(v), Some(m)) => super::sheet::groups(v, m, kind, &posts),
             _ => Vec::new(),
         };
-        Self { name: name.to_owned(), source, kind, axes, rotaries, units, posts, named_post, groups, refusals }
+        let warnings = raw.as_ref().and_then(super::power::warning_for_json).map(|(_, w)| w).into_iter().collect();
+        Self { name: name.to_owned(), source, kind, axes, rotaries, units, posts, named_post, groups, refusals, warnings }
     }
 
     /// Read an entry from a `.mch` file. An unreadable file is an
