@@ -278,7 +278,7 @@ fn adaptive_rough_then_rest_pocket_does_not_rapid_or_plunge_deep_into_corner() {
     use camcraft_motion::cl::MoveKind;
     use camcraft_motion::machining3d::pocket3d_with_rest_prev;
     use camcraft_motion::stock_sim::{Backend, Stock};
-    use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, acquit_plunge_by_prior, verify};
+    use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, acquit_by_prior, acquit_plunge_by_prior, verify};
 
     let facets = cube_with_open_quadrant();
     let stock_box = Region::new(vec![Loop::new(vec![
@@ -308,20 +308,30 @@ fn adaptive_rough_then_rest_pocket_does_not_rapid_or_plunge_deep_into_corner() {
         optimal_load: 0.3,
     };
     let rough = pocket3d(&facets, &stock_box, &rough_p).expect("rough");
-    let mut st = Stock::block(Backend::Column, -18.0, -18.0, 18.0, 18.0, 30.0, 0.5).unwrap();
+    let cell = 0.5;
+    let mut st = Stock::block(Backend::Column, -18.0, -18.0, 18.0, 18.0, 30.0, cell).unwrap();
+    // Conservative sure prior grid (#6224, `prior_reread::acquit_dives`):
+    // shrink the roughing radius by a cell half-diagonal so each column is an
+    // upper bound of its whole cell.
+    let mut st_sure = Stock::block(Backend::Column, -18.0, -18.0, 18.0, 18.0, 30.0, cell).unwrap();
+    let r_sure = 6.35 - cell * std::f64::consts::FRAC_1_SQRT_2;
     for m in &rough.moves {
         if m.kind != MoveKind::Rapid {
             st.subtract_flat(m, 6.35, 0.01).unwrap();
+            st_sure.subtract_flat(m, r_sure, 0.01).unwrap();
         }
     }
     let mask_cols = st.columns().unwrap();
+    let sure_cols = st_sure.columns().unwrap();
 
     for (strat, load, step, entry) in [
         (PocketStrategy::OffsetRings, 0.2, 1.5, Entry3D::Helix),
         (PocketStrategy::OffsetRings, 0.2, 1.5, Entry3D::Arc),
         (PocketStrategy::OffsetRings, 0.2, 1.5, Entry3D::Ramp),
         (PocketStrategy::OffsetRings, 0.2, 1.5, Entry3D::Plunge),
+        (PocketStrategy::OffsetRings, 0.3, 1.5, Entry3D::Arc),
         (PocketStrategy::Adaptive, 0.3, 1.0, Entry3D::Helix),
+        (PocketStrategy::Adaptive, 0.3, 1.0, Entry3D::Arc),
     ] {
         let rest_p = Pocket3DParams {
             pass_start: Default::default(),
@@ -352,10 +362,6 @@ fn adaptive_rough_then_rest_pocket_does_not_rapid_or_plunge_deep_into_corner() {
             holder_radius: 20.0,
             holder_len: 60.0,
         };
-        let mut combined_moves = rough.moves.clone();
-        let rest_start = combined_moves.len();
-        combined_moves.extend(rest.moves.iter().cloned());
-        let combined = camcraft_motion::cl::Toolpath::new(combined_moves);
         let cx = VerifyContext {
             region: &stock_box,
             stock: Some(&stock_box),
@@ -374,19 +380,20 @@ fn adaptive_rough_then_rest_pocket_does_not_rapid_or_plunge_deep_into_corner() {
             plunge_stepdown: Some(step),
             ..Default::default()
         };
-        // As the app does after `verify`: a plunge is read again on the grid
-        // of the program ahead (#7281). The rough leaves cusps some 0.02 mm
-        // wide between that grid's column centres; under the rim alone they
-        // are below its resolution. The rapids get no such second reading.
-        let mut warns = verify(&combined, &cx);
-        acquit_plunge_by_prior(&combined, &mask_cols, tool.radius, cx.z_tol, &mut warns);
+        // Verify the rest op alone with its own 6.35 mm tool, then re-read
+        // dives and plunges against the conservative sure prior grid of the
+        // 12.7 mm rough, matching `crates/app::operation::prior_reread::acquit_dives`
+        // (#8866: combining rough and rest under the 6.35 mm radius shrank the
+        // rough's cuts by 3.175 mm and flagged air as RapidInStock).
+        let mut warns = verify(&rest, &cx);
+        acquit_by_prior(&rest, &sure_cols, tool.radius, cx.z_tol, &mut warns);
+        acquit_plunge_by_prior(&rest, &mask_cols, tool.radius, cx.z_tol, &mut warns);
         let named = |hit: fn(&Warning) -> Option<usize>| -> Vec<_> {
-            let bad = warns.iter().filter(|w| hit(w).is_some_and(|at| at >= rest_start));
-            bad.map(|w| (w, hit(w).and_then(|at| combined.moves.get(at)))).collect()
+            warns.iter().filter_map(|w| hit(w).map(|at| (w, rest.moves.get(at)))).collect()
         };
         let rapids = named(|w| if let Warning::RapidInStock { at } = w { Some(*at) } else { None });
         let plunges = named(|w| if let Warning::PlungeTooDeep { at, .. } = w { Some(*at) } else { None });
-        let case = format!("strat={strat:?} step={step} entry={entry:?}");
+        let case = format!("strat={strat:?} load={load} step={step} entry={entry:?}");
         assert!(rapids.is_empty(), "{case}: rapid into standing rest stock: {rapids:?}");
         assert!(plunges.is_empty(), "{case}: a straight feed through more than one stepdown: {plunges:?}");
     }

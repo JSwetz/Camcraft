@@ -156,21 +156,29 @@ pub(super) fn try_push_arc(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, l: &Arc
     let (fd, pf) = (ap.descent_feed(p.feed), ap.plunge(p.plunge_feed));
     let clear = |b: &PathBuilder, l: &ArcLead, z: f64| {
         let top = standing(b, lvl, &[l.start, a.entry], 0.0, lvl.z);
-        top <= z && top - l.top <= p.stepdown + 1e-6
+        (top <= z && top - l.top <= p.stepdown + 1e-6 && (ap.center_cutting || top <= l.top + 1e-6)).then_some(top)
     };
-    if clear(b, l, z0) && commit_clear(b, |t| {
-        if lvl.kept && (leg.x != l.start.x || leg.y != l.start.y) {
-            traverse(t, lvl, l.start);
-        }
-        push_arc_lead(t, l, lvl.tz, z0, fd, pf);
-        true
-    }) {
+    if let Some(top) = clear(b, l, z0)
+        && commit_clear(b, |t| {
+            if a.restart || top > z0 - 1e-6 {
+                traverse(t, lvl, l.start);
+                rapid_to_descent(t, lvl, l.start, z0, true);
+                push_vertical_arc(t, l, fd, pf);
+            } else {
+                if lvl.kept && (leg.x != l.start.x || leg.y != l.start.y) {
+                    traverse(t, lvl, l.start);
+                }
+                push_arc_lead(t, l, lvl.tz, z0, fd, pf);
+            }
+            true
+        })
+    {
         return true;
     }
     prior_plane(lvl, a, false, z0).is_some_and(|pz| {
         arc_from(lvl, a, pz).is_ok_and(|l2| {
             (ap.center_cutting || l2.top >= pz - 1e-6)
-                && clear(b, &l2, pz)
+                && clear(b, &l2, pz).is_some()
                 && commit_clear(b, |t| {
                     traverse(t, lvl, l2.start);
                     rapid_to_descent(t, lvl, l2.start, pz, true);

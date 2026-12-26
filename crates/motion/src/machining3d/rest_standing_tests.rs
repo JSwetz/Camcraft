@@ -138,3 +138,92 @@ fn a_tool_that_is_not_centre_cutting_is_refused_there_by_name() {
         assert_eq!(dives(b).len(), 1, "no steps: {:?}", b.moves());
     });
 }
+
+#[test]
+fn a_helix_descent_lifts_its_start_over_standing_stock() {
+    use super::super::descent::{Ask, descend};
+
+    // Level at Z 5 with prev_cut at Z 10 (z0 = 12), but the block still stands
+    // to Z 20 under the helix orbit: probe_helix must lift from_z to Z 20 so
+    // the rapid stops at Z 22 (20 + plunge_height) and the helix starts at Z 20.
+    on_block(0.0, true, |lvl, now, b| {
+        now.mark(b);
+        let pass = [AT, Point2::new(30.0, 20.0)];
+        let a = Ask {
+            arm: Entry3D::Helix,
+            transition: false,
+            rest: false,
+            entry: AT,
+            first_pass: &pass,
+            prev_z: 10.0,
+            prev_cut: Some(10.0),
+            air: false,
+            restart: false,
+        };
+        descend(b, lvl, &a);
+        let rapids_below = b.moves().iter().filter(|m| m.kind == MoveKind::Rapid && m.to.z < 20.0).count();
+        assert_eq!(rapids_below, 0, "rapid must not enter Z 20 standing stock: {:?}", b.moves());
+        let helix_top = b
+            .moves()
+            .iter()
+            .find(|m| m.kind == MoveKind::Feed && m.arc.is_some() && m.to.z < m.from.z)
+            .map(|m| m.from.z);
+        assert_eq!(helix_top, Some(20.0), "helix must start at the Z 20 standing top: {:?}", b.moves());
+        assert_eq!(dives(b), vec![(22.0, 20.0)], "rapid margin over standing top: {:?}", b.moves());
+    });
+}
+
+#[test]
+fn an_arc_descent_stands_down_over_standing_stock_and_keeps_rapid_margin_at_top() {
+    use super::super::descent::{Ask, descend};
+
+    let pass = [AT, Point2::new(30.0, 20.0)];
+    // Stock stands to Z 20 with prev_cut at Z 10 (z0 = 12): the arc stands down
+    // to a helix that starts at Z 20, never rapiding into the Z 20 block.
+    on_block(0.0, true, |lvl, now, b| {
+        now.mark(b);
+        let a = Ask {
+            arm: Entry3D::Arc,
+            transition: false,
+            rest: false,
+            entry: AT,
+            first_pass: &pass,
+            prev_z: 10.0,
+            prev_cut: Some(10.0),
+            air: false,
+            restart: false,
+        };
+        descend(b, lvl, &a);
+        let rapids_below = b.moves().iter().filter(|m| m.kind == MoveKind::Rapid && m.to.z < 20.0).count();
+        assert_eq!(rapids_below, 0, "arc stand-down must not rapid into Z 20 stock: {:?}", b.moves());
+        assert!(b.notes().iter().any(|n| n.contains("helix entry instead")), "{:?}", b.notes());
+    });
+    // Pass restart (z0 = prev_z = 10) where prior cuts left stock right at Z 10:
+    // try_push_arc keeps the plunge_height rapid margin (rapid to Z 12, plunge to Z 10).
+    on_block(0.0, true, |lvl, now, b| {
+        b.push(MoveKind::Feed, Point3::new(10.0, 20.0, 10.0), Some(1000.0));
+        b.push(MoveKind::Feed, Point3::new(30.0, 20.0, 10.0), Some(1000.0));
+        b.push(MoveKind::Rapid, Point3::new(30.0, 20.0, 25.0), None);
+        now.mark(b);
+        let n0 = b.moves().len();
+        let a = Ask {
+            arm: Entry3D::Arc,
+            transition: false,
+            rest: false,
+            entry: AT,
+            first_pass: &pass,
+            prev_z: 10.0,
+            prev_cut: Some(10.0),
+            air: false,
+            restart: true,
+        };
+        descend(b, lvl, &a);
+        let added = &b.moves()[n0..];
+        let min_rapid_z = added.iter().filter(|m| m.kind == MoveKind::Rapid).map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+        assert!(min_rapid_z >= 12.0 - 1e-6, "restart arc must stop rapid at z0 + plunge_height (12): {added:?}");
+        assert!(
+            added.iter().any(|m| m.kind == MoveKind::Plunge && (m.from.z - 12.0).abs() < 1e-6 && (m.to.z - 10.0).abs() < 1e-6),
+            "restart arc must plunge from 12 to 10 before the arc: {added:?}"
+        );
+    });
+}
