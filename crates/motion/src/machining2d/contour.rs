@@ -62,12 +62,12 @@ pub(super) fn emit_band(
     // the per-loop flip below), so the air - the only side a fillet may
     // stand on - is left for climb, right for conventional.
     let legal = Legal { region: band.room.as_ref().unwrap_or(&band.center), inside, air_left: Some(p.climb) };
-    let eng = Engage { p, center: &band.center, cert: &cert, plan: &band.plan, m: &m, legal: &legal, prior: &band.prior };
     let prog = &band.prog;
     let hop = p.retract_z.min(p.clearance_z);
     let (mut first_entry, mut whole) = (true, CutLeads::default());
     let mut lifted = LinkTally::default();
     let mut opened_by = Opened::default(); // #9037: the posted cuts, read where a later band starts a ring
+    let mut ring_spans: Vec<(usize, std::ops::Range<usize>)> = Vec::new(); // #9118: moves per ring in this band
     // The dive links cut on one plane (the bore side's descents): planar
     // feeds a keep-down ring link at that plane must not cross.
     let mut dives: (f64, Vec<Vec<Point2>>) = (f64::NAN, Vec::new());
@@ -84,6 +84,8 @@ pub(super) fn emit_band(
     crate::progress::expect(sched.len()); // #6956: one progress step per ring of each level
     for (si, &(z, li)) in sched.iter().enumerate() {
         crate::cancel::check()?; // #6956: a cancelled job stops at the next ring
+        let ring_start = b.moves_len();
+        let eng = Engage { p, center: &band.center, cert: &cert, plan: &band.plan, m: &m, legal: &legal, prior: &band.prior, ring_spans: &ring_spans, ring: li };
         let l = &band.loops[li];
         let tabbed = is_tabbed(z);
         // A standing tab is material at its window, so a tabbed level never
@@ -309,6 +311,7 @@ pub(super) fn emit_band(
                     .map_err(|e| e.with_ghost_moves(b.moves()))?;
             }
         }
+        ring_spans.push((li, ring_start..b.moves_len()));
     }
     lifted.say(b, "ring-to-ring");
     let cur = b.at();

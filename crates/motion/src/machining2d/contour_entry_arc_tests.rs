@@ -60,7 +60,7 @@ fn wall_covers_filter_pre_steps_when_opened_lane_is_narrower_or_shifted() {
     let cert = Cert::Region(&reg);
     let m = Motion::new(p.clearance_z, Some(p.retract_z), p.feed, p.plunge_feed);
     let legal = Legal { region: &reg, inside: false, air_left: Some(true) };
-    let eng = Engage { p: &p, center: &reg, cert: &cert, plan: &[], m: &m, legal: &legal, prior: &[] };
+    let eng = Engage { p: &p, center: &reg, cert: &cert, plan: &[], m: &m, legal: &legal, prior: &[], ring_spans: &[], ring: 0 };
     let e2 = Point2::new(-10.0, 30.0);
     let first = Seg::Line(vec![Point2::new(-3.0, 30.0)]);
 
@@ -93,7 +93,7 @@ fn the_drop_to_the_arc_in_a_tilted_frame_reads_the_top_of_the_stock() {
     let cert = Cert::Region(&reg);
     let m = Motion::new(p.clearance_z, Some(p.retract_z), p.feed, p.plunge_feed);
     let legal = Legal { region: &reg, inside: false, air_left: Some(true) };
-    let eng = Engage { p: &p, center: &reg, cert: &cert, plan: &[], m: &m, legal: &legal, prior: &[] };
+    let eng = Engage { p: &p, center: &reg, cert: &cert, plan: &[], m: &m, legal: &legal, prior: &[], ring_spans: &[], ring: 0 };
     let first = Seg::Line(vec![Point2::new(-3.0, 30.0)]);
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     wall_arc_to(&mut b, &eng, &mut None, Point2::new(-10.0, 30.0), 36.5, 40.5, 0, p.retract_z, Some(&first)).expect("wall_arc_to");

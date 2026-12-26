@@ -33,6 +33,8 @@ mod lead_height;
 mod helix_link;
 #[path = "contour_avoid_ring_start/helix_next_level.rs"]
 mod helix_next_level;
+#[path = "contour_avoid_ring_start/helix_island_rings.rs"]
+mod helix_island_rings;
 #[path = "contour_avoid_ring_start/perpendicular_lead.rs"]
 mod perpendicular_lead;
 

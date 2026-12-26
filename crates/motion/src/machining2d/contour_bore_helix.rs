@@ -40,9 +40,21 @@ pub(super) fn helix_onto(
     leg: Point2,
     from: f64,
 ) -> Option<(Point2, Option<Point2>)> {
-    let Engage { p, center, prior, .. } = *eng;
+    let Engage { p, center, prior, ring_spans, ring, .. } = *eng;
     let a = &p.links.approach;
-    let BoreStep { e2, z, tz, .. } = *s;
+    let BoreStep { e2, z, prev_z, tz, .. } = *s;
+    // #9118: if this ring already opened a helix column on the level above,
+    // keep that exact orbit so a growing `other` set can never move a lower
+    // level out of its opened column into uncut stock.
+    let opened_orbit = s.opened.then(|| ring_orbit(b.moves(), ring_spans, ring, prev_z)).flatten();
+    // #9118: moves already emitted by other rings of the current band.
+    // Excluding the current ring's own moves keeps a lower level of the
+    // same ring from rejecting its own opened orbit or dive link.
+    let other: Vec<Move> = ring_spans
+        .iter()
+        .filter(|&&(ri, _)| ri != ring)
+        .flat_map(|(_, span)| b.moves().get(span.clone()).unwrap_or_default().iter().copied())
+        .collect();
     for r in a.helix_radii(p.helix_radius) {
         let Some(t) = helix_turns(from - z, r, pitch_of(r)) else {
             continue;
@@ -64,14 +76,19 @@ pub(super) fn helix_onto(
             })
         })
         .flatten();
-        // The first site whose helix crosses no feed of an earlier band;
-        // where every site does, the first one (the verifier names it).
-        // Judged over the band's full depth, so each level answers the same.
+        // The first site whose helix crosses no feed of an earlier band or of
+        // another ring in this band (#7158, #9118); where every site does, the
+        // first one (the verifier names it). Judged over the band's full depth,
+        // so each level answers the same. A site this ring already opened on
+        // the level above is never displaced by `other` growing later.
         let top = (p.entry_top() + a.plunge_height.max(0.0)).min(p.clearance_z);
-        let crosses = |&(d, c): &(Point2, Point2)| orbit_crosses(d, c, top, p.bottom_z, prior);
+        let crosses = |&(d, c): &(Point2, Point2)| {
+            let band_other = if opened_orbit == Some((d, c)) { &[][..] } else { &other[..] };
+            orbit_crosses(d, c, top, p.bottom_z, !a.helix_cw, prior, band_other)
+        };
         let mut sites = at_e.chain(earlier).chain(room).peekable();
         let first = sites.peek().copied();
-        let placed = if prior.is_empty() { first } else { sites.find(|s| !crosses(s)).or(first) };
+        let placed = if prior.is_empty() && other.is_empty() { first } else { sites.find(|s| !crosses(s)).or(first) };
         if let Some((d, c)) = placed {
             // #9163: turns are a whole number, so the real drop of one turn is
             // not the same on each level. Over the floor of a turn that drops
@@ -98,6 +115,17 @@ pub(super) fn helix_onto(
     None
 }
 
+/// The `(start, center)` of the helix that `ring` itself landed at `prev_z`
+/// (#9118), so a lower level stays on the exact orbit that opened its column.
+fn ring_orbit(done: &[Move], ring_spans: &[(usize, std::ops::Range<usize>)], ring: usize, prev_z: f64) -> Option<(Point2, Point2)> {
+    ring_spans.iter().rev().filter(|&&(ri, _)| ri == ring).find_map(|(_, span)| {
+        done.get(span.clone())?.iter().rev().find_map(|m| {
+            let arc = m.arc.as_ref().filter(|_| m.kind == MoveKind::Feed && m.to.z < m.from.z && (m.to.z - prev_z).abs() <= 1e-6)?;
+            Some((Point2::new(m.to.x, m.to.y), Point2::new(arc.center.x, arc.center.y)))
+        })
+    })
+}
+
 /// The drop of one turn of the last helix that landed over `z` on the orbit
 /// about `c` through `d` (#9163): the slope of the floor that the next helix
 /// on this orbit meets. `None` where no level above flew the orbit.
@@ -114,14 +142,17 @@ fn floor_drop(done: &[Move], prior: &[Move], d: Point2, c: Point2, z: f64) -> Op
     Some(2.0 * (last.from.z - last.to.z))
 }
 
-/// Does the circle about `c` through `d` cross a feed of `prior` at any
-/// depth from `top` down to `bottom` (#7158)? Each chord is held over the
-/// whole range, not over the turn that cuts it: the answer is the same for
-/// each level of the band, and it never misses a crossing of one of them.
-fn orbit_crosses(d: Point2, c: Point2, top: f64, bottom: f64, prior: &[Move]) -> bool {
+/// Does the circle about `c` through `d` cross a feed of `prior` or `other` at
+/// any depth from `top` down to `bottom` (#7158, #9118)? Each chord is held
+/// over the whole range, not over the turn that cuts it: the answer is the
+/// same for each level of the band, and it never misses a crossing of one of
+/// them.
+fn orbit_crosses(d: Point2, c: Point2, top: f64, bottom: f64, ccw: bool, prior: &[Move], other: &[Move]) -> bool {
     let mut orbit = PathBuilder::new(Point3::new(d.x, d.y, top));
-    helix_closed(&mut orbit, d, c, top, bottom, 1.0, 1.0, true);
-    orbit.moves().iter().flat_map(|m| m.chords(ARC_FIT_TOL)).any(|(a0, a1)| seg_crosses_prior(a0, a1, top, bottom, prior))
+    helix_closed(&mut orbit, d, c, top, bottom, 1.0, 1.0, ccw);
+    orbit.moves().iter().flat_map(|m| m.chords(ARC_FIT_TOL)).any(|(a0, a1)| {
+        seg_crosses_prior(a0, a1, top, bottom, prior) || seg_crosses_prior(a0, a1, top, bottom, other)
+    })
 }
 
 /// The helix orbits of `prior` of radius `r` (#7158): `(start, center)`

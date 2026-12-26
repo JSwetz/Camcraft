@@ -30,6 +30,11 @@ pub(super) struct Engage<'a> {
     /// #7158: the moves of the radial bands cut before this one; a later
     /// band's helix keeps off their feeds (`contour_bore::helix_onto`).
     pub prior: &'a [crate::cl::Move],
+    /// #9118: move index spans on the current band's `PathBuilder`, tagged by
+    /// ring index; `helix_onto` keeps off feeds of other rings in this band.
+    pub ring_spans: &'a [(usize, std::ops::Range<usize>)],
+    /// #9118: index of the ring currently being emitted.
+    pub ring: usize,
 }
 
 /// One window's leads, `plan_leads`' answer - unless the window is a

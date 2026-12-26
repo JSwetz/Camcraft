@@ -58,6 +58,7 @@ pub(super) fn emit_band_avoid(
     let mut prior_at_z: (f64, Vec<Vec<Point2>>) = (f64::NAN, Vec::new());
     let mut unclipped_last: Vec<bool> = vec![false; band.loops.len()];
     let mut last_arc: Vec<Option<OpenedArc>> = vec![None; band.loops.len()];
+    let mut ring_spans: Vec<(usize, std::ops::Range<usize>)> = Vec::new(); // #9118: moves per ring in this band
 
     let mut whole = super::tab_leads::CutLeads::default();
     let is_tabbed = |z: f64| p.tab_count > 0 && z < p.bottom_z + p.tab_height;
@@ -69,6 +70,7 @@ pub(super) fn emit_band_avoid(
 
     for (si, &(z, li)) in sched.iter().enumerate() {
         crate::cancel::check()?; // #6956: a cancelled job stops at the next ring
+        let ring_start = b.moves_len();
         let l = &band.loops[li];
         let tabbed = is_tabbed(z);
         let hop_z = if tabbed { hop.max(p.bottom_z + p.tab_height) } else { hop };
@@ -134,6 +136,7 @@ pub(super) fn emit_band_avoid(
                         &ko_cut, &ko_entry, &center_avoid, &cert_avoid, &m, &mut prior_at_z.1, &mut dives, &mut last_leads, sink,
                     )?;
                 }
+                ring_spans.push((li, ring_start..b.moves_len()));
                 continue;
             }
             Clip::Unclipped => {}
@@ -157,6 +160,7 @@ pub(super) fn emit_band_avoid(
                         b, &seated, z, hop_z, inside, (tabbed, first_tabbed), rzi == 0, p, band, &legal_cut, &legal_entry,
                         &ko_cut, &ko_entry, &center_avoid, &cert_avoid, &m, &mut prior_at_z.1, &mut dives, &mut last_leads, sink,
                     )?;
+                    ring_spans.push((li, ring_start..b.moves_len()));
                     continue;
                 }
             }
@@ -251,7 +255,7 @@ pub(super) fn emit_band_avoid(
                 }
             }
 
-            let eng = Engage { p, center: &center_avoid, cert: &cert_avoid, plan: &band.plan, m: &m, legal: &legal_entry, prior: &band.prior };
+            let eng = Engage { p, center: &center_avoid, cert: &cert_avoid, plan: &band.plan, m: &m, legal: &legal_entry, prior: &band.prior, ring_spans: &ring_spans, ring: li };
             let use_inside = inside && center_avoid.contains(e2);
             let above = if rzi == 0 { p.clearance_z } else { rz[rzi - 1] };
             // #9037: a later band's leads, as `contour::emit_band`.
@@ -375,6 +379,7 @@ pub(super) fn emit_band_avoid(
             prior_at_z.1.push(poly);
             prior_at_z.1.push(flatten(end, &lead_off));
         }
+        ring_spans.push((li, ring_start..b.moves_len()));
     }
     Ok(())
 }
