@@ -91,7 +91,7 @@ fn readout(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
             units::len(row.rapid_mm, u, 2),
             mins(row.cut_min),
             mins(row.rapid_min),
-            mins(row.minutes),
+            format_est_min(row.minutes, row.rotary_rate_missing),
         ];
         cells.push((format!("{} {}", c[0], c[7]), c));
         for op in &row.ops {
@@ -128,19 +128,38 @@ fn readout(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
             }
         }
     });
-    ui.label(format!(
-        "Setup total: est {} min",
-        camcraft_app::setup_sheet::minutes(camcraft_app::tool_list::setup_minutes(
-            &state.world,
-            ctx
-        )),
+    let missing_rotary_rate = rows.iter().any(|r| r.rotary_rate_missing);
+    ui.label(setup_total_text(
+        camcraft_app::tool_list::setup_minutes(&state.world, ctx),
+        missing_rotary_rate,
     ));
+}
+
+/// Format an `Est (min)` table cell, noting when a rotary axis has no
+/// stated rate (#9207).
+fn format_est_min(min: f64, rotary_rate_missing: bool) -> String {
+    let base = camcraft_app::setup_sheet::minutes(min);
+    if rotary_rate_missing {
+        format!("{base} ({})", crate::operation_state::ROTARY_RATE_MISSING_TAG)
+    } else {
+        base
+    }
+}
+
+/// Format the setup total line under the time-and-travel table (#9207).
+pub(super) fn setup_total_text(minutes: f64, rotary_rate_missing: bool) -> String {
+    let base = format!("Setup total: est {} min", camcraft_app::setup_sheet::minutes(minutes));
+    if rotary_rate_missing {
+        format!("{base} - {}", op_time::ROTARY_RATE_MISSING_NOTE)
+    } else {
+        base
+    }
 }
 
 /// One operation's line under its tool (#6108): its travel and minutes
 /// when current; "stale" for a cached path that is not current, "-" with
 /// no path at all - never a 0 for a time that is not known.
-fn op_cells(state: &State, op: &str) -> [String; 8] {
+pub(super) fn op_cells(state: &State, op: &str) -> [String; 8] {
     let w = &state.world;
     let e = model::find_by_name(w, op);
     let name = format!("  {op}");
@@ -148,7 +167,7 @@ fn op_cells(state: &State, op: &str) -> [String; 8] {
         Some(t) => {
             let mins = camcraft_app::setup_sheet::minutes;
             let u = state.units();
-            [name, String::new(), String::new(), units::len(t.cut_mm, u, 2), units::len(t.rapid_mm, u, 2), mins(t.cut_s / 60.0), mins(t.rapid_s / 60.0), mins(t.secs() / 60.0)]
+            [name, String::new(), String::new(), units::len(t.cut_mm, u, 2), units::len(t.rapid_mm, u, 2), mins(t.cut_s / 60.0), mins(t.rapid_s / 60.0), format_est_min(t.secs() / 60.0, t.rotary_rate_missing)]
         }
         None => {
             let word = if e.is_some_and(|e| op_time::cached(w, &e).is_some()) { "stale" } else { "-" };

@@ -41,8 +41,29 @@ fn rotary_unit_axis(a: &AxisLimits) -> Option<[f64; 3]> {
     }
 }
 
-/// Digest of the rotary fields of `machine` that [`RotaryTracker`] reads,
-/// for keying [`crate::op_time_memo`].
+/// Hash an optional bool with a 3-state tag (`None`, `false`, `true`).
+fn hash_opt_bool(h: &mut impl Hasher, v: Option<bool>) {
+    h.write_u8(match v {
+        None => 0,
+        Some(false) => 1,
+        Some(true) => 2,
+    });
+}
+
+/// Hash an optional rotary sign convention.
+fn hash_opt_sign(h: &mut impl Hasher, sc: Option<crate::machine::RotarySignConvention>) {
+    match sc {
+        None => h.write_u8(0),
+        Some(c) => {
+            h.write_u8(1);
+            h.write(c.word().as_bytes());
+            h.write_u8(0);
+        }
+    }
+}
+
+/// Digest of the rotary fields of `machine` that [`RotaryTracker`] and
+/// [`JointTrack`] read, for keying [`crate::op_time_memo`].
 pub(crate) fn machine_rotary_digest(machine: Option<&Machine>) -> u64 {
     let mut h = std::hash::DefaultHasher::new();
     let Some(m) = machine else {
@@ -50,6 +71,7 @@ pub(crate) fn machine_rotary_digest(machine: Option<&Machine>) -> u64 {
         return h.finish();
     };
     h.write_u8(1);
+    hash_opt_sign(&mut h, m.sign_convention);
     for a in m.axes.iter().filter(|a| a.rotary) {
         for b in a.name.bytes() {
             h.write_u8(b.to_ascii_uppercase());
@@ -70,6 +92,26 @@ pub(crate) fn machine_rotary_digest(machine: Option<&Machine>) -> u64 {
                 h.write_u8(1);
                 h.write_u64(lo.to_bits());
                 h.write_u64(hi.to_bits());
+            }
+            None => h.write_u8(0),
+        }
+        hash_opt_bool(&mut h, a.turns_part);
+        match a.parent.as_deref() {
+            Some(p) => {
+                h.write_u8(1);
+                for b in p.bytes() {
+                    h.write_u8(b.to_ascii_uppercase());
+                }
+                h.write_u8(0);
+            }
+            None => h.write_u8(0),
+        }
+        hash_opt_bool(&mut h, a.rollover);
+        hash_opt_sign(&mut h, a.sign_convention);
+        match a.chain_order {
+            Some(order) => {
+                h.write_u8(1);
+                h.write_u32(order);
             }
             None => h.write_u8(0),
         }

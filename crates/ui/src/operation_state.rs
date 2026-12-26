@@ -335,14 +335,27 @@ pub(crate) fn chip_tail(state: &crate::state::State, e: &Entity) -> String {
     })
 }
 
+/// Short tag appended to UI time estimates when a cutting move turns a
+/// rotary axis whose rate is not stated in the machine file (#9207).
+pub const ROTARY_RATE_MISSING_TAG: &str = "rotary rate not stated";
+
 /// #6108: the operation's estimated time, "est 0:48", by the tool list's
 /// law (`camcraft_app::op_time`). Only a current word (up to date, review,
 /// post refused) shows one; a stale, failed, blocked or never-generated
-/// operation shows no time, not 0.
+/// operation shows no time, not 0. When a rotary has no stated rate
+/// (#9207), appends [`ROTARY_RATE_MISSING_TAG`] instead of a silent short
+/// time.
 #[must_use]
 pub fn estimate_text(w: &World, e: &Entity, word: Word) -> Option<String> {
     if !matches!(word, Word::UpToDate | Word::Review | Word::PostRefused) {
         return None;
     }
-    camcraft_app::op_time::estimate(w, e).map(|t| format!("est {}", camcraft_app::op_time::clock(t.secs())))
+    camcraft_app::op_time::estimate(w, e).map(|t| {
+        let clock = camcraft_app::op_time::clock(t.secs());
+        if t.rotary_rate_missing {
+            format!("est {clock} ({ROTARY_RATE_MISSING_TAG})")
+        } else {
+            format!("est {clock}")
+        }
+    })
 }
