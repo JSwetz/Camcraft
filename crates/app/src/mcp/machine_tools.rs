@@ -141,11 +141,11 @@ fn edit_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     }
     match target {
         None => {
-            let cmd = LoadMachine::new(w, path, Some(next)).map_err(cmd_err)?;
+            let cmd = LoadMachine::edited(w, path, next).map_err(cmd_err)?;
             env.session.execute(cmd);
         }
         Some(s) => {
-            let cmd = SetSetupMachine::new(w, s, Some((path, Some(next)))).map_err(cmd_err)?;
+            let cmd = SetSetupMachine::edited(w, s, path, next).map_err(cmd_err)?;
             env.session.execute(cmd);
         }
     }

@@ -106,26 +106,27 @@ impl MachineEntry {
             };
             return Some(format!("fails validation - {first}{more}"));
         }
-        let (mounted_path, mounted_machine) = super::of(world);
-        if mounted_path == self.source.mount_path() && mounted_machine == self.machine {
+        let mounted = super::def_of(world);
+        if mounted.path == self.source.mount_path() && (mounted.edited || mounted.machine == self.machine) {
             return Some("it is already this setup's machine".to_owned());
         }
         None
     }
 
     /// Whether this valid entry is mounted on the active setup with
-    /// different content on disk (#8745).
+    /// different content on disk (#8745). An in-project edited copy is kept
+    /// and never marked as changed on disk.
     #[must_use]
     pub fn changed_on_disk(&self, world: &World) -> bool {
-        let (path, mounted) = super::of(world);
-        self.differs_from(&path, mounted.as_ref())
+        let mounted = super::def_of(world);
+        self.differs_from(&mounted.path, mounted.machine.as_ref(), mounted.edited)
     }
 
     /// Whether this valid entry matches `mounted_path` with content that
-    /// differs from `mounted` (#8745).
+    /// differs from an unedited `mounted` copy (#8745).
     #[must_use]
-    pub fn differs_from(&self, mounted_path: &str, mounted: Option<&super::Machine>) -> bool {
-        if !self.is_valid() || mounted_path.is_empty() || mounted_path != self.source.mount_path() {
+    pub fn differs_from(&self, mounted_path: &str, mounted: Option<&super::Machine>, mounted_edited: bool) -> bool {
+        if mounted_edited || !self.is_valid() || mounted_path.is_empty() || mounted_path != self.source.mount_path() {
             return false;
         }
         match (&self.machine, mounted) {
@@ -135,17 +136,22 @@ impl MachineEntry {
     }
 
     /// What changes between the active setup's mounted copy and this file
-    /// on disk (`label`, `detail`), empty when unchanged (#8745).
+    /// on disk (`label`, `detail`), empty when unchanged or edited in-project (#8745).
     #[must_use]
     pub fn disk_diff(&self, world: &World) -> Vec<(String, String)> {
-        let (path, mounted) = super::of(world);
-        self.diff_from(&path, mounted.as_ref())
+        let mounted = super::def_of(world);
+        self.diff_from(&mounted.path, mounted.machine.as_ref(), mounted.edited)
     }
 
-    /// [`Self::disk_diff`] against a pre-read mount (`mounted_path`, `mounted`).
+    /// [`Self::disk_diff`] against a pre-read mount (`mounted_path`, `mounted`, `mounted_edited`).
     #[must_use]
-    pub fn diff_from(&self, mounted_path: &str, mounted: Option<&super::Machine>) -> Vec<(String, String)> {
-        if !self.differs_from(mounted_path, mounted) {
+    pub fn diff_from(
+        &self,
+        mounted_path: &str,
+        mounted: Option<&super::Machine>,
+        mounted_edited: bool,
+    ) -> Vec<(String, String)> {
+        if !self.differs_from(mounted_path, mounted, mounted_edited) {
             return Vec::new();
         }
         match (mounted, &self.machine) {

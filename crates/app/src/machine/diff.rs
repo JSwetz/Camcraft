@@ -3,37 +3,44 @@
 //! Provenance: our own summary over [`Machine`] and [`AxisLimits`]; no vendor
 //! material involved.
 
-use super::{Coolant, Machine};
+use super::{AxisDirection, Coolant, Machine};
 use camcraft_post::post::CoolantMode;
 
 const UNSTATED: &str = "not stated";
 
 /// Describe what changes from `before` (the setup's mounted copy) to `after`
 /// (the file on disk) as `(label, detail)` rows. Empty when the two are equal.
+///
+/// Structural guarantee: every named field checked below is written from
+/// `after` into a scratch copy of `before`. If the scratch copy still differs
+/// from `after` at the end, `"Other settings: updated"` is added so no changed
+/// field on [`Machine`] can ever be silently dropped.
 #[must_use]
 pub fn describe(before: &Machine, after: &Machine) -> Vec<(String, String)> {
     if before == after {
         return Vec::new();
     }
     let inch = after.units.as_deref() == Some("inch");
+    let mut covered = before.clone();
     let mut out = Vec::new();
 
-    diff_axes(before, after, inch, &mut out);
-    diff_spindle(before, after, inch, &mut out);
-    diff_coolants(before, after, &mut out);
-    diff_general_and_tooling(before, after, inch, &mut out);
+    diff_axes(&mut covered, after, inch, &mut out);
+    diff_spindle(&mut covered, after, inch, &mut out);
+    diff_coolants(&mut covered, after, &mut out);
+    diff_general_and_tooling(&mut covered, after, inch, &mut out);
 
-    if out.is_empty() {
+    if covered != *after {
         out.push(("Other settings".to_owned(), "updated".to_owned()));
     }
     out
 }
 
-fn diff_axes(before: &Machine, after: &Machine, inch: bool, out: &mut Vec<(String, String)>) {
+fn diff_axes(covered: &mut Machine, after: &Machine, inch: bool, out: &mut Vec<(String, String)>) {
     for a in &after.axes {
-        let Some(b) = before.axes.iter().find(|x| x.name == a.name) else {
+        let Some(b) = covered.axes.iter_mut().find(|x| x.name == a.name) else {
             let kind = if a.rotary { "rotary" } else { "linear" };
             out.push(("Axes".to_owned(), format!("added {} ({kind})", a.name)));
+            covered.axes.push(a.clone());
             continue;
         };
         let (dist, rate, scale) = if a.rotary {
@@ -43,86 +50,115 @@ fn diff_axes(before: &Machine, after: &Machine, inch: bool, out: &mut Vec<(Strin
         } else {
             ("mm", "mm/min", 1.0)
         };
-        let mut noted = false;
         if b.travel != a.travel {
             out.push((
                 format!("{} travel", a.name),
                 format!("{} -> {}", fmt_range(b.travel, dist, scale), fmt_range(a.travel, dist, scale)),
             ));
-            noted = true;
+            b.travel = a.travel;
         }
         if b.stroke != a.stroke {
             out.push((
                 format!("{} stroke", a.name),
                 format!("{} -> {}", fmt_opt(b.stroke, dist, scale), fmt_opt(a.stroke, dist, scale)),
             ));
-            noted = true;
+            b.stroke = a.stroke;
         }
         if b.feed != a.feed {
             out.push((
                 format!("{} feed", a.name),
                 format!("{} -> {}", fmt_opt(b.feed, rate, scale), fmt_opt(a.feed, rate, scale)),
             ));
-            noted = true;
+            b.feed = a.feed;
         }
         if b.rapid != a.rapid {
             out.push((
                 format!("{} rapid", a.name),
                 format!("{} -> {}", fmt_opt(b.rapid, rate, scale), fmt_opt(a.rapid, rate, scale)),
             ));
-            noted = true;
+            b.rapid = a.rapid;
         }
-        if !noted && b != a {
-            out.push((format!("{} axis", a.name), "updated".to_owned()));
+        if b.direction != a.direction {
+            out.push((
+                format!("{} direction", a.name),
+                format!("{} -> {}", fmt_direction(b.direction), fmt_direction(a.direction)),
+            ));
+            b.direction = a.direction;
+        }
+        if *b != *a {
+            out.push((format!("{} other settings", a.name), "updated".to_owned()));
+            *b = a.clone();
         }
     }
-    for b in &before.axes {
-        if !after.axes.iter().any(|a| a.name == b.name) {
+    covered.axes.retain(|b| {
+        if after.axes.iter().any(|a| a.name == b.name) {
+            true
+        } else {
             out.push(("Axes".to_owned(), format!("removed {}", b.name)));
+            false
         }
+    });
+    if covered.safe_retract_z != after.safe_retract_z {
+        let (unit, scale) = if inch { ("in", 1.0 / 25.4) } else { ("mm", 1.0) };
+        out.push((
+            "Z safe retract".to_owned(),
+            format!(
+                "{} -> {}",
+                fmt_opt(covered.safe_retract_z, unit, scale),
+                fmt_opt(after.safe_retract_z, unit, scale),
+            ),
+        ));
+        covered.safe_retract_z = after.safe_retract_z;
     }
 }
 
-fn diff_spindle(before: &Machine, after: &Machine, inch: bool, out: &mut Vec<(String, String)>) {
-    if before.spindle_min != after.spindle_min || before.spindle_max != after.spindle_max {
+fn diff_spindle(covered: &mut Machine, after: &Machine, inch: bool, out: &mut Vec<(String, String)>) {
+    if covered.spindle_min != after.spindle_min || covered.spindle_max != after.spindle_max {
         out.push((
             "Spindle speed".to_owned(),
-            format!("{} -> {}", fmt_spindle_speed(before), fmt_spindle_speed(after)),
+            format!("{} -> {}", fmt_spindle_speed(covered), fmt_spindle_speed(after)),
         ));
+        covered.spindle_min = after.spindle_min;
+        covered.spindle_max = after.spindle_max;
     }
-    if before.spindle_power != after.spindle_power {
+    if covered.spindle_power != after.spindle_power {
         out.push((
             "Spindle power".to_owned(),
-            format!("{} -> {}", fmt_opt(before.spindle_power, "kW", 1.0), fmt_opt(after.spindle_power, "kW", 1.0)),
+            format!("{} -> {}", fmt_opt(covered.spindle_power, "kW", 1.0), fmt_opt(after.spindle_power, "kW", 1.0)),
         ));
+        covered.spindle_power = after.spindle_power;
     }
-    if before.spindle_ranges != after.spindle_ranges {
+    if covered.spindle_ranges != after.spindle_ranges {
         out.push((
             "Spindle ranges".to_owned(),
-            format!("{} -> {}", fmt_ranges(&before.spindle_ranges), fmt_ranges(&after.spindle_ranges)),
+            format!("{} -> {}", fmt_ranges(&covered.spindle_ranges), fmt_ranges(&after.spindle_ranges)),
         ));
+        covered.spindle_ranges = after.spindle_ranges.clone();
     }
-    if before.rigid_tapping != after.rigid_tapping {
+    if covered.rigid_tapping != after.rigid_tapping {
         out.push((
             "Rigid tapping".to_owned(),
-            format!("{} -> {}", fmt_bool(before.rigid_tapping), fmt_bool(after.rigid_tapping)),
+            format!("{} -> {}", fmt_bool(covered.rigid_tapping), fmt_bool(after.rigid_tapping)),
         ));
+        covered.rigid_tapping = after.rigid_tapping;
     }
-    if before.spindle_orientation != after.spindle_orientation {
+    if covered.spindle_orientation != after.spindle_orientation {
         out.push((
             "Spindle orientation".to_owned(),
-            format!("{} -> {}", fmt_bool(before.spindle_orientation), fmt_bool(after.spindle_orientation)),
+            format!("{} -> {}", fmt_bool(covered.spindle_orientation), fmt_bool(after.spindle_orientation)),
         ));
+        covered.spindle_orientation = after.spindle_orientation;
     }
-    if before.spindles != after.spindles {
+    if covered.spindles != after.spindles {
         out.push((
             "Spindles".to_owned(),
-            format!("{} -> {}", fmt_usize(before.spindles), fmt_usize(after.spindles)),
+            format!("{} -> {}", fmt_usize(covered.spindles), fmt_usize(after.spindles)),
         ));
+        covered.spindles = after.spindles;
     }
-    if before.spindle_d != after.spindle_d
-        || before.spindle_len != after.spindle_len
-        || before.spindle_nose_only != after.spindle_nose_only
+    if covered.spindle_d != after.spindle_d
+        || covered.spindle_len != after.spindle_len
+        || covered.spindle_nose_only != after.spindle_nose_only
     {
         let (unit, scale) = if inch { ("in", 1.0 / 25.4) } else { ("mm", 1.0) };
         let body = |m: &Machine| {
@@ -133,66 +169,105 @@ fn diff_spindle(before: &Machine, after: &Machine, inch: bool, out: &mut Vec<(St
                 fmt_opt(m.spindle_len, unit, scale),
             )
         };
-        out.push(("Spindle body".to_owned(), format!("{} -> {}", body(before), body(after))));
+        out.push(("Spindle body".to_owned(), format!("{} -> {}", body(covered), body(after))));
+        covered.spindle_d = after.spindle_d;
+        covered.spindle_len = after.spindle_len;
+        covered.spindle_nose_only = after.spindle_nose_only;
     }
-    if before.spindle_direction_output != after.spindle_direction_output
-        || before.fine_bore_shift != after.fine_bore_shift
+    if covered.spindle_direction_output != after.spindle_direction_output
+        || covered.fine_bore_shift != after.fine_bore_shift
     {
         out.push(("Spindle".to_owned(), "updated".to_owned()));
+        covered.spindle_direction_output = after.spindle_direction_output;
+        covered.fine_bore_shift = after.fine_bore_shift.clone();
     }
 }
 
-fn diff_coolants(before: &Machine, after: &Machine, out: &mut Vec<(String, String)>) {
-    if before.coolants != after.coolants {
+fn diff_coolants(covered: &mut Machine, after: &Machine, out: &mut Vec<(String, String)>) {
+    if covered.coolants != after.coolants {
         out.push((
             "Coolants".to_owned(),
-            format!("{} -> {}", fmt_coolants(&before.coolants), fmt_coolants(&after.coolants)),
+            format!("{} -> {}", fmt_coolants(&covered.coolants), fmt_coolants(&after.coolants)),
         ));
+        covered.coolants = after.coolants.clone();
     }
-    if before.default_coolant != after.default_coolant {
+    if covered.default_coolant != after.default_coolant {
         out.push((
             "Default coolant".to_owned(),
             format!(
                 "{} -> {}",
-                fmt_default_coolant(before.default_coolant),
+                fmt_default_coolant(covered.default_coolant),
                 fmt_default_coolant(after.default_coolant),
             ),
         ));
+        covered.default_coolant = after.default_coolant;
     }
 }
 
-fn diff_general_and_tooling(before: &Machine, after: &Machine, inch: bool, out: &mut Vec<(String, String)>) {
-    if before.model != after.model {
-        out.push(("Model".to_owned(), format!("{} -> {}", fmt_text(&before.model), fmt_text(&after.model))));
+fn diff_general_and_tooling(covered: &mut Machine, after: &Machine, inch: bool, out: &mut Vec<(String, String)>) {
+    if covered.model != after.model {
+        out.push(("Model".to_owned(), format!("{} -> {}", fmt_text(&covered.model), fmt_text(&after.model))));
+        covered.model = after.model.clone();
     }
-    if before.vendor != after.vendor {
-        out.push(("Vendor".to_owned(), format!("{} -> {}", fmt_text(&before.vendor), fmt_text(&after.vendor))));
+    if covered.vendor != after.vendor {
+        out.push(("Vendor".to_owned(), format!("{} -> {}", fmt_text(&covered.vendor), fmt_text(&after.vendor))));
+        covered.vendor = after.vendor.clone();
     }
-    if before.kind != after.kind {
-        out.push(("Kind".to_owned(), format!("{} -> {}", fmt_str(before.kind.as_deref()), fmt_str(after.kind.as_deref()))));
+    if covered.kind != after.kind {
+        out.push((
+            "Kind".to_owned(),
+            format!("{} -> {}", fmt_str(covered.kind.as_deref()), fmt_str(after.kind.as_deref())),
+        ));
+        covered.kind = after.kind.clone();
     }
-    if before.units != after.units {
+    if covered.units != after.units {
         let unit = |u: Option<&str>| if u == Some("inch") { "inch" } else { "mm" };
-        out.push(("Length unit".to_owned(), format!("{} -> {}", unit(before.units.as_deref()), unit(after.units.as_deref()))));
+        out.push((
+            "Length unit".to_owned(),
+            format!("{} -> {}", unit(covered.units.as_deref()), unit(after.units.as_deref())),
+        ));
+        covered.units = after.units.clone();
     }
-    if before.post != after.post {
-        out.push(("Post".to_owned(), format!("{} -> {}", fmt_str(before.post.as_deref()), fmt_str(after.post.as_deref()))));
+    if covered.post != after.post {
+        out.push((
+            "Post".to_owned(),
+            format!("{} -> {}", fmt_str(covered.post.as_deref()), fmt_str(after.post.as_deref())),
+        ));
+        covered.post = after.post.clone();
     }
     let (len_unit, scale) = if inch { ("in", 1.0 / 25.4) } else { ("mm", 1.0) };
-    if before.max_tool_length != after.max_tool_length {
+    if covered.max_tool_length != after.max_tool_length {
         out.push((
             "Max tool length".to_owned(),
-            format!("{} -> {}", fmt_opt(before.max_tool_length, len_unit, scale), fmt_opt(after.max_tool_length, len_unit, scale)),
+            format!(
+                "{} -> {}",
+                fmt_opt(covered.max_tool_length, len_unit, scale),
+                fmt_opt(after.max_tool_length, len_unit, scale),
+            ),
         ));
+        covered.max_tool_length = after.max_tool_length;
     }
-    if before.max_tool_diameter != after.max_tool_diameter {
+    if covered.max_tool_diameter != after.max_tool_diameter {
         out.push((
             "Max tool diameter".to_owned(),
-            format!("{} -> {}", fmt_opt(before.max_tool_diameter, len_unit, scale), fmt_opt(after.max_tool_diameter, len_unit, scale)),
+            format!(
+                "{} -> {}",
+                fmt_opt(covered.max_tool_diameter, len_unit, scale),
+                fmt_opt(after.max_tool_diameter, len_unit, scale),
+            ),
         ));
+        covered.max_tool_diameter = after.max_tool_diameter;
     }
-    if before.tool_count != after.tool_count {
-        out.push(("Tools".to_owned(), format!("{} -> {}", fmt_usize(before.tool_count), fmt_usize(after.tool_count))));
+    if covered.tool_count != after.tool_count {
+        out.push(("Tools".to_owned(), format!("{} -> {}", fmt_usize(covered.tool_count), fmt_usize(after.tool_count))));
+        covered.tool_count = after.tool_count;
+    }
+}
+
+fn fmt_direction(dir: AxisDirection) -> &'static str {
+    match dir {
+        AxisDirection::Standard => "standard (+1)",
+        AxisDirection::Inverted => "inverted (-1)",
     }
 }
 

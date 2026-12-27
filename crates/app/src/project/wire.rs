@@ -258,8 +258,8 @@ pub fn collect(world: &World) -> ProjectFile {
         // the mm/units law again: only a loaded machine pays for
         // saying so, and an absent key is the mute state verbatim.
         machine: {
-            let (path, m) = crate::machine::document_of(world);
-            m.map(|machine| MachineDto { path, machine })
+            let def = crate::setup_mount::document_machine_def(world);
+            def.machine.map(|machine| MachineDto { path: def.path, machine, edited: def.edited })
         },
         // The raw singleton, not the resolved one: a document where the
         // user never chose a setup writes no key, exactly like the mm

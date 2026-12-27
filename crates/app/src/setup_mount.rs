@@ -34,13 +34,19 @@ use crate::model;
 use crate::schema::{ActiveSetup, MachineDef, Name, PostRef, SetupDef};
 use crate::setup;
 
+/// The document's machine record as stored (the singleton), including
+/// whether the mounted copy was edited in-project (#8745).
+#[must_use]
+pub fn document_machine_def(world: &World) -> MachineDef {
+    world.try_get::<&MachineDef>(|d| d.clone()).unwrap_or_default()
+}
+
 /// The document's machine as stored (the singleton), what setups that
 /// own no machine follow. `("", None)` when none was ever loaded.
 #[must_use]
 pub fn document_machine(world: &World) -> (String, Option<Machine>) {
-    world
-        .try_get::<&MachineDef>(|d| (d.path.clone(), d.machine.clone()))
-        .unwrap_or_default()
+    let d = document_machine_def(world);
+    (d.path, d.machine)
 }
 
 /// The document's post as stored (the singleton).
@@ -49,15 +55,20 @@ pub fn document_post(world: &World) -> PostRef {
     world.try_get::<&PostRef>(|p| p.clone()).unwrap_or_default()
 }
 
+/// The machine record a declared setup context mounts: its own, else
+/// the document's (#8745).
+#[must_use]
+pub fn machine_def_of(world: &World, declared: Option<&str>) -> MachineDef {
+    own_machine(world, declared).unwrap_or_else(|| document_machine_def(world))
+}
+
 /// The machine a declared setup context mounts: its own, else the
 /// document's. `None` resolves to the first setup (the implicit-setup
 /// law); a document without setups mounts the document's machine.
 #[must_use]
 pub fn machine_of(world: &World, declared: Option<&str>) -> (String, Option<Machine>) {
-    match own_machine(world, declared) {
-        Some(m) => (m.path, m.machine),
-        None => document_machine(world),
-    }
+    let d = machine_def_of(world, declared);
+    (d.path, d.machine)
 }
 
 /// The post a declared setup context runs: its own, else the document's.
@@ -190,6 +201,8 @@ pub struct MachineUse {
     pub mounted: String,
     /// The active setup's mounted machine definition, if any (#8745).
     pub mounted_machine: Option<Machine>,
+    /// Whether the active setup's mounted machine copy was edited in-project (#8745).
+    pub mounted_edited: bool,
     /// The document's machine, then each setup's own.
     pub paths: Vec<String>,
     active: Option<String>,
@@ -209,10 +222,11 @@ impl MachineUse {
         });
         let own = setups.iter().filter_map(|(_, _, path)| path.clone());
         let paths = std::iter::once(document.clone()).chain(own).filter(|p| !p.is_empty()).collect();
-        let (mounted, mounted_machine) = crate::machine::of(world);
+        let mounted = crate::machine::def_of(world);
         Self {
-            mounted,
-            mounted_machine,
+            mounted: mounted.path,
+            mounted_machine: mounted.machine,
+            mounted_edited: mounted.edited,
             paths,
             active: setup::stored_active(world),
             active_effective: setup::active(world),
@@ -238,7 +252,7 @@ impl MachineUse {
             if self.active_effective.as_deref() == Some(name.0.as_str())
                 && let Some(own) = &def.machine
             {
-                own_matched = Some(own.machine == self.mounted_machine);
+                own_matched = Some(own.machine == self.mounted_machine && own.edited == self.mounted_edited);
             }
             at += 1;
         });
@@ -248,8 +262,8 @@ impl MachineUse {
         match own_matched {
             Some(matched) => matched,
             None => world
-                .try_get::<&MachineDef>(|d| d.machine == self.mounted_machine)
-                .unwrap_or(self.mounted_machine.is_none()),
+                .try_get::<&MachineDef>(|d| d.machine == self.mounted_machine && d.edited == self.mounted_edited)
+                .unwrap_or(self.mounted_machine.is_none() && !self.mounted_edited),
         }
     }
 }

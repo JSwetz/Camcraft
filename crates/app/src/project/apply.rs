@@ -762,7 +762,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // stale singleton from the previous document can never leak in
     // (the units law, restated for the checker's input).
     match file.machine.as_ref() {
-        Some(m) => crate::machine::set(world, &m.path, Some(&m.machine)),
+        Some(m) => crate::machine::set_def(world, &m.path, Some(&m.machine), m.edited),
         None => crate::machine::set(world, "", None),
     }
     // Opening lands the active-setup choice too - including None, so a

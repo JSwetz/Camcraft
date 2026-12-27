@@ -29,6 +29,7 @@ enum MachineVerb<'a> {
     Builtin(&'a str),
     File(&'a Path),
     Mount(String, Option<Box<Machine>>),
+    Edited(String, Box<Machine>),
 }
 
 impl State {
@@ -122,12 +123,14 @@ impl State {
                 MachineVerb::Builtin(n) => SetSetupMachine::builtin(&self.world, &s, n),
                 MachineVerb::File(p) => SetSetupMachine::from_file(&self.world, &s, p),
                 MachineVerb::Mount(p, m) => SetSetupMachine::new(&self.world, &s, Some((p, m.map(|b| *b)))),
+                MachineVerb::Edited(p, m) => SetSetupMachine::edited(&self.world, &s, p, *m),
             }
             .map(|c| self.history.execute(&self.world, c)),
             None => match verb {
                 MachineVerb::Builtin(n) => LoadMachine::builtin(&self.world, n),
                 MachineVerb::File(p) => LoadMachine::from_file(&self.world, p),
                 MachineVerb::Mount(p, m) => LoadMachine::new(&self.world, p, m.map(|b| *b)),
+                MachineVerb::Edited(p, m) => LoadMachine::edited(&self.world, p, *m),
             }
             .map(|c| self.history.execute(&self.world, c)),
         };
@@ -167,7 +170,7 @@ impl State {
 
     /// The machine editor's Apply.
     pub(super) fn mount_edited(&mut self, path: String, m: Machine) {
-        let _ = self.route_machine(MachineVerb::Mount(path, Some(Box::new(m))), "machine edited", "machine edit refused");
+        let _ = self.route_machine(MachineVerb::Edited(path, Box::new(m)), "machine edited", "machine edit refused");
     }
 
     /// The Machines pane's "Use for this setup" (#384): the catalogue
@@ -204,8 +207,8 @@ impl State {
     /// A setup takes its own machine (a copy of the one it mounts now, so
     /// nothing it cuts changes) or follows the document's again.
     pub(super) fn own_machine(&mut self, setup: &str, own: bool) {
-        let next = own.then(|| machine::of_setup(&self.world, Some(setup)));
-        match SetSetupMachine::new(&self.world, setup, next) {
+        let next = own.then(|| setup_mount::machine_def_of(&self.world, Some(setup)));
+        match SetSetupMachine::from_def(&self.world, setup, next) {
             Ok(c) => {
                 self.history.execute(&self.world, c);
                 self.doc_version += 1;

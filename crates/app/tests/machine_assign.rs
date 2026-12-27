@@ -257,3 +257,105 @@ fn editing_a_setups_own_machine_file_allows_update_and_undoes() {
     assert_eq!(machine::of(&world), before);
     let _ = std::fs::remove_file(&file);
 }
+
+/// #8745: an in-project edit to the mounted copy (e.g. spindle max 1234) is
+/// NOT marked "changed on disk", refuses re-assigning from the file, and stays
+/// protected across project save/load; undo restores the unedited mount.
+#[test]
+fn an_in_project_edited_machine_copy_is_kept_and_survives_save_reload() {
+    let world = new_world();
+    let mut history = History::default();
+    let text = rich_mill(150.0, 3000.0, 12_000.0, serde_json::json!([{ "name": "Flood", "mCode": "M8" }]), None);
+    let file = temp_file("in_project_edit", &text);
+    let source = MachineSource::File(file.clone());
+    history.execute(&world, LoadMachine::from_catalogue(&world, &source).expect("mount"));
+
+    let mut copy = machine::of(&world).1.expect("mounted");
+    copy.spindle_max = Some(1234.0);
+    history.execute(&world, LoadMachine::edited(&world, file.display().to_string(), copy).expect("edit copy"));
+
+    let entry = library::MachineEntry::from_file(&file);
+    assert!(!entry.changed_on_disk(&world), "edited copy must not read as changed on disk");
+    assert!(entry.disk_diff(&world).is_empty());
+    assert_eq!(entry.assign_block(&world).as_deref(), Some("it is already this setup's machine"));
+    assert!(LoadMachine::from_catalogue(&world, &source).is_err(), "re-assigning keeps the edited copy");
+    assert_eq!(machine::of(&world).1.as_ref().and_then(|m| m.spindle_max), Some(1234.0));
+
+    let proj = std::env::temp_dir().join(format!("camcraft_machine_assign_edit_{}.camproj", std::process::id()));
+    camcraft_app::project::save(&world, &proj).expect("save project");
+    let reloaded = new_world();
+    camcraft_app::project::load(&reloaded, &proj).expect("reload project");
+    assert!(!entry.changed_on_disk(&reloaded), "edited copy stays protected after reopen");
+    assert_eq!(entry.assign_block(&reloaded).as_deref(), Some("it is already this setup's machine"));
+    assert!(LoadMachine::from_catalogue(&reloaded, &source).is_err());
+    assert_eq!(machine::of(&reloaded).1.as_ref().and_then(|m| m.spindle_max), Some(1234.0));
+    let _ = std::fs::remove_file(&proj);
+
+    assert!(history.undo(&world));
+    assert!(!machine::def_of(&world).edited, "undo restores the unedited mount");
+    assert_eq!(machine::of(&world).1.as_ref().and_then(|m| m.spindle_max), Some(12_000.0));
+    let _ = std::fs::remove_file(&file);
+}
+
+/// #8745: diff lists Z safe retract alongside default_coolant, axis direction
+/// alongside X feed, and fallback "other settings" rows alongside named rows.
+#[test]
+fn diff_reports_safe_retract_direction_and_other_settings_alongside_named_changes() {
+    let base = machine::parse_mch(&rich_mill(
+        150.0,
+        3000.0,
+        12_000.0,
+        serde_json::json!([{ "name": "Flood", "mCode": "M8" }]),
+        None,
+    ))
+    .expect("base machine");
+
+    // 1. default_coolant + Z safe_retract change together.
+    let mut with_retract = base.clone();
+    with_retract.default_coolant = Some(camcraft_app::operation::CoolantMode::Off);
+    with_retract.safe_retract_z = Some(0.0);
+    let rows: Vec<String> = machine::diff::describe(&base, &with_retract).iter().map(|(k, v)| format!("{k}: {v}")).collect();
+    assert!(rows.iter().any(|s| s == "Default coolant: not stated -> Off"), "{rows:?}");
+    assert!(rows.iter().any(|s| s == "Z safe retract: not stated -> 0 mm"), "{rows:?}");
+    assert!(!rows.iter().any(|s| s.contains("Other settings")), "all changes were named: {rows:?}");
+
+    // 2. X feed + X direction change together.
+    let mut with_dir = base.clone();
+    with_dir.axes[0].feed = Some(4500.0);
+    with_dir.axes[0].direction = machine::AxisDirection::Inverted;
+    let rows: Vec<String> = machine::diff::describe(&base, &with_dir).iter().map(|(k, v)| format!("{k}: {v}")).collect();
+    assert!(rows.iter().any(|s| s.contains("X feed") && s.contains("3000") && s.contains("4500")), "{rows:?}");
+    assert!(rows.iter().any(|s| s == "X direction: standard (+1) -> inverted (-1)"), "{rows:?}");
+    assert!(!rows.iter().any(|s| s.contains("other settings") || s.contains("Other settings")), "{rows:?}");
+
+    // 3. Fallback catches unnamed axis & machine fields even alongside named rows.
+    let mut with_unnamed = base.clone();
+    with_unnamed.axes[0].feed = Some(4500.0);
+    with_unnamed.axes[0].resolution = Some(0.001);
+    with_unnamed.default_coolant = Some(camcraft_app::operation::CoolantMode::Off);
+    with_unnamed.path_tolerance = Some(0.02);
+    let rows: Vec<String> = machine::diff::describe(&base, &with_unnamed).iter().map(|(k, v)| format!("{k}: {v}")).collect();
+    assert!(rows.iter().any(|s| s.contains("X feed")), "{rows:?}");
+    assert!(rows.iter().any(|s| s == "X other settings: updated"), "{rows:?}");
+    assert!(rows.iter().any(|s| s == "Default coolant: not stated -> Off"), "{rows:?}");
+    assert!(rows.iter().any(|s| s == "Other settings: updated"), "{rows:?}");
+}
+
+/// #8745: a mounted file edited to an invalid state (min > max) is not marked
+/// "changed on disk" and stays blocked by its validation refusal.
+#[test]
+fn an_invalid_edited_machine_file_is_not_marked_changed_on_disk() {
+    let world = new_world();
+    let mut history = History::default();
+    let file = temp_file("invalid_edit", &mill(-150.0, 150.0));
+    let source = MachineSource::File(file.clone());
+    history.execute(&world, LoadMachine::from_catalogue(&world, &source).expect("mount"));
+
+    std::fs::write(&file, mill(10.0, 5.0)).expect("write invalid travel");
+    let invalid = library::MachineEntry::from_file(&file);
+    assert!(!invalid.is_valid());
+    assert!(!invalid.changed_on_disk(&world), "invalid file must not report changed on disk");
+    assert!(invalid.disk_diff(&world).is_empty());
+    assert!(invalid.assign_block(&world).is_some_and(|w| w.contains("fails validation")));
+    let _ = std::fs::remove_file(&file);
+}

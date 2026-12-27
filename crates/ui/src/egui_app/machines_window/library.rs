@@ -70,8 +70,14 @@ impl Gate {
 /// The primary action now: it runs when a machine is selected and
 /// `assign_block` gives no reason.
 pub(crate) fn gate(state: &State) -> Gate {
-    let picked = selected(&state.machines_pane);
-    let update = picked.is_some_and(|e| e.changed_on_disk(&state.world));
+    let p = &state.machines_pane;
+    let picked = selected(p);
+    let update = p
+        .selected
+        .and_then(|i| p.rows.changed_on_disk(i))
+        .unwrap_or_else(|| {
+            picked.is_some_and(|e| e.differs_from(&p.used.mounted, p.used.mounted_machine.as_ref(), p.used.mounted_edited))
+        });
     let label = match (update, setup::active(&state.world)) {
         (true, Some(s)) => format!("Update {s} from the file"),
         (true, None) => UPDATE_SETUP_FROM_FILE.to_owned(),

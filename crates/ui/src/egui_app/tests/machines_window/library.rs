@@ -16,6 +16,8 @@ use super::*;
 use crate::egui_app::machines_pane::row_label;
 use crate::egui_app::machines_window::{Page, card, library};
 
+#[path = "disk_edit_8745.rs"]
+mod disk_edit_8745;
 #[path = "hosts.rs"]
 mod hosts;
 #[path = "library_pins.rs"]

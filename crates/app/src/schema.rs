@@ -819,6 +819,10 @@ pub struct Units(pub crate::geometry::units::Unit);
 pub struct MachineDef {
     pub path: String,
     pub machine: Option<crate::machine::def::Machine>,
+    /// True when the mounted copy was edited in-project (Machine editor Apply
+    /// or MCP `edit_machine`), so a mismatch with the `.mch` file on disk is
+    /// the user's own edit, not an external disk change (#8745).
+    pub edited: bool,
 }
 
 pub use crate::post_source::PostRef; // moved with its source record (#6542)

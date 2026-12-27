@@ -13,12 +13,12 @@ use flecs_ecs::prelude::World;
 use crate::commands::{Command, CommandError};
 use crate::machine::{self, Machine};
 use crate::post_source::{self, PostSource};
-use crate::schema::PostRef;
+use crate::schema::{MachineDef, PostRef};
 
 #[derive(Debug)]
 pub struct LoadMachine {
-    prev: (String, Option<Machine>),
-    next: (String, Option<Machine>),
+    prev: MachineDef,
+    next: MachineDef,
     /// #6542: the document's post and its source before and after the mount.
     post_prev: (PostRef, PostSource),
     post_next: (PostRef, PostSource),
@@ -29,6 +29,17 @@ impl LoadMachine {
     /// `None` clears the setup - the checker then checks nothing, by
     /// the unstated-limit law, and that is stated, not silent.
     pub fn new(world: &World, path: String, machine: Option<Machine>) -> Result<Self, CommandError> {
+        Self::build(world, path, machine, false)
+    }
+
+    /// Apply an in-project edit to the document's mounted machine copy (#8745).
+    /// Marks the mounted copy as edited so a difference from the `.mch` file on
+    /// disk is not treated as an external disk change.
+    pub fn edited(world: &World, path: String, machine: Machine) -> Result<Self, CommandError> {
+        Self::build(world, path, Some(machine), true)
+    }
+
+    fn build(world: &World, path: String, machine: Option<Machine>, edited: bool) -> Result<Self, CommandError> {
         if let Some(r) = machine.as_ref().and_then(machine::tooling_refusal) {
             return Err(CommandError::Invalid(format!("machine {r}")));
         }
@@ -50,8 +61,8 @@ impl LoadMachine {
                 }
             }
         }
-        let prev = machine::document_of(world);
-        if prev.0 == path && prev.1 == machine {
+        let prev = crate::setup_mount::document_machine_def(world);
+        if prev.path == path && (prev.machine == machine || (prev.edited && !edited)) {
             return Err(CommandError::Invalid(if machine.is_none() {
                 "no machine is loaded".to_owned()
             } else {
@@ -64,7 +75,7 @@ impl LoadMachine {
         let post_next = post_source::after_mount(&post_prev.0, post_prev.1, named.as_deref());
         Ok(Self {
             prev,
-            next: (path, machine),
+            next: MachineDef { path, machine, edited },
             post_prev,
             post_next,
         })
@@ -107,13 +118,13 @@ impl LoadMachine {
 
 impl Command for LoadMachine {
     fn apply(&self, world: &World) {
-        machine::set(world, &self.next.0, self.next.1.as_ref());
+        machine::set_def(world, &self.next.path, self.next.machine.as_ref(), self.next.edited);
         crate::posting::post_set(world, &self.post_next.0);
         post_source::document_set(world, self.post_next.1);
     }
 
     fn invert(&self, world: &World) {
-        machine::set(world, &self.prev.0, self.prev.1.as_ref());
+        machine::set_def(world, &self.prev.path, self.prev.machine.as_ref(), self.prev.edited);
         crate::posting::post_set(world, &self.post_prev.0);
         post_source::document_set(world, self.post_prev.1);
     }

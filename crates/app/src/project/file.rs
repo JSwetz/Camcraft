@@ -574,6 +574,8 @@ pub use post_dto::{PostOptionsDto, ProgramDto};
 pub struct MachineDto {
     pub path: String,
     pub machine: crate::machine::Machine,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub edited: bool,
 }
 
 /// What an entity is, in file terms. Absent means `Model` (the only kind
