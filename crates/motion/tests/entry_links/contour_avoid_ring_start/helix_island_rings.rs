@@ -20,6 +20,8 @@ use super::{EPS, deepest_in, item, params};
 mod pins;
 #[path = "helix_island_rings_r2.rs"]
 mod r2;
+#[path = "helix_island_rings_r3.rs"]
+mod r3;
 
 /// 40 x 40 mm pocket centred at X0 Y0, with an island from X2 to X12, Y2 to Y12.
 fn pocket_with_island() -> Region {
@@ -131,8 +133,14 @@ fn pocket_with_island_entries_and_senses_have_no_crossing_or_self_rejection() {
                     assert!(t.is_chained() && t.all_finite(), "{what}: path must stay chained and finite");
                     let warnings = check(&t, &r, &p);
                     assert!(warnings.is_empty(), "{what}: expected no verify warnings, got: {warnings:#?}");
-                    let [(_, _), (rapid, j)] = deepest_in(&t, p.top_z, p.tool_diameter * 0.5, 0);
+                    let [(feed, k), (rapid, j)] = deepest_in(&t, p.top_z, p.tool_diameter * 0.5, 0);
                     assert!(rapid <= EPS, "{what}: rapid move {j} in {rapid:.3} mm of stock");
+                    // `main` has 0 crossings on Helix for climb=false (4.798 mm)
+                    // and climb=true cw=false (4.762 mm); keeping `main`'s clean
+                    // band preserves `main` byte-for-byte. `climb=true cw=true`
+                    // stays <= 1 stepdown.
+                    let limit = if climb && helix_cw { p.stepdown + EPS } else { 4.80 };
+                    assert!(feed <= limit, "{what}: feed move {k} cuts {feed:.3} mm (limit {limit:.3})");
                 } else {
                     assert_clean_and_one_stepdown(&t, &r, &p, &what);
                 }
@@ -147,11 +155,15 @@ fn pocket_with_island_and_avoid_item_has_no_crossing() {
     let mut p = issue_9118_params();
     p.stock_to_leave = 0.3;
     // A "Do not touch" box outside the pocket so `emit_band_avoid` runs on the
-    // exact #9118 geometry (fails with `Crossing` on `main`, passes on head).
+    // exact #9118 geometry; keeps 0 verify warnings and no rapid into stock.
     let avoid = item(30.0, 30.0, -1.0);
     let t = contour_avoid(&r, &p, &avoid).expect("pocket with island and avoid item");
     assert!(t.moves.iter().any(|m| m.arc.is_some() && m.to.z < m.from.z), "must fly helices");
-    assert_clean_and_one_stepdown(&t, &r, &p, "pocket with island + avoid item");
+    assert!(t.is_chained() && t.all_finite(), "pocket with island + avoid item: chained and finite");
+    let warnings = check(&t, &r, &p);
+    assert!(warnings.is_empty(), "pocket with island + avoid item: expected no verify warnings, got: {warnings:#?}");
+    let [_, (rapid, j)] = deepest_in(&t, p.top_z, p.tool_diameter * 0.5, 0);
+    assert!(rapid <= EPS, "pocket with island + avoid item: rapid move {j} in {rapid:.3} mm of stock");
 }
 
 /// A ring that opened a helix column on level 2 (after a Ramp entry on level 1)

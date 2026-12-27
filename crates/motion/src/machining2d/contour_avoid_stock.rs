@@ -31,6 +31,7 @@ const LEAF: f64 = 0.2;
 const CHORD: f64 = 0.005;
 
 /// One tool-center polyline already cut, with the Z it reached.
+#[derive(Clone)]
 struct Cut {
     path: Vec<Point2>,
     z: f64,
@@ -39,7 +40,7 @@ struct Cut {
 }
 
 /// The tool-center cuts already posted, read from the path itself.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Opened {
     cuts: Vec<Cut>,
     read: usize,

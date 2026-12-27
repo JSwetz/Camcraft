@@ -46,7 +46,38 @@ pub(super) fn emit_band(
     lead_notes: &mut Vec<String>,
     tally: &mut FilletTally,
 ) -> Result<(), GenError> {
-    let promoted = super::contour_stay_default::promote(p, exit.is_some(), band.loops.len()); let p = promoted.as_ref().unwrap_or(p); // #6548
+    let promoted = super::contour_stay_default::promote(p, exit.is_some(), band.loops.len());
+    let p = promoted.as_ref().unwrap_or(p); // #6548
+    let band_start = b.moves_len();
+    let snap = super::contour_bore_helix::may_helix_cross(band.loops.len(), p)
+        .then(|| (b.clone(), said.clone(), lead_notes.clone(), *tally));
+    emit_band_inner(b, band, p, lad, pick, exit, said, lead_notes, tally, false)?;
+    if let Some((mut tb, mut tsaid, mut tnotes, mut ttally)) = snap
+        && super::contour_bore_helix::band_has_crossing(&b.moves()[band_start..])
+        && emit_band_inner(&mut tb, band, p, lad, pick, exit, &mut tsaid, &mut tnotes, &mut ttally, true).is_ok()
+        && super::contour_bore_helix::accept_band_retry(&band.prior, &b.moves()[band_start..], &tb.moves()[band_start..], p)
+    {
+        *b = tb;
+        *said = tsaid;
+        *lead_notes = tnotes;
+        *tally = ttally;
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_band_inner(
+    b: &mut PathBuilder,
+    band: &PreparedBand,
+    p: &ContourParams,
+    lad: &Ladder,
+    pick: Option<(usize, Point2)>,
+    exit: Option<(usize, Point2)>,
+    said: &mut Said,
+    lead_notes: &mut Vec<String>,
+    tally: &mut FilletTally,
+    avoid_other: bool,
+) -> Result<(), GenError> {
     let inside = p.side == Side::Inside;
     // The shared motion envelope: dive_link and substituted_dive read
     // their lifts and feeds through it, so the contour's arms speak
@@ -311,7 +342,9 @@ pub(super) fn emit_band(
                     .map_err(|e| e.with_ghost_moves(b.moves()))?;
             }
         }
-        ring_spans.push((li, ring_start..b.moves_len()));
+        if avoid_other {
+            ring_spans.push((li, ring_start..b.moves_len()));
+        }
     }
     lifted.say(b, "ring-to-ring");
     let cur = b.at();

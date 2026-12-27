@@ -6,15 +6,15 @@
 //! own (`entry::disc_clears`, `entry::dive_room`). No vendor material
 //! consulted.
 
-use crate::cl::{Move, MoveKind, PathBuilder, lattice};
-use crate::entry::{disc_clears, dive_room, helix_closed};
+use crate::cl::{Move, MoveKind, PathBuilder, Toolpath, lattice};
+use crate::entry::{Entry3D, disc_clears, dive_room, helix_closed};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::helix_turns;
 
 use super::arc_cross::{moves_cross_prior, seg_crosses_prior};
 use super::arcs::ARC_FIT_TOL;
-use super::contour::ContourParams;
+use super::contour::{ContourParams, Side};
 use super::contour_arc_lane::stock_ceiling;
 use super::contour_avoid_stock::{Opened, standing, stock_planes};
 use super::contour_bore::{BoreStep, dist};
@@ -22,6 +22,41 @@ use super::contour_entry::Engage;
 use super::contour_new_column::{Orbit, helix_with_link, helix_with_link_over};
 use super::descent::Lvl;
 use super::descent_pass_room::links_to;
+
+/// Does this band have multiple inside rings and a helix entry or transition
+/// where two rings' helix orbits could cross (#9118)?
+pub(super) fn may_helix_cross(band_loops: usize, p: &ContourParams) -> bool {
+    p.side == Side::Inside
+        && band_loops > 1
+        && (p.entry == Entry3D::Helix || p.links.transition == Some(Entry3D::Helix))
+}
+
+/// Does the band slice `moves` have at least one crossed feed pair?
+pub(super) fn band_has_crossing(moves: &[Move]) -> bool {
+    !crate::verify::crossed_pairs(&Toolpath::new(moves.to_vec()), ARC_FIT_TOL).is_empty()
+}
+
+/// Accept a retried band only when it has zero crossed pairs (within itself
+/// and against `prior`), introduces no extra plunges, and keeps downward
+/// rapids and flat feeds no worse in stock than `main_band`.
+pub(super) fn accept_band_retry(prior: &[Move], main_band: &[Move], retry_band: &[Move], p: &ContourParams) -> bool {
+    if band_has_crossing(retry_band) || (!prior.is_empty() && moves_cross_prior(retry_band, prior)) {
+        return false;
+    }
+    let plunges = |ms: &[Move]| ms.iter().filter(|m| m.kind == MoveKind::Plunge).count();
+    if plunges(retry_band) > plunges(main_band) {
+        return false;
+    }
+    cand_safe_in_stock(prior, retry_band, p) || !cand_safe_in_stock(prior, main_band, p)
+}
+
+fn pick_main_site(sites: &[(Point2, Point2)], top: f64, bottom: f64, prior: &[Move]) -> Option<(Point2, Point2)> {
+    let &first = sites.first()?;
+    if prior.is_empty() {
+        return Some(first);
+    }
+    Some(sites.iter().copied().find(|&(d, c)| !orbit_crosses_prior(d, c, top, bottom, prior)).unwrap_or(first))
+}
 
 /// The bore side's helix from `from` (M11.3): the orbit placed to close
 /// ON the lead-in's start where a center a radius off it has the room, else
@@ -48,12 +83,12 @@ pub(super) fn helix_onto(
     let a = &p.links.approach;
     let BoreStep { e2, z, prev_z, .. } = *s;
     let stock_top = stock_ceiling(p);
-    // #9118: if this ring already opened a helix column on the level above,
-    // reuse that exact orbit first so a lower level never leaves its opened
-    // column into uncut stock, even when the level above moved to a
-    // replacement site or a smaller radius — provided the link to the current
-    // `e2` is still direct and every candidate move is proved safe in stock.
-    if s.opened
+    // #9118: if this ring already opened a helix column on the level above
+    // during a crossing-triggered retry, reuse that exact orbit first so a
+    // lower level never leaves its opened column into uncut stock — provided
+    // the link to `e2` is direct and every flat feed stays within one stepdown.
+    if !ring_spans.is_empty()
+        && s.opened
         && let Some((d, c)) = ring_orbit(b.moves(), ring_spans, ring, prev_z)
         && let r = dist(d, c)
         && r > 0.0
@@ -76,9 +111,25 @@ pub(super) fn helix_onto(
         .collect();
     // #9118: a level that starts below the stock top must never jump to an
     // unopened replacement site (rapids would enter uncut stock and helices
-    // would cut deeper than one stepdown). Only a top/fresh level may move.
+    // would cut deeper than one stepdown). Check this once before the radius
+    // loop so no radius ever searches for an unopened replacement.
     let below_stock = s.opened || from < stock_top - 1e-6;
     let top = (p.entry_top() + a.plunge_height.max(0.0)).min(p.clearance_z);
+    if other.is_empty() || below_stock {
+        for r in a.helix_radii(p.helix_radius) {
+            if helix_turns(from - z, r, pitch_of(r)).is_none() {
+                continue;
+            }
+            let sites = radius_sites(center, e2, along, prior, r);
+            let Some((d, c)) = pick_main_site(&sites, top, p.bottom_z, prior) else {
+                continue;
+            };
+            if let Some((turns, pitch)) = helix_schedule(b.moves(), prior, p, d, c, r, from, z, pitch_of) {
+                return Some(emit_helix(b, eng, s, lvl, leg, from, d, c, r, turns, pitch));
+            }
+        }
+        return None;
+    }
     // Keep the first radius's `prior`-clear site as the fallback if no
     // proved-safe replacement exists at any radius.
     let mut fallback: Option<(f64, Point2, Point2, f64, f64)> = None;
@@ -87,19 +138,14 @@ pub(super) fn helix_onto(
             continue;
         }
         let sites = radius_sites(center, e2, along, prior, r);
-        let Some(&first) = sites.first() else {
+        let Some(main_site) = pick_main_site(&sites, top, p.bottom_z, prior) else {
             continue;
-        };
-        let main_site = if prior.is_empty() {
-            first
-        } else {
-            sites.iter().copied().find(|&(d, c)| !orbit_crosses_prior(d, c, top, p.bottom_z, prior)).unwrap_or(first)
         };
         let is_first_radius = fallback.is_none();
         if is_first_radius
             && let Some((turns, pitch)) = helix_schedule(b.moves(), prior, p, main_site.0, main_site.1, r, from, z, pitch_of)
         {
-            if other.is_empty() || below_stock || !orbit_crosses_prior(main_site.0, main_site.1, top, p.bottom_z, &other) {
+            if !orbit_crosses_prior(main_site.0, main_site.1, top, p.bottom_z, &other) {
                 return Some(emit_helix(b, eng, s, lvl, leg, from, main_site.0, main_site.1, r, turns, pitch));
             }
             fallback = Some((r, main_site.0, main_site.1, turns, pitch));
@@ -112,15 +158,15 @@ pub(super) fn helix_onto(
             if is_first_radius && (d, c) == main_site {
                 continue;
             }
+            if (d.x != e2.x || d.y != e2.y)
+                && (p.lead != super::contour::Lead::None || !links_to(lvl, d, e2))
+            {
+                continue;
+            }
             if !prior.is_empty() && orbit_crosses_prior(d, c, top, p.bottom_z, prior) {
                 continue;
             }
             if orbit_crosses_prior(d, c, top, p.bottom_z, &other) {
-                continue;
-            }
-            if (d.x != e2.x || d.y != e2.y)
-                && (p.lead != super::contour::Lead::None || !links_to(lvl, d, e2))
-            {
                 continue;
             }
             let Some((turns, pitch)) = helix_schedule(b.moves(), prior, p, d, c, r, from, z, pitch_of) else {
@@ -204,16 +250,8 @@ fn helix_schedule(
 /// cloning `b`'s prior moves.
 #[allow(clippy::too_many_arguments)]
 fn simulate_helix(
-    b: &PathBuilder,
-    eng: &Engage,
-    s: &BoreStep,
-    lvl: &Lvl,
-    leg: Point2,
-    from: f64,
-    d: Point2,
-    c: Point2,
-    turns: f64,
-    pitch: f64,
+    b: &PathBuilder, eng: &Engage, s: &BoreStep, lvl: &Lvl, leg: Point2,
+    from: f64, d: Point2, c: Point2, turns: f64, pitch: f64,
 ) -> Vec<Move> {
     let mut trial = PathBuilder::new(b.at());
     if leg.x != d.x || leg.y != d.y {
@@ -226,17 +264,8 @@ fn simulate_helix(
 
 #[allow(clippy::too_many_arguments)]
 fn emit_helix(
-    b: &mut PathBuilder,
-    eng: &Engage,
-    s: &BoreStep,
-    lvl: &Lvl,
-    leg: Point2,
-    from: f64,
-    d: Point2,
-    c: Point2,
-    r: f64,
-    turns: f64,
-    pitch: f64,
+    b: &mut PathBuilder, eng: &Engage, s: &BoreStep, lvl: &Lvl, leg: Point2,
+    from: f64, d: Point2, c: Point2, r: f64, turns: f64, pitch: f64,
 ) -> (Point2, Option<Point2>) {
     if leg.x != d.x || leg.y != d.y {
         b.push(MoveKind::Rapid, Point3::new(d.x, d.y, s.tz), None);

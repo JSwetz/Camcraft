@@ -34,14 +34,28 @@ use super::tab_bridge::{at_seat, cached, fit_tabs};
 /// Emit all levels & rings of one band while keeping every move clear of `avoid`.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn emit_band_avoid(
-    b: &mut PathBuilder,
-    band: &PreparedBand,
-    p: &ContourParams,
-    lad: &Ladder,
-    pick: Option<(usize, Point2)>,
-    exit: Option<(usize, Point2)>,
-    avoid: &AvoidSpec,
-    sink: &mut AvoidSink,
+    b: &mut PathBuilder, band: &PreparedBand, p: &ContourParams, lad: &Ladder,
+    pick: Option<(usize, Point2)>, exit: Option<(usize, Point2)>, avoid: &AvoidSpec, sink: &mut AvoidSink,
+) -> Result<(), GenError> {
+    let band_start = b.moves_len();
+    let snap = super::contour_bore_helix::may_helix_cross(band.loops.len(), p).then(|| (b.clone(), sink.clone()));
+    emit_band_avoid_inner(b, band, p, lad, pick, exit, avoid, sink, false)?;
+    if let Some((mut tb, mut tsink)) = snap
+        && super::contour_bore_helix::band_has_crossing(&b.moves()[band_start..])
+        && emit_band_avoid_inner(&mut tb, band, p, lad, pick, exit, avoid, &mut tsink, true).is_ok()
+        && super::contour_bore_helix::accept_band_retry(&band.prior, &b.moves()[band_start..], &tb.moves()[band_start..], p)
+    {
+        *b = tb;
+        *sink = tsink;
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_band_avoid_inner(
+    b: &mut PathBuilder, band: &PreparedBand, p: &ContourParams, lad: &Ladder,
+    pick: Option<(usize, Point2)>, exit: Option<(usize, Point2)>, avoid: &AvoidSpec, sink: &mut AvoidSink,
+    avoid_other: bool,
 ) -> Result<(), GenError> {
     let inside = p.side == Side::Inside;
     let m = Motion::new(p.clearance_z, Some(p.retract_z), p.feed, p.plunge_feed)
@@ -136,7 +150,7 @@ pub(super) fn emit_band_avoid(
                         &ko_cut, &ko_entry, &center_avoid, &cert_avoid, &m, &mut prior_at_z.1, &mut dives, &mut last_leads, sink,
                     )?;
                 }
-                ring_spans.push((li, ring_start..b.moves_len()));
+                if avoid_other { ring_spans.push((li, ring_start..b.moves_len())); }
                 continue;
             }
             Clip::Unclipped => {}
@@ -160,7 +174,7 @@ pub(super) fn emit_band_avoid(
                         b, &seated, z, hop_z, inside, (tabbed, first_tabbed), rzi == 0, p, band, &legal_cut, &legal_entry,
                         &ko_cut, &ko_entry, &center_avoid, &cert_avoid, &m, &mut prior_at_z.1, &mut dives, &mut last_leads, sink,
                     )?;
-                    ring_spans.push((li, ring_start..b.moves_len()));
+                    if avoid_other { ring_spans.push((li, ring_start..b.moves_len())); }
                     continue;
                 }
             }
@@ -379,7 +393,7 @@ pub(super) fn emit_band_avoid(
             prior_at_z.1.push(poly);
             prior_at_z.1.push(flatten(end, &lead_off));
         }
-        ring_spans.push((li, ring_start..b.moves_len()));
+        if avoid_other { ring_spans.push((li, ring_start..b.moves_len())); }
     }
     Ok(())
 }

@@ -118,7 +118,7 @@ fn r2_blocker2b_main_clean_zero_plunge_height_stays_free_of_crossing() {
     assert!(warnings2.is_empty(), "r2 blocker 2B single: unexpected warnings: {warnings2:#?}");
 }
 
-/// BLOCKER 3: avoid-item helix job must not plunge deeper than main (4.425 mm).
+/// BLOCKER 3: avoid-item helix job must stay within one stepdown (2.0 mm).
 #[test]
 fn r2_blocker3_avoid_item_plunge_not_deeper_than_main() {
     let r = pocket_with_islands((-20.0, -14.0, 14.0, 14.0), &[(-6.0, -3.0, 2.0, 5.0)]);
@@ -138,8 +138,8 @@ fn r2_blocker3_avoid_item_plunge_not_deeper_than_main() {
     assert!(t.is_chained() && t.all_finite(), "r2 blocker 3: chained and finite");
     let (plunge_depth, pk) = deepest_plunge_in(&t, p.top_z, p.tool_diameter * 0.5);
     assert!(
-        plunge_depth <= 4.45,
-        "r2 blocker 3: plunge move {pk} cut {plunge_depth:.3} mm (main is <= 4.425 mm)"
+        plunge_depth <= 2.0 + EPS,
+        "r2 blocker 3: plunge move {pk} cut {plunge_depth:.3} mm (expected <= 2.0 mm)"
     );
 }
 

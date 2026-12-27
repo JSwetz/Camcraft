@@ -23,6 +23,7 @@ use super::tab_leads::{TAB_LEAD_BESIDE, TAB_LEAD_IN, TAB_LEAD_OUT};
 use super::face::GenError;
 
 /// Mutable cross-band emission state shared by single-band and whole-model avoid contours.
+#[derive(Clone)]
 pub(super) struct AvoidSink {
     pub said: Said,
     pub lead_notes: Vec<String>,

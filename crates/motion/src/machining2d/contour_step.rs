@@ -176,7 +176,7 @@ pub(super) fn lead_top(p: &ContourParams, lead: &[Seg], z: f64, below: Option<&f
 
 /// Structural refusals, each said once per path, and the ridges that the
 /// path's vertical lead-ins left: both go from band to band.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Said {
     pub ridges: super::contour_ridge::Ridges,
     refused: bool,

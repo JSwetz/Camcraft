@@ -23,13 +23,14 @@ use super::lead_ext::push_lead_down;
 const SAME_LINE: f64 = 1e-3;
 
 /// One vertical lead-in: its line, and the plane that it descended to.
+#[derive(Clone)]
 struct Ridge {
     line: Vec<Point2>,
     z: f64,
 }
 
 /// The ridges that stand on the path so far.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Ridges {
     stand: Vec<Ridge>,
     /// Is the engagement now over a ridge? No other entry can lift the
