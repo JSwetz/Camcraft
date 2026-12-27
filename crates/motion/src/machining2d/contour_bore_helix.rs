@@ -6,7 +6,7 @@
 //! own (`entry::disc_clears`, `entry::dive_room`). No vendor material
 //! consulted.
 
-use crate::cl::{Move, MoveKind, PathBuilder, Toolpath, lattice};
+use crate::cl::{Move, MoveKind, PathBuilder, lattice};
 use crate::entry::{disc_clears, dive_room, helix_closed};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
@@ -16,10 +16,10 @@ use super::arc_cross::{moves_cross_prior, seg_crosses_prior};
 use super::arcs::ARC_FIT_TOL;
 use super::contour::ContourParams;
 use super::contour_arc_lane::stock_ceiling;
-use super::contour_avoid_stock::{Opened, stock_planes};
+use super::contour_avoid_stock::{Opened, standing, stock_planes};
 use super::contour_bore::{BoreStep, dist};
 use super::contour_entry::Engage;
-use super::contour_new_column::{Orbit, helix_with_link};
+use super::contour_new_column::{Orbit, helix_with_link, helix_with_link_over};
 use super::descent::Lvl;
 use super::descent_pass_room::links_to;
 
@@ -47,12 +47,12 @@ pub(super) fn helix_onto(
     let Engage { p, center, prior, ring_spans, ring, .. } = *eng;
     let a = &p.links.approach;
     let BoreStep { e2, z, prev_z, .. } = *s;
+    let stock_top = stock_ceiling(p);
     // #9118: if this ring already opened a helix column on the level above,
     // reuse that exact orbit first so a lower level never leaves its opened
     // column into uncut stock, even when the level above moved to a
     // replacement site or a smaller radius — provided the link to the current
-    // `e2` is still direct and within one stepdown (an avoid item can move
-    // `e2` to the far side of the pocket on a lower level, #8529).
+    // `e2` is still direct and every candidate move is proved safe in stock.
     if s.opened
         && let Some((d, c)) = ring_orbit(b.moves(), ring_spans, ring, prev_z)
         && let r = dist(d, c)
@@ -61,9 +61,9 @@ pub(super) fn helix_onto(
         && ((d.x == e2.x && d.y == e2.y) || links_to(lvl, d, e2))
         && let Some((turns, pitch)) = helix_schedule(b.moves(), prior, p, d, c, r, from, z, pitch_of)
     {
-        let (trial, n0, link) = simulate_helix(b, eng, s, lvl, leg, from, d, c, turns, pitch);
-        if cand_feeds_within_step(trial.moves(), n0, p) {
-            return Some(commit_trial(b, trial, p, r, d, link));
+        let cand = simulate_helix(b, eng, s, lvl, leg, from, d, c, turns, pitch);
+        if cand_flat_feeds_within_step(b.moves(), &cand, p) {
+            return Some(emit_helix(b, eng, s, lvl, leg, from, d, c, r, turns, pitch));
         }
     }
     // #9118: moves already emitted by other rings of the current band.
@@ -74,6 +74,10 @@ pub(super) fn helix_onto(
         .filter(|&&(ri, _)| ri != ring)
         .flat_map(|(_, span)| b.moves().get(span.clone()).unwrap_or_default().iter().copied())
         .collect();
+    // #9118: a level that starts below the stock top must never jump to an
+    // unopened replacement site (rapids would enter uncut stock and helices
+    // would cut deeper than one stepdown). Only a top/fresh level may move.
+    let below_stock = s.opened || from < stock_top - 1e-6;
     let top = (p.entry_top() + a.plunge_height.max(0.0)).min(p.clearance_z);
     // Keep the first radius's `prior`-clear site as the fallback if no
     // proved-safe replacement exists at any radius.
@@ -95,20 +99,15 @@ pub(super) fn helix_onto(
         if is_first_radius
             && let Some((turns, pitch)) = helix_schedule(b.moves(), prior, p, main_site.0, main_site.1, r, from, z, pitch_of)
         {
-            if other.is_empty() {
+            if other.is_empty() || below_stock || !orbit_crosses_prior(main_site.0, main_site.1, top, p.bottom_z, &other) {
                 return Some(emit_helix(b, eng, s, lvl, leg, from, main_site.0, main_site.1, r, turns, pitch));
-            }
-            let (trial, n0, link) = simulate_helix(b, eng, s, lvl, leg, from, main_site.0, main_site.1, turns, pitch);
-            // Leave main's chosen site alone unless its actual emitted moves
-            // truly cross another ring's moves at the same depth (verify's law).
-            if !moves_truly_cross(&trial.moves()[n0..], &other, p.tolerance.max(1e-4)) {
-                return Some(commit_trial(b, trial, p, r, main_site.0, link));
             }
             fallback = Some((r, main_site.0, main_site.1, turns, pitch));
         }
-        // Main's site crossed another ring at overlapping Z: search for a
-        // replacement site whose full entry (helix + direct link to `e2`) is
-        // proved free of crossings, plunges, and over-stepdown flat feeds.
+        // Main's site crossed another ring at overlapping Z on a top/fresh
+        // level: search for a replacement site whose full-band orbit is clear
+        // of `other` and whose simulated entry (rapid + helix + direct link to
+        // `e2`) is proved free of crossings, plunges, and deep/stock cuts.
         for (d, c) in sites {
             if is_first_radius && (d, c) == main_site {
                 continue;
@@ -116,24 +115,28 @@ pub(super) fn helix_onto(
             if !prior.is_empty() && orbit_crosses_prior(d, c, top, p.bottom_z, prior) {
                 continue;
             }
-            if (d.x != e2.x || d.y != e2.y) && !links_to(lvl, d, e2) {
+            if orbit_crosses_prior(d, c, top, p.bottom_z, &other) {
+                continue;
+            }
+            if (d.x != e2.x || d.y != e2.y)
+                && (p.lead != super::contour::Lead::None || !links_to(lvl, d, e2))
+            {
                 continue;
             }
             let Some((turns, pitch)) = helix_schedule(b.moves(), prior, p, d, c, r, from, z, pitch_of) else {
                 continue;
             };
-            let (trial, n0, link) = simulate_helix(b, eng, s, lvl, leg, from, d, c, turns, pitch);
-            let cand = &trial.moves()[n0..];
+            let cand = simulate_helix(b, eng, s, lvl, leg, from, d, c, turns, pitch);
             if cand.iter().any(|m| m.kind == MoveKind::Plunge) {
                 continue;
             }
-            if moves_cross_prior(cand, prior) || moves_cross_prior(cand, b.moves()) {
+            if moves_cross_prior(&cand, prior) || moves_cross_prior(&cand, b.moves()) {
                 continue;
             }
-            if !cand_feeds_within_step(trial.moves(), n0, p) {
+            if !cand_safe_in_stock(b.moves(), &cand, p) {
                 continue;
             }
-            return Some(commit_trial(b, trial, p, r, d, link));
+            return Some(emit_helix(b, eng, s, lvl, leg, from, d, c, r, turns, pitch));
         }
     }
     let (r, d, c, turns, pitch) = fallback?;
@@ -197,6 +200,8 @@ fn helix_schedule(
     Some((turns, pitch))
 }
 
+/// Simulate only the candidate's own moves in a fresh `PathBuilder` without
+/// cloning `b`'s prior moves.
 #[allow(clippy::too_many_arguments)]
 fn simulate_helix(
     b: &PathBuilder,
@@ -209,30 +214,14 @@ fn simulate_helix(
     c: Point2,
     turns: f64,
     pitch: f64,
-) -> (PathBuilder, usize, Option<Point2>) {
-    let mut trial = b.clone();
-    let n0 = trial.moves_len();
+) -> Vec<Move> {
+    let mut trial = PathBuilder::new(b.at());
     if leg.x != d.x || leg.y != d.y {
         trial.push(MoveKind::Rapid, Point3::new(d.x, d.y, s.tz), None);
     }
     trial.push(MoveKind::Rapid, Point3::new(d.x, d.y, from), None);
-    let link = helix_with_link(&mut trial, eng, s, lvl, &Orbit { start: d, center: c, from, turns, pitch });
-    (trial, n0, link)
-}
-
-fn commit_trial(
-    b: &mut PathBuilder,
-    mut trial: PathBuilder,
-    p: &ContourParams,
-    r: f64,
-    d: Point2,
-    link: Option<Point2>,
-) -> (Point2, Option<Point2>) {
-    if r < p.helix_radius {
-        trial.note_once(&format!("entry: the helix fits only under its radius - flown at {r:.3} mm, within the minimum radius"));
-    }
-    *b = trial;
-    (d, link)
+    let _ = helix_with_link_over(&mut trial, b.moves(), eng, s, lvl, &Orbit { start: d, center: c, from, turns, pitch });
+    trial.finish().moves
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -252,39 +241,50 @@ fn emit_helix(
     if leg.x != d.x || leg.y != d.y {
         b.push(MoveKind::Rapid, Point3::new(d.x, d.y, s.tz), None);
     }
-    if r < eng.p.helix_radius {
+    if r + 1e-3 < eng.p.helix_radius {
         b.note_once(&format!("entry: the helix fits only under its radius - flown at {r:.3} mm, within the minimum radius"));
     }
     b.push(MoveKind::Rapid, Point3::new(d.x, d.y, from), None);
     (d, helix_with_link(b, eng, s, lvl, &Orbit { start: d, center: c, from, turns, pitch }))
 }
 
-/// Does any Feed move in `cand` truly cross any Feed move in `other` under
-/// `verify::crossed_pairs` (including exact Z separation at XY meeting points)?
-fn moves_truly_cross(cand: &[Move], other: &[Move], tol: f64) -> bool {
-    if cand.is_empty() || other.is_empty() || !moves_cross_prior(cand, other) {
-        return false;
-    }
-    let split = other.len();
-    let mut moves = Vec::with_capacity(split + cand.len());
-    moves.extend_from_slice(other);
-    moves.extend_from_slice(cand);
-    let path = Toolpath { moves, ..Toolpath::default() };
-    crate::verify::crossed_pairs(&path, tol).into_iter().any(|[i, j]| i < split && j >= split)
+/// Does every flat feed in `cand` cut at most one stepdown?
+fn cand_flat_feeds_within_step(prior_moves: &[Move], cand: &[Move], p: &ContourParams) -> bool {
+    cand_stock_ok(prior_moves, cand, p, false)
 }
 
-/// Does every flat feed emitted in `trial[n0..]` cut at most one stepdown?
-fn cand_feeds_within_step(trial: &[Move], n0: usize, p: &ContourParams) -> bool {
+/// Are all candidate moves safe in stock: no downward rapid into uncut stock,
+/// and every flat feed cuts at most one stepdown?
+fn cand_safe_in_stock(prior_moves: &[Move], cand: &[Move], p: &ContourParams) -> bool {
+    cand_stock_ok(prior_moves, cand, p, true)
+}
+
+fn cand_stock_ok(prior_moves: &[Move], cand: &[Move], p: &ContourParams, check_rapids: bool) -> bool {
     let top = stock_ceiling(p);
     let tool_r = p.tool_diameter * 0.5;
     let mut opened = Opened::default();
-    for k in n0..trial.len() {
-        let m = trial[k];
-        if m.kind == MoveKind::Feed && (m.from.z - m.to.z).abs() <= 1e-9 && m.to.z < top - p.stepdown - 1e-6 {
-            opened.read(&trial[..k]);
-            let seg = [Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y)];
-            if stock_planes(&opened, top, p.stepdown, tool_r, &[&seg], m.to.z).len() > 1 {
-                return false;
+    opened.read_slice(prior_moves);
+    for m in cand {
+        match m.kind {
+            MoveKind::Rapid => {
+                if check_rapids && m.to.z < m.from.z - 1e-9 && m.to.z < top - 1e-6 {
+                    let seg = [Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y)];
+                    if standing(&opened, top, m.to.z + 1e-6, tool_r, &[&seg]) > m.to.z + 1e-6 {
+                        return false;
+                    }
+                }
+            }
+            MoveKind::Feed => {
+                if (m.from.z - m.to.z).abs() <= 1e-9 && m.to.z < top - p.stepdown - 1e-6 {
+                    let seg = [Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y)];
+                    if stock_planes(&opened, top, p.stepdown, tool_r, &[&seg], m.to.z).len() > 1 {
+                        return false;
+                    }
+                }
+                opened.read_slice(std::slice::from_ref(m));
+            }
+            MoveKind::Plunge => {
+                opened.read_slice(std::slice::from_ref(m));
             }
         }
     }
@@ -294,12 +294,17 @@ fn cand_feeds_within_step(trial: &[Move], n0: usize, p: &ContourParams) -> bool 
 /// The `(start, center)` of the helix that `ring` itself landed at `prev_z`
 /// (#9118), so a lower level stays on the exact orbit that opened its column.
 fn ring_orbit(done: &[Move], ring_spans: &[(usize, std::ops::Range<usize>)], ring: usize, prev_z: f64) -> Option<(Point2, Point2)> {
-    ring_spans.iter().rev().filter(|&&(ri, _)| ri == ring).find_map(|(_, span)| {
-        done.get(span.clone())?.iter().rev().find_map(|m| {
+    let tail_start = ring_spans.last().map_or(0, |(_, sp)| sp.end);
+    let find_in = |slice: &[Move]| {
+        slice.iter().rev().find_map(|m| {
             let arc = m.arc.as_ref().filter(|_| m.kind == MoveKind::Feed && m.to.z < m.from.z && (m.to.z - prev_z).abs() <= 1e-6)?;
             Some((Point2::new(m.to.x, m.to.y), Point2::new(arc.center.x, arc.center.y)))
         })
-    })
+    };
+    if let Some(hit) = done.get(tail_start..).and_then(find_in) {
+        return Some(hit);
+    }
+    ring_spans.iter().rev().filter(|&&(ri, _)| ri == ring).find_map(|(_, span)| done.get(span.clone()).and_then(find_in))
 }
 
 /// The drop of one turn of the last helix that landed over `z` on the orbit

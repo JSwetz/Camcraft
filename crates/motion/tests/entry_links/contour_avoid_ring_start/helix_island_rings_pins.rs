@@ -15,7 +15,7 @@ use camcraft_motion::machining2d::{ContourFinish, Lead, contour, contour_finish_
 use super::super::{EPS, deepest_in, params};
 use super::{assert_clean_and_one_stepdown, check};
 
-fn rect_loop(x0: f64, y0: f64, x1: f64, y1: f64, ccw: bool) -> Loop {
+pub(super) fn rect_loop(x0: f64, y0: f64, x1: f64, y1: f64, ccw: bool) -> Loop {
     let mut pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| Point2::new(x, y)).to_vec();
     if !ccw {
         pts.reverse();
@@ -23,7 +23,7 @@ fn rect_loop(x0: f64, y0: f64, x1: f64, y1: f64, ccw: bool) -> Loop {
     Loop::new(pts).expect("rect loop")
 }
 
-fn pocket_with_islands(outer: (f64, f64, f64, f64), islands: &[(f64, f64, f64, f64)]) -> Region {
+pub(super) fn pocket_with_islands(outer: (f64, f64, f64, f64), islands: &[(f64, f64, f64, f64)]) -> Region {
     let mut loops = vec![rect_loop(outer.0, outer.1, outer.2, outer.3, true)];
     for &(x0, y0, x1, y1) in islands {
         loops.push(rect_loop(x0, y0, x1, y1, false));
@@ -33,7 +33,7 @@ fn pocket_with_islands(outer: (f64, f64, f64, f64), islands: &[(f64, f64, f64, f
 
 /// Deepest stock engagement of any `MoveKind::Plunge` move (mm), on a 0.25 mm
 /// height grid read 0.05 mm inside the tool radius.
-fn deepest_plunge_in(t: &Toolpath, top: f64, r: f64) -> (f64, usize) {
+pub(super) fn deepest_plunge_in(t: &Toolpath, top: f64, r: f64) -> (f64, usize) {
     const CELL: f64 = 0.25;
     const HALF: f64 = 25.0;
     const INSET: f64 = 0.05;

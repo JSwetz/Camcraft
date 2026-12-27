@@ -63,7 +63,7 @@ fn last_helix_center(moves: &[Move]) -> Point2 {
 }
 
 #[test]
-fn opened_orbit_is_reused_on_lower_level() {
+fn opened_orbit_is_reused_on_lower_level_without_false_radius_note() {
     let center = square_region(20.0);
     let p = helix_params(true);
     let m = Motion::new(p.clearance_z, Some(p.retract_z), p.feed, p.plunge_feed)
@@ -74,7 +74,8 @@ fn opened_orbit_is_reused_on_lower_level() {
     let e2 = Point2::new(0.0, 0.0);
     let mut b = PathBuilder::new(Point3::new(0.0, 0.0, 1.0));
     // Ring 1 opened a column at center (-3, 0) on prev_z = -4 (not main_site (3, 0)).
-    helix_closed(&mut b, e2, Point2::new(-3.0, 0.0), 1.0, -4.0, 1.0, p.feed, false);
+    // Slight lattice perturbation (2.99998) must NOT trigger "fits only under its radius".
+    helix_closed(&mut b, e2, Point2::new(-2.99998, 0.0), 1.0, -4.0, 1.0, p.feed, false);
     let spans = [(1usize, 0..b.moves_len())];
     let eng = Engage { p: &p, center: &center, cert: &cert, plan: &[], m: &m, legal: &legal, prior: &[], ring_spans: &spans, ring: 1 };
     let step = BoreStep {
@@ -95,7 +96,13 @@ fn opened_orbit_is_reused_on_lower_level() {
     let res = helix_onto(&mut b, &eng, &step, &lvl, &[], &|r| 2.0 * r, e2, -3.0);
     assert!(res.is_some());
     let c = last_helix_center(&b.moves()[n0..]);
-    assert!(dist(c, Point2::new(-3.0, 0.0)) <= 1e-6, "lower level must reuse opened orbit (-3, 0), got {c:?}");
+    assert!(dist(c, Point2::new(-2.99998, 0.0)) <= 1e-4, "lower level must reuse opened orbit, got {c:?}");
+    let path = b.finish();
+    assert!(
+        !path.notes.iter().any(|n| n.contains("fits only under its radius")),
+        "lattice-rounded orbit must not emit false under-radius note: {:?}",
+        path.notes
+    );
 }
 
 #[test]
@@ -109,7 +116,7 @@ fn own_ring_earlier_moves_are_excluded_from_other() {
     let legal = Legal { region: &center, inside: true, air_left: Some(true) };
     let e2 = Point2::new(0.0, 0.0);
     let mut b = PathBuilder::new(Point3::new(3.1, 4.0, -0.275));
-    // Ring 0's own earlier move crosses main_site (center (3, 0), CW) at (3.1, 2.998, -0.2765).
+    // Ring 0's own earlier move crosses main_site (center (3, 0)).
     b.push(MoveKind::Feed, Point3::new(3.1, 2.0, -0.278), Some(p.feed));
     let spans = [(0usize, 0..b.moves_len())];
     let eng = Engage { p: &p, center: &center, cert: &cert, plan: &[], m: &m, legal: &legal, prior: &[], ring_spans: &spans, ring: 0 };
@@ -135,12 +142,20 @@ fn own_ring_earlier_moves_are_excluded_from_other() {
 }
 
 #[test]
-fn helix_arc_sense_governs_crossing_with_other_ring() {
+fn top_level_moves_away_from_other_ring_overlap_with_no_plunge() {
     let center = square_region(20.0);
+    let p = helix_params(true);
+    let m = Motion::new(p.clearance_z, Some(p.retract_z), p.feed, p.plunge_feed)
+        .with_entry(p.entry, p.helix_radius)
+        .with_links_and_feed_start(p.links, p.helix_radius);
     let cert = Cert::Region(&center);
     let legal = Legal { region: &center, inside: true, air_left: Some(true) };
     let e2 = Point2::new(0.0, 0.0);
-    let lvl = Lvl { cen: &cert, passes: &[], pass: &[e2], walk: None, mat_top: 0.0, lift_mat_top: 0.0 };
+    let mut b = PathBuilder::new(Point3::new(3.1, 4.0, -2.0));
+    // Ring 0's feed overlaps main_site (center (3, 0)) in XY over the band depth.
+    b.push(MoveKind::Feed, Point3::new(3.1, 2.0, -2.5), Some(p.feed));
+    let spans = [(0usize, 0..b.moves_len())];
+    let eng = Engage { p: &p, center: &center, cert: &cert, plan: &[], m: &m, legal: &legal, prior: &[], ring_spans: &spans, ring: 1 };
     let step = BoreStep {
         arm: Entry3D::Helix,
         pitch: 0.0,
@@ -154,23 +169,91 @@ fn helix_arc_sense_governs_crossing_with_other_ring() {
         rzi: 0,
         shallow: false,
     };
-    // Ring 0 crosses (3, 3) at Z = -0.25: CW main_site (3, 0) passes (3, 3) at
-    // Z = -0.25 (true crossing -> must move); CCW passes (3, 3) at Z = -2.75
-    // (2.5 mm apart -> must keep main_site (3, 0)).
-    for (helix_cw, must_keep_main) in [(true, false), (false, true)] {
-        let p = helix_params(helix_cw);
-        let m = Motion::new(p.clearance_z, Some(p.retract_z), p.feed, p.plunge_feed)
-            .with_entry(p.entry, p.helix_radius)
-            .with_links_and_feed_start(p.links, p.helix_radius);
-        let mut b = PathBuilder::new(Point3::new(3.1, 4.0, -0.275));
-        b.push(MoveKind::Feed, Point3::new(3.1, 2.0, -0.278), Some(p.feed));
-        let spans = [(0usize, 0..b.moves_len())];
-        let eng = Engage { p: &p, center: &center, cert: &cert, plan: &[], m: &m, legal: &legal, prior: &[], ring_spans: &spans, ring: 1 };
-        let n0 = b.moves_len();
-        let res = helix_onto(&mut b, &eng, &step, &lvl, &[], &|r| 2.0 * r, e2, 1.0);
-        assert!(res.is_some());
-        let c = last_helix_center(&b.moves()[n0..]);
-        let kept_main = dist(c, Point2::new(3.0, 0.0)) <= 1e-6;
-        assert_eq!(kept_main, must_keep_main, "helix_cw={helix_cw}: center={c:?}");
-    }
+    let lvl = Lvl { cen: &cert, passes: &[], pass: &[e2], walk: None, mat_top: 0.0, lift_mat_top: 0.0 };
+    let n0 = b.moves_len();
+    let res = helix_onto(&mut b, &eng, &step, &lvl, &[], &|r| 2.0 * r, e2, 1.0);
+    assert!(res.is_some());
+    let cand = &b.moves()[n0..];
+    let c = last_helix_center(cand);
+    assert!(dist(c, Point2::new(3.0, 0.0)) > 1e-3, "top level must move off overlapping main_site (3, 0), got {c:?}");
+    assert!(!cand.iter().any(|mv| mv.kind == MoveKind::Plunge), "replacement must not emit a Plunge");
+}
+
+#[test]
+fn lower_level_below_stock_keeps_main_site_instead_of_unopened_replacement() {
+    let center = square_region(20.0);
+    let p = helix_params(true);
+    let m = Motion::new(p.clearance_z, Some(p.retract_z), p.feed, p.plunge_feed)
+        .with_entry(p.entry, p.helix_radius)
+        .with_links_and_feed_start(p.links, p.helix_radius);
+    let cert = Cert::Region(&center);
+    let legal = Legal { region: &center, inside: true, air_left: Some(true) };
+    let e2 = Point2::new(0.0, 0.0);
+    let mut b = PathBuilder::new(Point3::new(3.1, 4.0, -5.0));
+    b.push(MoveKind::Feed, Point3::new(3.1, 2.0, -6.0), Some(p.feed));
+    let spans = [(0usize, 0..b.moves_len())];
+    let eng = Engage { p: &p, center: &center, cert: &cert, plan: &[], m: &m, legal: &legal, prior: &[], ring_spans: &spans, ring: 1 };
+    let step = BoreStep {
+        arm: Entry3D::Helix,
+        pitch: 0.0,
+        e2,
+        z: -8.0,
+        prev_z: -4.0,
+        tz: 5.0,
+        first: false,
+        opened: false,
+        uncut: None,
+        rzi: 1,
+        shallow: false,
+    };
+    let lvl = Lvl { cen: &cert, passes: &[], pass: &[e2], walk: None, mat_top: -4.0, lift_mat_top: -4.0 };
+    let n0 = b.moves_len();
+    // `from = -3.0` is below stock top (0.0): must NOT jump to an unopened replacement site.
+    let res = helix_onto(&mut b, &eng, &step, &lvl, &[], &|r| 2.0 * r, e2, -3.0);
+    assert!(res.is_some());
+    let c = last_helix_center(&b.moves()[n0..]);
+    assert!(dist(c, Point2::new(3.0, 0.0)) <= 1e-6, "lower level below stock must keep main_site (3, 0), got {c:?}");
+}
+
+#[test]
+fn falls_back_to_main_site_when_all_sites_cross_other_ring() {
+    let center = square_region(20.0);
+    let mut p = helix_params(true);
+    p.links.approach.helix_min_radius = 3.0;
+    let m = Motion::new(p.clearance_z, Some(p.retract_z), p.feed, p.plunge_feed)
+        .with_entry(p.entry, p.helix_radius)
+        .with_links_and_feed_start(p.links, p.helix_radius);
+    let cert = Cert::Region(&center);
+    let legal = Legal { region: &center, inside: true, air_left: Some(true) };
+    let e2 = Point2::new(0.0, 0.0);
+    // Ring 0's feeds cross all 8 directions around e2 and the floor center.
+    let mut b = PathBuilder::new(Point3::new(-18.0, 0.5, -2.0));
+    b.push(MoveKind::Feed, Point3::new(18.0, 0.5, -2.0), Some(p.feed));
+    b.push(MoveKind::Feed, Point3::new(18.0, -0.5, -2.0), Some(p.feed));
+    b.push(MoveKind::Feed, Point3::new(-18.0, -0.5, -2.0), Some(p.feed));
+    b.push(MoveKind::Feed, Point3::new(0.5, -18.0, -2.0), Some(p.feed));
+    b.push(MoveKind::Feed, Point3::new(0.5, 18.0, -2.0), Some(p.feed));
+    b.push(MoveKind::Feed, Point3::new(-0.5, 18.0, -2.0), Some(p.feed));
+    b.push(MoveKind::Feed, Point3::new(-0.5, -18.0, -2.0), Some(p.feed));
+    let spans = [(0usize, 0..b.moves_len())];
+    let eng = Engage { p: &p, center: &center, cert: &cert, plan: &[], m: &m, legal: &legal, prior: &[], ring_spans: &spans, ring: 1 };
+    let step = BoreStep {
+        arm: Entry3D::Helix,
+        pitch: 0.0,
+        e2,
+        z: -4.0,
+        prev_z: 15.0,
+        tz: 5.0,
+        first: false,
+        opened: false,
+        uncut: None,
+        rzi: 0,
+        shallow: false,
+    };
+    let lvl = Lvl { cen: &cert, passes: &[], pass: &[e2], walk: None, mat_top: 0.0, lift_mat_top: 0.0 };
+    let n0 = b.moves_len();
+    let res = helix_onto(&mut b, &eng, &step, &lvl, &[], &|r| 2.0 * r, e2, 1.0);
+    assert!(res.is_some());
+    let c = last_helix_center(&b.moves()[n0..]);
+    assert!(dist(c, Point2::new(3.0, 0.0)) <= 1e-6, "must fall back to main_site (3, 0), got {c:?}");
 }

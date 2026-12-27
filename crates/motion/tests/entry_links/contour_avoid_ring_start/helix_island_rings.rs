@@ -18,6 +18,8 @@ use super::{EPS, deepest_in, item, params};
 
 #[path = "helix_island_rings_pins.rs"]
 mod pins;
+#[path = "helix_island_rings_r2.rs"]
+mod r2;
 
 /// 40 x 40 mm pocket centred at X0 Y0, with an island from X2 to X12, Y2 to Y12.
 fn pocket_with_island() -> Region {
@@ -144,9 +146,9 @@ fn pocket_with_island_and_avoid_item_has_no_crossing() {
     let r = pocket_with_island();
     let mut p = issue_9118_params();
     p.stock_to_leave = 0.3;
-    // A "Do not touch" box in the north-west corner of the pocket, clear of
-    // the island and walls so the #9118 crossing runs through `emit_band_avoid`.
-    let avoid = item(-16.0, 12.0, -1.0);
+    // A "Do not touch" box outside the pocket so `emit_band_avoid` runs on the
+    // exact #9118 geometry (fails with `Crossing` on `main`, passes on head).
+    let avoid = item(30.0, 30.0, -1.0);
     let t = contour_avoid(&r, &p, &avoid).expect("pocket with island and avoid item");
     assert!(t.moves.iter().any(|m| m.arc.is_some() && m.to.z < m.from.z), "must fly helices");
     assert_clean_and_one_stepdown(&t, &r, &p, "pocket with island + avoid item");

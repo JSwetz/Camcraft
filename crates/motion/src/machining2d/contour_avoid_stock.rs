@@ -49,7 +49,13 @@ impl Opened {
     /// Read the moves posted since the last call. A sloped cut counts at
     /// its higher end; a straight dive opens its column to its lower end.
     pub(super) fn read(&mut self, moves: &[Move]) {
-        for m in moves.get(self.read..).unwrap_or_default() {
+        self.read_slice(moves.get(self.read..).unwrap_or_default());
+        self.read = moves.len();
+    }
+
+    /// Read every move in `moves` without moving the incremental cursor.
+    pub(super) fn read_slice(&mut self, moves: &[Move]) {
+        for m in moves {
             if m.kind == MoveKind::Rapid {
                 continue;
             }
@@ -58,7 +64,6 @@ impl Opened {
                 self.remember(Point2::new(a.x, a.y), Point2::new(b.x, b.y), z);
             }
         }
-        self.read = moves.len();
     }
 
     /// One cut from `a` to `b` at `z`, joined to the cut before it.
@@ -150,7 +155,7 @@ impl Disc<'_> {
 
 /// The highest stock that stands under the tool anywhere on `paths`, or
 /// `low` when none stands above it.
-fn standing(opened: &Opened, top: f64, low: f64, tool_r: f64, paths: &[&[Point2]]) -> f64 {
+pub(super) fn standing(opened: &Opened, top: f64, low: f64, tool_r: f64, paths: &[&[Point2]]) -> f64 {
     let inset = OPEN_INSET.min(tool_r * 0.25);
     let r = tool_r - inset;
     // Between two samples the swept disc bulges past both by the sagitta

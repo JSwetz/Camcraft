@@ -9,7 +9,7 @@
 //! descent of `contour_bore`; the input of issue #8870. No vendor material
 //! consulted.
 
-use crate::cl::{MoveKind, PathBuilder};
+use crate::cl::{Move, MoveKind, PathBuilder};
 use crate::entry::helix_closed;
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
@@ -42,13 +42,38 @@ pub(super) struct Orbit {
 /// Fly `o` down to the level of `s` and link it to the lead-in's start.
 /// Returns the dive point when a link was cut, as [`dive_link`] does.
 pub(super) fn helix_with_link(b: &mut PathBuilder, eng: &Engage, s: &BoreStep, lvl: &Lvl, o: &Orbit) -> Option<Point2> {
+    let planes = if s.new_column(eng.p) { link_planes(b.moves(), eng, s, lvl, o) } else { Vec::new() };
+    emit_helix_with_planes(b, eng, s, lvl, o, planes)
+}
+
+/// Like [`helix_with_link`], reading prior cuts from `prior_moves` so a
+/// trial builder can simulate a candidate without cloning `b`.
+pub(super) fn helix_with_link_over(
+    b: &mut PathBuilder,
+    prior_moves: &[Move],
+    eng: &Engage,
+    s: &BoreStep,
+    lvl: &Lvl,
+    o: &Orbit,
+) -> Option<Point2> {
+    let planes = if s.new_column(eng.p) { link_planes(prior_moves, eng, s, lvl, o) } else { Vec::new() };
+    emit_helix_with_planes(b, eng, s, lvl, o, planes)
+}
+
+fn emit_helix_with_planes(
+    b: &mut PathBuilder,
+    eng: &Engage,
+    s: &BoreStep,
+    lvl: &Lvl,
+    o: &Orbit,
+    planes: Vec<f64>,
+) -> Option<Point2> {
     let Engage { p, m, .. } = *eng;
     let a = &p.links.approach;
     let (e2, z) = (s.e2, s.z);
     let r = (o.start.x - o.center.x).hypot(o.start.y - o.center.y);
     let (fd, lf) = (a.descent_feed(p.feed), a.lead_feed(p.feed));
     let (mut from, mut turns) = (o.from, o.turns);
-    let planes = if s.new_column(p) { link_planes(b, eng, s, lvl, o) } else { Vec::new() };
     let planes: Vec<f64> = planes.into_iter().filter(|&q| q < from && q > z).collect();
     if !planes.is_empty() {
         b.note_once(&format!(
@@ -72,15 +97,16 @@ pub(super) fn helix_with_link(b: &mut PathBuilder, eng: &Engage, s: &BoreStep, l
 /// where the helix closes on the lead-in's start, where the link is not
 /// flown at depth, or where it meets no more than one stepdown of stock.
 /// The stock is read after the helix, which opens the link's first part.
-fn link_planes(b: &PathBuilder, eng: &Engage, s: &BoreStep, lvl: &Lvl, o: &Orbit) -> Vec<f64> {
+fn link_planes(prior_moves: &[Move], eng: &Engage, s: &BoreStep, lvl: &Lvl, o: &Orbit) -> Vec<f64> {
     let (p, d) = (eng.p, o.start);
     if (d.x == s.e2.x && d.y == s.e2.y) || !links_to(lvl, d, s.e2) {
         return Vec::new();
     }
-    let mut trial = b.clone();
-    helix_closed(&mut trial, d, o.center, o.from, s.z, o.turns, p.feed, !p.links.approach.helix_cw);
+    let mut helix_only = PathBuilder::new(Point3::new(d.x, d.y, o.from));
+    helix_closed(&mut helix_only, d, o.center, o.from, s.z, o.turns, p.feed, !p.links.approach.helix_cw);
     let mut opened = Opened::default();
-    opened.read(trial.moves());
+    opened.read_slice(prior_moves);
+    opened.read_slice(helix_only.moves());
     let mut planes = stock_planes(&opened, stock_ceiling(p), p.stepdown, p.tool_diameter * 0.5, &[&[d, s.e2]], s.z);
     planes.pop();
     planes
