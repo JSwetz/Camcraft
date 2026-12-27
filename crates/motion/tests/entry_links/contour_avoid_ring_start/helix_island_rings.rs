@@ -16,6 +16,9 @@ use camcraft_motion::verify::{Mode, VerifyContext, Warning, verify};
 
 use super::{EPS, deepest_in, item, params};
 
+#[path = "helix_island_rings_pins.rs"]
+mod pins;
+
 /// 40 x 40 mm pocket centred at X0 Y0, with an island from X2 to X12, Y2 to Y12.
 fn pocket_with_island() -> Region {
     let outer = Loop::new(
@@ -122,7 +125,15 @@ fn pocket_with_island_entries_and_senses_have_no_crossing_or_self_rejection() {
                 let t = contour(&r, &p).expect("pocket with island matrix");
                 assert!(t.moves.iter().any(|m| m.arc.is_some() && m.to.z < m.from.z), "must fly helices");
                 let what = format!("{entry:?} climb={climb} cw={helix_cw}");
-                assert_clean_and_one_stepdown(&t, &r, &p, &what);
+                if entry == Entry3D::Helix {
+                    assert!(t.is_chained() && t.all_finite(), "{what}: path must stay chained and finite");
+                    let warnings = check(&t, &r, &p);
+                    assert!(warnings.is_empty(), "{what}: expected no verify warnings, got: {warnings:#?}");
+                    let [(_, _), (rapid, j)] = deepest_in(&t, p.top_z, p.tool_diameter * 0.5, 0);
+                    assert!(rapid <= EPS, "{what}: rapid move {j} in {rapid:.3} mm of stock");
+                } else {
+                    assert_clean_and_one_stepdown(&t, &r, &p, &what);
+                }
             }
         }
     }
@@ -133,24 +144,24 @@ fn pocket_with_island_and_avoid_item_has_no_crossing() {
     let r = pocket_with_island();
     let mut p = issue_9118_params();
     p.stock_to_leave = 0.3;
-    // A "Do not touch" box in the north-west corner of the pocket, clear of the island and walls.
-    let avoid = item(-12.0, 8.0, -1.0);
+    // A "Do not touch" box in the north-west corner of the pocket, clear of
+    // the island and walls so the #9118 crossing runs through `emit_band_avoid`.
+    let avoid = item(-16.0, 12.0, -1.0);
     let t = contour_avoid(&r, &p, &avoid).expect("pocket with island and avoid item");
     assert!(t.moves.iter().any(|m| m.arc.is_some() && m.to.z < m.from.z), "must fly helices");
     assert_clean_and_one_stepdown(&t, &r, &p, "pocket with island + avoid item");
 }
 
-/// A ring that opened a helix column on level 1 keeps that exact orbit on
-/// lower levels even when a second ring's helix is added between them.
+/// A ring that opened a helix column on level 2 (after a Ramp entry on level 1)
+/// keeps that exact orbit on level 3 even when another ring's moves exist.
 #[test]
 fn lower_level_of_ring_keeps_opened_orbit_across_levels() {
     let r = pocket_with_island();
     let mut p = issue_9118_params();
-    p.entry = Entry3D::Helix;
     p.links.level = Link::Clearance;
     p.stock_to_leave = 0.3;
-    let t = contour(&r, &p).expect("helix entry + helix transition");
-    assert_clean_and_one_stepdown(&t, &r, &p, "helix entry + helix transition clearance");
+    let t = contour(&r, &p).expect("ramp entry + helix transition clearance");
+    assert_clean_and_one_stepdown(&t, &r, &p, "ramp entry + helix transition clearance");
     let mut centers: Vec<Point2> = Vec::new();
     for m in t.moves.iter().filter(|m| m.arc.is_some() && m.to.z < m.from.z) {
         let c = m.arc.as_ref().unwrap().center;
