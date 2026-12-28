@@ -22,6 +22,9 @@ use crate::model;
 use crate::schema::{FixtureDef, Location};
 use crate::{held_stock, vise_grip};
 
+#[path = "accessory_soft_jaws.rs"]
+mod soft_jaws;
+
 /// Where a new accessory goes.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AccessoryPlacement {
@@ -47,10 +50,11 @@ pub struct InsertAccessory {
 }
 
 /// What a parallels fit does to the vise: its jaws close on what they now
-/// hold, and it drops to suit.
+/// hold, and it drops to suit together with any soft jaws standing in it.
 struct Lift {
     jaws: Option<SetVise>,
     drop: MoveFixture,
+    riders: Vec<MoveFixture>,
 }
 
 impl InsertAccessory {
@@ -132,19 +136,33 @@ fn fit_under_stock(
     let pose = model::transform_of(world, &entity).unwrap_or_default();
     let named = |e: String| CommandError::Invalid(format!("parallels in '{vise}': {e}"));
     let was = vp.clone();
-    let (stock, vp, pose) = match held_stock::held(world, setup).map_err(named)? {
-        // #8305: the jaws close on what they hold once the pair lifts the part.
-        Some(h) => vise_grip::on_parallels(&h, &vp, &pose, vise_grip::Rails { thickness, length, along: 0.0 }, above).map_err(named)?,
-        None => {
-            let own = model::stock_world_aabb_for(world, setup)
-                .ok_or_else(|| CommandError::Needs(crate::vise_fit::no_stock_message(setup, "the parallels under")))?;
-            (own, vp, pose)
-        }
+    let soft = soft_jaws::in_vise(world, setup, &pose, &vp);
+    let (fit, vp, riders_pose) = if soft.is_empty() {
+        let (stock, vp, pose) = match held_stock::held(world, setup).map_err(named)? {
+            // #8305: the jaws close on what they hold once the pair lifts the part.
+            Some(h) => vise_grip::on_parallels(&h, &vp, &pose, vise_grip::Rails { thickness, length, along: 0.0 }, above).map_err(named)?,
+            None => {
+                let own = model::stock_world_aabb_for(world, setup)
+                    .ok_or_else(|| CommandError::Needs(crate::vise_fit::no_stock_message(setup, "the parallels under")))?;
+                (own, vp, pose)
+            }
+        };
+        let fit = accessory::fit_parallels(&pose, &vp, &stock, thickness, above).map_err(named)?;
+        (fit, vp, pose)
+    } else {
+        let stock = match held_stock::held(world, setup).map_err(named)? {
+            Some(h) => soft_jaws::carried_stock(&h, &pose, &vp, &soft, vise_grip::Rails { thickness, length, along: 0.0 }).map_err(named)?,
+            None => model::stock_world_aabb_for(world, setup)
+                .ok_or_else(|| CommandError::Needs(crate::vise_fit::no_stock_message(setup, "the parallels under")))?,
+        };
+        let fit = soft_jaws::fit_parallels(&pose, &vp, &soft, &stock, thickness, length, above).map_err(named)?;
+        (fit, vp, pose)
     };
-    let fit = accessory::fit_parallels(&pose, &vp, &stock, thickness, above).map_err(named)?;
     let fitted = Accessory::Parallels { height: fit.height, thickness, length, spacing: fit.spacing };
     let jaws = if vp == was { None } else { Some(SetVise::new(world, vise, vp)?) };
-    let lift = Lift { jaws, drop: MoveFixture::locating(world, vise, fit.vise)? };
+    let drop = MoveFixture::locating(world, vise, fit.vise)?;
+    let riders = soft_jaws::rider_moves(world, &drop, &riders_pose, &fit.vise, &soft)?;
+    let lift = Lift { jaws, drop, riders };
     Ok((fitted, fit.parallels, Some(lift)))
 }
 
@@ -178,11 +196,17 @@ impl Command for InsertAccessory {
                 jaws.apply(world);
             }
             lift.drop.apply(world);
+            for rider in &lift.riders {
+                rider.apply(world);
+            }
         }
     }
 
     fn invert(&self, world: &World) {
         if let Some(lift) = &self.lift {
+            for rider in lift.riders.iter().rev() {
+                rider.invert(world);
+            }
             lift.drop.invert(world);
             if let Some(jaws) = &lift.jaws {
                 jaws.invert(world);
