@@ -11,7 +11,7 @@
 use camcraft_sim::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::{Point3, Triangle};
-use camcraft_sim::verify::{Mode, ToolGeom, VerifyContext, Warning, acquit_kerf_by_stock_top, verify};
+use camcraft_sim::verify::{Cutter, Mode, ToolGeom, VerifyContext, Warning, acquit_kerf_by_stock_top, verify};
 
 /// Closed outward box `[lo, hi]` rotated about X by `deg_x` and Y by `deg_y`.
 fn turned_box(lo: [f64; 3], hi: [f64; 3], deg_x: f64, deg_y: f64) -> Vec<Triangle> {
@@ -348,4 +348,42 @@ fn leaning_re_read_fails_closed_on_every_doubt() {
     let mut w = vec![Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }];
     acquit_kerf_by_stock_top(&path, &cx_coarse, &[], &[&stock], 1e-3, &mut w);
     assert_eq!(w.len(), 1, "coarse model_excess bridging the gap must keep hit");
+}
+
+/// A counterbore's non-cutting pilot (#4990) entering the turned stock while
+/// the shank and holder stay in open air MUST remain convicted.
+#[test]
+fn counterbore_pilot_hitting_turned_stock_stays_convicted() {
+    let stock = turned_box([-21.0, -11.0, -8.0], [21.0, 11.0, 8.0], 45.0, 0.0);
+    let (lo, hi) = box_bounds(&stock);
+    let stock_xy = rect(lo[0], lo[1], hi[0], hi[1]);
+    let region = rect(lo[0] - 40.0, lo[1] - 40.0, hi[0] + 40.0, hi[1] + 40.0);
+    let tool = ball_10();
+    let mut cutter = Cutter::flat(&tool);
+    cutter.pilot = Some((3.0, 8.0));
+    let s = std::f64::consts::FRAC_1_SQRT_2;
+    // Tip on the tilted +Z face (local y = 0, z = +8 -> world (0, -8*s, +8*s)),
+    // plunged 4 mm into the face along -axis so the pilot (s = 0..8) enters
+    // the turned stock while the shank (s = 15..60) and holder stay in air.
+    let axis = [0.0, -s, s];
+    let tip = Point3::new(0.0, -4.0 * s, 4.0 * s);
+    let path = Toolpath {
+        moves: vec![mv(MoveKind::Feed, tip, Point3::new(5.0, tip.y, tip.z), Some(axis))],
+        ..Toolpath::default()
+    };
+    let cx = VerifyContext {
+        region: &region,
+        stock: Some(&stock_xy),
+        tool: &tool,
+        cutter: Some(cutter),
+        mode: Mode::Area,
+        stock_top_z: hi[2],
+        clearance_z: hi[2] + 30.0,
+        gouge_tol: 0.01,
+        z_tol: 1e-3,
+        ..Default::default()
+    };
+    let mut warns = vec![Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }];
+    acquit_kerf_by_stock_top(&path, &cx, &[], &[&stock], 1e-3, &mut warns);
+    assert_eq!(stock_shank_hits(&warns), vec![0], "counterbore pilot hit must remain convicted");
 }
