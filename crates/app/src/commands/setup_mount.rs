@@ -107,47 +107,16 @@ impl SetSetupMachine {
         Self::for_def(world, setup, &def, next)
     }
 
-    /// Apply an in-project edit to a setup's own machine copy (#8745).
-    pub fn edited(
-        world: &World,
-        setup: &str,
-        path: String,
-        machine: Machine,
-    ) -> Result<Self, CommandError> {
-        let def = def_of(world, setup)?;
-        Self::for_machine_def(world, setup, &def, Some(MachineDef { path, machine: Some(machine), edited: true }))
-    }
-
-    /// Mount an explicit [`MachineDef`] on `setup` (preserving `edited`), or
-    /// `None` to follow the document again (#8745).
-    pub fn from_def(
-        world: &World,
-        setup: &str,
-        next: Option<MachineDef>,
-    ) -> Result<Self, CommandError> {
-        let def = def_of(world, setup)?;
-        Self::for_machine_def(world, setup, &def, next)
-    }
-
     pub(super) fn for_def(
         world: &World,
         setup: &str,
         def: &SetupDef,
         next: Option<(String, Option<Machine>)>,
     ) -> Result<Self, CommandError> {
-        let next = next.map(|(path, machine)| MachineDef { path, machine, edited: false });
-        Self::for_machine_def(world, setup, def, next)
-    }
-
-    fn for_machine_def(
-        world: &World,
-        setup: &str,
-        def: &SetupDef,
-        next: Option<MachineDef>,
-    ) -> Result<Self, CommandError> {
-        if let Some(MachineDef { machine: Some(m), .. }) = &next {
+        if let Some((_, Some(m))) = &next {
             validate_machine(m)?;
         }
+        let next = next.map(|(path, machine)| MachineDef { path, machine });
         if def.part_in_spindle.is_some() {
             let kind = match &next {
                 Some(own) => machine::kind(own.machine.as_ref()),
@@ -157,12 +126,7 @@ impl SetSetupMachine {
                 return Err(spindle_mode_mount_error(setup, kind));
             }
         }
-        let same = match (&def.machine, &next) {
-            (None, None) => true,
-            (Some(p), Some(n)) => p.path == n.path && (p.machine == n.machine || (p.edited && !n.edited)),
-            _ => false,
-        };
-        if same {
+        if def.machine == next {
             return Err(CommandError::Invalid(match next {
                 None => format!("setup '{setup}' already follows the document's machine"),
                 Some(_) => format!("setup '{setup}' already mounts that machine"),

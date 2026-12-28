@@ -13,10 +13,10 @@ use super::rows::{AXES, FAVOURITES, GROUPS, Group, IN_PROJECT, MY_MACHINES, NAME
 use crate::egui_app::library_view::{Browse, matches, sort};
 use crate::egui_app::machines_pane::{row_label, session_suffix, verdict};
 
-/// `used`: the mounted machine (path, copy, edited flag) and the project's machine paths.
+/// `used`: the mounted machine (path, copy) and the project's machine paths.
 pub(super) fn build(
     list: &[MachineEntry],
-    (mounted, mounted_machine, mounted_edited, project): (&str, Option<&Machine>, bool, &[String]),
+    (mounted, mounted_machine, project): (&str, Option<&Machine>, &[String]),
     browse: &Browse,
     marks: &LibraryPrefs,
 ) -> View {
@@ -39,9 +39,9 @@ pub(super) fn build(
             continue;
         }
         let slot = slot_of(e.kind);
-        let changed_on_disk = e.differs_from(mounted, mounted_machine, mounted_edited);
-        let disk_diff = e.diff_from(mounted, mounted_machine, mounted_edited);
-        let row = row(index, e, in_use, changed_on_disk, disk_diff, marks);
+        let differs_from_file = e.differs_from(mounted, mounted_machine);
+        let disk_diff = e.diff_from(mounted, mounted_machine);
+        let row = row(index, e, in_use, differs_from_file, disk_diff, marks);
         let text = [row.cells[NAME].as_str(), GROUPS[slot].1, &row.cells[AXES], &row.cells[POST], &row.about].join("\n");
         if matches(&text.to_lowercase(), &query) {
             rows.push((slot, row));
@@ -83,7 +83,7 @@ pub(super) fn row(
     index: usize,
     e: &MachineEntry,
     in_use: bool,
-    changed_on_disk: bool,
+    differs_from_file: bool,
     disk_diff: Vec<(String, String)>,
     marks: &LibraryPrefs,
 ) -> Row {
@@ -93,8 +93,8 @@ pub(super) fn row(
     axes.push_str(&e.rotaries.concat());
     let state = if !e.is_valid() {
         "refused"
-    } else if changed_on_disk {
-        "changed on disk"
+    } else if differs_from_file {
+        "differs from file"
     } else if in_use {
         "in use"
     } else if marks.default_machine.as_deref() == Some(id.as_str()) {
@@ -114,7 +114,7 @@ pub(super) fn row(
         favorite,
         refused: !e.is_valid(),
         in_use,
-        changed_on_disk,
+        differs_from_file,
         disk_diff,
         from: e.source.label(),
         about: about.join(" · "),

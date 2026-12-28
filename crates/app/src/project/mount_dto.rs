@@ -22,8 +22,6 @@ pub struct SetupMachineDto {
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<crate::machine::Machine>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub edited: bool,
 }
 
 /// A setup's own post. Unlike the document's `PostDto` the shipped
@@ -40,7 +38,7 @@ pub enum SetupPostDto {
 impl SetupMachineDto {
     #[must_use]
     pub fn from_def(d: &MachineDef) -> Self {
-        Self { path: d.path.clone(), machine: d.machine.clone(), edited: d.edited }
+        Self { path: d.path.clone(), machine: d.machine.clone() }
     }
 
     /// The live value; a machine stating an impossible limit is a corrupt
@@ -54,7 +52,7 @@ impl SetupMachineDto {
         {
             return Err(format!("setup '{setup}' mounts a machine that states a limit that cannot be meant"));
         }
-        Ok(MachineDef { path: self.path.clone(), machine: self.machine.clone(), edited: self.edited })
+        Ok(MachineDef { path: self.path.clone(), machine: self.machine.clone() })
     }
 }
 

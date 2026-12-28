@@ -183,7 +183,7 @@ fn editing_a_mounted_machine_file_allows_update_reports_diff_and_undoes() {
     assert!(used_v1.holds(&world));
 
     let same_entry = library::MachineEntry::from_file(&file);
-    assert!(!same_entry.changed_on_disk(&world));
+    assert!(!same_entry.differs_from_file(&world));
     assert!(same_entry.disk_diff(&world).is_empty());
     assert_eq!(same_entry.assign_block(&world).as_deref(), Some("it is already this setup's machine"));
     assert!(LoadMachine::from_catalogue(&world, &source).is_err(), "unchanged file stays a no-op");
@@ -199,8 +199,8 @@ fn editing_a_mounted_machine_file_allows_update_reports_diff_and_undoes() {
 
     let edited = library::MachineEntry::from_file(&file);
     assert!(edited.is_valid(), "{:?}", edited.refusals);
-    assert!(edited.changed_on_disk(&world), "file differs from the mounted copy");
-    assert_eq!(edited.assign_block(&world), None, "changed file can be assigned again");
+    assert!(edited.differs_from_file(&world), "file differs from the mounted copy");
+    assert_eq!(edited.assign_block(&world), None, "differing file can be assigned again");
     let diff = edited.disk_diff(&world);
     let joined: Vec<String> = diff.iter().map(|(k, v)| format!("{k}: {v}")).collect();
     assert!(joined.iter().any(|s| s.contains("X travel") && s.contains("150") && s.contains("200")), "{joined:?}");
@@ -213,14 +213,14 @@ fn editing_a_mounted_machine_file_allows_update_reports_diff_and_undoes() {
     assert!(!used_v1.holds(&world), "same-path content update invalidates MachineUse");
     let used_v2 = setup_mount::MachineUse::read(&world);
     assert!(used_v2.holds(&world));
-    assert!(!edited.changed_on_disk(&world), "mounted copy now matches disk");
+    assert!(!edited.differs_from_file(&world), "mounted copy now matches disk");
     assert_eq!(edited.assign_block(&world).as_deref(), Some("it is already this setup's machine"));
     assert_eq!(machine::of(&world).1.as_ref().and_then(|m| m.default_coolant), Some(camcraft_app::operation::CoolantMode::Off));
 
     assert!(history.undo(&world));
     assert!(!used_v2.holds(&world), "undo invalidates MachineUse");
     assert_eq!(machine::of(&world), mounted_v1, "undo restores the previous machine");
-    assert!(edited.changed_on_disk(&world), "after undo the disk file differs again");
+    assert!(edited.differs_from_file(&world), "after undo the disk file differs again");
     assert_eq!(edited.assign_block(&world), None);
 
     assert!(history.redo(&world));
@@ -246,7 +246,7 @@ fn editing_a_setups_own_machine_file_allows_update_and_undoes() {
     let v2 = rich_mill(150.0, 3000.0, 10_000.0, serde_json::json!([{ "name": "Flood", "mCode": "M8" }]), Some("Off"));
     std::fs::write(&file, &v2).expect("edit on disk");
     let edited = library::MachineEntry::from_file(&file);
-    assert!(edited.changed_on_disk(&world));
+    assert!(edited.differs_from_file(&world));
     assert_eq!(edited.assign_block(&world), None);
 
     history.execute(&world, SetSetupMachine::from_catalogue(&world, &s, &source).expect("update own"));
@@ -258,11 +258,10 @@ fn editing_a_setups_own_machine_file_allows_update_and_undoes() {
     let _ = std::fs::remove_file(&file);
 }
 
-/// #8745: an in-project edit to the mounted copy (e.g. spindle max 1234) is
-/// NOT marked "changed on disk", refuses re-assigning from the file, and stays
-/// protected across project save/load; undo restores the unedited mount.
+/// #8745: an edited mounted copy reports that it differs from the file, lists
+/// the difference, and still allows explicit reload via `LoadMachine` with undo.
 #[test]
-fn an_in_project_edited_machine_copy_is_kept_and_survives_save_reload() {
+fn an_edited_mounted_copy_reports_diff_and_allows_explicit_reload() {
     let world = new_world();
     let mut history = History::default();
     let text = rich_mill(150.0, 3000.0, 12_000.0, serde_json::json!([{ "name": "Flood", "mCode": "M8" }]), None);
@@ -272,28 +271,21 @@ fn an_in_project_edited_machine_copy_is_kept_and_survives_save_reload() {
 
     let mut copy = machine::of(&world).1.expect("mounted");
     copy.spindle_max = Some(1234.0);
-    history.execute(&world, LoadMachine::edited(&world, file.display().to_string(), copy).expect("edit copy"));
+    history.execute(&world, LoadMachine::new(&world, file.display().to_string(), Some(copy)).expect("edit copy"));
 
     let entry = library::MachineEntry::from_file(&file);
-    assert!(!entry.changed_on_disk(&world), "edited copy must not read as changed on disk");
-    assert!(entry.disk_diff(&world).is_empty());
-    assert_eq!(entry.assign_block(&world).as_deref(), Some("it is already this setup's machine"));
-    assert!(LoadMachine::from_catalogue(&world, &source).is_err(), "re-assigning keeps the edited copy");
-    assert_eq!(machine::of(&world).1.as_ref().and_then(|m| m.spindle_max), Some(1234.0));
+    assert!(entry.differs_from_file(&world), "edited copy differs from the file");
+    assert_eq!(entry.assign_block(&world), None, "explicit reload from the file stays allowed");
+    let diff = entry.disk_diff(&world);
+    assert!(
+        diff.iter().any(|(k, v)| k == "Spindle speed" && v.contains("1234") && v.contains("12000")),
+        "{diff:?}"
+    );
 
-    let proj = std::env::temp_dir().join(format!("camcraft_machine_assign_edit_{}.camproj", std::process::id()));
-    camcraft_app::project::save(&world, &proj).expect("save project");
-    let reloaded = new_world();
-    camcraft_app::project::load(&reloaded, &proj).expect("reload project");
-    assert!(!entry.changed_on_disk(&reloaded), "edited copy stays protected after reopen");
-    assert_eq!(entry.assign_block(&reloaded).as_deref(), Some("it is already this setup's machine"));
-    assert!(LoadMachine::from_catalogue(&reloaded, &source).is_err());
-    assert_eq!(machine::of(&reloaded).1.as_ref().and_then(|m| m.spindle_max), Some(1234.0));
-    let _ = std::fs::remove_file(&proj);
-
-    assert!(history.undo(&world));
-    assert!(!machine::def_of(&world).edited, "undo restores the unedited mount");
+    history.execute(&world, LoadMachine::from_catalogue(&world, &source).expect("explicit reload"));
     assert_eq!(machine::of(&world).1.as_ref().and_then(|m| m.spindle_max), Some(12_000.0));
+    assert!(history.undo(&world));
+    assert_eq!(machine::of(&world).1.as_ref().and_then(|m| m.spindle_max), Some(1234.0));
     let _ = std::fs::remove_file(&file);
 }
 
@@ -354,7 +346,7 @@ fn an_invalid_edited_machine_file_is_not_marked_changed_on_disk() {
     std::fs::write(&file, mill(10.0, 5.0)).expect("write invalid travel");
     let invalid = library::MachineEntry::from_file(&file);
     assert!(!invalid.is_valid());
-    assert!(!invalid.changed_on_disk(&world), "invalid file must not report changed on disk");
+    assert!(!invalid.differs_from_file(&world), "invalid file must not report differs from file");
     assert!(invalid.disk_diff(&world).is_empty());
     assert!(invalid.assign_block(&world).is_some_and(|w| w.contains("fails validation")));
     let _ = std::fs::remove_file(&file);

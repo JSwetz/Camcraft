@@ -61,7 +61,7 @@ impl Gate {
     pub(crate) fn hint(&self) -> String {
         match &self.why {
             Some(why) => why.to_string(),
-            None if self.update => format!("Update the setup from the changed file ({} undoes it)", chord("Z")),
+            None if self.update => format!("Update the setup from the file ({} undoes it)", chord("Z")),
             None => format!("Make this the setup's machine ({} undoes it)", chord("Z")),
         }
     }
@@ -74,9 +74,9 @@ pub(crate) fn gate(state: &State) -> Gate {
     let picked = selected(p);
     let update = p
         .selected
-        .and_then(|i| p.rows.changed_on_disk(i))
+        .and_then(|i| p.rows.differs_from_file(i))
         .unwrap_or_else(|| {
-            picked.is_some_and(|e| e.differs_from(&p.used.mounted, p.used.mounted_machine.as_ref(), p.used.mounted_edited))
+            picked.is_some_and(|e| e.differs_from(&p.used.mounted, p.used.mounted_machine.as_ref()))
         });
     let label = match (update, setup::active(&state.world)) {
         (true, Some(s)) => format!("Update {s} from the file"),
@@ -220,7 +220,7 @@ fn list(ui: &mut Ui, state: &mut State, host: &str, view: &View, parts: &library
     let head = |number: usize, label: &'static str, column: Column<'static>| Head { number, label, column };
     let name = head(NAME, "Name", Column::new("Name", 1.5).flex().min_content_width(130.0));
     let axes = head(AXES, "Axes", Column::new("Axes", 0.0).min_content_width(58.0));
-    let status = head(STATE, "State", Column::new("State", 0.0).min_content_width(78.0));
+    let status = head(STATE, "State", Column::new("State", 0.0).min_content_width(112.0));
     let star = head(STAR, "Fav", Column::new("Fav", 0.0).min_content_width(40.0));
     // A narrow dock pane has room for the name and the state. The detail
     // card below states the axes.
@@ -303,7 +303,13 @@ fn row(ui: &mut Ui, table: &mut Table<'_>, r: &Row, shown: &[usize], selected: b
         hit.chose = Some(r.index);
     }
     if response.double_clicked() {
-        hit.assign = Some(r.index);
+        // #8745: a differing row only selects on double click; the update runs
+        // only from the explicit "Update ... from the file" button next to the diff.
+        if r.differs_from_file {
+            hit.chose = Some(r.index);
+        } else {
+            hit.assign = Some(r.index);
+        }
     }
     response
 }

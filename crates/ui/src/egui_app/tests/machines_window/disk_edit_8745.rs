@@ -1,11 +1,28 @@
-//! #8745: Machines window pins for detecting a mounted `.mch` file changed on
-//! disk, listing its changes, updating with undo, and keeping an in-project
-//! edited machine copy protected from accidental double-click replacement.
+//! #8745: Machines window pins for detecting when a mounted machine copy
+//! differs from its `.mch` file, listing the differences, keeping double-click
+//! and Enter select-only on differing rows, and updating only from the explicit
+//! "Update <setup> from the file" button with undo.
 //! Provenance: our own window law; no HSMWorks material involved.
 //!
 //! Gate map: covers ui::egui_app::machines_window and ui::egui_app::machines_pane.
 
 use super::*;
+
+fn library_at_60hz(size: Vec2, dir: Option<std::path::PathBuf>) -> H {
+    let mut sh = ShellUi::seeded();
+    sh.state.machines_pane.user_dir = Some(dir);
+    let mut h = Harness::builder()
+        .with_size(size)
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(frame, sh);
+    h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    h.run_steps(2);
+    open_window(&mut h, "Setup1");
+    let at = h.get_by_role_and_label(Role::Tab, "Library").rect().center();
+    click_steps(&mut h, at);
+    assert_eq!(h.state().state.machines_pane.page, Page::Library);
+    h
+}
 
 fn shop_mch(
     x_max: f64,
@@ -41,10 +58,10 @@ fn shop_mch(
     .to_string()
 }
 
-/// #8745: editing a mounted user machine file on disk shows "changed on disk",
-/// lists what changed (travel, feeds, direction, Z safe retract, spindle,
-/// coolants, default coolant), switches the button to "Update Setup1 from the
-/// file", updates via the undoable command, and restores the old machine on Ctrl+Z.
+/// #8745: editing a mounted user machine file on disk shows "differs from file",
+/// lists what differs (travel, feeds, direction, Z safe retract, spindle,
+/// coolants, default coolant), keeps double-click and Enter select-only, updates
+/// from "Update Setup1 from the file", and restores the old machine on Ctrl+Z.
 #[test]
 fn a_mounted_machine_edited_on_disk_shows_changes_updates_and_undoes() {
     let dir = user_dir("library_disk_edit_8745");
@@ -54,7 +71,7 @@ fn a_mounted_machine_edited_on_disk_shows_changes_updates_and_undoes() {
         shop_mch(150.0, 3000.0, 1, None, 10_000.0, serde_json::json!([{ "name": "Flood", "mCode": "M8" }]), None),
     )
     .expect("write initial machine");
-    let mut h = library_at(Vec2::new(1280.0, 720.0), Some(dir.clone()));
+    let mut h = library_at_60hz(Vec2::new(1440.0, 900.0), Some(dir.clone()));
     click_machine(&mut h, "SHOP 8745");
     act(&mut h, "Use for Setup1");
     let before = camcraft_app::machine::of(&h.state().state.world);
@@ -78,9 +95,9 @@ fn a_mounted_machine_edited_on_disk_shows_changes_updates_and_undoes() {
     act(&mut h, "Refresh");
     h.run_steps(3);
 
-    h.get_by_label("changed on disk");
-    h.get_by_label("Changed on disk");
-    h.get_by_label("Changes on disk");
+    h.get_by_label("differs from file");
+    h.get_by_label("Mounted copy differs from the file");
+    h.get_by_label("Differs from file");
     h.get_by_label("X travel");
     h.get_by_label("X feed");
     h.get_by_label("X direction");
@@ -91,6 +108,16 @@ fn a_mounted_machine_edited_on_disk_shows_changes_updates_and_undoes() {
     h.get_by_label("not stated -> Off");
     assert!(!off(&h, "Update Setup1 from the file"), "update button is enabled");
 
+    // Double-clicking or pressing Enter on a differing row only selects it.
+    let label = label_of(&h, "SHOP 8745");
+    double_click(&mut h, &label);
+    h.run_steps(3);
+    assert_eq!(camcraft_app::machine::of(&h.state().state.world), before, "double click must not replace");
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    assert_eq!(camcraft_app::machine::of(&h.state().state.world), before, "Enter must not replace");
+
+    // The explicit button next to the difference list performs the update.
     act(&mut h, "Update Setup1 from the file");
     h.run_steps(3);
     assert_eq!(
@@ -100,7 +127,7 @@ fn a_mounted_machine_edited_on_disk_shows_changes_updates_and_undoes() {
     );
     assert!(off(&h, "Use for Setup1"), "updated machine is now current");
     h.get_by_label("Cannot assign: it is already this setup's machine");
-    assert!(h.query_by_label("Changes on disk").is_none());
+    assert!(h.query_by_label("Differs from file").is_none());
 
     h.input_mut().events.push(Event::ModifiersChanged(Modifiers::COMMAND));
     h.input_mut().events.push(Event::Key {
@@ -112,16 +139,17 @@ fn a_mounted_machine_edited_on_disk_shows_changes_updates_and_undoes() {
     });
     h.run_steps(4);
     assert_eq!(camcraft_app::machine::of(&h.state().state.world), before, "undo restores the old machine");
-    h.get_by_label("changed on disk");
+    h.get_by_label("differs from file");
     assert!(!off(&h, "Update Setup1 from the file"), "undo brings back the update action");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// #8745: editing a mounted machine copy in-project (spindle max 1234) is NOT
-/// marked "changed on disk", keeps "Use for Setup1" disabled, and double-clicking
-/// the row keeps the edited copy instead of putting the file's limits back.
+/// #8745: editing a mounted machine copy in-project (spindle max 1234) shows
+/// "differs from file" and the spindle diff; a real 60 Hz double click and
+/// Enter only select the row and keep 1234; the explicit button updates to
+/// 12000 and Ctrl+Z restores 1234.
 #[test]
-fn editing_a_mounted_machine_copy_keeps_edits_and_refuses_double_click() {
+fn editing_a_mounted_machine_copy_keeps_edits_on_double_click_and_enter() {
     let dir = user_dir("library_edited_copy_8745");
     let path = dir.join("shop.mch");
     std::fs::write(
@@ -129,7 +157,7 @@ fn editing_a_mounted_machine_copy_keeps_edits_and_refuses_double_click() {
         shop_mch(150.0, 3000.0, 1, None, 12_000.0, serde_json::json!([{ "name": "Flood", "mCode": "M8" }]), None),
     )
     .expect("write initial machine");
-    let mut h = library_at(Vec2::new(1280.0, 720.0), Some(dir.clone()));
+    let mut h = library_at_60hz(Vec2::new(1440.0, 900.0), Some(dir.clone()));
     click_machine(&mut h, "SHOP 8745");
     act(&mut h, "Use for Setup1");
 
@@ -142,11 +170,10 @@ fn editing_a_mounted_machine_copy_keeps_edits_and_refuses_double_click() {
     });
     h.run_steps(4);
 
-    assert!(h.query_by_label("changed on disk").is_none(), "edited copy must not show changed on disk");
-    assert!(h.query_by_label("Changes on disk").is_none());
-    assert!(h.query_by_role_and_label(Role::Button, "Update Setup1 from the file").is_none());
-    assert!(off(&h, "Use for Setup1"), "primary button stays disabled");
-    h.get_by_label("Cannot assign: it is already this setup's machine");
+    h.get_by_label("differs from file");
+    h.get_by_label("Differs from file");
+    h.get_by_label("Spindle speed");
+    assert!(!off(&h, "Update Setup1 from the file"), "explicit update button is available");
 
     let label = label_of(&h, "SHOP 8745");
     double_click(&mut h, &label);
@@ -155,6 +182,36 @@ fn editing_a_mounted_machine_copy_keeps_edits_and_refuses_double_click() {
         camcraft_app::machine::of(&h.state().state.world).1.as_ref().and_then(|m| m.spindle_max),
         Some(1234.0),
         "double click must keep the edited spindle limit"
+    );
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    assert_eq!(
+        camcraft_app::machine::of(&h.state().state.world).1.as_ref().and_then(|m| m.spindle_max),
+        Some(1234.0),
+        "Enter must keep the edited spindle limit"
+    );
+
+    act(&mut h, "Update Setup1 from the file");
+    h.run_steps(3);
+    assert_eq!(
+        camcraft_app::machine::of(&h.state().state.world).1.as_ref().and_then(|m| m.spindle_max),
+        Some(12_000.0),
+        "explicit button updates from the file"
+    );
+
+    h.input_mut().events.push(Event::ModifiersChanged(Modifiers::COMMAND));
+    h.input_mut().events.push(Event::Key {
+        key: Key::Z,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::COMMAND,
+    });
+    h.run_steps(4);
+    assert_eq!(
+        camcraft_app::machine::of(&h.state().state.world).1.as_ref().and_then(|m| m.spindle_max),
+        Some(1234.0),
+        "undo restores the edited spindle limit"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

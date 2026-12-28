@@ -76,7 +76,6 @@ impl SetupGuideDraft {
             create.def.machine = Some(MachineDef {
                 path,
                 machine: Some(machine),
-                edited: false,
             });
         }
 

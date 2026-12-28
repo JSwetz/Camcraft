@@ -118,7 +118,7 @@ fn a_reading_needs_both_the_key_and_the_stamp() {
     let mut machine = camcraft_app::setup_mount::document_machine(world);
     machine.0.push_str("-8720");
     let (path, machine) = machine;
-    world.set(camcraft_app::schema::MachineDef { path, machine, edited: false });
+    world.set(camcraft_app::schema::MachineDef { path, machine });
     assert_eq!(h.state().state.post_stamp(), stamp, "the stamp did not move");
     assert_ne!(crate::egui_app::issues_card::checks_cache::Key::of(&h.state().state), key, "the key did");
     h.run_steps(3);

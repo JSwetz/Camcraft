@@ -99,13 +99,6 @@ pub fn of(world: &World) -> (String, Option<Machine>) {
     crate::setup_mount::machine_of(world, crate::setup::active(world).as_deref())
 }
 
-/// The active setup's mounted machine record, including whether its copy
-/// was edited in-project (#8745).
-#[must_use]
-pub fn def_of(world: &World) -> MachineDef {
-    crate::setup_mount::machine_def_of(world, crate::setup::active(world).as_deref())
-}
-
 /// The document's machine as stored - what every setup that owns no
 /// machine follows (#343). For `LoadMachine`, the save, and the
 /// document's machine section.
@@ -124,16 +117,9 @@ pub fn of_setup(world: &World, declared: Option<&str>) -> (String, Option<Machin
 /// reader only - the same law `units::set` keeps: setup state moves
 /// through commands or a document load, never ad hoc.
 pub fn set(world: &World, path: &str, machine: Option<&Machine>) {
-    set_def(world, path, machine, false);
-}
-
-/// Write the singleton with its `edited` marker (#8745). For `LoadMachine`
-/// and the project reader only.
-pub fn set_def(world: &World, path: &str, machine: Option<&Machine>, edited: bool) {
     world.set(MachineDef {
         path: path.to_owned(),
         machine: machine.cloned(),
-        edited,
     });
 }
 
