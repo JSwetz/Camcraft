@@ -8,6 +8,8 @@ use camcraft_app::{model, operation, posting, project};
 use super::do_not_touch_support::{setup_plate_and_tower, setup_plate_and_tower_on};
 use serde_json::json;
 
+#[path = "contour_comp.rs"]
+mod comp;
 #[path = "contour_modes.rs"]
 mod modes;
 #[path = "contour_yaw.rs"]
