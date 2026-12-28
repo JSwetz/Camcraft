@@ -343,3 +343,46 @@ fn tab_clearance_and_loss_around_earlier_cut() {
         }
     }
 }
+
+/// #9490: pin the width of the steel strip under a tab (`tab_steel.rs`).
+/// An earlier captured punch that reaches only the outer half of the kerf
+/// width under the tab at `(20, 0)` refuses with `"the tabs do not hold it"`.
+/// An earlier punch clear of the full kerf width holds and posts cleanly.
+#[test]
+fn tab_steel_strip_width_pins_outer_kerf_loss() {
+    let cps = posting::builtin_post_text("Generic ISO Wire EDM").expect("registered");
+    // Punch 2 is box x 20..30, y -5..5 with tab at (20, 0). At k = 0.165, its
+    // wire runs on x = 19.835 and the full tab strip spans x in [19.67, 20.00].
+    // Prior box x 10..x1, y -12..y1 (r1 corners) removes up to x = x1 + 0.33.
+    for (label, x1, y1, expect_refused) in [
+        ("outer-kerf-19.36", 19.36, 0.3, true),
+        ("outer-kerf-19.40", 19.4, -0.33, true),
+        ("clear-19.33", 19.33, 0.3, false),
+        ("clear-18.00", 18.0, 0.3, false),
+    ] {
+        let (mut h, world) = wire_iso_world();
+        h.execute(&world, ImportModel::from_mesh("prior", extrude_ccw(&rounded_rect_pts(10.0, -12.0, x1, y1, 1.0), 0.0, 12.0)));
+        h.execute(&world, ImportModel::from_mesh("punch", camcraft_app::geometry::cube(Point3::new(20.0, -5.0, 0.0), Point3::new(30.0, 5.0, 12.0))));
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 60.0, dz: 12.0 }, Location::default()).expect("stock"));
+        let mut op1 = wire_op(WireSide::Punch, Some([8.0, -6.0]), None);
+        if let OpParams::WireContour(w) = &mut op1 {
+            w.capture = true;
+        }
+        h.execute(&world, CreateOperation::new(&world, "PunchPrior", "EDM-W025", SrcRef::Entity("prior".into()), op1).expect("op1"));
+        h.execute(&world, GenerateOperation::new(&world, "PunchPrior").expect("gen1"));
+        let op2 = wire_op(WireSide::Punch, Some([33.0, 0.0]), Some([20.0, 0.0]));
+        h.execute(&world, CreateOperation::new(&world, "PunchTab", "EDM-W025", SrcRef::Entity("punch".into()), op2).expect("op2"));
+        h.execute(&world, GenerateOperation::new(&world, "PunchTab").expect("gen2"));
+        let problems = posting::verification_gate(&world);
+        let out = std::env::temp_dir().join(format!("camcraft-9490-{label}-{}.nc", std::process::id()));
+        let res = posting::post_script(&world, &out, cps);
+        let _ = std::fs::remove_file(&out);
+        if expect_refused {
+            assert!(problems.iter().any(|p| p.contains("the tabs do not hold it")), "{label}: {problems:?}");
+            assert!(res.expect_err("outer-kerf tab loss must refuse").contains("the tabs do not hold it"), "{label}");
+        } else {
+            assert!(problems.is_empty(), "{label}: {problems:?}");
+            res.expect("clear tab strip must post");
+        }
+    }
+}

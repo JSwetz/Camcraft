@@ -321,3 +321,54 @@ fn open_prior_cut_keeps_enclosed_interior_and_z_span_guard_holds() {
     assert!(secs_hi[0].material.as_ref().expect("mat0").contains(Point2::new(0.0, 0.0)), "z=0.001 outside z_span must stay intact");
     assert!(!secs_hi[2].material.as_ref().expect("mat2").contains(Point2::new(0.0, 0.0)), "z=11.999 inside z_span must be cut");
 }
+
+/// #9490: pin the full half-width (`k`) of the tab steel strip in `tab_steel`.
+/// An earlier cut that removes only the outer half of the kerf width under the
+/// tab refuses with `TabsDoNotHold`. An earlier cut clear of the outer kerf
+/// edge holds cleanly.
+#[test]
+fn tab_steel_strip_width_refuses_outer_kerf_loss() {
+    let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let stock = rect(-50.0, -30.0, 50.0, 30.0);
+    let part = rect(20.0, -5.0, 30.0, 5.0);
+    // Punch path around x 20..30, y -5..5 at K = 0.2: wire runs on x = 19.8,
+    // tab steel spans x in [19.6, 20.0], y in [-1.0, 1.0].
+    let start = Point2::new(33.0, 0.0);
+    let mut b = PathBuilder::new(p(start.x, start.y));
+    let main = [
+        (30.2, 0.0), (30.2, 5.2), (19.8, 5.2), (19.8, 1.0),
+        (19.8, 5.2), (30.2, 5.2), (30.2, -5.2), (19.8, -5.2), (19.8, -1.0),
+    ];
+    for &(x, y) in &main {
+        b.push(MoveKind::Feed, p(x, y), None);
+    }
+    for &(x, y) in &[(19.8, 1.0), (19.8, 5.2), (30.2, 5.2), (30.2, 0.0), (start.x, start.y)] {
+        b.push(MoveKind::Feed, p(x, y), None);
+    }
+    let tp_punch = b.finish();
+
+    // Prior punch box x 10..x1, y -12..0.3 removes steel up to x = x1 + 2*K (x1 + 0.4).
+    // At x1 = 19.25, prior cut reaches x = 19.65 (inside [19.6, 19.7) outer half of strip).
+    // At x1 = 19.15, prior cut reaches x = 19.55 (0.05 mm clear of x = 19.6).
+    for (label, x1, expect_refused) in [("outer-half-19.25", 19.25, true), ("clear-19.15", 19.15, false)] {
+        let p1_start = Point2::new(8.0, -6.0);
+        let mut b1 = PathBuilder::new(p(p1_start.x, p1_start.y));
+        for &(x, y) in &[(9.8, -6.0), (9.8, 0.5), (x1 + K, 0.5), (x1 + K, -12.2), (9.8, -12.2), (9.8, -6.0), (p1_start.x, p1_start.y)] {
+            b1.push(MoveKind::Feed, p(x, y), None);
+        }
+        let tp1 = b1.finish();
+        let prior = PriorCut { name: "Prior", path: &tp1, kerf_offset: K, skim_offsets: &[], side: CutSide::Punch, taper: false, z_span: (0.0, 12.0) };
+        let mut secs = stock_rows(&part, [stock.clone(), stock.clone(), stock.clone()]);
+        cut_sections(&mut secs, &[prior], true).expect("cut_sections");
+        let v = job(CutSide::Punch, &tp_punch, start, secs, Some(main.len()));
+        if expect_refused {
+            assert!(
+                matches!(v.findings.as_slice(), [WireFinding::TabsDoNotHold { scrap: false, .. }]),
+                "{label}: expected TabsDoNotHold refusal, got: {v:?}"
+            );
+            assert!(!v.held, "{label}: {v:?}");
+        } else {
+            assert!(v.findings.is_empty() && v.held, "{label}: expected held punch, got: {v:?}");
+        }
+    }
+}
