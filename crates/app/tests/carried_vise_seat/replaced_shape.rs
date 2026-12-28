@@ -225,3 +225,32 @@ fn update_model_on_mod_vise_jaw_drops_mod_jaw_and_undo_restores() {
     assert!(h.undo(&world));
     assert_eq!(def_of(&world, &jaw_name).mod_jaw, Some(orig_jaw));
 }
+
+#[test]
+fn saved_project_with_mismatched_mod_jaw_mesh_is_treated_as_imported() {
+    let row = modvise::preset("1 in grid 3/8-16").expect("preset");
+    let (fixed, adj) = (row.fixed(), row.adjustable());
+    let inch = 25.4;
+    let plate_params = plate::preset("12 x 12 in").expect("preset").params();
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let corner = at(-3.5 * inch, -26.86 - fixed.face_offset - 2.5 * inch, 0.0);
+    let plate_cmd = InsertPlate::new(&world, &plate_params, Some("Setup2"), PlatePlacement::At(corner)).expect("plate");
+    let plate_name = plate_cmd.name().to_owned();
+    h.execute(&world, plate_cmd);
+    let pair = PlaceModVisePair::new(&world, &plate_name, &fixed, &adj, "C3", 0.0).expect("mod vise pair");
+    let jaw_name = pair.names().0.to_owned();
+    h.execute(&world, pair);
+
+    let jaw_entity = model::find_by_name(&world, &jaw_name).expect("mod jaw");
+    model::set_facets(&world, &jaw_entity, tiny_block().facets);
+    let saved = project::save_text(&world).expect("save");
+    let loaded = new_world();
+    project::open(&loaded, &saved).expect("open");
+    assert!(def_of(&loaded, &jaw_name).mod_jaw.is_some(), "legacy file still carries mod_jaw key");
+
+    let findings = seat_check::findings(&loaded);
+    assert!(
+        findings.iter().any(|f| f.fixture == jaw_name && f.level == Level::Unchecked && f.kind == "fixture_seat_not_checked"),
+        "seat_check must treat mismatched mod_jaw as imported: {findings:?}"
+    );
+}

@@ -323,3 +323,29 @@ fn strip(v: &mut serde_json::Value) {
         }
     }
 }
+
+/// #9604: an import puts a plain block of the same size in
+/// the place of the subplate. The steel under the rotary is the same.
+#[test]
+fn an_import_over_the_subplate_keeps_the_rotary_raised() {
+    let len = NOSE - bar_swept() - MARGIN_MM - 20.0;
+    let (world, mut h) = doc(len);
+    let p = plate(&world, &mut h);
+    let s = add_subplate(&world, &mut h, SUB_T);
+    h.execute(&world, ok(PlaceOnPlate::new(&world, &s, &p, on_dowels("C2", "C4"), 0.0), "place"));
+    moved_fixture::confirm(&world, &mut h, "FLAT");
+    let e = model::find_by_name(&world, &s).expect("subplate");
+    let b = model::entity_world_aabb(&world, &e).expect("box");
+    let at = model::transform_of(&world, &e).expect("place").pos;
+    let (lo, hi) = (
+        Point3::new(b.min.x - at.x, b.min.y - at.y, b.min.z - at.z),
+        Point3::new(b.max.x - at.x, b.max.y - at.y, b.max.z - at.z),
+    );
+    let block = camcraft_app::geometry::cube(lo, hi);
+    h.execute(&world, ok(camcraft_app::commands::UpdateModel::new(&world, &s, block), "update"));
+    if let Ok(c) = camcraft_app::commands::MarkOperationReviewed::new(&world, "FLAT") {
+        h.execute(&world, c);
+    }
+    assert!(matches!(rotary_stack::rise(&world, None), Rise::Stack(_)), "subplate stack must stay active");
+    assert!(!swing_lines(&world).is_empty(), "the rotary stands as high as before, and nothing says that the swing hits");
+}

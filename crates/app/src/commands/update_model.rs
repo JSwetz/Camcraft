@@ -33,7 +33,8 @@ mod stock_restore;
 use stock_restore::stock_copies;
 
 fn has_shape_bound(d: &FixtureDef) -> bool {
-    d.plate.plate.is_some() || d.vise.is_some() || d.accessory.is_some() || d.mod_jaw.is_some() || d.profile.is_some() || d.gap_word.is_some() || d.hangs.is_some()
+    let acc = d.accessory.as_ref().is_some_and(|a| crate::accessory::subplate::figures(a).is_none());
+    d.plate.plate.is_some() || d.vise.is_some() || acc || d.mod_jaw.is_some() || d.profile.is_some() || d.gap_word.is_some() || d.hangs.is_some()
 }
 
 pub struct UpdateModel {
@@ -352,7 +353,8 @@ impl Command for UpdateModel {
         }
         if let Some(f) = &self.fixture {
             let mut off = f.0.clone();
-            (off.plate.plate, off.vise, off.accessory, off.mod_jaw, off.profile, off.gap_word, off.hangs) = (None, None, None, None, None, None, None);
+            off.accessory = off.accessory.filter(|a| crate::accessory::subplate::figures(a).is_some());
+            (off.plate.plate, off.vise, off.mod_jaw, off.profile, off.gap_word, off.hangs) = (None, None, None, None, None, None);
             entity.entity_view(world).set(off);
             f.1.write(world, true);
         }
