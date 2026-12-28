@@ -88,7 +88,8 @@ impl ImportFixture {
                     .with_source(import.source().cloned())
                     .with_source_faces(import.source_faces())
                     .with_brep_faces(import.brep_faces())
-                    .with_threads(import.threads()),
+                    .with_threads(import.threads())
+                    .keeping_fixture(),
             )),
             None => Landing::Fresh(Box::new(import)),
         };

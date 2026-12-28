@@ -132,7 +132,7 @@ impl SetVise {
     pub fn new(world: &World, name: &str, params: ViseParams) -> Result<Self, CommandError> {
         let prev = vise_def(world, name)?;
         let facets = params.mesh().map_err(CommandError::Invalid)?;
-        let update = UpdateModel::new(world, name, Mesh::from_facets(facets))?;
+        let update = UpdateModel::new(world, name, Mesh::from_facets(facets))?.keeping_fixture();
         let next = FixtureDef { vise: Some(params), ..prev.clone() };
         Ok(Self { name: name.to_owned(), update, prev, next })
     }

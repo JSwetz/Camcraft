@@ -153,7 +153,7 @@ impl SetFixtureProfile {
             )));
         }
         let mesh = profile.mesh().map_err(CommandError::Invalid)?;
-        let update = UpdateModel::new(world, name, mesh)?;
+        let update = UpdateModel::new(world, name, mesh)?.keeping_fixture();
         let next = FixtureDef { profile: Some(profile), ..prev.clone() };
         Ok(Self { name: name.to_owned(), update, prev, next })
     }

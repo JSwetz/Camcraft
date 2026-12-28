@@ -58,7 +58,7 @@ impl Edit {
     fn new(world: &World, name: &str, facets: Vec<Triangle>, prev: FixtureDef, next: FixtureDef, before: Location, after: Location) -> Result<Self, CommandError> {
         let mut moves = mount::carry(world, name, mount::delta(before, after), &[]);
         moves.push(RiderMove { name: name.to_owned(), before, after });
-        let update = UpdateModel::new(world, name, Mesh::from_facets(facets))?;
+        let update = UpdateModel::new(world, name, Mesh::from_facets(facets))?.keeping_fixture();
         Ok(Self { name: name.to_owned(), update, prev, next, moves: super::turn_places::BodyMoves::new(world, moves)? })
     }
 

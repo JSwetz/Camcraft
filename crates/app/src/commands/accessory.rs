@@ -220,7 +220,7 @@ impl SetAccessory {
         {
             crate::commands::fixture_plate::still_seated(world, name, m, &params, &facets)?;
         }
-        let update = UpdateModel::new(world, name, Mesh::from_facets(facets))?;
+        let update = UpdateModel::new(world, name, Mesh::from_facets(facets))?.keeping_fixture();
         let next = FixtureDef { accessory: Some(params), ..prev.clone() };
         Ok(Self { name: name.to_owned(), update, prev, next })
     }
