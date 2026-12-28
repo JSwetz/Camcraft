@@ -5027,8 +5027,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             );
             let round_solid = super::stock_top_law::round_solid(&ctx, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets)); // #9289, #9335
             let stock_solids = super::stock_top_law::stock_solids(judged_stock, round_solid.as_deref());
-            // #1091, #5448: a dive or a band law (c4) held under the stock's highest point, re-read under the tool and the band.
-            super::stock_top_law::acquit_both(&path, &ctx, &material, if stock_fidelity_known { &stock_solids } else { &[] }, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).filter(|_| stock_fidelity_known), &mut warns);
+            // #1091, #5448, #9463: a dive or a band law (c4)/(c) held under the stock's highest point, re-read under the tool and the band.
+            super::stock_top_law::acquit_both(&path, &ctx, &material, if stock_fidelity_known { &stock_solids } else { &[] }, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).filter(|_| stock_fidelity_known), stack_carried.first.carried.as_ref(), &mut warns);
             // #7469 review: the acquittals are the prism footprint's
             // alone - the missed zone (#5681) keeps main's disc. The
             // block reads the zone's touch alone, not metal above the
@@ -5457,15 +5457,15 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let round_solid = super::stock_top_law::round_solid(&ctx_plane, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t)).as_deref()); // #9289, #9335
             let stock_solids = super::stock_top_law::stock_solids(stock_local.as_deref(), round_solid.as_deref());
             let mut warns = verify::verify_bodies(&path, &ctx_plane, &m_gen.bodies);
-            // #1091, #5448: the dive and law (c4)'s band, re-read in the plane's frame, the band on the turned stock itself.
-            super::stock_top_law::acquit_both(&path, &ctx_plane, m_gen, if stock_fidelity_known { &stock_solids } else { &[] }, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t)).as_deref().filter(|_| stock_fidelity_known), &mut warns);
+            let carried = stack_carried.in_plane(f);
+            // #1091, #5448, #9463: the dive and law (c4)/(c)'s band, re-read in the plane's frame, the band on the turned stock itself.
+            super::stock_top_law::acquit_both(&path, &ctx_plane, m_gen, if stock_fidelity_known { &stock_solids } else { &[] }, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t)).as_deref().filter(|_| stock_fidelity_known), carried.first.carried.as_ref(), &mut warns);
             // #2121: a traverse at the plane's clearance, re-read under the
             // tool in the plane's frame; one that stands is named.
             let reread = super::clearance_stock::Reread { stock: &super::stock_top_law::clearance_solids(stock_local.as_deref(), round_solid.as_deref()), part: &m_gen.facets, fidelity_known: stock_fidelity_known, tool: &geom, cutter, clearance: hl.clearance, excess: m_gen.excess, under_plane: false };
             super::clearance_stock::acquit(&path, mode, &reread, None, &mut warns);
             let clearance_note = super::clearance_stock::note(&path, hl.clearance, super::round_top::over(st_local, ctx_plane.round_bar), true, &warns);
             // #9001: the same in the plane's frame, on the raw stock.
-            let carried = stack_carried.in_plane(f);
             let clearance_note: Vec<String> = clearance_note.into_iter().chain(super::rapid_copies::judge(&path, &ctx_plane, &m_gen.bodies, &super::rapid_stack::RawStock { solid: stack_stock.as_deref(), known: stock_fidelity_known, excess: stack_excess, carried: &carried.first }, &carried, None, &mut warns)).collect();
             // #2901: the first traverse, read along the plane's tool axis.
             // #2987: the table read where the tool can meet it.

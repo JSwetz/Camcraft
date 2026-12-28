@@ -252,14 +252,16 @@ fn midturn_shank_collision_into_turned_stock_stays_convicted() {
     let stock_xy = rect(lo[0], lo[1], hi[0], hi[1]);
     let region = rect(lo[0] - 80.0, lo[1] - 80.0, hi[0] + 80.0, hi[1] + 80.0);
     let tool = ball_10();
-    // Move 0 holds pose leaning toward -X/-Z (clear of stock).
-    // Move 1 swings across +Z through the stock at (0, 0, -25) toward +X.
-    let a0 = [-0.8, 0.0, 0.6];
-    let a1 = [0.8, 0.0, 0.6];
+    // Both endpoints at (0, 0, -35) lean past x = +-34 mm (clear of the
+    // +-21 mm block), while the mid-turn passes through +Z into the stock.
+    let az = (1.0_f64 - 0.85_f64 * 0.85_f64).sqrt();
+    let a0 = [-0.85, 0.0, az];
+    let a1 = [0.85, 0.0, az];
+    let tip = Point3::new(0.0, 0.0, -35.0);
     let path = Toolpath {
         moves: vec![
-            mv(MoveKind::Feed, Point3::new(0.0, 0.0, -25.0), Point3::new(0.0, 0.0, -25.0), Some(a0)),
-            mv(MoveKind::Feed, Point3::new(0.0, 0.0, -25.0), Point3::new(0.0, 0.0, -25.0), Some(a1)),
+            mv(MoveKind::Feed, tip, tip, Some(a0)),
+            mv(MoveKind::Feed, tip, tip, Some(a1)),
         ],
         ..Toolpath::default()
     };

@@ -73,14 +73,18 @@ pub(super) fn acquit_kerf(
 /// was judged in - [`acquit`] for a dive against `stock`, then
 /// [`acquit_kerf`] for law (c)/(c4)/(c5) against `kerf` ([`kerf_stock`]
 /// in that frame, plus any wider round solid), each with `m`, the op's
-/// material as the verdict read it. The caller passes no solid for a
-/// stock whose chord is unknown. Only removes convictions.
+/// material as the verdict read it. When a carried setup judged the upright
+/// box around a turned stock, `carried` supplies the proved closed stock
+/// solid(s) and their mesh error so remaining stock shank findings are
+/// re-read against the true turned stock too. The caller passes no solid
+/// for a stock whose chord is unknown. Only removes convictions.
 pub(super) fn acquit_both(
     path: &Toolpath,
     cx: &VerifyContext,
     m: &Material,
     stock: &[&[Triangle]],
     kerf: Option<&[Triangle]>,
+    carried: Option<&super::rapid_stack::Carried>,
     warns: &mut Vec<Warning>,
 ) {
     acquit(path, cx.mode, stock, &m.facets, cx.tool, m.excess, warns);
@@ -88,6 +92,20 @@ pub(super) fn acquit_both(
         let round = round_solid(cx, kerf);
         let kerf_solids = stock_solids(kerf, round.as_deref());
         acquit_kerf(path, cx, &m.bodies, &kerf_solids, &m.facets, warns);
+    }
+    if let Some(carried) = carried
+        && kerf.is_some()
+        && !carried.solids.is_empty()
+        && warns.iter().any(|w| matches!(w, Warning::ShankHit { part: false, .. }))
+    {
+        let solids: Vec<&[Triangle]> = carried.solids.iter().map(Vec::as_slice).collect();
+        let excess = if cx.model_excess.is_finite() && carried.error.is_finite() {
+            cx.model_excess.max(carried.error)
+        } else {
+            f64::NAN
+        };
+        let cx_carried = VerifyContext { model_excess: excess, ..cx.clone() };
+        acquit_kerf(path, &cx_carried, &m.bodies, &solids, &m.facets, warns);
     }
 }
 

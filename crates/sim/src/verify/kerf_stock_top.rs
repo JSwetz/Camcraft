@@ -46,8 +46,8 @@
 //!   part solids ([`lean_stock_top::LeanSolid`]): a turned stock's
 //!   upright box has empty air corners that height-field laws read as uncut
 //!   stock. A leaning feed is acquitted only when its shank, holder and any
-//!   pilot band clear every closed solid in 3D at the end pose, along every
-//!   mid-turn interval and on the uncoordinated turn grid.
+//!   pilot band clear every closed solid in 3D across its swept pieces and,
+//!   for any move whose pose changes, the entire `(path, turn)` rectangle.
 //!
 //! A coarse model (#864/#904) may stand up to its excess `e` outside its
 //! facets, sideways and up: a column reads the facets within `e` of it

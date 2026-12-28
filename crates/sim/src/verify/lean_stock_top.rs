@@ -2,10 +2,10 @@
 //! closed 3D stock and part solids.
 //!
 //! Provenance: exact 3D swept-atom solid probe ([`super::super::solid`],
-//! [`super::super::solid_index`]) and modal mid-move pose intervals
-//! ([`super::super::midpose`]), read on the closed outward shells of
-//! [`super::super::stock_top_shell`]; our own design, no vendor material
-//! consulted.
+//! [`super::super::solid_index`]) and modal pose turn bounds
+//! ([`super::super::midpose`], [`super::super::sweep`]), read on the closed
+//! outward shells of [`super::super::stock_top_shell`]; our own design, no
+//! vendor material consulted.
 //!
 //! Laws (c), (c4) and (c5) read uncut columns as vertical material up to
 //! `VerifyContext::stock_top_z` (the highest point of the stock's upright
@@ -15,25 +15,40 @@
 //! plan, where a height bound suffices; a leaning band reaches sideways in
 //! 3D and must be judged in 3D against the closed stock and part solids.
 //!
+//! On a move whose pose changes, law (c3) (`sweep.rs`) skips any move that
+//! law (c) already convicted, so removing that conviction requires proving
+//! the ENTIRE 2D `(path, turn)` rectangle `[0, 1] x [0, 1]` clear (not just
+//! the coordinated diagonal or discrete grid points). We partition the turn
+//! interval `[0, 1]` adaptively: on each sub-interval `[t_lo, t_hi]`, every
+//! pose stays within `half_swing` radians of the midpoint pose `am`, so
+//! every steel point stays within `half_swing * swing_arm` of its `am`
+//! position. Sweeping every chord piece of the move continuously along
+//! `s in [0, 1]` at `am` with `pad = base_grow + piece_grow + half_swing *
+//! swing_arm` is a gap-free outer enclosure of `[0, 1] x [t_lo, t_hi]`.
+//!
 //! Fail-closed on every doubt: a non-finite move, an unreadable axis, a
 //! non-finite swing or excess, an empty steel stack, a solid whose index
-//! cannot be built, a rapid, a rotary move, a cycle's first move, a
-//! standing-down mode, or any steel atom entering any solid at the end
-//! pose, along a mid-turn interval, or at an uncoordinated turn-grid pose
-//! keeps the conviction.
+//! cannot be built, an unresolved turn sub-interval at the depth cap, or
+//! any steel atom entering any solid anywhere in `[0, 1] x [0, 1]` keeps
+//! the conviction.
 
 use super::super::midpose::{self, Pose};
 use super::super::probe::{Atom, Cutter, Frame, Prof};
 use super::super::solid::ARC_SAG;
 use super::super::solid_index::SolidIndex;
+use super::super::sweep::held_after;
 use super::super::types::VerifyContext;
 use crate::cl::{Move, Toolpath, angles_to_axis, axis_to_angles, normalize_axis};
 use crate::geometry::{Point3, Triangle};
 
-/// Path fractions for the uncoordinated turn grid (matching `rotary.rs`).
-const GRID_PATH: [f64; 5] = [0.2, 0.4, 0.6, 0.8, 1.0];
-/// Turn fractions for the uncoordinated turn grid (matching `rotary.rs`).
-const TURN_FRACS: [f64; 5] = [0.0, 0.25, 0.5, 0.75, 1.0];
+/// Adaptive turn-interval subdivision cap (`2^8 = 256` turn slices).
+/// Any interval still hitting at this depth fails closed.
+const MAX_TURN_DEPTH: u8 = 8;
+/// Skip padded broad-phase queries wider than this (mm) before subdividing,
+/// avoiding bloated spatial-grid gathers on dense STL meshes.
+const MAX_PAD_QUERY: f64 = 25.0;
+/// Two unit axes closer than this (radians) are one pose.
+const SAME_POSE: f64 = 1e-9;
 
 /// Lazy 3D solid probe over the closed stock and part shells for leaning
 /// moves in [`super::acquit_kerf_by_stock_top`].
@@ -42,7 +57,9 @@ pub(super) struct LeanSolid<'a> {
     pilot: Vec<Atom>,
     body: Vec<Atom>,
     poses: Vec<(Pose, Pose)>,
-    swing_arm: f64,
+    sweep_from: Vec<[f64; 3]>,
+    pilot_swing: f64,
+    body_swing: f64,
     allow: f64,
     grow: f64,
 }
@@ -78,18 +95,22 @@ impl<'a> LeanSolid<'a> {
         if pilot.is_empty() && body.is_empty() {
             return None;
         }
-        let reach = pilot.iter().chain(&body).map(|a| a.z1).fold(0.0f64, f64::max);
-        let max_r = pilot.iter().chain(&body).map(Atom::rho_max).fold(0.0f64, f64::max);
-        let swing_arm = reach.hypot(max_r);
-        if !(reach.is_finite() && max_r.is_finite() && swing_arm.is_finite()) {
-            return None;
+        let pilot_swing = swing_arm_of(&pilot)?;
+        let body_swing = swing_arm_of(&body)?;
+        let mut held = [0.0f64; 3];
+        let mut sweep_from = Vec::with_capacity(path.moves.len());
+        for m in &path.moves {
+            sweep_from.push(held);
+            held = held_after(m, held);
         }
         Some(Self {
             indices,
             pilot,
             body,
             poses: midpose::poses(path),
-            swing_arm,
+            sweep_from,
+            pilot_swing,
+            body_swing,
             allow: z_tol.max(0.0),
             grow: grow.max(0.0),
         })
@@ -97,7 +118,7 @@ impl<'a> LeanSolid<'a> {
 
     /// True only when the shank, holder and any pilot band of leaning move
     /// `at` are proven clear of every solid in 3D across the move's swept
-    /// pieces, mid-turn intervals and uncoordinated turn grid.
+    /// pieces and, for turning moves, the entire `(path, turn)` rectangle.
     pub(super) fn clears(&mut self, m: &Move, at: usize) -> bool {
         if !(m.from.is_finite() && m.to.is_finite()) {
             return false;
@@ -106,42 +127,63 @@ impl<'a> LeanSolid<'a> {
             return false;
         };
         let end_pieces = swept_pieces(m);
-        let mid_change = self.poses.get(at).and_then(|&(f, t)| midpose::change(f, t));
-        let mid_ivs = mid_change
-            .map(|(a, b)| midpose::intervals(m, a, b, self.swing_arm, ARC_SAG))
-            .unwrap_or_default();
-        let grow_mid = self.grow + if m.arc.is_some() { ARC_SAG } else { 0.0 };
-        let (allow, base_grow, swing_arm) = (self.allow, self.grow, self.swing_arm);
+        let Some(turns) = self.turn_pairs(at, axis) else {
+            return false;
+        };
+        let (allow, base_grow) = (self.allow, self.grow);
 
         for index in &mut self.indices {
-            for set in [&self.pilot[..], &self.body[..]] {
+            for (set, swing_arm) in [(&self.pilot[..], self.pilot_swing), (&self.body[..], self.body_swing)] {
                 if set.is_empty() {
                     continue;
                 }
-                for &(a, b, piece_grow) in &end_pieces {
-                    let pad = base_grow + piece_grow;
-                    if hits_padded(index, a, b, axis, set, allow, pad) {
-                        return false;
+                if turns.is_empty() {
+                    for &(a, b, piece_grow) in &end_pieces {
+                        if hits_padded(index, a, b, axis, set, allow, base_grow + piece_grow) {
+                            return false;
+                        }
                     }
+                    continue;
                 }
-                for iv in &mid_ivs {
-                    let Some(am) = normalize_axis(iv.am) else {
-                        return false;
-                    };
-                    let pad = grow_mid + iv.swing * swing_arm;
-                    if hits_padded(index, iv.p0, iv.p1, am, set, allow, pad) {
-                        return false;
+                for &(la, lb) in &turns {
+                    for &(a, b, piece_grow) in &end_pieces {
+                        let base_pad = base_grow + piece_grow;
+                        if turn_rect_hits(index, (a, b), (la, lb), set, allow, base_pad, swing_arm, 0.0, 1.0, 0) {
+                            return false;
+                        }
                     }
-                }
-                if let Some((a, b)) = mid_change
-                    && uncoordinated_hits(index, m, (a, b), set, allow, grow_mid)
-                {
-                    return false;
                 }
             }
         }
         true
     }
+
+    /// Distinct `(from_angles, to_angles)` turns for move `at` under both
+    /// `midpose` and `sweep` modal pose rules. `None` on unreadable pose.
+    fn turn_pairs(&self, at: usize, axis: [f64; 3]) -> Option<Vec<([f64; 3], [f64; 3])>> {
+        let lb = axis_to_angles(axis);
+        let mut out = Vec::with_capacity(2);
+        if let Some((a, b)) = self.poses.get(at).and_then(|&(f, t)| midpose::change(f, t)) {
+            out.push((axis_to_angles(a), axis_to_angles(b)));
+        }
+        if let Some(&la_sw) = self.sweep_from.get(at) {
+            let a_sw = angles_to_axis(la_sw).and_then(normalize_axis)?;
+            if axis_angle(a_sw, axis) > SAME_POSE
+                && !out.iter().any(|&(la, _)| (0..3).all(|k| (la[k] - la_sw[k]).abs() < 1e-9))
+            {
+                out.push((la_sw, lb));
+            }
+        }
+        Some(out)
+    }
+}
+
+/// Farthest point on any atom in `set` from the tip (`reach.hypot(max_r)`).
+fn swing_arm_of(set: &[Atom]) -> Option<f64> {
+    let reach = set.iter().map(|a| a.z1).fold(0.0f64, f64::max);
+    let max_r = set.iter().map(Atom::rho_max).fold(0.0f64, f64::max);
+    let arm = reach.hypot(max_r);
+    (reach.is_finite() && max_r.is_finite() && arm.is_finite()).then_some(arm)
 }
 
 /// Continuous swept pieces for straight moves and all arcs (XY, XZ, YZ):
@@ -151,6 +193,85 @@ fn swept_pieces(m: &Move) -> Vec<(Point3, Point3, f64)> {
         None => vec![(m.from, m.to, 0.0)],
         Some(_) => m.segments3(ARC_SAG).into_iter().map(|(a, b)| (a, b, ARC_SAG)).collect(),
     }
+}
+
+/// Prove the entire 2D sub-rectangle `(piece.0..piece.1) x [t_lo, t_hi]`
+/// clear of `index`, returning `true` if a hit occurs or cannot be ruled out
+/// within [`MAX_TURN_DEPTH`].
+#[allow(clippy::too_many_arguments)]
+fn turn_rect_hits(
+    index: &mut SolidIndex<'_>,
+    piece: (Point3, Point3),
+    (la, lb): ([f64; 3], [f64; 3]),
+    set: &[Atom],
+    allow: f64,
+    base_pad: f64,
+    swing_arm: f64,
+    t_lo: f64,
+    t_hi: f64,
+    depth: u8,
+) -> bool {
+    let t_mid = 0.5 * (t_lo + t_hi);
+    let at = |t: f64| [
+        la[0] + (lb[0] - la[0]) * t,
+        la[1] + (lb[1] - la[1]) * t,
+        la[2] + (lb[2] - la[2]) * t,
+    ];
+    let (l0, lm, l1) = (at(t_lo), at(t_mid), at(t_hi));
+    let (Some(a0), Some(am), Some(a1)) = (
+        angles_to_axis(l0).and_then(normalize_axis),
+        angles_to_axis(lm).and_then(normalize_axis),
+        angles_to_axis(l1).and_then(normalize_axis),
+    ) else {
+        return true;
+    };
+    let da = (l1[0] - l0[0]).abs();
+    let db = max_abs_cos(l0[0], l1[0]) * (l1[1] - l0[1]).abs();
+    let dc = (l1[2] - l0[2]).abs();
+    let bound = 0.5 * (da + db + dc).to_radians();
+    if !bound.is_finite() {
+        return true;
+    }
+    let half_swing = bound.max(axis_angle(am, a0)).max(axis_angle(am, a1));
+    let turn_pad = half_swing * swing_arm;
+    if !(half_swing.is_finite() && turn_pad.is_finite() && turn_pad >= 0.0) {
+        return true;
+    }
+    // Single-call clearance proof when the padded enclosure clears the solid.
+    if turn_pad <= MAX_PAD_QUERY && !hits_padded(index, piece.0, piece.1, am, set, allow, base_pad + turn_pad) {
+        return false;
+    }
+    // Fast fail on any real hit at the midpoint (or endpoints at root depth).
+    if hits_padded(index, piece.0, piece.1, am, set, allow, base_pad) {
+        return true;
+    }
+    if depth == 0
+        && (hits_padded(index, piece.0, piece.1, a1, set, allow, base_pad)
+            || hits_padded(index, piece.0, piece.1, a0, set, allow, base_pad))
+    {
+        return true;
+    }
+    if depth >= MAX_TURN_DEPTH {
+        return true;
+    }
+    turn_rect_hits(index, piece, (la, lb), set, allow, base_pad, swing_arm, t_lo, t_mid, depth + 1)
+        || turn_rect_hits(index, piece, (la, lb), set, allow, base_pad, swing_arm, t_mid, t_hi, depth + 1)
+}
+
+/// Largest `|cos A|` over `[a0, a1]` (degrees), matching `midpose`.
+fn max_abs_cos(a0: f64, a1: f64) -> f64 {
+    let (lo, hi) = (a0.min(a1), a0.max(a1));
+    if !(lo.is_finite() && hi.is_finite()) || (lo / 180.0).ceil() <= hi / 180.0 {
+        return 1.0;
+    }
+    lo.to_radians().cos().abs().max(hi.to_radians().cos().abs()).min(1.0)
+}
+
+/// Angle between two unit axes, radians.
+fn axis_angle(a: [f64; 3], b: [f64; 3]) -> f64 {
+    let d = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).clamp(-1.0, 1.0);
+    let t = d.acos();
+    if t.is_finite() { t } else { std::f64::consts::PI }
 }
 
 /// Test `set` swept from `a` to `b` along `axis`, grown by `pad` both
@@ -195,50 +316,9 @@ fn hits_padded(
     index.hits(&fr, fr.local(shift(b)), &widened, allow, pad, &[], &[], false, &[])
 }
 
-/// Check the uncoordinated `(path fraction, turn fraction)` grid on a move
-/// whose pose changes, matching law (c3)'s head-before-table check so an
-/// acquittal never drops a real mid-turn sweep collision.
-fn uncoordinated_hits(
-    index: &mut SolidIndex<'_>,
-    m: &Move,
-    (a, b): ([f64; 3], [f64; 3]),
-    set: &[Atom],
-    allow: f64,
-    grow: f64,
-) -> bool {
-    let (la, lb) = (axis_to_angles(a), axis_to_angles(b));
-    let point_at = |s: f64| match m.arc {
-        Some(arc) => arc.point_at(m.from, m.to, s),
-        None => Some(Point3::new(
-            m.from.x + (m.to.x - m.from.x) * s,
-            m.from.y + (m.to.y - m.from.y) * s,
-            m.from.z + (m.to.z - m.from.z) * s,
-        )),
-    };
-    for &s in &GRID_PATH {
-        let Some(p) = point_at(s) else {
-            return true;
-        };
-        for &t in &TURN_FRACS {
-            let l = [
-                la[0] + (lb[0] - la[0]) * t,
-                la[1] + (lb[1] - la[1]) * t,
-                la[2] + (lb[2] - la[2]) * t,
-            ];
-            let Some(ax) = angles_to_axis(l).and_then(normalize_axis) else {
-                return true;
-            };
-            if hits_padded(index, p, p, ax, set, allow, grow) {
-                return true;
-            }
-        }
-    }
-    false
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{hits_padded, Atom, Prof, SolidIndex};
+    use super::{Atom, Prof, SolidIndex, hits_padded};
     use crate::geometry::{Point3, Triangle};
 
     fn unit_box() -> Vec<Triangle> {

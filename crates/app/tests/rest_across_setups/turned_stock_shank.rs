@@ -124,3 +124,27 @@ fn turned_45_parallel5d_real_shank_collision_into_tall_stock_is_still_caught() {
         "real shank collision into tall turned stock must still be caught"
     );
 }
+
+/// PR #9673 SHOULD-FIX 1: in Setup 2 (carried stock from Setup 1) with a
+/// short 14 mm stickout (flute 6, shank 8), the holder passes through the
+/// empty corners of the upright bounding box around the 45-degree turned
+/// stock. Re-reading against the proved carried turned stock solid clears
+/// those >1,500 false corner findings (leaving only genuine turning-move
+/// holder interferences near the turned block).
+#[test]
+fn turned_45_setup2_short_stickout_clears_upright_box_corners() {
+    let mut tool = ball_10(6.0, 32.0);
+    tool.shank_len = 8.0;
+    let hits = parallel5d_stock_shank_hits(
+        (42.0, 22.0, 16.0),
+        -0.5,
+        [45.0, 0.0, 0.0],
+        true,
+        tool,
+    );
+    assert!(
+        hits.len() < 100,
+        "expected false upright-box corner findings cleared (was 1,615 before carried-solid re-read), got {}",
+        hits.len()
+    );
+}

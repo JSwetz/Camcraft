@@ -4,11 +4,16 @@
 `Warning::ShankHit { part: false, .. }` findings against the closed 3D stock
 and part shells (`lean_stock_top::LeanSolid`). Probe the shank, holder, and
 any non-cutting pilot (`Cutter::pilot_band`) via `SolidIndex` across swept
-3D chord pieces (including all arc planes), `midpose::intervals` widened by
-`iv.swing * reach.hypot(max_r)`, and the 5x5 uncoordinated `(path, turn)`
-grid. Keep upright feeds on the existing plan-projection `FacetGrid` path.
-Include any wider declared round-bar solid in `stock_top_law::acquit_both`
-when re-reading `ShankHit { part: false, .. }`. Add no cache stamp salt.
+3D chord pieces (including all arc planes). On any move whose pose changes
+under either `midpose` or `sweep` modal pose rules, prove the entire 2D
+`(path, turn)` rectangle `[0, 1] x [0, 1]` clear via adaptive turn-interval
+subdivision with padded continuous chord sweeps (`base_grow + piece_grow +
+half_swing * swing_arm`), failing closed at the depth cap or on any doubt.
+Keep upright feeds on the existing plan-projection `FacetGrid` path. In
+`stock_top_law::acquit_both`, include any wider declared round-bar solid and,
+for a carried setup judged as an upright box, also re-read remaining stock
+findings against the proved closed carried stock solid(s) (`Carried::solids`
+grown by `Carried::error`). Add no cache stamp salt.
 
 **Why.** Laws (c), (c4), and (c5) model uncut stock columns as vertical
 material up to `VerifyContext::stock_top_z` (the highest point of the stock's
@@ -19,12 +24,15 @@ bound cannot judge a leaning cylinder in 3D, so `acquit_kerf_by_stock_top`
 kept every leaning conviction.
 
 Testing the 3D steel atoms against the closed stock and part shells proves
-whether the assembly enters uncut material in 3D. The re-read fails closed
-on open or unreadable shells, unknown stock fidelity, non-finite inputs, and
-unreadable axes. It also keeps verdicts for rapids, rotary moves, cycle first
-moves, standing-down modes, and any real hit at the end pose, mid-turn, or
-uncoordinated pose. Because this change only acquits false positives and
-never adds a refusal or alters a toolpath, a cache stamp salt is not needed.
+whether the assembly enters uncut material in 3D. Because law (c3) skips a
+turning move that law (c) already convicted, proving the full `[0, 1] x
+[0, 1]` `(path, turn)` rectangle clear with padded swept cells ensures no
+uncoordinated mid-turn collision (including at `s = 0` or between discrete
+points) is ever acquitted, while proving clear moves in 1-2 queries instead
+of a dense grid. The re-read fails closed on open or unreadable shells,
+unknown stock fidelity, non-finite inputs, unreadable axes, and unresolved
+sub-intervals. Because this change only acquits false positives and never
+adds a refusal or alters a toolpath, a cache stamp salt is not needed.
 
 **What was considered and dropped.**
 - Replacing the height-field rest model in laws (c), (c4), and (c5) with a
@@ -32,12 +40,10 @@ never adds a refusal or alters a toolpath, a cache stamp salt is not needed.
   stock and part shells already exists, runs lazily only when a leaning
   `ShankHit { part: false, .. }` is raised, and leaves upright paths
   byte-identical.
-- Skipping `acquit_kerf_by_stock_top` on any move with `turning[at] == true`.
-  Dropped because 5-axis surface normals carry `1e-16` floating-point noise
-  between adjacent moves, which marks nearly every move as turning in
-  `sweep::turning_moves`. Instead, `LeanSolid` uses `midpose::change`
-  (`1e-9` rad) and checks both `midpose::intervals` and the uncoordinated
-  turn grid whenever the pose changes.
+- Checking a discrete 5x5 `(path, turn)` grid on turning moves. Dropped
+  after PR #9673 review showed a real collision at `(s = 0, t = 0.5)` slipped
+  between grid points; replaced with gap-free adaptive padded turn-interval
+  enclosures.
 
 **Cost to change later.** Low. `LeanSolid` is isolated in
 `crates/sim/src/verify/lean_stock_top.rs` behind the existing
