@@ -27,6 +27,7 @@ mod stepped_holder;
 mod straight_move_reach;
 mod thin_stock;
 mod tilt_tolerance;
+mod turned_stock_shank;
 mod vertical_rapid_part;
 mod vertical_rapids;
 mod wide_reach;

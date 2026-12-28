@@ -22,25 +22,32 @@
 //! the move on that reading.
 //!
 //! It only removes a conviction, and only a `ShankHit` on stock (`part:
-//! false`) on an upright feed. A word on the part, a rapid's, a leaning
-//! move's (the bound is read in plan) keeps its verdict.
-//! - Law (c4)'s word, on a move it names on the path's own rest: it
-//!   stands while (c4) still names the move on the capped reading.
-//! - Law (c) gives a move one `ShankHit`, and (c4) adds none to a move
-//!   law (c) named, so the word on a move may be law (c)'s as well. It
-//!   stands unless every band wider than the cutter ends above the
-//!   solids too, each band at its own height over the square that holds
-//!   its disc.
-//! - #5695: law (c)'s own word, on a move (c4) does not name. Law (c)
-//!   holds an uncut column as material to the stock's highest point too,
-//!   so a first pocket in the low part of a stepped stock given as a
-//!   model was convicted on every move whose holder stood under the tall
-//!   part, far from it. The same last clause re-reads it, and (c4) must
-//!   not name the move on the capped reading either. Only in law (c)'s
-//!   own domain - the modes [`super::kerf_reach`] reads, a move with no
-//!   rotary turn that keeps its pose (law (c3) skipped the mid-turn sweep
-//!   of a move law (c) named) and is no cycle's first move (the cycle
-//!   depth law's word): elsewhere a stock word is another law's.
+//! false`) on a non-rapid feed. A word on the part, a rapid, a rotary move,
+//! a cycle's first move, or a standing-down mode keeps its verdict.
+//! - Upright feeds are re-read in plan against `FacetGrid`:
+//!   - Law (c4)'s word, on a move it names on the path's own rest: it
+//!     stands while (c4) still names the move on the capped reading.
+//!   - Law (c) gives a move one `ShankHit`, and (c4) adds none to a move
+//!     law (c) named, so the word on a move may be law (c)'s as well. It
+//!     stands unless every band wider than the cutter ends above the
+//!     solids too, each band at its own height over the square that holds
+//!     its disc.
+//!   - #5695: law (c)'s own word, on a move (c4) does not name. Law (c)
+//!     holds an uncut column as material to the stock's highest point too,
+//!     so a first pocket in the low part of a stepped stock given as a
+//!     model was convicted on every move whose holder stood under the tall
+//!     part, far from it. The same last clause re-reads it, and (c4) must
+//!     not name the move on the capped reading either. Only in law (c)'s
+//!     own domain - the modes [`super::kerf_reach`] reads, a move with no
+//!     rotary turn that keeps its pose (law (c3) skipped the mid-turn sweep
+//!     of a move law (c) named) and is no cycle's first move (the cycle
+//!     depth law's word): elsewhere a stock word is another law's.
+//! - #9463: leaning feeds are re-read in 3D against the closed stock and
+//!   part solids ([`lean_stock_top::LeanSolid`]): a turned stock's
+//!   upright box has empty air corners that height-field laws read as uncut
+//!   stock. A leaning feed is acquitted only when its shank, holder and any
+//!   pilot band clear every closed solid in 3D at the end pose, along every
+//!   mid-turn interval and on the uncoordinated turn grid.
 //!
 //! A coarse model (#864/#904) may stand up to its excess `e` outside its
 //! facets, sideways and up: a column reads the facets within `e` of it
@@ -50,8 +57,12 @@
 //! finite number, every conviction stands. A column no facet stands over
 //! holds no material: the solids bound everything the op can meet.
 
+#[path = "lean_stock_top.rs"]
+mod lean_stock_top;
+
 use super::facet_grid::FacetGrid;
 use super::kerf_reach::{arc_heights, buried, kerf_bands, stands_down};
+use lean_stock_top::LeanSolid;
 use super::reach_points::{reach_points, reach_step};
 use super::rest::Rest;
 use super::stock_top_shell::closed_shell;
@@ -94,6 +105,8 @@ pub fn acquit_kerf_by_stock_top(
     // #7492: the solids' facets near each column, built at the first ask.
     let grid = std::cell::OnceCell::new();
     let top_under = |q: Point2, r: f64| grid.get_or_init(|| FacetGrid::new(solids)).top_under(q, r);
+    // #9463: the 3D solid probe for leaning moves, built at the first ask.
+    let mut lean_solid: Option<Option<LeanSolid<'_>>> = None;
     // The highest material the solids allow over q: no facet over it, none.
     let solid_top = |q: Point2| top_under(q, e + z_tol).map_or(f64::NEG_INFINITY, |t| t + e);
     // #5695: where a stock word not law (c4)'s is law (c)'s own (module doc).
@@ -105,11 +118,23 @@ pub fn acquit_kerf_by_stock_top(
             && turning.get(at).is_some_and(|&t| !t)
             && !path.cycles.iter().any(|c| c.first_move == at)
     };
+    let lean_eligible = |at: usize, m: &crate::cl::Move| {
+        !stands_down(cx)
+            && m.rotary.is_none()
+            && !path.cycles.iter().any(|c| c.first_move == at)
+    };
     warns.retain(|w| {
         let Warning::ShankHit { at, part: false, .. } = *w else { return true };
         let Some(m) = path.moves.get(at) else { return true };
-        if m.kind == MoveKind::Rapid || m.axis.is_some_and(|a| !is_upright(&a)) {
+        if m.kind == MoveKind::Rapid {
             return true;
+        }
+        if m.axis.is_some_and(|a| !is_upright(&a)) {
+            if !lean_eligible(at, m) {
+                return true;
+            }
+            let probe = lean_solid.get_or_insert_with(|| LeanSolid::build(path, cx, solids, z_tol, grow));
+            return !probe.as_mut().is_some_and(|p| p.clears(m, at));
         }
         let own = |q: Point2| rest.surface_before(q, at);
         let in_stock = |q: Point2| rest.in_stock(q);

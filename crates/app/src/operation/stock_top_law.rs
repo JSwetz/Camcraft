@@ -44,33 +44,37 @@ pub(super) fn acquit(
     }
 }
 
-/// #5448: law (c4) reads a column no move has cut at the stock's highest
-/// point too, so its convictions are re-read the same way
-/// (`verify::acquit_kerf_by_stock_top`): against `stock` and `part`
-/// under the band, in the frame `cx` was judged in, `bodies` as the
-/// verdict read them. With no stock, as for a dive, every conviction
-/// stands; the caller passes [`kerf_stock`]. Only removes convictions.
+/// #5448, #9463: law (c4), law (c) and leaning stock convictions are
+/// re-read against `stock` (including any wider round solid) and `part`
+/// in the frame `cx` was judged in, `bodies` as the verdict read them.
+/// With no stock, every conviction stands. Only removes convictions.
 pub(super) fn acquit_kerf(
     path: &Toolpath,
     cx: &VerifyContext,
     bodies: &[std::ops::Range<usize>],
-    stock: Option<&[Triangle]>,
+    stock: &[&[Triangle]],
     part: &[Triangle],
     warns: &mut Vec<Warning>,
 ) {
-    let Some(stock) = stock else { return };
+    if stock.is_empty() {
+        return;
+    }
     if !warns.iter().any(|w| matches!(w, Warning::ShankHit { part: false, .. })) {
         return;
     }
-    verify::acquit_kerf_by_stock_top(path, cx, bodies, &[stock, part], Z_TOL, warns);
+    let mut solids = stock.to_vec();
+    if !part.is_empty() {
+        solids.push(part);
+    }
+    verify::acquit_kerf_by_stock_top(path, cx, bodies, &solids, Z_TOL, warns);
 }
 
-/// #1091 and #5448: both re-reads of one verdict, in the frame `cx` was
-/// judged in - [`acquit`] for a dive against `stock`, then [`acquit_kerf`]
-/// for law (c4)'s band against `kerf` ([`kerf_stock`] in that frame),
-/// each with `m`, the op's material as the verdict read it. The caller
-/// passes no solid for a stock whose chord is unknown. Only removes
-/// convictions.
+/// #1091, #5448, #9463: both re-reads of one verdict, in the frame `cx`
+/// was judged in - [`acquit`] for a dive against `stock`, then
+/// [`acquit_kerf`] for law (c)/(c4)/(c5) against `kerf` ([`kerf_stock`]
+/// in that frame, plus any wider round solid), each with `m`, the op's
+/// material as the verdict read it. The caller passes no solid for a
+/// stock whose chord is unknown. Only removes convictions.
 pub(super) fn acquit_both(
     path: &Toolpath,
     cx: &VerifyContext,
@@ -80,7 +84,11 @@ pub(super) fn acquit_both(
     warns: &mut Vec<Warning>,
 ) {
     acquit(path, cx.mode, stock, &m.facets, cx.tool, m.excess, warns);
-    acquit_kerf(path, cx, &m.bodies, kerf, &m.facets, warns);
+    if kerf.is_some() && warns.iter().any(|w| matches!(w, Warning::ShankHit { part: false, .. })) {
+        let round = round_solid(cx, kerf);
+        let kerf_solids = stock_solids(kerf, round.as_deref());
+        acquit_kerf(path, cx, &m.bodies, &kerf_solids, &m.facets, warns);
+    }
 }
 
 /// #5448: the stock [`acquit_kerf`] reads, in the world frame: the judged

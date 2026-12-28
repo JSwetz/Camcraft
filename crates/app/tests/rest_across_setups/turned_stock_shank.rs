@@ -1,0 +1,126 @@
+//! #9463: a clear shank or holder must not collide with the uncut stock
+//! when the part and stock are turned to an odd angle in a second setup,
+//! while a real shank or holder collision into the turned stock must still
+//! be caught.
+//!
+//! Provenance: our own fixture reproducing issue #9463 (40x20x15 block in a
+//! 42x22x16 stock, turned 45 degrees about X in Setup2, 5-Axis Parallel with
+//! a 10 mm ball nose); no vendor material consulted.
+
+use camcraft_app::commands::{
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History,
+    ImportModel, SetStock,
+};
+use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::model;
+use camcraft_app::operation::{OpParams, OpType, SrcRef, seed_params};
+use camcraft_app::schema::Location;
+use camcraft_app::stock::StockShape;
+use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::verify::Warning;
+use camcraft_app::world::new_world;
+
+fn ball_10(flute_len: f64, holder_d: f64) -> Tool {
+    let base = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("BN-0600");
+    Tool {
+        diameter: 10.0,
+        corner_r: 5.0,
+        flute_len,
+        shank_d: 10.0,
+        shank_len: 45.0,
+        holder_d,
+        holder_len: 40.0,
+        ..base
+    }
+}
+
+fn parallel5d_stock_shank_hits(
+    stock_size: (f64, f64, f64),
+    stock_z0: f64,
+    deg: [f64; 3],
+    second_setup: bool,
+    tool: Tool,
+) -> Vec<Warning> {
+    let world = new_world();
+    let mut h = History::default();
+    let part = cube(Point3::new(-20.0, -10.0, 0.0), Point3::new(20.0, 10.0, 15.0));
+    h.execute(&world, ImportModel::from_mesh("block", part));
+    let (dx, dy, dz) = stock_size;
+    let at = Location { pos: Point3::new(0.0, 0.0, stock_z0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx, dy, dz }, at).expect("stock"));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    let target = if second_setup {
+        h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+        "Setup2"
+    } else {
+        "Setup1"
+    };
+    h.execute(&world, AlignPartToSetup::angles(&world, target, deg).expect("turn setup"));
+    h.execute(&world, AddTool::new(&world, "BN-1000", tool).expect("add ball"));
+
+    let mut params = seed_params(OpType::Parallel5D as usize);
+    if let OpParams::Parallel5D { tolerance, stepover, .. } = &mut params {
+        *tolerance = 0.05;
+        *stepover = Some(8.0);
+    }
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "P5", "BN-1000", SrcRef::Entity("block".into()), params)
+            .expect("create P5"),
+    );
+    h.execute(&world, GenerateOperation::new(&world, "P5").expect("generate P5"));
+
+    let e = model::find_by_name(&world, "P5").expect("P5 entity");
+    let cached = model::toolpath_of(&world, &e).expect("P5 toolpath");
+    cached
+        .warnings
+        .into_iter()
+        .filter(|w| matches!(w, Warning::ShankHit { part: false, .. }))
+        .collect()
+}
+
+#[test]
+fn turned_45_parallel5d_clear_shank_gives_no_uncut_stock_collision() {
+    let hits = parallel5d_stock_shank_hits(
+        (42.0, 22.0, 16.0),
+        -0.5,
+        [45.0, 0.0, 0.0],
+        true,
+        ball_10(15.0, 32.0),
+    );
+    assert!(hits.is_empty(), "expected 0 uncut-stock ShankHit findings, got {}: {:?}", hits.len(), &hits[..hits.len().min(5)]);
+}
+
+#[test]
+fn turned_30_single_setup_parallel5d_clear_shank_gives_no_uncut_stock_collision() {
+    let hits = parallel5d_stock_shank_hits(
+        (42.0, 22.0, 16.0),
+        -0.5,
+        [30.0, 0.0, 0.0],
+        false,
+        ball_10(15.0, 32.0),
+    );
+    assert!(hits.is_empty(), "expected 0 uncut-stock ShankHit findings, got {}: {:?}", hits.len(), &hits[..hits.len().min(5)]);
+}
+
+/// With a tall raw stock (40 mm extra above the block) and a short 10 mm
+/// flute, the shank genuinely enters the turned uncut stock and MUST still
+/// be caught.
+#[test]
+fn turned_45_parallel5d_real_shank_collision_into_tall_stock_is_still_caught() {
+    let hits = parallel5d_stock_shank_hits(
+        (42.0, 22.0, 56.0),
+        -0.5,
+        [45.0, 0.0, 0.0],
+        true,
+        ball_10(10.0, 32.0),
+    );
+    assert!(
+        !hits.is_empty(),
+        "real shank collision into tall turned stock must still be caught"
+    );
+}

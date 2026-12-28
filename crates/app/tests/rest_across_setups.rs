@@ -369,3 +369,7 @@ fn a_same_held_setup_picked_what_setup1_leaves_reads_its_cuts() {
 // #6387: a carried setup's rest term never reads "check to rerun".
 #[path = "rest_across_setups/edit_state.rs"]
 mod edit_state;
+
+// #9463: a clear leaning shank/holder over a turned stock gives no false uncut-stock hit.
+#[path = "rest_across_setups/turned_stock_shank.rs"]
+mod turned_stock_shank;
