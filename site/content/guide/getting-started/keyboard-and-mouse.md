@@ -201,7 +201,7 @@ to select features inside or touching it. Hidden features are excluded unless
 |---|---|---|
 | Operation in the browser: its menu (verbs and the retype list) | Right-click the row | Control-click or two-finger click |
 | Model in the browser: use or stop using as a fixture | Right-click the row | Same |
-| A setup's Operations row: Paste | Right-click the row | Same |
+| A setup: Add to the program, Paste operation | Right-click the row of the setup | Same |
 | A ribbon operation button: pin or unpin it | Right-click the button | Same |
 | An error message line in a page or dialog: Copy message | Right-click the line | Same |
 

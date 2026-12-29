@@ -156,7 +156,7 @@ pub fn source_problem(world: &World, declared: Option<&str>, src: &SrcRef, param
             } else if !matches!(
                 params,
                 OpParams::Contour { .. } | OpParams::Chamfer2D { .. } | OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. }
-                    | OpParams::Engrave { .. } | OpParams::Trace { .. } | OpParams::PlasmaProfile(_)
+                    | OpParams::Engrave { .. } | OpParams::Trace { .. } | OpParams::PlasmaProfile(_) | OpParams::LaserProfile(_)
             ) && !(crate::operation::area_sketch::is_area_kind(params)
                 && items.iter().all(|g| matches!(g.feature,
                     crate::operation::FeatureSel::SketchChain(_) | crate::operation::FeatureSel::SketchLayer(_))))
@@ -240,8 +240,8 @@ pub fn generation_problem(world: &World, op: &Operation) -> Option<String> {
     {
         return None;
     }
-    // #4081: a Laser Profile cuts every chain of the whole profile (picked
-    // chains stay refused by source_problem).
+    // #4081, #9574: a Laser Profile cuts every chain of the whole profile, or
+    // its picked chains and layers (`laser_sketch`).
     if matches!(op.params, OpParams::LaserProfile(_)) {
         return None;
     }

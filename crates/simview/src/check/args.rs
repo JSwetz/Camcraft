@@ -10,21 +10,24 @@ camcraft-sim check - judge a posted 3-axis G-code file (headless)
 
 USAGE:
     camcraft-sim check <file.nc> --stock <box> --tools <T map> (--post <file.cps> | --dialect <name>)
-                       [--machine <file.mch>] [--wcs G54=x,y,z]... [--fixture <box>]... [--cell <mm>]
-                       [--start x,y,z] [--passive-m <M codes>] [--indexed-a +X|-X] [--comp radius|wear]
+                       [--machine <file.mch>] [--wcs G54=x,y,z]... [--fixture <box>]... [--no-fixture]
+                       [--cell <mm>] [--start x,y,z] [--passive-m <M codes>] [--indexed-a +X|-X]
+                       [--comp radius|wear] [--length-comp program|machine]
     camcraft-sim check <file.nc> --job <directory|project> (--post <file.cps> | --dialect <name>)
                        [--setup <name>] [--machine <file.mch>] [--wcs G54=x,y,z]... [--cell <mm>]
                        [--start x,y,z] [--passive-m <M codes>] [--comp radius|wear]
+                       [--length-comp program|machine]
 
     --job      the sim job of one setup, which gives the stock, the tools, the workholding
                and the work offset: a camcraft.sim-bundle.v1 directory in the setup frame, or
                a .cc or .camproj project (the camcraft-cli beside camcraft-sim writes the job
-               to a temporary folder, and it is removed). --stock, --tools, --fixture and
-               --indexed-a are refused with it, and so is a program that uses another work
-               offset than the job's, or G10, G52 or G92. What the job does not state
-               exactly is named as not judged (a mesh stock, a tool with no holder, no
-               workholding or a partial list of it). Exit 0 does not say that the program
-               matches the job's planned toolpaths or spares its part: neither is compared
+               to a temporary folder, and it is removed). --stock, --tools, --fixture,
+               --no-fixture and --indexed-a are refused with it, and so is a program that
+               uses another work offset than the job's, or G10, G52 or G92. What the job
+               does not state exactly is named as not judged (a mesh stock, a tool with no
+               holder, no workholding or a partial list of it). Exit 0 does not say that
+               the program matches the job's planned toolpaths or spares its part: neither
+               is compared
     --setup    the setup of the project; needed when it has more than one
     <box>      x0,y0,z0,x1,y1,z1 in mm, in the frame of the program's first work offset
     <T map>    T1=6,T2=10:ball,T3=8:flute=20:holder=40x50:shank=8x30,T4=6:probe
@@ -33,6 +36,11 @@ USAGE:
                `center-cut` or `no-center-cut` (the tool has an edge at its centre, or has
                none; a `ball` tool has one). A straight plunge into material by a tool
                that states neither is not judged
+               the end of the cutter is one of `flat`, `ball`, `corner=<radius>` (a bull
+               nose) and `point=<angle>` (a drill: the angle of its point in degrees; it
+               has an edge at its centre). A tool that states no end is cut as a flat
+               end, which removes more stock than a drill point or a bull corner: a note
+               names each such tool that the program uses
     --post     the post's manifest gives the dialect, units, work offsets and kinds served
     --dialect  rs274, linuxcnc, fanuc, haas, tormach, grblhal, tinyg or carvera (overrides the post's)
     --machine  the machine file: travel limits and the machine model (its URDF model
@@ -40,7 +48,11 @@ USAGE:
     --wcs      the machine position of a work offset (one for each offset): where the
                spindle nose is when it is at the zero of the offset. The run adds the
                whole length of each tool (flute, shank and holder of --tools) in Z
-    --fixture  a fixture box, in the frame of the stock
+    --fixture  a fixture box, in the frame of the stock: a vise, a clamp or the table.
+               The fixture law judges the tool, its shank and its holder against each box
+    --no-fixture  nothing but the stock stands in the work area. Without this word and
+               without a --fixture the fixture law is not judged, and the exit is not 0.
+               It is refused with --fixture
     --cell     the stock grid cell in mm (default: from the smallest tool)
     --start    the tool tip before the first move, in mm, in the frame of its work offset;
                without it (or when the first move is not a G0 or G1 in G90 that states
@@ -58,9 +70,16 @@ USAGE:
                radius (control: D<n> is the --tools radius of T<n>, the program is the
                contour) or wear (the program is the cutter-centre path, D<n> is 0). Without
                it a G41/G42 program is refused: the two readings cut a full radius apart
+    --length-comp  how the machine gets the length of a tool: program (the program turns
+               the compensation on with G43 H<n>, where n is the T number; the default) or
+               machine (the machine sets the length with no word of the program: a tool
+               setter, a sender that measures each tool, or a work Z that is set with each
+               tool; the default of grblhal, tinyg and carvera). With program, each Z that
+               a called tool goes to with the compensation off, or with the H of another
+               number, is named as not judged: the tip is not where the run reads it
 
 EXIT:
-    0  each check ran and passed (this needs --start)
+    0  each check ran and passed (this needs --start and, with no --job, --fixture or --no-fixture)
     1  bad input (a file that cannot be read, a malformed value, a word the slice refuses)
     2  a check failed (each finding names its NC line)
     3  one or more checks were not judged (each is named)
@@ -80,6 +99,26 @@ pub struct ToolSpec {
     pub holder: Option<(f64, f64)>,
     /// The tool has an edge at its centre (#7967); `None`: not stated.
     pub center_cut: Option<bool>,
+    /// The T map states a flat end (`flat`, #9519): the end that a tool with no end word is cut with.
+    pub flat: bool,
+    /// The corner radius of a bull nose (`corner=`).
+    pub corner: Option<f64>,
+    /// The point angle of a drill, in degrees (`point=`); [`Self::cone`] is what cuts.
+    pub point: Option<f64>,
+}
+
+impl ToolSpec {
+    /// The cotangent of the half point angle of a drill: the cone that the stock engine cuts.
+    #[must_use]
+    pub fn cone(&self) -> Option<f64> {
+        self.point.map(super::cutter::cotangent)
+    }
+
+    /// Whether the end of the cutter is stated; a tool that states none is cut as a flat end.
+    #[must_use]
+    pub fn end_stated(&self) -> bool {
+        self.ball || self.flat || self.corner.is_some() || self.point.is_some()
+    }
 }
 
 /// The parsed command line.
@@ -95,6 +134,9 @@ pub struct Args {
     /// Offset number (1 = G54 .. 6 = G59) to its machine position.
     pub wcs: BTreeMap<u8, [f64; 3]>,
     pub fixtures: Vec<[f64; 6]>,
+    /// `--no-fixture` (#9516): the caller states that nothing but the stock
+    /// stands in the work area.
+    pub no_fixture: bool,
     pub cell: Option<f64>,
     /// The tool tip before the first move, in its work frame.
     pub start: Option<[f64; 3]>,
@@ -104,6 +146,8 @@ pub struct Args {
     pub indexed_a: Option<camcraft_gcode::IndexedA>,
     /// `--comp` (#4784): what the program's D register holds.
     pub comp: Option<camcraft_gcode::DReading>,
+    /// `--length-comp` (#9518): how the machine gets the length of a tool. `None`: the dialect says.
+    pub length_comp: Option<super::length::LengthComp>,
     /// `--job` (#2588): the sim job that gives `stock`, `tools` and `fixtures`, which
     /// then stay empty.
     pub job: Option<String>,
@@ -141,6 +185,7 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
             "--dialect" => a.dialect = Some(value("--dialect")?),
             "--stock" => stock = Some(boxed("--stock", &value("--stock")?)?),
             "--fixture" => a.fixtures.push(boxed("--fixture", &value("--fixture")?)?),
+            "--no-fixture" => a.no_fixture = true,
             "--tools" => {
                 tool_map(&value("--tools")?, &mut a.tools)?;
                 tools = true;
@@ -179,6 +224,12 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
                     return Err("--comp is given two times".into());
                 }
             }
+            "--length-comp" => {
+                let reading = super::length::LengthComp::from_name(&value("--length-comp")?)?;
+                if a.length_comp.replace(reading).is_some() {
+                    return Err("--length-comp is given two times".into());
+                }
+            }
             o if o.starts_with("--") => return Err(format!("unknown option {o:?} (try check --help)")),
             o if a.program.is_empty() => a.program = o.to_owned(),
             o => return Err(format!("one G-code file only: {o:?} is a second one (try check --help)")),
@@ -188,6 +239,9 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
         return Err("expected a G-code file (try check --help)".into());
     }
     super::job::check_options(&a, stock.is_some(), tools)?;
+    if a.no_fixture && !a.fixtures.is_empty() {
+        return Err("--no-fixture says that nothing stands in the work area, and --fixture states a box there: give one of the two".into());
+    }
     if a.job.is_none() {
         a.stock = stock.ok_or("--stock is required: the stock box x0,y0,z0,x1,y1,z1")?;
         if !tools {
@@ -266,6 +320,23 @@ fn band(word: &str, s: &str) -> Result<(f64, f64), String> {
     Ok((length(word, d)?, length(word, l)?))
 }
 
+/// The corner radius of the bull nose T`n`: under half the diameter `d`.
+fn corner(n: u32, d: f64, s: &str) -> Result<f64, String> {
+    let r = length("corner", s)?;
+    if r >= 0.5 * d {
+        return Err(format!("--tools: T{n}: the corner radius {s} is not under half the diameter (a ball end has the word ball)"));
+    }
+    Ok(r)
+}
+
+/// The point angle of the drill T`n` of diameter `d`, in degrees: one that draws a cone, as for a tool of a sim job.
+fn point(n: u32, d: f64, s: &str) -> Result<f64, String> {
+    let angle = number("point", s)
+        .filter(|a| *a > 0.0 && *a < 180.0)
+        .ok_or_else(|| format!("--tools: T{n}: point must be an angle over 0 and under 180 degrees (a twist drill has 118), not {s:?}"))?;
+    if super::cutter::draws_cone(d, angle) { Ok(angle) } else { Err(format!("--tools: T{n} states a point angle of {s} degrees, which draws no cone")) }
+}
+
 /// `T1=6,T2=10:ball,...` into `out`. A tool stated two times refuses.
 fn tool_map(s: &str, out: &mut BTreeMap<u32, ToolSpec>) -> Result<(), String> {
     if s.to_ascii_lowercase().ends_with(".camtools") {
@@ -283,10 +354,12 @@ fn tool_map(s: &str, out: &mut BTreeMap<u32, ToolSpec>) -> Result<(), String> {
             .ok_or_else(|| format!("--tools: {t:?} is not a tool number such as T1"))?;
         let mut words = rest.split(':');
         let d = length(&format!("T{n} diameter"), words.next().unwrap_or_default())?;
-        let mut spec = ToolSpec { diameter: d, ball: false, probe: false, flute: None, shank: None, holder: None, center_cut: None };
+        let mut spec =
+            ToolSpec { diameter: d, ball: false, probe: false, flute: None, shank: None, holder: None, center_cut: None, flat: false, corner: None, point: None };
         for w in words {
             match w.split_once('=') {
                 None if w == "ball" => spec.ball = true,
+                None if w == "flat" => spec.flat = true,
                 None if w == "probe" => spec.probe = true,
                 None if w == "center-cut" || w == "no-center-cut" => {
                     if spec.center_cut.replace(w == "center-cut").is_some() {
@@ -296,10 +369,20 @@ fn tool_map(s: &str, out: &mut BTreeMap<u32, ToolSpec>) -> Result<(), String> {
                 Some(("flute", v)) => spec.flute = Some(length("flute", v)?),
                 Some(("shank", v)) => spec.shank = Some(band("shank", v)?),
                 Some(("holder", v)) => spec.holder = Some(band("holder", v)?),
-                _ => return Err(format!("--tools: T{n}: unknown word {w:?} (ball, probe, flute=, shank=, holder=, center-cut, no-center-cut)")),
+                Some(("corner", v)) => spec.corner = Some(corner(n, d, v)?),
+                Some(("point", v)) => spec.point = Some(point(n, d, v)?),
+                _ => {
+                    return Err(format!(
+                        "--tools: T{n}: unknown word {w:?} (flat, ball, corner=, point=, probe, flute=, shank=, holder=, center-cut, no-center-cut)"
+                    ));
+                }
             }
         }
-        if spec.ball {
+        if [spec.flat, spec.ball, spec.corner.is_some(), spec.point.is_some()].iter().filter(|stated| **stated).count() > 1 {
+            return Err(format!("--tools: T{n} states more than one end (flat, ball, corner=, point=): a cutter has one"));
+        }
+        // A ball end and a drill point have an edge at the centre.
+        if spec.ball || spec.point.is_some() {
             spec.center_cut.get_or_insert(true);
         }
         if out.insert(n, spec).is_some() {

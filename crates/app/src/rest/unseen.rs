@@ -24,7 +24,7 @@
 //! #6260); the clip of a polygon by a half plane is Sutherland and Hodgman (1974);
 //! no vendor material consulted.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::hash::Hasher;
 use std::sync::Arc;
@@ -35,7 +35,7 @@ use super::super::super::copies::Seen;
 use super::super::super::plate::Plate;
 use super::super::{Bounds, Chain, Segment, carried_body};
 use crate::geometry::Point3;
-use crate::stock_sim::{Body, CarryTurn, RegionStock};
+use crate::stock_sim::{Body, CarryTurn, RegionStock, TiltRead};
 
 /// Two heights are one within this (mm).
 const SAME: f64 = 1e-6;
@@ -47,6 +47,10 @@ const LEAST: f64 = 1.0 / 16.0;
 /// How many parts smaller than a cell one read asks. Where no proof is possible (a
 /// cutter that is not flat, two cuts that end on one line) the read stays short.
 const FINE: usize = 20_000;
+/// The work of one read on the lines that the exact read refuses, as pieces of rays (#9392).
+/// [`FINE`] limits the parts and not their work: each part can ask five such lines. After
+/// this, a refused line counts as metal.
+const REFUSED: usize = 4_000_000;
 /// The facets of the stock that one proof can read.
 const FACETS: u64 = 1_000_000;
 
@@ -65,11 +69,12 @@ struct Record {
 impl Record {
     fn of(world: &World, chain: &Chain, seen: &[Seen], min_r: f64) -> Result<Self, String> {
         let tilt = chain.segments.iter().position(|s| matches!(s.turn, Some(CarryTurn::Tilted(_))));
+        // No tilted turn is in these chains, so the two reads of #9351 are one here.
         let body = |c: &Chain| match tilt {
-            None => carried_body(world, c, min_r, false),
+            None => carried_body(world, c, min_r, false, TiltRead::Exact),
             Some(n) => {
                 let segments = c.segments.iter().take(n).map(|s| Segment { setup: s.setup.clone(), turn: s.turn, ops: s.ops.clone() }).collect();
-                carried_body(world, &Chain { segments }, min_r, true)
+                carried_body(world, &Chain { segments }, min_r, true, TiltRead::Exact)
             }
         };
         let to_here: Vec<CarryTurn> = tilt.map_or_else(Vec::new, |n| chain.segments.iter().skip(n).filter_map(|s| s.turn).collect());
@@ -118,13 +123,16 @@ impl Record {
     }
 
     /// The lowest and the highest metal on the line at (`p.x`, `p.y`); `p` itself
-    /// where the line cannot be read, and `None` for air.
-    fn standing(&self, p: Point3) -> Option<(f64, f64)> {
+    /// where the line cannot be read, and `None` for air. `left`: see [`REFUSED`].
+    fn standing(&self, p: Point3, left: &Cell<usize>) -> Option<(f64, f64)> {
         let read = |body: &Body| {
             if !body.has_continuous_history() {
                 return Some((p.z, p.z));
             }
-            let Ok(spans) = body.continuous_spans_at(p.x, p.y) else { return Some((p.z, p.z)) };
+            // An exact ray along a groove that it comes near to can spend its budget in the air
+            // beside it. The coarse read settles that ray while there is work left. It holds all
+            // the metal, and what it leaves open is metal too (#9392).
+            let Ok(spans) = body.settled_spans_at(p.x, p.y, left) else { return Some((p.z, p.z)) };
             let mut thick = spans.into_iter().filter(|(lo, hi)| hi - lo > SAME);
             let first = thick.next()?;
             Some((first.0, thick.next_back().unwrap_or(first).1))
@@ -141,6 +149,63 @@ impl Record {
         let hi = hi.min(tops.fold(f64::NEG_INFINITY, f64::max));
         (hi.is_finite()).then_some((lo.min(hi), hi))
     }
+
+    /// `body`, out to each piece of `facets` that still stands; `None` for a cancelled read.
+    /// `left`: see [`REFUSED`].
+    fn grown(&self, facets: &[[Point3; 3]], body: Bounds, block: Bounds, left: &Cell<usize>) -> Option<Bounds> {
+        let back = |p: Point3| self.to_here.iter().rev().fold(p, |p, t| unapply(t, p));
+        let grown = |(lo, hi): Bounds, p: Point3| {
+            let lo = Point3::new(lo.x.min(p.x.max(block.0.x)), lo.y.min(p.y.max(block.0.y)), lo.z);
+            (lo, Point3::new(hi.x.max(p.x.min(block.1.x)), hi.y.max(p.y.min(block.1.y)), hi.z.max(p.z.min(block.1.z))))
+        };
+        let cell = self.common.dex.cell;
+        let (mut now, mut fine) = (body, FINE);
+        // The highest first: what stands there puts the lower ones in the box.
+        let top = |f: &[Point3; 3]| f.iter().map(|p| p.z).fold(f64::NEG_INFINITY, f64::max);
+        let mut order: Vec<&[Point3; 3]> = facets.iter().collect();
+        order.sort_by(|a, b| top(b).total_cmp(&top(a)));
+        // A part over a cell is halved at once, and a smaller one waits for its turn at the back:
+        // all facets come to one size before any goes on, so one top with no proof (a cutter that
+        // is not flat) does not use up the small parts of the others.
+        let mut todo: VecDeque<Vec<Point3>> = order.into_iter().filter(|f| f.iter().any(|p| out(now, *p))).map(|f| f.map(back).to_vec()).collect();
+        while let Some(part) = todo.pop_front() {
+            // A long read can be cancelled, also in one large facet.
+            if camcraft_motion::cancel::check_inner().is_err() {
+                return None;
+            }
+            let rect = rect(&part);
+            let stays = |now: Bounds| part.iter().any(|p| out(now, self.here(*p)));
+            if is_edge_on(&part, rect) || !stays(now) || self.is_air(rect, now) {
+                continue;
+            }
+            let long = (rect[1] - rect[0]).max(rect[3] - rect[2]);
+            let middle = middle(&part);
+            for corner in part.iter().chain([&middle]) {
+                if !out(now, self.here(*corner)) {
+                    continue;
+                }
+                let p = mix(*corner, middle, INSIDE);
+                let Some((under, over)) = self.standing(p, left) else { continue };
+                now = [over, under].iter().fold(now, |now, z| grown(now, self.here(Point3::new(p.x, p.y, *z))));
+                // The facet itself is not cut there: its corner stands too. Not in a large part:
+                // `p` is far from its corner, and a cut can end between the two.
+                if long <= cell && ((over - p.z).abs() < SAME || (under - p.z).abs() < SAME) {
+                    now = grown(now, self.here(*corner));
+                }
+            }
+            if !stays(now) || long <= cell * LEAST {
+                continue;
+            }
+            let two = halves(&part, rect);
+            if long > cell {
+                two.into_iter().for_each(|half| todo.push_front(half));
+            } else if fine > 0 {
+                fine -= 1;
+                todo.extend(two);
+            }
+        }
+        Some(now)
+    }
 }
 
 thread_local! {
@@ -153,9 +218,10 @@ const MOST: usize = 8;
 /// All that [`reach`] reads; `None` for a stock that has no key.
 fn key(world: &World, chain: &Chain, seen: &[Seen], min_r: f64, bounds: [Bounds; 2]) -> Option<u64> {
     let mut h = std::hash::DefaultHasher::new();
-    // The whole chain, with the cuts of the consumer's setup: more than is read.
+    // The whole chain, with the cuts of the consumer's setup: more than is read. The
+    // read of a tilted turn (#9351) comes in with `bounds`.
     for (c, plate) in seen.iter().map(|(c, p)| (c, p.as_ref())).chain([(chain, None)]) {
-        h.write_u64(super::super::super::carried_cache::key(world, c, min_r, true)?);
+        h.write_u64(super::super::super::carried_cache::key(world, c, min_r, (true, TiltRead::Exact))?);
         h.write_u8(u8::from(plate.is_some()));
         plate.into_iter().flat_map(Plate::numbers).for_each(|v| h.write_u64(v.to_bits()));
     }
@@ -166,7 +232,6 @@ fn key(world: &World, chain: &Chain, seen: &[Seen], min_r: f64, bounds: [Bounds;
 /// `body`, out to each piece of `facets` that still stands and that no column shows.
 /// `facets`: the uncut stock from a model, in the setup that asks; `block` holds them.
 pub(super) fn reach(world: &World, chain: &Chain, seen: &[Seen], min_r: f64, facets: &[[Point3; 3]], body: Bounds, block: Bounds) -> Bounds {
-    let out = |(lo, hi): Bounds, p: Point3| p.x < lo.x - SAME || p.y < lo.y - SAME || p.x > hi.x + SAME || p.y > hi.y + SAME || p.z > hi.z + SAME;
     if !facets.iter().flatten().any(|p| out(body, *p)) {
         return body;
     }
@@ -175,58 +240,8 @@ pub(super) fn reach(world: &World, chain: &Chain, seen: &[Seen], min_r: f64, fac
         return kept;
     }
     let Ok(record) = Record::of(world, chain, seen, min_r) else { return block };
-    let back = |p: Point3| record.to_here.iter().rev().fold(p, |p, t| unapply(t, p));
-    let grown = |(lo, hi): Bounds, p: Point3| {
-        let lo = Point3::new(lo.x.min(p.x.max(block.0.x)), lo.y.min(p.y.max(block.0.y)), lo.z);
-        (lo, Point3::new(hi.x.max(p.x.min(block.1.x)), hi.y.max(p.y.min(block.1.y)), hi.z.max(p.z.min(block.1.z))))
-    };
-    let cell = record.common.dex.cell;
-    let (mut now, mut fine) = (body, FINE);
-    // The highest first: what stands there puts the lower ones in the box.
-    let top = |f: &[Point3; 3]| f.iter().map(|p| p.z).fold(f64::NEG_INFINITY, f64::max);
-    let mut order: Vec<&[Point3; 3]> = facets.iter().collect();
-    order.sort_by(|a, b| top(b).total_cmp(&top(a)));
-    // A part over a cell is halved at once, and a smaller one waits for its turn at the back:
-    // all facets come to one size before any goes on, so one top with no proof (a cutter that
-    // is not flat) does not use up the small parts of the others.
-    let mut todo: VecDeque<Vec<Point3>> = order.into_iter().filter(|f| f.iter().any(|p| out(now, *p))).map(|f| f.map(back).to_vec()).collect();
-    while let Some(part) = todo.pop_front() {
-        // A long read can be cancelled, also in one large facet. It gives the uncut block
-        // then, and that is not kept.
-        if camcraft_motion::cancel::check_inner().is_err() {
-            return block;
-        }
-        let rect = rect(&part);
-        let stays = |now: Bounds| part.iter().any(|p| out(now, record.here(*p)));
-        if is_edge_on(&part, rect) || !stays(now) || record.is_air(rect, now) {
-            continue;
-        }
-        let long = (rect[1] - rect[0]).max(rect[3] - rect[2]);
-        let middle = middle(&part);
-        for corner in part.iter().chain([&middle]) {
-            if !out(now, record.here(*corner)) {
-                continue;
-            }
-            let p = mix(*corner, middle, INSIDE);
-            let Some((under, over)) = record.standing(p) else { continue };
-            now = [over, under].iter().fold(now, |now, z| grown(now, record.here(Point3::new(p.x, p.y, *z))));
-            // The facet itself is not cut there: its corner stands too. Not in a large part:
-            // `p` is far from its corner, and a cut can end between the two.
-            if long <= cell && ((over - p.z).abs() < SAME || (under - p.z).abs() < SAME) {
-                now = grown(now, record.here(*corner));
-            }
-        }
-        if !stays(now) || long <= cell * LEAST {
-            continue;
-        }
-        let two = halves(&part, rect);
-        if long > cell {
-            two.into_iter().for_each(|half| todo.push_front(half));
-        } else if fine > 0 {
-            fine -= 1;
-            todo.extend(two);
-        }
-    }
+    // A cancelled read gives the uncut block, and that is not kept.
+    let Some(now) = record.grown(facets, body, block, &Cell::new(REFUSED)) else { return block };
     if let Some(k) = key {
         KEPT.with_borrow_mut(|all| {
             all.truncate(MOST - 1);
@@ -244,6 +259,11 @@ fn unapply(turn: &CarryTurn, p: Point3) -> Point3 {
         (a.x - o.x) * (p.x - o.x) + (a.y - o.y) * (p.y - o.y) + (a.z - o.z) * (p.z - o.z)
     };
     Point3::new(axis(Point3::new(1.0, 0.0, 0.0)), axis(Point3::new(0.0, 1.0, 0.0)), axis(Point3::new(0.0, 0.0, 1.0)))
+}
+
+/// Is `p` out of the box, at a side or over the top?
+fn out((lo, hi): Bounds, p: Point3) -> bool {
+    p.x < lo.x - SAME || p.y < lo.y - SAME || p.x > hi.x + SAME || p.y > hi.y + SAME || p.z > hi.z + SAME
 }
 
 fn mix(a: Point3, b: Point3, t: f64) -> Point3 {

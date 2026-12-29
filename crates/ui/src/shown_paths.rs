@@ -18,7 +18,7 @@ pub(crate) fn shown_paths(state: &State) -> Arc<Vec<Entity>> {
     let cache = &state.frame_cache.paths;
     if let Some(old) = &lock(cache).shown
         && old.revision == revision
-        && old.selection == state.selection
+        && old.selection == *state.selection()
         && old.all == state.show_all_paths
         && old.hidden == state.hidden_paths
         && old.setups == state.shown_setups
@@ -30,7 +30,7 @@ pub(crate) fn shown_paths(state: &State) -> Arc<Vec<Entity>> {
         .into_iter().filter(|(name, e)| path_shown(state, name, e)).map(|(_, e)| e).collect());
     lock(cache).shown = Some(Shown {
         revision,
-        selection: state.selection.clone(),
+        selection: state.selection().clone(),
         all: state.show_all_paths,
         hidden: state.hidden_paths.clone(),
         setups: state.shown_setups.clone(),

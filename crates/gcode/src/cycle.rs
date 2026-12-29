@@ -298,6 +298,7 @@ impl<'a> Interpreter<'a> {
                 self.sync_section();
             }
         }
+        self.current.hold_axis();
         let before = self.current.move_lines.len();
         let budget = self.max_moves.map(|limit| (self.move_work(), limit));
         let expanded = execute_cycle_block(
@@ -314,6 +315,7 @@ impl<'a> Interpreter<'a> {
             self.modal.spindle_dir = SpindleDir::Off;
         }
         let estimated_moves = expanded?;
+        self.current.angles_of_cycle();
         if budget.is_some() {
             // Charge the estimate even when the builder elides positioning moves.
             let emitted = self.current.move_lines.len() - before;

@@ -15,6 +15,8 @@ use super::*;
 
 #[path = "machines_pane/assign.rs"]
 mod assign;
+#[path = "machines_pane/file_limits.rs"]
+mod file_limits;
 #[path = "machines_pane/marking_head.rs"]
 mod marking_head;
 #[path = "machines_pane/order.rs"]

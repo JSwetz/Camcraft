@@ -67,6 +67,8 @@ mod f0_between_setups;
 mod f0_blind_floor;
 #[path = "../blind_slot.rs"]
 mod f0_blind_slot;
+#[path = "../block_in_soft_jaw.rs"]
+mod f0_block_in_soft_jaw;
 #[path = "../bore_core.rs"]
 mod f0_bore_core;
 #[path = "../bore_cycle.rs"]

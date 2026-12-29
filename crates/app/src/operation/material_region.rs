@@ -117,6 +117,13 @@ fn region_turn_core(
         let (r, turn) = controlled(region)?;
         return Some((r, turn, None));
     }
+    if super::laser_sketch::is_sketch_laser(world, &op.src, &op.params) {
+        if frame.is_some() {
+            return None;
+        }
+        let (r, turn) = controlled(super::laser_sketch::region(world, &op.src))?;
+        return Some((r, turn, None));
+    }
     if super::area_sketch::is_sketch_area(world, &op.src, &op.params) {
         if frame.is_some() {
             return None;
@@ -244,6 +251,9 @@ pub fn chains_of(world: &World, op: &Operation) -> Vec<Vec<Point2>> {
         return super::plasma_sketch::resolve_plan(world, &op.src, &op.params)
             .map(|p| p.open_chains())
             .unwrap_or_default();
+    }
+    if super::laser_sketch::is_sketch_laser(world, &op.src, &op.params) {
+        return super::laser_sketch::resolve(world, &op.src).map(|(_, runs, _)| runs).unwrap_or_default();
     }
     let SrcRef::Selection(items) = &op.src else {
         return Vec::new();

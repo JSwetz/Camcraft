@@ -190,6 +190,16 @@ fn steel_box(world: &World, e: &Entity) -> Option<FixtureBox> {
     })
 }
 
+/// The fixtures of the `declared` setup that end below the top of the machine table, over
+/// the table, each with how far, mm. None without a table that the machine states.
+#[must_use]
+pub fn below_the_table(world: &World, declared: Option<&str>) -> Vec<(String, f64)> {
+    let Some(t) = table_box(world, declared) else { return Vec::new() };
+    let over = |b: &FixtureBox| b.min.x < t.max.x && b.max.x > t.min.x && b.min.y < t.max.y && b.max.y > t.min.y;
+    let all = tagged(world, declared).into_iter().filter_map(|(n, e)| steel_box(world, &e).map(|b| (n, b)));
+    all.filter(|(_, b)| over(b) && t.max.z - b.min.z > crate::held_stock::TOL).map(|(n, b)| (n, t.max.z - b.min.z)).collect()
+}
+
 /// [`boxes_for`] split by whether the steel turns with the part (M13.8
 /// (2)): `.0` the tagged models riding the rotary (the default), `.1`
 /// those declared fixed, then the machine table - a table never turns.
@@ -309,6 +319,52 @@ pub fn rotary_axis_of(
     let resolved = crate::rotary_stated::resolve_axis(world, op.setup.as_deref(), &op.params, &facets)?;
     let ax = resolved.line;
     Some(camcraft_sim::verify::RotaryAxis { origin: ax.origin, dir: [ax.dir.x, ax.dir.y, ax.dir.z] })
+}
+
+fn unit_vec(d: [f64; 3]) -> Option<[f64; 3]> {
+    let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    (len.is_finite() && len > 0.0 && d.iter().all(|c| c.is_finite())).then(|| [d[0] / len, d[1] / len, d[2] / len])
+}
+
+fn axis_unit(a: &crate::machine::AxisLimits) -> Option<[f64; 3]> {
+    match crate::posting::index_swing::rotary_line(a) {
+        crate::posting::index_swing::RotaryLine::Horizontal(u) => Some(u),
+        crate::posting::index_swing::RotaryLine::Vertical => Some([0.0, 0.0, 1.0]),
+        crate::posting::index_swing::RotaryLine::Leaning => unit_vec(a.axis?),
+        crate::posting::index_swing::RotaryLine::Unknown => None,
+    }
+}
+
+/// #9702: the line for fixed-fixture verification (`Workholding::axis`): [`rotary_axis_of`] when
+/// the mounted machine turns the part about it, else `None`, and fixed steel is read in the
+/// path frame, against the leaning tool. The line acquits fixed steel, so only a positive proof
+/// gives it: a rotary that does not state `turns_part` (a job saved before #804) counts as one
+/// that does not turn the part. A vertical C stays, as in `rotary_stated::lines_of`: it is the
+/// line of the spindle C (`verify::c_steel`), and it stands no leaning pose upright, so it
+/// acquits nothing. With no machine mounted, [`rotary_axis_of`].
+///
+/// A table that turns about a different line in the same move (a B table under an A head, at
+/// B180) is not read here: the post gate takes such steel to `fixture_table_head` (#9778).
+#[must_use]
+pub fn fixed_rotary_axis_of(
+    world: &World,
+    op: &crate::schema::Operation,
+) -> Option<camcraft_sim::verify::RotaryAxis> {
+    use crate::posting::index_swing::{RotaryLine, rotary_line};
+    let ax = rotary_axis_of(world, op)?;
+    let (_, machine) = crate::machine::of_setup(world, op.setup.as_deref());
+    let Some(m) = machine else {
+        return Some(ax);
+    };
+    let u = unit_vec(ax.dir)?;
+    let spindle_c = |a: &crate::machine::AxisLimits| a.name.trim().eq_ignore_ascii_case("C") && rotary_line(a) == RotaryLine::Vertical;
+    let turns_about_ax = m
+        .axes
+        .iter()
+        .filter(|a| a.rotary && (a.turns_part == Some(true) || spindle_c(a)))
+        .filter_map(axis_unit)
+        .any(|v| (v[0] * u[0] + v[1] * u[1] + v[2] * u[2]).abs() >= 1.0 - 1e-5);
+    turns_about_ax.then_some(ax)
 }
 
 /// #8085: the machine `setup` mounts (#388: the op's own setup's) posts a

@@ -160,8 +160,8 @@ fn a_pick_of_the_origin_moves_no_work_zero_when_its_control_is_gone() {
         ("another setup", |h| st(h).pending.push_back(CommandKind::ActivateSetup(Some("Setup2".into())))),
         ("Properties closed", |h| super::super::menu_acts::pick_panel(h, "Properties")),
         ("AI Chat in front", |h| super::super::menu_acts::pick_panel(h, "AI Chat")),
-        ("Anchor on folded", |h| {
-            h.get_all_by_label("Anchor on").next().expect("the header").click();
+        ("Work zero folded", |h| {
+            h.get_by_label("Work zero group").click();
             h.run_steps(3);
         }),
         ("the start page", |h| crate::egui_app::home::open(st(h))),

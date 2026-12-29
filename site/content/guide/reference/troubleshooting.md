@@ -287,7 +287,7 @@ in the setup. The check uses the tool as it is installed: the stick-out,
 the drawn neck and the holder body. The NC simulation of a posted program
 judges the same installed shape against the fixtures.
 
-**Fix.** Move or resize the fixture on the setup's Fixtures page, or change
+**Fix.** Move or resize the fixture in the setup's Workholding group, or change
 the operation so it keeps clear (a longer tool, a different approach), and
 regenerate.
 

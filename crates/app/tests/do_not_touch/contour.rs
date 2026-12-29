@@ -49,6 +49,16 @@ fn reach_the_plate(c: &mut super::do_not_touch_support::Client) {
     c.ok("edit_tool", json!({ "name": "SteppedMill", "patch": { "flute_len": 25.0, "shank_len": 2.0 } }));
 }
 
+/// Pick each chain of the DXF profile `sk` by itself: an open line of a whole
+/// profile is refused as a broken outline (#9574).
+fn pick_each_chain(c: &mut super::do_not_touch_support::Client, operation: &str) {
+    let listed = c.ok("list_features", json!({ "model": "sk", "kinds": ["chains"] }));
+    let picks: Vec<_> = listed["chains"].as_array().expect("sketch chains").iter()
+        .map(|chain| json!({ "model": "sk", "id": chain["id"] })).collect();
+    assert_eq!(picks.len(), 2, "the square and the open line: {listed}");
+    c.ok("set_operation_geometry", json!({ "operation": operation, "picks": picks }));
+}
+
 #[test]
 fn contour_do_not_touch_keeps_full_tool_clear_of_protected_face_and_edge() {
     let (dir, mut c, _plate_top, tower_top_face, tower_edge, tower_vert) = setup_plate_and_tower("contour_clear");

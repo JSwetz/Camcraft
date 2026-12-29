@@ -57,6 +57,17 @@ pub(in crate::egui_app) fn fold(ui: &mut Ui, state: &mut State, sec: usize, draw
     let wanted = super::super::layout::field_find::pending(&ctx).is_some_and(|l| labels.contains(&l))
         || labels.iter().any(|l| super::super::layout::field_mark::is(&ctx, l) || super::super::layout::field_mark::is(&ctx, &format!("{l} Z")));
     let mut open = wanted || ui.ctx().data(|d| d.get_temp::<bool>(key(sec))).unwrap_or(false);
+    if header(ui, open).on_hover_text(labels.join(", ")).clicked() {
+        open = !open;
+    }
+    ui.ctx().data_mut(|d| d.insert_temp(key(sec), open));
+    if open {
+        draw(ui, state, adv(sec));
+    }
+}
+
+/// The row of the fold: its chevron and its word. The setup page has the same one.
+pub(in crate::egui_app) fn header(ui: &mut Ui, open: bool) -> egui::Response {
     let h = ui.spacing().interact_size.y;
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::click());
     let painter = ui.painter_at(rect);
@@ -67,13 +78,7 @@ pub(in crate::egui_app) fn fold(ui: &mut Ui, state: &mut State, sec: usize, draw
     painter.text(egui::pos2(rect.left() + 18.0, rect.center().y), Align2::LEFT_CENTER, ADVANCED, font, ink);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ADVANCED));
     ui.ctx().accesskit_node_builder(resp.id, |b| b.set_expanded(open));
-    if resp.on_hover_text(labels.join(", ")).clicked() {
-        open = !open;
-    }
-    ui.ctx().data_mut(|d| d.insert_temp(key(sec), open));
-    if open {
-        draw(ui, state, adv(sec));
-    }
+    resp
 }
 
 /// Open the Advanced fold of every group (tests that read every row).

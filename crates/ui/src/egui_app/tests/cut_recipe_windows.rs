@@ -12,7 +12,7 @@ use camcraft_app::operation::{OpType, seed_params};
 use egui::accesskit::Role;
 
 use super::{Harness, Queryable, ShellUi};
-use super::{click_save_dialog_button, enter_recipe_name, enter_text, from_context_menu, kit_window, recipe_harness};
+use super::{click_save_dialog_button, enter_recipe_name, enter_text, from_context_menu, from_setup_menu, kit_window, recipe_harness};
 use crate::egui_app::browser_pane::cut_recipe_dialog::prompts::{DELETE_ID, REPLACE_ID};
 use crate::egui_app::browser_pane::cut_recipe_dialog::{APPLY_TITLE, SAVE_TITLE};
 use crate::egui_app::kit_prompt::pin::{assert_kit_order, prompt_rect};
@@ -45,7 +45,7 @@ fn press(h: &mut Harness<'static, ShellUi>, key: egui::Key) {
 }
 
 fn recipe(name: &str, tool: &str) -> CutRecipe {
-    CutRecipe { name: name.into(), tool: tool.into(), material: None, params: seed_params(OpType::Contour.ordinal()), spindle_rpm: None }
+    CutRecipe { name: name.into(), tool: tool.into(), material: None, params: seed_params(OpType::Contour.ordinal()), spindle_rpm: None, open_feeds: Default::default()}
 }
 
 fn names(library: &std::path::Path) -> Vec<String> {
@@ -68,7 +68,7 @@ fn apply_open(tag: &str, recipes: &[CutRecipe]) -> (Harness<'static, ShellUi>, s
     for r in recipes {
         cut_recipe::add(&library, r.clone(), false).expect("recipe");
     }
-    from_context_menu(&mut h, "Browser: Operations", "Apply Cut Recipe…");
+    from_setup_menu(&mut h, "Add to the program", "Apply Cut Recipe…");
     (h, library)
 }
 

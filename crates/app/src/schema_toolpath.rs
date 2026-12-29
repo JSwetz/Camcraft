@@ -34,6 +34,13 @@ impl Toolpath {
         Self { path, warnings, sig, pose }
     }
 
+    /// The same signatures over no moves: for a twin in which nobody reads a move
+    /// (`document_copy::twin::of_the_holds`).
+    #[must_use]
+    pub(crate) fn without_its_moves(&self) -> Self {
+        Self { path: ClPath::default(), warnings: Vec::new(), sig: self.sig, pose: self.pose }
+    }
+
     /// The stored signature of `path` (see the type's doc).
     #[must_use]
     pub fn path_sig(&self) -> u64 {

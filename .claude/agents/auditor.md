@@ -29,6 +29,10 @@ name (**Review audit**).
 3. **Read the review against the standard.** Does its table name the class,
    the tests, the laws and the safety floor? Does it say what it read and
    what it ran (**Review tier**, **A review runs each test one time**)?
+   Then ask: did the reviewer try a case that is not in the PR (**What a
+   review is for**)? Write the answer as one row of your table: the case, or
+   "none". It is a remark for the reviewer. "None" alone does not fail the
+   review.
 4. **Run one row again.** Take one row of the review table: a pinning test,
    and on the safety floor the named mutation. Run it once, on the exact
    head, with the narrowest gate (`gate` skill). Do not run the other rows.

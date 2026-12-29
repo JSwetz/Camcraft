@@ -120,6 +120,8 @@ fn copy_in_the_row_menu_takes_the_typed_number() {
     let mut h = typed();
     h.get_by_label("Browser: P1").click_secondary();
     h.run_steps(3);
+    h.get_by_label("More").click_accesskit();
+    h.run_steps(3);
     h.get_by_label("Copy operation").click_accesskit();
     h.run_steps(6);
     let copy = h.state().state.operation_clipboard.as_ref().unwrap_or_else(|| panic!("no copy: {}", status(&h)));

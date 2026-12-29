@@ -56,8 +56,13 @@ Without picks it cuts the through-silhouette of the model. A whole placed
 DXF profile also works as the source: every chain of the sketch is read
 through its placement, the kerf stands on the waste side (outside the
 outline, inside a hole), and the holes are cut first. A ring that is not
-valid is refused by name. Picked chains of a DXF profile are still refused
-by name.
+valid is refused by name.
+
+**A drawing with open lines:** a whole DXF profile, or a layer, with an open
+line is refused with the place of the gap, because an outline with a gap would
+be cut into the part. To cut a slit or to mark a line, pick each open run by
+itself, and pick the closed outlines of the part. A hole needs the outline
+round it in the picks: the side of the kerf comes from the rings that are cut.
 
 | Tab | Setting | Default |
 |---|---|---|

@@ -82,15 +82,15 @@ first-article steps above on any new program.
 
 These points describe what the stock simulation does in this release:
 
-- When the Stock row of the active setup is hidden in the Browser, the
-  line under the simulation transport says: "The stock is hidden, so the
-  material removal is not shown. Show the Stock row in the Browser to see
-  it."
+- When the stock of the active setup is hidden, the line under the
+  simulation transport says: "The stock is hidden, so the material removal
+  is not shown. Use Show stock in the menu of the setup in the Browser to
+  see it."
 - When the program has more than one setup, the simulation shows the uncut
   stock. This is for display only. The playback card says "Uncut stock
   shown (display only)", and the line above the view names the stock that
   the operations use, for example "the operations of Setup2 use what
-  Setup1 leaves behind". The settings page of such a setup says it too.
+  Setup1 leaves behind". The Stock group of such a setup says it too.
 - The field engine cuts long passes and deep plunges of a wide tool in
   pieces. A short move of a wide tool also cuts. Before, the field engine
   refused moves that the column engine cut.

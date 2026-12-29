@@ -25,7 +25,10 @@ fn sketch_chains_view(
             let local = c.sample(0.05);
             let pts_3d: Vec<[f64; 3]> = local.iter().map(|p| [p.x, p.y, 0.0]).collect();
             let sel = FeatureSel::SketchChain(c.id());
+            // #9580: a chain in a broken outline has no sure role, as the chain rows of an operation show.
+            let unsure = crate::operation::unsure_role(&sketch.data, c.id());
             let (nesting, nesting_error) = match c.nesting() {
+                Some(Ok(_)) if unsure.is_some() => (Value::Null, json!(unsure)),
                 Some(Ok(n)) => (
                     json!(match n.role {
                         crate::geometry::sketch_chains::LoopRole::Outer => "outer",

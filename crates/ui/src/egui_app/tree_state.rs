@@ -4,7 +4,6 @@
 //! (`browser_kit`, #5952).
 //! Provenance: our own words over the one operation state.
 
-use crate::state::State;
 
 /// How much the state weighs. The word carries the meaning, so the mark is
 /// never the only cue.
@@ -65,10 +64,4 @@ pub(crate) fn row_state(word: crate::operation_state::Word, kind: &str) -> RowSt
     use crate::operation_state::Word;
     let own = matches!(word, Word::Never | Word::UpToDate | Word::Stale | Word::Suppressed);
     RowState { word: word.text(), tone: row_tone(word), glyph: own.then(|| row_state_glyph(word)), hover: kind.to_owned() }
-}
-
-/// True while the first-steps guide stands at the foot of the Browser
-/// (revD, #5498; text in `first_steps`, #7017): no operation in the program.
-pub(crate) fn setup_hint_shown(state: &State) -> bool {
-    camcraft_app::program_entry::sequence(&state.world).is_empty()
 }

@@ -174,6 +174,20 @@ impl ArcSweep {
         self.from.z + (self.to.z - self.from.z) * (tau / self.span)
     }
 
+    /// The tip where the arc comes nearest to the place `x`, `y` (#9408).
+    pub(super) fn nearest(&self, x: f64, y: f64) -> Point3 {
+        let u = (self.dir * ((y - self.oy).atan2(x - self.ox) - self.a0)).rem_euclid(TAU);
+        let tau = if u <= self.span {
+            u
+        } else if u - self.span < TAU - u {
+            self.span
+        } else {
+            0.0
+        };
+        let b = self.a0 + self.dir * tau;
+        Point3::new(self.ox + self.rad * b.cos(), self.oy + self.rad * b.sin(), self.z(tau))
+    }
+
     /// The XY box the arc's path covers: its ends and every axis
     /// extreme the sweep passes.
     pub(super) fn bbox(&self) -> (f64, f64, f64, f64) {

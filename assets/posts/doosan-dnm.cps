@@ -218,11 +218,13 @@ function minusU(expr, v) {
   if (s === "0") return expr;
   return s.charAt(0) === "-" ? expr + "+" + s.substring(1) : expr + "-" + s;
 }
-function ff(v) {  // a feed: whole mm/min, or in/min at two decimals
+function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
   if (!(has(v) && v > 0)) return "0";
   // #3690: a whole inch F without a point can use 0.01 in/min units.
   // FANUC B-64604EN-2/01, section 5.2.1, Unit of F command.
-  return pt(inch ? trimNum((v / 25.4).toFixed(2)) : String(Math.round(v)));
+  // #9426: the mm feed keeps three decimals, so a low feed posts as its
+  // own value instead of a whole mm/min that rounds it to F0.
+  return pt(inch ? trimNum((v / 25.4).toFixed(2)) : trimNum(Number(v).toFixed(3)));
 }
 function eps() { return inch ? "0.0001" : "0.001"; } // one output step, the probe checks' band
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; } // integer word (rpm)

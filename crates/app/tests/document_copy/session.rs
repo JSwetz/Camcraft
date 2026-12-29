@@ -1,6 +1,6 @@
 // Provenance: our own pins of the document copy on session documents
 // (#7054 S1, plan 1.3 and 1.4 steps 2-3).
-use camcraft_app::cl::{CompSide, CompSpan};
+use camcraft_app::cl::{CompSide, CompSpan, EdgeBreak};
 use camcraft_app::commands::{DeleteOperation, GenerateOperation, History};
 use camcraft_app::schema::Toolpath;
 use camcraft_app::document_copy::{census, Staged};
@@ -120,11 +120,28 @@ fn the_guard_passes_a_document_with_many_components() {
 }
 
 /// The fixed point: a copy that does not save as the document is refused.
-/// A compensation span that does not chain onto its moves is saved, and
-/// the open drops it (`PathDto::to_cache` keeps sane spans only), so the
-/// copy saves other text.
+/// An unsane edge break is saved, and the open drops it with no load note
+/// (`break_dto::load` keeps sane breaks only), so the copy saves other
+/// text.
 #[test]
 fn a_copy_that_does_not_collect_the_same_is_refused() {
+    let live = casting_job(true);
+    let op1 = model::find_by_name(&live, "Op1").expect("Op1");
+    let tp = model::toolpath_of(&live, &op1).expect("Op1 toolpath");
+    let warnings = tp.warnings;
+    let mut path = tp.path;
+    path.breaks.push(EdgeBreak { edge: Vec::new(), depth: 0.0, slope: 0.0, volume: None });
+    op1.entity_view(&live).set(Toolpath::new(path, warnings));
+    let staged = Staged::of(&live).expect("the guard passes");
+    let refused = staged.into_world().err().expect("a copy that saves other text is refused");
+    assert!(refused.cause.contains("does not save as the document"), "{refused}");
+}
+
+/// A copy that opens with load notes is refused before posting (#9714).
+/// An unsane compensation span is dropped by `cache_load::load` with a
+/// load note naming the operation.
+#[test]
+fn a_copy_that_opens_with_notes_is_refused() {
     let live = casting_job(true);
     let op1 = model::find_by_name(&live, "Op1").expect("Op1");
     let tp = model::toolpath_of(&live, &op1).expect("Op1 toolpath");
@@ -133,8 +150,9 @@ fn a_copy_that_does_not_collect_the_same_is_refused() {
     path.comps.push(CompSpan { side: CompSide::Left, radius: 4.0, wear: false, first: 0, last: 0, programmed: Vec::new() });
     op1.entity_view(&live).set(Toolpath::new(path, warnings));
     let staged = Staged::of(&live).expect("the guard passes");
-    let refused = staged.into_world().err().expect("a copy that saves other text is refused");
-    assert!(refused.cause.contains("does not save as the document"), "{refused}");
+    let refused = staged.into_world().err().expect("a copy that opens with notes is refused");
+    assert!(refused.cause.contains("the copy opened with notes"), "{refused}");
+    assert!(refused.cause.contains("Op1") && refused.cause.contains("compensation spans"), "{refused}");
 }
 
 /// #7480: the post judges kept parts and corner reliefs through `collect_job`, which reads the

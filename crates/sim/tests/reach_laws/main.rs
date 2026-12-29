@@ -9,6 +9,8 @@ mod envelope_rapid_depth;
 mod flute_reach;
 mod kerf_helix;
 mod kerf_reach;
+mod kerf_round_corner;
+mod kerf_short_moves;
 mod midmove_pose;
 mod midturn_hidden_backstop;
 mod midturn_swept_band;

@@ -31,7 +31,7 @@ fn long_name() -> String {
 fn one_row(width: f32, label: String, state: RowState) -> Harness<'static, (BrowserState, Vec<Act>)> {
     let rows = vec![tree_rows::Row {
         label,
-        suffix: String::new(),
+        suffix: String::new(), subtitle: String::new(),
         kind: tree_rows::Kind::Op,
         icon: None,
         state: Some(state), live: None, mark: None,
@@ -118,19 +118,19 @@ fn each_state_has_a_word_and_a_mark_from_operation_state() {
 }
 
 #[test]
-fn a_missing_machine_shows_not_set_with_a_warning() {
+fn a_missing_machine_marks_its_setup_with_a_warning() {
     assert!(browser_tree::machine_missing(&(String::new(), None)));
     assert!(!browser_tree::machine_missing(&("mill.mch".to_owned(), None)));
     let h = blank();
     let (rows, _) = panes::browser_rows(&h.state().state);
-    let row = rows.iter().find(|r| r.label == "Machine").expect("Machine row");
+    let row = rows.iter().find(|r| r.label == "Setup").expect("the setup's row");
     let st = row.state.as_ref().expect("the warning");
-    assert_eq!((st.word, st.tone), ("not set", Tone::Warn));
+    assert_eq!((st.word, st.tone), ("no machine", Tone::Warn));
     assert_eq!(status_of(st.tone), Some(Status::Warning), "the row wears the warning mark");
-    assert!(row.suffix.is_empty(), "no second 'no machine' text: {}", row.suffix);
-    assert_eq!(h.get_by_label("Browser: Machine").value().as_deref(), Some("not set"));
+    assert!(row.subtitle.starts_with("no machine \u{b7} "), "{}", row.subtitle);
+    assert_eq!(h.get_by_label("Browser: Setup").value().as_deref(), Some("no machine"));
     // #6300: the hover is short; the reason is a row of the Issues card.
-    assert_eq!(st.hover, "Not set - see Issues");
+    assert_eq!(st.hover, "No machine - see Issues");
     let issues = crate::egui_app::issues_card::rows::collect(&h.state().state);
     assert!(
         issues.iter().any(|r| r.cause.starts_with("No machine: travel and fixture checks did not run")),
@@ -138,14 +138,12 @@ fn a_missing_machine_shows_not_set_with_a_warning() {
     );
 }
 
+/// Flow slice 8: the first steps are the checklist of the Setup home, not a
+/// guide under the tree.
 #[test]
-fn the_setup_hint_shows_while_the_program_has_no_operation() {
+fn the_browser_has_no_guide_under_the_tree() {
     let h = blank();
-    assert!(browser_tree::setup_hint_shown(&h.state().state));
-    assert!(h.query_all_by_label(crate::egui_app::first_steps::HEADING).count() >= 1, "the hint is drawn");
-    let s = seeded();
-    assert!(!browser_tree::setup_hint_shown(&s.state().state));
-    assert!(s.query_all_by_label(crate::egui_app::first_steps::HEADING).count() < h.query_all_by_label(crate::egui_app::first_steps::HEADING).count(), "the Browser footer is gone with an operation");
+    assert!(h.query_by_label_contains("Set up first").is_none());
 }
 
 /// #5952, the interim of the kit's missing state slot: a refused row wears
@@ -166,7 +164,7 @@ fn a_refused_row_offers_show_in_issues() {
 fn texts_with_glyphs(width: f32, name: &str, word: Word) -> (Vec<String>, Option<String>) {
     let rows = vec![tree_rows::Row {
         label: name.to_owned(),
-        suffix: String::new(),
+        suffix: String::new(), subtitle: String::new(),
         kind: tree_rows::Kind::Op,
         icon: None,
         state: Some(row_state(word, "2D Contour")), live: None, mark: None,

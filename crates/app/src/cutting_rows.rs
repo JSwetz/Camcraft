@@ -55,7 +55,13 @@ pub fn row_of(world: &World, tool: &Tool) -> Option<CuttingRow> {
 /// (`Operation::spindle_rpm`) is applied by the caller and wins over this.
 #[must_use]
 pub fn rpm_in(world: &World, setup: Option<&str>, tool: &Tool) -> f64 {
-    row_in(tool, crate::stock_material::in_force(world, setup))
+    rpm_for(tool, crate::stock_material::in_force(world, setup))
+}
+
+/// The speed that `tool` runs `material` at: [`rpm_in`] for a stated material.
+#[must_use]
+pub(crate) fn rpm_for(tool: &Tool, material: Option<WorkMaterial>) -> f64 {
+    row_in(tool, material)
         .map(|r| r.rpm)
         .filter(|r| r.is_finite() && *r > 0.0)
         .unwrap_or(tool.rpm)

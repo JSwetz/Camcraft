@@ -12,7 +12,7 @@ use crate::stock::StockShape;
 use super::tool::ToolRecords;
 
 mod refs;
-pub use refs::{last_part_loss, user_of, ModelUser};
+pub use refs::{last_part_loss, stock_from, user_of, ModelUser};
 
 pub struct DeleteEntity {
     name: String,
@@ -92,12 +92,15 @@ pub struct DeleteEntity {
     /// #7729: the imported probe measurements come back with their operation,
     /// as they do in `DeleteOperation`.
     probe_results: Option<crate::operation::ProbeResults>,
+    open_feeds: crate::open_feeds::OpenFeeds,
     /// #819: a plate deleted from the tree lets go of its riders, the
     /// way `DeleteFixture` does.
     riders: crate::plate::mount::Unmounts,
     /// #1094: the raw-stock-only marks naming this model (or ticked on
     /// this stock) die with it and come back with its undo.
     marks: super::stock_source_only::MarkDrops,
+    /// The vise that had this steel is not as CamCraft placed it (`vise_print`).
+    ended: crate::vise_print::Marks,
 }
 
 impl DeleteEntity {
@@ -138,7 +141,8 @@ impl DeleteEntity {
             wcs_flip: crate::setup_wcs_flip::of_entity(world, &entity),
             wcs_anchor: crate::wcs_stock_anchor::of_entity(world, &entity),
             tool: ToolRecords::for_delete(world, &entity, name)?,
-            operation: model::operation_of(world, &entity),
+            operation: model::stored_operation_of(world, &entity),
+            open_feeds: crate::open_feeds::of(world, &entity),
             operation_meta: crate::program_entry::is_sequenced(world, &entity)
                 .then(|| model::operation_meta_of(world, &entity)),
             entry: crate::program_entry::entry_of(world, &entity),
@@ -153,6 +157,7 @@ impl DeleteEntity {
             fixture: crate::fixture::def_of(world, &entity),
             riders: crate::plate::mount::Unmounts::of(world, name),
             marks: super::stock_source_only::MarkDrops::of(world, name),
+            ended: crate::vise_print::Marks::ended_by(world, name),
         })
     }
 }
@@ -168,6 +173,7 @@ impl Command for DeleteEntity {
         }
         self.riders.write(world, true);
         self.marks.write(world, true);
+        self.ended.write(world, true);
         if let Some(drop) = &self.member_drop {
             drop.write(world, true);
         }
@@ -226,6 +232,7 @@ impl Command for DeleteEntity {
         }
         if let Some(operation) = &self.operation {
             entity.entity_view(world).set(operation.clone());
+            crate::open_feeds::set(world, &entity, self.open_feeds);
         }
         if let Some(entry) = &self.entry {
             entity.entity_view(world).set(entry.clone());
@@ -255,5 +262,6 @@ impl Command for DeleteEntity {
             entity.entity_view(world).set(fixture.clone());
         }
         self.marks.write(world, false);
+        self.ended.write(world, false);
     }
 }

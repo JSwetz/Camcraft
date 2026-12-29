@@ -45,8 +45,8 @@ face.
   quality note and never blocks the post (it is neither a gouge nor a
   collision).
 - **Stock to leave** is the finish allowance.
-- **Setups** carry stock and the work offset between setups (**Carry stock
-  and WCS over**), and a later setup can see the material an earlier one
+- **Setups** carry stock and the work offset between setups (**New setup
+  with this stock and work zero**), and a later setup can see the material an earlier one
   left. See [Setups](@/guide/set-up/setups.md).
 
 CamCraft does not read tolerances from the model, and it does not check a

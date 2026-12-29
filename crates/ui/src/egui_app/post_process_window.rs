@@ -30,8 +30,6 @@ pub(crate) mod rows;
 pub(crate) const TITLE: &str = "Post process";
 /// What the window's ids are salted with.
 const HOST: &str = "post-window";
-/// The one line that Properties keeps where the post page was.
-pub(crate) const IN_WINDOW: &str = "The post of a setup is chosen in the Post process window.";
 
 impl State {
     /// Open the Post process window for setup `name` (`""` - the implicit

@@ -139,7 +139,11 @@ pub(crate) fn window_with_kinds(ctx: &egui::Context, state: &mut State, kinds: &
                 }
             }
             FixtureLibDialog::Plate(d) => super::fixture_plate_dialog::body(ui, u, d),
-            FixtureLibDialog::Vise(d) => super::fixture_vise_dialog::body(ui, u, d),
+            FixtureLibDialog::Vise(d) => {
+                if let Some(cmd) = super::fixture_vise_dialog::body(ui, u, d) {
+                    act = Some(Act::Insert(Box::new(cmd)));
+                }
+            }
             FixtureLibDialog::Accessory(d) => {
                 refused = super::fixture_accessory_dialog::body(ui, u, d, kinds);
             }
@@ -198,9 +202,8 @@ pub(crate) fn window_with_kinds(ctx: &egui::Context, state: &mut State, kinds: &
             }
         }
         Some(Act::OpenStock(setup)) => {
-            // The same path as the browser's Stock row.
             state.fixture_lib = None;
-            super::browser_pane::click(state, super::browser_tree::Leaf::Stock(setup));
+            super::browser_pane::open_stock(state, &setup);
         }
         None => {}
     }

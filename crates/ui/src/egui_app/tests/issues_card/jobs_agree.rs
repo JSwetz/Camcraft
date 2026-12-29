@@ -48,6 +48,8 @@ fn op_of(fix: &Fix) -> Option<String> {
         | Fix::Dismiss(_)
         | Fix::ShowStockSource(_)
         | Fix::CheckStock(_)
+        | Fix::SetWorkZero(_)
+        | Fix::KeepModelOrigin(_)
         | Fix::ToolLibrary(_) => None,
         Fix::Reselect(n) => Some(n.clone()),
     }

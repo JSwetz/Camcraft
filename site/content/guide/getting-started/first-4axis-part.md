@@ -66,14 +66,15 @@ operations, and each operation carries its own index. See
 
 ## Machine, post and unit
 
-1. **Mount the machine.** In the browser, click the **Machine** row. In the
+1. **Mount the machine.** In the browser, click the setup. In the
+   **Machine** group, click `Change...` beside the machine. In the
    **Library** list, pick `Tormach 770MX + microARC 4`. The machine is
    mounted at once. The machine file states a rotary named A about X with
    no travel limit (PathPilot treats A as continuous, with no soft limit).
    It also states `nose_to_axis` 10.6 (inches,
    spindle nose to the A centreline at the top of Z). The
    [index swing check](@/guide/multi-axis/checks.md) uses that number.
-2. **Pick the post.** In the browser, click the **Post** row and pick
+2. **Pick the post.** In the same group, click `Change...` beside the post and pick
    `Tormach PathPilot` in the list.
 3. **Set the unit.** On the same page, in the **Program units** row,
    choose **Inches**. The document unit is also the unit of the posted
@@ -205,8 +206,8 @@ When you post, CamCraft runs these checks on the indexed program:
   travel. The check makes sure that the tool tip clears the radius that the
   stock and the part sweep when A turns, with a 5 mm margin. It uses the
   machine file's `nose_to_axis`. It does not know your chuck or its jaws.
-  It also needs to know where G54 is from the A centreline. Click the
-  setup's **Machine** row and tick
+  It also needs to know where G54 is from the A centreline. Open the
+  Machines window from the setup's **Machine** group and tick
   **This setup states its WCS origin from the rotary pivot**. X, Y and Z
   start at 0: G54 Y0 Z0 is on the A centreline in this job, so keep them.
   Without it the post is refused (`rotary pivot not stated`).

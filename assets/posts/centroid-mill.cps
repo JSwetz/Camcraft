@@ -100,6 +100,7 @@ var inCycle = false;
 var cycleSig = "";
 var cycX = 0, cycY = 0, cycR = 0;
 var cycleInitZ = 0;
+var cycleInitZKnown = false;
 var seatKnown = false;
 var tapLeft = false;
 var compG = "";
@@ -762,7 +763,11 @@ function onCycle() {
 
   var retractG = String(opt("cycleRetract", "G99")) === "G98" ? "G98" : "G99";
   if (!inCycle) {
-    cycleInitZ = zKnown ? curZ : Number(p.R);
+    // #9725: G98 returns to the initial Z level that stood before the cycle.
+    // When Z is unknown (after M06 or safeRetractZ), the control returns to
+    // that unknown height, not to R.
+    cycleInitZKnown = zKnown;
+    cycleInitZ = zKnown ? curZ : 0;
   }
   var tapLead = (g === "G84" || g === "G74") && !floating && sRpm > 0 ? (f / sRpm) : 0;
   var sig = g + "|" + retractG + "|" + p.Z + "|" + p.R + "|" + p.Q + "|" + dwell + "|" + f + "|" + (floating ? "fl" : "rg");
@@ -800,8 +805,15 @@ function onCycle() {
   }
 
   cycX = p.X; cycY = p.Y; cycR = p.R;
-  curX = p.X; curY = p.Y; curZ = (retractG === "G98") ? cycleInitZ : Number(p.R);
-  xyKnown = true; zKnown = true; seatKnown = true;
+  curX = p.X; curY = p.Y;
+  if (retractG === "G98") {
+    curZ = cycleInitZ;
+    zKnown = cycleInitZKnown;
+  } else {
+    curZ = Number(p.R);
+    zKnown = true;
+  }
+  xyKnown = true; seatKnown = true;
   inCycle = true;
 }
 

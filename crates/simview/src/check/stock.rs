@@ -160,8 +160,8 @@ impl Probe {
     }
 }
 
-/// Judge and cut each section in order. `tools` is the T map; `shapes` is what a sim job
-/// states beyond it (#2588): a round stock, bull corners and holder segments.
+/// Judge and cut each section in order. `tools` is the T map, with the end of each cutter;
+/// `shapes` is what a sim job states beyond it (#2588): a round stock and holder segments.
 pub fn check(
     program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolSpec>, cell: Option<f64>, shapes: &Shapes,
     report: &mut Report,
@@ -251,7 +251,7 @@ pub fn check(
         let watch = s.spindle_dir == SpindleDir::Off && !tool.probe;
         let t_no = s.tool.unwrap_or_default();
         let r = 0.5 * tool.diameter;
-        let shape = Cutter { r, ball: tool.ball, corner: shapes.corner.get(&t_no).copied(), point: shapes.point.get(&t_no).copied() };
+        let shape = Cutter::of(&tool);
         // The segments of a job's holder stand in place of the one holder band.
         let stack = bands(&tool).map(|mut stack| {
             if let Some(segments) = shapes.holder.get(&t_no) {

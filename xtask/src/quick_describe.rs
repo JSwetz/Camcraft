@@ -22,6 +22,7 @@ pub(super) fn describe(p: &Picks, heavy: bool, xtask: bool, unmapped: &[String],
         notes.push(format!("  {k}  whole suite - {why}"));
     }
     super::subs::describe(p, notes);
+    super::wide::describe(p, notes);
     let ign_note = if heavy {
         "  [ignored -> release --ignored]"
     } else {
@@ -48,6 +49,7 @@ pub(super) fn describe(p: &Picks, heavy: bool, xtask: bool, unmapped: &[String],
         ));
     }
     if unmapped.is_empty()
+        && p.left.is_empty()
         && p.libs.is_empty()
         && p.whole.is_empty()
         && p.fns.is_empty()

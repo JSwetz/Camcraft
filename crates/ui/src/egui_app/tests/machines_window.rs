@@ -4,7 +4,7 @@
 //! no machine control. Provenance: our own window law.
 
 use super::*;
-use crate::egui_app::machines_window::{IN_WINDOW, SETUP_W, TITLE};
+use crate::egui_app::machines_window::{SETUP_W, TITLE};
 use crate::state::SetupPage;
 
 type H = Harness<'static, ShellUi>;
@@ -105,7 +105,7 @@ fn properties_shows_no_machine_control_for_the_machine_page() {
     let mut h = with_setup();
     h.state_mut().state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Machine);
     h.run_steps(3);
-    assert!(h.query_by_label(IN_WINDOW).is_some());
+    assert!(h.query_by_label("Change Machine").is_some(), "the Machine group names the machine and opens the window");
     for control in ["Change...", "Load other", "Load machine (.mch)", "Choose machine", "Use for this setup"] {
         assert!(h.query_by_label(control).is_none(), "{control:?} is not in Properties");
     }
@@ -160,6 +160,7 @@ fn the_settings_page_summarises_machine_and_post_and_opens_the_windows() {
     let mut h = with_setup();
     h.state_mut().state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Settings);
     h.run_steps(3);
+    // The seed has no machine: its group is open.
     assert!(h.query_by_label("Change Machine").is_some() && h.query_by_label("Change Post").is_some(), "one summary row each");
     assert!(h.query_by_label_contains("Machine: ").is_none(), "the words are a row value, not one sentence");
     let props = h.state().dock.body_of(&Tab::Properties).expect("the properties leaf");

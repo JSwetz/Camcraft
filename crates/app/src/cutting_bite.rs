@@ -134,6 +134,9 @@ pub fn bitten(world: &World, name: &str, op: &crate::schema::Operation, tool: &T
     if !(tool.diameter.is_finite() && tool.diameter > 0.0) || moves.is_empty() {
         return None;
     }
+    if crate::operation::distrusts_carried_prior(world, name, op.setup.as_deref()).unwrap_or(true) {
+        return None;
+    }
     let r = tool.diameter * 0.5;
     let plan = crate::rest::prior_plan(world, name, op.setup.as_deref(), r).ok()??;
     let before = plan.simulate().ok()?;

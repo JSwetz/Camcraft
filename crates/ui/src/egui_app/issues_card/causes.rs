@@ -13,7 +13,8 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use camcraft_app::operation::first_traverse_entity_warnings_cached;
+use camcraft_app::model;
+use camcraft_app::operation::{first_traverse_entity_warnings_cached, on_a_two_way_turn};
 use camcraft_app::units::Unit;
 use camcraft_app::verify::Warning;
 use camcraft_app::world::Entity;
@@ -22,7 +23,7 @@ use crate::state::State;
 
 #[path = "causes_words.rs"]
 mod words;
-use words::{BODY, FLUTES, Said, at_least, at_most, said};
+use words::{BODY, FLUTES, Said, at_least, at_most, said, said_on_a_turn};
 pub(crate) use words::Named;
 #[cfg(test)]
 use words::length;
@@ -105,7 +106,9 @@ fn worst(a: &Warning, b: &Warning, heavier: bool) -> Warning {
 /// The groups of `warnings`: those that stop the post first, each part in
 /// the order of the first finding. A group tells its worst finding, says "up
 /// to" when the others have smaller numbers, and shows the move of the worst.
-pub(crate) fn group(warnings: &[Warning], tool: &Named, unit: Unit) -> Vec<Group> {
+/// `turns`: the places in `warnings` of those on a rapid with a turn of 180 degrees or
+/// more ([`turns_of`]).
+pub(crate) fn group(warnings: &[Warning], turns: &[usize], tool: &Named, unit: Unit) -> Vec<Group> {
     struct Found {
         group: Group,
         apart: String,
@@ -116,8 +119,9 @@ pub(crate) fn group(warnings: &[Warning], tool: &Named, unit: Unit) -> Vec<Group
     // flutes.
     let depth = warnings.iter().filter_map(|w| if let Warning::FluteShort { depth_mm, .. } = w { Some(*depth_mm) } else { None }).reduce(f64::max);
     let mut out: Vec<Found> = Vec::new();
-    for w in warnings {
-        let Said { kind, weight, apart, sentence, remedy, field } = said(w, tool, depth, unit, false);
+    for (i, w) in warnings.iter().enumerate() {
+        let told = if turns.binary_search(&i).is_ok() { said_on_a_turn(tool) } else { said(w, tool, depth, unit, false) };
+        let Said { kind, weight, apart, sentence, remedy, field } = told;
         let at = camcraft_app::verify::kind_and_move(w).1;
         match out.iter_mut().find(|f| f.group.kind == kind && f.apart == apart) {
             Some(f) => {
@@ -169,9 +173,16 @@ pub(crate) fn lead(groups: &[Group]) -> Option<(&Group, Cow<'_, str>)> {
     }))
 }
 
+/// The places in `warnings` of those on a rapid of the path of `e` that a machine can turn
+/// either way round (#9729), in order.
+fn turns_of(state: &State, e: &Entity, warnings: &[Warning]) -> Vec<usize> {
+    model::with_toolpath(&state.world, e, |tp| (0..warnings.len()).filter(|i| on_a_two_way_turn(&warnings[*i], &tp.path)).collect()).unwrap_or_default()
+}
+
 /// What the groups of one operation were built from.
 struct Entry {
     warnings: Arc<Vec<Warning>>,
+    turns: Vec<usize>,
     tool: Named,
     unit: Unit,
     groups: Arc<Vec<Group>>,
@@ -218,7 +229,7 @@ pub(crate) fn groups_of(state: &State, name: &str, e: &Entity) -> Arc<Vec<Group>
         && let Some(hit) = map.get_mut(name)
         && hit.unit == unit
         && hit.tool == tool
-        && (Arc::ptr_eq(&hit.warnings, &warnings) || hit.warnings == warnings)
+        && (Arc::ptr_eq(&hit.warnings, &warnings) || hit.warnings == warnings && hit.turns == turns_of(state, e, &warnings))
     {
         // An equal list from a later revision: keep it, so the next frame
         // compares one pointer.
@@ -226,9 +237,10 @@ pub(crate) fn groups_of(state: &State, name: &str, e: &Entity) -> Arc<Vec<Group>
         return Arc::clone(&hit.groups);
     }
     let _span = crate::frame_cost::span("issues_causes");
-    let groups = Arc::new(group(&warnings, &tool, unit));
+    let turns = turns_of(state, e, &warnings);
+    let groups = Arc::new(group(&warnings, &turns, &tool, unit));
     if let Ok(mut map) = cache.by_op.lock() {
-        map.insert(name.to_owned(), Entry { warnings, tool, unit, groups: Arc::clone(&groups) });
+        map.insert(name.to_owned(), Entry { warnings, turns, tool, unit, groups: Arc::clone(&groups) });
     }
     if let Ok(mut n) = cache.built.lock() {
         *n += 1;

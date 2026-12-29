@@ -39,6 +39,7 @@ fn doors(tag: &str) -> Vec<(&'static str, CommandKind)> {
         ("Setup sheet", CommandKind::SetupSheetFile(file(&format!("{tag}-sheet")))),
         ("Generate", CommandKind::GenerateOperation("Contour1".into())),
         ("Regenerate", CommandKind::RegenerateAll),
+        ("Regenerate one setup", CommandKind::RegenerateSetup(None)),
         ("New", CommandKind::NewDocument),
         ("Quit", CommandKind::Quit),
     ]

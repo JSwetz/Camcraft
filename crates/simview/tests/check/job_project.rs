@@ -17,10 +17,11 @@ use super::{check, program, text, STOCK, TOOLS};
 #[test]
 fn options_that_the_job_answers_are_refused_by_name() {
     let dir = job().write();
-    let cases: [(&[&str], &str); 6] = [
+    let cases: [(&[&str], &str); 7] = [
         (&["--stock", STOCK], "--stock is refused with --job: the job gives the stock"),
         (&["--tools", TOOLS], "--tools is refused with --job: the job gives the tools"),
         (&["--fixture", STOCK], "--fixture is refused with --job: the job gives the workholding"),
+        (&["--no-fixture"], "--no-fixture is refused with --job: the job gives the workholding"),
         (&["--indexed-a", "+X"], "--indexed-a is refused with --job: a sim job states no rotary work"),
         (&["--setup", "Setup1"], "--setup needs a --job project"),
         (&["--job", "x"], "--job is given two times"),

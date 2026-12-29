@@ -69,10 +69,10 @@ pub(crate) fn advance_playhead(state: &mut State, dt: f64, total: f64) {
     }
 }
 
-/// The line when the active setup's Stock row is hidden (#3315): the
+/// The line when the active setup's stock is hidden (#3315): the
 /// simulation draws no stock body then, so the user is told why.
 pub const STOCK_HIDDEN_NOTE: &str =
-    "The stock is hidden, so the material removal is not shown. Show the Stock row in the Browser to see it.";
+    "The stock is hidden, so the material removal is not shown. Use Show stock in the menu of the setup in the Browser to see it.";
 
 /// `STOCK_HIDDEN_NOTE` while the active stock is hidden, else `None`.
 #[must_use]

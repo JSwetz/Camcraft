@@ -206,6 +206,18 @@ fn replaces_only_the_section_whose_complete_version_matches() {
     assert_eq!(updated, again);
 }
 
+/// #9491: a second run for 0.33.0 replaced the text up to the first `---`, and 0.32.0 with it.
+#[test]
+fn a_replaced_section_takes_no_older_version_with_it() {
+    let existing = "# CamCraft 0.33.0\n\nFirst run.\n\n# CamCraft 0.32.0\n\nOld notes.\n\n---\n\n# CamCraft 0.31.0\n\nOlder.\n";
+    let section = "# CamCraft 0.33.0\n\nSecond run.";
+    let why = update_release_notes(existing, "0.33.0", section).expect_err("0.32.0 would be lost");
+    assert!(why.contains("line 5") && why.contains("'# CamCraft 0.32.0'"), "{why}");
+    let mended = existing.replace("\n# CamCraft 0.32.0", "\n---\n\n# CamCraft 0.32.0");
+    let updated = update_release_notes(&mended, "0.33.0", section).expect("notes");
+    assert!(updated.contains("Second run.") && !updated.contains("First run.") && updated.contains("Old notes."), "{updated}");
+}
+
 #[test]
 fn default_start_tag_is_the_newest_tag_older_than_the_release() {
     let tags = ["v0.27.0", "v0.29.0", "v0.9.0", "v0.28.0", "v0.10.0", "vnext.0.0", ""];

@@ -14,13 +14,9 @@
 
 use std::collections::HashMap;
 
-use super::prior::{acquit_dives_under, prior_surface};
 use super::rapids::RINGS;
-use super::types::Warning;
-use crate::cl::Toolpath;
 use crate::geo2d::Point2;
 use crate::geometry::{Aabb, Point3, Triangle};
-use crate::stock_sim::Columns;
 
 /// The fewest sides of a mesh that is read as a round.
 const LEAST_SIDES: usize = 16;
@@ -129,7 +125,7 @@ impl RoundBar {
         self.start.z.max(self.start.z + self.axis.z * self.length) + self.radius * self.lying()
     }
 
-    /// The box round the bar, along the axes of its frame (#9404).
+    /// The box round the bar, along the axes of its frame (#9404, #9412).
     #[must_use]
     pub fn bounds(&self) -> Aabb {
         let (a, u) = (self.start, self.axis);
@@ -199,14 +195,6 @@ impl RoundBar {
         })
     }
 
-    /// The top of the bar under a disc about `q`: an upper bound, that of a bar
-    /// with no ends. `None` where the disc is beside the bar. Level bars only.
-    fn top_under(&self, q: Point2, r: f64) -> Option<f64> {
-        let (_, aside) = self.aside(q)?;
-        let near = (aside.abs() - r).max(0.0);
-        (near < self.radius).then(|| self.start.z + (self.radius * self.radius - near * near).sqrt())
-    }
-
     /// A closed solid of many sides that holds the bar, for the re-reads that
     /// clear a rapid. Its ends are the ends of the bar.
     #[must_use]
@@ -247,25 +235,6 @@ impl RoundBar {
         let size = raw.dot(raw).sqrt();
         let u = Point3::new(raw.x / size, raw.y / size, raw.z / size);
         (u, self.axis.cross(u))
-    }
-
-    /// [`super::acquit_by_prior`] for a dive beside this bar, as
-    /// [`super::RoundStock::acquit_by_prior`] is for an upright round. A
-    /// contact that a tool thinner by one cell diagonal does not have can have no
-    /// column centre under the tool, so it is read wider by that diagonal. A
-    /// deeper dive is read as before, where the centre of the tool is in from the
-    /// ends of the bar by that diagonal: [`Self::top_under`] knows no ends, and past
-    /// one the metal that the rim meets can have no column centre under the tool.
-    /// A bar that is not level is always read wider.
-    pub fn acquit_by_prior(&self, path: &Toolpath, prior: &Columns<'_>, tool_r: f64, z_tol: f64, warns: &mut Vec<Warning>) {
-        let diagonal = prior.cell() * std::f64::consts::SQRT_2;
-        let level = self.axis.z.abs() <= LEVEL;
-        acquit_dives_under(path, z_tol, warns, |q, tip| {
-            let on_axis = (q.x - self.start.x) * self.axis.x + (q.y - self.start.y) * self.axis.y;
-            let inside = (diagonal..=self.length - diagonal).contains(&on_axis);
-            let deep = level && inside && tool_r > diagonal && self.top_under(q, tool_r - diagonal).is_some_and(|top| tip < top);
-            prior_surface(prior, q, if deep { tool_r } else { tool_r + diagonal })
-        });
     }
 }
 

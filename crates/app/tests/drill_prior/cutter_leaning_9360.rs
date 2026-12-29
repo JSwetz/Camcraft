@@ -7,6 +7,10 @@ use camcraft_app::schema::Location;
 
 use super::*;
 
+// #9581: a contact beside what a cut ahead took.
+#[path = "contact_beside_cut_9581.rs"]
+mod contact_beside_cut;
+
 const EDGE: f64 = 30.0 * std::f64::consts::SQRT_2;
 /// Over each stock here: a first rapid under the top has its own finding.
 const OVER: f64 = 400.0;
@@ -178,16 +182,21 @@ fn a_rapid_down_in_a_leaning_plane_is_read_against_the_block() {
 }
 
 /// One pass of a mill of `dia` mm along X at Y`y`, `width` mm wide, from Z`top` down to Z`floor`. The rapid down ends at Z`rapid`.
-fn pass(d: &mut Doc, name: &str, dia: f64, (y, width): (f64, f64), (rapid, top, floor): (f64, f64, f64)) {
+/// A cut ahead goes through both ends of the stock.
+fn pass(d: &mut Doc, name: &str, dia: f64, across: (f64, f64), heights: (f64, f64, f64)) {
+    let half = if name == "Ahead" { 70.0 } else { 20.0 };
+    pass_from(d, name, dia, (-half, half), across, heights);
+}
+
+/// [`pass`] from X`from` to X`to`.
+fn pass_from(d: &mut Doc, name: &str, dia: f64, (from, to): (f64, f64), (y, width): (f64, f64), (rapid, top, floor): (f64, f64, f64)) {
     let w = &d.world;
     let mill = format!("{name} mill");
     let slim = Tool { diameter: dia, flute_len: 200.0, shank_d: dia, shank_len: 30.0, holder_d: dia, holder_len: 25.0, ..catalog_tool("EM-0600-4FL") };
     d.history.execute(w, AddTool::new(w, &mill, slim).expect("tool"));
     let mut params = crate::low_hop_beside_9001::slot(0.0, width);
     if let OpParams::Slot { a, b, clearance_z, retract_z, top_z, bottom_z, stepdown, stepover, .. } = &mut params {
-        // A cut ahead goes through both ends of the stock.
-        let half = if name == "Ahead" { 70.0 } else { 20.0 };
-        (*a, *b) = (Point2::new(-half, y), Point2::new(half, y));
+        (*a, *b) = (Point2::new(from, y), Point2::new(to, y));
         (*clearance_z, *retract_z) = (Height::fixed(OVER), Some(Height::fixed(rapid)));
         (*top_z, *bottom_z, *stepdown, *stepover) = (Height::fixed(top), Height::fixed(floor), top - floor, dia * 0.4);
     }

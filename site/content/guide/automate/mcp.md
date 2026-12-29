@@ -352,7 +352,7 @@ accepts SolidCraft `.sc` and `.solidcraft` files. An update also gives
 or post. `set_model_link` belongs to the core tool set that the AI Chat
 panel sends to a local model.
 
-`turn_part` turns a setup's parts as the turn rows of the Setups page do.
+`turn_part` turns a setup's parts as the turn rows of the setup page do.
 `deg` is three angles about X, Y and Z: the parts turn **to** those angles
 from as modelled, or, with `by: true`, **by** them from where they sit
 now. `pivot` keeps the part's point on the WCS origin (`wcs_origin`, the

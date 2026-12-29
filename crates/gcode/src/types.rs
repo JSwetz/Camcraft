@@ -33,6 +33,9 @@ pub enum FeedMode {
     /// `G94`: feed rate in units per minute.
     #[default]
     PerMinute,
+    /// `G93`: F is one over the minutes of its own block (#2224). Read only with
+    /// [`ParseOptions::continuous_a`].
+    InverseTime,
 }
 
 /// Modal Group 10 canned cycle return level.
@@ -291,6 +294,21 @@ pub struct ParsedSection {
     /// The A index (degrees) of an indexed 4th axis (#5091) while the section ran, when it is
     /// not 0. Its moves are then stated in the part frame, with `Move::axis` set.
     pub index_a: Option<f64>,
+    /// On a machine with a continuous A axis (#2224): the A words at the two ends of each move,
+    /// aligned 1-to-1 with `toolpath.moves`. The moves are then stated in the part frame, a turning
+    /// block as many short lines, and [`Self::index_a`] is `None`. Empty without that axis.
+    ///
+    /// Under `G94` the feed of a turning move is the F word as it stands. Controls do not agree on
+    /// its meaning (a rate of X Y Z, of all four words, or degrees a minute): it is no speed on the
+    /// part. Under `G93` it is the speed of the tool point on the part.
+    pub a_angles: Vec<AAngles>,
+}
+
+/// The A words (degrees, as the program states them, not wound back) at the two ends of a move.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AAngles {
+    pub from_deg: f64,
+    pub to_deg: f64,
 }
 
 /// Complete parsed result for a 3-axis RS-274/ISO 6983 program.

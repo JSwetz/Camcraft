@@ -19,8 +19,9 @@ const STATUS_LINES: f32 = 2.0;
 pub(super) const SET_STOCK_WCS: &str = "Set stock and WCS now";
 pub(super) const CONFIRM: &str = "I understand these changes affect unassigned operations";
 
-pub(super) fn entry(ui: &mut Ui, state: &mut State) {
-    if layout::button(ui, ENTRY).clicked() {
+/// Open the guide on its first page.
+pub(super) fn open(state: &mut State) {
+    {
         super::machines_pane::refresh(state);
         let machines = state
             .machines_pane

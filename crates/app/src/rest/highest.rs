@@ -13,7 +13,7 @@ use super::plate::{Plate, Rect};
 use super::stock_state::{self, Keyed, Source};
 use super::{PriorPlan, atoms, nose_tips, setup_sure, sweep};
 use crate::cl::Move;
-use crate::stock_sim::{self, Columns, Dexel, SimOp, carry::Held};
+use crate::stock_sim::{self, Columns, Dexel, SimOp, TiltRead, carry::Held};
 
 /// The most cells of drilled holes that are read from the exact record.
 const MOST_CELLS: usize = 200_000;
@@ -119,7 +119,7 @@ impl PriorPlan {
         sweep(&mut held, &self.ahead)?;
         for (turn, ops) in &self.carried {
             held = match held {
-                Held::Carried(c) => Held::Carried(c.carry_through(turn)?),
+                Held::Carried(c) => Held::Carried(c.carry_read(turn, TiltRead::Covering)?),
                 Held::Plain(_) => return Err("a plain prior stock cannot be carried between setups".into()),
             };
             sweep(&mut held, ops)?;
@@ -196,7 +196,7 @@ fn inside(plate: &Plate, cell: f64) -> Vec<Rect> {
 
 /// The body that enters the setup as each copy has it, on one lattice, and the least radius that sets the lattice; none when no setup is crossed.
 /// Between them: the box that holds its metal, where a side can be a cut face (#9365). The grid has no exact record, but each body has one.
-pub(super) fn body_of_copies(world: &World, common: &Chain, seen: &[Seen], tool_r: f64) -> Result<Option<(Dexel, Option<Bounds>, f64)>, String> {
+pub(super) fn body_of_copies(world: &World, common: &Chain, seen: &[Seen], tool_r: f64, read: TiltRead) -> Result<Option<(Dexel, Option<Bounds>, f64)>, String> {
     if !common.crosses() {
         return Ok(None);
     }
@@ -204,7 +204,7 @@ pub(super) fn body_of_copies(world: &World, common: &Chain, seen: &[Seen], tool_
     let cut = seen.iter().map(|(chain, _)| chain).chain([common]).any(cut_side::applies);
     let (mut all, mut copies): (Option<Dexel>, Option<Bounds>) = (None, None);
     for (chain, plate) in seen {
-        let there = carried_body(world, chain, min_r, false)?;
+        let there = carried_body(world, chain, min_r, false, read)?;
         if cut {
             let held = cut_side::held(&there);
             copies = Some(copies.map_or(held, |c| cut_side::both(c, held)));
@@ -215,7 +215,7 @@ pub(super) fn body_of_copies(world: &World, common: &Chain, seen: &[Seen], tool_
             None => all = Some(dex),
         }
     }
-    let first = carried_body(world, common, min_r, false)?;
+    let first = carried_body(world, common, min_r, false, read)?;
     let held = cut.then(|| cut_side::held(&first)).map(|h| copies.map_or(h, |c| cut_side::shared(h, c)));
     let mut body = first.dex.clone();
     all.iter().try_for_each(|all| body.lower_to(all))?;

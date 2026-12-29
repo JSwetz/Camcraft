@@ -52,11 +52,12 @@ fn legacy_cache_stamps_and_programs_reopen_current() {
         // and at the #5640 bump (4 -> 5), and at the #6048 bump (5 -> 6),
         // and at the #6138 bump (6 -> 7), and at the #6555 bump (7 -> 8),
         // and at the #7026 scoped salt, and at the #8368, #8444, and #8810 ones
-        // (the operation's side is Auto in all three), and at the #9318 one.
+        // (the operation's side is Auto in all three), and at the #9318 one, and at the
+        // #9581 one (the two that have a cut ahead).
         let baseline = match name {
             "LegacyOpen" => 8_966_498_125_949_510_349,
-            "LegacyInside" => 12_880_922_520_029_959_062,
-            "LegacyOutside" => 8_846_410_471_559_695_787,
+            "LegacyInside" => 9_061_400_725_017_111_520,
+            "LegacyOutside" => 5_379_531_312_077_791_287,
             _ => unreachable!("the fixture lists only the three legacy cases"),
         };
         assert_eq!(

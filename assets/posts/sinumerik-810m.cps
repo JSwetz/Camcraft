@@ -114,7 +114,7 @@ function trimNum(s) {
 }
 function fu(v) { return has(v) ? trimNum(Number(v).toFixed(3)) : "0"; }
 function f4(v) { return has(v) ? trimNum(Number(v).toFixed(4)) : "0"; }
-function ff(v) { return has(v) && v > 0 ? String(Math.round(v)) : "0"; }
+function ff(v) { return has(v) && v > 0 ? trimNum(Number(v).toFixed(3)) : "0"; }  // #9426: the mm feed keeps three decimals, the step fu()/f4() write for coordinates
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; }
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
 function wo(letter, v, org) { return has(v) ? letter + fu(Number(v) - org) : ""; }

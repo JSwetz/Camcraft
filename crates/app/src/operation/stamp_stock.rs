@@ -102,6 +102,12 @@ pub(super) fn write_stock_or_carried_source(
         for v in [t.pos.x, t.pos.y, t.pos.z, t.rot[0], t.rot[1], t.rot[2], t.rot[3]] {
             w(h, v);
         }
+        if crate::setup_stock::has_declared_stock(world, setup)
+            && let Some(declared) = model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
+        {
+            h.write(b"declared-stock");
+            write_stock_entity(world, &declared, h)?;
+        }
         return Some(());
     }
     let stock_name = crate::setup::stock_entity_name(world, setup);

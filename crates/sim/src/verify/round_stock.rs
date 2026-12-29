@@ -17,13 +17,10 @@
 //! degrees passes too: its circle has the largest radius of the shadow, so it
 //! holds the metal, and a hop that is clear by less than the difference is held.
 
-use super::prior::{acquit_dives_under, prior_surface};
 use super::rapids::RINGS;
-use super::types::{VerifyContext, Warning};
-use crate::cl::Toolpath;
+use super::types::VerifyContext;
 use crate::geo2d::{Point2, Region, point_segment_distance};
 use crate::geometry::{Point3, Triangle};
-use crate::stock_sim::Columns;
 
 /// The least share of the corners' radius at which each side of the outline
 /// stands. A polygon of 32 sides has 0.995; a square has 0.71.
@@ -92,20 +89,9 @@ impl<'a> RoundStock<'a> {
         facets.iter().map(|t| Triangle::new(out(t.a), out(t.b), out(t.c))).collect()
     }
 
-    /// [`super::acquit_by_prior`] for a dive beside this round. The grid
-    /// `prior` holds a column where its centre is in the circle, so a contact
-    /// thinner than a cell can have no such centre under the tool, and the
-    /// uncut metal there read as air. Each point of the round has a centre of
-    /// the round within one cell diagonal, so for such a contact the read is
-    /// wider by that diagonal. A dive deeper in the round, for example down a
-    /// bore that is open a little wider than the tool, is read as before.
-    pub fn acquit_by_prior(&self, path: &Toolpath, prior: &Columns<'_>, tool_r: f64, z_tol: f64, warns: &mut Vec<Warning>) {
-        let diagonal = prior.cell() * std::f64::consts::SQRT_2;
-        acquit_dives_under(path, z_tol, warns, |q, _| {
-            let deep = self.radius + tool_r - (q.x - self.centre.x).hypot(q.y - self.centre.y);
-            let thin = deep > 0.0 && deep < diagonal;
-            prior_surface(prior, q, if thin { tool_r + diagonal } else { tool_r })
-        });
+    /// Whether a shape that is `far` away from the axis comes into the round.
+    pub(super) fn reaches(&self, far: impl Fn(Point2) -> f64) -> bool {
+        far(self.centre) < self.radius
     }
 }
 
@@ -198,47 +184,6 @@ mod tests {
                     assert!(!held(-0.001, down), "radius {r}, step {step}, down {down}: clear");
                 }
             }
-        }
-    }
-
-    /// A dive 0.1 mm in the round, re-read on the grid of the cuts ahead: held
-    /// where they left the round uncut, and clear in a channel that they cut
-    /// wider than the tool. Down a bore as wide as the tool it is clear as before.
-    #[test]
-    fn the_cuts_ahead_clear_a_dive_only_where_they_cut() {
-        use crate::cl::{Move, MoveKind};
-        use crate::stock_sim::Dexel;
-        let region = ring(50.0, 32, 0.0);
-        let cx = on(&region, true);
-        let round = RoundStock::of(&cx).expect("a round");
-        for step in 0..64 {
-            let (s, c) = (f64::from(step) * 5.625_f64 + 0.7 * f64::from(step % 3)).to_radians().sin_cos();
-            let at = |far: f64, t: f64, z: f64| Point3::new(5.0 + c * far - s * t, s * far + c * t - 3.0, z);
-            // `cut`: a chord across the contact, or a hole, of that radius to Z0.
-            let held = |far: f64, cut: Option<(f64, f64)>| {
-                let mut grid = Dexel::block(-50.0, -58.0, 60.0, 52.0, 10.0, 0.4).expect("grid");
-                let (nx, ny) = (grid.nx, grid.ny);
-                for (ix, iy) in (0..ny).flat_map(|iy| (0..nx).map(move |ix| (ix, iy))) {
-                    let p = grid.center(ix, iy);
-                    if (p.x - 5.0).hypot(p.y + 3.0) > 50.0
-                        && let Some(k) = grid.col(p)
-                    {
-                        grid.lower(k, f64::NEG_INFINITY);
-                    }
-                }
-                if let Some((half, r)) = cut {
-                    grid.cut_chord(at(far, -half, 0.0), at(far, half, 0.0), r);
-                }
-                let path = Toolpath { moves: vec![Move::new(MoveKind::Rapid, at(far, 0.0, 20.0), at(far, 0.0, 5.0), None)], ..Toolpath::default() };
-                let mut warns = vec![Warning::RapidInStock { at: 0 }];
-                round.acquit_by_prior(&path, &Columns::of_grid(&grid), 3.0, 1e-6, &mut warns);
-                !warns.is_empty()
-            };
-            for deep in [0.02, 0.1, 0.3] {
-                assert!(held(53.0 - deep, None), "step {step}, {deep} mm in it, uncut");
-                assert!(!held(53.0 - deep, Some((20.0, 4.0))), "step {step}, {deep} mm in it, in a wide channel");
-            }
-            assert!(!held(30.0, Some((0.0, 3.0))), "step {step}, down a bore of the tool's radius");
         }
     }
 

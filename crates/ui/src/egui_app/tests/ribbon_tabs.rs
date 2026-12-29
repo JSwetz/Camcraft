@@ -141,8 +141,8 @@ fn the_row_does_not_follow_the_selection() {
     assert_eq!(cells(&h), before, "an operation is selected");
     h.get_by_role_and_label(Role::Button, "Setup").click();
     h.run_steps(3);
-    assert_eq!(cells(&h), before, "the setups are selected");
-    assert!(matches!(h.state().state.ui_target, UiTarget::Setups), "this document names no setup");
+    assert_eq!(cells(&h), before, "the setup is selected");
+    assert!(matches!(&h.state().state.ui_target, UiTarget::SetupNode(n, _) if n.is_empty()), "this document names no setup");
 }
 
 /// Face, then Drill, then Pocket: one click each, no tab between them.

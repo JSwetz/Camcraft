@@ -339,3 +339,41 @@ fn a_tilted_tool_reads_the_standing_block_in_its_plane() {
         assert_eq!(is_hit(&d), hit, "copies {on:?}, hop {hop}");
     }
 }
+
+/// #9342: a feed of the holder at a copy, into the block that stands. The own stock is lower or narrower, so the holder is clear of that
+/// one. Only copy 2 is on, and its block is at the place where the path was planned: no law of the first place has read it.
+#[test]
+fn a_feed_at_a_copy_reads_the_standing_block() {
+    let feed_to = |size, to: f64, ahead: bool| {
+        let mut d = with_setup3(Source::NotPicked);
+        stock_of(&mut d, "Setup3", block(size));
+        if ahead {
+            holes(&mut d, "Setup1", "Ahead", 0.0, 31.0);
+        }
+        d.activate("Setup3");
+        let mut run = super::super::super::super::super::super::declared_over_9073::channel();
+        if let OpParams::Slot { a, b, width, top_z, bottom_z, .. } = &mut run {
+            (*a, *b, *width) = (Point2::new(0.0, 45.0), Point2::new(0.0, to), 6.0);
+            (*top_z, *bottom_z) = (Height::fixed(11.0), Height::fixed(8.0));
+        }
+        let w = &d.world;
+        d.history.execute(w, CreateOperation::new(w, "Drill1", "Short", SrcRef::Entity("part".into()), run).expect("run"));
+        folder_of(&mut d, "Drill1", [0.0, -1.0, 0.0], 80.0, 2);
+        switch_of(&mut d, "Drill1", 1, false);
+        ["Ahead", "Drill1"].into_iter().skip(usize::from(!ahead)).for_each(|name| d.generate(name));
+        let id = model::find_by_name(&d.world, "Drill1").expect("op");
+        let tp = model::toolpath_of(&d.world, &id).expect("path");
+        let fed = tp.warnings.iter().any(|w| matches!(w, Warning::ShankHit { at, .. } if tp.path.moves[*at].kind != MoveKind::Rapid));
+        assert_eq!(fed, !tp.warnings.is_empty(), "{:?}", tp.warnings);
+        match post(&d) {
+            Ok(()) => assert!(!fed, "a hit posts"),
+            Err(why) => assert!(fed && why.contains("copy 2 of the pattern folder: the shank or the holder"), "{why}"),
+        }
+        fed
+    };
+    for size in [[100.0, 40.0, 20.0], [100.0, 20.0, 30.0]] {
+        assert!(feed_to(size, 27.0, true), "{size:?}: 3 mm in the block that stands");
+        assert!(!feed_to(size, 31.0, true), "{size:?}: 1 mm in front of it");
+        assert!(!feed_to(size, 27.0, false), "{size:?}: no operation ahead, so only the own stock stands");
+    }
+}

@@ -22,7 +22,7 @@ use super::causes::{CLEARANCE_FIELD, STEPDOWN_FIELD, TOOL_FIELD};
 use crate::actions;
 use crate::egui_app::layout::{field_find, field_mark};
 use crate::egui_app::op_tabs::{SEC_GEO, SEC_HEIGHTS};
-use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
+use crate::state::{LayoutRequest, Panel, State, UiTarget};
 
 /// One field that a refusal can name: the key the generator stores, the
 /// kind whose page draws it, and the section that holds the row. The key
@@ -114,7 +114,6 @@ fn key() -> Id {
 /// stored failure, if it has one.
 pub(crate) fn open(state: &mut State, ctx: &Context, name: &str, key_name: &str) {
     actions::target(state, UiTarget::Operation(name.to_owned()));
-    state.pending.push_back(CommandKind::Select(Some(name.to_owned())));
     // A folded, closed or hidden Properties pane opens: the field is there.
     state.layout_request = Some(LayoutRequest::Show(Panel::Properties));
     ctx.data_mut(|d| d.remove::<Want>(key()));

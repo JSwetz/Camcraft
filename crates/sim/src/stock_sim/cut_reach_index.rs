@@ -16,7 +16,7 @@
 use std::sync::{Arc, PoisonError, RwLock};
 
 use super::carry_boundary_prune::cut_current_bounds;
-use super::carry_history::{Cut, History, Span};
+use super::carry_history::{Cut, History, Purse, Span};
 
 /// First cell size, mm. Grown so the grid stays at most [`MAX_CELLS`].
 const CELL_MM: f64 = 2.0;
@@ -185,14 +185,14 @@ impl History {
     }
 }
 
-/// [`History::spans`] over the cuts that can reach `(x, y)`.
-pub(super) fn spans_reaching(h: &History, x: f64, y: f64) -> Result<Vec<Span>, String> {
+/// [`History::spans`] over the cuts that can reach `(x, y)`, down to intervals of `eps`.
+pub(super) fn spans_reaching(h: &History, x: f64, y: f64, eps: f64, purse: &mut Purse) -> Result<Vec<Span>, String> {
     if h.cuts.is_empty() {
-        return h.spans_among(x, y, None);
+        return h.spans_to(x, y, None, eps, purse);
     }
     let index = h.index();
     let ids = index.ids(x - POINT_PAD, x + POINT_PAD, y - POINT_PAD, y + POINT_PAD);
-    h.spans_among(x, y, Some((&ids, &index.reaches)))
+    h.spans_to(x, y, Some((&ids, &index.reaches)), eps, purse)
 }
 
 /// XY box a cut can affect: the union of its `reach` ([`Cut::reach`]) and

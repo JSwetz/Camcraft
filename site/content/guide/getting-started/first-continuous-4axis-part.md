@@ -60,9 +60,10 @@ offset G54 is at the free end of the bar, on the A centreline.
 
 ## Machine, post and unit
 
-1. **Mount the machine.** In the browser, click the **Machine** row. In the
+1. **Mount the machine.** In the browser, click the setup. In the
+   **Machine** group, click `Change...` beside the machine. In the
    **Library** list, pick `Tormach 770MX + microARC 4`.
-2. **Pick the post.** In the browser, click the **Post** row and pick
+2. **Pick the post.** In the same group, click `Change...` beside the post and pick
    `Tormach PathPilot` in the list.
 3. **Set the unit.** On the same page, in the **Program units** row,
    choose **Inches**. This program starts with `G20`.

@@ -153,6 +153,13 @@ pub(super) fn check(
                         pending_start = start;
                     }
                 }
+                if let Some(start) = chain.stair.start(i).filter(|_| !tool.center_cutting) {
+                    let flush = (pending_start < start).then_some(|dex: &mut Dexel| cut(dex, section, &moves[pending_start..start], chord_tol));
+                    if chain.stair.read_surface(dex, m, &section.cutter, tool, tol, flush) {
+                        pending_start = start;
+                    }
+                }
+                let before = warns.len();
                 let flush = (pending_start < i).then_some(|dex: &mut Dexel| cut(dex, section, &moves[pending_start..i], chord_tol));
                 if plunge && (tool.center_cutting || !chain.tiny_steep(m, tol)) {
                     // The hole is read on the stock before its first plunge (#7967).
@@ -168,6 +175,9 @@ pub(super) fn check(
                         pending_start = i;
                     }
                     warns.extend(name.then_some(Warning::PlungeNotJudged { at: i }));
+                }
+                if warns.len() == before && chain.stair.check(m, tool, tol) {
+                    warns.push(Warning::PlungeNotJudged { at: i });
                 }
             }
             last_end = Some(m.to);

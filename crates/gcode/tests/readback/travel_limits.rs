@@ -135,11 +135,15 @@ fn a_program_that_turns_an_indexed_a_axis_is_not_checked_by_the_motion_rules() {
     // The low-link program (no canned cycle: the reader does not read a cycle at an A index).
     let mut case = low_link().with_travel(WIDE);
     case.options.indexed_a = Some(IndexedA::default());
-    let case = case.with_text(insert_line(&case.text, 9, "G00 A90."));
-    assert!(camcraft_gcode::parse_with(&case.text, &case.options).is_ok(), "the program reads");
-    let r = case.run();
-    for rule in [RuleId::RapidInStock, RuleId::Clearance, RuleId::TravelLimits] {
-        assert!(matches!(status(&r, rule), Status::NotChecked(w) if w.contains("rotary")), "{rule:?}: {r:#?}");
+    let mut case = case.with_text(insert_line(&case.text, 9, "G00 A90."));
+    // #2224: a continuous A axis states no index, and turns the part all the same.
+    for continuous in [false, true] {
+        case.options.continuous_a = continuous;
+        assert!(camcraft_gcode::parse_with(&case.text, &case.options).is_ok(), "the program reads");
+        let r = case.run();
+        for rule in [RuleId::RapidInStock, RuleId::Clearance, RuleId::TravelLimits] {
+            assert!(matches!(status(&r, rule), Status::NotChecked(w) if w.contains("rotary")), "{rule:?}: {r:#?}");
+        }
+        assert!(!r.findings.iter().any(|f| matches!(f.rule, RuleId::RapidInStock | RuleId::Clearance | RuleId::TravelLimits)));
     }
-    assert!(!r.findings.iter().any(|f| matches!(f.rule, RuleId::RapidInStock | RuleId::Clearance | RuleId::TravelLimits)));
 }

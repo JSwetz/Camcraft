@@ -89,18 +89,20 @@ impl<'a> Interpreter<'a> {
         if !self.current.has_moves() {
             self.current = SectionBuilder::new(self.current.index, self.pos, &self.modal).after(&self.current);
             self.current.work_origin = origin;
-            (self.current.index_a, self.current.a_reversed) = (self.index_a, reversed);
+            self.current.a_reversed = reversed;
+            self.current.start_at_a(self.pos, self.index_a, self.options.continuous_a);
             return;
         }
         // A G10 of the active offset changes its origin, and a new A index (#5091) turns
         // the part: each also starts a section.
-        if self.current.state_matches(&self.modal) && self.current.work_origin == origin && self.current.index_a == self.index_a {
+        if self.current.state_matches(&self.modal) && self.current.work_origin == origin && (self.options.continuous_a || self.current.index_a == self.index_a) {
             return;
         }
         let next_idx = self.sections.len() + 1;
         let mut next = SectionBuilder::new(next_idx, self.pos, &self.modal).after(&self.current);
         next.work_origin = origin;
-        (next.index_a, next.a_reversed) = (self.index_a, reversed);
+        next.a_reversed = reversed;
+        next.start_at_a(self.pos, self.index_a, self.options.continuous_a);
         let prev = std::mem::replace(&mut self.current, next);
         self.closed_section_moves = self.closed_section_moves.saturating_add(prev.move_lines.len());
         self.sections.push(prev.finish());

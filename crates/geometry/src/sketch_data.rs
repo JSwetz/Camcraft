@@ -17,7 +17,10 @@ use crate::drawing::{
     LayeredEntity as LayeredPrimitive, Unit, Units,
 };
 use crate::geo2d::Point2;
-use crate::sketch_chains::{ChainError, ChainOptions, DEFAULT_JOIN_TOLERANCE, SketchChains, chain};
+use crate::sketch_chains::{
+    ChainError, ChainOptions, DEFAULT_JOIN_TOLERANCE, SketchChains, UnsureRoles, chain,
+    unsure_roles,
+};
 use std::collections::BTreeSet;
 use std::f64::consts::{FRAC_PI_2, TAU};
 
@@ -85,6 +88,7 @@ pub struct SketchData {
     units: SourceUnits,
     join_tolerance: f64,
     chains: SketchChains,
+    unsure: UnsureRoles,
     summary: ImportSummary,
     skipped_total: usize,
 }
@@ -152,6 +156,7 @@ impl SketchData {
             .collect();
         Ok(SketchData {
             primitive_signature: primitive_signature(&primitives),
+            unsure: unsure_roles(&primitives, &chains, join_tolerance),
             primitives,
             layers: names.into_iter().collect(),
             units,
@@ -189,6 +194,11 @@ impl SketchData {
 
     pub fn chains(&self) -> &SketchChains {
         &self.chains
+    }
+
+    /// The closed chains whose nesting is not sure, read once with the chains (#9580).
+    pub fn unsure_roles(&self) -> &UnsureRoles {
+        &self.unsure
     }
 
     pub fn summary(&self) -> &ImportSummary {

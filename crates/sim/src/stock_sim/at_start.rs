@@ -48,15 +48,20 @@ struct Lazy {
 }
 
 impl Lazy {
-    fn read<P>(&mut self, ahead: Option<&P>, yaw: Option<(Point2, f64)>, cut: fn(&P) -> Result<Dexel, String>) -> Option<&Dexel> {
-        if !self.cut {
-            self.cut = true;
-            match ahead.map(cut) {
-                Some(Ok(d)) => self.dex = Some(d),
-                Some(Err(e)) => tracing::warn!("the program ahead could not be cut, the raw stock stands: {e}"),
-                None => {}
-            }
+    fn ensure<P>(&mut self, ahead: Option<&P>, cut: fn(&P) -> Result<Dexel, String>) {
+        if self.cut {
+            return;
         }
+        self.cut = true;
+        match ahead.map(cut) {
+            Some(Ok(d)) => self.dex = Some(d),
+            Some(Err(e)) => tracing::warn!("the program ahead could not be cut, the raw stock stands: {e}"),
+            None => {}
+        }
+    }
+
+    fn read<P>(&mut self, ahead: Option<&P>, yaw: Option<(Point2, f64)>, cut: fn(&P) -> Result<Dexel, String>) -> Option<&Dexel> {
+        self.ensure(ahead, cut);
         if let Some((origin, angle_rad)) = yaw {
             if self.rot.is_none()
                 && let Some(d) = &self.dex
@@ -68,6 +73,13 @@ impl Lazy {
             }
             return self.rot.as_ref();
         }
+        self.dex.as_ref()
+    }
+
+    /// The unturned grid, also when a yaw is set. #8954: the thread laws
+    /// read the stock the program ahead cut in Setup S.
+    fn read_setup<P>(&mut self, ahead: Option<&P>, cut: fn(&P) -> Result<Dexel, String>) -> Option<&Dexel> {
+        self.ensure(ahead, cut);
         self.dex.as_ref()
     }
 }
@@ -113,10 +125,26 @@ impl<P: ProgramAhead> StockAtStart<P> {
         self.left.read(self.ahead.as_ref(), self.yaw, P::left)
     }
 
+    /// The grid the program ahead leaves standing in Setup S. A yaw set
+    /// on this cell is ignored: the turned copy thickens each wall
+    /// (#8954), and the thread laws read this grid with the path mapped
+    /// back to S.
+    pub fn left_setup(&mut self) -> Option<&Dexel> {
+        self.left.read_setup(self.ahead.as_ref(), P::left)
+    }
+
     /// The grid the program ahead surely cut, or `None` when nothing ahead
     /// has cut, or no sure grid can be read.
     pub fn sure(&mut self) -> Option<&Dexel> {
         self.sure.read(self.ahead.as_ref(), self.yaw, P::sure)
+    }
+
+    /// [`Self::sure`] with the program that cut it (#9581). The program is in the
+    /// setup frame, so there is none beside a yawed grid.
+    pub fn sure_and_ahead(&mut self) -> Option<(&Dexel, Option<&P>)> {
+        let ahead = self.ahead.as_ref();
+        let grid = self.sure.read(ahead, self.yaw, P::sure)?;
+        Some((grid, ahead.filter(|_| self.yaw.is_none())))
     }
 
     /// The grid the operations ahead in this setup surely cut over the

@@ -110,7 +110,7 @@ fn browser_tree_and_pane_follow_theme_tokens() {
     // kit's 16-point icon slot, and the pane's own strip keeps our tokens.
     let make_row = |label: &str, suffix: &str, kind, icon, depth| tree_rows::Row {
         label: label.into(),
-        suffix: suffix.into(),
+        suffix: suffix.into(), subtitle: String::new(),
         kind,
         icon,
         state: None, live: None, mark: None,
@@ -120,12 +120,12 @@ fn browser_tree_and_pane_follow_theme_tokens() {
     };
     let make_rows = || {
         vec![
-            make_row("Setups", "", tree_rows::Kind::Section, Some(Icon::Setup), 0),
-            make_row("Setup1", "", tree_rows::Kind::Setup(true), None, 1),
+            make_row("MODELS", "", tree_rows::Kind::Parent(true), None, 0),
+            make_row("Setup1", "", tree_rows::Kind::Setup { radio: Some(true), open: true }, None, 1),
             make_row("LongContourOperationName", "ok", tree_rows::Kind::Op, Some(Icon::Toolpaths), 2),
         ]
     };
-    let leaves = || vec![Leaf::Setups, Leaf::Setup("Setup1".into()), Leaf::Op("LongContourOperationName".into())];
+    let leaves = || vec![Leaf::Parent(super::super::browser_tree::BrowserSection::Models), Leaf::Setup("Setup1".into()), Leaf::Op("LongContourOperationName".into())];
     let run_tree = |with_icons: bool| -> Vec<egui::Shape> {
         let (rows, leaves) = (make_rows(), leaves());
         let mut h = Harness::builder().with_size(Vec2::new(300.0, 240.0)).build_ui_state(
@@ -148,14 +148,17 @@ fn browser_tree_and_pane_follow_theme_tokens() {
             .unwrap_or_else(|| panic!("missing tree text {prefix:?}"))
     };
     let tree = run_tree(false);
-    let (sec, op) = (find_txt(&tree, "Setups"), find_txt(&tree, "LongContour"));
+    let (sec, op) = (find_txt(&tree, "MODELS"), find_txt(&tree, "LongContour"));
     assert!(op.pos.x > sec.pos.x, "a deeper row starts further right");
     let suffix = find_txt(&tree, "ok");
     assert!(suffix.pos.x > op.pos.x, "the suffix is drawn after the name");
     let tex = run_tree(true);
+    // Beside the name: the fold arrow, the radio and the eye are the kit's.
+    let name = find_txt(&tex, "LongContour").pos.x;
     let img = tex
         .iter()
-        .find_map(|s| image_rect(s).filter(|r| r.width() > 9.5))
+        .filter_map(image_rect)
+        .find(|r| r.right() <= name && r.right() > name - 12.0)
         .unwrap_or_else(|| panic!("textured tree icon"));
     near(img.width(), 16.0, "the row glyph fills the kit's icon slot");
     let custom = parse_custom();

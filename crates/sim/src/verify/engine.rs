@@ -145,13 +145,14 @@ pub fn verify_bodies_with_prior<'a>(
     // [`super::kerf_reach`]. Its word joins law (c)'s list, so the prior
     // re-read below reads it too; a move another law already named is
     // left to that law.
+    let kerf_from = reach_warns.len();
     run_law(&rest, &mut reach_warns, |w| {
         super::kerf_reach::kerf_reach(path, cx, &rest, chord_tol, &warns, w);
     });
     if reach_warns.iter().any(|w| matches!(w, Warning::ShankHit { .. }))
         && let Some(prior) = prior_cached.get_or_insert_with(|| prior_fn.take().and_then(|f| f())).as_ref()
     {
-        super::prior::acquit_reach_by_prior(path, cx, bodies, prior, z_tol, &mut reach_warns);
+        super::prior::acquit_reach_by_prior(path, cx, bodies, prior, z_tol, kerf_from, &mut reach_warns);
     }
     // (c5) Open stock under a band wider than the cutter (#9000) -
     // [`super::wide_reach`]: law (c) samples walls only. It reads the

@@ -20,9 +20,6 @@ use camcraft_app::setup_offsets;
 
 use crate::state::{CommandKind, State};
 
-/// The least width of this page's dropdowns; one grows to fit its text (#6302).
-const PICK_W: f32 = 190.0;
-
 /// The 1-based offset of a stored pick (unset = offset 1).
 fn offset_of(slot: Option<usize>) -> u32 {
     u32::try_from(slot.unwrap_or(0)).map_or(u32::MAX, |s| s.saturating_add(1))
@@ -77,12 +74,10 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: Option<&str>) {
     });
     let table = camcraft_app::setup::work_offset_names(&state.world, setup);
     let mut chosen = current;
-    ui.horizontal(|ui| {
-        // #1648: no indent - the row now sits in its own titled group on the WCS page.
-        let lab = ui.label("Work offset");
+    super::layout::prop_row(ui, "Work offset", |ui| {
         // The rows are built only while the popup is open (#6302).
-        // Fit the card width on small screens (#6132).
-        let width = PICK_W.min(ui.available_width()).max(0.0);
+        // It fills the field column (#6132).
+        let width = ui.available_width().max(0.0);
         let r = kit_menu(ui, ("setup_wcs", setup.unwrap_or("")), &entry_text(&table, current), width, |ui| {
             for i in entries(&table, current) {
                 let w = entry_text(&table, Some(i));
@@ -96,7 +91,7 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: Option<&str>) {
                  names it. It only names the controller's register - the origin stays where it is placed.",
             );
         // #1119: the row's label is the combo's accessible name.
-        let _ = r.labelled_by(lab.id);
+        super::layout::name_by_row(ui, r);
     });
     if chosen != current {
         match setup {

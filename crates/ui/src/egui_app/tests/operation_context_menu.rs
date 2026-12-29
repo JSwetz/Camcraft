@@ -11,7 +11,7 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 
 use super::{
-    Event, Harness, Key, Modifiers, Queryable, ShellUi, SrcRef, TreeMenuTarget, click_viewport,
+    Event, Harness, Key, Modifiers, Queryable, ShellUi, SrcRef, click_viewport,
     model, shell_harness, vp_center,
 };
 use crate::egui_app::browser_pane::cut_recipe_dialog::prompts::REPLACE_ID;
@@ -38,7 +38,21 @@ pub(super) fn recipe_harness(tag: &str) -> (Harness<'static, ShellUi>, PathBuf) 
 
 pub(super) fn from_context_menu(h: &mut Harness<'static, ShellUi>, row: &str, item: &str) {
     h.get_by_label(row).click_secondary();
+    h.run_steps(3);
+    if h.query_by_label(item).is_none() {
+        h.get_by_label("More").click();
+        h.run_steps(3);
+    }
+    h.get_by_label(item).click();
     h.run();
+}
+
+/// Pick `item` of the submenu `sub` in the menu of the setup's Browser row.
+pub(super) fn from_setup_menu(h: &mut Harness<'static, ShellUi>, sub: &str, item: &str) {
+    h.get_by_label("Browser: Setup").click_secondary();
+    h.run_steps(3);
+    h.get_by_label(sub).click();
+    h.run_steps(3);
     h.get_by_label(item).click();
     h.run();
 }
@@ -93,21 +107,11 @@ fn only_added_operation(h: &Harness<'static, ShellUi>) -> Operation {
 }
 
 #[test]
-fn operations_heading_menu_pastes_the_copied_operation() {
+fn the_setup_menu_pastes_the_copied_operation() {
     let mut harness = shell_harness();
     harness.state_mut().state.copy_operation("Contour1");
     harness.run_steps(2);
-    harness
-        .get_by_label("Browser: Operations")
-        .click_secondary();
-    harness.run();
-    assert_eq!(
-        harness.state().state.tree_menu,
-        Some(TreeMenuTarget::Operations)
-    );
-    assert!(harness.query_by_label("Paste operation").is_some(), "the kit menu is open");
-
-    harness.get_by_label("Paste operation").click();
+    from_setup_menu(&mut harness, "Add to the program", "Paste operation");
     harness.run_steps(2);
     assert!(model::find_by_name(&harness.state().state.world, "Contour1 Copy").is_some());
 }
@@ -165,14 +169,14 @@ fn saved_cut_recipe_menu_applies_to_stock_and_undoes_in_one_step() {
         tool: "EM-0600-4FL".into(),
         material: None,
         params: seed_params(OpType::Contour.ordinal()),
-        spindle_rpm: None,
+        spindle_rpm: None, open_feeds: Default::default(),
     };
     let mut other = recipe.clone();
     other.name = "Another contour".into();
     other.tool = "Other tool".into();
     cut_recipe::add(&library, other, false).expect("alternate recipe");
     cut_recipe::add(&library, recipe.clone(), false).expect("fixture recipe");
-    from_context_menu(&mut h, "Browser: Operations", "Apply Cut Recipe…");
+    from_setup_menu(&mut h, "Add to the program", "Apply Cut Recipe…");
     h.get_by_label(&recipe.name).click();
     h.run();
     h.get_by_role_and_label(Role::Button, "Apply to Stock")
@@ -213,7 +217,7 @@ fn saved_cut_recipe_menu_applies_to_the_current_viewport_pick() {
     let center = vp_center(h.state());
     click_viewport(&mut h, center);
     assert_eq!(h.state().state.status, "selected Block");
-    from_context_menu(&mut h, "Browser: Operations", "Apply Cut Recipe…");
+    from_setup_menu(&mut h, "Add to the program", "Apply Cut Recipe…");
     h.get_by_label(&recipe.name).click();
     h.run();
     h.get_by_role_and_label(Role::Button, "Apply to Current Pick")
@@ -234,7 +238,7 @@ fn saved_cut_recipe_menu_uses_a_face_pick_on_the_selected_model() {
         tool: "EM-0600-4FL".into(),
         material: None,
         params: seed_params(OpType::Contour.ordinal()),
-        spindle_rpm: None,
+        spindle_rpm: None, open_feeds: Default::default(),
     };
     cut_recipe::add(&library, recipe.clone(), false).expect("fixture recipe");
 
@@ -270,7 +274,7 @@ fn saved_cut_recipe_menu_uses_a_face_pick_on_the_selected_model() {
     assert!(matches!(&picked, SrcRef::Selection(items)
         if matches!(items.as_slice(), [item] if matches!(item.feature, FeatureSel::Face(_)))));
 
-    from_context_menu(&mut h, "Browser: Operations", "Apply Cut Recipe…");
+    from_setup_menu(&mut h, "Add to the program", "Apply Cut Recipe…");
     h.get_by_label(&recipe.name).click();
     h.run();
     h.get_by_role_and_label(Role::Button, "Apply to Current Pick")
@@ -288,7 +292,7 @@ fn saved_cut_recipe_menu_shows_refusal_without_creating_an_operation() {
         CutRecipe::capture(&h.state().state.world, "Contour1", "Missing tool").expect("fixture");
     recipe.tool = "Gone-3mm".into();
     cut_recipe::add(&library, recipe.clone(), false).expect("fixture recipe");
-    from_context_menu(&mut h, "Browser: Operations", "Apply Cut Recipe…");
+    from_setup_menu(&mut h, "Add to the program", "Apply Cut Recipe…");
     h.get_by_label(&recipe.name).click();
     h.run();
     h.get_by_role_and_label(Role::Button, "Apply to Stock")
@@ -340,7 +344,7 @@ fn apply_cut_recipe_command_opens_the_kit_window() {
         tool: "EM-0600-4FL".into(),
         material: None,
         params: seed_params(OpType::Contour.ordinal()),
-        spindle_rpm: None,
+        spindle_rpm: None, open_feeds: Default::default(),
     };
     cut_recipe::add(&library, recipe.clone(), false).expect("fixture recipe");
     assert!(kit_window(&h, APPLY_TITLE).is_none(), "closed at the start");

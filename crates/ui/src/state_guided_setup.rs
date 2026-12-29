@@ -314,7 +314,7 @@ impl State {
                 self.doc_version += 1;
                 *self.status = format!("setup {name} created and active");
                 self.clear_reason("Guided setup");
-                crate::actions::target(self, UiTarget::SetupNode(name, SetupPage::Settings));
+                self.land_on(UiTarget::SetupNode(name, SetupPage::Settings));
             }
             Err(error) => {
                 self.fail("Guided setup", "Setup not created", error.to_string());

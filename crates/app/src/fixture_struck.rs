@@ -94,13 +94,22 @@ pub fn op_hits_at(
     };
     // #1973: an op that turns the work on nested rotaries rides their chain.
     let chain = fixture::turning_chain_at(world, op_entity, op, path)?;
-    let wh = crate::verify::Workholding { a_turn_short: fixture::a_turn_short_of(world, op.setup.as_deref()), turning, fixed, axis: fixture::rotary_axis_of(world, op), chain: chain.as_ref() };
+    // #9778: a table that turns under a tilting head carries the part away
+    // from the steel that stands still: that steel is read on its own path.
+    let machine_run = if fixed.is_empty() { None } else { crate::fixture_table_head::machine_path_of(world, op, path)? };
+    let in_part_frame = if machine_run.is_some() { &[][..] } else { fixed };
+    let wh = crate::verify::Workholding { a_turn_short: fixture::a_turn_short_of(world, op.setup.as_deref()), turning, fixed: in_part_frame, axis: fixture::fixed_rotary_axis_of(world, op), chain: chain.as_ref() };
     // The holder stands where the real tool puts it; the steel laws
     // sweep the head's whole envelope (#1444: a lollipop's ball runs on
     // above its neck start).
     let holder = crate::tool_body::stack(&tool.geom(), body.as_ref()).with_neck(neck);
     let geom = crate::undercut::fixture_geom(&tool);
     let mut hits = padded_hits(path, (&geom, &holder), &wh, spindle, meshes, (operation::GOUGE_TOL, swell));
+    if let Some(run) = &machine_run {
+        for w in crate::fixture_table_head::standing_hits(run, (&geom, &holder), fixed, spindle, meshes, swell) {
+            if !hits.iter().any(|h| crate::fixture_table_head::same_move(h, &w)) { hits.push(w); }
+        }
+    }
     for w in operation::picked_tool_steel_hits(world, op, path, &tool, (turning, fixed))? {
         if !hits.contains(&w) { hits.push(w); }
     }
@@ -122,7 +131,7 @@ pub fn op_hits_at(
 }
 
 /// The box with each face moved out by `d` (#5773).
-fn grown(b: &FixtureBox, d: f64) -> FixtureBox {
+pub(crate) fn grown(b: &FixtureBox, d: f64) -> FixtureBox {
     let out = |p: Point3, k: f64| Point3::new(p.x + k, p.y + k, p.z + k);
     FixtureBox { min: out(b.min, -d), max: out(b.max, d) }
 }
@@ -280,7 +289,7 @@ pub(crate) fn swollen_hits(
 
 /// [`path_hits_at`] with each steel band of the mesh read grown by `pad`
 /// (#5773: the smoothing deviation).
-fn padded_hits(
+pub(crate) fn padded_hits(
     path: &ClPath,
     (geom, holder): (&crate::tools::ToolGeom, &camcraft_tools::holder_profile::HolderStack),
     wh: &crate::verify::Workholding<'_>,

@@ -41,7 +41,7 @@ use crate::stock::StockShape;
 use crate::stock_sim::{Cut, cut_of, route};
 
 /// The widest gap that is closed, mm: as in `setup_stock_stated`.
-const TOL: f64 = 1e-3;
+pub(crate) const TOL: f64 = 1e-3;
 
 /// One line for each stock of the program that is a model with an open mesh.
 #[must_use]

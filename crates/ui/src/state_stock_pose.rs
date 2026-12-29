@@ -125,11 +125,7 @@ impl State {
     pub(super) fn dispatch_set_stock(&mut self, shape: StockShape, pos: [f64; 3], rot: [f64; 4]) {
         let location = Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot };
         match SetStock::new(&self.world, shape, location) {
-            Ok(command) => {
-                self.history.execute(&self.world, command);
-                self.doc_version += 1;
-                *self.status = "stock set".into();
-            }
+            Ok(command) => self.land_stock(command, "stock set"),
             Err(err) => self.refuse(ErrorScope::Setup, format!("stock not set: {err}")),
         }
     }

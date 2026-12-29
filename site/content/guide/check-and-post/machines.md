@@ -271,7 +271,7 @@ without a software version, and the file names no post: choose the post in
 the setup.
 
 Router options stay in the **Milling** workspace; there is no separate
-Router tab. On the Setups page, **Sheet job** groups the sheet size, thickness,
+Router tab. In the Stock group of a setup, under Advanced, **Sheet job** groups the sheet size, thickness,
 Z zero, spoilboard allowance and clamp clearance. The 2D clearing pages
 offer **Corner relief** for dogbone and T-bone reliefs. These controls are
 also offered when no machine is mounted. A plain mill does not offer a

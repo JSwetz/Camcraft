@@ -149,6 +149,17 @@ impl Collector {
         }
     }
 
+    /// The group of the setup page that has its button.
+    pub(crate) fn group(self) -> Option<crate::setup_groups::HomeGroup> {
+        use crate::setup_groups::HomeGroup;
+        match self {
+            Collector::Axis | Collector::Plane | Collector::Wcs | Collector::Points | Collector::Cylinder | Collector::Origin | Collector::WcsAnchor | Collector::WcsCircle => Some(HomeGroup::WorkZero),
+            Collector::Text => Some(HomeGroup::Stock),
+            Collector::Locate => Some(HomeGroup::Workholding),
+            Collector::ModelAlign | Collector::TiltFace | Collector::StartExit | Collector::HolePick | Collector::SheetTabs | Collector::WireSync | Collector::Boundary | Collector::Measure => None,
+        }
+    }
+
     /// Does the pick belong to a control on a page? Measure is a tool of the view:
     /// it writes nothing, and it goes along from page to page.
     pub(crate) fn of_a_page(self) -> bool {

@@ -47,6 +47,9 @@ mod leaning;
 // #9360: the cutter along a stock that does not stand square to the tool.
 #[path = "cutter_leaning_9360.rs"]
 mod cutter_leaning;
+// #9590: the cutter past a sharp corner of a leaning, turned block.
+#[path = "corner_rapid_9590.rs"]
+mod corner_rapid;
 #[path = "trim_edited_9281.rs"]
 mod trim_edited;
 // #9281: each rapid of the whole tool at each copy.
@@ -55,6 +58,9 @@ mod plunges;
 // #9347: a plunge of a tool that does not cut at its centre, at each copy.
 #[path = "plunge_center_9347.rs"]
 mod plunge_center;
+// #9342: the shank and the holder on a feed, at each copy.
+#[path = "feed_copies_9342.rs"]
+mod feeds;
 
 /// In front of the round: the holder is `deep` mm in it at the middle of the hop.
 fn front(deep: f64) -> [Hole; 2] {

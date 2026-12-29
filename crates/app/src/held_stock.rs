@@ -142,7 +142,7 @@ pub fn rough(world: &World, declared: Option<&str>) -> Result<Option<Held>, Stri
             return piece::keep(world, &name, &from, body, Some(whole));
         }
         stock_sim::refuse_unjudged(&planned)?;
-        let w = stock_sim::carry::walk(world, &planned, Vec::new(), Some(&name), false, f64::INFINITY)?;
+        let w = stock_sim::carry::walk(world, &planned, Vec::new(), (Some(&name), stock_sim::TiltRead::Exact), false, f64::INFINITY)?;
         piece::keep(world, &name, &from, w.held.into_carried(world, w.origin.as_deref())?.into_body()?, None)
     };
     let kept = memo::or_read(memo::Key::of(world, &origin, &name, &ops), read).map_err(unknown)??;
@@ -174,6 +174,15 @@ pub fn own(world: &World, declared: Option<&str>) -> Result<Option<Held>, String
     let kept = memo::or_read(key, read)??;
     let tol = if kept.whole.is_some() { TOL } else { tol_of(&kept.body) };
     Ok(Some(Held { tol, own: true, pieces: kept.pieces, kept, from: said, raw_low: raw.min.z }))
+}
+
+/// The stock that stands in a setup before its first cut: the one that it takes over
+/// ([`rough`]), or its own ([`own`]). `None` without a stock.
+///
+/// # Errors
+/// It is not known, by name.
+pub fn standing(world: &World, declared: Option<&str>) -> Result<Option<Held>, String> {
+    if taken(world, declared).is_some() { rough(world, declared) } else { own(world, declared) }
 }
 
 impl Held {

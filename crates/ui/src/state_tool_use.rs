@@ -127,7 +127,7 @@ impl State {
             return false;
         }
         let label = KindInfo::ALL.get(kind).map_or("Operation", |k| k.label);
-        let target = self.ui_target.clone();
+        let subject = self.keep_subject();
         self.history.begin_group(format!("add {label} with {tool}"));
         let mut done = self.land_tool(tool, add);
         if done {
@@ -148,7 +148,7 @@ impl State {
         } else {
             self.history.rollback_group(&self.world);
             self.doc_version += 1;
-            self.ui_target = target;
+            self.put_subject_back(subject);
             // The window is where the user is: the reason of the operation is
             // said there, not on the page that did not open.
             if let Some((_, why)) = self.feedback.take() {

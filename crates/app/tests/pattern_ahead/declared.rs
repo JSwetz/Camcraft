@@ -183,7 +183,7 @@ fn a_cut_behind_a_clip_with_its_first_copy_off_leaves_the_block() {
             if in_folder {
                 folder(&w, &mut h, &row([30.0, 0.0]), &[OP]);
             }
-            let grid = rest::standing_stock(&w, OP, Some("Setup2"), f64::INFINITY).expect("readable");
+            let grid = rest::standing_stock(&w, OP, Some("Setup2"), f64::INFINITY, camcraft_app::stock_sim::TiltRead::Exact).expect("readable");
             // None: the own block of Setup2 stands.
             let top = grid.map_or(18.0, |g| g.top_at(g.col(Point2::new(0.0, 0.0)).expect("on the grid")));
             assert_eq!(top, reads, "copy 1 off {off}, the reader in a folder {in_folder}");

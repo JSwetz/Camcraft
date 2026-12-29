@@ -21,7 +21,7 @@ fn needs_the_edits(action: &CommandKind, here: DocumentId) -> Option<(&'static s
         C::ExportAgieInspection(_) | C::SetupSheetDialog | C::SetupSheetFile(_) | C::ToolListExportDialog(_) | C::ToolListExportFile { .. } | C::SheetReportExport { .. } => ("not exported", false),
         C::ExportStockDialog | C::ExportStockFile(_) => ("not exported", false),
         C::GenerateOperation(_) | C::GenerateOperationDraft(_) => ("not generated", false),
-        C::RegenerateAll | C::RegenerateProgram => ("not regenerated", false),
+        C::RegenerateAll | C::RegenerateSetup(_) | C::RegenerateProgram => ("not regenerated", false),
         C::NewDocument | C::OpenProjectDialog | C::OpenProjectFile(_) | C::OpenProjectReadOnly(_) | C::OpenPicked(_) | C::OpenRecent(..) | C::ActivateDocument(_) => {
             ("the document stays open", false)
         }

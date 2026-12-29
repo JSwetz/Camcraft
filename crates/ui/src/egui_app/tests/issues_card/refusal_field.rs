@@ -58,8 +58,8 @@ fn a_refusal_without_a_field_opens_the_operation() {
 /// bring both back.
 fn elsewhere(h: &mut H) {
     let st = &mut h.state_mut().state;
-    st.pending.push_back(crate::state::CommandKind::Select(None));
     crate::actions::target(st, crate::state::UiTarget::Wcs);
+    st.pending.push_back(crate::state::CommandKind::Select(None));
     h.run_steps(3);
     assert!(h.state().state.selected_names().is_empty(), "the start selects nothing");
 }

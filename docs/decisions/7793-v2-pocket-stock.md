@@ -3,7 +3,7 @@
 **Decided.** Under DEBUGGING V2 PATHS, 2D Pocket leaves the stock to leave on
 the walls and the floor stock on the floor, and plans its levels from the
 true stock top where the stock stands over Top of Part. 2D Adaptive keeps
-its refusals (#7802).
+its refusals (#7802); it plans the two stock options since #7801.
 
 | Option | V2 | How |
 |---|---|---|

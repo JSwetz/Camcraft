@@ -60,7 +60,7 @@ pub(super) fn resolve_plan(
         return Err(GenError::Invalid("not a Plasma Profile operation".into()));
     };
     super::contour_chain_rows::generation_check(world, src, params)?;
-    super::plasma_outline::refuse_broken_outline(world, src)?;
+    super::dxf_outline::refuse_broken_outline(world, src, super::dxf_outline::Cut::Plasma)?;
     let items = collect_chains(world, src, SKETCH_CHORD_TOL, Side::Auto, true, &op.chain_overrides)?;
 
     let mut loops = Vec::new();

@@ -1,7 +1,10 @@
 //! The cutter shape in the stock check: the atom that cuts the stock, the bands over the
-//! flute, and the point of a drill as a rapid reads it.
+//! flute, and the point of a drill as a rapid reads it. Also the notes on the cutter ends
+//! of a T map (#9519).
 //! Provenance: the drill point cone and the flute, shank and holder stack are standard
 //! machine-tool handbook descriptions; the ring scan is the one of `posed`.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use camcraft_sim::cl::Move;
 use camcraft_sim::geometry::Point3;
@@ -9,6 +12,50 @@ use camcraft_sim::stock_sim::{SimOp, Stock};
 
 use super::args::ToolSpec;
 use super::posed::ring_scan;
+use super::program::Program;
+use super::report::Report;
+
+/// The note on the drill T`n`: how the stock check reads its point.
+pub(super) fn point_note(n: u32, angle: f64) -> String {
+    format!("T{n}: a drill with a {angle} degree point, cut with its cone; a rapid that does not go straight up reads its full disc (it can only over-report)")
+}
+
+/// The cotangent of half the point angle `angle` of a drill, in degrees: the slope of the cone
+/// that the stock engine cuts.
+pub(super) fn cotangent(angle: f64) -> f64 {
+    1.0 / (0.5 * angle).to_radians().tan()
+}
+
+/// Whether a drill point of `angle` degrees on a tool of `diameter` draws a cone that the stock
+/// engine can cut: the length of the cone is a finite number over 0. Half of a very small angle
+/// rounds to 0, and no number holds the length of a cone that is not much wider. The T map and
+/// the sim job refuse a tool with no such cone.
+pub(super) fn draws_cone(diameter: f64, angle: f64) -> bool {
+    let length = 0.5 * diameter * cotangent(angle);
+    length.is_finite() && length > 0.0
+}
+
+/// The notes on the cutter ends of a T map (#9519), for the tools that the program uses: the
+/// point of each drill, and the tools that state no end. Such a tool is cut as a flat end,
+/// and a flat end removes the most stock: a later move into the material that the real tool
+/// leaves is then read as a move in air.
+pub(super) fn end_notes(program: &Program, tools: &BTreeMap<u32, ToolSpec>, report: &mut Report) {
+    let used: BTreeSet<u32> = program.sections.iter().filter_map(|s| s.tool).collect();
+    let mut unstated = Vec::new();
+    for (n, tool) in used.iter().filter_map(|n| tools.get(n).map(|t| (*n, t))) {
+        if let Some(angle) = tool.point {
+            report.note(&point_note(n, angle));
+        } else if !tool.end_stated() && !tool.probe {
+            unstated.push(format!("T{n}"));
+        }
+    }
+    if !unstated.is_empty() {
+        report.note(&format!(
+            "--tools states no cutter end (flat, ball, corner= or point=) for {}: cut as a flat end mill. A drill or a bull nose leaves more material than that, and a move into it is read as a move in air",
+            unstated.join(", ")
+        ));
+    }
+}
 
 /// The bands over the flute: (name, radius, height of the band bottom
 /// over the tip). `None` where the T map does not state the stack.
@@ -31,6 +78,13 @@ pub(super) struct Cutter {
     pub ball: bool,
     pub corner: Option<f64>,
     pub point: Option<f64>,
+}
+
+impl Cutter {
+    /// The cutter of `tool`, as its T map or its sim job states it.
+    pub(super) fn of(tool: &ToolSpec) -> Self {
+        Self { r: 0.5 * tool.diameter, ball: tool.ball, corner: tool.corner, point: tool.cone() }
+    }
 }
 
 /// Cut the pending moves into the stock, and empty the list.

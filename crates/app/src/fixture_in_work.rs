@@ -31,7 +31,9 @@
 //!   chord error of a fixture that we draw from a profile. A built-in chuck
 //!   gets no allowance: it is read with its round faces clear of the work
 //!   and closed on the true bar (`accessory::chuck::open_shells`), because
-//!   the flats that we draw are not steel in the work.
+//!   the flats that we draw are not steel in the work. This holds only while
+//!   the drawn mesh is the one of its sizes: a shape that took its place is
+//!   read as it is drawn (#9682).
 //!   An overlap that only the allowance excuses is named as not judged.
 //! - **An open mesh cannot say,** and neither can a surface that is drawn in
 //!   the two windings. Where its box overlaps the other box, the gate names
@@ -40,7 +42,7 @@
 
 use flecs_ecs::prelude::{Entity, World};
 
-use crate::accessory::chuck;
+use crate::accessory::{Accessory, chuck};
 use crate::fixture_clash::{PENETRATION_MM, Solid, place};
 use crate::geometry::Triangle;
 use crate::operation::SrcRef;
@@ -78,10 +80,19 @@ fn chord(world: &World, e: &Entity) -> f64 {
     model_fidelity::chord_of(world, e).filter(|c| *c < model_fidelity::UNKNOWN_MM).unwrap_or(0.0)
 }
 
+/// Does fixture `e` show a mesh that the sizes of `a` do not make? A project
+/// that was saved after an import over a built-in chuck keeps the sizes of the
+/// chuck beside the shape that took its place (#9682).
+fn replaced(world: &World, e: &Entity, a: &Accessory) -> bool {
+    model::facets_of(world, e).is_some_and(|drawn| !drawn.is_empty() && !a.is_drawn_as(&drawn))
+}
+
 /// The steel of fixture `e` in the frame of its setup. A built-in chuck is
-/// read with its round faces clear of the work that it closes on.
+/// read with its round faces clear of the work that it closes on. Where
+/// another shape is in the place of the chuck, that shape is the steel.
 fn steel_of(world: &World, e: &Entity, bar: Option<f64>) -> Option<Vec<Triangle>> {
-    let open = fixture::def_of(world, e).and_then(|d| d.accessory).and_then(|a| chuck::open_shells(&a, bar));
+    let chuck = fixture::def_of(world, e).and_then(|d| d.accessory).filter(|a| !replaced(world, e, a));
+    let open = chuck.and_then(|a| chuck::open_shells(&a, bar));
     match open.zip(model::transform_of(world, e)) {
         Some((tris, at)) => Some(tris.into_iter().map(|t| place(t, at)).collect()),
         None => model::world_facets(world, e).map(|t| t.to_vec()),

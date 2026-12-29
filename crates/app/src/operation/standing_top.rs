@@ -18,7 +18,7 @@ use flecs_ecs::prelude::World;
 use crate::geometry::{Aabb, Point3, Triangle, transform_point};
 use crate::setup_stock::{self, StockSource};
 use crate::stock::StockShape;
-use crate::stock_sim::{Columns, Dexel};
+use crate::stock_sim::{Columns, Dexel, TiltRead};
 
 /// The corners of the stock that stands, by the digest of the program ahead
 /// that made it.
@@ -43,7 +43,7 @@ pub(super) fn corners(world: &World, op_name: &str, setup: Option<&str>) -> Vec<
         // A refusal is not kept: the digest does not say that a cut ahead was
         // generated since.
         None => {
-            let Ok(Some(grid)) = crate::rest::standing_stock(world, op_name, setup, f64::INFINITY) else { return points(&|_| true) };
+            let Ok(Some(grid)) = crate::rest::standing_stock(world, op_name, setup, f64::INFINITY, TiltRead::Covering) else { return points(&|_| true) };
             let floor = blocks.iter().filter(|b| b.read).flat_map(|b| b.corners).map(|p| p.z).fold(f64::INFINITY, f64::min);
             let cut = Arc::new(hull(&grid, floor));
             let mut kept = cache.lock().unwrap_or_else(PoisonError::into_inner);

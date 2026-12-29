@@ -9,7 +9,8 @@
 //! After it, each check has one rule: the gauge line is the tip plus the
 //! length of the tool.
 //!
-//! The run reads a program as if the compensation is on at each move.
+//! The run reads a program as if the compensation is on at each move. Where it is not on
+//! for the called tool, `length` names the lines (#9518).
 //!
 //! Provenance: RS-274/NGC (NISTIR 6556) for `G28`, `G30`, `G53`, `G90` and
 //! `G91`; the length is the flute + shank + holder stack of #5903.

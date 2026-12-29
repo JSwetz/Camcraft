@@ -6,7 +6,7 @@
 
 use camcraft_app::commands::{FaceToSize, FaceToSizeSpec};
 
-use super::{CommandKind, ErrorScope, State, UiTarget};
+use super::{ErrorScope, State, UiTarget};
 
 impl State {
     /// Add the face to size that `spec` states.
@@ -17,8 +17,7 @@ impl State {
                 let held = Self::fixed_origins_text(cmd.origins_fixed());
                 self.history.execute(&self.world, cmd);
                 self.doc_version += 1;
-                self.pending.push_back(CommandKind::Select(Some(name.clone())));
-                self.ui_target = UiTarget::Operation(name.clone());
+                self.land_on(UiTarget::Operation(name.clone()));
                 *self.status = format!("{name}: faces Z{} down to Z{} in {} mm passes{held}", spec.top_z(), spec.final_z(), spec.stepdown());
             }
             Err(why) => self.refuse(ErrorScope::Setup, format!("face to size not added: {why}")),

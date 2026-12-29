@@ -80,8 +80,9 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
   **S** (when no text field has the keyboard) or click it, type a part of a
   name, a group or a menu path, and press Enter or click a row to run the
   command. A command that cannot run now is listed greyed.
-- **The browser** lists the document: {{ <icon name="tree-part" /> }} models, {{ <icon name="tree-setup" /> }} setups with their {{ <icon name="tree-stock" /> }} stock,
-  {{ <icon name="tree-machine" /> }} machine, {{ <icon name="act-post" /> }} post, {{ <icon name="tree-fixture" /> }} fixtures and {{ <icon name="tools" /> }} tools, and the {{ <icon name="tree-op-group" /> }} operations.
+- **The browser** lists the document. Each {{ <icon name="tree-setup" /> }} setup is a row with its machine and its post under its name.
+  Under it stand its {{ <icon name="tree-stock" /> }} **Stock**, **Work zero**, {{ <icon name="tools" /> }} **Tools** and {{ <icon name="tree-fixture" /> }} **Fixtures**, then its {{ <icon name="tree-op-group" /> }} operations.
+  The {{ <icon name="tree-part" /> }} models follow. A click on Stock, Work zero, Tools or Fixtures opens that group of the setup's page.
   - Each operation row has a state word: **current**, **never** (not
     generated yet), **stale**, **review**, **refused** (the post refuses
     it) or **blocked**. A quiet or warned row shows its word at the end of
@@ -98,19 +99,19 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
     puts it before that row, and a drop on the rest puts it after.
   - The keyboard works in the tree: the arrow keys walk the rows, Left and
     Right fold and unfold, Enter opens a row as a click does, and F2
-    renames a model group.
+    renames an operation or a model group.
+  - A right-click on an operation, or the "..." button of the row under the
+    pointer, opens its menu: edit, generate, simulate from here, duplicate,
+    suppress, rename, change kind, move and delete.
   - The document's tools are the **Tool library** window's - the ribbon's
     Tools cell, or this Browser's View menu: it lists every tool and opens,
-    edits and deletes one. Under a setup, **Tools in this setup** lists the
-    tools that the setup's operations use, with their tool numbers.
-  - The Machine row reads **not set** with a warning mark when the setup has
-    no machine; a click opens the machine page.
-  - While the program has no operation, a hint at the foot of the browser
-    reads "Setup first: machine, stock and work zero, then the operations in
-    program order."
+    edits and deletes one. The **Tools** group of a setup lists the tools that
+    its operations use, with their tool numbers.
+  - A setup without a machine has a warning mark; its page opens at **Choose
+    machine…**. The **Stock** row reads **not set** while the setup has no stock.
   - The same state, warning count and post-refusal count show in the
     Properties band, the pills, the browser row and the status line. An
-    operation that the post refuses never reads "OK" or "up to date".
+    operation that the post refuses never reads "Up to date".
 - **The properties pane** shows the page of whatever you selected. For a
   tool, it shows that tool's settings; browsing the tool library happens in
   the separate **Tool library** window (see [Tools](@/guide/set-up/tools.md)).

@@ -46,7 +46,7 @@
 pub(crate) use super::held::{Held, first_carried, first_held, first_held_for_carry};
 use super::route::route;
 use super::{bores, carry_credits};
-use crate::stock_sim::{Body, CarryTurn, Planned, SimOp, stock_grid};
+use crate::stock_sim::{Body, CarryTurn, Planned, SimOp, TiltRead, stock_grid};
 
 /// The refusal for a program that moves the stock between setups on
 /// different machines (#404). The program sim judges one machine's
@@ -230,11 +230,11 @@ pub(crate) struct Walked {
 /// setup change. `until`: stop on entering that setup (its first op not
 /// cut), returning the stock it starts from. `lead`: the setups that the stock
 /// passes up to the first cut of `planned`, for a part of the program that
-/// starts on a block with no cut in it (#8911); empty for the program.
-/// `finest`: a radius that the cell resolves beside the cutters (#9266), or infinity.
+/// starts on a block with no cut in it (#8911); empty for the program. `read`: how a tilted turn
+/// reads the stock (#9351). `finest`: a radius that the cell resolves beside the cutters (#9266), or infinity.
 pub(crate) fn walk(
     world: &flecs_ecs::prelude::World, planned: &[Planned], lead: Vec<Option<String>>,
-    until: Option<&str>, measure: bool, finest: f64,
+    (until, read): (Option<&str>, TiltRead), measure: bool, finest: f64,
 ) -> Result<Walked, String> {
     let min_r = planned.iter().map(|p| p.radius).fold(finest, f64::min);
     let no_cut = planned.is_empty() && !lead.is_empty();
@@ -297,7 +297,7 @@ pub(crate) fn walk(
                         let verdict = judge(world, &held, &frame, cut, &mut bore_credits, measure)?;
                         super::gouge_cell::keep(&mut left, verdict, &frame, block_start..planned.len());
                     }
-                    held = Held::Carried(held.into_carried(world, origin.as_deref())?.carry_through(&turn)?);
+                    held = Held::Carried(held.into_carried(world, origin.as_deref())?.carry_read(&turn, read)?);
                 }
                 Entry::NewBlock => {
                     let verdict = judge(world, &held, &frame, cut, &mut bore_credits, measure)?;
@@ -374,7 +374,7 @@ fn judge(
 pub fn incoming_body(world: &flecs_ecs::prelude::World, setup: &str) -> Result<Body, String> {
     let planned = crate::stock_sim::plan_left_standing(world)?;
     crate::stock_sim::refuse_unjudged(&planned)?;
-    let w = walk(world, &planned, Vec::new(), Some(setup), false, f64::INFINITY)?;
+    let w = walk(world, &planned, Vec::new(), (Some(setup), TiltRead::Exact), false, f64::INFINITY)?;
     w.held.into_carried(world, w.origin.as_deref())?.into_body()
 }
 

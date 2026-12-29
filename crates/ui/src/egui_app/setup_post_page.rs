@@ -75,6 +75,6 @@ pub(super) fn sheet_report_export(ui: &mut Ui, state: &mut State, ctx: Option<&s
         if crate::browser_files::button(ui, why, "Export job report…", "") {
             state.pending.push_back(CommandKind::SheetReportExport { setup: ctx.map(str::to_owned), path: None });
         }
-        ui.label(RichText::new("(pierces, lengths and cycle time: CSV, HTML or JSON)").weak());
+        ui.label(RichText::new("(CSV, HTML or JSON)").weak());
     });
 }

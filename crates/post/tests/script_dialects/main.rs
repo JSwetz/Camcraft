@@ -44,6 +44,8 @@ mod heidenhain_arc_centre;
 mod heidenhain_block_form;
 mod heidenhain_helix;
 mod klartext_header_wrap;
+mod lathe_css_feed_per_minute; // #9661: G98 feed per minute is refused with G96
+mod lathe_feed_zero; // #9631: a feed under the step of the F word is refused, never F0
 mod lathe_gcode_system;
 mod lathe_live_feed_cap;
 mod lathe_post_refusals;

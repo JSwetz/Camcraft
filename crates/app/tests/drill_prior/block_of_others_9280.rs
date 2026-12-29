@@ -4,6 +4,9 @@
 
 use super::*;
 
+#[path = "traverse_over_others_9377.rs"]
+mod traverse_over_others;
+
 /// The holes are at Y-32, 9 mm clear of the first block, and at Y-52 at copy 2. Copy 3 of the slot stands on a block that reaches from
 /// Y-60 to Y-20 and is cut from Y-50 to Y-30 only. The holder is 14 mm wide: it meets that block at each of the two places.
 fn past(setup: &'static str, slot: &'static [u32], drill: &'static [u32]) -> Between {

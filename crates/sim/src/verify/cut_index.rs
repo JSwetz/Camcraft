@@ -97,17 +97,7 @@ impl CutIndex {
     /// ascending (deepest plane first). Outside the grid no chord
     /// reaches q, so the list is empty there.
     pub(super) fn near(&self, q: Point2, from: usize) -> impl Iterator<Item = usize> + '_ {
-        let inside = self.nx > 0
-            && q.x >= self.x0
-            && q.y >= self.y0
-            && q.x <= self.x0 + self.nx as f64 * self.cell
-            && q.y <= self.y0 + self.ny as f64 * self.cell;
-        let (a, b): (&[usize], &[usize]) = if inside {
-            let (ix, iy) = self.cell_of(q.x, q.y);
-            (self.cells.get(iy * self.nx + ix).map_or(&[][..], |v| v.as_slice()), &self.wide)
-        } else {
-            (&[], &[])
-        };
+        let (a, b) = self.lists(q);
         let mut i = a.partition_point(|&k| k < from);
         let mut j = b.partition_point(|&k| k < from);
         std::iter::from_fn(move || match (a.get(i), b.get(j)) {
@@ -125,6 +115,35 @@ impl CutIndex {
             }
             (None, None) => None,
         })
+    }
+
+    /// The indices of [`Self::near`] from `from` up to, not with, `end`, descending.
+    pub(super) fn near_down(&self, q: Point2, from: usize, end: usize) -> impl Iterator<Item = usize> + '_ {
+        let cut = |l: &'_ [usize]| (l.partition_point(|&k| k < from), l.partition_point(|&k| k < end));
+        let (a, b) = self.lists(q);
+        let ((a0, a1), (b0, b1)) = (cut(a), cut(b));
+        let (mut a, mut b) = (a.get(a0..a1).unwrap_or(&[]), b.get(b0..b1).unwrap_or(&[]));
+        std::iter::from_fn(move || {
+            let list = if a.last() > b.last() { &mut a } else { &mut b };
+            let (&k, rest) = list.split_last()?;
+            *list = rest;
+            Some(k)
+        })
+    }
+
+    /// The chords filed for q's cell, and the wide ones: two ascending lists. Both are empty outside the grid.
+    fn lists(&self, q: Point2) -> (&[usize], &[usize]) {
+        let inside = self.nx > 0
+            && q.x >= self.x0
+            && q.y >= self.y0
+            && q.x <= self.x0 + self.nx as f64 * self.cell
+            && q.y <= self.y0 + self.ny as f64 * self.cell;
+        if inside {
+            let (ix, iy) = self.cell_of(q.x, q.y);
+            (self.cells.get(iy * self.nx + ix).map_or(&[][..], |v| v.as_slice()), &self.wide)
+        } else {
+            (&[], &[])
+        }
     }
 
     /// Every chord index whose cell box overlaps the capsule of radius `d`

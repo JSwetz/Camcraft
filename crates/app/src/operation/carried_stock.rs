@@ -13,7 +13,8 @@
 //!
 //! - **Never less than reality.** The box encloses the declared stock and
 //!   the incoming body's bounds (themselves clamped to the uncut origin
-//!   block carried through the turns - both supersets of the body). Every
+//!   block carried through the turns - both supersets of the body; after a
+//!   tilted turn the body is the covering one, #9351). Every
 //!   law reading the job's stock (`stock_facets`, `stock_aabb`, the top)
 //!   then judges at least the real material; verify's prior acquittal
 //!   (#96, carried by #318) still clears a dive into what was really cut.
@@ -97,6 +98,8 @@ pub(super) struct Judged {
     /// rest mask and verify's prior - does not cover it, so neither is
     /// read; the raw stock judges (more material, never less).
     pub distrust_prior: bool,
+    /// The declared stock is taller than the carried block (+Z).
+    pub declared_taller: bool,
     /// #9073, #9139: the declared stock is taller than the carried block, or
     /// it has material in an empty part of it, said on the path
     /// ([`DECLARED_OVER_NOTED`], [`DECLARED_GAPS_NOTED`]).
@@ -122,6 +125,35 @@ fn holds(outer: (Point3, Point3), inner: (Point3, Point3)) -> bool {
     i0.x >= o0.x - TOL && i0.y >= o0.y - TOL && i1.x <= o1.x + TOL && i1.y <= o1.y + TOL && i1.z <= o1.z + TOL
 }
 
+fn declared_aabb(world: &World, setup: Option<&str>) -> Option<(Point3, Point3)> {
+    crate::setup_stock::has_declared_stock(world, setup)
+        .then(|| model::stock_world_aabb_for(world, setup))
+        .flatten()
+        .map(|b| (b.min, b.max))
+}
+
+fn extends_xy(d0: Point3, d1: Point3, block: (Point3, Point3)) -> bool {
+    d0.x < block.0.x - TOL || d0.y < block.0.y - TOL || d1.x > block.1.x + TOL || d1.y > block.1.y + TOL
+}
+
+/// Whether `setup` takes carried stock and declares a block reaching past it
+/// in X or Y (`distrust_prior`): the carried grid does not cover that material.
+pub(crate) fn distrusts_carried_prior(world: &World, op_name: &str, setup: Option<&str>) -> Result<bool, String> {
+    let Some((_, block)) = crate::rest::carried_stock_block(world, op_name, setup)? else {
+        return Ok(false);
+    };
+    Ok(declared_aabb(world, setup).is_some_and(|(d0, d1)| extends_xy(d0, d1, block)))
+}
+
+/// Whether `setup` carries stock from an earlier setup and declares a block
+/// extending past the uncut carried block in XY or +Z.
+pub(super) fn declared_beyond_block(world: &World, op_name: &str, setup: Option<&str>) -> bool {
+    let Ok(Some((_, block))) = crate::rest::carried_stock_block(world, op_name, setup) else {
+        return false;
+    };
+    declared_aabb(world, setup).is_some_and(|(d0, d1)| extends_xy(d0, d1, block) || d1.z > block.1.z + TOL)
+}
+
 /// What `op_name`'s job judges in `setup`: the default when the declared
 /// stock stands (no carried boundary, or it already covers).
 ///
@@ -133,13 +165,9 @@ pub(super) fn judged(world: &World, op_name: &str, setup: Option<&str>, tool_r: 
     let Some((origin, block)) = crate::rest::carried_stock_block(world, op_name, setup).map_err(named)? else {
         return Ok(Judged::default());
     };
-    let declared = crate::setup_stock::has_declared_stock(world, setup)
-        .then(|| model::stock_world_aabb_for(world, setup))
-        .flatten()
-        .map(|b| (b.min, b.max));
-    let distrust_prior = declared.is_some_and(|(d0, d1)| {
-        d0.x < block.0.x - TOL || d0.y < block.0.y - TOL || d1.x > block.1.x + TOL || d1.y > block.1.y + TOL
-    });
+    let declared = declared_aabb(world, setup);
+    let distrust_prior = declared.is_some_and(|(d0, d1)| extends_xy(d0, d1, block));
+    let declared_taller = declared.is_some_and(|(_, d1)| d1.z > block.1.z + TOL);
     let to = setup.unwrap_or_default();
     // A block that is wider too has no grid at all: this note is not its reason.
     let over_note = declared.map(|(_, d1)| d1.z - block.1.z).filter(|over| *over > TOL && !distrust_prior).map(|over| {
@@ -162,7 +190,7 @@ pub(super) fn judged(world: &World, op_name: &str, setup: Option<&str>, tool_r: 
         Past::OuterBox => Some(format!("{}; {READ_AS_OUTER_BOX}", gaps())),
     };
     let incoming = Incoming { origin: Some(origin.clone()).filter(|o| !o.is_empty()), block };
-    let unchanged = |incoming| Judged { distrust_prior, incoming: Some(incoming), over_note: over_note.clone(), ..Judged::default() };
+    let unchanged = |incoming| Judged { distrust_prior, declared_taller, incoming: Some(incoming), over_note: over_note.clone(), ..Judged::default() };
     let boxed = crate::setup::stock_entity(world, setup)
         .and_then(|e| model::stock_def_of(world, &e))
         .is_some_and(|s| matches!(s, StockShape::Box { .. }));
@@ -176,7 +204,7 @@ pub(super) fn judged(world: &World, op_name: &str, setup: Option<&str>, tool_r: 
     }
     // The real body, when the grid can cut it; the uncut block otherwise
     // (a superset either way - an unreadable body is never read as air).
-    let (body, grid) = match crate::rest::carried_stock_body(world, op_name, setup, tool_r, block) {
+    let (body, grid) = match crate::rest::carried_stock_body(world, op_name, setup, tool_r, block, crate::stock_sim::TiltRead::Covering) {
         Ok(Some((b, g))) => (b, Some(g)),
         // No material carried at all: any declared stock covers it.
         Ok(None) => return Ok(cover_judged(incoming)),
@@ -202,7 +230,7 @@ pub(super) fn judged(world: &World, op_name: &str, setup: Option<&str>, tool_r: 
         origin,
         to: setup.unwrap_or_default().to_owned(),
     });
-    Ok(Judged { stock: Some((cube(lo, hi).facets.to_vec(), (lo, hi))), incoming: Some(incoming), overhang, distrust_prior, over_note })
+    Ok(Judged { stock: Some((cube(lo, hi).facets.to_vec(), (lo, hi))), incoming: Some(incoming), overhang, distrust_prior, declared_taller, over_note })
 }
 
 /// Carried material standing outside the declared stock (#319): the
@@ -267,14 +295,17 @@ impl Overhang {
         let onto = |lo: f64, hi: f64, e0: f64, e1: f64| (if hi > e1 + TOL { lo.min(e1 - h) } else { lo }, if lo < e0 - TOL { hi.max(e0 + h) } else { hi });
         let ((sx0, sx1), (sy0, sy1)) = (onto(x0, x1, e0.x, e1.x), onto(y0, y1, e0.y, e1.y));
         // The sides of a column. The last one goes out to the side of the body, where the footprint is past the declared side.
-        let low = |c: f64, e: f64, b: f64, foot: f64, d: f64| if c - h <= e + TOL && foot < d - TOL { b.min(c - h) } else { c - h };
-        let high = |c: f64, e: f64, b: f64, foot: f64, d: f64| if c + h >= e - TOL && foot > d + TOL { b.max(c + h) } else { c + h };
+        // A covering column can end past the body (#9351); no stock does.
+        let low = |c: f64, e: f64, b: f64, foot: f64, d: f64| if c - h <= e + TOL && foot < d - TOL { b } else { b.max(c - h) };
+        let high = |c: f64, e: f64, b: f64, foot: f64, d: f64| if c + h >= e - TOL && foot > d + TOL { b } else { b.min(c + h) };
         for iy in span(sy0, sy1, o.y, g.ny()) {
             for ix in span(sx0, sx1, o.x, g.nx()) {
                 let t = g.top_at(ix, iy);
                 if t.is_nan() {
                     return true;
                 }
+                // A covering column can stand over the uncut block; no stock does.
+                let t = t.min(self.body.1.z);
                 if !(t.is_finite() && t > tip + TOL) {
                     continue;
                 }

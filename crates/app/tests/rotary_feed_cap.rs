@@ -375,9 +375,10 @@ ENDSECTION
 }
 
 /// #951 review: an F the cap leaves alone is still judged by the word
-/// `ff()` writes, which rounds to a whole mm/min: 999.6 over 2.999 mm
-/// with 3 degrees of A is exactly at the 1000 deg/min limit, and the
-/// rounded F1000 would run A at 1000.33. The word posted never passes it.
+/// `ff()` writes. The mm word keeps its fraction (#9426): 999.6 posts
+/// as it stands. The inch word still rounds to two decimals and can
+/// round up: 999.6 over 2.999 mm with 3 degrees of A is exactly at the
+/// 1000 deg/min limit. The word posted never passes the cap.
 #[test]
 fn a_rounded_uncapped_feed_never_posts_above_the_cap() {
     let stream = "\

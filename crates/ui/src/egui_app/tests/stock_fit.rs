@@ -56,13 +56,13 @@ fn a_typed_room_is_one_undo_step() {
     let steps = h.state().state.history.done_len();
     super::untouched_fields::type_digits(&mut h, "Add top", 0, "5");
     assert_eq!(h.state().state.history.done_len(), steps + 1);
-    assert!(h.query_by_label("= 64.000 x 64.000 x 37.000 mm").is_some(), "2 + 30 + 5");
+    assert!(h.query_by_label("= 64.000 × 64.000 × 37.000 mm").is_some(), "2 + 30 + 5");
     super::untouched_fields::type_digits(&mut h, "Add sides", 0, "0.5");
-    assert!(h.query_by_label("= 61.000 x 61.000 x 37.000 mm").is_some(), "the four sides move together");
+    assert!(h.query_by_label("= 61.000 × 61.000 × 37.000 mm").is_some(), "the four sides move together");
     h.state_mut().state.run(CommandKind::Undo);
     h.state_mut().state.run(CommandKind::Undo);
     h.run_steps(3);
-    assert!(h.query_by_label("= 64.000 x 64.000 x 34.000 mm").is_some());
+    assert!(h.query_by_label("= 64.000 × 64.000 × 34.000 mm").is_some());
     assert_eq!(h.state().state.history.done_len(), steps);
 }
 
@@ -78,7 +78,7 @@ fn each_side_can_have_its_own_room() {
     assert_eq!(h.state().state.history.done_len(), steps, "the choice is no edit");
     super::untouched_fields::type_digits(&mut h, "Add +X", 0, "10");
     assert_eq!(h.state().state.stock_ui.fit_sides, [2.0, 10.0, 2.0, 2.0, 2.0, 2.0]);
-    assert!(h.query_by_label("= 72.000 x 64.000 x 34.000 mm").is_some());
+    assert!(h.query_by_label("= 72.000 × 64.000 × 34.000 mm").is_some());
     assert_eq!(h.state().state.history.done_len(), steps + 1);
 }
 
@@ -139,14 +139,14 @@ fn a_proposed_stock_waits_for_the_user() {
     }
     let row = |h: &Harness<'static, ShellUi>| collect(&h.state().state).into_iter().find(|r| matches!(r.fix, Fix::CheckStock(_)));
     let issue = row(&h).expect("an Issues row");
-    assert!(issue.level == crate::egui_app::issues_card::rows::Level::Failed && issue.cause.starts_with("Setup1: the stock is proposed"), "{issue:?}");
+    assert!(issue.level == crate::egui_app::issues_card::rows::Level::Failed && issue.say.stops && issue.cause.starts_with("Setup1: the stock is proposed"), "{issue:?}");
     crate::egui_app::issues_card::apply(&mut h.state_mut().state, issue.fix);
     h.run_steps(3);
     assert!(h.query_by_label(PROPOSED).is_some());
     h.get_by_label(USE_STOCK).click();
     h.run_steps(4);
     assert!(h.query_by_label(PROPOSED).is_none() && row(&h).is_none());
-    assert!(h.query_by_label("= 54.000 x 44.000 x 24.000 mm").is_some(), "the same block");
+    assert!(h.query_by_label("= 54.000 × 44.000 × 24.000 mm").is_some(), "the same block");
     h.state_mut().state.run(CommandKind::Undo);
     h.run_steps(3);
     assert!(h.query_by_label(PROPOSED).is_some(), "undo asks again");

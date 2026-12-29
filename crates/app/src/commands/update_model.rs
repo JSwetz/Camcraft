@@ -85,6 +85,8 @@ pub struct UpdateModel {
     /// #1094: a raw-stock-only mark was said of the geometry it replaces,
     /// so a re-import in place drops it, in this same undo step.
     marks: super::stock_source_only::MarkDrops,
+    /// An import over a fixture of CamCraft makes it the user's (`vise_print`).
+    ended: crate::vise_print::Marks,
     /// #3915: picks that follow their faces by SolidCraft name, decided in
     /// `with_source_faces` and traded in this same undo step.
     follow: super::update_model_follow::Follow,
@@ -176,6 +178,7 @@ impl UpdateModel {
                 .filter(|d| d.plate.plate.is_some())
                 .map(|d| Box::new((d, crate::plate::mount::Unmounts::of(world, name)))),
             marks: super::stock_source_only::MarkDrops::of(world, name),
+            ended: crate::vise_print::Marks::ended_by(world, name),
             follow: super::update_model_follow::Follow::snapshot(world, name),
             threads: crate::modeled_threads::Swap::of(world, &entity),
             asked,
@@ -282,6 +285,11 @@ impl UpdateModel {
         self
     }
 
+    /// For the commands that write what CamCraft placed themselves.
+    pub(crate) fn keeping_marks(self) -> Self {
+        Self { ended: crate::vise_print::Marks::default(), ..self }
+    }
+
     /// What moved between the two revisions this command trades. Computed
     /// on demand (the message wants it once, at import); cached Features
     /// make both sides cheap after the first call anywhere.
@@ -351,6 +359,7 @@ impl Command for UpdateModel {
             p.1.write(world, true);
         }
         self.marks.write(world, true);
+        self.ended.write(world, true);
         self.follow.write(world, true);
         self.asked.write(world, true);
         self.wcs.apply(world);
@@ -384,6 +393,7 @@ impl Command for UpdateModel {
         }
         self.restore_stock_copies(world);
         self.marks.write(world, false);
+        self.ended.write(world, false);
         self.follow.write(world, false);
         self.asked.write(world, false);
     }

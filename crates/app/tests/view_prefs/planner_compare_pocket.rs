@@ -277,7 +277,7 @@ mod frames;
 #[path = "planner_compare_islands.rs"]
 mod islands;
 #[path = "planner_compare_pocket_stock.rs"]
-mod stock;
+pub(super) mod stock;
 
 /// The path of the old planner, after the V2 refusal: it plans the job, so
 /// that the refusal is the refusal of the option and of nothing else.

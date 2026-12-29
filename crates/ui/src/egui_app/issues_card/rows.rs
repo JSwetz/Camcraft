@@ -84,13 +84,12 @@ pub(crate) enum Fix {
     OpenSettings,
     /// Remove one reason's row from Issues.
     Dismiss(crate::status_reasons::ReasonId),
-    /// #6387: the geometry that the operation machines is gone. Open the
-    /// operation, where the geometry is chosen again.
+    /// #6387: the geometry of the operation is gone: open it, to choose it again.
     Reselect(String),
-    /// #6300: open the setup's Settings page, where its stock source is set.
-    ShowStockSource(String),
+    ShowStockSource(String), // #6300: open the setup's stock, where its source is set
     /// #8305: seat the fixture at the stock again; or the part hangs in it at this height. #8329: the gap under a fixture is right.
     SeatFixture(String), ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String), ConfirmGap(String), CheckStock(String), // CheckStock: open the stock that is only proposed
+    SetWorkZero(String), KeepModelOrigin(String), // open the work zero that nobody placed; place it at the model origin
 }
 
 impl Fix {
@@ -118,6 +117,7 @@ impl Fix {
             Fix::ShowStockSource(_) => "Show stock source",
             Fix::SeatFixture(_) => "Seat on the stock", Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmHeld(_) => "Held by something else", Fix::ConfirmSeat(_) => "I checked the seat", Fix::ConfirmGap(_) => "Gap is right",
             Fix::CheckStock(_) => "Check stock",
+            Fix::SetWorkZero(_) => "Set work zero", Fix::KeepModelOrigin(_) => super::setup_refusals::MODEL_ORIGIN_RIGHT,
         }
     }
 }
@@ -223,7 +223,7 @@ impl IssueRow {
             | Fix::OpenSettings
             | Fix::Dismiss(_)
             | Fix::ToolLibrary(_)
-            | Fix::ShowStockSource(_) | Fix::CheckStock(_)
+            | Fix::ShowStockSource(_) | Fix::CheckStock(_) | Fix::SetWorkZero(_) | Fix::KeepModelOrigin(_)
             // #6387: the row of a lost selection names its operation in `op`.
             | Fix::Reselect(_) => None,
         })
@@ -233,7 +233,7 @@ impl IssueRow {
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
         self.operation().or(match &self.fix {
-            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::ConfirmGap(n) | Fix::SeatFixture(n) | Fix::ConfirmHang(n) | Fix::ConfirmHeld(n) | Fix::ConfirmSeat(n) => Some(n),
@@ -371,9 +371,7 @@ fn rest_pocket_draft_rows(state: &State, out: &mut Vec<IssueRow>) {
         return;
     }
     // A draft that mirrors an operation that has changed since is old: it is not what the page would apply.
-    let still = camcraft_app::model::find_by_name(&state.world, &state.op_ui.name)
-        .and_then(|e| camcraft_app::model::operation_of(&state.world, &e))
-        .is_some_and(|op| state.op_ui.over(&op));
+    let still = state.stored_fields(&state.op_ui.name).is_some_and(|now| state.op_ui.base.as_deref() == Some(&now));
     if !still {
         return;
     }

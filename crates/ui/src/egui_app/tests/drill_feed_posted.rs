@@ -30,23 +30,6 @@ fn job(tool: &str) -> State {
 }
 
 fn page_of(mut st: State, kind: &str, tool: &str) -> Harness<'static, State> {
-    if kind == "Thread" {
-        // A thread mill cuts a hole that a drill ahead of it opened.
-        let d = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("drill");
-        let d = camcraft_app::tools::Tool { flute_len: d.flute_len.max(45.0), shank_len: d.shank_len.max(20.0), ..d };
-        st.history.execute(&st.world, AddTool::new(&st.world, "DR-0600", d).expect("drill"));
-        let k = KindInfo::ALL.iter().position(|i| i.label == "Drill").expect("Drill");
-        let mut dp = operation::seed_params(k);
-        if let OpParams::Drill { break_through, .. } = &mut dp {
-            // Past the thread mill's lowest point.
-            *break_through = Some(3.0);
-        }
-        let op = CreateOperation::new(&st.world, "Drill0", "DR-0600", SrcRef::Entity("hole_on_pocket_wall".into()), dp).expect("drill op");
-        st.history.execute(&st.world, op);
-        st.detect_holes("Drill0");
-        st.drain_actions();
-        st.history.execute(&st.world, GenerateOperation::new(&st.world, "Drill0").expect("the drill generates"));
-    }
     let k = KindInfo::ALL.iter().position(|i| i.label == kind).expect("kind");
     let mut params = operation::seed_params(k);
     if let Some(t) = model::find_by_name(&st.world, tool).and_then(|e| model::tool_of(&st.world, &e)) {
@@ -87,8 +70,7 @@ fn posted_f(st: &State) -> Result<Vec<f64>, String> {
 
 fn shown_feed_posts(kind: &str, tool: &str) -> Option<String> {
     let mut h = page_of(job(tool), kind, tool);
-    // Bore and Thread post both feeds (the helix or the thread at Feed, the
-    // plunge at Plunge feed): both rows stand on the card, none is hidden.
+    // A Bore posts both feeds (the helix at Feed, the plunge at Plunge feed): both rows stand on the card, none is hidden.
     if kind != "Drill" {
         for row in ["Feed", "Plunge feed"] {
             if h.query_by_role_and_label(Role::SpinButton, row).is_none() {
@@ -118,12 +100,12 @@ fn shown_feed_posts(kind: &str, tool: &str) -> Option<String> {
     if kind == "Drill" {
         return (!fs.iter().any(|f| (f - 137.0).abs() < 1e-6)).then(|| format!("{kind}: the Feed typed on the page (137) is not an F the post writes: {fs:?}"));
     }
-    // Bore and Thread (coordinator, 23 Dec): each feed row the page shows
+    // A Bore: each feed row the page shows
     // stands as F in the file on the moves its label names - Feed on the
     // turns, Plunge feed on the way down - and no F in the file is missing
     // on the page.
     let (feed, plunge) = match &p {
-        OpParams::Bore { feed, plunge_feed, .. } | OpParams::Thread { feed, plunge_feed, .. } => (*feed, *plunge_feed),
+        OpParams::Bore { feed, plunge_feed, .. } => (*feed, *plunge_feed),
         _ => (f64::NAN, f64::NAN),
     };
     let e = model::find_by_name(&st.world, "Op").expect("op");
@@ -147,7 +129,7 @@ fn shown_feed_posts(kind: &str, tool: &str) -> Option<String> {
 
 #[test]
 fn the_feed_a_hole_page_shows_is_the_f_its_cycle_posts() {
-    let faults: Vec<String> = [("Drill", "DR-0600")].into_iter().filter_map(|(k, t)| shown_feed_posts(k, t)).collect();
+    let faults: Vec<String> = [("Drill", "DR-0600"), ("Bore", "EM-0400-2FL")].into_iter().filter_map(|(k, t)| shown_feed_posts(k, t)).collect();
     assert!(faults.is_empty(), "{faults:#?}");
 }
 

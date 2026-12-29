@@ -26,7 +26,7 @@ down to the **Assets** list and click one file. Ignore the two files named
 the number in its name.
 
 Intel Macs: there is no ready-made download yet; ask on
-[Discord](https://discord.gg/bBWjkAgX5).
+[Discord](https://discord.gg/XFPrDqday4).
 
 ## Windows
 

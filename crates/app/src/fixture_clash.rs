@@ -84,6 +84,11 @@ pub fn clash(body: &[Triangle], steel: &[Triangle]) -> Option<[f64; 3]> {
     Solid::new(body).clash(&Solid::new(steel), PENETRATION_MM)
 }
 
+/// Do two solids share a space? One that has no inside is judged by its box.
+pub(crate) fn meet(a: &Solid, b: &Solid) -> bool {
+    a.unread(b, PENETRATION_MM) || a.clash(b, PENETRATION_MM).is_some()
+}
+
 /// One body under judgement. Its mesh is indexed on first use, and once,
 /// however many bodies it is held against.
 pub(crate) struct Solid<'a> {

@@ -95,7 +95,7 @@ impl SetSetupWorkOffset {
                 CommandError::Invalid("the work offset to set must be one of G54..G59".to_owned())
             })?;
             model::find_by_name(world, &op_name).and_then(|e| {
-                let prev_op = model::operation_of(world, &e)?;
+                let prev_op = model::stored_operation_of(world, &e)?;
                 let mut next_op = prev_op.clone();
                 if let OpParams::Probe { set_wcs, .. } = &mut next_op.params {
                     *set_wcs = Some(next_wcs);

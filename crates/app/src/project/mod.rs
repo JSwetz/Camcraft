@@ -261,6 +261,7 @@ pub use wire::*;
 mod save;
 pub use save::{save, save_text};
 mod cache_codec;
+mod cache_load;
 // #3609: a project open read-only refuses a save over its own file.
 mod read_only;
 pub use read_only::refuse_read_only_save;
@@ -290,7 +291,8 @@ mod feed_start_settle;
 mod fidelity_migrate;
 mod pocket_adaptive_migrate;
 use apply::*;
-// #813: the load note for a machine embedded before #804.
+// The load notes for an embedded machine: before #804 (#813), and with no highest spindle speed (#9770).
+mod spindle_limit_note;
 mod swing_note;
 // #902: the v59 -> v60 rung - the document's unit is the program's.
 mod units_migrate;

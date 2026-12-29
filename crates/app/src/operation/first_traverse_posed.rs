@@ -47,7 +47,7 @@ fn tilts(a: &AxisLimits) -> bool {
     a.axis.is_none_or(|d| d[0].abs() > 1e-9 || d[1].abs() > 1e-9)
 }
 
-fn multi_axis(params: &OpParams) -> bool {
+pub(super) fn multi_axis(params: &OpParams) -> bool {
     let info = params.kind().info();
     info.section == Section::MultiAxis || info.mode == verify::Mode::Rotary
 }

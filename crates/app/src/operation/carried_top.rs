@@ -19,7 +19,7 @@ use flecs_ecs::prelude::World;
 
 use crate::geometry::{Point3, transform_point};
 use crate::stock::StockShape;
-use crate::stock_sim::CarryTurn;
+use crate::stock_sim::{CarryTurn, TiltRead};
 
 /// An axis-aligned box, `(min, max)`.
 type Bounds = (Point3, Point3);
@@ -91,7 +91,7 @@ impl Carried<'_> {
     /// read keeps its uncut block: too much stock is the safe side.
     pub(super) fn left(&self, uncut: &Uncut) -> Vec<Point3> {
         let Uncut::Block(block) = uncut else { return uncut.corners() };
-        match crate::rest::carried_stock_body(self.world, self.op_name, self.setup, self.tool_r, *block) {
+        match crate::rest::carried_stock_body(self.world, self.op_name, self.setup, self.tool_r, *block, TiltRead::Covering) {
             Ok(body) => body.map_or_else(Vec::new, |(mut bounds, dex)| {
                 if self.is_on_its_side() {
                     (bounds.0.z, bounds.1.z) = (block.0.z, block.1.z);

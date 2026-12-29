@@ -90,7 +90,7 @@ pub(super) struct Rest<'c, 'a> {
     /// The chords' grid broad phase (M13.7 cut order): with order a
     /// query can no longer stop at the first in-reach chord, so it walks
     /// only the chords that can reach its column.
-    index: CutIndex,
+    pub(super) index: CutIndex,
     /// The stock hidden under overhangs per plane (M13.7 B) - read by
     /// [`super::hidden`]; `None` is a failed slice, failing closed.
     pub(super) hidden_cache: RefCell<HashMap<u64, Option<Rc<super::hidden::Hidden>>>>,
@@ -385,7 +385,7 @@ impl<'c, 'a> Rest<'c, 'a> {
     /// fails the island test whatever its reach or move index, and above
     /// it every chord clears iff it reaches. Binary-searched over log
     /// probed planes, no clones (`island_holds`).
-    fn island_threshold(&self, q: Point2) -> usize {
+    pub(super) fn island_threshold(&self, q: Point2) -> usize {
         let cut = &self.cut;
         let mut lo = 0usize;
         let mut hi = cut.len();

@@ -100,6 +100,7 @@ pub(super) fn resolve_plan(
         return Err(GenError::Invalid("not a 2D Contour operation".into()));
     };
     super::contour_chain_rows::generation_check(world, src, params)?;
+    super::dxf_outline::refuse_broken_outline(world, src, super::dxf_outline::Cut::Contour(chain_overrides))?;
     let items = collect_chains(world, src, *tolerance, *side, *climb, chain_overrides)?;
     let mut region_loops = Vec::new();
     let mut closed_outer = 0usize;

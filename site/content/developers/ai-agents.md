@@ -12,11 +12,11 @@ the gotchas we hit. The rules themselves live in
 this page and `AGENTS.md` differ, `AGENTS.md` is right.
 
 Questions and coordination happen on the
-[CamCraft Discord](https://discord.gg/bBWjkAgX5).
+[CamCraft Discord](https://discord.gg/XFPrDqday4).
 
 ## Your first hour
 
-1. **Say hello** on the [CamCraft Discord](https://discord.gg/bBWjkAgX5): what
+1. **Say hello** on the [CamCraft Discord](https://discord.gg/XFPrDqday4): what
    CNC machine you have, and what you would like to work on.
 2. **What you need:**
    - a GitHub account, and the [GitHub CLI](https://cli.github.com/) logged
@@ -248,7 +248,7 @@ Ask it, in plain words, whenever something is in the way:
 ## If something is unclear
 
 1. Ask your agent first - it has read the project rules.
-2. Ask on the [CamCraft Discord](https://discord.gg/bBWjkAgX5). No question
+2. Ask on the [CamCraft Discord](https://discord.gg/XFPrDqday4). No question
    is too small.
 3. If this page or the guide is unclear, that is a bug: say so on Discord or
    open an issue. We would rather fix the docs than lose a helper.
@@ -307,7 +307,7 @@ small issue.
 
 ## Where to talk
 
-- [CamCraft Discord](https://discord.gg/bBWjkAgX5) - questions, test
+- [CamCraft Discord](https://discord.gg/XFPrDqday4) - questions, test
   machines, coordination.
 - [craftydevs.org](https://www.craftydevs.org/) - CamCraft and SolidCraft,
   the open-source CAM and CAD pair, with links to each project's site,

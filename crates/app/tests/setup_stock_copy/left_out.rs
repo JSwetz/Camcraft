@@ -147,7 +147,7 @@ fn an_old_copy_in_the_hold_of_a_left_out_setup_on_another_machine_is_held() {
             assert!(setup_stock::same_hold(&world, "Setup2", "Setup4"));
             let (origin, block) = rest::carried_stock_block(&world, "Last", Some("Setup4")).expect("a carry").expect("a block");
             assert_eq!(origin, "Setup1");
-            let (body, _) = rest::carried_stock_body(&world, "Last", Some("Setup4"), 25.0, block).expect("a body").expect("material");
+            let (body, _) = rest::carried_stock_body(&world, "Last", Some("Setup4"), 25.0, block, camcraft_app::stock_sim::TiltRead::Covering).expect("a body").expect("material");
             assert!((body.1.z - 39.5).abs() < 1e-6, "the block that Last meets: {}", body.1.z);
             posting::post_setup_unwritten(&world).expect_err("an old copy does not post");
         }

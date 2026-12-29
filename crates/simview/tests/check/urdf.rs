@@ -46,7 +46,7 @@ fn check_fails_a_urdf_machine_collision_without_the_generated_tag() {
 #[test]
 fn check_passes_a_urdf_machine_with_the_urdf_tag() {
     let m = Mill::new("pass");
-    let (code, out) = run(&m, "urdf-pass.nc", "", STOCK, &["--start", "-30,0,100"]);
+    let (code, out) = run(&m, "urdf-pass.nc", "", STOCK, &["--start", "-30,0,100", "--no-fixture"]);
     assert_eq!(code, Some(0), "{out}");
     assert!(out.contains("PASS        machine model: 5 moves: the spindle side clears the work side (judged on a URDF machine model)"), "{out}");
     assert!(out.contains("PASS        mechanical limits: 5 moves: "), "{out}");

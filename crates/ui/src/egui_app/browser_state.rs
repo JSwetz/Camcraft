@@ -6,6 +6,7 @@
 //! Apache-2.0 at the pinned rev; decision 655); no HSMWorks material.
 
 use egui::{Rect, Ui, pos2, vec2};
+use solidcraft_ui_kit::browser::NodeId;
 
 use super::icons::{Icon, IconSet};
 use super::tree_rows::Row;
@@ -49,6 +50,52 @@ pub(super) fn keep_room(ui: &Ui, last: f32, now: f32) {
     }
 }
 
+/// The accessible name and tooltip of a row's menu button.
+pub(crate) fn menu_label(name: &str) -> String {
+    format!("Actions of {name}")
+}
+
+/// Where the last frame kept the row under the pointer, and the row whose menu
+/// button was clicked.
+fn menu_key() -> egui::Id {
+    egui::Id::unique("camcraft.browser.row_menu")
+}
+
+/// The row under the pointer and the row whose menu opens now.
+pub(super) fn pointed(ui: &Ui) -> (Option<NodeId>, Option<NodeId>) {
+    ui.data(|d| d.get_temp(menu_key())).unwrap_or_default()
+}
+
+/// Keep both for the next frame, and draw it when one changed.
+pub(super) fn keep_pointed(ui: &Ui, last: (Option<NodeId>, Option<NodeId>), now: (Option<NodeId>, Option<NodeId>)) {
+    if now != last {
+        ui.data_mut(|d| d.insert_temp(menu_key(), now));
+        ui.ctx().request_repaint();
+    }
+}
+
+/// The menu button of the row under the pointer (flow design 2.3): three dots
+/// in the place of the state glyph, so no control of the row moves. True when
+/// it was clicked.
+pub(super) fn menu_button(ui: &Ui, id: NodeId, name: &str, eye: Rect, rect: Rect) -> bool {
+    let at = glyph_center(eye, rect);
+    let size = solidcraft_theme::Tokens::get().space_16;
+    // Never under the eye beside it.
+    let hit = Rect::from_center_size(at, vec2(size, eye.height())).intersect(Rect::everything_left_of(eye.left()));
+    let r = ui.interact(hit, ui.scope_id().with(("browser-menu", id)), egui::Sense::click()).on_hover_text(menu_label(name));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, menu_label(name)));
+    let t = solidcraft_theme::Tokens::get();
+    let ink = if r.hovered() { t.text } else { t.text_dim };
+    solidcraft_ui_kit::icons::paint_ink(&ui.painter().with_clip_rect(ui.clip_rect().intersect(rect)), Rect::from_center_size(at, vec2(size, size)), "dots", ink);
+    r.clicked()
+}
+
+/// The centre of the glyph slot, left of the row's eye.
+fn glyph_center(eye: Rect, rect: Rect) -> egui::Pos2 {
+    let mid = if eye.is_positive() { eye.center().y } else { rect.center().y };
+    pos2(eye.left() - solidcraft_theme::Tokens::get().space_4 - 6.0, mid)
+}
+
 /// Paint the state glyph of an operation row in the room that
 /// [`GLYPH_ROOM`] left, at the left of the row's eye.
 pub(super) fn paint_state(ui: &Ui, icons: &IconSet, state: &RowState, eye: Rect, rect: Rect) {
@@ -59,7 +106,7 @@ pub(super) fn paint_state(ui: &Ui, icons: &IconSet, state: &RowState, eye: Rect,
         (Tone::Quiet, Some(Icon::BadgeOk)) => t.form_success,
         _ => t.text_dim,
     };
-    let at = Rect::from_center_size(pos2(eye.left() - t.space_4 - 6.0, rect.center().y), vec2(14.0, 14.0));
+    let at = Rect::from_center_size(glyph_center(eye, rect), vec2(14.0, 14.0));
     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
     ui.painter().with_clip_rect(ui.clip_rect().intersect(rect)).image(tex.id(), at, uv, ink);
 }

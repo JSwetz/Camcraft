@@ -18,6 +18,9 @@ use super::{Client, tmp_dir};
 // set_fixture_fixed: a rotary job whose block stands still beside the work.
 #[path = "fixture_fixed.rs"]
 mod fixture_fixed;
+// The same on a tilting head: a saved job whose machine does not state what a rotary turns.
+#[path = "fixture_fixed_saved.rs"]
+mod fixture_fixed_saved;
 
 /// The twisted bar (laid on X) as ASCII STL.
 fn write_bar_stl(path: &std::path::Path) {

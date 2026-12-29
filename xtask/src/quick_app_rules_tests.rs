@@ -1,4 +1,5 @@
-//! #8915: a change of the commands or of the post gate runs the whole app suite and the UI lib tests.
+//! #8915: a change of the commands or of the post gate selects the whole app suite and the UI lib tests.
+//! The wide plan runs them, and the PR plan leaves them to it by name (#3557).
 //! Each other app change stays with the suites that its Gate maps name.
 //! Provenance: the file list of #8726 and the red tests of #8897.
 
@@ -13,10 +14,10 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(Path::to_path_buf).unwrap_or_default()
 }
 
-fn planned(changed: &[&str]) -> Plan {
+fn planned(changed: &[&str], wide: bool) -> Plan {
     let changed: Vec<String> = changed.iter().map(|f| (*f).to_string()).collect();
     let diff = Diff { changed: &changed, untracked: &[], hunks: &|_| Vec::new(), before: &|_| None };
-    let Ok(Quick::Plan(p)) = quick::plan(&root(), &diff, false) else { panic!("{changed:?} did not plan") };
+    let Ok(Quick::Plan(p)) = quick::plan_with(&root(), &diff, false, wide) else { panic!("{changed:?} did not plan") };
     p
 }
 
@@ -58,13 +59,28 @@ const RED_8897: [&str; 6] =
 
 #[test]
 fn the_diff_of_8726_runs_each_suite_that_went_red_after_its_merge() {
-    let p = planned(&DIFF_8726);
+    let p = planned(&DIFF_8726, true);
     for s in RED_8897 {
         assert!(whole(&p, &format!("app suites: {s}")), "{s} is not in the plan as a whole suite");
     }
     assert!(whole(&p, "ui suites: lib"), "the red UI test is in no named reader");
     assert!(whole(&p, "app suites: lib"));
     assert_eq!(suites(&p), every_suite(), "the whole app suite");
+}
+
+/// The PR plan of the same diff is small, and it names what it does not run: no silent hole.
+#[test]
+fn the_pull_request_plan_of_8726_names_the_suites_that_it_leaves() {
+    let p = planned(&DIFF_8726, false);
+    let (got, all) = (suites(&p), every_suite());
+    assert!(got.len() < all.len() / 2, "{} of {} suites", got.len(), all.len());
+    assert!(whole(&p, "app suites: lib") && step(&p, "ui suites: lib").is_none());
+    let line = p.notes.iter().find(|n| n.contains("(#8915)") && n.contains("NOT RUN")).expect("the line of the group");
+    assert!(line.contains("the whole UI lib suite") && line.contains(super::super::wide::LEFT), "{line}");
+    let names = p.notes.iter().find(|n| n.contains("NOT RUN, together")).expect("the names");
+    for s in RED_8897.iter().filter(|s| !got.contains(**s)) {
+        assert!(names.split(' ').any(|w| w == format!("app:{s}")), "{s} is not run and not named");
+    }
 }
 
 /// The whole-suite step does not run ignored tests: a changed one keeps its own step with `--heavy`, and
@@ -79,7 +95,7 @@ fn a_changed_ignored_test_stays_in_the_plan_beside_the_whole_suites() {
     let before = |f: &str| (f == file).then(|| text.clone());
     let diff = Diff { changed: &changed, untracked: &[], hunks: &hunks, before: &before };
     for heavy in [true, false] {
-        let Ok(Quick::Plan(p)) = quick::plan(&root(), &diff, heavy) else { panic!("no quick plan") };
+        let Ok(Quick::Plan(p)) = quick::plan_with(&root(), &diff, heavy, true) else { panic!("no quick plan") };
         assert!(whole(&p, "app suites: rotary_field_parity"), "heavy {heavy}");
         let own = p.steps.iter().filter(|s| s.args.iter().any(|a| a == "--ignored") && s.args.iter().any(|a| a.ends_with(name))).count();
         assert_eq!(own, usize::from(heavy), "heavy {heavy}: the step of the ignored test");
@@ -90,7 +106,7 @@ fn a_changed_ignored_test_stays_in_the_plan_beside_the_whole_suites() {
 
 /// The rule alone, without the Gate maps: a whole plan takes seconds.
 fn ruled(file: &str) -> super::Picks {
-    let mut p = super::Picks::default();
+    let mut p = super::Picks { wide: true, ..super::Picks::default() };
     super::map(&root(), &[file.to_string()], &mut p);
     p
 }
@@ -112,7 +128,7 @@ fn an_app_change_beside_them_stays_small() {
         assert!(p.whole.is_empty() && p.libs.is_empty() && p.why.is_empty(), "{f}");
     }
     // The file of #8726 that is no command, through the whole plan.
-    let p = planned(&["crates/app/src/plate/mount.rs"]);
+    let p = planned(&["crates/app/src/plate/mount.rs"], false);
     let got = suites(&p);
     assert!(!got.is_empty() && got.len() < every_suite().len() / 2, "{} suites", got.len());
     assert!(step(&p, "ui suites: lib").is_none(), "the whole UI lib suite");

@@ -34,10 +34,16 @@ pub(super) fn is_turning_op(op: &Operation, lathe: Option<&LatheClearance>) -> b
 /// Why an op that the gate judges along a turning chain (#1973, an A cradle
 /// carrying a C platter) is not checked here, or None. The distances of this
 /// report read one rotary line at most, so on a chain they are not those of
-/// the machine; a chain that the gate refuses is not checked either.
+/// the machine; a chain that the gate refuses is not checked either. The
+/// same holds for a table that turns under a tilting head (#9778).
 pub(super) fn chain_not_checked(world: &World, e: &Entity, op: &Operation, path: &ClPath, label: &str) -> Option<String> {
     match crate::fixture::turning_chain_at(world, Some(e), op, path) {
-        Ok(None) => None,
+        Ok(None) if crate::fixture::workholding_for(world, op.setup.as_deref()).1.is_empty() => None,
+        Ok(None) => match crate::fixture_table_head::machine_path_of(world, op, path) {
+            Ok(None) => None,
+            Ok(Some(_)) => Some(format!("{label}: clearance under a turning table and a tilting head is not computed (the post gate judges the fixtures that stand still at the posted table angle)")),
+            Err(why) => Some(format!("{label}: {why}")),
+        },
         Ok(Some(_)) => Some(format!("{label}: clearance on nested rotaries is not computed (the post gate judges the turning chain)")),
         Err(why) => Some(format!("{label}: {why}")),
     }

@@ -95,7 +95,7 @@ function trim(s) {
   return s === "-0" ? "0" : s;
 }
 function fu(v) { return has(v) ? trim(Number(v).toFixed(3)) : "0"; }
-function ff(v) { return has(v) && v > 0 ? String(Math.round(v)) : "0"; }
+function ff(v) { return has(v) && v > 0 ? trim(Number(v).toFixed(3)) : "0"; }  // #9426: the mm feed keeps three decimals, the step fu() writes for coordinates
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; } // integer word
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
 function fw(v) { return has(v) ? "F" + ff(v) : ""; }

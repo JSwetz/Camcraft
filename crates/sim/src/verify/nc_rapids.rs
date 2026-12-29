@@ -13,6 +13,8 @@ mod nc_cut;
 use nc_cut::cut;
 #[path = "nc_plunge.rs"]
 mod nc_plunge;
+#[path = "nc_stair.rs"]
+mod nc_stair;
 pub use nc_plunge::{PlungeChain, PlungeFault, PlungeTool};
 
 /// Maximum 3D stations sampled along one rapid segment before failing closed,

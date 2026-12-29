@@ -11,7 +11,8 @@
 //! block is judged on its URDF model (#3641): each finding and each pass
 //! says "judged on a URDF machine model". Else the part tree is mapped to
 //! the generated model of #2584, and each says "judged on a generated
-//! model": its bodies are loose.
+//! model": its bodies are loose. A part of a generated model that has no
+//! body is named as not judged, and the check then gives no pass (#9517).
 //! Provenance: ISO 841 axis nomenclature; the model is
 //! `camcraft_sim::machine_model`; the body test is the separating axis
 //! theorem (`sat`).
@@ -22,8 +23,8 @@ use camcraft_post::machine::{MovingSide, PartKind, TreePart};
 use camcraft_sim::cl::Move;
 use camcraft_sim::geometry::Point3;
 use camcraft_sim::machine_model::{
-    generate, spec_of_tree, Body, BodyKind, BodySource, JointKind, MachineModel, SpindleSpec, ToolStationSpec, TreeKind, TreeRow, TreeSide,
-    TreeSpec,
+    generate, spec_of_tree, Body, BodyKind, BodySource, JointKind, MachineModel, MachineSpec, PartSpec, SpindleSpec, ToolStationSpec, TreeKind,
+    TreeRow, TreeSide, TreeSpec,
 };
 
 use super::frames::span;
@@ -89,6 +90,9 @@ pub struct Posable<'a> {
     pub head: Vec<bool>,
     keys: Keys,
     pub source: BodySource,
+    /// One sentence for each part of a generated model that has no body
+    /// (#9517): the check does not judge a contact with such a part.
+    unmade: Vec<String>,
 }
 
 impl Posable<'_> {
@@ -118,8 +122,25 @@ impl Posable<'_> {
     /// This model, owning its bodies.
     #[must_use]
     pub fn into_owned(self) -> Posable<'static> {
-        Posable { model: Cow::Owned(self.model.into_owned()), head: self.head, keys: self.keys, source: self.source }
+        Posable { model: Cow::Owned(self.model.into_owned()), head: self.head, keys: self.keys, source: self.source, unmade: self.unmade }
     }
+}
+
+/// One sentence for each part of the generated `model` of `spec` that has no
+/// steel body (#9517). The tool envelope is the room of a tool, not steel:
+/// the check does not judge it, so it does not count as a body and a missing
+/// one gets no sentence.
+fn unmade(model: &MachineModel, spec: &MachineSpec, head: &[bool]) -> Vec<String> {
+    let steel = |part: usize| model.bodies.iter().any(|b| b.part == part && b.kind != BodyKind::ToolEnvelope);
+    let sentence = |(i, part): (usize, &PartSpec)| {
+        let id = &part.id;
+        match (part.spindle.is_some(), head.get(i).copied().unwrap_or(false)) {
+            (true, _) => format!("part {id} has no spindle body: the spindle is not judged against the work side"),
+            (false, true) => format!("part {id} has no body: it is not judged against the work side"),
+            (false, false) => format!("part {id} has no body: the spindle side is not judged against it"),
+        }
+    };
+    spec.parts.iter().enumerate().filter(|(i, _)| !steel(*i)).map(sentence).collect()
 }
 
 /// The model of `m` that `check` judges on, or why there is none (the
@@ -139,13 +160,15 @@ pub fn posable(m: &MachineFile) -> Result<Posable<'_>, String> {
             return Err(format!("{}: {why}", m.name));
         };
         let keys: Keys = u.letters.iter().map(|l| (l.clone(), urdf::program_axis(l).map(|k| (k, 1.0)))).collect();
-        return Ok(Posable { model: Cow::Borrowed(&u.model), head, keys, source: BodySource::Urdf });
+        // A link with no shape is usual in a URDF file (a frame): no link is named.
+        return Ok(Posable { model: Cow::Borrowed(&u.model), head, keys, source: BodySource::Urdf, unmade: Vec::new() });
     }
     if m.tree.parts.is_empty() {
         return Err(format!("{} states no part tree (kinematics.default.parts): no model is generated", m.name));
     }
     let TreeSpec { spec, drives, head_side } = spec_of_tree(&rows(m)).map_err(|e| format!("{}: {e}", m.name))?;
     let model = generate(&spec)?;
+    let missing = unmade(&model, &spec, &head_side);
     let keys: Keys = spec
         .parts
         .iter()
@@ -153,7 +176,7 @@ pub fn posable(m: &MachineFile) -> Result<Posable<'_>, String> {
         .filter(|(part, _)| part.joint != JointKind::Fixed)
         .map(|(part, d)| (part.id.clone(), *d))
         .collect();
-    Ok(Posable { model: Cow::Owned(model), head: head_side, keys, source: BodySource::Generated })
+    Ok(Posable { model: Cow::Owned(model), head: head_side, keys, source: BodySource::Generated, unmade: missing })
 }
 
 /// Judge each section whose origin is given on the model of `m` ([`posable`]).
@@ -283,6 +306,10 @@ fn judge_move(p: &Posable, convex: &[bool], mv: &Move, o: [f64; 3]) -> Result<Op
 fn sweep(program: &Program, m: &MachineFile, p: &Posable, report: &mut Report) {
     let (model, head, source) = (&*p.model, &p.head, p.source);
     let steel = |b: &Body, side: bool| head.get(b.part).copied() == Some(side) && b.kind != BodyKind::ToolEnvelope;
+    // #9517: the moves are judged on the bodies that the model has; a part with none is named.
+    for what in &p.unmade {
+        report.not_judged(CHECK, &format!("{}: {what}", m.name));
+    }
     if !model.bodies.iter().any(|b| steel(b, true)) || !model.bodies.iter().any(|b| steel(b, false)) {
         return report.not_judged(CHECK, &format!("{}: the model has no steel body on the spindle side or on the work side (see the notes)", m.name));
     }
@@ -347,7 +374,8 @@ fn sweep(program: &Program, m: &MachineFile, p: &Posable, report: &mut Report) {
     if unproved > UNPROVED_SHOWN {
         report.not_judged(CHECK, &format!("{} more moves: a convex hull meets and the contact is not judged", unproved - UNPROVED_SHOWN));
     }
-    if judged > 0 && found == 0 && unproved == 0 {
+    // A pass says that the two sides are clear: it needs a body on each part.
+    if judged > 0 && found == 0 && unproved == 0 && p.unmade.is_empty() {
         report.pass(CHECK, &format!("{judged} moves: the spindle side clears the work side ({})", source.judged_on()));
     }
 }

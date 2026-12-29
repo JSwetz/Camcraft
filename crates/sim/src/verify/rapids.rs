@@ -161,10 +161,16 @@ pub(super) fn rapids_in_stock(
                     let read = if in_stock(q) { tip < rest.surface_before(q, i) - cx.z_tol } else { past(q, i, tip, m.from.z) };
                     read || in_bar(q, tip, i)
                 };
-                if down && samples(a).any(under) {
+                let hit = down
+                    && (samples(a).any(under)
+                        || (!crate::stop::cut_short()
+                            && sliced
+                                .as_ref()
+                                .is_some_and(|s| s.uncut_in_capsule(rest, cutter, a, a, (m.to.z, m.from.z, d), i))));
+                if hit {
                     warns.push(Warning::RapidInStock { at: i });
                 }
-                if rest.law_failed() {
+                if rest.law_failed() || crate::stop::cut_short() {
                     return;
                 }
                 continue;
@@ -199,6 +205,9 @@ pub(super) fn rapids_in_stock(
                 });
             let bad = marched
                 || (!above && super::rapids_capsule::uncut_in_capsule(rest, cutter, a, b, low, d, i))
+                || (!above
+                    && !crate::stop::cut_short()
+                    && sliced.as_ref().is_some_and(|s| s.uncut_in_capsule(rest, cutter, a, b, (low, f64::INFINITY, d), i)))
                 || (!crate::stop::cut_short() && rest.hidden_along(a, b, low, d, i));
             if rest.law_failed() || crate::stop::cut_short() {
                 return; // #9318: a read that the job's stop ended is no verdict

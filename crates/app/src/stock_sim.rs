@@ -140,7 +140,7 @@ fn simulate_program(
     // earlier setups left, carried through the transform between them
     // (`carry`); two setups holding it alike keep the M3.2 A clip. The
     // verdict is read in the frame of the setup the program ends in.
-    let mut walked = carry::walk(world, &planned, Vec::new(), None, for_post, f64::INFINITY)?;
+    let mut walked = carry::walk(world, &planned, Vec::new(), (None, TiltRead::Exact), for_post, f64::INFINITY)?;
     let model_facets = if walked.spanned {
         crate::setup_align::parts_facets_in(world, walked.frame.as_deref())
     } else {

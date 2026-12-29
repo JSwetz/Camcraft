@@ -156,3 +156,10 @@ fn opening_help_closes_the_file_popup() {
     );
     assert_eq!(tops(&h, Role::Button, "Quit"), before_quit, "File closes");
 }
+
+/// The control `label`, scrolled into the pane first.
+pub(super) fn scrolled<'h>(h: &'h mut H, label: &'h str) -> egui_kittest::Node<'h> {
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(4);
+    h.get_by_label(label)
+}

@@ -26,7 +26,7 @@ pub struct SketchChainInfo {
     pub layer: String,
     pub closed: bool,
     /// Natural `Side::Auto` side (`Some(Outside | Inside)`) for unambiguous closed chains,
-    /// `None` for open chains or ambiguous closed chains.
+    /// `None` for open chains, ambiguous closed chains and those in a broken outline.
     pub auto_side: Option<Side>,
 }
 
@@ -176,8 +176,10 @@ pub fn sketch_chain_infos_fresh(world: &World, src: &SrcRef) -> Vec<SketchChainI
         return Vec::new();
     }
     let mut infos = Vec::new();
+    let mut auto = super::dxf_outline::AutoSides::default();
     let _ = visit_src_chains(world, src, |entity_name, _, chain, label| {
-        let auto_side = chain.nesting().and_then(|res| {
+        let sure = chain.nesting().filter(|_| auto.unsure(world, entity_name, chain.id()).is_none());
+        let auto_side = sure.and_then(|res| {
             res.as_ref().ok().map(|n| match n.role {
                 LoopRole::Outer => Side::Outside,
                 LoopRole::Hole => Side::Inside,
@@ -205,6 +207,7 @@ pub(super) fn collect_chains(
     overrides: &[ChainOverride],
 ) -> Result<Vec<ResolvedSketchChain>, GenError> {
     let mut out: Vec<ResolvedSketchChain> = Vec::new();
+    let mut auto = super::dxf_outline::AutoSides::default();
     visit_src_chains(world, src, |entity_name, pose_opt, chain, label| {
         let Some(pose) = pose_opt else {
             return Err(GenError::Invalid(format!(
@@ -273,15 +276,21 @@ pub(super) fn collect_chains(
         } else {
             natural_auto = true;
             if let Some(nest) = chain.nesting() {
-                match nest {
-                    Ok(n) => {
+                let unsure = nest.is_ok().then(|| auto.unsure(world, entity_name, chain_id)).flatten();
+                match (nest, unsure) {
+                    // #9580: the nesting does not know an outline that is broken.
+                    (Ok(_), Some(why)) => {
+                        let way_out = super::dxf_outline::SIDE_WAY_OUT;
+                        auto_role_err = Some(format!("{label}: cannot determine inside vs outside automatically ({why}) - {way_out}"));
+                    }
+                    (Ok(n), None) => {
                         parent = n.parent;
                         eff_side = Some(match n.role {
                             LoopRole::Outer => Side::Outside,
                             LoopRole::Hole => Side::Inside,
                         });
                     }
-                    Err(e) => {
+                    (Err(e), _) => {
                         auto_role_err = Some(format!(
                             "{label}: cannot determine inside vs outside automatically ({e}) - set a per-chain side override"
                         ));

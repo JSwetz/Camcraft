@@ -7,6 +7,11 @@ skill and this layer disagree, this layer is correct.
 
 ### Review law
 
+- **What a review is for.** A review is an attempt to find what is wrong with
+  the change. The reviewer tries a case that the author did not try. The
+  evidence table shows what the reviewer tried: a full table is not the goal,
+  and a green run of the author's tests alone finds no new defect. This rule
+  adds no condition to **Only collaborators' reviews count**.
 - **Only collaborators' reviews count.** A collaborator is an account with
   write access to `NeoTech/Camcraft`: `gh api
   repos/NeoTech/Camcraft/collaborators --jq '.[] | select(.permissions.push)
@@ -98,8 +103,8 @@ skill and this layer disagree, this layer is correct.
     - Class SAME and class MECHANICAL need no run of a test. Class DELTA
       needs the runs that **Heavy lanes at review** gives it, on the new
       head.
-    - A train needs no review of its riders and no suite (**Train
-      check**).
+    - A train needs no review of its riders. Its one suite run is the
+      **Wide run** (**Train check**).
   - A `P1` PR is a PR that GitHub links to a `P1` issue
     (`closingIssuesReferences`), or whose body or commits have `Fixes #N`
     or `Refs #N` of an issue that has `P1`, or had it when the PR opened

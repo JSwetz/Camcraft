@@ -58,7 +58,7 @@ fn model_rows(state: &State) -> Vec<(String, usize, Leaf)> {
 fn tree_click(label: &str) -> Vec<Act> {
     let rows = vec![tree_rows::Row {
         label: "Assembly".into(),
-        suffix: String::new(),
+        suffix: String::new(), subtitle: String::new(),
         kind: tree_rows::Kind::ModelGroup(false),
         icon: None,
         state: None, live: None, mark: None,
@@ -104,8 +104,8 @@ fn model_rows_put_groups_then_stored_members_then_ungrouped_models() {
             ("Second".into(), 1, Leaf::ModelGroup(second)),
             ("A".into(), 2, Leaf::Model("A".into())),
             ("C".into(), 1, Leaf::Model("C".into())),
-            ("Fixture".into(), 1, Leaf::Model("Fixture".into())),
         ],
+        "D39 (owner, 22 Dec): a fixture is never among the Models",
     );
     let (rows, leaves) = browser_rows(&state);
     let fixture = leaves
@@ -126,10 +126,7 @@ fn group_row_click_targets_only_group_and_disclosure_has_its_own_hit() {
     state.drain_actions();
     super::super::browser_pane::click(&mut state, Leaf::ModelGroup(key.clone()));
     assert_eq!(state.pane_target(), UiTarget::ModelGroup(key.clone()));
-    assert!(
-        matches!(state.pending.back(), Some(CommandKind::Select(Some(selected))) if selected == &key),
-        "a group click selects only the group entity"
-    );
+    assert_eq!(state.selected_names(), [key.as_str()], "a group click selects only the group entity");
     state.drain_actions();
     assert_eq!(state.selected_names(), vec![key]);
 

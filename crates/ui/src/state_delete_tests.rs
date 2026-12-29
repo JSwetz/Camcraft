@@ -108,7 +108,7 @@ fn a_model_that_nothing_uses_is_deleted_and_undo_restores_it() {
     run(&mut state, CommandKind::Select(Some("spare".into())));
     run(&mut state, CommandKind::DeleteSelected);
     assert!(!has(&state, "spare"), "{}", *state.status);
-    assert_eq!(*state.status, "deleted 1 model(s)");
+    assert_eq!(*state.status, "deleted spare");
     run(&mut state, CommandKind::Undo);
     assert!(has(&state, "spare") && has(&state, "part") && has(&state, "Face1"));
 }
@@ -153,7 +153,7 @@ fn deleting_the_last_part_of_a_program_says_the_gouge_check_will_not_run() {
     run(&mut state, CommandKind::Select(Some("part".into())));
     run(&mut state, CommandKind::DeleteSelected);
     assert!(!has(&state, "part"), "{}", *state.status);
-    assert_eq!(*state.status, format!("deleted 1 model(s): {line}"));
+    assert_eq!(*state.status, format!("deleted part: {line}"));
 }
 
 #[test]

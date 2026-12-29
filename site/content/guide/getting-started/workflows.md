@@ -40,13 +40,13 @@ More: [Operations](@/guide/operations/_index.md).
 
 1. Set up the first side as above: **Face**, then **Contour** around the
    outside, leaving the stock you want to keep for the final pass.
-2. Setup > **Setups** > **New setup**, with **Carry stock and WCS over**
-   ticked. The new setup starts from a copy of the first one's stock and
+2. In the menu of the setup, click **New setup with this stock and work
+   zero**. The new setup starts from a copy of the first one's stock and
    work offset.
 3. Re-place the stock and work offset to describe the flipped block (the
-   setup's Settings page has the alignment, including flips such as
+   Work zero group has the alignment under Advanced, including flips such as
    **Flip over X**).
-4. On the new setup's Settings page, set the stock source to what the first
+4. In the new setup's Stock group, set the stock source to what the first
    setup leaves behind, so verification sees the faced and profiled block.
 5. Add **Face** to the final thickness. **Generate**, **Simulate**.
 6. **Post** writes the program for each setup. CamCraft refuses a carried

@@ -39,6 +39,7 @@ mod rotary_flow_spiral;
 mod rotary_guided;
 #[path = "operations/rotary_parallel_non_round.rs"] mod rotary_parallel_non_round; // #7175
 #[path = "operations/rotary_contour_non_round.rs"] mod rotary_contour_non_round; // #7175
+#[path = "operations/rotary_contour_holder.rs"] mod rotary_contour_holder; // #9098
 #[path = "operations/rotary_flow_no_arc_on_a.rs"] mod rotary_flow_no_arc_on_a;
 #[path = "operations/rotary_flow_lean.rs"]
 mod rotary_flow_lean; // #7342
@@ -87,6 +88,9 @@ mod thread_bore_mouth;
 mod rotary_flow_exit;
 #[path = "operations/contour_dive_stock.rs"]
 mod contour_dive_stock;
+// #9441: no declared stock - the part's own metal above Top of Part is read by law (d4).
+#[path = "operations/no_stock_plunge_9441.rs"]
+mod no_stock_plunge_9441;
 #[path = "operations/contour_helix_floor.rs"]
 mod contour_helix_floor;
 #[path = "operations/circular_vault_helix.rs"]

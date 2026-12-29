@@ -12,6 +12,8 @@ mod script_brother_hs_wire;
 mod script_carvera;
 mod script_centroid_lathe;
 mod script_centroid_mill;
+#[path = "script_centroid/cycle_retract.rs"]
+mod script_centroid_cycle_retract;
 #[path = "script_centroid/dry_run.rs"]
 mod script_centroid_dry_run;
 #[path = "script_centroid/refusals.rs"]

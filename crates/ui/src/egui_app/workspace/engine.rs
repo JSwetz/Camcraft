@@ -49,8 +49,9 @@ pub(super) const MIN_HEIGHT: f32 = 120.0;
 pub(super) const MAX_HEIGHT: f32 = 4000.0;
 /// The default widths of the two side cards: the old split's share at the
 /// 1366 pt reference window (the old setups' own widths there), so each
-/// page keeps its width (#5228).
-pub(super) const BROWSER_WIDTH: f32 = 229.0;
+/// page keeps its width (#5228). Flow slice 10: the Browser is 17 pt wider, so
+/// a usual operation name stands whole beside its state glyph and its eye.
+pub(super) const BROWSER_WIDTH: f32 = 246.0;
 pub(super) const PROPERTIES_WIDTH: f32 = 296.0;
 const DEFAULT_HEIGHT: f32 = 600.0;
 /// The Issues card (#5503): header, tab row and three rows high; the host's

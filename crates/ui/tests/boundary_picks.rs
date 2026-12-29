@@ -70,7 +70,7 @@ fn block_state() -> State {
     let e = model::find_by_name(&state.world, "Face1").expect("op");
     let op = model::operation_of(&state.world, &e).expect("op");
     state.op_ui = OpUi::from_op("Face1", &op);
-    state.ui_target = UiTarget::Operation("Face1".into());
+    state.show(UiTarget::Operation("Face1".into()));
     state
 }
 

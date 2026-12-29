@@ -48,8 +48,19 @@ pub(super) const PICKING_ON: &str = "Click the model to add or remove geometry";
 /// when a viewport click can edit the selection (the Geometry tab, or a
 /// pick row armed). A tab with no pick control draws nothing. The
 /// selection stays locked (`op_pick_locked`); only the line is gone.
-pub(super) fn pick_mode_line(ui: &mut Ui, state: &State) {
+pub(super) fn pick_mode_line(ui: &mut Ui, state: &mut State) {
     if crate::interact::op_pick_locked(state) {
+        return;
+    }
+    // A click for an operation of another setup is refused: the page says it before.
+    if let Some(why) = crate::pick_home::other_setup(state) {
+        super::error_text::error_text(ui, super::colorvision::text_inks(ui, &state.session_prefs).warn, &why);
+        // What the radio of the setup does; the operation stays open.
+        if let Some(setup) = crate::pick_home::setup_to_activate(state)
+            && super::layout::button(ui, format!("Make {setup} active")).on_hover_text("The picks in the view work then").clicked()
+        {
+            super::browser_pane::focus(state, &setup);
+        }
         return;
     }
     list_row(ui, RichText::new(PICKING_ON).strong());

@@ -30,13 +30,15 @@ fn normalize(path: &Path) -> PathBuf {
     out
 }
 
+/// Adds the readers of each changed fixture. Returns the changed fixtures that have a reader.
 pub fn map(
     root: &Path,
     changed: &[String],
     libs: &mut BTreeSet<String>,
     whole: &mut BTreeSet<String>,
     why: &mut BTreeMap<String, String>,
-) -> Result<(), String> {
+) -> Result<BTreeSet<String>, String> {
+    let mut read = BTreeSet::new();
     if changed.iter().any(|p| {
         p.starts_with("crates/app/src/geometry/import/")
             || p.starts_with("crates/kernel/src/solidcraft/")
@@ -67,7 +69,7 @@ pub fn map(
         })
         .collect();
     if inputs.is_empty() {
-        return Ok(());
+        return Ok(read);
     }
     // A plain text path scan is conservative. It does not try to interpret test I/O.
     let quoted = scan::re(r#""([^"\r\n]+)""#)?;
@@ -107,19 +109,13 @@ pub fn map(
                         source.path.parent().unwrap_or(root),
                     ] {
                         let reference = normalize(&base.join(path));
-                        if let Some((file, _)) = inputs.iter().find(|(_, input)| {
-                            reference.starts_with(input) || input.starts_with(&reference)
-                        }) {
-                            hit = Some((*file).clone());
-                            break;
+                        for (file, input) in &inputs {
+                            if reference.starts_with(input) || input.starts_with(&reference) {
+                                hit.get_or_insert_with(|| (*file).clone());
+                                read.insert((*file).clone());
+                            }
                         }
                     }
-                    if hit.is_some() {
-                        break;
-                    }
-                }
-                if hit.is_some() {
-                    break;
                 }
             }
             if let Some(file) = hit {
@@ -136,5 +132,5 @@ pub fn map(
             }
         }
     }
-    Ok(())
+    Ok(read)
 }

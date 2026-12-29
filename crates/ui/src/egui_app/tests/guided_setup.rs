@@ -37,8 +37,9 @@ fn disabled(h: &H, label: &str) -> bool {
 }
 
 fn open(h: &mut H, normal: &str) {
-    crate::actions::target(&mut h.state_mut().state, UiTarget::Setups);
+    h.state_mut().state.close_property_editor();
     h.run_steps(3);
+    click(h, crate::egui_app::setup_home::MENU_NAME);
     assert!(
         !disabled(h, normal),
         "the ordinary creation action stays available"

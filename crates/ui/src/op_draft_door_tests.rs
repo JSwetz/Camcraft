@@ -206,6 +206,7 @@ fn the_commands_that_read_the_document_wait_for_the_page_and_the_others_do_not()
         (CommandKind::GenerateOperation("Rough".into()), "not generated"),
         (CommandKind::GenerateOperationDraft("Rough".into()), "not generated"),
         (CommandKind::RegenerateAll, "not regenerated"),
+        (CommandKind::RegenerateSetup(None), "not regenerated"),
         (CommandKind::RegenerateProgram, "not regenerated"),
         (CommandKind::NewDocument, "the document stays open"),
         (CommandKind::OpenProjectDialog, "the document stays open"),

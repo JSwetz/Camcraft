@@ -14,7 +14,7 @@
 use camcraft_app::commands::{CreateSetup, DeleteSetup, ImportModel};
 use camcraft_app::{setup, setup_mount, stock_proposal};
 
-use crate::state::{ErrorScope, State};
+use crate::state::{ErrorScope, SetupPage, State, UiTarget};
 
 impl State {
     /// The first setup of the blank document that File > New shows
@@ -75,9 +75,17 @@ impl State {
             }
         }
         let from = setup::active(&self.world).filter(|_| carry);
+        let had = setup::names(&self.world).len();
         self.create_setup(None, from.as_deref());
         self.history.commit_group();
         self.doc_version += 1;
+        // The page of the setup before is of a setup that is not active any more.
+        if setup::names(&self.world).len() > had
+            && matches!(self.ui_target, UiTarget::SetupNode(..))
+            && let Some(new) = setup::active(&self.world)
+        {
+            self.land_on(UiTarget::SetupNode(new, SetupPage::Settings));
+        }
     }
 
     /// Land the import `command`, and put a proposed stock around the first

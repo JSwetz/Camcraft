@@ -15,10 +15,13 @@ use crate::model;
 mod group;
 #[path = "posting_agie_separation.rs"]
 mod separation;
+#[path = "posting_agie_solid.rs"]
+mod solid;
 
 pub use separation::{SeparationGap, SeparationInputs, separation_gap, separation_gap_of, separation_inputs};
 
 pub(crate) use camcraft_post::agie::{AgieJob, AgieSide, MAX_PUNCH_WORKS, Quality};
+use camcraft_post::agie::AgieWork;
 pub use camcraft_post::agie::valid_name;
 
 /// The registry name of the Agie Wire EDM post, the one place it is spelled (#3537, #4000).
@@ -78,6 +81,16 @@ struct Checked {
     jobs: Vec<AgieJob>,
     quality: Quality,
     separation: f64,
+}
+
+/// The job for the writer. The checks and the post read it here, so the two judge one job.
+fn work<'a>(round: &'a Option<(AgieJob, crate::operation::AgieSketch)>, jobs: &'a [AgieJob], quality: Quality) -> AgieWork<'a> {
+    match (round, quality, jobs) {
+        (Some((job, crate::operation::AgieSketch::Punch(shape))), ..) => AgieWork::Round(job, shape),
+        (Some((job, crate::operation::AgieSketch::Die(walls))), ..) => AgieWork::Opening(job, walls),
+        (None, Quality::Ccb035 | Quality::Ccd030 | Quality::Ccd070, [job]) => AgieWork::Punch(job, quality),
+        _ => AgieWork::Works(jobs),
+    }
 }
 
 /// #8829: the first operation, in program order, whose setup reference names
@@ -198,6 +211,9 @@ fn checked(
         _ => None,
     };
     let jobs = if round.is_some() { Vec::new() } else { group::jobs(world, &operations)? };
+    // #9435: the arcs of an opening in a solid are written as arcs, as those of a drawing.
+    let (solid, straight) = solid::opening(world, &operations, &jobs);
+    let round = round.or(solid);
     // The control checked CCB035 on one 20 mm polygon punch only (#2966), and
     // CCD030 and CCD070 on one 40 mm polygon punch only (#2986).
     let qualities = operations
@@ -227,6 +243,12 @@ fn checked(
         }
         [] => return Err("An Agie Wire EDM job requires an active Wire Contour operation".into()),
     };
+    // #9685: build the files as the post does and write nothing, so the hold and `verify` give
+    // each refusal of the writer. The job name and the destination are left to the post.
+    work(&round, &jobs, quality).check().map_err(|why| match straight {
+        Some(arcs) => format!("{why}. {arcs}"),
+        None => why,
+    })?;
     let options = super::program_options_for_script(
         world,
         super::builtin_post_text(POST)?,
@@ -254,31 +276,13 @@ pub(super) fn post(
 ) -> Result<Posted, Refusal> {
     let Checked { report, round, jobs, quality, separation } = checked(world, Some(dest), extra, super::verification_report)?;
     let name = job_name(dest)?;
-    let (bundle, works) = match &round {
-        Some((job, crate::operation::AgieSketch::Punch(shape))) => {
-            (camcraft_post::agie::export_round_with_review(job, shape, dest, name, separation)?, 1)
-        }
-        Some((job, crate::operation::AgieSketch::Die(walls))) => {
-            (camcraft_post::agie::export_opening_with_review(job, walls, dest, name, separation)?, 1)
-        }
-        None => match (quality, jobs.as_slice()) {
-            (Quality::Ccb035 | Quality::Ccd030 | Quality::Ccd070, [job]) => (
-                camcraft_post::agie::export_punch_with_review(
-                    job, quality, dest, name, separation,
-                )?,
-                1,
-            ),
-            _ => (
-                camcraft_post::agie::export_group_with_review(&jobs, dest, name, separation)?,
-                jobs.len(),
-            ),
-        },
-    };
+    let work = work(&round, &jobs, quality);
+    let bundle = work.export(dest, name, separation)?;
     Ok(Posted {
         bundle_files: bundle.files,
         readback_source: Err("a native multi-file post has no program text to read back".into()),
         controller_review: Some(bundle.controller_review),
-        ops: works,
+        ops: work.count(),
         lines: 0,
         program: String::new(),
         line_pos: Vec::new(),

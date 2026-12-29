@@ -8,7 +8,7 @@
 
 use flecs_ecs::prelude::{Entity, World};
 
-use super::{bodies, finds_its_target, holds_place};
+use super::{bodies, castings, finds_its_target, holds_place};
 use crate::{model, setup};
 
 /// The review note of the operation. Only the user can clear it
@@ -22,7 +22,7 @@ pub(crate) type Placed = Vec<(String, Vec<String>)>;
 /// `name`. A fixture can be the part too (a soft jaw), so its new version asks
 /// where its turn asks (`Changes::model`).
 pub(crate) fn placed_on(world: &World, name: &str, e: &Entity) -> Placed {
-    let stocks = model::is_fixture(world, e).then(|| bodies::stocks_of(world, name));
+    let stocks = model::is_fixture(world, e).then(|| castings::stocks_of(world, name, None));
     let rows = setup::operation_order(world).into_iter();
     rows.filter_map(|(key, e)| {
         let op = model::operation_of(world, &e)?;

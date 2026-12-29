@@ -113,7 +113,7 @@ impl State {
         let declared = (!setup.is_empty()).then_some(setup.as_str());
         let vises: Vec<String> = fixture::tagged(&self.world, declared)
             .into_iter()
-            .filter(|(_, e)| fixture::def_of(&self.world, e).is_some_and(|d| d.vise.is_some()))
+            .filter(|(_, e)| fixture::def_of(&self.world, e).is_some_and(|d| d.vise.is_some()) && camcraft_app::vise_print::built_in(&self.world, e))
             .map(|(n, _)| n)
             .collect();
         let Some(params) = Accessory::default_of(kind) else {

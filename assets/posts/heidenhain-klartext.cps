@@ -458,6 +458,18 @@ function onLinear() {
   block("L " + xyz(p.X, p.Y, p.Z) + " R0 F" + rate(p.FeedRate, machine.feedRateMax, "feed"));
   dwellAtDepth();
 }
+// MP 7431 circle end point tolerance: default 0.016 mm for the Picomax 55 (iTNC 530).
+function arcEndTolerance() {
+  var arcTolerance = (typeof machine.arcTolerance === "number" && machine.arcTolerance > 0)
+    ? machine.arcTolerance
+    : (machine.controller && typeof machine.controller.arcTolerance === "number" && machine.controller.arcTolerance > 0)
+      ? machine.controller.arcTolerance
+      : 0.016;
+  if (arcTolerance > 0.016) {
+    refuse("arc tolerance " + arcTolerance + " mm exceeds the 0.016 mm controller maximum (MP 7431)");
+  }
+  return arcTolerance;
+}
 function onCircular() {
   // #3442: an arc whose written ends coincide is no C block (arcFate,
   // PRELUDE): a short one is an L move, or no block (the last programmed
@@ -468,7 +480,8 @@ function onCircular() {
   closeHole();
   axialOnly("arc");
   var p = motion();
-  if (p.CircularPlane !== "XY") refuse("only XY arcs are supported (the arc is in the " + p.CircularPlane + " plane)");
+  if (p.CircularPlane === "XZ" || p.CircularPlane === "YZ") { verticalArcBlocks(p); return; }
+  if (p.CircularPlane !== "XY") refuse("unknown arc plane " + p.CircularPlane);
   var centre = p.IJKIncrement || {};
   var centreWords = coord("X", centre.I) + " " + coord("Y", centre.J);
   var endWords = coord("X", p.X) + " " + coord("Y", p.Y);
@@ -483,15 +496,7 @@ function onCircular() {
   }
   var radius = Math.hypot(startX - cx, startY - cy);
   var endRadius = Math.hypot(endX - cx, endY - cy);
-  // MP 7431 circle end point tolerance: default 0.016 mm for the Picomax 55 (iTNC 530).
-  var arcTolerance = (typeof machine.arcTolerance === "number" && machine.arcTolerance > 0)
-    ? machine.arcTolerance
-    : (machine.controller && typeof machine.controller.arcTolerance === "number" && machine.controller.arcTolerance > 0)
-      ? machine.controller.arcTolerance
-      : 0.016;
-  if (arcTolerance > 0.016) {
-    refuse("arc tolerance " + arcTolerance + " mm exceeds the 0.016 mm controller maximum (MP 7431)");
-  }
+  var arcTolerance = arcEndTolerance();
   if (radius < 0.001) {
     refuse("inconsistent XY arc centre or radius: radius " + radius.toFixed(4) + " mm is below 0.001 mm limit");
   }
@@ -506,6 +511,52 @@ function onCircular() {
   }
   block("CC " + centreWords);
   block("C " + endWords + " " + direction + " F" + rate(p.FeedRate, machine.feedRateMax, "arc feed"));
+}
+// #9436: an arc in the XZ or YZ plane. This post writes a C block for an arc
+// in the XY plane only, so it writes this arc as L blocks along its chords,
+// as the DIN/ISO post does (heidenhain.cps, verticalArc). The sagitta of each
+// chord is at most VERTICAL_ARC_TOL. The axis off the plane moves in
+// proportion to the sweep. The last block is the arc's own end point. A chord
+// that moves nothing on the written grid gets no block.
+// Public basis: circle geometry, sagitta = 2 r sin^2(step / 4).
+// docs/decisions/9436-klartext-vertical-arc.md records the choices.
+var VERTICAL_ARC_TOL = 0.001; // mm
+function verticalArcBlocks(p) {
+  // The right-handed frame (u, v) of the plane, u x v = +normal, as arcFateOf
+  // (PRELUDE) reads it: CCW is the ordinary atan2 sense in the two planes.
+  var ax = p.CircularPlane === "XZ" ? ["Z", "X", "Y"] : ["Y", "Z", "X"];
+  var u = ax[0], v = ax[1], w = ax[2], a = arcShapeOf(p);
+  if (p.CircularDirection !== "CW" && p.CircularDirection !== "CCW") refuse("unknown arc direction");
+  var what = p.CircularPlane + " arc";
+  var cu = required(a.center[u], what + " centre " + u), cv = required(a.center[v], what + " centre " + v);
+  var r0 = Math.hypot(a.start[u] - cu, a.start[v] - cv), r1 = Math.hypot(a.end[u] - cu, a.end[v] - cv);
+  var tolerance = arcEndTolerance();
+  if (!(Math.min(r0, r1) >= 0.001) || Math.abs(r0 - r1) > tolerance + 1e-6) {
+    refuse("inconsistent " + what + " centre or radius: start radius " + r0.toFixed(4) + " mm, end radius " +
+      r1.toFixed(4) + " mm, limit " + tolerance + " mm");
+  }
+  var sweep = _arcSweep(a, u, v);
+  // Ends that are equal in the stream are a full turn (arcFate, PRELUDE).
+  if (a.start[u] === a.end[u] && a.start[v] === a.end[v]) sweep = 2 * Math.PI;
+  var step = 4 * Math.asin(Math.sqrt(Math.min(1, VERTICAL_ARC_TOL / (2 * Math.max(r0, r1)))));
+  var count = Math.max(1, Math.ceil(sweep / step - 1e-9));
+  var from = Math.atan2(a.start[v] - cv, a.start[u] - cu);
+  var feed = " R0 F" + rate(p.FeedRate, machine.feedRateMax, "arc feed");
+  var last = xyz(p.StartX, p.StartY, p.StartZ);
+  for (var i = 1; i <= count; i++) {
+    var f = i / count, at = a.end;
+    if (i < count) {
+      var angle = from + (a.ccw ? 1 : -1) * sweep * f, r = r0 + (r1 - r0) * f;
+      at = {};
+      at[u] = cu + r * Math.cos(angle);
+      at[v] = cv + r * Math.sin(angle);
+      at[w] = a.start[w] + (a.end[w] - a.start[w]) * f;
+    }
+    var text = xyz(at.X, at.Y, at.Z);
+    if (text === last) continue;
+    block("L " + text + feed);
+    last = text;
+  }
 }
 // #4095: a helix (an XY arc whose Z changes) in polar coordinates, iTNC 530
 // Klartext manual 533 190-22, helical interpolation (p. 3-52 per

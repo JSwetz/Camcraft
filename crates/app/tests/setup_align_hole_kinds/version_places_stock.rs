@@ -13,7 +13,7 @@ const TOOL: &str = "EM-0400-2FL";
 const FAR: Point3 = Point3 { x: 200.0, y: 0.0, z: 0.0 };
 
 /// A closed block about the origin: the casting of the plate.
-fn block(dx: f64, dy: f64, dz: f64) -> Vec<Triangle> {
+pub(super) fn block(dx: f64, dy: f64, dz: f64) -> Vec<Triangle> {
     let p = |x: f64, y: f64, z: f64| Point3::new(x * dx / 2.0, y * dy / 2.0, z * dz / 2.0);
     let mut t = Vec::new();
     for s in [-1.0, 1.0] {
@@ -30,7 +30,7 @@ fn slot_on_stock(world: &World, h: &mut History) {
     assert!(own_notes(world, "Slot").is_empty(), "no note before the new version");
 }
 
-fn stock_from(world: &World, h: &mut History, source: &str) {
+pub(super) fn stock_from(world: &World, h: &mut History, source: &str) {
     let made = StockShape::FromModel { source: source.into() };
     h.execute(world, SetStock::new(world, made, Location::default()).expect("a stock made from the model"));
 }

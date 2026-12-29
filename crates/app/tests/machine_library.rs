@@ -22,6 +22,9 @@ mod mikron_wf3;
 // #6570: what a catalogue entry states about its file.
 #[path = "machine_library/entries.rs"]
 mod entries;
+// #9770: a file loaded by its path gets each refusal of the validator.
+#[path = "machine_library/by_path.rs"]
+mod by_path;
 
 /// A good 3-axis mill; `patch` edits its JSON before it is written out.
 fn mill(patch: impl FnOnce(&mut serde_json::Value)) -> String {

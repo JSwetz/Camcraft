@@ -23,8 +23,9 @@ fn click(h: &mut H, label: &str) {
 }
 
 fn open(h: &mut H) {
-    crate::actions::target(&mut h.state_mut().state, UiTarget::Setups);
+    h.state_mut().state.close_property_editor();
     h.run_steps(3);
+    click(h, crate::egui_app::setup_home::MENU_NAME);
     click(h, ENTRY);
 }
 

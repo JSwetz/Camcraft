@@ -66,6 +66,9 @@ const REFRESH: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64
 const STAR: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32.0 10.0L38.5 26.1L55.8 27.3L42.5 38.4L46.7 55.2L32.0 46.0L17.3 55.2L21.5 38.4L8.2 27.3L25.5 26.1Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 const STAR_FILLED: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32.0 10.0L38.5 26.1L55.8 27.3L42.5 38.4L46.7 55.2L32.0 46.0L17.3 55.2L21.5 38.4L8.2 27.3L25.5 26.1Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="currentColor"/></svg>"#;
 
+/// Flow slice 10: the menu button of a Browser row, three dots of our own.
+const DOTS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="14" cy="32" r="5" fill="currentColor"/><circle cx="32" cy="32" r="5" fill="currentColor"/><circle cx="50" cy="32" r="5" fill="currentColor"/></svg>"#;
+
 /// #7556: the view compass's turn-around button: two arrows round a circle, a half turn. Our own
 /// strokes on the 64 grid.
 const TURN_AROUND: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M12 30A20 20 0 0 1 52 30M45 23L52 31L59 23M52 36A20 20 0 0 1 12 36M5 41L12 33L19 41" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
@@ -104,8 +107,9 @@ const DATA: IconData = IconData {
         (KIT_GLYPHS[20], "flat", REFRESH),
         (KIT_GLYPHS[21], "flat", STAR),
         (KIT_GLYPHS[22], "flat", STAR_FILLED),
-        (KIT_GLYPHS[23], "flat", PLUS),
-        (KIT_GLYPHS[24], "flat", TURN_AROUND),
+        (KIT_GLYPHS[23], "flat", DOTS),
+        (KIT_GLYPHS[24], "flat", PLUS),
+        (KIT_GLYPHS[25], "flat", TURN_AROUND),
     ],
     aliases: &[],
     icon_accents: &[],

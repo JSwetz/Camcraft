@@ -1,7 +1,8 @@
 //! Kernel pins of the Rotary Contour rings (#7175, slice 2): each
 //! refusal by its own words (a tilted tool, a radial band, a ladder past
 //! the ring cap), the held-end stop and its note, the equator stop of
-//! one station, and the body read on the radial lift.
+//! one station, and the body read on the radial lift. The holder's own
+//! outline is in `rotary_contour_holder_tests.rs` (#9098).
 //!
 //! Provenance: our own fixtures (an elliptical bar, a plate, a floating
 //! shelf, built from plane geometry). No vendor material consulted.
@@ -120,7 +121,7 @@ fn bar() -> Vec<Triangle> {
 }
 
 fn plan(facets: &[Triangle], stock: Option<&[Triangle]>, tool: &Tool, p: &Finish3DParams, c: &AxisControl, radial: RadialHeights) -> Result<Toolpath, String> {
-    rotary_contour_rings(facets, stock, &x_axis(), tool, p, c, radial).map_err(|e| e.to_string())
+    rotary_contour_rings(facets, stock, &x_axis(), (tool, None), p, c, radial).map_err(|e| e.to_string())
 }
 
 #[test]
@@ -235,3 +236,6 @@ fn the_rest_note_names_where_the_shank_stopped_the_rings_and_how_deep() {
     assert!((1.5..=2.6).contains(&deep), "under the blank's 2 mm: {body}");
     assert!(body.contains("of the stated stock deep"), "{body}");
 }
+
+#[path = "rotary_contour_holder_tests.rs"]
+mod holder; // #9098

@@ -297,6 +297,7 @@ fn check_entry_does_not_pass_a_steep_feed_by_a_tool_with_no_centre_edge() {
     // A centre-cutting tool can make the descent; the pass says what it covers.
     let (_, out) = run_body("steep-centre", steep, "T1=10:flute=20:holder=40x50:center-cut");
     assert!(out.contains("PASS        entry: no straight plunge goes into material; a feed down that is not straight is read only"), "{out}");
+    assert!(out.contains("a stair of level and straight feeds under 0.01 mm stays silent"), "{out}");
     // The same feed beside the stock, and a ramp of 11 degrees from level into it, are not named.
     let ramps = [("steep-air", "G0 X-60. Y0. Z1.\nG1 X-59. Y0. Z-9. F300.\n"), ("ramp", "G0 Z1.\nG1 X-20. Z-1. F300.\nG1 X0.\n")];
     for (name, body) in ramps {

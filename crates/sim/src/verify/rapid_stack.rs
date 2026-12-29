@@ -175,13 +175,13 @@ pub fn closed_solids(solids: &[Vec<Triangle>]) -> bool {
 }
 
 /// No column stands over the stock top.
-fn over_the_top(cx: &VerifyContext, (_, _, low): (Point2, Point2, f64), (above, _): WideBand) -> bool {
+pub(super) fn over_the_top(cx: &VerifyContext, (_, _, low): (Point2, Point2, f64), (above, _): WideBand) -> bool {
     low - cx.model_excess.max(0.0) + above >= cx.stock_top_z - cx.z_tol
 }
 
 /// Whether a band rides over each facet of the closed shell `solid` under its
 /// capsule, or no facet comes near it.
-fn clears(cx: &VerifyContext, (a, b, low): (Point2, Point2, f64), (above, r): WideBand, solid: &[Triangle]) -> bool {
+pub(super) fn clears(cx: &VerifyContext, (a, b, low): (Point2, Point2, f64), (above, r): WideBand, solid: &[Triangle]) -> bool {
     let h = low - cx.model_excess.max(0.0) + above;
     h.is_finite() && r.is_finite() && top_near(solid, a, b, r).is_none_or(|top| h >= top - cx.z_tol)
 }

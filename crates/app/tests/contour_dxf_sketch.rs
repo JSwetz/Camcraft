@@ -177,7 +177,12 @@ fn plate_ids(world: &World) -> PlateIds {
 fn whole_plate_auto_nesting_cuts_outer_outside_holes_inside_and_preserves_g2_g3_arcs() {
     let (dir, world, mut history) = sheet_world("plate-auto");
     let params = stock_contour_params();
-    run(&world, &mut history, CreateOperation::new(&world, "Cut", TOOL, SrcRef::Entity("plate".into()), params), "create contour");
+    // The outlines by layer; the open line is picked by itself (#9574).
+    let pick = |feature| GeoSel { entity: "plate".into(), feature };
+    let layers = ["cut", "holes"].map(|l| pick(FeatureSel::SketchLayer(l.into())));
+    let open_line = pick(FeatureSel::SketchChain(plate_ids(&world).open_line));
+    let source = SrcRef::Selection(layers.into_iter().chain([open_line]).collect());
+    run(&world, &mut history, CreateOperation::new(&world, "Cut", TOOL, source, params), "create contour");
     run(&world, &mut history, GenerateOperation::new(&world, "Cut"), "generate contour on plate");
 
     let op_entity = model::find_by_name(&world, "Cut").expect("Cut op");
@@ -422,3 +427,6 @@ mod open_chain_side;
 mod open_chain_comp;
 #[path = "contour_dxf_sketch/open_side_json_contract.rs"]
 mod open_side_json_contract;
+// #9574, #9580: a drawing whose outline is open or lost.
+#[path = "contour_dxf_sketch/broken_outline.rs"]
+mod broken_outline;

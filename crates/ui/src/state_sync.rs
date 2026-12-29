@@ -183,6 +183,31 @@ impl State {
             .push_back(CommandKind::GenerateOperation(name.to_string()));
     }
 
+    /// The list that "Detect holes" read. When a command before it moved the
+    /// part, the list is of the old place: it is thrown away and read again.
+    pub(crate) fn land_detected_holes(&mut self, name: &str, params: OpParams, notes: &[String], page: &OpUi) {
+        if self.picked_elsewhere(page) {
+            self.page_to_the_part();
+            self.detect_holes(name);
+            return;
+        }
+        if self.other_source(page) {
+            self.refuse(ErrorScope::Operation, format!("holes of {name} not stored: its Source changed - use \"Detect holes\" again"));
+            return;
+        }
+        match EditOperationParams::new(&self.world, name, params) {
+            Ok(command) => {
+                self.execute_edit(command.beside_the_feeds());
+                *self.status = if notes.is_empty() {
+                    format!("parameters updated for {name}")
+                } else {
+                    format!("holes detected for {name}; {}", notes.join("; "))
+                };
+            }
+            Err(err) => self.refuse(ErrorScope::Operation, format!("parameters not updated: {err}")),
+        }
+    }
+
     /// Arm the Drill page's "Detect holes" click: recognize against the
     /// operation's source geometry *now* - one pass per click, never per
     /// paint frame - and commit the result as an undoable parameter edit.
@@ -222,10 +247,12 @@ impl State {
         match operation::detect_holes_for_ui(&self.world, name, current, op.setup.as_deref(), &src) {
             Err(why) => self.refuse(ErrorScope::Operation, why),
             Ok(operation::DetectedHoles { params, skipped, undersize, counterbores }) => {
+                let page = self.picked_on(name, &op, &params);
                 if draft {
                     self.op_ui.queued_params(params.clone());
                 }
                 self.pending.push_back(CommandKind::DetectedHoles {
+                    page,
                     name: name.to_string(),
                     params,
                     notes: skipped.into_iter().chain(undersize).chain(counterbores).collect(),

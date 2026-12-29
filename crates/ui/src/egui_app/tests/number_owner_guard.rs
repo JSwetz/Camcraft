@@ -97,6 +97,7 @@ fn each_number_field_of_a_named_thing_has_an_owner() {
 
     let (mut h, _) = vises();
     check(&mut h, "Fixtures", 1);
+    h.state_mut().state.setup_groups.all = true;
     for (page, t) in [
         ("Stock", UiTarget::Stock),
         ("Work zero", UiTarget::Wcs),
@@ -105,7 +106,7 @@ fn each_number_field_of_a_named_thing_has_an_owner() {
         target(&mut h, t);
         check(&mut h, page, 1);
     }
-    for (page, t) in [("Setups", UiTarget::Setups), ("Model", UiTarget::Model("Block".into())), ("Tool", UiTarget::Tool("EM-0600-4FL".into()))] {
+    for (page, t) in [("Model", UiTarget::Model("Block".into())), ("Tool", UiTarget::Tool("EM-0600-4FL".into()))] {
         target(&mut h, t);
         check(&mut h, page, 0);
     }

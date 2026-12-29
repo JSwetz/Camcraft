@@ -120,6 +120,7 @@ pub fn collect(world: &World) -> ProjectFile {
                     vise: d.vise.as_ref().and_then(super::fixture_keys::vise_value),
                     accessory: d.accessory.as_ref().and_then(super::fixture_keys::accessory_value),
                     hangs: d.hangs.as_ref().and_then(|h| serde_json::to_value(h).ok()),
+                    fitted: d.fitted.as_ref().and_then(|f| serde_json::to_value(f).ok()),
                     plate: super::plate_dto::plate_value(&d.plate),
                     on_plate: super::plate_dto::on_plate_value(&d.plate),
                     mod_jaw: super::modvise_dto::value(d.mod_jaw.as_ref()),
@@ -127,7 +128,7 @@ pub fn collect(world: &World) -> ProjectFile {
                     gap_word: d.gap_word.as_ref().and_then(|w| serde_json::to_value(w).ok()),
                 });
             let op_meta = model::operation_meta_of(world, &entity);
-            let operation = model::operation_of(world, &entity).map(|op| OperationDto {
+            let operation = model::stored_operation_of(world, &entity).map(|op| OperationDto {
                 label: op_meta.label,
                 order: op_meta.order,
                 places_follow: crate::commands::turn_places::follows(world, &op, &op_meta.needs_review),
@@ -151,6 +152,7 @@ pub fn collect(world: &World) -> ProjectFile {
                 suppressed: op.suppressed,
                 spindle_rpm: op.spindle_rpm,
                 setup: op.setup,
+                open_feeds: Some(crate::open_feeds::of(world, &entity)).filter(|o| o.any()),
                 failure: crate::operation::failure_of(world, &entity).as_ref().map(super::FailureDto::from_failure),
                 probe_results: crate::operation::probe_results_of(world, &entity)
                     .as_ref()

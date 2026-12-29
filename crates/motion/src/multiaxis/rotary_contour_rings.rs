@@ -35,6 +35,7 @@ use crate::machining2d::{ARC_FIT_TOL, GenError};
 use crate::tools::Tool;
 
 use super::axis::Axis;
+use super::deburr_params::SteelBands;
 use super::radial::RadialHeights;
 use super::radial_drop::RadialDrop;
 use super::rotary_contour_rest::Rest;
@@ -56,12 +57,13 @@ const HALVINGS: u32 = 3;
 
 /// The Rotary Contour program over `facets` about the stated line `ax`,
 /// for a part that is not a shape of revolution about it (the caller's
-/// judge has said so).
+/// judge has said so). `steel` is the tool's shank and holder by their
+/// own outline (#9098); `None` reads the two cylinders `tool` states.
 pub fn rotary_contour_rings(
     facets: &[Triangle],
     stock: Option<&[Triangle]>,
     ax: &Axis,
-    tool: &Tool,
+    (tool, steel): (&Tool, Option<&SteelBands>),
     p: &Finish3DParams,
     c: &AxisControl,
     radial: RadialHeights,
@@ -153,7 +155,7 @@ pub fn rotary_contour_rings(
     let sense = SenseCtx::new(ax, &b, facets, &boxes, r, (0.0, 1.0), 1.0);
     let hop = flow.retract.unwrap_or(flow.clearance);
     let mut emit = Emitter::new(ax, &b, c, r, flow.clearance, p.feed, p.plunge_feed).named(KIND);
-    let body = Body { segs: body_of(tool, r), rho_mesh, facets, boxes: &boxes };
+    let body = Body { segs: body_of(tool, steel, r)?, rho_mesh, facets, boxes: &boxes };
     // The body on every radial lift and plunge: a retract or plunge
     // that would carry it into the part refuses the program by name.
     let lift = |c: Point3, to: f64, v: f64| -> Result<(), GenError> {
@@ -233,10 +235,7 @@ pub fn rotary_contour_rings(
         (v, ring, row) = (v1, ring1, row1);
     }
     let Some(l) = last else {
-        return Err(GenError::Empty(format!(
-            "{KIND} found no station the radial ball can finish on the part - every ring met air, \
-             a wall, or ground thinner than the ball"
-        )));
+        return Err(GenError::Empty(rest.refusal()));
     };
     lift(l, flow.clearance, v)?;
     emit.retract(l, flow.clearance)?;
@@ -262,18 +261,30 @@ fn too_many(step: f64) -> GenError {
     ))
 }
 
-/// The stated tool body above the ball as cylinders along the radial
-/// from the ball centre: the shank past the flutes, then the holder past
-/// the shank, each kept only when wider than the ball and stated with a
-/// positive finite length and diameter.
-fn body_of(tool: &Tool, r: f64) -> Vec<(f64, f64, f64)> {
-    let shank_at = tool.flute_len - r;
-    let holder_at = shank_at + tool.shank_len;
-    [(shank_at, tool.shank_len, tool.shank_d), (holder_at, tool.holder_len, tool.holder_d)]
-        .into_iter()
-        .filter(|&(a, l, d)| a.is_finite() && l.is_finite() && l > 0.0 && d.is_finite() && 0.5 * d > r)
-        .map(|(a, l, d)| (a.max(0.0), a.max(0.0) + l, 0.5 * d))
-        .collect()
+/// The tool body above the ball as cylinders along the radial from the
+/// ball centre, each kept only when it has a length and is wider than
+/// the ball. `steel` gives the bands `(bottom above the tip, radius,
+/// length)` of the tool's own outline, each at its own height (#9098: a
+/// holder foot beside the shank is not a wide shank down to the flutes).
+/// Without it: the stated shank past the flutes, then the holder past
+/// the shank. A number that is not finite refuses the program: a band
+/// that cannot be read is never dropped.
+fn body_of(tool: &Tool, steel: Option<&SteelBands>, r: f64) -> Result<Vec<(f64, f64, f64)>, GenError> {
+    let two = [
+        (tool.flute_len, 0.5 * tool.shank_d, tool.shank_len),
+        (tool.flute_len + tool.shank_len, 0.5 * tool.holder_d, tool.holder_len),
+    ];
+    let bands = steel.map_or(&two[..], SteelBands::bands);
+    if bands.iter().any(|&(z, rad, l)| !(z.is_finite() && rad.is_finite() && l.is_finite())) {
+        return Err(GenError::Invalid(format!(
+            "{KIND}: the shank or holder of the tool has a size that is not a number - check the tool and its holder"
+        )));
+    }
+    Ok(bands
+        .iter()
+        .filter(|&&(_, rad, l)| l > 0.0 && rad > r)
+        .map(|&(z, rad, l)| ((z - r).max(0.0), (z - r).max(0.0) + l, rad))
+        .collect())
 }
 
 /// The axial span of the model's vertices, when it has one.

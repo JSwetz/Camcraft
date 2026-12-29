@@ -17,7 +17,7 @@ use camcraft_app::cl::ContourRole;
 use camcraft_app::commands::{CreateOperation, GenerateOperation, History};
 use camcraft_app::geometry::sketch_chains::ChainId;
 use camcraft_app::model;
-use camcraft_app::operation::{self, FeatureSel, GeoSel, OpParams, OpStatus, SrcRef};
+use camcraft_app::operation::{self, ChainOverride, ChainSide, FeatureSel, GeoSel, OpParams, OpStatus, SrcRef};
 use camcraft_app::posting;
 use camcraft_app::project;
 use camcraft_app::sketch;
@@ -197,6 +197,72 @@ fn a_picked_run_that_import_opened_refuses() {
     assert!(why.contains("2 pieces") && why.contains("X3.9996 Y0.0000"), "{why}");
 }
 
+/// `dxf` with its hole on the layer `holes`.
+fn hole_layer(dxf: &str) -> String {
+    dxf.replace("0\nCIRCLE\n8\n0\n", "0\nCIRCLE\n8\nholes\n")
+}
+
+fn holes() -> SrcRef {
+    SrcRef::Selection(vec![GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer("holes".into()) }])
+}
+
+fn hole_chain(world: &World) -> ChainId {
+    let (_, sk) = sketch::find(world, "plate").expect("plate sketch");
+    sk.data.chains().closed.iter().find(|c| c.segments.len() == 1).expect("the circle").id
+}
+
+/// #9580: the outline of a picked hole is broken, so its Auto side is not sure:
+/// the hole on its own layer, by itself on the layer of the outline, and beside
+/// the open run that is picked as one.
+#[test]
+fn a_picked_hole_in_a_broken_outline_refuses_and_names_the_way_out() {
+    for (tag, dxf) in [("gap", gap()), ("short", short_pieces()), ("fillet", tiny_fillet()), ("branch", branch()), ("shared", shared_edge())] {
+        let by_layer = cut(&format!("holes-{tag}"), &hole_layer(&dxf), |_| holes());
+        let by_itself = cut(&format!("hole-{tag}"), &dxf, |world| pick(hole_chain(world)));
+        for (how, made) in [("layer", by_layer), ("itself", by_itself)] {
+            let why = made.expect_err(&format!("{tag} ({how}): the hole is cut on a side that is not sure"));
+            for text in ["cannot determine inside vs outside automatically", "layer '0'", "per-chain side"] {
+                assert!(why.contains(text), "{tag} ({how}): '{text}' is not in: {why}");
+            }
+        }
+    }
+    let both = cut("holes-run", &hole_layer(&gap()), |world| {
+        let (SrcRef::Selection(mut a), SrcRef::Selection(b)) = (holes(), pick(open_chain(world))) else { unreachable!() };
+        a.extend(b);
+        SrcRef::Selection(a)
+    });
+    assert!(both.is_err(), "the run and the hole: {both:?}");
+}
+
+/// Review 1 of #9616: two centre lines that cross in a disc and end past it are no outline.
+#[test]
+fn a_round_part_with_centre_marks_is_cut_outside() {
+    // The disc of radius 0.5 at (2, 1.5); the lines end 0.3 past it.
+    let marks = lines(&[[1.2, 1.5, 2.8, 1.5], [2.0, 0.7, 2.0, 2.3]]).replace("8\n0\n", "8\nmarks\n");
+    let roles = cut("disc-marks", &hole_layer(&inches(&(marks + HOLE))), |_| holes());
+    assert_eq!(roles, Ok(vec![ContourRole::Outer]));
+}
+
+/// The same picks with the side Inside, and with a good outline, cut the hole inside.
+#[test]
+fn a_picked_hole_with_a_side_or_a_good_outline_is_cut_inside() {
+    let good = inches(&(lines(&SIDES) + HOLE));
+    for (tag, dxf, stated) in [("gap", gap(), true), ("branch", branch(), true), ("good", good, false)] {
+        let (dir, world, mut h) = setup_sketch_plasma_world(&format!("9580-side-{tag}"), &hole_layer(&dxf));
+        let mut op = stock_plasma_op();
+        if stated {
+            let row = ChainOverride { entity: "plate".into(), chain: hole_chain(&world), side: Some(ChainSide::Inside), reverse: false };
+            op.chain_overrides = vec![row];
+        }
+        h.execute(&world, CreateOperation::new(&world, "Cut", TORCH, holes(), OpParams::PlasmaProfile(op)).expect("op"));
+        h.execute(&world, GenerateOperation::new(&world, "Cut").unwrap_or_else(|e| panic!("{tag}: {e}")));
+        let tp = model::toolpath_of(&world, &model::find_by_name(&world, "Cut").expect("op")).expect("toolpath");
+        let roles: Vec<_> = tp.path.plasma.as_ref().expect("plasma record").torches.iter().map(|t| t.role).collect();
+        assert_eq!(roles, [ContourRole::Inner], "{tag}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/plasma_broken_outline_39d1f31.camproj")
 }
@@ -212,5 +278,24 @@ fn a_program_cached_before_the_refusal_reads_stale_and_cannot_post() {
     assert!(roles.contains(&ContourRole::Open), "the old cache cuts the outline on its line: {roles:?}");
     assert_eq!(operation::status_of(&world, &op), OpStatus::Stale);
     let why = posting::post_setup(&world, &std::env::temp_dir().join("camcraft-9556-stale.nc")).expect_err("never posts");
+    assert!(why.contains("regenerate before posting"), "{why}");
+}
+
+/// #9580: `gap()` with the hole on the layer `holes`, which is the pick; made
+/// and saved on the code of 687645633d. Never record it again.
+fn holes_fixture() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/broken_outline_6876456_plasma_holes.camproj")
+}
+
+#[test]
+fn a_hole_cached_as_an_outside_reads_stale_and_cannot_post() {
+    let world = new_world();
+    project::open(&world, &std::fs::read_to_string(holes_fixture()).expect("the recorded project")).expect("opens");
+    let op = model::find_by_name(&world, "Cut").expect("op");
+    let cached = model::toolpath_of(&world, &op).expect("the old cache");
+    let roles: Vec<_> = cached.path.plasma.as_ref().expect("plasma record").torches.iter().map(|t| t.role).collect();
+    assert_eq!(roles, [ContourRole::Outer], "the old cache cuts the hole as an outside");
+    assert_eq!(operation::status_of(&world, &op), OpStatus::Stale);
+    let why = posting::post_setup(&world, &std::env::temp_dir().join("camcraft-9580-stale.nc")).expect_err("never posts");
     assert!(why.contains("regenerate before posting"), "{why}");
 }

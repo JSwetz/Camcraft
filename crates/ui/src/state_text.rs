@@ -28,7 +28,7 @@ pub(crate) struct TextDraft {
     pub options: TextOptions,
     pub picking: bool,
     /// #7195: the Engrave operation whose page opened the form; `None`:
-    /// the Stock page.
+    /// the Stock group of the setup page.
     pub op: Option<String>,
     /// #7195: the typed-text profile the form edits, as it was seeded.
     pub edits: Option<(String, TypedText)>,
@@ -65,7 +65,7 @@ impl State {
         if let Some(draft) = &self.sketch_ui.text
             && !(self.properties_shown
                 && match &draft.op {
-                    None => self.pane_target() == UiTarget::Stock && draft.setup == setup::active(&self.world),
+                    None => crate::setup_groups::page_setup(self).is_some_and(|page| page == draft.setup && page == setup::active(&self.world)),
                     Some(op) => self.pane_target() == UiTarget::Operation(op.clone()),
                 })
         {

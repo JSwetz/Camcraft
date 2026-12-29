@@ -61,7 +61,9 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
         tool_diameter: _,
         // Not read by 2D Adaptive on either planner: the load is the step.
         stepover: _,
-        stock_to_leave,
+        // #7801: planned on the walls moved in by it (`outlines`);
+        // `validate` refuses a negative one.
+        stock_to_leave: _,
         clearance_z: _,
         top_z: _,
         bottom_z: _,
@@ -82,9 +84,6 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
     } = p;
     if !*climb {
         return Err(refuse("does not plan conventional milling yet"));
-    }
-    if *stock_to_leave != 0.0 {
-        return Err(refuse("does not plan stock to leave yet: set it to 0"));
     }
     if *entry != Entry3D::Helix {
         return Err(refuse("enters by a helix only: set Entry to Helix"));
@@ -184,7 +183,8 @@ fn spiral_step(diameter: f64, load: f64, helix: f64) -> f64 {
     (x - helix).min(load * diameter)
 }
 
-/// The load of the moves of `path`, read off a solid stock over `walls`:
+/// The load of the moves of `path`, read off a solid stock over `walls`
+/// (the true walls: the stock to leave is stock, #7801):
 /// refused above the operation's optimal load and [`V2_LOAD_TOLERANCE`].
 fn check_load(p: &PocketParams, walls: &Region, path: &Toolpath) -> Result<(), GenError> {
     let spec = crate::quality::QualitySpec::new(p.tool_diameter);
@@ -215,8 +215,9 @@ fn check_load(p: &PocketParams, walls: &Region, path: &Toolpath) -> Result<(), G
 /// The V2 path of a 2D Adaptive of `walls` (one outline or several, with
 /// no island): for each outline in turn, for each level a helix, the
 /// morphing spiral and the finish lap; between levels and between outlines
-/// the tool goes to the clearance plane. The top of the stock must
-/// not stand above Top of Part: the caller checks it.
+/// the tool goes to the clearance plane. The stock to leave stays on the
+/// walls (#7801). The top of the stock must not stand above `p.top_z`: the
+/// caller starts it at the true stock top.
 pub fn adaptive_v2(
     p: &PocketParams,
     method: AdaptiveMethod,
@@ -235,7 +236,7 @@ pub fn adaptive_v2(
     }
     p.validate()?;
     supported(p, corner_relief)?;
-    let outlines = outlines(walls)?;
+    let outlines = outlines(walls, p.stock_to_leave)?;
     let r = p.tool_diameter * 0.5;
     let selections = outlines
         .iter()
@@ -290,7 +291,7 @@ pub fn adaptive_v2(
             let (plan, said) = match spiral_recipe(&recipe) {
                 // An incomplete plan and each refusal of its steps name the level.
                 Ok(v) => done(v).and_then(|(plan, said)| Ok((steps(&plan, heights, &choice, tool)?, said))).map_err(|e| placed(e, z, &of))?,
-                Err(e) => return Err(refuse(&format!("is refused: at Z{z:.3}{of}, {}", e.text()))),
+                Err(e) => return Err(refuse(&format!("is refused: at Z{z:.3}{of}, {}", told(&e, p.stock_to_leave)))),
             };
             notes.extend(said.into_iter().filter(|n| !notes.contains(n)).collect::<Vec<_>>());
             levels.push((plan, plane));
@@ -321,29 +322,6 @@ pub fn adaptive_v2(
     }
     path.notes.extend(notes);
     Ok(path)
-}
-
-/// The outlines of `walls`, each as its own area, in the order of the
-/// loops (#7800). Refused when a loop is a hole: the spiral of one outline
-/// cannot reach the stock behind an island from its entry point (the
-/// boundary field refuses such an area), and the next strategy is not
-/// planned yet.
-fn outlines(walls: &Region) -> Result<Vec<Region>, GenError> {
-    if walls.loops().iter().any(|l| l.area() <= 0.0) {
-        return Err(refuse("does not plan islands yet"));
-    }
-    walls
-        .loops()
-        .iter()
-        .map(|l| geometry(Region::new(vec![l.clone()])))
-        .collect::<Result<Vec<_>, _>>()
-        .and_then(|v| if v.is_empty() { Err(GenError::Empty("the pocket has no outline".into())) } else { Ok(v) })
-}
-
-/// The place of a refusal in a job of `of` outlines: empty for one outline,
-/// so that its text does not change.
-fn outline_of(k: usize, of: usize) -> String {
-    if of > 1 { format!(", in outline {} of {of}", k + 1) } else { String::new() }
 }
 
 /// A refusal of the level at `z` of the outline `of` (from [`outline_of`]):
@@ -395,6 +373,13 @@ fn hold_load<T>(
     Err(refusal.unwrap_or_else(|| refuse("is refused: no spiral step was tried")))
 }
 
+#[path = "adaptive_v2_outlines.rs"]
+mod outlines;
+use outlines::{outline_of, outlines, told};
+
 #[cfg(test)]
 #[path = "adaptive_v2_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "adaptive_v2_stock_tests.rs"]
+mod stock_tests;

@@ -109,6 +109,20 @@ pub(in crate::egui_app) fn typed_in(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) -> 
     typed
 }
 
+fn typed_number_key() -> Id {
+    Id::unique("numeric_typed_number")
+}
+
+/// Forget the number of an earlier text edit, before a draw that asks for it.
+pub(super) fn forget_typed_number(ui: &Ui) {
+    ui.data_mut(|d| d.remove::<f64>(typed_number_key()));
+}
+
+/// The number of the text edit that ended since [`forget_typed_number`].
+pub(super) fn typed_number(ui: &Ui) -> Option<f64> {
+    ui.data(|d| d.get_temp::<f64>(typed_number_key()))
+}
+
 /// Where a field keeps that its last text was no number.
 pub(super) fn refusal_key(id: Id) -> Id {
     id.with("numeric_refusal")
@@ -213,8 +227,12 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
         } else if pending.is_some() || typed.is_some() {
             // The end of a text edit: its last text decides.
             let was_typed = typed.is_some();
-            let invalid = typed.is_some_and(|t| solidcraft_ui_kit::parse_number(&t).is_none());
+            let number = typed.and_then(|t| solidcraft_ui_kit::parse_number(&t));
+            let invalid = was_typed && number.is_none();
             commit &= !invalid;
+            if let Some(number) = number {
+                ui.data_mut(|d| d.insert_temp(typed_number_key(), number));
+            }
             ui.data_mut(|d| d.insert_temp(refusal, invalid));
             super::refused::ended(ui, id, invalid);
             if !invalid && was_typed {

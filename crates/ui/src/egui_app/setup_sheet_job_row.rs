@@ -77,7 +77,7 @@ fn allowance_row(ui: &mut Ui, id: egui::Id, stated: bool, d: &mut f64) -> Option
     let text_id = id.with("allowance_text");
     let mut text: String = ui.data_mut(|m| m.get_temp::<String>(text_id)).unwrap_or_default();
     let mut out = None;
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let lab = ui.label(ALLOWANCE_LABEL);
         let edit = egui::TextEdit::singleline(&mut text).hint_text(ALLOWANCE_HINT).desired_width(80.0);
         let r = ui.add(edit).labelled_by(lab.id);
@@ -104,7 +104,8 @@ fn allowance_row(ui: &mut Ui, id: egui::Id, stated: bool, d: &mut f64) -> Option
 }
 
 fn mm_row(ui: &mut Ui, label: &str, v: &mut f64, max: f64) {
-    ui.horizontal(|ui| {
+    // A long label puts its field on the next line, never past the pane.
+    ui.horizontal_wrapped(|ui| {
         // #1119: the row's label is the field's accessible name.
         let lab = ui.label(label);
         // #5038: the seam's commit policy - focus without typing writes nothing.

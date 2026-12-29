@@ -198,7 +198,7 @@ mod wcs_footer; mod wcs_lathe_zero;
 // #343: a setup's own node pages (settings, machine, post, fixtures, tools).
 mod agie_inspection;
 mod setup_pages;
-mod first_steps; mod guided_setup;
+mod guided_setup;
 mod setup_settings_page;
 mod setup_post_page;
 mod setup_rotary_page;
@@ -209,20 +209,20 @@ mod xyz_rows;
 // #3592: the trunnion-mount rows of a setup's Machine page.
 mod setup_trunnion_page;
 // #509: one fixture's row on the Fixtures page, sized to the pane.
-mod fixture_rows;
-mod fixtures_page;
+mod fixture_rows; mod fixture_says; mod fixtures_page;
 // #561: the locate-in-fixture mate tools (Fixtures page and Model page).
 mod locate_form;
 // #326: the Setups page's part-alignment control.
 mod setup_align_pick;
-pub(crate) use setup_align_pick::align_text;
+pub(crate) use {setup_align_pick::align_text, tree_menu::play_from};
 // #330: the Setups page's lay-on-a-plane row.
 mod model_align_row;
 mod tilt_pick_row; // #6918: the Tilted plane group's Pick a face row.
 mod setup_plane_pick;
 mod setup_axis_pick;
-mod setup_commit;
-mod setup_orient_pick;
+mod setup_commit; mod setup_home; mod setup_home_fit;
+#[cfg(test)] mod fixture_menu_util; // the menu of an item
+pub(crate) mod vise_card; mod vise_facts; pub(crate) use vise_facts::ViseFacts; mod setup_orient_pick;
 // #555: the Setups page's lay-on-three-points row.
 mod setup_points_pick;
 // #701: the Setups page's set-WCS-from-features role row.
@@ -275,7 +275,7 @@ mod undercut_page;
 mod kind_editors;
 mod deburr_page;
 mod mill2d_more_page;
-mod vcarve_page;
+mod vcarve_page; mod browser_setup_props;
 mod mill2d_page;
 mod contour_finish_rows;
 // #1815: 2D Pocket's "Rest machining" group on the Passes tab.

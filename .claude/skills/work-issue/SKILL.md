@@ -94,6 +94,9 @@ reads. This keeps the worker's context for the change.
   code is correct: tell the scout, and say it in your report.
 
 ## 2. Fix
+- Read the section `## Tests` of the issue first (`docs/process/issues.md`
+  **Each issue names its tests**). If there is none, write the tests in a
+  comment on the issue before you write code.
 - Smallest change that meets the issue's "Done means". Follow AGENTS.md:
   the Prime Directive (no `unwrap`/`expect`/`panic!` outside tests; refuse
   by name), everything is a command (+ MCP tool or a filed `MCP:` issue),
@@ -103,8 +106,8 @@ reads. This keeps the worker's context for the change.
   no new `camcraft-*` dependency without a `docs/decisions/` entry listing
   the items and what rebuilds; new code in `crates/app/src` only reads or
   writes the ECS world, project file, a command, MCP or the CLI.
-- A pinning test for the change; a decision taken unattended goes in
-  `docs/decisions/N-<slug>.md`.
+- Each test of the section `## Tests`, with a pinning test for the change; a
+  decision taken unattended goes in `docs/decisions/N-<slug>.md`.
 - Path-kernel issues follow AGENTS.md **Path kernel on main**: one issue
   changes one shared stage, a recipe PR changes no shared stage, a stage PR
   runs the laws and comparisons for every operation at step 3 or later and

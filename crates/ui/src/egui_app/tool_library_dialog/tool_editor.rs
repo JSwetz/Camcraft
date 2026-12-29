@@ -197,7 +197,7 @@ fn find_page(tool: &str) -> String {
 /// (`tool_ui`), so when Properties shows another tool, it follows this one
 /// first. Otherwise the two windows would show two tools in one draft.
 fn open_shape(state: &mut State, name: &str) {
-    if matches!(&state.ui_target, UiTarget::Tool(n) if !n.is_empty() && n != name) {
+    if matches!(state.target(), UiTarget::Tool(n) if !n.is_empty() && n != name) {
         actions::target(state, UiTarget::Tool(name.to_owned()));
     }
     actions::open_tool_shape_editor(state, name);

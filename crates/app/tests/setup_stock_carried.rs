@@ -395,3 +395,6 @@ fn multi_hop_carry_refusal_reports_upstream_machine_change_and_from_model_flag()
     let err = GenerateOperation::new(&world, "Face3").err().expect("Setup3 gate must surface the upstream refusal");
     assert!(err.to_string().contains(CARRY_MACHINE_CHANGE_REFUSAL), "{err}");
 }
+
+#[path = "setup_stock_carried/declared_stamp.rs"]
+mod declared_stamp;

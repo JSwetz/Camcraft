@@ -150,6 +150,7 @@ fn every_way_out_applies_the_edit_first() {
         ("Generate of the ribbon and Ctrl+G", crate::actions::generate_selected),
         ("Regenerate stale", crate::regenerate_actions::regenerate_stale),
         ("Regenerate all", crate::regenerate_actions::regenerate_all),
+        ("Regenerate stale of one setup", |s| crate::regenerate_actions::regenerate_stale_of_setup(s, None)),
         ("the status bar's regenerate", |s| s.pending.push_back(CommandKind::RegenerateAll)),
         ("Save", |s| s.pending.push_back(CommandKind::SaveProjectFile(temp("way.camproj")))),
         ("Post", |s| s.pending.push_back(CommandKind::PostProgramFile(temp("way.nc")))),
@@ -327,6 +328,26 @@ fn a_command_waits_for_the_field_that_is_typed_in() {
 mod doors;
 #[path = "op_draft_reads_tests.rs"]
 mod reads;
+#[path = "op_draft_new_source.rs"]
+pub(super) mod new_source;
+#[path = "op_draft_new_source_doors.rs"]
+mod new_source_doors;
+#[path = "op_draft_new_version.rs"] mod new_version; #[path = "op_draft_open_tests.rs"] mod feeds_on_the_page;
+#[path = "op_draft_other_source.rs"] mod other_source;
+#[path = "op_draft_subject.rs"] mod subject;
+#[path = "op_draft_gone_source.rs"] mod gone_source;
+#[path = "op_draft_where_it_stands.rs"] mod where_it_stands;
+#[path = "op_draft_stock_side.rs"] mod stock_side;
+#[path = "op_draft_two_bodies.rs"]
+mod two_bodies;
+#[path = "op_draft_turn_doors.rs"]
+pub(crate) mod turn_doors;
+#[path = "op_draft_turn_chains.rs"]
+mod turn_chains;
+#[path = "op_draft_turn_source.rs"]
+mod turn_source;
+#[path = "op_draft_turn_order.rs"]
+mod turn_order;
 
 #[test]
 fn review_s12_undo_delete_restores_pending_values() {

@@ -21,7 +21,9 @@ use crate::state::{CommandKind, State};
 fn frame(ui: &mut egui::Ui, st: &mut State) {
     st.drain_actions();
     st.sync_setup_ui();
-    super::wcs_page::wcs_page(ui, st);
+    super::setup_home::said(ui, st, crate::setup_groups::HomeGroup::WorkZero);
+    super::wcs_page::zero_body(ui, st);
+    super::wcs_page::zero_more(ui, st);
 }
 
 /// A state with a stock box, so the anchor compass has points.
@@ -68,7 +70,7 @@ fn the_page_has_three_sections_and_one_row_fields_in_one_column() {
     let h = page(with_stock());
     assert!(h.query_by_label("Origin and orientation").is_some());
     assert!(h.query_by_label("Quarter turns").is_some());
-    assert!(h.query_all_by_label("Anchor on").count() >= 2, "the section and its choice row");
+    assert!(h.query_by_label("Anchor on").is_some(), "the choice of the point comes first");
     let sections = [rect(&h, "Origin and orientation"), rect(&h, "Quarter turns"), rect(&h, "Turn X+")];
     assert!(sections[0].max.y < sections[1].min.y && sections[1].max.y < sections[2].min.y, "{sections:?}");
 

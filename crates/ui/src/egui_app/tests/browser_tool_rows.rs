@@ -1,8 +1,8 @@
 //! #7697: the tester's complaint - a "Project tools" section with a row per
 //! tool ate the Browser's height with 15 or more tools - settled by taking
 //! the rows out and leaving the tool library window as the tools' one door.
-//! A tool now has no row of its own at any tool count; each setup keeps its
-//! one-line "Tools in this setup" row; the Browser's View door still opens
+//! Since the owner's D2 fallback (22 Dec) the setup's Tools row lists the tools its operations use, not every tool; each setup keeps its
+//! page, in its Tools group; the Browser's View door still opens
 //! the window, and the window still opens, edits and deletes the same tool.
 //! Gate map: covers ui::egui_app::browser_tree, ui::egui_app::browser_kit,
 //! ui::egui_app::browser_pane, ui::egui_app::tool_library_dialog, ui::state.
@@ -40,8 +40,9 @@ fn fifteen_tools(h: &mut H) -> Vec<String> {
     names
 }
 
-/// A fifteen-tool project builds no Browser row per tool: not one leaf, not
-/// one kit key, and the setup's one-line row still counts what it uses.
+/// A fifteen-tool project does not fill the Browser: under the setup's
+/// Tools row (owner, 22 Dec: D2 fallback) stand only the tools its
+/// operations use - here one - and the tip of the setup counts it.
 #[test]
 fn fifteen_tools_build_no_browser_row_per_tool() {
     let mut h = shell_harness();
@@ -50,23 +51,18 @@ fn fifteen_tools_build_no_browser_row_per_tool() {
         let names = fifteen_tools(&mut h);
         let state = &h.state().state;
         let (rows, leaves) = panes::browser_rows(state);
-        for name in &names {
-            assert!(!rows.iter().any(|row| row.label == *name), "the Browser builds no row for the tool {name}");
-        }
+        let used: Vec<&String> = names.iter().filter(|n| rows.iter().any(|row| row.label == **n)).collect();
+        assert_eq!(used.len(), 1, "one row, for the one tool in use, not one per tool: {used:?}");
         (rows, leaves)
     };
     let keys = browser_kit::keys(&rows, &leaves);
     assert!(
-        !keys.iter().any(|k| k == "tool:" || k == "/tool:" || k.contains("/tool:")),
-        "no kit row stands for a tool: {:?}",
+        keys.iter().filter(|k| k.contains("tool:")).count() == 1,
+        "one kit row stands for a tool: {:?}",
         keys.iter().filter(|k| k.contains("tool")).collect::<Vec<_>>()
     );
-    let line = rows
-        .iter()
-        .find(|row| row.label == "Tools in this setup")
-        .expect("the setup's one-line tools row stands");
-    assert_eq!(line.depth, 1, "one line under its setup, not one row per tool");
-    assert_eq!(line.suffix, "1 tool", "it counts the tools the setup's operations use");
+    let setup = rows.first().expect("the setup's row");
+    assert!(setup.suffix.lines().any(|l| l == "1 tool"), "its tip counts the tools its operations use: {}", setup.suffix);
     assert!(!rows.iter().any(|row| row.label == "Project tools"), "no project tools section");
 }
 

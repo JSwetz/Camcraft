@@ -8,7 +8,7 @@ use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::{Location, PostRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::{model, posting, project, setup, setup_mount, tools};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 use super::{unnamed_harness, CommandKind, State, UiTarget};
 use crate::egui_app::issues_card;
@@ -46,8 +46,14 @@ fn a_new_document_shows_the_default_on_its_settings_page() {
 
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
     h.run_steps(3);
+    h.get_by_label("Machine group").click();
+    h.run_steps(3);
     h.get_by_label("Change Machine");
-    h.get_by_label(MACHINE);
+    // A narrow row cuts the middle of the name; the whole name is in its hover.
+    let y = h.get_by_label("Change Machine").rect().center().y;
+    let row = |n: &egui_kittest::Node<'_>| (n.rect().center().y - y).abs() < 6.0;
+    let words: Vec<String> = h.query_all_by(|n| n.role() == egui::accesskit::Role::Label).filter(row).filter_map(|n| n.accesskit_node().value().or_else(|| n.accesskit_node().label())).collect();
+    assert!(words.iter().any(|w| w.starts_with("gr") && w.ends_with("is")), "{words:?}");
 }
 
 #[test]

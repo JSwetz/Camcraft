@@ -19,6 +19,7 @@ mod contour_blend_tabs;
 mod contour_bore_standin_rapid;
 mod contour_dive_stock;
 mod contour_finish_bands;
+mod contour_finish_close;
 mod contour_finish_each;
 mod contour_finish_helix;
 mod contour_finish_rings_runs;

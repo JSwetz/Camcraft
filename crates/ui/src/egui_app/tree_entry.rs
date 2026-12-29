@@ -27,7 +27,7 @@ const STEP_ACTION: usize = usize::MAX - 21;
 /// The actions an entry can ask, in menu order.
 const ACTIONS: [AfterOperation; 3] = [AfterOperation::ProgramStop, AfterOperation::GoHome, AfterOperation::OptionalStop];
 
-/// One entry row: its key, what it does, and SUPPRESSED when left out.
+/// One entry row: its key, what it does, and Suppressed when left out.
 pub(super) fn entry_row(
     state: &State,
     name: &str,
@@ -39,9 +39,9 @@ pub(super) fn entry_row(
     let entry = program_entry::entry_of(&state.world, entity);
     let mut suffix = entry.as_ref().map_or_else(String::new, |e| action_label(e.action).to_owned());
     if entry.as_ref().is_some_and(|e| e.suppressed) {
-        suffix.push_str("  SUPPRESSED");
+        suffix.push_str("  Suppressed");
     }
-    let selected = state.selection.is_selected(&state.world, entity);
+    let selected = state.selection().is_selected(&state.world, entity);
     push_row(rows, leaves, name.to_owned(), suffix, tree_rows::Kind::Section, Some(Icon::Post), selected, false, depth, Leaf::Entry(name.to_owned()));
 }
 
@@ -92,7 +92,7 @@ pub(super) fn act(state: &mut State, item: usize, name: &str, entry: &ProgramEnt
     }
     let verb = match item {
         DELETE => {
-            state.pending.push_back(CommandKind::DeleteByName(name.to_owned()));
+            state.queue(CommandKind::DeleteByName(name.to_owned()));
             return;
         }
         SUPPRESS => EntryVerb::Suppress { name: name.to_owned(), suppressed: !entry.suppressed },

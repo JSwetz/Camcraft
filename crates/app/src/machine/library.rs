@@ -34,6 +34,16 @@ pub enum MachineSource {
 }
 
 impl MachineSource {
+    /// The shipped library entry of that picker name, or the refusal of a
+    /// name that the library does not have.
+    pub fn builtin(name: &str) -> Result<Self, String> {
+        posting::MACHINES
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(n, _)| Self::Builtin(n))
+            .ok_or_else(|| format!("machine {name} is not in the built-in library"))
+    }
+
     /// The words the pane shows for the source.
     #[must_use]
     pub fn label(&self) -> String {
@@ -96,12 +106,8 @@ impl MachineEntry {
     /// mounted names that (assigning it again would be a no-op command).
     #[must_use]
     pub fn assign_block(&self, world: &World) -> Option<String> {
-        if let Some(first) = self.refusals.first() {
-            let more = match self.refusals.len() {
-                1 => String::new(),
-                n => format!(" (and {} more)", n - 1),
-            };
-            return Some(format!("fails validation - {first}{more}"));
+        if let Some(why) = failed(&self.refusals) {
+            return Some(why);
         }
         if super::of(world).0 == self.source.mount_path() {
             return Some("it is already this setup's machine".to_owned());
@@ -158,13 +164,25 @@ impl MachineEntry {
     }
 }
 
-/// Read and VALIDATE a catalogue machine for assignment (#384): the
+/// The sentence for a file with refusals: the first one, and how many more
+/// there are. `None` when the file validates clean.
+fn failed(refusals: &[Refusal]) -> Option<String> {
+    let first = refusals.first()?;
+    let more = match refusals.len() {
+        1 => String::new(),
+        n => format!(" (and {} more)", n - 1),
+    };
+    Some(format!("fails validation - {first}{more}"))
+}
+
+/// Read and VALIDATE a machine file for a mount (#384): the
 /// path the document records and the parsed machine, or why not - the
 /// file cannot be read, a library name is stale, or the first
 /// validation refusal. Read fresh, never trusted from a cached entry:
 /// the forgiving reader would otherwise mount a machine whose stated
-/// limits it quietly dropped. The commands' `from_catalogue` doors and
-/// the ui's routed mount share it.
+/// limits it quietly dropped. Each mount door of the commands reads
+/// here - the catalogue, a path and a library name (#9770) - and so does
+/// the ui's routed mount.
 pub fn read_for_assign(source: &MachineSource) -> Result<(String, super::Machine), String> {
     let text: String = match source {
         MachineSource::Builtin(name) => posting::builtin_machine_text(name)?.to_owned(),
@@ -172,8 +190,8 @@ pub fn read_for_assign(source: &MachineSource) -> Result<(String, super::Machine
             crate::session_files::read_machine(path).map_err(|e| format!("machine file {}: {e}", path.display()))?
         }
     };
-    if let Some(first) = validate_text(&text).first() {
-        return Err(format!("{} fails validation - {first}", source.mount_path()));
+    if let Some(why) = failed(&validate_text(&text)) {
+        return Err(format!("{} {why}", source.mount_path()));
     }
     let m = parse_mch(&text)?;
     Ok((source.mount_path(), m))

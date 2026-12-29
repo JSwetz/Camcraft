@@ -174,6 +174,7 @@ pub use gate_args::{parse_gate, GateArgs};
 pub(crate) const USAGE: &str = "\
 usage:
   cargo xtask gate quick [--base main] [--heavy]   tests the diff touches (test fns where it can), then clippy -D warnings for the crates it touches; the site tests when a site_step::INPUTS path changed
+      gate quick: --wide                           also each suite of a match that the PR plan leaves to the train (#3557)
   cargo xtask gate batch                           per-crate debug prebuilds, then parallel lanes for each test target minus SLOW_BINARIES, ui, clippy, site tests (#1941, #2727, #4133)
   cargo xtask gate light                           the light twins of the heavy tests, in release (#2569): a tool, no condition (#6194)
   cargo xtask gate heavy [--base main]             the release --ignored heavy lanes the diff reaches, also through crate dependencies (#2568)
@@ -332,10 +333,10 @@ fn gate(root: &Path, g: &GateArgs) -> Result<i32, String> {
                 hunks: &hunks,
                 before: &before,
             };
-            match quick::plan(root, &diff, g.heavy)? {
+            match quick::plan_with(root, &diff, g.heavy, g.wide)? {
                 quick::Quick::Plan(p) => p,
                 quick::Quick::Batch(f) => {
-                    println!("shared crate / workspace touched ({f}): quick falls back to batch");
+                    println!("a workspace manifest, or a file of a shared crate that selects no suite by Gate map, changed ({f}): quick falls back to batch");
                     run.lanes = true;
                     boundary::with(plan::batch(root))
                 }

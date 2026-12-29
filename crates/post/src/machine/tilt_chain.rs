@@ -79,6 +79,21 @@ impl JointTrack {
         }
         Some(step)
     }
+
+    /// The joints of a move that states the upright axis. The post commands it too (A0 B0 in
+    /// the stream) through the same solver, so a table that turns without end goes to the
+    /// whole turn nearest to its held angle, and holds that one for the next lean (#9778).
+    /// None for each other move.
+    pub fn step_upright(&mut self, mv: &Move) -> Option<Result<Step, String>> {
+        if mv.rotary.is_some() || !mv.axis.is_some_and(|a| crate::cl::is_vertical(&a)) {
+            return None;
+        }
+        let step = self.chain.solve([0.0; 3], self.held, mv.kind != MoveKind::Rapid);
+        if let Ok(s) = &step {
+            self.held = s.held;
+        }
+        Some(step)
+    }
 }
 
 /// The joint solution that [`JointTrack`] judges for each move of `path`

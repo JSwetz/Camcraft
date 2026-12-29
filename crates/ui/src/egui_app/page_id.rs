@@ -21,8 +21,16 @@ pub(in crate::egui_app) fn of(state: &State) -> String {
         UiTarget::Operation(n) | UiTarget::Tool(n) | UiTarget::Model(n) => entity(state, n),
         other => format!("{other:?}"),
     };
-    let kind = std::mem::discriminant(&target);
     let setup = if matches!(target, UiTarget::Operation(_)) { None } else { camcraft_app::setup::active(&state.world) };
+    // The page of a setup is one page: its rows in the Browser only open a group.
+    if let UiTarget::None | UiTarget::Stock | UiTarget::Wcs | UiTarget::SetupNode(..) = &target {
+        let of = match &target {
+            UiTarget::SetupNode(n, _) => Some(n.clone()).filter(|n| !n.is_empty()),
+            _ => setup.clone(),
+        };
+        return format!("setup {of:?}|{}|{setup:?}", state.document_key());
+    }
+    let kind = std::mem::discriminant(&target);
     format!("{kind:?}|{thing}|{}|{setup:?}", state.document_key())
 }
 
@@ -53,8 +61,8 @@ fn entity(state: &State, name: &str) -> String {
 pub(in crate::egui_app) fn label(state: &State) -> String {
     match state.pane_target() {
         UiTarget::Operation(n) | UiTarget::Tool(n) | UiTarget::Model(n) | UiTarget::SetupNode(n, _) if !n.is_empty() => n,
-        UiTarget::Stock => "Stock".to_owned(),
-        UiTarget::Wcs => "Work zero".to_owned(),
+        // The page of the active setup, with any of its groups open.
+        UiTarget::None | UiTarget::Stock | UiTarget::Wcs | UiTarget::SetupNode(..) => camcraft_app::setup::active(&state.world).unwrap_or_else(|| "The setup".to_owned()),
         _ => "The page".to_owned(),
     }
 }

@@ -132,6 +132,8 @@ const WIDE_OUT: &str = "give the tool a neck, or clear the stock wider first";
 /// Beside the finished part no wider channel helps.
 const PART_OUT: &str = "give the tool a neck, or use longer flutes";
 const HOLDER_OUT: &str = "use a longer tool, or cut less deep";
+/// #9729: on a rapid that turns the axis by 180 degrees or more.
+const TURN_OUT: &str = "raise the clearance height: the check reads both ways round of the turn";
 /// The kind of the note that the cut is deeper than the flutes. It is a normal
 /// way to work (owner, 21 Dec): never a cause, never the lead of a row.
 pub(super) const FLUTES: &str = "flute short";
@@ -210,6 +212,13 @@ impl Named {
 
 const fn into(part: bool) -> &'static str {
     if part { "the part" } else { "uncut stock" }
+}
+
+/// The words of a tool body in stock on a rapid that a machine can turn either way round
+/// (#9729): a cause of its own, because its way out is the clearance and not the tool.
+pub(super) fn said_on_a_turn(tool: &Named) -> Said {
+    let said = say("shank stock", format!("{} goes into uncut stock on a turn of 180 degrees or more", tool.body(None)), TURN_OUT, CLEARANCE);
+    Said { apart: "turn".to_owned(), ..said }
 }
 
 /// The words of one finding. `more`: other findings of the same cause have

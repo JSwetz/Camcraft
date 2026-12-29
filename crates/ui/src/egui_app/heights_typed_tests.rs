@@ -268,6 +268,50 @@ fn the_first_inch_height_typed_back_is_the_stored_one() {
     assert_eq!(stored(h.state())[2].offset.to_bits(), (-10.0f64).to_bits());
 }
 
+/// Type `text` over the bottom height, then leave the field three ways and type
+/// `shown` again: what was stored stays.
+fn typed_bottom_stays(h: &mut Harness<'static, State>, text: &str, shown: &str) -> f64 {
+    let typed = |h: &mut Harness<'static, State>, text: &str| {
+        for act in [0, 1] {
+            let field = h.query_all_by_role_and_label(Role::SpinButton, "Value").nth(2).expect("the bottom");
+            if act == 0 { field.focus() } else { field.type_text(text) }
+            h.run_steps(2);
+        }
+        h.key_press(egui::Key::Enter);
+        h.run_steps(3);
+    };
+    typed(h, text);
+    let got = stored(h.state())[2].offset;
+    for leave in [Leave::Tab, Leave::Enter, Leave::Escape] {
+        click_in_and_out(h, "Value", 2, leave, "");
+        assert_eq!(stored(h.state())[2].offset.to_bits(), got.to_bits(), "{leave:?}");
+    }
+    typed(h, shown);
+    assert_eq!(stored(h.state())[2].offset.to_bits(), got.to_bits(), "{shown} typed again");
+    got
+}
+
+/// #9287: over a work zero, a typed inch height that reads as the stored one is
+/// stored.
+#[test]
+fn a_typed_inch_height_that_reads_as_the_stored_one_is_stored() {
+    let mut state = page(25.4);
+    run(&mut state, CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
+    let mut h = heights_tab(state);
+    h.run();
+    let got = typed_bottom_stays(&mut h, "-1.39372", "-1.3937");
+    assert!((got - (25.4 - 1.39372 * 25.4)).abs() < 1e-6, "{got}");
+}
+
+/// #9287: in millimetres too, where the typed text is finer than the shown one.
+#[test]
+fn a_typed_mm_height_finer_than_its_text_is_stored() {
+    let mut h = heights_tab(page(0.0));
+    h.run();
+    let got = typed_bottom_stays(&mut h, "-10.0000000001", "-10");
+    assert_eq!(got.to_bits(), (-10.000_000_000_1_f64).to_bits(), "{got}");
+}
+
 /// The unit or the work zero changes while a number is typed. The
 /// number would mean another place, so it is dropped with a word; the next one
 /// is taken in the new unit or from the new zero.

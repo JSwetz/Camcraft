@@ -55,8 +55,23 @@ pub(crate) fn caption_fit(
     width_of: impl Fn(&str) -> f32,
 ) -> String {
     let active = camcraft_app::setup::active(&state.world);
-    let wcs = camcraft_app::setup::wcs_name(&state.world, active.as_deref());
-    fit(&wcs, &view_name(cam), max_w, width_of)
+    let wcs = crate::gizmo_label::offset_words(&state.world, active.as_deref());
+    let view = view_name(cam);
+    // "not placed" are the words that must not be cut: without room the name of
+    // the offset goes first, then the name of the view, which the compass shows.
+    let placed = camcraft_app::setup::wcs_entity(&state.world, active.as_deref()).is_some();
+    if !placed {
+        let short = "not placed";
+        let name = camcraft_app::setup::wcs_name(&state.world, active.as_deref());
+        let forms = [
+            format!("{wcs} \u{b7} {view}"),
+            format!("{} \u{b7} {view}", crate::gizmo_label::NOT_PLACED),
+            format!("{short} \u{b7} {view}"),
+            format!("{name} \u{b7} {short}"),
+        ];
+        return forms.into_iter().find(|t| width_of(t) <= max_w).unwrap_or_else(|| short.to_owned());
+    }
+    fit(&wcs, &view, max_w, width_of)
 }
 
 fn fit(wcs: &str, view: &str, max_w: f32, width_of: impl Fn(&str) -> f32) -> String {
@@ -110,9 +125,17 @@ mod tests {
 
     #[test]
     fn the_caption_names_the_active_wcs_then_the_view() {
-        let state = State::new();
+        let mut state = State::new();
         let wcs = camcraft_app::setup::wcs_name(&state.world, None);
-        assert_eq!(caption(&state, &Camera::default()), format!("{wcs} \u{b7} Top front right"));
+        // Nobody placed the zero: the caption says so, also where it is narrow.
+        let cam = Camera::default();
+        assert_eq!(caption(&state, &cam), format!("{wcs} \u{b7} model origin (not placed) \u{b7} Top front right"));
+        let width = |t: &str| t.chars().count() as f32 * 7.0;
+        assert_eq!(caption_fit(&state, &cam, 210.0, width), "not placed \u{b7} Top front right");
+        assert_eq!(caption_fit(&state, &cam, 125.0, width), "G54 \u{b7} not placed", "never the bare name of the offset");
+        assert_eq!(caption_fit(&state, &cam, 77.0, width), "not placed");
+        state.run(crate::state::CommandKind::SetWcs { pos: [0.0; 3], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+        assert_eq!(caption(&state, &cam), format!("{wcs} \u{b7} Top front right"));
     }
 
     #[test]

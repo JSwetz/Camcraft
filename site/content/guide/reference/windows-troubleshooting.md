@@ -108,7 +108,7 @@ messages being written.
 
 Send the report and available log in a
 [GitHub issue](https://github.com/NeoTech/Camcraft/issues) or the
-[CamCraft Discord](https://discord.gg/bBWjkAgX5). Reports there may be public.
+[CamCraft Discord](https://discord.gg/XFPrDqday4). Reports there may be public.
 
 ## Windows on ARM and virtual machines
 

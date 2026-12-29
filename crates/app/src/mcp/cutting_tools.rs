@@ -87,6 +87,11 @@ fn apply_cutting_data(env: &mut Env, args: &Map<String, Value>) -> Result<Value,
     let mut out = view(cmd.suggestion());
     out["operation"] = json!(name);
     env.session.execute(cmd);
+    // The feed that the operation runs now.
+    let op = crate::model::find_by_name(env.session.world(), name).and_then(|e| crate::model::operation_of(env.session.world(), &e));
+    if let Some(feed) = op.and_then(|op| cutting::feed_of(&op.params)) {
+        out["feed"] = json!(feed);
+    }
     Ok(out)
 }
 

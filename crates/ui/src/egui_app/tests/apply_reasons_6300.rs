@@ -100,7 +100,7 @@ fn consecutive_refusals_follow_the_open_operation_and_current_reason() {
     let mut st = opened(face());
     let entity = model::find_by_name(&st.world, "Op").expect("first operation");
     let operation = model::operation_of(&st.world, &entity).expect("first operation");
-    st.run(CommandKind::PasteOperation { name: "Copy".into(), operation, needs_review: Vec::new() });
+    st.run(CommandKind::PasteOperation { name: "Copy".into(), operation, needs_review: Vec::new(), open: Default::default() });
     open_operation(&mut st, "Op");
     set_plunge_feed(&mut st, -5.0);
     assert_refusal(&st, "Op", "plunge feed");

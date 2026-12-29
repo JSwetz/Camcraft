@@ -174,8 +174,11 @@ pub enum Request {
         stepdown: f64,
         stepover: f64,
         climb: bool,
-        feed: f64,
-        plunge_feed: f64,
+        /// `None`: the feed of the tool (#9636).
+        #[serde(deserialize_with = "required_opt")]
+        feed: Option<f64>,
+        #[serde(deserialize_with = "required_opt")]
+        plunge_feed: Option<f64>,
     },
 }
 
@@ -289,8 +292,8 @@ impl Request {
                 vec![*stick_out, *collet_od]
             }
             Request::FaceToSize { setup: _, name: _, tool: _, stock, top_z, final_z, stepdown, stepover, climb: _, feed, plunge_feed } => {
-                let stated = [*top_z, *final_z, *stepdown, *stepover, *feed, *plunge_feed];
-                stock.iter().flatten().copied().chain(stated).collect()
+                let stated = [*top_z, *final_z, *stepdown, *stepover];
+                stock.iter().flatten().chain(feed).chain(plunge_feed).copied().chain(stated).collect()
             }
             Request::SetSheetJob { setup: _, job: None }
             | Request::SetPartInSpindle { setup: _, holding: None }

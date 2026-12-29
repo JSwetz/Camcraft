@@ -174,7 +174,7 @@ impl<'a> Way<'a> {
                 Ok(Entry::Carry(turn)) => {
                     let (world, origin) = (self.world, self.names[self.origin].as_str());
                     let held = std::mem::replace(&mut self.held, Err(String::new()));
-                    self.held = held.and_then(|h| h.into_carried(world, Some(origin))?.carry_through(&turn)).map(Held::Carried);
+                    self.held = held.and_then(|h| h.into_carried(world, Some(origin))?.carry_read(&turn, crate::stock_sim::TiltRead::Covering)).map(Held::Carried);
                 }
                 // On a different machine the setup starts on its own block (#404).
                 Ok(Entry::NewBlock | Entry::Clip) => *self = Way::new(self.world, self.names, self.radius, i),
@@ -222,7 +222,7 @@ fn uncut_where_unread(world: &World, before: &[(String, Entity)], setup: Option<
 /// Stock that stands and cannot be read.
 pub(super) fn stocks(world: &World, first: &str, before: &[(String, Entity)], setup: Option<&str>) -> Result<Vec<Dexel>, String> {
     let mut out = Vec::new();
-    let sim = crate::rest::standing_stock(world, first, setup, f64::INFINITY);
+    let sim = crate::rest::standing_stock(world, first, setup, f64::INFINITY, crate::stock_sim::TiltRead::Covering);
     for start in entered_uncut(world, before, setup, sim.is_err()) {
         out.extend(walk(world, before, setup, start)?);
     }

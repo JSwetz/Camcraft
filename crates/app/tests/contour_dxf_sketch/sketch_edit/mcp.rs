@@ -95,6 +95,27 @@ fn hole_ids(features: &Value) -> Vec<String> {
     chains.iter().filter(|c| c["nesting"] == json!("hole")).filter_map(|c| c["id"].as_str().map(str::to_owned)).collect()
 }
 
+/// #9580: `list_features` gives no role to a hole whose outline is broken, and says why.
+#[test]
+fn list_features_gives_no_role_in_a_broken_outline() {
+    let dir = tmp_dir("roles");
+    for (tag, end, role) in [("good", "0", json!("hole")), ("gap", "0.05", Value::Null)] {
+        let line = |x: &str, y: &str, u: &str, v: &str| format!("0\nLINE\n8\nouter\n10\n{x}\n20\n{y}\n11\n{u}\n21\n{v}\n");
+        let sides = line("0", "0", "100", "0") + &line("100", "0", "100", "60") + &line("100", "60", "0", "60") + &line("0", "60", "0", end);
+        let hole = "0\nCIRCLE\n8\nholes\n10\n50\n20\n30\n40\n10\n";
+        let dxf = format!("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n{sides}{hole}0\nENDSEC\n0\nEOF\n");
+        let mut c = sheet_client();
+        c.ok("import_dxf", json!({ "path": write(&dir, "plate.dxf", &dxf) }));
+        let features = c.ok("list_features", json!({ "model": "plate" }));
+        let chains = features["chains"].as_array().expect("chains");
+        let hole = chains.iter().find(|c| c["layer"] == json!("holes")).expect("the hole");
+        assert_eq!(hole["nesting"], role, "{tag}");
+        let why = hole["nesting_error"].as_str().unwrap_or_default();
+        assert_eq!(why.contains("broken outline on layer 'outer'"), tag == "gap", "{tag}: {why}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_mcp_tools_move_chains_and_split_a_profile_and_a_dependent_operation_reads_stale() {
     let dir = tmp_dir("mcp");

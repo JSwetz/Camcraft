@@ -307,3 +307,15 @@ fn a_probe_ahead_does_not_refuse_the_gap() {
     assert!(feed && d.fresh("Disc"), "{warns:?}");
     assert_eq!(notes(&d).len(), 1);
 }
+
+/// #9091 Row 4 (comment 8080945542): a carried round bar D40 x 30 in a declared
+/// box 40 x 40 x 30 with a disc at X27 Y27 already refuses the holder in the
+/// corner on `main` via `#9139`.
+#[test]
+fn a_carried_round_bar_in_a_declared_box_of_equal_height_refuses_on_main() {
+    let mut d = Doc::carrying(None, StockShape::Cylinder { diameter: 40.0, height: 30.0 }, Location::default());
+    d.declare(full(40.0, 40.0, 30.0));
+    d.add("Disc", "Short", SrcRef::Stock, disc_at(27.0, 27.0));
+    assert_eq!(reach(&d, "Setup2"), Some(DeclaredReach::Gaps));
+    refused("D40x30 bar in 40x40x30 declared box at X27 Y27", &d);
+}

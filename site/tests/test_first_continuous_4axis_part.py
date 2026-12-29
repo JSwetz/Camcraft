@@ -44,7 +44,7 @@ UI_STRINGS = {
     "Paths": UI + "panes/table.rs",
     "Simulate": UI + "panes/table.rs",
     "Deviate": UI + "panes/table.rs",
-    "Machine": UI + "browser_tree.rs",
+    "Machine": UI + "setup_home.rs",
     "Library": UI + "machine_page.rs",
     "Program units": UI + "post_options.rs",
     "Inches": "crates/geometry/src/geometry/units.rs",

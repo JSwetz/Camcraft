@@ -43,6 +43,7 @@ mod empty_setup_block;
 mod own_block_in_standing_stock;
 #[path = "setups/standing_stock_gaps.rs"] mod standing_stock_gaps; // #9164
 #[path = "setups/standing_stock_kinds.rs"] mod standing_stock_kinds; // #9164
+#[path = "setups/tilted_carry_top.rs"] mod tilted_carry_top; // #9351
 #[path = "setups/on_standing_top.rs"] mod on_standing_top; // #9272
 #[path = "setups/on_carried_top.rs"] mod on_carried_top; // #9330
 #[path = "setups/rotary_start_under_bar.rs"] mod rotary_start_under_bar; // #9329

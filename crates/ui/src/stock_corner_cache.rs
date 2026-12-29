@@ -367,6 +367,10 @@ mod tests {
             "the raw top is 2 mm above what is left: {}",
             row.cause
         );
+        // The Work zero group of the setup page has no tick over that row, also when
+        // the setup shares its offset with no other one.
+        state.run(crate::state::CommandKind::SetSetupWorkOffset { setup: "S2".into(), slot: Some(1) });
+        assert!(!crate::egui_app::issues_card::stock_corner_row::ticked(&state, "S2"));
     }
 }
 

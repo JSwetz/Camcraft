@@ -38,7 +38,7 @@ impl State {
         if self.open_operation().is_none() {
             return;
         }
-        let prev = self.selection.first_name(&self.world);
+        let prev = self.selection().first_name(&self.world);
         if prev.as_deref() != next {
             let first = match self.selection_undo.take() {
                 Some(m) if m.op == self.op_ui.name => m.first,
@@ -68,7 +68,7 @@ impl State {
             self.selection_undo = Some(mem);
             return false;
         }
-        let now = self.selection.first_name(&self.world);
+        let now = self.selection().first_name(&self.world);
         if self.op_ui.name != mem.op || now != mem.set {
             return false;
         }
@@ -100,7 +100,7 @@ impl State {
         let Some(mem) = self.selection_undo.take() else {
             return;
         };
-        if self.selection.first_name(&self.world) == mem.set {
+        if self.selection().first_name(&self.world) == mem.set {
             self.select(mem.first.as_deref());
         }
     }

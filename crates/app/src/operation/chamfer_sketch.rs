@@ -9,7 +9,7 @@ use crate::machining2d::{self, ChamferParams, GenError, Side};
 
 use super::contour_sketch::{SketchContourPlan, can_group_natural};
 use super::contour_sketch_pick::collect_chains;
-use super::{AreaCtx, FeatureSel, OpParams, SrcRef, apply_area_controls, stitch};
+use super::{AreaCtx, FeatureSel, OpParams, SrcRef, apply_area_controls, dxf_outline, stitch};
 
 // Depth budget in mm; geo2d's lattice unit is 1e-6 mm. See the #4649 decision.
 const PAIR_GRID_DEPTH: f64 = 16e-6;
@@ -34,6 +34,7 @@ pub(super) fn resolve_plan(
     let OpParams::Chamfer2D { tolerance, side, climb, .. } = params else {
         return Err(GenError::Invalid("not a 2D Chamfer operation".into()));
     };
+    dxf_outline::refuse_broken_outline(world, src, dxf_outline::Cut::Chamfer)?;
     let items = collect_chains(world, src, *tolerance, *side, *climb, &[])?;
     let mut region_loops = Vec::with_capacity(items.len());
     // Validate the entire selection before making any path: an open chain
@@ -42,12 +43,14 @@ pub(super) fn resolve_plan(
         if !item.closed {
             // #5621: a drawn open chain states no material side, and a
             // sketch chamfer gets no edge-break credit to judge it by.
-            // Name the two selections that do cut an open edge.
+            // Name the two selections that do cut an open edge, and the ends
+            // of the chain: an outline with a small gap looks closed (#9574).
+            let ends = dxf_outline::open_ends(world, &item.entity, item.chain_id).map(|s| format!(". {s}")).unwrap_or_default();
             return Err(GenError::Invalid(format!(
                 "{} is an open sketch chain - 2D Chamfer cuts a drawn chain only when it is closed, \
                  because an open drawing gives no material side; to chamfer an open edge of the part, \
                  pick that edge on the model (an open model edge takes its side from the wall under it), \
-                 or close the drawn chain",
+                 or close the drawn chain{ends}",
                 item.label
             )));
         }
@@ -155,7 +158,8 @@ pub(super) fn resolve_plan(
             return Err(GenError::Invalid(format!(
                 "{}: {}",
                 item.label,
-                why.replace("set a per-chain side override", "correct the drawing or select unambiguous closed chains")
+                why.replace(dxf_outline::SIDE_WAY_OUT, "repair the outline in the drawing, or set the Side of the operation to Inside or Outside")
+                    .replace("set a per-chain side override", "correct the drawing or select unambiguous closed chains")
             )));
         };
         inside += usize::from(side == Side::Inside);

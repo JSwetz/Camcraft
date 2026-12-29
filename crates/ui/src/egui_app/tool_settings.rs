@@ -50,7 +50,7 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, name: &str) {
                     actions::open_tool_shape_editor(state, name);
                 }
                 if button(ui, "Delete").clicked() {
-                    state.pending.push_back(CommandKind::DeleteTool(name.to_owned()));
+                    state.queue(CommandKind::DeleteTool(name.to_owned()));
                 }
             });
             // #7414: a row's Edit opens its field in the tool's editor.

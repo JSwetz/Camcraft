@@ -29,7 +29,7 @@ fn with_floor(kind: OpType, allowance: f64) -> OpParams {
 }
 
 fn recipe(kind: OpType, name: &str, allowance: f64) -> CutRecipe {
-    CutRecipe { name: name.into(), tool: TOOL.into(), material: None, params: with_floor(kind, allowance), spindle_rpm: None }
+    CutRecipe { name: name.into(), tool: TOOL.into(), material: None, params: with_floor(kind, allowance), spindle_rpm: None, open_feeds: Default::default()}
 }
 
 fn version(text: &str) -> u64 {

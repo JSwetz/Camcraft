@@ -4,27 +4,45 @@
 use flecs_ecs::prelude::{Entity, World};
 
 use super::bodies::carried_stock;
+use super::tag::carried_turn;
+use crate::commands::move_model::aligned_owner;
 use crate::fixture_clash::{PENETRATION_MM, clash, place};
 use crate::geometry::Triangle;
 use crate::operation::SrcRef;
 use crate::schema::{Location, Operation};
-use crate::setup_align::{self, compose};
+use crate::setup_align::{self, compose, inverse};
 use crate::{model, setup};
+
+/// What a command moves. It is not in the world yet.
+#[derive(Clone, Copy)]
+pub(super) enum Moved {
+    Nothing,
+    /// The body, to this place in the document.
+    Body(Location),
+    /// The block, by this step in the document. A setup that holds the part turned
+    /// sees the step turned too (`MoveModel`, #326).
+    Block(Location),
+}
 
 /// Whether the body lies in the block, where a setup of the block holds it.
 pub(super) fn lies_in(world: &World, body: &Entity, name: &str, stock: &Entity) -> bool {
-    is_at(world, body, name, stock, within)
+    is_at(world, body, name, stock, Moved::Nothing, within)
 }
 
 /// Whether the body has a share of the block ([`meets`]).
-pub(super) fn has_share(world: &World, body: &Entity, name: &str, stock: &Entity) -> bool {
-    is_at(world, body, name, stock, meets)
+pub(super) fn has_share(world: &World, body: &Entity, name: &str, stock: &Entity, moved: Moved) -> bool {
+    is_at(world, body, name, stock, moved, meets)
 }
 
 /// Whether the solid of the body is in the block. The jaws of a vise stand round
 /// the block and touch it: their boxes meet, and their solids do not.
-pub(super) fn sinks_in(world: &World, body: &Entity, name: &str, stock: &Entity) -> bool {
-    is_at(world, body, name, stock, |body, block| within(body, block) || (meets(body, block) && clash(body, block).is_some()))
+pub(super) fn sinks_in(world: &World, body: &Entity, name: &str, stock: &Entity, moved: Moved) -> bool {
+    is_at(world, body, name, stock, moved, sinks)
+}
+
+/// The test of [`sinks_in`].
+pub(super) fn sinks(body: &[Triangle], block: &[Triangle]) -> bool {
+    within(body, block) || (meets(body, block) && clash(body, block).is_some())
 }
 
 /// Whether the move of `body` to `to` takes it out of the carried box that the
@@ -36,14 +54,14 @@ pub(super) fn leaves(world: &World, op: &Operation, body: &str, to: Location, st
     let Some((name, body)) = carried().zip(model::find_by_name(world, body)) else { return false };
     let Some(stock) = model::find_by_name(world, &name) else { return false };
     // One setup that still has the body in the block does not answer for another.
-    let (was, is) = (is_placed(world, &body, now(world, &body), &name, &stock, meets), is_placed(world, &body, to, &name, &stock, meets));
+    let (was, is) = (is_placed(world, &body, &name, &stock, Moved::Nothing, meets), is_placed(world, &body, &name, &stock, Moved::Body(to), meets));
     was.into_iter().zip(is).any(|(was, is)| was && !is)
 }
 
 /// Whether the body has a share of the block in each setup that names the block.
 pub(super) fn share_in_each(world: &World, body: &str, name: &str) -> bool {
     let Some((body, stock)) = model::find_by_name(world, body).zip(model::find_by_name(world, name)) else { return false };
-    let held = is_placed(world, &body, now(world, &body), name, &stock, meets);
+    let held = is_placed(world, &body, name, &stock, Moved::Nothing, meets);
     !held.is_empty() && !held.contains(&false)
 }
 
@@ -51,21 +69,45 @@ fn now(world: &World, body: &Entity) -> Location {
     model::transform_of(world, body).unwrap_or_default()
 }
 
-fn is_at(world: &World, body: &Entity, name: &str, stock: &Entity, test: fn(&[Triangle], &[Triangle]) -> bool) -> bool {
-    is_placed(world, body, now(world, body), name, stock, test).contains(&true)
+fn is_at(world: &World, body: &Entity, name: &str, stock: &Entity, moved: Moved, test: fn(&[Triangle], &[Triangle]) -> bool) -> bool {
+    is_placed(world, body, name, stock, moved, test).contains(&true)
 }
 
-/// The test for the body at the place `at`, as each setup that names the block holds
+/// The test for the body after the move, as each setup that names the block holds
 /// it: a file can give one block to several setups. A turned setup turns each body
 /// without a tag (`setup_align::pose_in`), so its place in the document says nothing
 /// of the block there. A tagged body can be the part too, so it has that place also.
-fn is_placed(world: &World, body: &Entity, at: Location, name: &str, stock: &Entity, test: fn(&[Triangle], &[Triangle]) -> bool) -> Vec<bool> {
+fn is_placed(world: &World, body: &Entity, name: &str, stock: &Entity, moved: Moved, test: fn(&[Triangle], &[Triangle]) -> bool) -> Vec<bool> {
     let holds = setup::names(world).into_iter().filter(|s| setup::stock_entity_name(world, Some(s)) == name);
     let mut turns: Vec<_> = holds.map(|s| setup_align::stored(world, &s)).collect();
     if turns.is_empty() || (model::is_fixture(world, body) && !turns.contains(&None)) {
         turns.push(None);
     }
-    posed(world, body, turns.into_iter().map(|turn| turn.map_or(at, |a| compose(a, at))), stock, test)
+    let (at, back) = after(world, body, name, moved);
+    posed(world, body, turns.into_iter().map(|turn| compose(back, turn.map_or(at, |a| compose(a, at)))), stock, test)
+}
+
+/// Where the body is after the move. The block stays in the test: a step back of the
+/// body gives the same result as the step of the block.
+fn after(world: &World, body: &Entity, name: &str, moved: Moved) -> (Location, Location) {
+    let at = if let Moved::Body(to) = moved { to } else { now(world, body) };
+    let back = if let Moved::Block(step) = moved {
+        let a = aligned_owner(world, name).unwrap_or_default();
+        compose(a, compose(inverse(step), inverse(a)))
+    } else {
+        Location::default()
+    };
+    (at, back)
+}
+
+/// Whether the solid of a fixture is in the block that `setup` takes from another one.
+/// That setup can hold the block turned, and the fixture stands still. It says nothing
+/// of an operation in another setup: there the block stands in another way.
+pub(super) fn sinks_as_carried(world: &World, setup: Option<&str>, body: &Entity, name: &str, stock: &Entity, moved: Moved) -> bool {
+    carried_turn(world, setup, name).is_some_and(|turn| {
+        let (at, back) = after(world, body, name, moved);
+        posed(world, body, std::iter::once(compose(back, compose(turn, at))), stock, sinks).contains(&true)
+    })
 }
 
 /// Whether the body passes the test against the block after one of `turns`.

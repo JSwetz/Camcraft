@@ -20,7 +20,7 @@ use crate::geometry::Point3;
 /// to the column hull on it, as on [`super::carry_exact::READ_BUDGET`].
 pub(super) const RAY_SPENT: &str = "exact side-on carry exhausted its ray budget";
 
-pub(super) use super::carry_cut::{Cut, Shape};
+pub(super) use super::carry_cut::{Cut, RAY_EPS, Shape};
 
 /// A stock mesh is read along an axis only (`steel_on_axis_line`): a
 /// slanted line is refused by name, and the tilted carry takes the
@@ -30,6 +30,25 @@ pub(super) const SLANTED_MESH: &str = "exact carry reads a stock mesh along an a
 pub(super) type Span = (f64, f64);
 const RAY_BUDGET: usize = 100_000;
 const MESH_RAY_BUDGET: u64 = 1_000_000;
+
+/// What one ray can still spend: on the cuts and the clips, and on the stock mesh.
+pub(super) struct Purse {
+    ray: usize,
+    mesh: u64,
+    /// The work that is done, with the price of each piece ([`Cut::price`]).
+    work: usize,
+}
+
+impl Purse {
+    pub(super) const fn full() -> Self {
+        Self { ray: RAY_BUDGET, mesh: MESH_RAY_BUDGET, work: 0 }
+    }
+
+    /// The work of the ray on the cuts and on the mesh (#9408).
+    fn done(&self) -> usize {
+        self.work.saturating_add(usize::try_from(MESH_RAY_BUDGET - self.mesh).unwrap_or(usize::MAX))
+    }
+}
 
 #[cfg(test)]
 #[path = "carry_history_tests.rs"]
@@ -184,13 +203,28 @@ impl History {
     }
 
     pub(super) fn spans(&self, x: f64, y: f64) -> Result<Vec<Span>, String> {
-        super::cut_reach_index::spans_reaching(self, x, y)
+        super::cut_reach_index::spans_reaching(self, x, y, RAY_EPS, &mut Purse::full())
+    }
+
+    /// [`History::spans`] with intervals of `eps` at the least (#9392): what a
+    /// shorter one leaves open stays material, so no end is short. `work` counts what
+    /// the ray spends, also where it is refused.
+    pub(super) fn coarse_spans(&self, x: f64, y: f64, eps: f64, work: &std::cell::Cell<usize>) -> Result<Vec<Span>, String> {
+        let mut purse = Purse::full();
+        let spans = super::cut_reach_index::spans_reaching(self, x, y, eps.max(RAY_EPS), &mut purse);
+        work.set(work.get().saturating_add(1).saturating_add(purse.done()));
+        spans
     }
 
     /// `spans` over `among` only: cut indices in their order, with every
     /// cut's reach ([`Cut::reach`]). A cut whose reach misses the column
     /// is skipped: it removes nothing from it.
     pub(super) fn spans_among(&self, x: f64, y: f64, among: Option<(&[usize], &[[f64; 4]])>) -> Result<Vec<Span>, String> {
+        self.spans_to(x, y, among, RAY_EPS, &mut Purse::full())
+    }
+
+    /// `spans_among` down to intervals of `eps` ([`Cut::keep`]).
+    pub(super) fn spans_to(&self, x: f64, y: f64, among: Option<(&[usize], &[[f64; 4]])>, eps: f64, purse: &mut Purse) -> Result<Vec<Span>, String> {
         let Some((mut lo, mut hi)) = box_span(self.frame, self.lo, self.hi, x, y) else {
             return Ok(Vec::new());
         };
@@ -222,24 +256,24 @@ impl History {
             if d.iter().filter(|v| **v != 0.0).count() != 1 {
                 return Err(SLANTED_MESH.into());
             }
-            let mut mesh_budget = MESH_RAY_BUDGET;
             let raw = mesh
-                .steel_on_axis_line(a, d, &mut mesh_budget)
+                .steel_on_axis_line(a, d, &mut purse.mesh)
                 .ok_or_else(|| "exact side-on carry exhausted its stock mesh ray budget".to_owned())?;
             intersect_with_span(&raw, (lo, hi))
         } else {
             vec![(lo, hi)]
         };
-        let mut budget = RAY_BUDGET;
+        let (budget, work) = (&mut purse.ray, &mut purse.work);
         let mut step = |cut: &Cut, spans: Vec<Span>| -> Result<Vec<Span>, String> {
-            if budget == 0 {
+            if *budget == 0 {
                 return Err(RAY_SPENT.into());
             }
-            budget -= 1;
+            let before = *budget;
+            *budget -= 1;
             let mut kept = Vec::new();
-            for span in spans {
-                cut.keep(x, y, span, &mut budget, &mut kept)?;
-            }
+            let read = spans.into_iter().try_for_each(|span| cut.keep(x, y, span, eps, budget, &mut kept));
+            *work = work.saturating_add((before - *budget).saturating_mul(cut.price()));
+            read?;
             Ok(joined(kept))
         };
         match among {
@@ -280,10 +314,10 @@ impl History {
                     if spans.is_empty() {
                         return Ok(spans);
                     }
-                    if budget == 0 {
+                    if *budget == 0 {
                         return Err(RAY_SPENT.into());
                     }
-                    budget -= 1;
+                    *budget -= 1;
                     let top = clip.grid.top_at(ix + iy * clip.grid.nx);
                     if !top.is_finite() {
                         continue;

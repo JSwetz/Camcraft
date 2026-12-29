@@ -1,6 +1,7 @@
 //! #2501: the Model page and its placement draft (apply, quarter-turn), moved verbatim out of `pages` at the 400-line law; our own port, specced from imgui setup.rs (our code), no HSMWorks material involved.
 
 use super::*;
+use super::super::layout::{group_open, prop_row};
 
 /// Queue the Model page's placement draft as a `MoveModel` (M5.2 G) -
 /// the `apply_wcs_drafts` shape, one command kind over.
@@ -44,6 +45,35 @@ fn turn_model(state: &mut State, axis: usize, sign: f64) {
 
 // ---------------------------------------------------------------- model page
 
+/// The folds with what a job needs now and then.
+pub(crate) const IMPORT_DETAIL: &str = "Import detail";
+pub(crate) const MESH_REPAIR: &str = "Mesh repair";
+
+/// Mesh repair (M13.11): weld and fill on the user's say-so, never on import. The
+/// button queues `RepairModel`; the report lands in the status line and stays on the
+/// page while this model is there.
+fn mesh_repair(ui: &mut Ui, state: &mut State, name: &str, u: units::Unit) {
+    prop_row(ui, "Weld tolerance", |ui| num(ui, u, &mut state.repair_ui.weld_tol));
+    prop_row(ui, "Largest hole to fill (edges)", |ui| {
+        // #5038: the seam's commit policy - focus without typing writes nothing.
+        let r = super::super::fields::numeric::add(ui, &mut state.repair_ui.max_hole_edges, 3..=100_000, super::super::fields::numeric::Field::new(1.0));
+        super::super::layout::name_by_row(ui, r)
+    });
+    hint(
+        ui,
+        "Welds vertices closer than the tolerance, drops degenerate facets, then closes every \
+         boundary loop up to the stated size by ear clipping in its plane. Non-manifold or \
+         non-planar holes are refused by name; undo restores the facets.",
+    );
+    if ui.button("Repair mesh").clicked() {
+        state.pending.push_back(CommandKind::RepairModel {
+            name: name.to_owned(),
+            weld_tol: state.repair_ui.weld_tol,
+            max_hole_edges: state.repair_ui.max_hole_edges,
+        });
+    }
+}
+
 pub(super) fn model_page(ui: &mut Ui, state: &mut State, name: String) {
     let u = state.units();
     ui.heading(format!("Model: {name}"));
@@ -51,8 +81,6 @@ pub(super) fn model_page(ui: &mut Ui, state: &mut State, name: String) {
         ui.label("It is gone from the document.");
         return;
     };
-    let tris = model::facets_of(&state.world, &entity).map_or(0, |f| f.len());
-    ui.label(format!("{tris} triangle(s)"));
     // #864: a model imported coarser than the importer promises says so,
     // with the error it carries and what that does to the checks.
     if let Some(chord) = camcraft_app::model_fidelity::chord_of(&state.world, &entity) {
@@ -64,24 +92,25 @@ pub(super) fn model_page(ui: &mut Ui, state: &mut State, name: String) {
             "This model is approximated more coarsely than usual: it was too large to import at \
              full detail, or the file's own edges lie off their surfaces. Gouge checks against it \
              are stricter to make up for that; when it is too coarse to check at all, its \
-             operations are refused at the post. Raise the STEP facet budget below and import the \
+             operations are refused at the post. Raise the STEP facet budget (Import detail) and import the \
              file again, or export the file again with a tighter tolerance, to clear this.",
             );
         }
     }
-    // #1339: a mesh of unknown fidelity can be vouched for, beside its line.
-    super::super::vouch_row::row(ui, state, &entity, &name);
-    super::super::step_budget_row::row(ui, state, &entity);
     // #5933: the bounds come from the frame cache, not a walk per frame.
     if let Some(a) = crate::body_extent::world_bounds(state, &entity).filter(|b| b.any) {
-        ui.label(format!(
+        let size = format!(
             "{} x {} x {} {}",
             units::len(a.max[0] - a.min[0], u, 1),
             units::len(a.max[1] - a.min[1], u, 1),
             units::len(a.max[2] - a.min[2], u, 1),
             u.suffix()
-        ));
+        );
+        prop_row(ui, "Size", |ui| ui.label(size));
     }
+    // #1339: a mesh of unknown fidelity can be vouched for: never behind a fold, as
+    // it changes what the checks trust.
+    super::super::vouch_row::row(ui, state, &entity, &name);
     // Placement (M5.2 G): the M3.2 flip grew its two missing angles.
     // The draft mirrors the world whenever the page moves to another
     // model; typing edits the draft, Apply (or a turn button) writes
@@ -101,35 +130,29 @@ pub(super) fn model_page(ui: &mut Ui, state: &mut State, name: String) {
         };
     }
     ui.add_space(6.0);
-    captioned(ui, "X", |ui| num(ui, u, &mut state.model_ui.x));
-    captioned(ui, "Y", |ui| num(ui, u, &mut state.model_ui.y));
-    captioned(ui, "Z", |ui| num(ui, u, &mut state.model_ui.z));
-    captioned(ui, "Tilt about X (roll)", |ui| num_plain(ui, &mut state.model_ui.roll_deg));
-    captioned(ui, "Tilt about Y (pitch)", |ui| num_plain(ui, &mut state.model_ui.pitch_deg));
-    captioned(ui, "Turn about Z (yaw)", |ui| num_plain(ui, &mut state.model_ui.yaw_deg));
-    ui.label("Quarter-turns about world axes (apply immediately):");
-    const TURNS: [(&str, usize, f64); 6] = [
-        ("X+", 0, 1.0),
-        ("X-", 0, -1.0),
-        ("Y+", 1, 1.0),
-        ("Y-", 1, -1.0),
-        ("Z+", 2, 1.0),
-        ("Z-", 2, -1.0),
-    ];
-    for row in [0usize, 3] {
-        ui.horizontal(|ui| {
-            for (label, axis, sign) in TURNS[row..row + 3].iter() {
-                if ui.button(format!("Turn {label}")).clicked() {
-                    turn_model(state, *axis, *sign);
-                }
-            }
+    prop_row(ui, "X", |ui| num(ui, u, &mut state.model_ui.x));
+    prop_row(ui, "Y", |ui| num(ui, u, &mut state.model_ui.y));
+    prop_row(ui, "Z", |ui| num(ui, u, &mut state.model_ui.z));
+    prop_row(ui, "Tilt about X (roll)", |ui| num_plain(ui, &mut state.model_ui.roll_deg));
+    prop_row(ui, "Tilt about Y (pitch)", |ui| num_plain(ui, &mut state.model_ui.pitch_deg));
+    prop_row(ui, "Turn about Z (yaw)", |ui| num_plain(ui, &mut state.model_ui.yaw_deg));
+    // One row for each axis: a quarter turn about the world axis each way, at once.
+    for (axis, word) in ["X", "Y", "Z"].iter().enumerate() {
+        let sign = prop_row(ui, &format!("Quarter turn {word}"), |ui| {
+            ui.horizontal(|ui| {
+                let mut turn = |label: &str, name: String| super::super::fields::named(super::super::layout::button(ui, label), &name).clicked();
+                let (minus, plus) = (turn("-90\u{b0}", format!("Turn {word}-")), turn("+90\u{b0}", format!("Turn {word}+")));
+                f64::from(i8::from(plus) - i8::from(minus))
+            })
+            .inner
         });
-    }
-    ui.horizontal(|ui| {
-        if ui.button("Apply").clicked() {
-            apply_model_draft(state);
+        if sign != 0.0 {
+            turn_model(state, axis, sign);
         }
-    });
+    }
+    if super::super::layout::kit_primary(ui, true, "Apply").clicked() {
+        apply_model_draft(state);
+    }
     // #4565: one picked face onto the active setup's Z plane.
     super::super::model_align_row::section(ui, state, &name);
     // Pockets and slots (#511): recognition on a click, Create per row.
@@ -138,30 +161,12 @@ pub(super) fn model_page(ui: &mut Ui, state: &mut State, name: String) {
     super::super::model_holes_page::section(ui, state, &name);
     // #561: the part into a fixture (or a fixture onto the part) by mates.
     super::super::locate_form::model_row(ui, state, &name);
-    // Mesh repair (M13.11): weld and fill on the user's say-so, never on
-    // import. The button queues `RepairModel`; the report lands in the
-    // status line and stays here while this model is on the page.
-    ui.add_space(6.0);
-    ui.label("Mesh repair");
-    captioned(ui, "Weld tolerance", |ui| num(ui, u, &mut state.repair_ui.weld_tol));
-    captioned(ui, "Largest hole to fill (edges)", |ui| {
-        // #5038: the seam's commit policy - focus without typing writes nothing.
-        let r = super::super::fields::numeric::add(ui, &mut state.repair_ui.max_hole_edges, 3..=100_000, super::super::fields::numeric::Field::new(1.0));
-        super::super::layout::name_by_row(ui, r)
+    group_open(ui, IMPORT_DETAIL, None, false, |ui| {
+        let tris = model::facets_of(&state.world, &entity).map_or(0, |f| f.len());
+        ui.label(format!("{tris} triangle(s)"));
+        super::super::step_budget_row::row(ui, state, &entity);
     });
-    hint(
-        ui,
-        "Welds vertices closer than the tolerance, drops degenerate facets, then closes every \
-         boundary loop up to the stated size by ear clipping in its plane. Non-manifold or \
-         non-planar holes are refused by name; undo restores the facets.",
-    );
-    if ui.button("Repair mesh").clicked() {
-        state.pending.push_back(CommandKind::RepairModel {
-            name: name.clone(),
-            weld_tol: state.repair_ui.weld_tol,
-            max_hole_edges: state.repair_ui.max_hole_edges,
-        });
-    }
+    group_open(ui, MESH_REPAIR, None, false, |ui| mesh_repair(ui, state, &name, u));
     if let Some((who, line)) = &state.repair_ui.last
         && *who == name
     {

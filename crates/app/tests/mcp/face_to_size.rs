@@ -15,6 +15,22 @@ mod refusals;
 mod indexable_mill;
 #[path = "face_to_size/feeds.rs"]
 mod feeds;
+#[path = "face_to_size/chain.rs"]
+mod chain;
+#[path = "face_to_size/feed_doors.rs"]
+mod feed_doors;
+#[path = "face_to_size/feed_slips.rs"]
+mod feed_slips;
+#[path = "face_to_size/feed_shadow.rs"]
+mod feed_shadow;
+#[path = "face_to_size/each_command.rs"]
+mod each_command;
+#[path = "face_to_size/held_speed.rs"]
+mod held_speed;
+#[path = "face_to_size/another_kind.rs"]
+mod another_kind;
+#[path = "face_to_size/sequences.rs"]
+mod sequences;
 
 use camcraft_app::mcp::Server;
 
@@ -73,8 +89,11 @@ impl Client {
 }
 
 fn tmp_dir(tag: &str) -> PathBuf {
+    // The tests run side by side: two of them can use one tag.
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut p = std::env::temp_dir();
-    p.push(format!("camcraft-mcp-face-to-size-{tag}-{}", std::process::id()));
+    p.push(format!("camcraft-mcp-face-to-size-{tag}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&p);
     std::fs::create_dir_all(&p).expect("temp dir");
     p

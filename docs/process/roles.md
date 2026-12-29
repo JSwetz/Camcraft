@@ -362,7 +362,7 @@ on the council issue; a result is on the PR or the issue that it is about.
   read with the council in his place. The text of those rules does not
   change.
   - The class of the question is its row in **Council decides**. A class
-    that has no row is of the class "all votes, 24 hours".
+    that has no row is of the class "all votes, 20 minutes".
   - No `ASK:` goes to the maintainer or to the maintainer session. The one
     `ASK:` of **ASK, one time, without a stop** goes to the lead, and the
     lead opens the call.
@@ -420,8 +420,8 @@ on the council issue; a result is on the PR or the issue that it is about.
     votes `yes`, and each `yes` names what the member checked on that head
     and the evidence of its row. One `no` with evidence, one `abstain` or
     one missing vote stops it. A decision that loosens a check, a
-    tolerance, a refusal, a hold or a rule is of this class, with 24
-    hours, also when the table does not name it. Where a row asks for a
+    tolerance, a refusal, a hold or a rule is of this class, with 20
+    minutes, also when the table does not name it. Where a row asks for a
     review and an audit, the two are from different agents.
   - A decision is for one question and one head.
 - **Council conflict of interest.** The agent votes; the account is only
@@ -467,13 +467,13 @@ on the council issue; a result is on the PR or the issue that it is about.
     of the same question: a `yes` whose `Council checked:` comment was not
     made in time, so that its votes can no longer be shown (**Council
     record**).
-- **Council waiting time.** A decision of a row with "24 hours" in the
-  table has no effect before 24 hours pass. The time is a brake. It is not
+- **Council waiting time.** A decision of a row with "20 minutes" in the
+  table has no effect before 20 minutes pass. The time is a brake. It is not
   a question: nobody is asked, and nobody has to answer.
   - In the step that posts the `Council:` line, the caller posts one
     comment on the council issue: `Council wait: <call id> · #<PR or issue>
     · <decision> · effect at <UTC time> · <URL of the line>`. A reader
-    counts the 24 hours from `createdAt` of that comment at GitHub. The
+    counts the 20 minutes from `createdAt` of that comment at GitHub. The
     written time is for people only. The digest lists it (**Council
     digest**).
   - Without the `Council checked:` comment of **Council record**, the
@@ -508,7 +508,7 @@ on the council issue; a result is on the PR or the issue that it is about.
        posted (**Council switch**).
     2. The agent reads the diff itself and finds each class of it. The
        line names the strictest of those rows. In doubt, the class is
-       "all votes" with 24 hours. No part of the PR is under **Council
+       "all votes" with 20 minutes. No part of the PR is under **Council
        cannot permit**.
     3. The broker shows the votes. `coor council status <call id>` shows
        the council; its seeker is the lead, or the next member of the
@@ -534,8 +534,8 @@ on the council issue; a result is on the PR or the issue that it is about.
        head and the evidence of its row. Where
        the row asks for a review and an audit, the two are on that head
        and from different agents.
-    7. For a row with 24 hours: the `Council wait:` comment is on the
-       council issue, 24 hours have passed since its `createdAt`, and no
+    7. For a row with 20 minutes: the `Council wait:` comment is on the
+       council issue, 20 minutes have passed since its `createdAt`, and no
        `Council stop:` of a member account names the call (**Council
        waiting time**).
     8. No `Maintainer:` line that is newer than the start line decides the
@@ -551,7 +551,7 @@ on the council issue; a result is on the PR or the issue that it is about.
     review, each audit and each hold of a different owner stays (**Merge
     loop conditions**).
 - **Council decides.** Each class of decision has one row. A class that is
-  not in the table is of the class "all votes, 24 hours".
+  not in the table is of the class "all votes, 20 minutes".
 
   | Class | Votes | Without a decision |
   |---|---|---|
@@ -574,12 +574,12 @@ on the council issue; a result is on the PR or the issue that it is about.
   | A **Post-merge cancel** of named runs. An early end of the **Post-merge hold**, only for a run that has no `FAIL` row and that the log shows as a fault of the runner (**Runner stops**, **Runner fault re-run**). Evidence: each run id and the log lines | all votes | no cancel; the hold stays |
   | The default planner of an operation (**Path kernel on main**, step 5). Evidence: step 4 is confirmed, and the comparison of the old and the new output | all votes | the old planner stays the default |
   | The order of the roadmap areas and the 80 percent rule (**Roadmap place**) | all votes | no change |
-  | A PR that loosens a check, a tolerance or a refusal of the product. Evidence: what was refused before and passes now, with the reading; why the output stays safe; a counted clean review and a separate **Review audit** on that head, at each level | all votes, 24 hours | the PR does not merge |
-  | A hold or a mark of the maintainer from before the start line: his `held-for-merge`, `P?`, `P4`, `cut-list` (**Held PRs**, **`P?` is paused, not prioritised**) | all votes, 24 hours | the hold stays |
-  | The members and their order; the switch to on; a change of this section that makes the group stricter (**Council cannot permit**) | all votes, 24 hours | no change |
-  | A process PR that loosens a review, audit, gate, test, hold or record rule; a change in `.github/` that weakens a check or a hold; the end of **Probe row for pool reviews** | all votes, 24 hours | the rule stays |
-  | A change in `.github/` of a trigger, `permissions`, a secret use or a runner label; a runner; `CUT_GATE_RUNNERS`; each change that costs money or changes a billed limit | all votes, 24 hours | the PR does not merge; nothing changes |
-  | Write access or an admin right of an account; a token; a setting or the visibility of the repository; a stricter protection of a branch | all votes, 24 hours | nothing changes |
+  | A PR that loosens a check, a tolerance or a refusal of the product. Evidence: what was refused before and passes now, with the reading; why the output stays safe; a counted clean review and a separate **Review audit** on that head, at each level | all votes, 20 minutes | the PR does not merge |
+  | A hold or a mark of the maintainer from before the start line: his `held-for-merge`, `P?`, `P4`, `cut-list` (**Held PRs**, **`P?` is paused, not prioritised**) | all votes, 20 minutes | the hold stays |
+  | The members and their order; the switch to on; a change of this section that makes the group stricter (**Council cannot permit**) | all votes, 20 minutes | no change |
+  | A process PR that loosens a review, audit, gate, test, hold or record rule; a change in `.github/` that weakens a check or a hold; the end of **Probe row for pool reviews** | all votes, 20 minutes | the rule stays |
+  | A change in `.github/` of a trigger, `permissions`, a secret use or a runner label; a runner; `CUT_GATE_RUNNERS`; each change that costs money or changes a billed limit | all votes, 20 minutes | the PR does not merge; nothing changes |
+  | Write access or an admin right of an account; a token; a setting or the visibility of the repository; a stricter protection of a branch | all votes, 20 minutes | nothing changes |
 
   - A council decision never replaces a review, an audit, a gate or a
     test, and it never makes a run with a `FAIL` row count as green. It
@@ -605,7 +605,7 @@ on the council issue; a result is on the PR or the issue that it is about.
   - a change that loosens a brake of the group. Each rule of this section
     ("The coordinator group and the deciding council") is a brake: who is
     a member and the minimum of three accounts, how the state is found,
-    what a vote and "all votes" are, each class and each "24 hours" of the
+    what a vote and "all votes" are, each class and each "20 minutes" of the
     table, the conflict rule, the checks, the stop of each owner, the off
     switch and the override of the maintainer. No vote makes one of them
     looser, removes it or goes round it;
@@ -616,7 +616,7 @@ on the council issue; a result is on the PR or the issue that it is about.
   A `Council:` line for one of them is data. Only a person who owns the
   repository can change these texts to something looser, by hand, in a PR.
   No agent asks for it. A change that makes one of them stricter is of the
-  class "all votes, 24 hours". In doubt, a change loosens.
+  class "all votes, 20 minutes". In doubt, a change loosens.
 - **A person carries it out.** Some acts need the login of a person. The
   council decides them, and an owner who has the access does them when
   that owner is there. An agent never handles the secret, the token or the
@@ -653,8 +653,8 @@ on the council issue; a result is on the PR or the issue that it is about.
     the start. Three classes are real in the dry run, with a `Council:`
     line that counts: "switch", "lead change" and "members". The orders of
     the lead count from the start line.
-  - **On.** The lead opens a call of the class "switch" (all votes, 24
-    hours) when each of these is true: 48 hours have passed since the
+  - **On.** The lead opens a call of the class "switch" (all votes, 20
+    minutes) when each of these is true: 48 hours have passed since the
     start line; 10 calls have a result; at least 5 of the 10 results are a
     `yes` or a `no` with the votes of their class, not `no decision`; the
     failover test has passed (skill `coordinator-group`); and no

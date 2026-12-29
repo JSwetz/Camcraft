@@ -182,7 +182,7 @@ fn every_holder_window_holds_delete() {
         let harness = press(state, keys_only, Key::Delete, Modifiers::NONE);
         let st = harness.state();
         assert!(
-            !st.pending.iter().any(|c| matches!(c, CommandKind::DeleteSelected)),
+            !st.pending.iter().any(|c| matches!(c.act(), CommandKind::DeleteSelected)),
             "Delete with the {title} window open queued a delete of Block behind it"
         );
         let status = st.status.to_string();

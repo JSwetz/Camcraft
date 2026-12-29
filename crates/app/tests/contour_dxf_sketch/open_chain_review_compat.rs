@@ -360,8 +360,8 @@ fn a_redraw_too_small_to_change_a_chain_id_stales_sided_work_only_and_then_refus
     // First the sided wall moves, then its unset neighbor.
     for (tag, before, after) in [("wall", (-0.0000002, 1.99), (0.0000002, 1.99)),
         ("neighbor", (0.0, 1.9900002), (0.0, 1.9899998))] {
-        for whole in [false, true] {
-            let (dir, world, mut history, _) = placed_world(&format!("review-exact-{tag}-{whole}"),
+        for reversed in [false, true] {
+            let (dir, world, mut history, _) = placed_world(&format!("review-exact-{tag}-{reversed}"),
                 &[(0.0, 0.0), (40.0, 0.0)]);
             four_mm_tool(&world, &mut history);
             let drawing = |(wall, unset): (f64, f64)| entity_lines(&[
@@ -373,8 +373,10 @@ fn a_redraw_too_small_to_change_a_chain_id_stales_sided_work_only_and_then_refus
             let sided = *chains.iter().find(|chain| operation::chains_of(&world,
                 &operation_for("edge", **chain, TOOL, stock_contour_params()))[0]
                     .iter().all(|q| q.y.abs() < 1e-6)).expect("wall");
-            let source = if whole { SrcRef::Entity("edge".into()) }
-                else { selected_op(&chains, stock_contour_params()).src };
+            // The lines are open runs, so each is picked by itself (#9574), in both orders.
+            let mut picks = chains.clone();
+            if reversed { picks.reverse(); }
+            let source = selected_op(&picks, stock_contour_params()).src;
             for (name, params) in [("Plain", stock_contour_params()),
                 ("Cut", sided_params("edge", sided, "left", false))] {
                 run(&world, &mut history, CreateOperation::new(&world, name, TOOL, source.clone(), params), "create");
@@ -391,7 +393,7 @@ fn a_redraw_too_small_to_change_a_chain_id_stales_sided_work_only_and_then_refus
                 let reopened = new_world();
                 project::load(&reopened, &file).expect("reopen");
                 for current in [&world, &reopened] {
-                    assert_eq!(status(current, "Cut"), cut, "{tag}, whole={whole}: sided status after {redraw:?}");
+                    assert_eq!(status(current, "Cut"), cut, "{tag}, reversed={reversed}: sided status after {redraw:?}");
                     assert_eq!(status(current, "Plain"), OpStatus::Ok, "an operation with no side stays current");
                     assert_eq!(saved_operation(current, "Plain").stamp, plain);
                 }

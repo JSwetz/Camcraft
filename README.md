@@ -53,7 +53,7 @@ named **Source code**.
 
 Step-by-step instructions, other formats (Snap, Flatpak, Arch, RPM, ZIP) and
 building from source: [the install page](https://neotech.github.io/Camcraft/guide/getting-started/install/).
-Intel Macs have no ready-made download yet; ask on [Discord](https://discord.gg/bBWjkAgX5).
+Intel Macs have no ready-made download yet; ask on [Discord](https://discord.gg/XFPrDqday4).
 
 ## What it does
 
@@ -180,7 +180,7 @@ most.
 ## Community
 
 Questions and discussion: join the CamCraft Discord server at
-<https://discord.gg/bBWjkAgX5>. Bug reports and feature requests still go to
+<https://discord.gg/XFPrDqday4>. Bug reports and feature requests still go to
 the GitHub issues, so the work stays tracked.
 
 ## Contributing

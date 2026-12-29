@@ -66,6 +66,11 @@ pub(crate) fn source_facets(world: &World, setup: Option<&str>, src: &SrcRef) ->
     material_of(world, setup, src).map(|m| m.facets).map_err(|e| e.to_string())
 }
 
+/// The facets of a stock as an operation on it reads them. `None`: there is none.
+pub(crate) fn stock_facets(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<Vec<Triangle>> {
+    material_of(world, setup, src).ok().map(|m| m.facets.to_vec())
+}
+
 pub(super) fn material_of(
     world: &World,
     setup: Option<&str>,

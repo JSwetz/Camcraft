@@ -123,7 +123,8 @@ fn a_program_of_one_setup_does_not_say_it() {
 fn a_setup_on_its_own_stock_is_not_said_to_use_a_carried_one() {
     let h = playing(two_setups());
     assert!(says(&h, CARD) && says(&h, LINE), "the block is uncut");
-    assert!(!says(&h, "leaves behind"), "Setup2 starts from its own stock");
+    // The Stock group offers "What Setup1 leaves behind"; no line says that it is used.
+    assert!(!says(&h, "use what Setup1 leaves behind"), "Setup2 starts from its own stock");
 }
 
 /// The setup page alone, as the Properties pane draws it.

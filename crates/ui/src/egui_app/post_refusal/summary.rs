@@ -38,6 +38,8 @@ pub(super) fn from_refusal(world: &World, refusal: &Refusal) -> Option<Summary> 
             continue;
         };
         has_moves = true;
+        // #9729: a turn that a machine can make either way round has its own row and way out.
+        let turn = on_a_turn(world, operation, &warning);
         if cause.is_none()
             && matches!(
                 key,
@@ -57,7 +59,7 @@ pub(super) fn from_refusal(world: &World, refusal: &Refusal) -> Option<Summary> 
             // the flutes a fact beside it, and the remedy its way out.
             if let Some(entity) = model::find_by_name(world, operation) {
                 let flute = Warning::FluteShort { at: first_short, flute_mm, depth_mm };
-                let groups = crate::egui_app::issues_card::causes::group(&[warning, flute], &crate::egui_app::issues_card::causes::Named::of(world, &entity), camcraft_app::units::of(world));
+                let groups = crate::egui_app::issues_card::causes::group(&[warning, flute], if turn { &[0] } else { &[] }, &crate::egui_app::issues_card::causes::Named::of(world, &entity), camcraft_app::units::of(world));
                 if let Some((group, sentence)) = crate::egui_app::issues_card::causes::lead(&groups) {
                     cause = Some(format!("{operation}: {sentence}."));
                     let mut out = group.remedy.chars();
@@ -71,9 +73,10 @@ pub(super) fn from_refusal(world: &World, refusal: &Refusal) -> Option<Summary> 
             Row::Moves {
                 operation: other_operation,
                 key: other,
+                turn: other_turn,
                 moves,
                 ..
-            } if *other_operation == operation && *other == key => Some(moves),
+            } if *other_operation == operation && *other == key && *other_turn == turn => Some(moves),
             _ => None,
         }) {
             moves.push(at);
@@ -81,6 +84,7 @@ pub(super) fn from_refusal(world: &World, refusal: &Refusal) -> Option<Summary> 
             rows.push(Row::Moves {
                 operation,
                 key,
+                turn,
                 first_line: line,
                 moves: vec![at],
             });
@@ -91,6 +95,15 @@ pub(super) fn from_refusal(world: &World, refusal: &Refusal) -> Option<Summary> 
         last.push_str(&refusal.hint);
     }
     has_moves.then_some(Summary { cause, ways_out, findings })
+}
+
+/// Whether the finding is on a rapid that a machine can turn either way round. It is read
+/// from the path of the operation that the finding names, as [`short_flute`].
+fn on_a_turn(world: &World, operation: &str, warning: &Warning) -> bool {
+    matches!(warning, Warning::ShankHit { part: false, .. })
+        && model::find_by_name(world, operation)
+            .and_then(|e| model::with_toolpath(world, &e, |tp| operation::on_a_two_way_turn(warning, &tp.path)))
+            .unwrap_or(false)
 }
 
 /// The first move, the flute and the depth of the operation's flute reading.
@@ -115,6 +128,7 @@ enum Row<'a> {
     Moves {
         operation: &'a str,
         key: Warning,
+        turn: bool,
         first_line: &'a str,
         moves: Vec<usize>,
     },
@@ -157,14 +171,15 @@ fn move_key(mut warning: Warning) -> Option<(Warning, usize)> {
 
 impl Row<'_> {
     fn label(self) -> String {
-        let (operation, key, first_line, mut moves) = match self {
+        let (operation, key, turn, first_line, mut moves) = match self {
             Self::Raw(line) => return line.to_owned(),
             Self::Moves {
                 operation,
                 key,
+                turn,
                 first_line,
                 moves,
-            } => (operation, key, first_line, moves),
+            } => (operation, key, turn, first_line, moves),
         };
         if moves.len() == 1 {
             return first_line.to_owned();
@@ -187,7 +202,8 @@ impl Row<'_> {
             } else {
                 "uncut stock"
             };
-            format!("{operation}: shank/holder collides with {material} on {location} ({count})")
+            let why = if turn { format!(" - {}", operation::TWO_WAY_TURN) } else { String::new() };
+            format!("{operation}: shank/holder collides with {material} on {location} ({count}){why}")
         } else {
             format!("{first_line} — {location} ({count})")
         }

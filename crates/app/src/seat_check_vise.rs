@@ -137,11 +137,11 @@ fn floors(s: &Scene, but: &Steel) -> Vec<(Plan, Foot)> {
 
 /// How far the faces `on` stand inside the jaws at `jaws`, on each side:
 /// positive when the jaw does not touch.
-fn gaps(jaws: Range, on: Range) -> (f64, f64) {
+pub(super) fn gaps(jaws: Range, on: Range) -> (f64, f64) {
     (on.0 - jaws.0, jaws.1 - on.1)
 }
 
-fn touches(g: (f64, f64), tol: f64) -> bool {
+pub(super) fn touches(g: (f64, f64), tol: f64) -> bool {
     g.0.abs() <= tol && g.1.abs() <= tol
 }
 
@@ -179,10 +179,11 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
 
     let soft = super::soft::in_the_jaws(s, v, p, &plan);
     let shims = super::soft::shims_between(s, v, p, &plan, &soft);
-    let on_top = shims::highest(&shims);
     if !soft.is_empty() {
         return seen(super::soft::judge(s, v, p, &plan, shims, &soft), false);
     }
+    let shims = shims::in_the_seat(s, shims, &plan, jaws);
+    let on_top = shims::highest(&shims);
     let under = on_top.first().map_or(0.0, |t| t.height);
     // Where the vise floor goes: the part comes down on the floor or on the
     // parallels, and what then stands between the jaws can be another section.
@@ -360,7 +361,7 @@ fn steps(f: &mut Finding, v: &Steel, p: &ViseParams, plan: &Plan, shims: &[Shim]
                 let bar = |side: f64| (around(x, rails.length), around(y + side * 0.5 * (gap + rails.thickness), rails.thickness));
                 vec![bar(-1.0), bar(1.0)]
             }
-            Kind::Block { plan: q, foot } => {
+            Kind::Block { plan: Some(q), foot } => {
                 let corners = [(foot.0.0, foot.1.0), (foot.0.0, foot.1.1), (foot.0.1, foot.1.0), (foot.0.1, foot.1.1)]
                     .map(|(u, w)| q.world(u, w))
                     .map(|(wx, wy)| plan.local(wx, wy));
@@ -370,6 +371,10 @@ fn steps(f: &mut Finding, v: &Steel, p: &ViseParams, plan: &Plan, shims: &[Shim]
                 }
                 vec![((a0, a1), (b0, b1))]
             }
+            // A tilted block has no plan of its own and keeps no feet in the
+            // vise plan; the seat filter keeps it out of the seat, so it
+            // reaches no step here (#9669 review, BLOCKER 2).
+            Kind::Block { plan: None, .. } => Vec::new(),
         };
         after.push((moves, feet, t));
         f.steps.push(Step::Move(t.steel.name.clone(), pose));

@@ -89,6 +89,8 @@ A good issue lets someone who wasn't there act on it:
 - **Body**: what happens vs. what should; evidence (file path, test name,
   numbers, the exact error); where it came from (`Found while fixing #49`);
   and a **"Done means:"** line - the checkable condition for closing.
+  In NeoTech/Camcraft the body also has a section `## Tests` (rule **Each
+  issue names its tests** in `docs/process/issues.md`).
 - **Labels**: the project's scheme (type, one priority, area, and an
   effort/size label if the project weights issues - e.g. CamCraft's one
   `effort:low|medium|high|max`, with its safety floor). `--label`
@@ -106,6 +108,9 @@ What happens: ...
 Expected: ...
 Evidence: ...
 Done means: ...
+
+## Tests
+- <input or steps> -> <expected result> (<crate>, <test file>)
 EOF
 ```
 

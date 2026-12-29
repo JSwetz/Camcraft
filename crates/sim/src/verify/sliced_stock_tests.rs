@@ -4,7 +4,6 @@ use super::*;
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geo2d::{Loop, Region};
 use crate::geometry::cube;
-use crate::stock_sim::Dexel;
 use crate::verify::{Mode, ToolGeom, Warning, verify};
 
 /// Half the diagonal of a square of 60: how far the block on its edge goes from its axis.
@@ -113,45 +112,6 @@ fn only_a_stock_with_one_section_has_an_exact_outline() {
     let mut broken = upright;
     broken[0].a.x = f64::NAN;
     assert!(!outline_is_exact(&broken), "a number that is not finite");
-}
-
-/// The grid has its outer column 0.5 mm in from the widest line, so a contact of 0.2 mm has no column under the tool.
-#[test]
-fn a_cut_ahead_clears_a_dive_only_where_the_grid_shows_the_metal() {
-    let (block, z) = (on_edge(), WIDE - 2.0);
-    let cx = VerifyContext { stock_facets: Some(&block), ..VerifyContext::default() };
-    let stock = SlicedStock::of(&cx).expect("a block on its edge");
-    let down = |stock: &SlicedStock<'_>, grid: &Dexel, deep: f64, to: f64| {
-        let y = HALF + 3.0 - deep;
-        let path = Toolpath { moves: vec![Move::new(MoveKind::Rapid, p(0.0, y, 100.0), p(0.0, y, to), None)], ..Toolpath::default() };
-        let mut warns = HELD.to_vec();
-        stock.acquit_by_prior(&path, &Columns::of_grid(grid), 3.0, 1e-6, &mut warns);
-        warns
-    };
-    let left = |stock: &SlicedStock<'_>, grid: &Dexel, deep: f64| down(stock, grid, deep, z);
-    let grid = Dexel::from_facets(&block, 1.0).expect("grid");
-    for deep in [0.02, 0.2, 0.6, 1.0, 3.0] {
-        assert_eq!(left(&stock, &grid, deep), HELD, "uncut, {deep} mm in it");
-    }
-    assert_eq!(down(&stock, &grid, 1.0, WIDE + 1.1), vec![], "it stops over the metal");
-    let mut open = block.clone();
-    open.pop();
-    let cx = VerifyContext { stock_facets: Some(&open), ..VerifyContext::default() };
-    assert_eq!(down(&SlicedStock::of(&cx).expect("not exact"), &grid, 1.0, WIDE + 1.1), HELD, "an open mesh proves nothing");
-    // A cut of the radius `r` ahead, along the way of the tool that is `deep` mm in the block.
-    let cut = |deep: f64, r: f64| {
-        let mut g = grid.clone();
-        g.cut_chord(p(-60.0, HALF + 3.0 - deep, z), p(60.0, HALF + 3.0 - deep, z), r);
-        g
-    };
-    assert_eq!(left(&stock, &cut(3.0, 3.0), 3.0), vec![], "its own channel, with a column well in from the rim");
-    assert_eq!(left(&stock, &cut(0.2, 5.0), 0.2), vec![], "a thin contact in a channel that is wider by more than a diagonal");
-    let short = Dexel::block(-50.0, -20.0, 50.0, 20.0, WIDE + HALF, 1.0).expect("grid");
-    assert_eq!(left(&stock, &short, 0.2), HELD, "no column shows the metal");
-    let mut broken = block.clone();
-    broken[0].a.x = f64::NAN;
-    let cx = VerifyContext { stock_facets: Some(&broken), ..VerifyContext::default() };
-    assert_eq!(left(&SlicedStock::of(&cx).expect("not exact"), &grid, -5.0), HELD, "a stock that cannot be read");
 }
 
 /// The bins give the answer of all the facets together, for a round of many

@@ -94,6 +94,8 @@ mod f0_points_align;
 mod f0_posed_contact;
 #[path = "../post_cycle_feed_spindle.rs"]
 mod f0_post_cycle_feed_spindle;
+#[path = "../post_feed_fraction.rs"]
+mod f0_post_feed_fraction;
 #[path = "../post_not_judged.rs"]
 mod f0_post_not_judged;
 #[path = "../post_script_options.rs"]

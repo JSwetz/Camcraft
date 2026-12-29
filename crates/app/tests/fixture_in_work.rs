@@ -333,6 +333,30 @@ fn a_chuck_closed_into_the_bar_is_held() {
     }
 }
 
+/// #9682: a project that was saved after an import over a chuck keeps the sizes
+/// of the chuck. The shape that is drawn is the steel, not those sizes.
+#[test]
+fn a_shape_in_the_place_of_a_chuck_is_read_as_it_is_drawn() {
+    for kind in ["collet_chuck", "three_jaw_chuck", "four_jaw_chuck"] {
+        let (world, mut h) = chucked(kind, 120.0, 20.0, 3.0);
+        let (name, e) = camcraft_app::fixture::tagged(&world, Some("Setup1")).into_iter().next().expect("chuck");
+        let at = camcraft_app::model::transform_of(&world, &e).expect("place").pos;
+        // A block round the middle of the bar, in the frame of the chuck.
+        let block = |x: f64| cube(p(x - 20.0 - at.x, -20.0 - at.y, 20.0 - at.z), p(x + 20.0 - at.x, 20.0 - at.y, 40.0 - at.z));
+        let sizes = |world: &World| camcraft_app::fixture::def_of(world, &e).and_then(|d| d.accessory).is_some();
+        camcraft_app::model::set_facets(&world, &e, block(0.0).facets);
+        assert!(sizes(&world), "{kind}: the old project still has the sizes");
+        let found = problems(&world);
+        assert!(found.len() == 1 && found[0].contains(&name) && found[0].contains("the stock '"), "{kind}: {found:?}");
+        // The same block beside the bar is clear of it.
+        camcraft_app::model::set_facets(&world, &e, block(300.0).facets);
+        assert_eq!(problems(&world), Vec::<String>::new(), "{kind}");
+        // The import of today reads the same, with the sizes or without them.
+        h.execute(&world, camcraft_app::commands::UpdateModel::new(&world, &name, block(0.0)).expect("import"));
+        assert_eq!(problems(&world), found, "{kind}");
+    }
+}
+
 #[test]
 fn an_inside_out_bar_on_the_stock_only_touches() {
     let inside_out = |z0: f64| {

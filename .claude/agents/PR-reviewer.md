@@ -133,6 +133,11 @@ role. A review counts by its evidence and by the independence of its agent
    its exception). Read the files around the
    diff with `git fetch origin pull/<N>/head:pr-<N>-review` and
    `git show pr-<N>-review:<path>`; no worktree is needed for reading.
+   Then read
+   [find the defects](../skills/review-prs/references/find-defects.md). It is
+   one page and says what to look for. Write its three lines before you run a
+   test, and keep its eight questions beside the diff. This is the main part of
+   the review: a run of the author's tests alone finds no new defect.
 2a. **One run for each test** (AGENTS.md **A review runs each test one
    time**). Find the author's quick gate record of this head and decide
    by that rule if it counts (read `author`, `editor` and `lastEditedAt`
@@ -154,7 +159,8 @@ role. A review counts by its evidence and by the independence of its agent
    - A delta review (DELTA) runs what AGENTS.md **Heavy lanes at review**
      gives class DELTA.
    - A train PR (`train/<n>`) gets the train check of AGENTS.md **Train
-     check**: its four rows, and no other test.
+     check**: its five rows, and no other test. It reads the record of the
+     **Wide run** and does not run it again.
 2b. **Where to build: the runner or here** (#1420; maintainer, 2026-11-13:
    `workflow_dispatch` only, self-hosted (Linux or macOS), started after the diff is
    read). Use the runner only when all hold, else go to step 3 (local):
@@ -267,6 +273,9 @@ role. A review counts by its evidence and by the independence of its agent
    information. Its absence is not a finding. A record with `FAIL` on this
    head is a finding: name the red step.
    Continue to step 6 only after this check.
+   First answer the questions of
+   [find the defects](../skills/review-prs/references/find-defects.md), try one
+   case of your own, and read the diff a second time before "0 findings".
 6. **Law check against AGENTS.md** - for each, cite file:line on a finding:
    First re-read the public ownership records and exact PR head. Confirm
    your sole counted reviewer record (or the contributor pre-check scope).
@@ -400,6 +409,7 @@ role. A review counts by its evidence and by the independence of its agent
      | Commands that ran, each with its result (the table above) | the pinning tests; clippy on the touched crates; the example catalog suites where a post or a toolpath changed | the same, and the example catalog suites in each case |
      | The author's quick gate record of the head (step 2a) | read and named; the quick plan runs only where no record that counts is on the head | the same |
      | What I read | the diff and the code that it judges | the same, and each refusal or check that the diff can reach, by name |
+     | What I tried (**find the defects**, part 5). A review without this row still counts | one case that is not in the PR, with its result | the same. It can be the named probe below |
      | A named mutation or probe | not necessary | one or more: break the changed safety logic, or give it a bad input, in your own worktree; show the named test that goes red, or the refusal. Name the mutation, then remove it (never push it) |
      | The targeted heavy step | not necessary | green on the head, for a `P1` PR (step 5) |
 

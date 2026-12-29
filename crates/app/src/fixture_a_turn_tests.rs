@@ -87,7 +87,12 @@ fn laid_bar() -> Mesh {
 /// The table's top stands 20 mm under the line.
 /// `meshes`, tagged fixtures riding the A, are read by their meshes
 /// (`verify::mesh_refined`).
-fn seam_hits(world: &flecs_ecs::prelude::World, (from, to): Seam, kind: MoveKind, meshes: &[MeshedFixture]) -> Vec<usize> {
+fn seam_hits(world: &flecs_ecs::prelude::World, seam: Seam, kind: MoveKind, meshes: &[MeshedFixture]) -> Vec<usize> {
+    seam_hits_over(world, seam, kind, meshes, -20.0)
+}
+
+/// [`seam_hits`] with the table's top at `top`.
+fn seam_hits_over(world: &flecs_ecs::prelude::World, (from, to): Seam, kind: MoveKind, meshes: &[MeshedFixture], top: f64) -> Vec<usize> {
     assert_eq!(crate::cl::axis_to_angles(from)[1], -180.0, "the first pose reads B-180");
     assert_eq!(crate::cl::axis_to_angles(to)[1], 180.0, "the second reads B180");
     let e = crate::model::find_by_name(world, "OP").expect("op");
@@ -97,7 +102,7 @@ fn seam_hits(world: &flecs_ecs::prelude::World, (from, to): Seam, kind: MoveKind
     let feed = Move::new(MoveKind::Feed, at(from), at(from), Some(500.0)).with_axis(from);
     let seam = Move::new(kind, at(from), at(to), (kind == MoveKind::Feed).then_some(500.0)).with_axis(to);
     let path = Toolpath::new(vec![feed, seam]);
-    let table = [FixtureBox { min: Point3::new(-500.0, -200.0, -400.0), max: Point3::new(500.0, 200.0, -20.0) }];
+    let table = [FixtureBox { min: Point3::new(-500.0, -200.0, -400.0), max: Point3::new(500.0, 200.0, top) }];
     let turning: Vec<_> = meshes.iter().map(|m| m.aabb).collect();
     let warns = crate::fixture_struck::op_hits(world, &op, &path, &turning, &table, meshes).expect("judged");
     crate::fixture_struck::warned_moves(&warns)
@@ -150,8 +155,12 @@ const KINDS: [MoveKind; 2] = [MoveKind::Feed, MoveKind::Rapid];
 
 /// #8225 SF1 (O4, O5) and B1: one seam path through the post gate's
 /// law. The microARC posts the turn short: clear. An A table carrying a
-/// B table, and an A table with no travel under a B head, post it the
-/// long way through B 0 (or a full A turn): the hit is read.
+/// B table posts it the long way through B 0: the hit is read. An A table
+/// with no travel under a B head is read at the joints that the post
+/// writes (#9778): 0.1 deg of A at A 12, a full A turn at the pole. B
+/// stays at 0, so the tool stands upright through that turn and its tip
+/// goes down to 15 mm under the line: clear of a table 20 mm under it, and
+/// in a table 14 mm under it.
 #[test]
 fn the_post_gate_walks_the_seam_by_the_mounted_machine() {
     let (world, _h, seams) = seam_world();
@@ -159,11 +168,29 @@ fn the_post_gate_walks_the_seam_by_the_mounted_machine() {
     for (seam, kind) in seams.into_iter().flat_map(|s| KINDS.map(|k| (s, k))) {
         assert_eq!(seam_hits(&world, seam, kind, &[]), Vec::<usize>::new(), "{kind:?}: the microARC turns A the short way");
     }
-    for with in ["b_on_a", "b_head"] {
-        crate::machine::set(&world, "ab.mch", Some(&machine(Some(with))));
-        for (seam, kind) in seams.into_iter().flat_map(|s| KINDS.map(|k| (s, k))) {
-            assert_eq!(seam_hits(&world, seam, kind, &[]), vec![1], "{with} {kind:?}: the long way is judged");
-        }
+    crate::machine::set(&world, "ab.mch", Some(&machine(Some("b_on_a"))));
+    for (seam, kind) in seams.into_iter().flat_map(|s| KINDS.map(|k| (s, k))) {
+        assert_eq!(seam_hits(&world, seam, kind, &[]), vec![1], "b_on_a {kind:?}: the long way is judged");
+    }
+    let b_head = machine(Some("b_head"));
+    crate::machine::set(&world, "ab.mch", Some(&b_head));
+    for (seam, kind) in seams.into_iter().flat_map(|s| KINDS.map(|k| (s, k))) {
+        let at = Point3::new(0.0, 0.0, 0.0);
+        let path = Toolpath::new([seam.0, seam.1].map(|a| Move::new(kind, at, at, None).with_axis(a)).to_vec());
+        let a: Vec<f64> = crate::machine::tilt_chain::path_joints(&b_head, &path)
+            .into_iter()
+            .map(|j| j.expect("leans").expect("solved").joints[0])
+            .collect();
+        let turn = (a[1] - a[0]).abs();
+        let struck = if seam == seams[0] {
+            assert!((turn - 0.1).abs() < 2e-3, "the post turns A {turn} deg at A 12");
+            vec![]
+        } else {
+            assert!(turn > 359.0, "the post turns A {turn} deg at the pole");
+            vec![1]
+        };
+        assert_eq!(seam_hits(&world, seam, kind, &[]), Vec::<usize>::new(), "b_head {kind:?}: the tip stays 5 mm over the table");
+        assert_eq!(seam_hits_over(&world, seam, kind, &[], -14.0), struck, "b_head {kind:?}: a turn of {turn} deg over a higher table");
     }
 }
 
@@ -208,3 +235,172 @@ fn a_meshed_fixture_beside_the_table_keeps_the_tables_seam_hit() {
     }
 }
 
+/// #9702: `fixed_rotary_axis_of` only keeps the rotary axis when the
+/// mounted machine actually turns the work about that axis; head-tilting
+/// machines and mixed machines whose head tilts that axis stand down to
+/// `None` so fixed steel is judged directly against the leaning tool.
+#[test]
+fn fixed_rotary_axis_of_follows_work_turning_kinematics_not_head_tilts() {
+    let (world, _h, _) = seam_world();
+    let op_e = crate::model::find_by_name(&world, "OP").expect("op");
+    let op_x = crate::model::operation_of(&world, &op_e).expect("operation");
+
+    assert!(crate::fixture::rotary_axis_of(&world, &op_x).is_some());
+    assert!(crate::fixture::fixed_rotary_axis_of(&world, &op_x).is_some(), "no machine mounted keeps axis");
+
+    let tilt = parse_mch(&mch("assets/machines/tilthead.mch")).expect("tilthead");
+    crate::machine::set(&world, "tilthead.mch", Some(&tilt));
+    assert!(crate::fixture::rotary_axis_of(&world, &op_x).is_some());
+    assert!(crate::fixture::fixed_rotary_axis_of(&world, &op_x).is_none(), "tilting head does not turn the part");
+
+    let lcnc = parse_mch(&mch("assets/machines/linuxcnc-4axis.mch")).expect("linuxcnc-4axis");
+    crate::machine::set(&world, "linuxcnc-4axis.mch", Some(&lcnc));
+    assert!(crate::fixture::fixed_rotary_axis_of(&world, &op_x).is_some(), "A rotary table turns the part about X");
+
+    // Mixed A-table + B-head: table turns the op's X axis.
+    crate::machine::set(&world, "ab_mixed.mch", Some(&machine(Some("b_head"))));
+    assert!(crate::fixture::fixed_rotary_axis_of(&world, &op_x).is_some(), "A table turns X on mixed A+B_head");
+
+    // Mixed C-table + A-head: work-turning axis is Z, not the op's X axis -> head tilts X.
+    let mut c_table_a_head = machine(Some("b_head"));
+    for ax in &mut c_table_a_head.axes {
+        if ax.rotary && ax.turns_part == Some(true) {
+            ax.name = "C".into();
+            ax.axis = Some([0.0, 0.0, 1.0]);
+        } else if ax.rotary && ax.turns_part == Some(false) {
+            ax.name = "A".into();
+            ax.axis = Some([1.0, 0.0, 0.0]);
+        }
+    }
+    crate::machine::set(&world, "ca_mixed.mch", Some(&c_table_a_head));
+    assert!(crate::fixture::rotary_axis_of(&world, &op_x).is_some());
+    assert!(
+        crate::fixture::fixed_rotary_axis_of(&world, &op_x).is_none(),
+        "C table (Z) + A head (X) tilts the head about X rather than turning the work"
+    );
+}
+
+/// The hits of one feed move at `axis` (and spindle C `c`) against `fixed` steel, by the post gate's law.
+fn fixed_hits(world: &flecs_ecs::prelude::World, (from, to): (Point3, Point3), axis: [f64; 3], c: Option<f64>, fixed: &[FixtureBox]) -> usize {
+    let e = crate::model::find_by_name(world, "OP").expect("op");
+    let op = crate::model::operation_of(world, &e).expect("operation");
+    let mv = Move::new(MoveKind::Feed, from, to, Some(500.0)).with_axis(axis);
+    let mv = match c {
+        Some(deg) => mv.with_rotary(deg),
+        None => mv,
+    };
+    let warns = crate::fixture_struck::op_hits(world, &op, &Toolpath::new(vec![mv]), &[], fixed, &[]).expect("judged");
+    crate::fixture_struck::warned_moves(&warns).len()
+}
+
+/// `m` as a job saved before #804 has it: no rotary states what it turns.
+fn unstated(m: &Machine) -> Machine {
+    let mut m = m.clone();
+    for a in m.axes.iter_mut().filter(|a| a.rotary) {
+        assert!(a.turns_part.take().is_some(), "{}: a parsed file states it", a.name);
+    }
+    m
+}
+
+/// #9702: the machine's own table under a tool that leans 80 deg about X,
+/// its holder in the table. Only a rotary that states that it turns the
+/// part acquits the table; a head and an unstated rotary do not.
+#[test]
+fn only_a_stated_work_turning_rotary_acquits_the_machine_table() {
+    let (world, _h, _) = seam_world();
+    let mut v: Value = serde_json::from_str(&mch("assets/machines/tilthead.mch")).expect("JSON");
+    let z = v.pointer_mut("/kinematics/default/parts/0/parts/1").expect("the Z column");
+    z["travel"]["min"] = json!(-35.0);
+    let head = parse_mch(&v.to_string()).expect("tilthead, its table 35 mm under the bar");
+    let lean = 80.0_f64.to_radians();
+    let (tip, axis) = ((Point3::new(-2.0, 12.0, -28.0), Point3::new(2.0, 12.0, -28.0)), [0.0, lean.sin(), lean.cos()]);
+
+    crate::machine::set(&world, "tilthead.mch", Some(&head));
+    let table = crate::fixture::workholding_for(&world, None).1;
+    assert_eq!(table.len(), 1, "the derived Machine/Table is the one fixed box");
+    assert_eq!(fixed_hits(&world, tip, axis, None, &table), 1, "a head: the holder is in the table");
+    crate::machine::set(&world, "tilthead.mch", Some(&unstated(&head)));
+    assert_eq!(fixed_hits(&world, tip, axis, None, &table), 1, "the head unstated: the same");
+
+    // The same steel and move on an A table: the part turns and the tool stands upright.
+    crate::machine::set(&world, "microarc.mch", Some(&machine(None)));
+    assert_eq!(fixed_hits(&world, tip, axis, None, &table), 0, "a stated A table acquits");
+    crate::machine::set(&world, "microarc.mch", Some(&unstated(&machine(None))));
+    assert_eq!(fixed_hits(&world, tip, axis, None, &table), 1, "the A table unstated does not");
+}
+
+/// #9702: the shipped mill-turn has its head inside the spindle C, so its
+/// C states that it does not turn the part. With C at rest the path alone
+/// gives no C line; the law takes it from the machine, and with no line it
+/// fails closed on each fixed box, the machine's own table included.
+#[test]
+fn the_shipped_mill_turn_keeps_its_c_line_with_c_at_rest() {
+    let world = crate::world::new_world();
+    let mut h = History::default();
+    let (name, tool) = crate::tools::catalog().into_iter().find(|(n, _)| *n == "BN-0600").expect("catalog ball");
+    h.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
+    let cyl = crate::geometry::cylinder(12.0, 32.0, 32);
+    let s = |p: Point3| Point3::new(p.x, p.y, p.z - 16.0);
+    let bar = Mesh::from_facets(cyl.facets.iter().map(|t| Triangle::new(s(t.a), s(t.b), s(t.c))).collect());
+    h.execute(&world, ImportModel::from_mesh("bar", bar));
+    let params = OpParams::RotaryContour {
+        tolerance: 0.05,
+        chord_tolerance: None,
+        clearance_z: Height::fixed(40.0),
+        retract_z: None,
+        top_z: Height::fixed(6.0),
+        bottom_z: Height::fixed(-6.0),
+        clearance_r: None,
+        retract_r: None,
+        top_r: None,
+        bottom_r: None,
+        feed: 500.0,
+        plunge_feed: 100.0,
+        climb: true,
+        lead_deg: 0.0,
+        lag_deg: 0.0,
+        max_tilt_deg: 60.0,
+        pass_lead: crate::multiaxis::RotaryLead::None,
+        stated_axis: None,
+        picks: Default::default(),
+    };
+    let op = CreateOperation::new(&world, "OP", name, SrcRef::Entity("bar".into()), params);
+    h.execute(&world, op.expect("create"));
+    let shipped = parse_mch(&mch("assets/machines/millturn.mch")).expect("millturn");
+    let c = shipped.axes.iter().find(|a| a.rotary).expect("the C");
+    assert_eq!((c.name.as_str(), c.turns_part), ("C", Some(false)), "the head is inside the C");
+    crate::machine::set(&world, "millturn.mch", Some(&shipped));
+
+    let e = crate::model::find_by_name(&world, "OP").expect("op");
+    let op = crate::model::operation_of(&world, &e).expect("operation");
+    let line = crate::fixture::fixed_rotary_axis_of(&world, &op).expect("the C line stays");
+    assert!(line.dir[2].abs() > 0.999, "along Z: {:?}", line.dir);
+
+    let down = (Point3::new(10.0, 0.0, 6.0), Point3::new(10.0, 0.0, -6.0));
+    let hits = |fixed: &[FixtureBox]| fixed_hits(&world, down, [1.0, 0.0, 0.0], Some(0.0), fixed);
+    let block = |x0: f64, x1: f64| [FixtureBox { min: Point3::new(x0, -10.0, -10.0), max: Point3::new(x1, 10.0, 10.0) }];
+    assert_eq!(hits(&block(250.0, 270.0)), 0, "a block past the whole tool is clear");
+    let table = crate::fixture::workholding_for(&world, None).1;
+    assert_eq!(table.len(), 1, "the derived Machine/Table");
+    assert_eq!(hits(&table), 0, "the machine's own table is clear");
+    assert_eq!(hits(&block(40.0, 60.0)), 1, "a block on the tool is struck");
+}
+
+
+/// #9778: the post gate refuses a clamp that stands still when one rotary of an A/B pair does not
+/// state what it turns. The post writes A0 B180 there. With no such clamp the gate judges on.
+#[test]
+fn a_clamp_under_a_half_stated_pair_is_refused_by_the_post_gate() {
+    let (world, _h, _) = seam_world();
+    let op = crate::model::operation_of(&world, &crate::model::find_by_name(&world, "OP").expect("op")).expect("operation");
+    let mut m = machine(Some("b_head"));
+    let b = m.axes.iter_mut().find(|a| a.rotary && a.name == "B").expect("the B head");
+    assert_eq!(b.turns_part.take(), Some(false));
+    crate::machine::set(&world, "half_stated.mch", Some(&m));
+    let mv = Move::new(MoveKind::Feed, Point3::new(20.0, 0.0, 10.0), Point3::new(20.0, 1.0, 10.0), Some(500.0)).with_axis([0.0, 0.0, -1.0]);
+    let clamp = FixtureBox { min: Point3::new(-25.0, -5.0, -15.0), max: Point3::new(-15.0, 5.0, 20.0) };
+    let said = |fixed: &[FixtureBox]| crate::fixture_struck::op_hits(&world, &op, &Toolpath::new(vec![mv]), &[], fixed, &[]);
+    let why = said(&[clamp]).expect_err("not judged");
+    assert!(why.contains("not for B"), "{why}");
+    said(&[]).expect("nothing stands still");
+}

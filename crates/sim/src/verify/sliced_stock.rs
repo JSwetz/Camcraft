@@ -14,19 +14,13 @@
 //! A stock with one section at each height ([`outline_is_exact`]) has an exact
 //! outline and is not read here.
 //!
-//! The grid of the cuts ahead must see that metal too, before it clears a rapid
-//! down there ([`SlicedStock::acquit_by_prior`]).
+//! The cuts ahead must be proved against that metal too, before they clear a
+//! rapid down there ([`super::acquit_dives_by_proof`]).
 
-use super::prior::{acquit_dives_under, prior_surface};
-use super::stock_top::dist2_tri;
-use super::stock_top_shell::closed_shell;
 use super::thin_stock::metal_between;
-use super::traverse_solids::clip;
-use super::types::{VerifyContext, Warning};
-use crate::cl::Toolpath;
+use super::types::VerifyContext;
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
-use crate::stock_sim::Columns;
 
 /// Two heights nearer than this (mm) are one.
 const LEVEL: f64 = 1e-6;
@@ -64,6 +58,7 @@ pub fn outline_is_exact(facets: &[Triangle]) -> bool {
 pub struct SlicedStock<'a> {
     facets: &'a [Triangle],
     lo: Point2,
+    hi: Point2,
     /// The sides of one bin.
     side: (f64, f64),
     n: usize,
@@ -82,7 +77,15 @@ impl<'a> SlicedStock<'a> {
         let ((x0, x1), (y0, y1)) = (ends(corners().map(|p| p.x)), ends(corners().map(|p| p.y)));
         let n = ((facets.len() as f64).sqrt().ceil() as usize).clamp(1, MOST_BINS);
         let side = |lo: f64, hi: f64| ((hi - lo) / n as f64).max(PAST);
-        let mut s = Self { facets, lo: Point2::new(x0, y0), side: (side(x0, x1), side(y0, y1)), n, bins: vec![Vec::new(); n * n], unread };
+        let mut s = Self {
+            facets,
+            lo: Point2::new(x0, y0),
+            hi: Point2::new(x1, y1),
+            side: (side(x0, x1), side(y0, y1)),
+            n,
+            bins: vec![Vec::new(); n * n],
+            unread,
+        };
         if unread {
             return Some(s);
         }
@@ -117,67 +120,18 @@ impl<'a> SlicedStock<'a> {
         let near = self.bins.get(iy * self.n + ix).into_iter().flatten().filter_map(|&k| self.facets.get(k));
         metal_between(near, q, lo, hi)
     }
-
-    /// [`super::acquit_by_prior`] for a dive beside this stock. The grid `prior`
-    /// has a column only where a cell's centre is in the stock. A contact thinner
-    /// than a cell can have no such centre under the tool, and the uncut metal
-    /// there read as air. So the raw stock says first what the grid can see:
-    ///
-    /// - no metal over the tip under the tool, or a column in that metal more than
-    ///   one cell diagonal in from the rim: the read is as before. A tool that goes
-    ///   down an open channel a little wider than itself stays clear;
-    /// - only a column nearer to the rim, or past it by one diagonal at most: the
-    ///   read is wider by that diagonal;
-    /// - no column at all shows the metal: the conviction stands.
-    pub fn acquit_by_prior(&self, path: &Toolpath, prior: &Columns<'_>, tool_r: f64, z_tol: f64, warns: &mut Vec<Warning>) {
-        if self.unread {
-            return;
-        }
-        let diagonal = prior.cell() * std::f64::consts::SQRT_2;
-        // An open mesh has no top that its facets show: it is met everywhere.
-        let closed = closed_shell(self.facets);
-        acquit_dives_under(path, z_tol, warns, |q, tip| {
-            let tip = tip + z_tol;
-            if (closed && !self.rises_over(q, tool_r, tip)) || self.seen_by(prior, q, tool_r - diagonal, tip) {
-                return prior_surface(prior, q, tool_r);
-            }
-            let wide = tool_r + diagonal;
-            self.seen_by(prior, q, wide, tip).then(|| prior_surface(prior, q, wide)).flatten()
-        });
-    }
-
-    /// Whether a facet is over the height `tip` at a point nearer to `q` than `r`.
-    fn rises_over(&self, q: Point2, r: f64, tip: f64) -> bool {
-        self.facets.iter().any(|t| {
-            let over = clip(&[t.a, t.b, t.c], |p| p.z - tip);
-            let Some((a, rest)) = over.split_first() else { return false };
-            rest.windows(2).any(|w| matches!(w, [b, c] if dist2_tri(q, &Triangle::new(*a, *b, *c)) < r * r))
-        })
-    }
-
-    /// Whether a column of `prior` with its centre at most `r` from `q` stands in
-    /// raw metal over the height `tip`. The upper end is a number: [`metal_between`]
-    /// reads no metal up to an end that is not finite.
-    fn seen_by(&self, prior: &Columns<'_>, q: Point2, r: f64, tip: f64) -> bool {
-        let (cell, o) = (prior.cell(), prior.origin());
-        if !(r >= 0.0 && r.is_finite() && cell > 0.0 && q.x.is_finite() && q.y.is_finite()) {
-            return false;
-        }
-        // The casts saturate.
-        let span = |v: f64, o: f64, n: usize| ((v - r - o) / cell).floor().max(0.0) as usize..n.min(((v + r - o) / cell).ceil().max(0.0) as usize);
-        span(q.y, o.y, prior.ny()).any(|iy| {
-            span(q.x, o.x, prior.nx()).any(|ix| {
-                let c = prior.center(ix, iy);
-                (c.x - q.x).hypot(c.y - q.y) <= r && self.metal(c, tip, f64::MAX)
-            })
-        })
-    }
 }
 
 fn ends(v: impl Iterator<Item = f64>) -> (f64, f64) {
     v.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)))
 }
 
+#[path = "sliced_stock_capsule.rs"]
+mod capsule;
+
 #[cfg(test)]
 #[path = "sliced_stock_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "sliced_stock_capsule_tests.rs"]
+mod capsule_tests;

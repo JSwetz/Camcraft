@@ -49,10 +49,8 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
         list_row_wrapped(ui, line)
     });
     if button_enabled(ui, true, "Open Stock page").on_hover_text("state the workpiece material on this setup's stock").clicked() {
-        match camcraft_app::setup::effective(&state.world, op.setup.as_deref()) {
-            Some(s) => super::browser_pane::click(state, super::browser_tree::Leaf::Stock(s)),
-            None => crate::actions::target(state, crate::state::UiTarget::Stock),
-        }
+        let of = camcraft_app::setup::effective(&state.world, op.setup.as_deref()).unwrap_or_default();
+        state.show_in(&of, crate::state::UiTarget::Stock);
     }
 
     // The op's tool: edge material and flutes, edited through ChangeTool
@@ -164,7 +162,9 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             for n in &s.notes {
                 hint(ui, n);
             }
-            let same = data_same && (feed_now - s.feed).abs() < 1e-9 && (rpm_now - s.rpm).abs() < 1e-9;
+            // #9636: a feed that nobody gave can be the suggested one now; to take it gives it.
+            let open = model::find_by_name(&state.world, name).is_some_and(|e| camcraft_app::open_feeds::of(&state.world, &e).feed);
+            let same = !open && data_same && (feed_now - s.feed).abs() < 1e-9 && (rpm_now - s.rpm).abs() < 1e-9;
             let why = if dirty {
                 Some("apply or revert the page's own edits first - a suggestion never overwrites typing")
             } else if same {
@@ -203,7 +203,7 @@ fn op_chip_load_rows(ui: &mut Ui, state: &mut State, tool: &camcraft_app::tools:
         } else {
             format!("{} per tooth (edits cutting feed)", recipes_derived::fz_text(fz, u))
         };
-        prop_row(ui, "Feed per tooth (fz)", |ui| {
+        let again = super::fields::text_number(ui, |ui| prop_row(ui, "Feed per tooth (fz)", |ui| {
             if let Some(v) = recipes_speeds::field(
                 ui,
                 recipes_speeds::fz_display(fz, u),
@@ -217,7 +217,10 @@ fn op_chip_load_rows(ui: &mut Ui, state: &mut State, tool: &camcraft_app::tools:
             {
                 *feed_mut = f;
             }
-        });
+        }));
+        if let Some(Ok(f)) = again.map(|n| recipes_speeds::feed_for(recipes_speeds::fz_metric(n, u), tool.rpm, tool.flutes)) {
+            typed_feed(ui, feed_mut, f);
+        }
     }
     // A tap feeds at its pitch: a feed per tooth would write a feed that does
     // not post.
@@ -231,7 +234,7 @@ fn op_chip_load_rows(ui: &mut Ui, state: &mut State, tool: &camcraft_app::tools:
             format!("{} per tooth (edits plunge feed)", recipes_derived::fz_text(pfz, u))
         };
         let was = *plunge_mut;
-        let again = super::fields::numeric::typed_in(ui, |ui| prop_row(ui, "Plunge fz", |ui| {
+        let again = super::fields::text_number(ui, |ui| prop_row(ui, "Plunge fz", |ui| {
             if let Some(v) = recipes_speeds::field(
                 ui,
                 recipes_speeds::fz_display(pfz, u),
@@ -246,12 +249,34 @@ fn op_chip_load_rows(ui: &mut Ui, state: &mut State, tool: &camcraft_app::tools:
                 *plunge_mut = f;
             }
         }));
-        typed = (again || was.to_bits() != plunge_mut.to_bits()).then_some(*plunge_mut);
+        if let Some(Ok(f)) = again.map(|n| recipes_speeds::feed_for(recipes_speeds::fz_metric(n, u), tool.rpm, tool.flutes)) {
+            typed_feed(ui, plunge_mut, f);
+        }
+        typed = (again.is_some() || was.to_bits() != plunge_mut.to_bits()).then_some(*plunge_mut);
     }
     // A drill has one feed (`holes_page::says::feed_row`).
     if let (Some(f), camcraft_app::operation::OpParams::Drill { feed, .. }) = (typed, &mut state.op_ui.params) {
         *feed = f;
     }
+}
+
+fn typed_feed_key() -> egui::Id {
+    egui::Id::unique("op_page_typed_feed")
+}
+
+/// #9636: a field took the number `typed` for the feed `v`, also where it is the one that stood
+/// there. The page of an operation takes it with [`take_typed_feed`].
+pub(super) fn typed_feed(ui: &Ui, v: &f64, typed: f64) {
+    ui.data_mut(|d| d.insert_temp(typed_feed_key(), (std::ptr::from_ref(v).addr(), typed)));
+}
+
+/// The feed that the user typed on the page in this frame is given.
+pub(super) fn take_typed_feed(ui: &Ui, state: &mut State) {
+    let typed = ui.data_mut(|d| d.remove_temp::<(usize, f64)>(typed_feed_key()));
+    if let Some((at, number)) = typed {
+        state.op_ui.give_feed_at(at, number);
+    }
+    state.show_running_feeds();
 }
 
 fn plunge_feed_mut(p: &mut camcraft_app::operation::OpParams) -> Option<&mut f64> {
