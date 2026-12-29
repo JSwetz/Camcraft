@@ -174,6 +174,14 @@ impl<'a> LeanSolid<'a> {
                 out.push((la_sw, lb));
             }
         }
+        if out.iter().any(|&(la, lb)| {
+            (0..3).any(|k| {
+                let d = lb[k] - la[k];
+                !d.is_finite() || d.abs() >= 180.0
+            })
+        }) {
+            return None;
+        }
         Some(out)
     }
 }
@@ -317,34 +325,5 @@ fn hits_padded(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Atom, Prof, SolidIndex, hits_padded};
-    use crate::geometry::{Point3, Triangle};
-
-    fn unit_box() -> Vec<Triangle> {
-        let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
-        let q = |a: Point3, b: Point3, c: Point3, d: Point3| [Triangle::new(a, b, c), Triangle::new(a, c, d)];
-        [
-            q(p(0.0, 0.0, 0.0), p(0.0, 1.0, 0.0), p(1.0, 1.0, 0.0), p(1.0, 0.0, 0.0)),
-            q(p(0.0, 0.0, 1.0), p(1.0, 0.0, 1.0), p(1.0, 1.0, 1.0), p(0.0, 1.0, 1.0)),
-            q(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(1.0, 0.0, 1.0), p(0.0, 0.0, 1.0)),
-            q(p(0.0, 1.0, 0.0), p(0.0, 1.0, 1.0), p(1.0, 1.0, 1.0), p(1.0, 1.0, 0.0)),
-            q(p(0.0, 0.0, 0.0), p(0.0, 0.0, 1.0), p(0.0, 1.0, 1.0), p(0.0, 1.0, 0.0)),
-            q(p(1.0, 0.0, 0.0), p(1.0, 1.0, 0.0), p(1.0, 1.0, 1.0), p(1.0, 0.0, 1.0)),
-        ]
-        .concat()
-    }
-
-    #[test]
-    fn non_finite_pad_fails_closed() {
-        let box_facets = unit_box();
-        let mut index = SolidIndex::build(&box_facets).expect("solid index");
-        let atom = [Atom { z0: 10.0, z1: 20.0, prof: Prof::Flat(5.0), seat: false, cap: false }];
-        let far = Point3::new(100.0, 100.0, 100.0);
-        let axis = [0.0, 0.0, 1.0];
-        assert!(!hits_padded(&mut index, far, far, axis, &atom, 1e-3, 0.0), "control far away is clear");
-        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0] {
-            assert!(hits_padded(&mut index, far, far, axis, &atom, 1e-3, bad), "bad pad {bad} must fail closed");
-        }
-    }
-}
+#[path = "lean_stock_top_tests.rs"]
+mod tests;

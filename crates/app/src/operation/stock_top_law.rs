@@ -270,4 +270,127 @@ mod tests {
         assert_eq!(cap_solids(Some(&stock), &[]).len(), 1, "no part: the stock alone");
         assert!(cap_solids(None, &part).is_empty(), "no stock solid: no acquittal");
     }
+
+    /// Kills `law:103` (carried mesh error dropped), `law:105` (non-finite
+    /// carried error fails open), and `law:97` (carried re-read without a
+    /// known judged stock).
+    #[test]
+    fn acquit_both_respects_carried_error_non_finite_and_known_stock() {
+        use super::acquit_both;
+        use super::super::material::Material;
+        use super::super::rapid_stack::Carried;
+        use crate::cl::{Move, MoveKind, Toolpath};
+        use crate::geo2d::{Loop, Point2, Region};
+        use crate::tools::ToolGeom;
+        use crate::verify::{Mode, VerifyContext, Warning};
+
+        let big_box = cube(Point3::new(-40.0, -40.0, -10.0), Point3::new(40.0, 40.0, 40.0)).facets.to_vec();
+        let small_box = cube(Point3::new(-5.0, -5.0, -10.0), Point3::new(5.0, 5.0, 5.0)).facets.to_vec();
+        let stock_xy = Region::new(vec![Loop::new(vec![
+            Point2::new(-40.0, -40.0), Point2::new(40.0, -40.0),
+            Point2::new(40.0, 40.0), Point2::new(-40.0, 40.0),
+        ]).expect("loop")]).expect("region");
+        let tool = ToolGeom {
+            radius: 5.0, nose_radius: 0.0, flute_len: 15.0,
+            shank_radius: 5.0, shank_len: 45.0, holder_radius: 10.0, holder_len: 20.0,
+        };
+        let ax = [0.1_f64, 0.0, (1.0 - 0.01_f64).sqrt()];
+        // Shank (r=5) at x=12, z=0..45 clears small_box (x<=5) by ~2 mm, hits big_box.
+        let m = Move {
+            rotary: None, kind: MoveKind::Feed,
+            from: Point3::new(12.0, 0.0, -15.0), to: Point3::new(12.0, 5.0, -15.0),
+            feed: Some(500.0), arc: None, axis: Some(ax),
+        };
+        let path = Toolpath { moves: vec![m, m], ..Toolpath::default() };
+        let cx = VerifyContext {
+            region: &stock_xy, stock: Some(&stock_xy), tool: &tool,
+            mode: Mode::Envelope, stock_top_z: 40.0, clearance_z: 60.0,
+            gouge_tol: 0.01, z_tol: 1e-3, ..VerifyContext::default()
+        };
+        let mat = Material { facets: Vec::new(), top: 40.0, bodies: Vec::new(), excess: 0.0, file_tolerance: false };
+
+        // Control: known judged stock + zero carried error acquits against small_box.
+        let mut w = vec![Warning::ShankHit { at: 1, part: false, point: None, short_mm: 0.0 }];
+        let c_ok = Carried { solids: vec![small_box.clone()], error: 0.0 };
+        acquit_both(&path, &cx, &mat, &[&big_box], Some(&big_box), Some(&c_ok), &mut w);
+        assert!(w.is_empty(), "control with zero carried error must acquit: {w:?}");
+
+        // Large carried mesh error bridges the ~2 mm gap and keeps the hit (`law:103`).
+        let mut w = vec![Warning::ShankHit { at: 1, part: false, point: None, short_mm: 0.0 }];
+        let c_err = Carried { solids: vec![small_box.clone()], error: 5.0 };
+        acquit_both(&path, &cx, &mat, &[&big_box], Some(&big_box), Some(&c_err), &mut w);
+        assert_eq!(w.len(), 1, "carried mesh error bridging the gap must keep hit");
+
+        // Non-finite carried error fails closed (`law:105`).
+        for bad in [f64::NAN, f64::INFINITY] {
+            let mut w = vec![Warning::ShankHit { at: 1, part: false, point: None, short_mm: 0.0 }];
+            let c_bad = Carried { solids: vec![small_box.clone()], error: bad };
+            acquit_both(&path, &cx, &mat, &[&big_box], Some(&big_box), Some(&c_bad), &mut w);
+            assert_eq!(w.len(), 1, "non-finite carried error {bad} must fail closed");
+        }
+
+        // Without a known judged stock (`kerf: None`), carried re-read does not run (`law:97`).
+        let mut w = vec![Warning::ShankHit { at: 1, part: false, point: None, short_mm: 0.0 }];
+        acquit_both(&path, &cx, &mat, &[], None, Some(&c_ok), &mut w);
+        assert_eq!(w.len(), 1, "carried re-read without known judged stock must keep hit");
+    }
+
+    /// Kills `law:92` (no wider round solid in `acquit_both`): a shank standing
+    /// in the chord-sag crescent outside a faceted 32-gon cylinder mesh yet
+    /// inside the true circle MUST stay convicted.
+    #[test]
+    fn acquit_both_keeps_hit_in_wider_round_solid_crescent() {
+        use super::{acquit_both, round_solid};
+        use super::super::material::Material;
+        use crate::cl::{Move, MoveKind, Toolpath};
+        use crate::geo2d::{Loop, Point2, Region};
+        use crate::geometry::Triangle;
+        use crate::tools::ToolGeom;
+        use crate::verify::{Mode, VerifyContext, Warning};
+
+        let (r, n) = (150.0_f64, 32usize);
+        let pt = |k: usize, z: f64| {
+            let a = std::f64::consts::TAU * (k % n) as f64 / n as f64;
+            Point3::new(r * a.cos(), r * a.sin(), z)
+        };
+        let cyl: Vec<Triangle> = (0..n)
+            .flat_map(|k| {
+                let (a, b, d, e) = (pt(k, 0.0), pt(k + 1, 0.0), pt(k + 1, 30.0), pt(k, 30.0));
+                [
+                    Triangle::new(a, b, d), Triangle::new(a, d, e),
+                    Triangle::new(Point3::new(0.0, 0.0, 0.0), b, a),
+                    Triangle::new(Point3::new(0.0, 0.0, 30.0), e, d),
+                ]
+            })
+            .collect();
+        let outline = Region::new(vec![Loop::new(
+            (0..n).map(|k| pt(k, 0.0)).map(|p| Point2::new(p.x, p.y)).collect(),
+        ).expect("loop")]).expect("region");
+        let tool = ToolGeom {
+            radius: 3.0, nose_radius: 0.0, flute_len: 5.0,
+            shank_radius: 3.0, shank_len: 30.0, holder_radius: 3.0, holder_len: 20.0,
+        };
+        // Midpoint of chord 0 (pi/32) is at 150*cos(pi/32) = 149.278 mm.
+        // Shank (r=3) at 152.6 mm has inner edge 149.6 mm: clears the 32-gon mesh
+        // facet yet sits 0.4 mm inside the true R=150 circle (wider round solid).
+        let ang = std::f64::consts::PI / n as f64;
+        let (x, y) = (152.6 * ang.cos(), 152.6 * ang.sin());
+        let ax = [0.005_f64, 0.0, (1.0 - 0.000025_f64).sqrt()];
+        let m = Move {
+            rotary: None, kind: MoveKind::Feed,
+            from: Point3::new(x, y, 0.0), to: Point3::new(x, y, 0.0),
+            feed: Some(500.0), arc: None, axis: Some(ax),
+        };
+        let path = Toolpath { moves: vec![m, m], ..Toolpath::default() };
+        let cx = VerifyContext {
+            region: &outline, stock: Some(&outline), analytic_stock: true,
+            tool: &tool, mode: Mode::Envelope, stock_top_z: 30.0, clearance_z: 50.0,
+            gouge_tol: 0.01, z_tol: 1e-3, ..VerifyContext::default()
+        };
+        assert!(round_solid(&cx, Some(&cyl)).is_some(), "32-gon must build wider round solid");
+        let mat = Material { facets: Vec::new(), top: 30.0, bodies: Vec::new(), excess: 0.0, file_tolerance: false };
+        let mut w = vec![Warning::ShankHit { at: 1, part: false, point: None, short_mm: 0.0 }];
+        acquit_both(&path, &cx, &mat, &[&cyl], Some(&cyl), None, &mut w);
+        assert_eq!(w.len(), 1, "shank inside wider round solid crescent must stay convicted");
+    }
 }
