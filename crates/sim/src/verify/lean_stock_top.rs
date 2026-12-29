@@ -174,11 +174,17 @@ impl<'a> LeanSolid<'a> {
                 out.push((la_sw, lb));
             }
         }
+        // Fail closed when canonical and posted rotary paths can disagree:
+        // any rotary delta >= 180 deg (wrap seam or ambiguous half-turn) or
+        // either endpoint at/near the A = +-90 deg gimbal pole where B is
+        // indeterminate and a post holds the prior B.
         if out.iter().any(|&(la, lb)| {
-            (0..3).any(|k| {
-                let d = lb[k] - la[k];
-                !d.is_finite() || d.abs() >= 180.0
-            })
+            la[0].abs() >= 89.99
+                || lb[0].abs() >= 89.99
+                || (0..3).any(|k| {
+                    let d = lb[k] - la[k];
+                    !d.is_finite() || d.abs() >= 180.0
+                })
         }) {
             return None;
         }

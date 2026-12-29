@@ -167,6 +167,36 @@ fn blocker_9673_12_deg_b174_to_b_neg174_wrap_stays_convicted() {
     assert_eq!(stock_shank_hits(&w), vec![1], "12 deg B174 -> B-174 wrap turn must stay convicted");
 }
 
+/// Adversarial Round 1 BLOCKER repro: at A = +-90 deg (`axis = [0, -+1, 0]`),
+/// `axis_to_angles` assigns `B = 0`, while `tilt_chain::unwound` holds the
+/// previous `B`. Move 0 (A0 B90) -> Move 1 (A90 B0, posted A90 B90) -> Move 2
+/// (A45 B90) has `|dA| = 45 < 180` and `|dB| = 90 < 180`, so proving canonical
+/// `[90, 0] -> [45, 90]` instead of `[90, 90] -> [45, 90]` would drop a real
+/// `ShankHit` at `(19.1, -46.2, 0.0)`. Failing closed near `|A| = 90` keeps it.
+#[test]
+fn gimbal_pole_a90_indeterminate_b_turn_stays_convicted() {
+    let obstacle = box_solid([17.1, -48.2, -2.0], [21.1, -44.2, 2.0]);
+    let stock_xy = rect(17.1, -48.2, 21.1, -44.2);
+    let region = rect(-100.0, -100.0, 100.0, 100.0);
+    let tool = ball_10();
+    let cx = make_cx(&region, &stock_xy, &tool);
+    let tip = Point3::new(0.0, 0.0, 0.0);
+    let a0 = ab_axis(0.0, 90.0);
+    let a1 = ab_axis(90.0, 0.0);
+    let a2 = ab_axis(45.0, 90.0);
+    let path = Toolpath {
+        moves: vec![
+            mv(MoveKind::Feed, tip, tip, Some(a0)),
+            mv(MoveKind::Feed, tip, tip, Some(a1)),
+            mv(MoveKind::Feed, tip, tip, Some(a2)),
+        ],
+        ..Toolpath::default()
+    };
+    let mut w = vec![Warning::ShankHit { at: 2, part: false, point: None, short_mm: 0.0 }];
+    acquit_kerf_by_stock_top(&path, &cx, &[], &[&obstacle], 1e-3, &mut w);
+    assert_eq!(stock_shank_hits(&w), vec![2], "turn leaving A=90 gimbal pole must stay convicted");
+}
+
 /// Kills `lean:258` (second half of turn interval not read): obstacle placed at
 /// t = 0.75 (B = +30 deg) while t = 0, 0.5, 1.0 (B = -60, 0, +60 deg) are clear.
 #[test]
@@ -179,17 +209,15 @@ fn second_half_of_turn_interval_hit_stays_convicted() {
     let tip = Point3::new(0.0, 0.0, -50.0);
     let a0 = ab_axis(0.0, -60.0);
     let a1 = ab_axis(0.0, 60.0);
-    // Control: endpoints and midpoint clear.
-    for (label, ax) in [("B-60", a0), ("B0", ab_axis(0.0, 0.0)), ("B60", a1)] {
+    // Control: both leaning endpoints clear the obstacle.
+    for (label, ax) in [("B-60", a0), ("B60", a1)] {
         let still = Toolpath {
             moves: vec![mv(MoveKind::Feed, tip, tip, Some(ax)), mv(MoveKind::Feed, tip, tip, Some(ax))],
             ..Toolpath::default()
         };
         let mut w = vec![Warning::ShankHit { at: 1, part: false, point: None, short_mm: 0.0 }];
         acquit_kerf_by_stock_top(&still, &cx, &[], &[&obstacle], 1e-3, &mut w);
-        if label != "B0" {
-            assert!(w.is_empty(), "control {label} must acquit: {w:?}");
-        }
+        assert!(w.is_empty(), "control {label} must acquit: {w:?}");
     }
     let path = Toolpath {
         moves: vec![mv(MoveKind::Feed, tip, tip, Some(a0)), mv(MoveKind::Feed, tip, tip, Some(a1))],

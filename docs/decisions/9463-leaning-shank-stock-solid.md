@@ -30,9 +30,14 @@ turning move that law (c) already convicted, proving the full `[0, 1] x
 uncoordinated mid-turn collision (including at `s = 0` or between discrete
 points) is ever acquitted, while proving clear moves in 1-2 queries instead
 of a dense grid. The re-read fails closed on open or unreadable shells,
-unknown stock fidelity, non-finite inputs, unreadable axes, and unresolved
-sub-intervals. Because this change only acquits false positives and never
-adds a refusal or alters a toolpath, a cache stamp salt is not needed.
+unknown stock fidelity, non-finite inputs, unreadable axes, rotary deltas of
+180 degrees or more, turns with an endpoint near the `A = +-90` gimbal pole,
+and unresolved sub-intervals. For simultaneous two-axis turns away from wrap
+seams and gimbal poles, `LeanSolid` inherits the canonical `(A, B)` pose
+assumption of `VerifyContext`, matching `midpose` and `sweep` because
+`VerifyContext` carries no machine kinematics. Because this change only
+acquits false positives and never adds a refusal or alters a toolpath, a
+cache stamp salt is not needed.
 
 **What was considered and dropped.**
 - Replacing the height-field rest model in laws (c), (c4), and (c5) with a
