@@ -118,6 +118,7 @@ fn region_law(t: &Toolpath, region: &Region, tool: &ToolGeom, mode: Mode, top: f
             analytic_stock: false,
             round_bar: None,
             stock_facets: None,
+            lean_turn_path: camcraft_app::verify::LeanTurnPath::Unknown,
         },
     )
 }

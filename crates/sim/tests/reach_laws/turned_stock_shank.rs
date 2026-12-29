@@ -11,7 +11,7 @@
 use camcraft_sim::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::{Point3, Triangle};
-use camcraft_sim::verify::{Cutter, Mode, ToolGeom, VerifyContext, Warning, acquit_kerf_by_stock_top, verify};
+use camcraft_sim::verify::{Cutter, LeanTurnPath, Mode, ToolGeom, VerifyContext, Warning, acquit_kerf_by_stock_top, verify};
 
 /// Closed outward box `[lo, hi]` rotated about X by `deg_x` and Y by `deg_y`.
 fn turned_box(lo: [f64; 3], hi: [f64; 3], deg_x: f64, deg_y: f64) -> Vec<Triangle> {
@@ -147,6 +147,7 @@ fn clear_leaning_pass_over_45_deg_turned_stock_is_acquitted() {
         clearance_z: hi[2] + 30.0,
         gouge_tol: 0.01,
         z_tol: 1e-3,
+        lean_turn_path: LeanTurnPath::AbTableLetters,
         ..Default::default()
     };
     let mut warns = verify(&path, &cx);
@@ -307,6 +308,7 @@ fn leaning_re_read_fails_closed_on_every_doubt() {
         clearance_z: hi[2] + 30.0,
         gouge_tol: 0.01,
         z_tol: 1e-3,
+        lean_turn_path: LeanTurnPath::AbTableLetters,
         ..Default::default()
     };
 

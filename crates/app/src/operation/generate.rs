@@ -94,6 +94,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         is_mill,
         machine_kind,
         machine_rotaries,
+        lean_turn_path,
         spindle,
         fixtures,
         fixture_names,
@@ -5054,6 +5055,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             })
                     }),
                 cap_solids: &[], // #4816: upright, the corner cap is the slab
+                lean_turn_path,
             };
             // The picks' touching bodies, read as their union
             // (M13.11); empty for one body.
@@ -5535,6 +5537,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // reading; a tilted plane's re-verify never carries it.
                 open_centerline: false,
                 cap_solids: &super::stock_top_law::cap_solids(cap_stock.as_deref(), &m_gen.facets), // #4816, #5645: the solids under the corner cap
+                lean_turn_path: verify::LeanTurnPath::Unknown,
             };
             let round_solid = super::stock_top_law::round_solid(&ctx_plane, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t)).as_deref()); // #9289, #9335
             let stock_solids = super::stock_top_law::stock_solids(stock_local.as_deref(), round_solid.as_deref());

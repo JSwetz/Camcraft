@@ -38,6 +38,7 @@ use super::super::solid::ARC_SAG;
 use super::super::solid_index::SolidIndex;
 use super::super::sweep::held_after;
 use super::super::types::VerifyContext;
+use super::super::LeanTurnPath;
 use crate::cl::{Move, Toolpath, angles_to_axis, axis_to_angles, normalize_axis};
 use crate::geometry::{Point3, Triangle};
 
@@ -62,6 +63,7 @@ pub(super) struct LeanSolid<'a> {
     body_swing: f64,
     allow: f64,
     grow: f64,
+    lean_turn_path: LeanTurnPath,
 }
 
 impl<'a> LeanSolid<'a> {
@@ -113,6 +115,7 @@ impl<'a> LeanSolid<'a> {
             body_swing,
             allow: z_tol.max(0.0),
             grow: grow.max(0.0),
+            lean_turn_path: cx.lean_turn_path,
         })
     }
 
@@ -174,22 +177,65 @@ impl<'a> LeanSolid<'a> {
                 out.push((la_sw, lb));
             }
         }
+        if out.is_empty() {
+            return Some(out);
+        }
+        // Fail closed unless the mounted machine is known to turn the
+        // canonical A/B letters as they are (A/B table with B on A, or a
+        // lone A table).
+        match self.lean_turn_path {
+            LeanTurnPath::Unknown => return None,
+            LeanTurnPath::AbTableLetters => {}
+            LeanTurnPath::LoneATable => {
+                if out.iter().any(|&(la, lb)| !is_pure_a_turn(la, lb)) {
+                    return None;
+                }
+            }
+        }
         // Fail closed when canonical and posted rotary paths can disagree:
-        // any rotary delta >= 180 deg (wrap seam or ambiguous half-turn) or
-        // either endpoint at/near the A = +-90 deg gimbal pole where B is
-        // indeterminate and a post holds the prior B.
-        if out.iter().any(|&(la, lb)| {
-            la[0].abs() >= 89.99
-                || lb[0].abs() >= 89.99
-                || (0..3).any(|k| {
-                    let d = lb[k] - la[k];
-                    !d.is_finite() || d.abs() >= 180.0
-                })
-        }) {
+        // any rotary delta >= 180 deg after 0.001 deg post rounding (wrap
+        // seam or ambiguous half-turn) or either endpoint at/near the
+        // A = +-90 deg gimbal pole where B is indeterminate and a post holds
+        // the prior B.
+        if out.iter().any(|&(la, lb)| turn_crosses_seam_or_pole(la, lb)) {
             return None;
         }
         Some(out)
     }
+}
+
+/// Round an angle (degrees) to the post's 0.001 deg word lattice in
+/// integer millidegrees, failing closed on non-finite or out-of-range inputs.
+fn millideg(deg: f64) -> Option<i64> {
+    (deg.is_finite() && deg.abs() <= 3600.0).then(|| (deg * 1000.0).round() as i64)
+}
+
+/// True when a turn keeps B fixed at 0 or +-180 deg after 0.001 deg rounding
+/// with zero C, so a lone A rotary along X tracks the canonical turn.
+fn is_pure_a_turn(la: [f64; 3], lb: [f64; 3]) -> bool {
+    let (Some(ba), Some(bb), Some(ca), Some(cb)) = (
+        millideg(la[1]),
+        millideg(lb[1]),
+        millideg(la[2]),
+        millideg(lb[2]),
+    ) else {
+        return false;
+    };
+    ca == 0 && cb == 0 && ba == bb && (ba == 0 || ba.abs() == 180_000)
+}
+
+/// True when a turn touches the A = +-90 deg gimbal pole on either endpoint
+/// or has any rotary delta >= 180 deg after 0.001 deg post rounding.
+fn turn_crosses_seam_or_pole(la: [f64; 3], lb: [f64; 3]) -> bool {
+    if la[0].abs() >= 89.99 || lb[0].abs() >= 89.99 {
+        return true;
+    }
+    (0..3).any(|k| {
+        let (Some(a), Some(b)) = (millideg(la[k]), millideg(lb[k])) else {
+            return true;
+        };
+        (b - a).abs() >= 180_000
+    })
 }
 
 /// Farthest point on any atom in `set` from the tip (`reach.hypot(max_r)`).

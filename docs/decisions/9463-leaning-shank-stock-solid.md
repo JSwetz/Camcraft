@@ -32,12 +32,14 @@ points) is ever acquitted, while proving clear moves in 1-2 queries instead
 of a dense grid. The re-read fails closed on open or unreadable shells,
 unknown stock fidelity, non-finite inputs, unreadable axes, rotary deltas of
 180 degrees or more, turns with an endpoint near the `A = +-90` gimbal pole,
-and unresolved sub-intervals. For simultaneous two-axis turns away from wrap
-seams and gimbal poles, `LeanSolid` inherits the canonical `(A, B)` pose
-assumption of `VerifyContext`, matching `midpose` and `sweep` because
-`VerifyContext` carries no machine kinematics. Because this change only
-acquits false positives and never adds a refusal or alters a toolpath, a
-cache stamp salt is not needed.
+and `VerifyContext::lean_turn_path` (`LeanTurnPath`), failing closed on any
+turning move unless the setup's mounted machine is known to turn the
+canonical `(A, B)` letters as they are (an A/B table with B on A, or a
+lone A table), on any rotary delta >= 180 degrees after `0.001` deg
+post-lattice rounding, and on turns with either endpoint near the
+`A = +-90` gimbal pole. For non-turning leaning moves (same start/end pose),
+the 3D solid check stays independent of machine kinematics. Add no cache
+stamp salt.
 
 **What was considered and dropped.**
 - Replacing the height-field rest model in laws (c), (c4), and (c5) with a
@@ -49,6 +51,12 @@ cache stamp salt is not needed.
   after PR #9673 review showed a real collision at `(s = 0, t = 0.5)` slipped
   between grid points; replaced with gap-free adaptive padded turn-interval
   enclosures.
+- Assuming canonical `(A, B)` letter interpolation for turning moves without
+  machine kinematics. Dropped after PR #9673 pre-check showed trunnions
+  (Haas TR210), tilt heads (`tilthead.mch` `AOuter`), unrounded `< 180` deg
+  wrap moves (`B90 -> B-89.9996`), and unstated machines turn differently;
+  replaced with `VerifyContext::lean_turn_path` (`LeanTurnPath`) and
+  `0.001`-deg post-rounded delta checks.
 
 **Cost to change later.** Low. `LeanSolid` is isolated in
 `crates/sim/src/verify/lean_stock_top.rs` behind the existing

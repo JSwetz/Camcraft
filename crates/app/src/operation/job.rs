@@ -126,6 +126,8 @@ pub struct GenJob {
     /// when no machine is mounted, which checks nothing (the
     /// unstated-limit law).
     pub(super) machine_rotaries: Option<(String, Vec<crate::machine::AxisLimits>)>,
+    /// #9463: whether the mounted machine turns canonical A/B letters as they are.
+    pub(super) lean_turn_path: crate::verify::LeanTurnPath,
     pub(super) spindle: Option<(f64, f64)>,
     pub(super) fixtures: Vec<crate::fixture::FixtureBox>,
     /// `fixtures`' names, index for index (#339 slice 5 refusals).
@@ -629,6 +631,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         OpParams::SinkerBurn(p) => super::sinker_wear_op::condition_wear(world, setup, p),
         _ => None,
     };
+    let lean_turn_path = super::lean_turn::lean_turn_path_of(mounted.as_ref());
     let machine_rotaries = mounted.map(|m| {
         let rot: Vec<_> = m.axes.iter().filter(|a| a.rotary).cloned().collect();
         (m.model, rot)
@@ -693,6 +696,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         is_mill,
         machine_kind,
         machine_rotaries,
+        lean_turn_path,
         spindle,
         fixtures,
         fixture_names,

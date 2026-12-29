@@ -329,6 +329,7 @@ mod pass_start_stock;
 mod corner_relief_sim;
 mod contour_stock;
 mod job;
+mod lean_turn;
 pub use job::*; mod member; pub use member::{collect_job, run_job};
 mod generate;
 pub mod body_judged;

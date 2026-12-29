@@ -10,7 +10,7 @@
 use camcraft_sim::cl::{ArcMove, ArcPlane, Move, MoveKind, Toolpath, angles_to_axis};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::{Point3, Triangle};
-use camcraft_sim::verify::{Mode, ToolGeom, VerifyContext, Warning, acquit_kerf_by_stock_top, verify};
+use camcraft_sim::verify::{LeanTurnPath, Mode, ToolGeom, VerifyContext, Warning, acquit_kerf_by_stock_top, verify};
 
 fn box_solid(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
     let p = |ix: bool, iy: bool, iz: bool| {
@@ -88,6 +88,7 @@ fn make_cx<'a>(region: &'a Region, stock: &'a Region, tool: &'a ToolGeom) -> Ver
         clearance_z: 80.0,
         gouge_tol: 0.01,
         z_tol: 1e-3,
+        lean_turn_path: LeanTurnPath::AbTableLetters,
         ..Default::default()
     }
 }

@@ -112,6 +112,7 @@ fn judge(t: &Toolpath, model: &[Triangle], stock: &[Triangle]) -> Vec<Warning> {
         round_bar: None,
         stock_facets: None,
         open_centerline: false,
+        lean_turn_path: camcraft_sim::verify::LeanTurnPath::Unknown,
     };
     verify_finish_envelope(t, &cx)
 }

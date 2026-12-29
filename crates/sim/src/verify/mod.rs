@@ -239,6 +239,7 @@ mod hidden_span;
 mod hole_wall;
 mod kerf_reach;
 mod kerf_stock_top;
+mod lean_turn_path;
 mod laws;
 mod live_traverse;
 mod mesh_posed;
@@ -386,6 +387,7 @@ pub use live_traverse::{live_first_traverse, LiveHit, LiveSolids, LiveStart, Liv
 pub use nc_rapids::{PlungeChain, PlungeFault, PlungeTool, RapidStockOut, StockRapidSection, simulate_and_check_rapids, simulate_stock_and_spindle};
 pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
+pub use lean_turn_path::LeanTurnPath;
 pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy};
 #[doc(hidden)]
 pub use crossing::{crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};

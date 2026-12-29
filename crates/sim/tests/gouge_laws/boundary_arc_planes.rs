@@ -89,6 +89,7 @@ fn judge(t: &Toolpath, region: &Region, model: Option<&[Triangle]>) -> Vec<Warni
         analytic_stock: false,
         round_bar: None,
         stock_facets: None,
+        lean_turn_path: camcraft_sim::verify::LeanTurnPath::Unknown,
     };
     verify(t, &cx)
 }

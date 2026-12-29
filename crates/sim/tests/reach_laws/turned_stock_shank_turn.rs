@@ -11,7 +11,7 @@
 use camcraft_sim::cl::{ArcMove, ArcPlane, Cycle, CycleKind, Move, MoveKind, Toolpath};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::{Point3, Triangle};
-use camcraft_sim::verify::{Mode, ToolGeom, VerifyContext, Warning, acquit_kerf_by_stock_top, verify};
+use camcraft_sim::verify::{LeanTurnPath, Mode, ToolGeom, VerifyContext, Warning, acquit_kerf_by_stock_top, verify};
 
 fn turned_box(lo: [f64; 3], hi: [f64; 3], deg_x: f64, deg_y: f64) -> Vec<Triangle> {
     let (sx, cx) = deg_x.to_radians().sin_cos();
@@ -133,6 +133,7 @@ fn blocker_9673_turning_move_hit_at_s0_half_turn_stays_convicted() {
         clearance_z: hi[2] + 30.0,
         gouge_tol: 0.01,
         z_tol: 1e-3,
+        lean_turn_path: LeanTurnPath::AbTableLetters,
         ..Default::default()
     };
     let mut warns = verify(&path, &cx);
@@ -170,6 +171,7 @@ fn midturn_only_collision_with_clear_endpoints_stays_convicted() {
         clearance_z: hi[2] + 30.0,
         gouge_tol: 0.01,
         z_tol: 1e-3,
+        lean_turn_path: LeanTurnPath::AbTableLetters,
         ..Default::default()
     };
 

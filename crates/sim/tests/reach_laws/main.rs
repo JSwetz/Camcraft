@@ -31,6 +31,7 @@ mod thin_stock;
 mod tilt_tolerance;
 mod turned_stock_shank;
 mod turned_stock_shank_guards;
+mod turned_stock_shank_kinematics;
 mod turned_stock_shank_turn;
 mod vertical_rapid_part;
 mod vertical_rapids;
