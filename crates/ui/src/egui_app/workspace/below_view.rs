@@ -22,6 +22,8 @@ use crate::egui_app::shell::Tab;
 
 /// The section id of the card below the view.
 pub(super) const SECTION: &str = "below-view";
+/// The same, for a comparison with a section id text.
+pub(super) const SECTION_ID: &str = SECTION;
 /// How near the view's lower edge a dropped card's lower edge must be to
 /// snap into the zone (and how far the zone's card must leave it to float).
 pub(crate) const SNAP: f32 = 48.0;

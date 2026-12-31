@@ -237,7 +237,7 @@ impl MoveModel {
         }
         let places = super::turn_places::Changes::model(world, name, prev, next, |n| {
             stock.iter().find(|m| m.name == n).map(|m| m.ride(world))
-        })?;
+        }, &moved_stock(world, &stock))?;
         let mut command = MoveModel { places, name: name.to_string(), prev, next, stock, warning: None, follow: Default::default() };
         Self::carry_origins(world, std::slice::from_mut(&mut command))?;
         if check {
@@ -312,26 +312,21 @@ impl MoveModel {
     /// frame) - what the locate's interpenetration check reads.
     #[must_use]
     pub fn moved_stock(&self, world: &World) -> Vec<(String, Vec<Triangle>)> {
-        self.stock
-            .iter()
-            .filter_map(|m| {
-                let mesh = match &m.reshape {
-                    Some((_, (_, mesh))) => mesh.clone(),
-                    None => model::facets_of(world, &model::find_by_name(world, &m.name)?)?,
-                };
-                let at = m.after;
-                let tris = mesh
-                    .iter()
-                    .map(|t| Triangle::new(
-                        transform_point(t.a, at.pos, at.rot),
-                        transform_point(t.b, at.pos, at.rot),
-                        transform_point(t.c, at.pos, at.rot),
-                    ))
-                    .collect();
-                Some((m.name.clone(), tris))
-            })
-            .collect()
+        moved_stock(world, &self.stock)
     }
+}
+
+fn moved_stock(world: &World, stock: &[StockMove]) -> Vec<(String, Vec<Triangle>)> {
+    stock
+        .iter()
+        .filter_map(|m| {
+            let mesh = match &m.reshape {
+                Some((_, (_, mesh))) => mesh.clone(),
+                None => model::facets_of(world, &model::find_by_name(world, &m.name)?)?,
+            };
+            Some((m.name.clone(), mesh.iter().map(|t| crate::fixture_clash::place(*t, m.after)).collect()))
+        })
+        .collect()
 }
 
 /// Write one stock's placement and, when it was re-sized, its block.

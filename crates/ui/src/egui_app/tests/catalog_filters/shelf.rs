@@ -23,7 +23,7 @@ fn open_at(size: Vec2) -> H {
     let mut h = Harness::builder().with_size(size).build_ui_state(frame, ShellUi::seeded());
     h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
     h.run_steps(3);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(4);
     h
 }
@@ -175,7 +175,7 @@ fn fits_hides_the_other_machine_kinds_and_says_how_many() {
 fn fits_needs_a_setup_and_never_loses_a_tool_of_the_document() {
     let mut none = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
     none.run_steps(3);
-    none.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut none);
     none.run_steps(4);
     to_page(&mut none, "Library");
     let all = none.state_mut().state.tool_hits(ToolSource::Catalog, "").rows.clone();

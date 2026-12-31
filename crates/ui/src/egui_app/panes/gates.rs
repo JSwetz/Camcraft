@@ -106,7 +106,7 @@ fn gate_note(c: Cmd, state: &State) -> Option<String> {
     }
     if no_tool_for(i, state) {
         return Some(String::from(
-            "cannot add an operation: no tool in the document - add one (Setup > Tools)",
+            "cannot add an operation: no tool in the document - add one (Library > Tools…)",
         ));
     }
     let machine = camcraft_app::part_in_spindle::active_work_kind(&state.world);
@@ -119,13 +119,13 @@ fn gate_note(c: Cmd, state: &State) -> Option<String> {
             let (fword, mword) = (f.work(), f.machine());
             let or_mt = if matches!(f, camcraft_app::operation::Family::Plasma | camcraft_app::operation::Family::WireEdm | camcraft_app::operation::Family::Sinker | camcraft_app::operation::Family::Waterjet | camcraft_app::operation::Family::Laser) { "" } else { " or a mill-turn" };
             Some(format!(
-                "cannot add a {} operation: {fword} operations do not drive the document's {} - mount a {mword}{or_mt} (Setup > Machine)",
+                "cannot add a {} operation: {fword} operations do not drive the document's {} - mount a {mword}{or_mt} (Library > Machines…)",
                 k.label,
                 machine.word(),
             ))
         }
         None if !has_stock(state) => Some(String::from(
-            "cannot add an operation: no stock in the setup - set up stock first (Setup > Stock)",
+            "cannot add an operation: no stock in the setup - set up stock first (the Stock row of the setup, in the Browser)",
         )),
         None => tool_law_note(i, state).map(|r| {
             let label = camcraft_app::operation::KindInfo::ALL.get(i).map_or("", |k| k.label);
@@ -147,7 +147,7 @@ pub(in crate::egui_app) enum GateRoute {
 }
 
 /// The dark Create cell's tip when the setup has no stock (#216).
-pub(super) const NO_STOCK_TIP: &str = "No stock yet - set up stock first (Setup > Stock)";
+pub(super) const NO_STOCK_TIP: &str = "No stock yet - set up stock first (the Stock row of the setup, in the Browser)";
 
 /// Does the active setup have stock? Every ribbon-made operation
 /// machines it (`SrcRef::Stock`), so without it `CreateOperation`

@@ -28,8 +28,7 @@ impl State {
             Ok(cmd) => {
                 self.history.execute(&self.world, cmd);
                 self.doc_version += 1;
-                self.pending.push_back(super::CommandKind::Select(Some(name.clone())));
-                self.ui_target = super::UiTarget::Operation(name.clone());
+                self.land_on(super::UiTarget::Operation(name.clone()));
                 *self.status = format!("{name} created for nominal inspection with no machining condition");
             }
             Err(why) => self.refuse(ErrorScope::Operation, format!("Inspection opening refused: {why}")),

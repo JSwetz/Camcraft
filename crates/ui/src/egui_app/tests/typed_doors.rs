@@ -120,6 +120,8 @@ fn copy_in_the_row_menu_takes_the_typed_number() {
     let mut h = typed();
     h.get_by_label("Browser: P1").click_secondary();
     h.run_steps(3);
+    h.get_by_label("More").click_accesskit();
+    h.run_steps(3);
     h.get_by_label("Copy operation").click_accesskit();
     h.run_steps(6);
     let copy = h.state().state.operation_clipboard.as_ref().unwrap_or_else(|| panic!("no copy: {}", status(&h)));
@@ -203,8 +205,7 @@ fn a_refused_text_is_not_said_of_another_operation_or_document() {
     assert!(status(&h).contains("saved") && !status(&h).contains("is no number"), "{}", status(&h));
 }
 
-/// The speed of the operation is a text field, which gives its number at the end
-/// of the typing too.
+/// The speed of the operation gives its number at the end of the typing too.
 #[test]
 fn close_applies_the_typed_speed() {
     let mut h = pair_page(&POCKETS);
@@ -215,11 +216,11 @@ fn close_applies_the_typed_speed() {
     st.op_tab = feeds;
     h.run_steps(3);
     let field = "Operation spindle speed";
-    h.get_by_role_and_label(Role::TextInput, field).scroll_to_me();
+    h.get_by_label(field).scroll_to_me();
     h.run_steps(3);
-    h.get_by_role_and_label(Role::TextInput, field).click();
+    h.get_by_label(field).click();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::TextInput, field).type_text("4321");
+    h.get_by_label(field).type_text("4321");
     h.run_steps(2);
     assert!(h.state().state.op_page.typing, "the caret is in the field");
     footer(&h, "Close");

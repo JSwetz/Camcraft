@@ -19,7 +19,6 @@ const GAP: f32 = crate::egui_app::workspace::CARD_GAP;
 
 fn with_setting() -> Harness<'static, ShellUi> {
     let mut h = shell_harness();
-    h.state_mut().state.debug_op_graph = true;
     h.run_steps(3);
     h
 }

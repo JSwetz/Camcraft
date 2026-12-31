@@ -50,7 +50,11 @@ pub(super) fn plunge_contour(
 
 /// A contour plunge that honors `approach.plunge_height` in `FeedStart::Auto`
 /// (capped at `hop_z`, matching `descent_dive::feed_down_over` on ring 1) as
-/// well as any stated `feed_start` (#6459).
+/// well as any stated `feed_start` (#6459). The stop reads the stock's own top
+/// in a tilted frame (#9114, the `rapid_top` law of #4131 and #9058): the
+/// scalar entry top stands under a stock that is higher, and the rapid would
+/// end in uncut stock. An upright frame keeps the entry's top, where the
+/// application finds the carried stock by the dive of that rapid (#1559).
 pub(super) fn plunge_contour_auto(
     b: &mut PathBuilder,
     p: &ContourParams,
@@ -64,7 +68,7 @@ pub(super) fn plunge_contour_auto(
         b,
         xy,
         z,
-        a.feed_start.rapid_stop(a.plunge_height, p.entry_top(), hop_z),
+        a.feed_start.rapid_stop(a.plunge_height, super::contour_arc_lane::rapid_top(p), hop_z),
     );
     b.push(MoveKind::Plunge, Point3::new(xy.x, xy.y, z), Some(feed));
 }

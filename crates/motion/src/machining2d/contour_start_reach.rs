@@ -16,7 +16,13 @@ use super::face::GenError;
 /// the wall's own offset (radius plus stock to leave) and one tool
 /// diameter of slack for a click beside the wall.
 pub(super) fn reach(p: &ContourParams) -> f64 {
-    p.tool_diameter * 1.5 + p.stock_to_leave
+    pick_reach(p.tool_diameter, p.stock_to_leave)
+}
+
+/// The same from the two numbers alone.
+#[must_use]
+pub fn pick_reach(tool_diameter: f64, stock_to_leave: f64) -> f64 {
+    tool_diameter * 1.5 + stock_to_leave
 }
 
 /// A pick that ring `.0` takes at `.1`, or a miss refused by name.

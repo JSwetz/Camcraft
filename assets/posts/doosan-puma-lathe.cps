@@ -190,7 +190,7 @@ declaredOptions = {
     type: "enum",
     title: "Turning feed mode",
     group: "Behavior",
-    description: "Feed mode for turning cuts (G99 per rev recommended; threading always uses G99, rigid tap always uses G98).",
+    description: "Feed mode for turning cuts (G99 per rev recommended; threading always uses G99, rigid tap always uses G98; G98 turning cuts are refused with G96 constant surface speed).",
     choices: [
       { id: "G99", title: "G99 (feed per revolution)" },
       { id: "G98", title: "G98 (feed per minute)" }
@@ -916,7 +916,10 @@ function emitSpindleIfPending() {
   if (spinRev) note("SPINDLE M04 - REVERSE ROTATION");
   if (sCss > 0) {
     var cap = cssCap();
-    if (!(cap > 0)) {
+    if (configuredFeedMode === "G98") {
+      // #9661: F is mm/min at the stated rpm, but G96 turns at the rpm of each diameter.
+      refuse("G96 constant surface speed cannot be used with G98 feed per minute - use G99 feed per revolution");
+    } else if (!(cap > 0)) {
       refuse("constant surface speed (G96) with no rpm clamp (G50 S) - state machine spindle max or tool max rpm");
     } else {
       // G50 S alone in its block before G96 (MT p. 34; TT p. 27).

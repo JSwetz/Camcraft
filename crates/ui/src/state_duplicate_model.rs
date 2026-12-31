@@ -12,9 +12,8 @@ impl State {
             Ok(command) => {
                 let copy = command.name().to_string();
                 self.history.execute(&self.world, command);
-                self.select(Some(&copy));
                 self.hidden_models.retain(|name| name != &copy);
-                crate::actions::target(self, UiTarget::Model(copy.clone()));
+                self.land_on(UiTarget::Model(copy.clone()));
                 self.layout_request = Some(LayoutRequest::Show(Panel::Properties));
                 self.doc_version += 1;
                 *self.status = format!("duplicated model {source} as {copy}");

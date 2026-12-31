@@ -99,10 +99,10 @@ fn operation_spindle_speed_left_untouched_sends_no_command() {
 
             for key in [Some(egui::Key::Enter), Some(egui::Key::Tab), Some(egui::Key::Escape), None] {
                 let before_len = h.state().state.history.done_len();
-                let n = h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Operation spindle speed");
+                let n = h.get_by_label("Operation spindle speed");
                 n.scroll_to_me();
                 h.run_steps(2);
-                let n = h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Operation spindle speed");
+                let n = h.get_by_label("Operation spindle speed");
                 n.focus();
                 h.run();
                 if let Some(k) = key {
@@ -183,7 +183,7 @@ fn the_feeds_tab_shows_surface_speed_and_chip_load_for_operation() {
     harness.run();
     harness.get_by_label("Tool group").click();
     harness.run();
-    assert!(harness.query_by_label("Surface speed (Vc)").is_some(), "Vc row is shown");
+    assert!(harness.query_by_label("Surface speed").is_some(), "Vc row is shown");
     assert!(
         harness.query_by_role_and_label(Role::SpinButton, "Feed per tooth (fz)").is_some(),
         "fz spin button is shown"

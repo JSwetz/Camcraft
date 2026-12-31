@@ -42,9 +42,11 @@ fn outline_was_exact(stock: &[Triangle], params: &OpParams) -> bool {
 }
 
 /// Write the salt into `h` where [`applies`] holds.
+/// #9590 moved the salt from `9360` to `9590` so paths cached before the
+/// continuous facet-capsule check read Stale once.
 pub(in crate::operation) fn write(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if !skip_salt() && applies(world, setup, src, params) {
-        h.write(b"rapid-metal-past-outline-9360");
+        h.write(b"rapid-metal-past-outline-9590");
     }
 }
 

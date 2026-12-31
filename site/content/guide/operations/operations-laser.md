@@ -56,8 +56,31 @@ Without picks it cuts the through-silhouette of the model. A whole placed
 DXF profile also works as the source: every chain of the sketch is read
 through its placement, the kerf stands on the waste side (outside the
 outline, inside a hole), and the holes are cut first. A ring that is not
-valid is refused by name. Picked chains of a DXF profile are still refused
-by name.
+valid is refused by name.
+
+**A drawing with open lines:** a whole DXF profile, or a layer, with an open
+line is refused with the place of the gap, because an outline with a gap would
+be cut into the part. To cut a slit or to mark a line inside a part without holes,
+pick each open run by itself, and pick the outline of the part. The line must not
+touch the outline. A hole needs the
+outline round it in the picks: the side of the kerf comes from the rings that are
+cut.
+
+A picked ring is also refused while its drawing has an open contour, because
+the side of the kerf is not sure then. There is one exception: each open run of
+the drawing is picked by itself and stands fully inside the ring, as slits in a
+part do. A laser profile has no side for one ring. Thus close the gap, or cut the
+ring from a drawing without the open lines. This includes a part that has holes
+and slits, or holes and bend lines, in one drawing. Take out only lines that are no
+part of an outline.
+
+**A closed frame round the part turns the sides round:** a sheet frame, or an
+outline that is drawn twice. The outline is then cut inside and the holes outside,
+and the part is too small. Take each line of the frame out of the drawing: a border
+is often two rectangles. Do not pick it, and
+do not cut the whole profile while it is there. With the picks of the outline and
+the holes the job is refused, but the whole profile, or the holes alone, is cut
+with no word.
 
 | Tab | Setting | Default |
 |---|---|---|

@@ -276,6 +276,7 @@ impl State {
     /// The post timer preserves queued window commands without polling the
     /// generation, import or other frame services.
     pub(crate) fn drain_window_commands(&mut self) {
+        self.page_before_commands();
         self.sync_planner_choice();
         // #8281: one watch over the frame's batch, so a click that queues
         // two commands (the Stock page's Fit: the drafted pose, then the

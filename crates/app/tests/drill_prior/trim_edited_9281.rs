@@ -2,7 +2,7 @@
 //! in the proof of one part and in the stamp of a member in Setup2.
 //! Provenance: our own synthetic fixtures.
 
-use camcraft_app::commands::{CreatePatternFolder, EditOperationParams, EditPatternFolder, ImportModel, PatternEdit, SetPatternInstanceEnabled};
+use camcraft_app::commands::{CreateOperation, CreatePatternFolder, EditOperationParams, EditPatternFolder, ImportModel, PatternEdit, SetPatternInstanceEnabled};
 use camcraft_app::pattern_folder::folder_of_member;
 use camcraft_app::schema::PatternKind;
 
@@ -103,4 +103,19 @@ fn a_trim_that_is_made_again_makes_the_path_stale() {
         d.generate("Trim");
         assert!(!d.fresh("Hop"), "off {off:?}");
     }
+}
+
+/// An operation of Setup1 that has no path yet proves nothing: what it will cut is not known. The hop is held, and not only by the post
+/// that waits for the trim.
+#[test]
+fn an_operation_of_setup1_with_no_path_ends_the_proof() {
+    let mut d = job(15.0, 16.0, &[]);
+    assert!(posts(&d));
+    d.activate("Setup1");
+    let w = &d.world;
+    d.history.execute(w, CreateOperation::new(w, "Later", "Mill", SrcRef::Stock, trim(5.0)).expect("operation"));
+    d.activate("Setup2");
+    d.generate("Hop");
+    let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Hop").expect("op")).expect("path");
+    assert!(tp.warnings.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{:?}", tp.warnings);
 }

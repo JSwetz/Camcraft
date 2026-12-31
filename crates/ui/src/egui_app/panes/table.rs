@@ -232,7 +232,7 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
     .group(1),
     // #4498: Frame fits the view, so it is a View row (group 1).
     row(Cmd::Frame, "inspect.frame", "Frame", Some(INSPECT), Some(Menu::View), bare(Key::F, "F")).group(1),
-    row(Cmd::Paths, "inspect.paths", "Paths", Some(INSPECT), Some(Menu::Operation), None).group(2).order(1),
+    row(Cmd::Paths, "inspect.paths", "Toolpaths", Some(INSPECT), Some(Menu::View), None).group(4).order(1),
     row(Cmd::Simulate, "inspect.simulate", "Simulate", Some(INSPECT), Some(Menu::Operation), ctrl(Key::M, Some(false), "M")).group(2),
     row(Cmd::Deviate, "inspect.deviate", "Deviate", Some(INSPECT), Some(Menu::Operation), None).group(2).order(2),
     row(Cmd::View, "view.panels", "Panels", Some(VIEW), Some(Menu::View), None),

@@ -6,6 +6,8 @@
 
 #[path = "v2_contact.rs"]
 pub(super) mod contact;
+#[path = "v2_helix_start.rs"]
+pub(super) mod helix_start;
 
 use camcraft_pathkernel::ToolShape;
 use camcraft_pathkernel::entry::{Area, Entry, EntryChoice, EntryKind, Exit, Heights, Proof};

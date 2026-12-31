@@ -65,9 +65,9 @@ fn the_menu_and_the_page_offer_add_accessory() {
 
     let mut h = Harness::builder()
         .with_size(Vec2::new(600.0, 400.0))
-        .build_ui_state(|ui, st: &mut State| super::pages::fixtures_section(ui, st, None), State::new());
+        .build_ui_state(|ui, st: &mut State| super::fixtures_page::fixtures_section(ui, st, None), State::new());
     h.run();
-    h.get_by_label("Add accessory…").click();
+    super::fixture_menu_util::add(&mut h, "Add accessory…");
     h.run();
     assert!(matches!(h.state().pending.back(), Some(CommandKind::AccessoryDialog(s)) if s.is_empty()));
 }
@@ -245,7 +245,7 @@ fn each_accessory_row_keeps_its_own_sizes_and_applies_them() {
     let mut h = Harness::builder().with_size(Vec2::new(600.0, 1200.0)).build_ui_state(
         |ui, st: &mut State| {
             st.drain_actions();
-            egui::ScrollArea::vertical().show(ui, |ui| super::pages::fixtures_section(ui, st, None));
+            egui::ScrollArea::vertical().show(ui, |ui| super::fixtures_page::fixtures_section(ui, st, None));
         },
         state,
     );

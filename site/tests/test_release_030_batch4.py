@@ -42,8 +42,8 @@ class Release030Batch4(unittest.TestCase):
     def test_setup_pages(self):
         self.check("set-up/setups.md", (
             "**Move chains to layer**", "**Split into parts**", "zero-length polyline segment",
-            "## Typed text for engraving", "**Add text…**", "## Guided setup: New setup",
-            "**Set stock and WCS now**", "**(this session)**", "32 MiB",
+            "## Typed text for engraving", "**Add text…**", "## A new setup",
+            "**New setup with this stock and work zero**", "**(this session)**", "32 MiB",
             "Escape closes the list", "drill the entry holes first",
         ))
 

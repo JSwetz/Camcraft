@@ -55,6 +55,11 @@ fn on_machine(st: &mut State, setup: &str, file: &str) {
     st.doc_version += 1;
 }
 
+/// Another page is open. With nothing selected the page is the one of the active setup.
+fn other_page(st: &mut State) {
+    crate::actions::target(st, UiTarget::Model("part".into()));
+}
+
 fn stock_rows(st: &State) -> Vec<IssueRow> {
     collect(st).into_iter().filter(|r| matches!(r.fix, Fix::ShowStockSource(_))).collect()
 }
@@ -113,7 +118,9 @@ fn the_stock_pick_changes_the_rows() {
     assert_eq!(stock_rows(&st).len(), 1);
     let own = SetSetupStockSource::new(&st.world, "Setup2", StockSource::Own).expect("own stock");
     st.history.execute(&st.world, own);
-    assert!(stock_rows(&st).is_empty(), "its own stock, page closed: no row");
+    assert_eq!(stock_rows(&st).iter().map(|r| r.level).collect::<Vec<_>>(), [Level::Note], "its own stock, with its page open");
+    other_page(&mut st);
+    assert!(stock_rows(&st).is_empty(), "its own stock, another page: no row");
     assert!(st.history.undo(&st.world));
     assert_eq!(stock_rows(&st).len(), 1, "undo takes the carried stock again");
 }
@@ -168,7 +175,8 @@ fn the_note_shows_only_for_the_setup_whose_page_is_open() {
         let own = SetSetupStockSource::new(&st.world, s, StockSource::Own).expect("own stock");
         st.history.execute(&st.world, own);
     }
-    assert!(stock_rows(&st).is_empty(), "no page open: no note");
+    other_page(&mut st);
+    assert!(stock_rows(&st).is_empty(), "no page of a setup open: no note");
     crate::actions::target(&mut st, UiTarget::SetupNode("Setup3".into(), SetupPage::Settings));
     let rows = stock_rows(&st);
     assert_eq!(rows.len(), 1, "{rows:?}");
@@ -178,7 +186,7 @@ fn the_note_shows_only_for_the_setup_whose_page_is_open() {
     let rows = stock_rows(&st);
     assert_eq!(rows.iter().map(|r| r.fix.clone()).collect::<Vec<_>>(), [Fix::ShowStockSource("Setup2".into())]);
     crate::actions::target(&mut st, UiTarget::SetupNode("Setup2".into(), SetupPage::Fixtures));
-    assert!(stock_rows(&st).is_empty(), "another page of the setup: no note");
+    assert_eq!(stock_rows(&st).len(), 1, "another group of the same page: the stock row still says \"see Issues\"");
 }
 
 #[test]
@@ -201,4 +209,17 @@ fn one_reason_is_one_row_and_the_count_stays_one() {
         collect(&st).iter().filter(|r| r.level != Level::Stale && r.cause.contains(CARRY_MACHINE_CHANGE_REFUSAL)).count();
     assert_eq!(said, 1, "the stock row and the sim rows say the refusal once: {:?}", collect(&st));
     assert!(stock_rows(&st).iter().all(|r| r.level == Level::Failed));
+}
+
+/// Another group of the page adds no second row for the reason: only the settings of the
+/// setup have their note beside the row of the simulation.
+#[test]
+fn the_stock_group_adds_no_second_row_for_one_reason() {
+    let mut st = two_setups();
+    on_machine(&mut st, "Setup2", "other.mch");
+    for target in [UiTarget::Stock, UiTarget::Wcs] {
+        crate::actions::target(&mut st, target.clone());
+        let said = collect(&st).iter().filter(|r| r.level != Level::Stale && r.cause.contains(CARRY_MACHINE_CHANGE_REFUSAL)).count();
+        assert_eq!(said, 1, "{target:?}: {:?}", collect(&st));
+    }
 }

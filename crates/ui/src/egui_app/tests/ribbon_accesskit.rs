@@ -19,15 +19,17 @@ fn wide(width: f32, sh: ShellUi) -> Harness<'static, ShellUi> {
 fn ribbon_cells_expose_button_accesskit_nodes() {
     let mut h = wide(1366.0, ShellUi::seeded());
     let cells = [
-        "Setup", "Tools", "Face", "Contour", "Pocket", "Drill", "Bore", "Thread", "3D Pocket", "3D Finish", "Probe", "More 2D operations",
+        "Setup", "Face", "Contour", "Pocket", "Drill", "Bore", "Thread", "3D Pocket", "3D Finish", "Probe", "More 2D operations",
         panes::GENERATE_NAME, panes::GENERATE_MENU_NAME, "Simulate", "Post",
     ];
     for label in cells {
         h.get_by_role_and_label(Role::Button, label);
     }
-    for group in ["Setup", "2D", "Drill", "3D", "Probe", "Run"] {
+    for group in ["2D", "Drill", "3D", "Probe", "Run"] {
         h.get_by_role_and_label(Role::Button, &panes::group_name(group));
     }
+    // Setup has no menu: its name is a word (#9760).
+    assert!(h.query_by_role_and_label(Role::Button, &panes::group_name("Setup")).is_none(), "the name of Setup is no button");
     assert!(!h.get_by_role_and_label(Role::Button, "Post").accesskit_node().is_disabled(), "Post starts enabled on seeded document");
     let sim = h.get_by_role_and_label(Role::Button, "Simulate");
     assert_eq!(sim.accesskit_node().toggled(), Some(Toggled::False));
@@ -102,7 +104,6 @@ fn recent_dropdown_rows_expose_menu_items() {
 #[test]
 fn the_machine_type_list_exposes_accesskit_nodes_and_switches() {
     let mut h = shell_harness();
-    h.state_mut().state.session_prefs.library.show_machine_type = true; // 43c: the button is a preference
     h.run();
     h.get_by_role_and_label(Role::Button, &format!("{}: Milling", panes::MODE_NAME)).click();
     h.run_steps(2);

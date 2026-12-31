@@ -54,12 +54,14 @@ fn near(a: &Point3, b: &Point3) -> bool {
 /// is not that stock now (#8755). A copy that is still right changes no chain,
 /// so no stamp and no path of such a document changes.
 pub(super) fn is_old(world: &World, setup: Option<&str>) -> bool {
-    if !setup_stock::uses_carried_stock(world, setup) {
-        return false;
-    }
     // A refused carry gives no stock here, and has its own refusal.
     let Some((from, _, turn)) = setup_stock::carried_origin_stock(world, setup) else { return false };
-    !same_block(world, setup, &from, turn)
+    is_old_turned(world, setup, &from, turn)
+}
+
+/// `is_old` when the caller already walked [`setup_stock::carried_origin_stock`].
+pub(super) fn is_old_turned(world: &World, setup: Option<&str>, from: &str, turn: Location) -> bool {
+    setup_stock::uses_carried_stock(world, setup) && !same_block(world, setup, from, turn)
 }
 
 /// Whether the user gave `setup` a block of its own that is not the block that

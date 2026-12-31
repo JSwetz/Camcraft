@@ -23,6 +23,7 @@ impl State {
         match project::load_document_path(&path) {
             Ok(loaded) => {
                 let notes = loaded.notes().to_vec();
+                let dropped = self.dialog_dropped_note();
                 if !self.adopt_loaded_document(loaded) {
                     return false;
                 }
@@ -36,6 +37,7 @@ impl State {
                 } else {
                     format!("opened {} - {}", path.display(), notes.join("; "))
                 };
+                self.add_dropped_note(dropped);
                 true
             }
             Err(err) => {
@@ -53,7 +55,6 @@ impl State {
     pub(super) fn reset_for_open(&mut self, loaded: project::LoadedDocument) {
         self.reset_document_work();
         self.op_page.deleted.clear();
-        self.setups_ui.guide = None;
         self.hidden_stocks.clear();
         self.hidden_offsets.clear();
         self.shown_setups.clear();
@@ -66,10 +67,12 @@ impl State {
         self.machine_editor = None; // nor a draft over its machine's numbers
         self.post_dialog = None;
         self.post_window = None; // nor a window for a setup of the old document
+        self.machines_pane.window = None; self.fixture_lib = None; // nor these
         self.post_last_dir = None; self.post_last_name = None;
         self.rename_draft = None;
         self.operation_clipboard = None; // #8880: nor the places of its operation
-        self.selection.clear(); self.selection_undo = None; // #6894: ids do not cross worlds
+        self.setup_groups.restart();
+        self.forget_subject();
         self.live_approval.new_document(); // #7033: no approval of the old document applies
         self.hole_scan = HoleScan::default();
         self.reset_model_group_view();

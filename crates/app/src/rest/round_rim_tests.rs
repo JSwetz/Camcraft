@@ -67,11 +67,14 @@ fn placed(shape: StockShape, at: Location, turn: [f64; 3], blank: Mesh) -> World
 }
 
 /// The uncut block of the reader, the bounds of its body, the same bounds by the
-/// columns alone, and the cell.
+/// columns alone, and the cell. A law takes the covering read (#9351), and the
+/// probe takes the exact one: the two have the same box.
 fn read(w: &World) -> (Bounds, Bounds, Bounds, f64) {
     let setup = Some("Setup2");
     let (_, block) = super::super::carried_stock_block(w, "Reader", setup).expect("carry").expect("a carried block");
-    let (body, dex) = super::super::carried_stock_body(w, "Reader", setup, 3.0, block).expect("carry").expect("a carried body");
+    let by = |read| super::super::carried_stock_body(w, "Reader", setup, 3.0, block, read).expect("carry").expect("a carried body");
+    let ((body, _), (exact, dex)) = (by(TiltRead::Covering), by(TiltRead::Exact));
+    assert!(apart(body, exact) < 1e-4 && (body.1.z - exact.1.z).abs() < 1e-4, "covering {body:?}, exact {exact:?}");
     (block, body, bounds_in(&dex, block).expect("columns"), Columns::of_grid(&dex).cell())
 }
 

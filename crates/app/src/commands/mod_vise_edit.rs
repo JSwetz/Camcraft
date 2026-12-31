@@ -52,14 +52,17 @@ struct Edit {
     prev: FixtureDef,
     next: FixtureDef,
     moves: super::turn_places::BodyMoves,
+    /// What the new mesh asks at the new pose (#9842).
+    asked: super::turn_places::Placed,
 }
 
 impl Edit {
     fn new(world: &World, name: &str, facets: Vec<Triangle>, prev: FixtureDef, next: FixtureDef, before: Location, after: Location) -> Result<Self, CommandError> {
         let mut moves = mount::carry(world, name, mount::delta(before, after), &[]);
         moves.push(RiderMove { name: name.to_owned(), before, after });
-        let update = UpdateModel::new(world, name, Mesh::from_facets(facets))?.keeping_fixture();
-        Ok(Self { name: name.to_owned(), update, prev, next, moves: super::turn_places::BodyMoves::new(world, moves)? })
+        let asked = super::turn_places::placed_at(world, name, &facets, after);
+        let update = UpdateModel::new(world, name, Mesh::from_facets(facets))?;
+        Ok(Self { name: name.to_owned(), update, prev, next, moves: super::turn_places::BodyMoves::new(world, moves)?, asked })
     }
 
     fn write(&self, world: &World, forward: bool) {
@@ -72,6 +75,8 @@ impl Edit {
             e.entity_view(world).set(if forward { self.next.clone() } else { self.prev.clone() });
         }
         self.moves.write(world, forward);
+        // Last: the moves write the whole list of notes.
+        super::turn_places::write_placed(world, &self.asked, forward);
     }
 }
 

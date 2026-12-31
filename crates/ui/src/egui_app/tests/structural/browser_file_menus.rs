@@ -13,7 +13,9 @@ fn browser_fixture_file_rows_are_disabled_with_reasons() {
         h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
         h.run_steps(2);
         // #5952: the kit menu opens on a secondary click of the node.
-        h.get_by_label("Browser: Fixtures").click_secondary();
+        h.get_by_label("Browser: Setup1").click_secondary();
+        h.run_steps(3);
+        h.get_by_label("Workholding").click();
         h.run_steps(3);
         for (label, reason) in [
             ("Import fixture…", crate::browser_files::NEEDS_PICKER),

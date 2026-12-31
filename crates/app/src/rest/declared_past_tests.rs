@@ -270,3 +270,30 @@ fn no_column_of_a_random_model_reads_less_than_its_boxes() {
     }
     assert!(closed > 50 && boxed > 100, "{closed} closed models, {boxed} read as a box");
 }
+
+/// #9331: the middle of a column and all of its square read one shape. This shell is closed edge by edge, but a cut in its back is
+/// 0.0005 mm wide at its mouth, so it is not surely closed. Its low front ends 0.05 mm past the first block, in a column whose middle
+/// is in the two: only the reading of the square sees it, and it must have the height of the outer box and not of the front.
+#[test]
+fn a_shell_that_is_not_surely_closed_is_its_outer_box_in_the_two_readings() {
+    let outline =
+        [(-20.0, 0.0), (20.65, 0.0), (20.65, 8.0), (10.0, 8.0), (10.0, 30.0), (-20.0, 30.0), (-20.0, 15.0005), (-10.0, 20.0), (-10.0, 10.0), (-20.0, 15.0)];
+    let p = |i: usize, x: f64| Point3::new(x, outline[i % 10].0, outline[i % 10].1);
+    let mut shell: Vec<Triangle> =
+        (0..10).flat_map(|i| [Triangle::new(p(i, -20.0), p(i + 1, -20.0), p(i + 1, 20.0)), Triangle::new(p(i, -20.0), p(i + 1, 20.0), p(i, 20.0))]).collect();
+    for [a, b, c] in [[0, 1, 8], [0, 8, 9], [1, 2, 3], [1, 3, 8], [3, 4, 7], [3, 7, 8], [4, 5, 7], [5, 6, 7]] {
+        shell.extend([Triangle::new(p(a, 20.0), p(b, 20.0), p(c, 20.0)), Triangle::new(p(a, -20.0), p(c, -20.0), p(b, -20.0))]);
+    }
+    assert!(crate::verify::closed_solids(std::slice::from_ref(&shell)) && closed_bodies(&shell, CLOSE_TOL).is_none());
+    let grid = Dexel::block(-30.0, -30.0, 30.0, 30.0, 30.0, 1.0).expect("grid");
+    let air = grid.with_tops(&vec![f64::NEG_INFINITY; grid.nx * grid.ny]);
+    let top = |gaps: Option<DeclaredGaps>| {
+        let filled = gaps?.fill(&air, Ok).expect("filled");
+        Some(filled.top_at(filled.col(Point2::new(0.5, 20.5)).expect("on the grid"))).filter(|t| t.is_finite())
+    };
+    let first = block((-20.0, 20.0), (-20.0, 20.6), (0.0, 30.0));
+    let read = |first: &[Triangle]| gaps_touched(&grid, &shell, (first, first), || Ok(())).expect("readable");
+    assert_eq!(top(gaps_between(&grid, &shell, &first).expect("readable")), None, "the middle of the column is in the first block");
+    assert_eq!(top(read(&first)), Some(30.0), "the outer box");
+    assert_eq!(top(read(&shell)), None, "the same mesh");
+}

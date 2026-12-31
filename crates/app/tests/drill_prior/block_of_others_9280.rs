@@ -4,6 +4,9 @@
 
 use super::*;
 
+#[path = "traverse_over_others_9377.rs"]
+mod traverse_over_others;
+
 /// The holes are at Y-32, 9 mm clear of the first block, and at Y-52 at copy 2. Copy 3 of the slot stands on a block that reaches from
 /// Y-60 to Y-20 and is cut from Y-50 to Y-30 only. The holder is 14 mm wide: it meets that block at each of the two places.
 fn past(setup: &'static str, slot: &'static [u32], drill: &'static [u32]) -> Between {
@@ -126,7 +129,7 @@ fn slot_row() -> Doc {
 }
 
 /// "Slot" in Setup1, in a folder of the kind.
-fn slot_in(kind: &PatternKind) -> Doc {
+pub(super) fn slot_in(kind: &PatternKind) -> Doc {
     let mut d = Doc::new(30.0, None);
     d.activate("Setup1");
     let mut slot = super::super::super::super::declared_over_9073::channel();
@@ -139,7 +142,7 @@ fn slot_in(kind: &PatternKind) -> Doc {
     d
 }
 
-fn is_hit(d: &Doc, op: &str) -> bool {
+pub(super) fn is_hit(d: &Doc, op: &str) -> bool {
     let path = model::toolpath_of(&d.world, &model::find_by_name(&d.world, op).expect("op")).expect("path");
     path.warnings.iter().any(|w| matches!(w, Warning::ShankHit { .. } | Warning::RapidInStock { .. }))
 }
@@ -170,6 +173,35 @@ fn a_block_that_stands_higher_along_the_tool_makes_the_path_stale() {
         assert!(posting::post_setup_unwritten(&d.world).is_err(), "{turn}: the old path");
         d.generate("Drill1");
         assert_eq!(is_hit(&d, "Drill1"), over, "{turn}: the new path");
+    }
+}
+
+/// #9814: the same for the feeds of a Trace of the outline of the stock. Its flutes reach the top of its own block, and the neck over them
+/// meets the block that stands higher along the tool.
+#[test]
+fn a_block_that_stands_higher_along_the_tool_holds_a_trace_of_the_stock() {
+    for (turn, over) in [(-90.0, true), (90.0, false)] {
+        let mut d = slot_row();
+        d.activate("Setup2");
+        let w = &d.world;
+        d.history.execute(w, AlignPartToSetup::angles(w, "Setup2", [turn, 0.0, 0.0]).expect("turn"));
+        let top = camcraft_app::setup_stock::effective_stock_aabb(w, Some("Setup2")).expect("the block").max.z;
+        let tool = Tool { diameter: 6.0, flute_len: 8.0, shank_d: 4.0, shank_len: 100.0, holder_d: 14.0, holder_len: 25.0, ..catalog_tool("EM-0600-4FL") };
+        d.history.execute(w, AddTool::new(w, "Necked", tool).expect("tool"));
+        let mut params = camcraft_app::operation::seed_params(OpType::Trace.ordinal());
+        if let OpParams::Trace { clearance_z, retract_z, top_z, bottom_z, stepdown, .. } = &mut params {
+            (*clearance_z, *retract_z) = (Height::fixed(top + 60.0), Some(Height::fixed(top + 60.0)));
+            (*top_z, *bottom_z, *stepdown) = (Height::fixed(top), Height::fixed(top - 2.0), 2.0);
+        }
+        d.add("Trace1", "Necked", SrcRef::Stock, params);
+        assert!(!is_hit(&d, "Trace1"), "{turn}: clear in its own block");
+        posting::post_setup_unwritten(&d.world).unwrap_or_else(|e| panic!("{turn}: {e:?}"));
+        switch_of(&mut d, "Slot", 3, true);
+        d.generate("Slot");
+        d.generate("Trace1");
+        assert_eq!(is_hit(&d, "Trace1"), over, "{turn}: the new path");
+        let posted = posting::post_setup_unwritten(&d.world).map(|_| ());
+        assert_eq!(posted.is_err(), over, "{turn}: the post: {posted:?}");
     }
 }
 

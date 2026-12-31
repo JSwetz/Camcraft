@@ -282,7 +282,7 @@ mod height_row_tests {
         let world = new_world();
         assert_eq!(
             height_echo(&world, None, None, None, &Height::of(HeightReference::TopOfStock, 25.0)),
-            "(unresolved: no stock yet - set it up in Setup > Stock)"
+            "(unresolved: no stock yet - set it up in the Stock row of the setup (Browser))"
         );
         assert_eq!(
             height_echo(&world, None, None, None, &Height::of(HeightReference::BottomOfModel, 0.0)),

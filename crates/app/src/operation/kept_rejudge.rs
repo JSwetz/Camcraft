@@ -111,6 +111,11 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
     // The laws run in the frame generation judged in: a 3+2 op's local one.
     let local = job.frame.as_ref().map(|f| local_path(f, path));
     let judged = local.as_ref().unwrap_or(path);
+    // #266: a tap's fluted edge is read at its thread's core, as at generation
+    // (the core takes no thread grant there). #10070: a paired tap drill is
+    // read against all bodies together, as at generation.
+    let bodies: [&[crate::geometry::Triangle]; 3] = [&job.material.facets, &job.keep_parts, &job.neighbour_parts];
+    let own = super::tap_pair::on_path(job.tap_pair.as_ref(), judged, (&job.tool, &job.params), &bodies);
     for (part, facets) in parts {
         let facets = job.frame.as_ref().map_or(facets.clone(), |f| f.local_facets(&facets));
         let found = match law {
@@ -122,7 +127,10 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
                         Law::Mark => {
                             mark_law::mark_into(&mut w, judged, &facets, c, budget, excess, job.material.file_tolerance);
                         }
-                        Law::Hole => contain_into(&mut w, judged, &facets, c, DepthLaw::Contain, stl, excess, job.material.file_tolerance, &job.params, bores),
+                        Law::Hole => {
+                            contain_into(&mut w, judged, &facets, c, DepthLaw::Contain, stl, excess, job.material.file_tolerance, &job.params, bores);
+                            super::thread_rims::note_thread_break_through_gouges(&job.params, job.hs.bottom.is_some(), judged, &mut w);
+                        }
                         _ => {
                             contain_into(&mut w, judged, &facets, c, DepthLaw::Keep, stl, excess, job.material.file_tolerance, &job.params, &[]);
                             super::keep_law::note_stock_chamfer_gouges(&job.params, job.part_solid, &mut w);
@@ -131,9 +139,7 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
                     w
                 };
                 let mut warns = judge(&cutter, &thread_bores);
-                // #266: a tap's fluted edge is read at its thread's core,
-                // as at generation (the core takes no thread grant there).
-                super::tap_core::acquit(&mut warns, &job.tool, &job.params, super::tap_pair::on_path(job.tap_pair.as_ref(), judged), |core| {
+                super::tap_core::acquit(&mut warns, &job.tool, &job.params, own, |core| {
                     let g = core.geom();
                     judge(&verify::Cutter::of(core).with_body(&g, &crate::tool_body::stack(&g, job.body.as_ref()).with_neck(holder.neck.clone())), &[])
                 });
@@ -144,6 +150,8 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
                         "stock-source chamfer breaks into a part; chamfer with the part as source".to_owned()
                     } else if matches!(w, verify::Warning::StockDeburrGouge { .. }) {
                         "stock-source deburr breaks into a part; use the part as source".to_owned()
+                    } else if matches!(w, verify::Warning::ThreadBreakThroughGouge { .. }) {
+                        "through-hole break-through enters a feature below the exit; set Break-through to 0".to_owned()
                     } else {
                         String::new()
                     }

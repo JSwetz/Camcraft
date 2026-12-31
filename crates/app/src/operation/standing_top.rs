@@ -6,7 +6,8 @@
 //! The stock is the one of the program sim ([`crate::rest::standing_stock`]).
 //! Where the sim refuses the program ahead, and for a setup before the first
 //! cut that only a probe or an undercut runs in, it is the uncut blocks that
-//! the stock comes from: no cut makes a block higher.
+//! the stock comes from: no cut makes a block higher. A declared round counts to its
+//! true round there, not to its mesh, which is inside it (#9404).
 //!
 //! Provenance: our own design over our own program sim.
 
@@ -17,7 +18,7 @@ use flecs_ecs::prelude::World;
 use crate::geometry::{Aabb, Point3, Triangle, transform_point};
 use crate::setup_stock::{self, StockSource};
 use crate::stock::StockShape;
-use crate::stock_sim::{Columns, Dexel};
+use crate::stock_sim::{Columns, Dexel, TiltRead};
 
 /// The corners of the stock that stands, by the digest of the program ahead
 /// that made it.
@@ -42,7 +43,7 @@ pub(super) fn corners(world: &World, op_name: &str, setup: Option<&str>) -> Vec<
         // A refusal is not kept: the digest does not say that a cut ahead was
         // generated since.
         None => {
-            let Ok(Some(grid)) = crate::rest::standing_stock(world, op_name, setup) else { return points(&|_| true) };
+            let Ok(Some(grid)) = crate::rest::standing_stock(world, op_name, setup, f64::INFINITY, TiltRead::Covering) else { return points(&|_| true) };
             let floor = blocks.iter().filter(|b| b.read).flat_map(|b| b.corners).map(|p| p.z).fold(f64::INFINITY, f64::min);
             let cut = Arc::new(hull(&grid, floor));
             let mut kept = cache.lock().unwrap_or_else(PoisonError::into_inner);
@@ -166,7 +167,7 @@ pub(super) fn blocks(world: &World, op_name: &str, into: &str) -> Vec<Block> {
         // own is a copy.
         if (read || is_set(world, &before))
             && setup_stock::effective(world, &before) != Some(StockSource::FromPrevious)
-            && let Some(b) = crate::model::stock_world_aabb_for(world, Some(&before))
+            && let Some(b) = super::round_top::block_box(world, &before)
             && let Some(corners) = left_of(world, &before, into, corners_of(&b), &clips)
         {
             out.push(Block { corners, clipped, rank: rank(&before), read });

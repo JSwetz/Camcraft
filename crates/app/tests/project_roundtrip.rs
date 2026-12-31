@@ -45,6 +45,9 @@ mod rotary_guided;
 mod rotary_leave;
 #[path = "project_roundtrip/rotary_stepdown.rs"]
 mod rotary_stepdown;
+// #9714: unsane compensation spans dropped on load mark the operation Stale.
+#[path = "project_roundtrip/unsane_comp_span.rs"]
+mod unsane_comp_span;
 
 use std::path::PathBuf;
 

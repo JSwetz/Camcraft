@@ -45,6 +45,9 @@ fn the_fields_of_a_group_start_in_one_column_and_a_typed_feed_reads_as_it_is() {
     let left = |h: &H, role, name: &str| h.get_by_role_and_label(role, name).rect().left();
     let (feed, coolant) = (left(&h, Role::SpinButton, "Feed"), left(&h, Role::ComboBox, "Coolant"));
     assert!((feed - coolant).abs() < 1.0, "Feed at {feed}, Coolant at {coolant}");
+    // The label column is the narrow one: 100 points, and the gap beside it.
+    let label = h.get_by_role_and_label(Role::Label, "Feed").rect().left();
+    assert!((100.0..125.0).contains(&(feed - label)), "the label starts at {label}, its field at {feed}");
     let right = |h: &H, role, name: &str| h.get_by_role_and_label(role, name).rect().right();
     let (feed, coolant, tool) = (right(&h, Role::SpinButton, "Feed"), right(&h, Role::ComboBox, "Coolant"), right(&h, Role::ComboBox, "Tool"));
     assert!((feed - coolant).abs() < 2.0 && (feed - tool).abs() < 2.0, "they end at one line: Feed {feed}, Coolant {coolant}, Tool {tool}");

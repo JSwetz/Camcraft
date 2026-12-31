@@ -8,6 +8,7 @@ use super::*;
 
 /// One operation of the program, resolved for the sim: its cached
 /// moves and the atom its tool sweeps.
+#[derive(Clone)]
 pub(crate) struct Planned {
     /// The operation's name - the sim timeline's key for it.
     pub name: String,
@@ -61,9 +62,12 @@ pub(crate) struct Planned {
     /// declared major circle.
     /// Empty for every other op.
     pub insert_bores: Vec<camcraft_sim::stock_sim::InsertBore>,
+    /// #9909: a paired tap drill's bores (`tap_pair::tap_bores`), else empty.
+    pub tap_bores: Vec<camcraft_sim::stock_sim::TapBore>,
 }
 
 /// An undercut op's cut, for the field eye ([`Planned::undercut`]).
+#[derive(Clone)]
 pub(crate) struct UndercutPlan {
     pub cutter: camcraft_tools::undercut::Undercut,
     /// The neck's length above the head, mm.
@@ -290,12 +294,7 @@ pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_
         let radius = match (lathe, &electrode) {
             (Some(plan), _) => plan.feature(),
             (None, Some(e)) => e.half[0].min(e.half[1]),
-            (None, None) => {
-                let r = crate::operation::thread_op::sim_radius(&tool, &op.params).map_err(|e| format!("{name}: {e}"))?;
-                // #6125: a tap drill paired with its thread sweeps inside the
-                // thread's minor band, as its verify reads it.
-                r - 0.5 * crate::operation::tap_pair::paired_allowance(world, name, &op.tool, &op.params, op.setup.as_deref()).unwrap_or(0.0)
-            }
+            (None, None) => crate::operation::thread_op::sim_radius(&tool, &op.params).map_err(|e| format!("{name}: {e}"))?,
         };
         // #546: a wear-compensated burn is judged as the worn electrode burns it.
         let moves = crate::operation::sinker_wear_op::judged(world, &op, electrode.as_ref().map(|e| e.gap), cache.path.moves)
@@ -315,6 +314,7 @@ pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_
         let moves = if undercut.is_some() { Vec::new() } else { moves };
         let corner_reliefs = crate::operation::corner_relief::zones_for_op(world, &op, name);
         let insert_bores = crate::operation::thread_op::insert_bores(&tool, &op.params);
+        let tap_bores = crate::operation::tap_pair::tap_bores(world, name, &op, radius, cone.unwrap_or(0.0), &moves);
         planned.push(Planned {
             name: name.clone(),
             moves,
@@ -336,6 +336,7 @@ pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_
             undercut,
             corner_reliefs,
             insert_bores,
+            tap_bores,
         });
         // #4990: a piloted counterbore is two flat atoms - its cutting
         // face one pilot length above the tip, its pilot at the tip.
@@ -381,8 +382,13 @@ pub(crate) fn pilot_pass(face: &mut Planned, pr: f64, len: f64) -> Planned {
         undercut: None,
         corner_reliefs: Vec::new(),
         insert_bores: Vec::new(),
+        tap_bores: Vec::new(),
     }
 }
+
+#[path = "stock_sim_plan_placed.rs"]
+mod placed;
+pub(crate) use placed::{active_folder_of, plan_placed_ops, MOST_PLACED_COPIES, MOST_PLACED_MOVES};
 
 #[cfg(test)]
 #[path = "stock_sim_plan_tests.rs"]

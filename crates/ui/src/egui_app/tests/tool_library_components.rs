@@ -151,7 +151,7 @@ pub(super) fn redo(h: &mut H) {
 }
 
 pub(super) fn open_library(h: &mut H) {
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(h);
     h.run_steps(2);
     open_components(h);
 }
@@ -341,7 +341,7 @@ fn a_built_in_holder_copies_as_a_user_holder_and_its_gauge_is_edited() {
     use crate::egui_app::tool_library_dialog::{frame, holder_form};
     let dir = lib_dir("holder");
     let mut h = shell(&dir);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(2);
     click_window_button(&mut h, HOLDERS_PAGE);
     h.state_mut().state.open_holder_in_library(Some(super::tool_library_mockup::HOLDER));

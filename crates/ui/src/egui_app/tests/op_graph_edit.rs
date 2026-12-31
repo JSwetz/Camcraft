@@ -18,7 +18,7 @@ use crate::egui_app::dialog_tests::{opened, pocket};
 use crate::egui_app::operation_graph;
 use crate::state::CommandKind;
 
-fn graph(state: crate::state::State) -> Harness<'static, crate::state::State> {
+pub(super) fn graph(state: crate::state::State) -> Harness<'static, crate::state::State> {
     let mut h = Harness::builder()
         .with_size(Vec2::new(1800.0, 900.0))
         .build_ui_state(|ui, st: &mut crate::state::State| operation_graph::body(ui, st, &NoStages), state);
@@ -27,9 +27,7 @@ fn graph(state: crate::state::State) -> Harness<'static, crate::state::State> {
 }
 
 fn state() -> crate::state::State {
-    let mut s = opened(pocket(camcraft_app::machining3d::Entry3D::Plunge));
-    s.debug_op_graph = true;
-    s
+    opened(pocket(camcraft_app::machining3d::Entry3D::Plunge))
 }
 
 fn live(state: &crate::state::State) -> camcraft_app::schema::Operation {
@@ -41,9 +39,15 @@ fn live(state: &crate::state::State) -> camcraft_app::schema::Operation {
 /// accessibility rects are in graph units, its transform maps them to the
 /// screen), type `text` over the selected number and press Enter.
 fn type_into(h: &mut Harness<'static, crate::state::State>, label: &str, text: &str) {
+    type_at(h, label, text, 0.5);
+}
+
+/// [`type_into`] with the click at the part `x` of the field's width.
+pub(super) fn type_at(h: &mut Harness<'static, crate::state::State>, label: &str, text: &str, x: f32) {
     use egui::{Event, Modifiers, PointerButton};
     let to_screen = h.state().op_graph_layout.to_global.expect("the editor reported its view");
-    let at = to_screen * h.get_by_role_and_label(Role::SpinButton, label).rect().center();
+    let field = to_screen * h.get_by_role_and_label(Role::SpinButton, label).rect();
+    let at = egui::pos2(egui::lerp(field.x_range(), x), field.center().y);
     h.event(Event::PointerMoved(at));
     h.run();
     h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });

@@ -357,9 +357,9 @@ pub struct DeleteOperation {
     member_drop: Option<crate::commands::pattern_folder::MemberDrop>,
     /// #4480: undo brings the failure record back with the operation.
     failure: Option<crate::operation::GenFailure>,
-    /// #7729: undo brings the imported probe measurements back with the
-    /// operation (the `failure` precedent: the data leaves with it).
+    /// #7729: the imported probe measurements come back too, as `failure`.
     probe_results: Option<crate::operation::ProbeResults>,
+    open: crate::open_feeds::OpenFeeds, // #9636
 }
 
 impl DeleteOperation {
@@ -367,7 +367,7 @@ impl DeleteOperation {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
-        let operation = model::operation_of(world, &entity)
+        let operation = model::stored_operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
         let cache = model::toolpath_of(world, &entity);
         Ok(DeleteOperation {
@@ -378,7 +378,7 @@ impl DeleteOperation {
             meta: model::operation_meta_of(world, &entity),
             member_drop: crate::commands::pattern_folder::MemberDrop::of(world, name),
             failure: crate::operation::failure_of(world, &entity),
-            probe_results: crate::operation::probe_results_of(world, &entity),
+            probe_results: crate::operation::probe_results_of(world, &entity), open: crate::open_feeds::of(world, &entity),
         })
     }
 }
@@ -407,7 +407,7 @@ impl Command for DeleteOperation {
         let entity = model::spawn(world, &self.name);
         model::set_transform(world, &entity, self.location);
         entity.entity_view(world).set(self.operation.clone());
-        entity.entity_view(world).set(self.meta.clone());
+        entity.entity_view(world).set(self.meta.clone()); crate::open_feeds::set(world, &entity, self.open);
         if let Some(cache) = &self.cache {
             entity.entity_view(world).set(cache.clone());
         }

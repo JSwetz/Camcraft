@@ -12,9 +12,9 @@ use egui_kittest::kittest::NodeT;
 /// Drive the new-tool door of the Tool library: New tool… opens the editor on
 /// a numbered draft. No selection is used after the add.
 fn begin_new_tool_from_the_library_door(h: &mut Harness<'static, ShellUi>) {
-    h.get_by_label("View").click();
+    h.get_by_label("Library menu").click();
     h.run_steps(2);
-    h.get_by_label("Tool library…").click();
+    h.get_by_label("Tools…").click();
     h.run_steps(3);
     super::tool_library_editor::click_window_button(h, "New tool…");
     h.run_steps(3);

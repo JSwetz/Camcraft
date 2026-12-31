@@ -13,6 +13,7 @@
 
 use flecs_ecs::prelude::World;
 
+use crate::commands::turn_places::{Changes, Placed, tagged_on, write_note};
 use crate::commands::{Command, CommandError, ImportModel, UpdateModel};
 use crate::fixture::{self, MACHINE_TABLE};
 use crate::model;
@@ -36,6 +37,10 @@ pub struct ImportFixture {
     next: FixtureDef,
     /// #819: a re-import drops a plate's grid, so its riders leave it.
     riders: crate::plate::mount::Unmounts,
+    /// #10015, #10018, #10060: the operations that ask for a check, because the solid of the
+    /// new fixture is in a stock that they cut, and their note. An update that gives a marked
+    /// model another shape asks by itself.
+    asked: (Placed, &'static str),
 }
 
 impl ImportFixture {
@@ -65,11 +70,12 @@ impl ImportFixture {
         let prev = existing.as_ref().and_then(|e| fixture::def_of(world, e));
         // #8877: the marker moves a model in a setup that holds the part turned.
         // The update writes picks of its own, so the two do not go in one step.
-        if existing.is_some() && prev.is_none() && !super::turn_places::Changes::tag(world, &name, true)?.is_empty() {
+        if existing.is_some() && prev.is_none() && !Changes::tag(world, &name, true)?.is_empty() {
             return Err(CommandError::Invalid(format!(
                 "an operation cuts '{name}' in a setup that holds the part turned: mark '{name}' as a fixture first, then import it again"
             )));
         }
+        let asked = tagged_on(world, &name, &import.mesh().facets, setup_name);
         // #819: a re-import drops a plate's grid, so its riders leave it.
         let riders = if prev.as_ref().is_some_and(|d| d.plate.plate.is_some()) {
             crate::plate::mount::Unmounts::of(world, &name)
@@ -88,8 +94,7 @@ impl ImportFixture {
                     .with_source(import.source().cloned())
                     .with_source_faces(import.source_faces())
                     .with_brep_faces(import.brep_faces())
-                    .with_threads(import.threads())
-                    .keeping_fixture(),
+                    .with_threads(import.threads()),
             )),
             None => Landing::Fresh(Box::new(import)),
         };
@@ -109,9 +114,11 @@ impl ImportFixture {
                 profile: None,
                 gap_word: None,
                 hangs: None,
+                fitted: None,
                 plate: crate::plate::PlateLink { plate: None, mount: prev.as_ref().and_then(|d| d.plate.mount.clone()) },
             },
             riders,
+            asked,
             prev,
         })
     }
@@ -143,9 +150,11 @@ impl Command for ImportFixture {
             entity.entity_view(world).set(self.next.clone());
         }
         self.riders.write(world, true);
+        write_note(world, &self.asked.0, self.asked.1, true);
     }
 
     fn invert(&self, world: &World) {
+        write_note(world, &self.asked.0, self.asked.1, false);
         self.riders.write(world, false);
         if let Some(entity) = model::find_by_name(world, &self.name) {
             match &self.prev {

@@ -3,6 +3,8 @@
 //! edited, re-tooled and generated. A project file without the field
 //! opens as 0, with the stamp and the moves of an operation that never
 //! stated it. A pattern copy answers to the allowance at its own place.
+//! A slot that takes the ball, and not the ball with its allowance, is named
+//! in a note of the operation.
 //!
 //! Provenance: our own boxes; no vendor material, no user file.
 //!
@@ -131,4 +133,39 @@ fn a_pattern_copy_that_cuts_into_the_allowance_holds_the_post() {
         let gate = posting::verification_gate(&world);
         assert_eq!(gate.iter().any(|p| p.contains("copy 2")), held, "pad 2 at {z2}: {gate:?}");
     }
+}
+
+/// The plate's two pads stand `w` apart, 2 mm high: a slot between them.
+fn beside_a_slot(w: f64) -> (World, History) {
+    let world = world::new_world();
+    let mut h = History::default();
+    let mut t = cube(Point3::new(-30.0, -15.0, 0.0), Point3::new(30.0, 15.0, 40.0)).facets.to_vec();
+    t.extend(cube(Point3::new(-22.0, -15.0, 40.0), Point3::new(-0.5 * w, 15.0, 45.0)).facets.iter().copied());
+    t.extend(cube(Point3::new(0.5 * w, -15.0, 40.0), Point3::new(22.0, 15.0, 45.0)).facets.iter().copied());
+    h.execute(&world, ImportModel::from_mesh("PART", Mesh::from_facets(t)));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 30.0, dz: 46.0 }, Location::default()).expect("stock"));
+    h.execute(&world, AddTool::new(&world, BALL, tool(ToolKind::BallNose, 0.0)).expect("ball"));
+    (world, h)
+}
+
+/// The notes of a Parallel finish that leaves `leave` beside a slot `w` wide.
+fn slot_notes(w: f64, leave: f64) -> Vec<String> {
+    let (world, mut h) = beside_a_slot(w);
+    let mut p = finish(FinishPattern::Parallel, None, leave);
+    let OpParams::Finish3D { top_z, bottom_z, .. } = &mut p else { panic!("3D Finish") };
+    (*top_z, *bottom_z) = (Height::fixed(45.0), Height::fixed(40.0));
+    h.execute(&world, CreateOperation::new(&world, "Semi", BALL, part(), p).expect("op"));
+    let op = model::operation_of(&world, &model::find_by_name(&world, "Semi").expect("op")).expect("operation");
+    operation::generate(&world, &op, "Semi").expect("generate").0.notes
+}
+
+#[test]
+fn a_slot_too_narrow_for_the_allowance_is_named_in_a_note() {
+    let narrow = |notes: &[String]| notes.iter().filter(|n| n.contains("narrow ground keeps more than the")).count();
+    // The 6 mm ball enters a 6.4 mm slot; with 0.3 mm around it, it does not.
+    let named = slot_notes(6.4, 0.3);
+    assert_eq!(narrow(&named), 1, "{named:?}");
+    assert!(named.iter().any(|n| n.contains("0.300 mm stock to leave") && n.contains("Z40.00")), "{named:?}");
+    assert_eq!(narrow(&slot_notes(6.4, 0.0)), 0, "no allowance, no note");
+    assert_eq!(narrow(&slot_notes(8.0, 0.3)), 0, "the slot takes the ball and its allowance");
 }

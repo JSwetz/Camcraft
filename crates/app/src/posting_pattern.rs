@@ -193,7 +193,8 @@ pub(crate) fn copy_name(world: &World, member: &str, shift: [f64; 3]) -> Option<
 /// as copy 1 is by the program's own clauses, and a 3D Finish copy also
 /// by the finish envelope (#7262). Each copy is also judged against the
 /// finished parts at the other copies (#9434). A plan refusal blocks.
-pub(super) fn pattern_problems(world: &World) -> Vec<String> {
+/// `joints` is that of the script that writes the program.
+pub(super) fn pattern_problems(world: &World, joints: &crate::pole_swing::JointsOf<'_>) -> Vec<String> {
     let Ok(ops) = super::program_ops(world) else {
         return Vec::new(); // the program's own refusal speaks first
     };
@@ -247,10 +248,11 @@ pub(super) fn pattern_problems(world: &World) -> Vec<String> {
                         extent.add_path(&path, &op.tool, tool_length(world, &op.tool));
                     }
                 }
-                match crate::fixture_struck::op_hits_at(world, Some(&e), &op, &path, &turning, &fixed, &meshes) {
+                let joints = joints(op.setup.as_deref());
+                match crate::fixture_struck::op_hits_by(world, Some(&e), &op, &path, (&turning, &fixed), &meshes, joints) {
                     Ok(hits) if !hits.is_empty() => {
                         let messages = crate::fixture_struck::live_messages(
-                            world, (Some(&e), &op), &path, def.setup.as_deref(), (&turning, &fixed), &meshes, &hits,
+                            world, (Some(&e), &op), &path, (def.setup.as_deref(), joints), (&turning, &fixed), &meshes, &hits,
                         );
                         out.extend(messages.into_iter().map(|message| format!("{at}: {message}")));
                     }

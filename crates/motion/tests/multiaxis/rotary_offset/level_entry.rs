@@ -239,9 +239,11 @@ fn assert_inward_rapid_margin(label: &str, got: &Toolpath, plunge_height: f64) {
         .map(|m| tip_r(m.to))
         .fold(0.0_f64, f64::max);
     let mut cut_min_r = f64::INFINITY;
+    let mut inward = 0usize;
     for m in &got.moves {
         let (r0, r1) = (tip_r(m.from), tip_r(m.to));
         if m.kind == MoveKind::Rapid && r1 < r0 - 1e-6 && cut_min_r.is_finite() {
+            inward += 1;
             let min_rapid = (cut_min_r + plunge_height).min(max_rapid);
             assert!(
                 r1 >= min_rapid - 1e-4,
@@ -251,19 +253,23 @@ fn assert_inward_rapid_margin(label: &str, got: &Toolpath, plunge_height: f64) {
             cut_min_r = cut_min_r.min(r1);
         }
     }
+    assert!(inward >= 1, "{label}: expected at least one inward rapid after a cut");
 }
 
 #[test]
 fn keep_down_arc_keeps_rapid_margin_over_cut_radius() {
     use camcraft_motion::links::Link;
 
+    // #9526 follow-up: stock_bar(3.2) and stepdown 0.7 give two part levels (R2.5, R1.8)
+    // so both strategies make an inward rapid after a cut instead of passing with 0 rapids.
     for strategy in [PocketStrategy::OffsetRings, PocketStrategy::Adaptive] {
         let mut p = params(28.0, 0.0);
+        p.stepdown = 0.7;
         p.strategy = strategy;
         p.entry = Entry3D::Helix;
         p.links.level = Link::KeepDown;
         p.links.transition = Some(Entry3D::Arc);
-        let got = rotary_offset_in(&lathe_bar(16), Some(&stock_bar(4.0)), &p, &control(0.0, 0.0, None))
+        let got = rotary_offset_in(&lathe_bar(16), Some(&stock_bar(3.2)), &p, &control(0.0, 0.0, None))
             .unwrap_or_else(|e| panic!("{strategy:?}: {e}"));
         assert_inward_rapid_margin(&format!("{strategy:?} lathe_bar"), &got, p.links.approach.plunge_height);
     }

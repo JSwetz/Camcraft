@@ -45,7 +45,10 @@ impl Job {
             h.execute(&world, CreateOperation::new(&world, "Drill3", "DR-0400", SrcRef::Stock, one_hole()).expect("drill"));
         }
         if let Some(source) = self.source4 {
-            next(&world, &mut h, "Setup3", "Setup4", Some(source));
+            // The own stock is in force there without a pick. A pick says that another part lies there (#9854), and
+            // then the lower height of the block of Setup2 holds the post.
+            next(&world, &mut h, "Setup3", "Setup4", Some(source).filter(|source| *source != StockSource::Own));
+            assert_eq!(camcraft_app::setup_stock::effective(&world, "Setup4"), Some(source));
         }
         h.execute(&world, SetSetupWorkOffset::new(&world, self.last(), Some(2)).expect("G56"));
         h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some(self.last()), true).expect("the probe"));

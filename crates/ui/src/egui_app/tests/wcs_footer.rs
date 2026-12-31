@@ -53,16 +53,13 @@ fn placed(h: &H) -> camcraft_app::schema::Location {
     camcraft_app::setup::wcs_entity(w, camcraft_app::setup::active(w).as_deref()).and_then(|e| model::transform_of(w, &e)).expect("placed")
 }
 
-/// #870, flow slice 6: the page has no button that applies the origin, and
-/// Close stays under the page body.
+/// #870, flow slice 6: the page has no button that applies the origin.
 #[test]
 fn the_page_has_no_button_that_applies_the_origin() {
     let _g = snapshot_guard();
     let mut h = wcs_page_on_a_block();
     assert!(h.query_by_label("Set origin").is_none());
-    let close = h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").rect();
-    assert!(close.min.y > h.get_by_label("Level").rect().max.y, "the footer is below the page body");
-    super::fit_rule::reachable_at_min_window(&mut h, "WCS footer", super::fit_rule::Room::Leaf(Tab::Properties), &["Close"]);
+    super::fit_rule::reachable_at_min_window(&mut h, "Work zero", super::fit_rule::Room::Leaf(Tab::Properties), &["X origin", "Level"]);
 }
 
 #[test]

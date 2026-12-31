@@ -24,14 +24,14 @@ pub(super) enum Component {
     Rejected(Vec<usize>, ChainError),
 }
 
-struct Sets(Vec<usize>);
+pub(super) struct Sets(Vec<usize>);
 
 impl Sets {
-    fn new(n: usize) -> Sets {
+    pub(super) fn new(n: usize) -> Sets {
         Sets((0..n).collect())
     }
 
-    fn find(&mut self, mut i: usize) -> usize {
+    pub(super) fn find(&mut self, mut i: usize) -> usize {
         // Path halving: every step shortens the path, so the loop ends at the root.
         while let Some(&parent) = self.0.get(i) {
             if parent == i {
@@ -47,7 +47,7 @@ impl Sets {
     }
 
     /// The smaller root wins, so the result does not depend on the order of the unions.
-    fn union(&mut self, i: usize, j: usize) {
+    pub(super) fn union(&mut self, i: usize, j: usize) {
         let (a, b) = (self.find(i), self.find(j));
         let (keep, drop) = if a <= b { (a, b) } else { (b, a) };
         if let Some(slot) = self.0.get_mut(drop) {
@@ -56,7 +56,7 @@ impl Sets {
     }
 }
 
-fn end_point(items: &[(usize, Piece)], end: usize) -> Option<Point2> {
+pub(super) fn end_point(items: &[(usize, Piece)], end: usize) -> Option<Point2> {
     let (_, piece) = items.get(end / 2)?;
     Some(if end.is_multiple_of(2) {
         piece.a

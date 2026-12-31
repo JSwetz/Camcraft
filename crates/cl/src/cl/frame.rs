@@ -211,6 +211,21 @@ impl TiltedFrame {
     /// (`OpParams::tilt`) - so this keeps the angle rather than losing it.
     #[must_use]
     pub fn world_path(&self, local: &Toolpath, chord_tol: f64) -> Toolpath {
+        self.world_path_with_starts(local, chord_tol).0
+    }
+
+    /// [`world_path`] with the map of local moves to world indices
+    /// (#9475 blocker): `starts[i]` is the world index of local move
+    /// `i`'s first mapped move. A flattened arc becomes several
+    /// chords, so a warning that judged the LOCAL path (the thin-stock
+    /// law) names a local move; the refusal words read the index on the
+    /// path they are given - the returned one - and the caller
+    /// re-points through this map, the same law as the #108 probe
+    /// re-point below. A local move whose chords all collapse maps to
+    /// the next move's index (the world list holds no move of its own);
+    /// the map is total over `local.moves.len()`.
+    #[must_use]
+    pub fn world_path_with_starts(&self, local: &Toolpath, chord_tol: f64) -> (Toolpath, Vec<usize>) {
         let stamp = if self.is_upright() { None } else { Some(self.axis) };
         let mut moves = Vec::with_capacity(local.moves.len());
         // Where each local move starts in the world list: a flattened
@@ -378,7 +393,7 @@ impl TiltedFrame {
                 }
                 b
             }).collect();
-        Toolpath { moves, cycles: local.cycles.clone(), notes, comps, threads: Vec::new(), probes, breaks, plasma: local.plasma.clone(), skipped: local.skipped, lost: local.lost.clone() }
+        (Toolpath { moves, cycles: local.cycles.clone(), notes, comps, threads: Vec::new(), probes, breaks, plasma: local.plasma.clone(), skipped: local.skipped, lost: local.lost.clone() }, starts)
     }
 
     /// A local planar region (the cut's footprint at local height

@@ -1,12 +1,14 @@
 //! The one integration suite of `camcraft-gcode`: NC text in, `cl::Toolpath` sections or a line-numbered refusal out.
 //! Provenance: RS-274/NGC (NISTIR 6556), ISO 6983, the LinuxCNC G-code reference and the Haas G04 reference (behaviour only).
-//! Gate map: covers camcraft_gcode::{types, lexer, block, block_codes, arc, cycle, cycle_expand, dialect, domain, frame, motion, section, tooling, interp, subprogram, error}.
+//! Gate map: covers camcraft_gcode::{types, lexer, block, block_codes, arc, cycle, cycle_expand, dialect, domain, frame, motion, section, tooling, turning_a, interp, subprogram, error}.
 
 // #5091: an indexed A axis.
 // #9060: the Z places of reference moves.
 mod machine_z;
 mod a_index;
 mod codes_and_dwell;
+// #2224: a continuous A axis and G93.
+mod continuous_a;
 mod comp_reading;
 mod cutter_comp;
 mod cutter_comp_held;

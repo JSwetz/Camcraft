@@ -218,7 +218,7 @@ fn the_word_at_creation_and_the_live_read_agree_with_the_post() {
 
     let op = model::operation_of(&world, &model::find_by_name(&world, "Hole1").expect("op")).expect("operation");
     let live = operation::first_traverse_effective_warnings(&world, "Hole1", &op, &super::cache(&world, "Hole1").path, &[]);
-    assert_eq!(live, [Warning::FirstTraverseLow { at: 0, height_mm: LOW, top_mm: TOP, fixture: false, tilted: false }]);
+    assert_eq!(live, [Warning::FirstTraverseLow { at: 0, height_mm: LOW, top_mm: TOP, fixture: false, tilted: false, lathe: false }]);
 }
 
 /// Each cycle: its tool, the radius of its holes, and the drill that opens them.

@@ -15,6 +15,8 @@
 //! never to rapid into uncut stock. No vendor material.
 
 mod common;
+#[path = "carried_stock_entry/lifted_links.rs"]
+mod lifted_links;
 
 use common::solid_part::{circle, plate, rect};
 use flecs_ecs::prelude::World;

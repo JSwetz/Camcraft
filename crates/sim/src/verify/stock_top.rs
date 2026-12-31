@@ -153,7 +153,7 @@ pub(super) fn top_within(solids: &[&[Triangle]], (a, b): (Point2, Point2), r: f6
 /// comes nearest it at one of its ends or at an edge). A point segment
 /// reads exactly [`dist2_tri`] of the point: its distance to an edge is
 /// that edge's term of `dist2_tri` already.
-fn dist2_seg_tri(a: Point2, b: Point2, t: &Triangle) -> f64 {
+pub(super) fn dist2_seg_tri(a: Point2, b: Point2, t: &Triangle) -> f64 {
     let ends = dist2_tri(a, t).min(dist2_tri(b, t));
     if a == b || ends == 0.0 {
         return ends;

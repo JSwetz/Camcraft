@@ -143,9 +143,10 @@ pub(super) fn outline(stock_region: Option<&crate::geo2d::Region>, stock: Option
 /// the pair [`acquit`] reads. A part taller than its stock is material
 /// over the slab, so the slab alone proves no shank clear. No stock solid
 /// gives no list: the part alone bounds nothing, and the cap stands.
-pub(super) fn cap_solids<'a>(stock: Option<&'a [Triangle]>, part: &'a [Triangle]) -> Vec<&'a [Triangle]> {
+/// `round` is the solid of a bar that lies there (#9921): its mesh stands lower.
+pub(super) fn cap_solids<'a>(stock: Option<&'a [Triangle]>, part: &'a [Triangle], round: Option<&'a [Triangle]>) -> Vec<&'a [Triangle]> {
     let Some(stock) = stock else { return Vec::new() };
-    if part.is_empty() { vec![stock] } else { vec![stock, part] }
+    std::iter::once(stock).chain((!part.is_empty()).then_some(part)).chain(round).collect()
 }
 
 /// #4816: the stock solid a tilted plane's shank law may read under its
@@ -238,10 +239,11 @@ mod tests {
     fn the_cap_solids_are_the_stock_and_the_part_or_nothing() {
         let stock = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets.to_vec();
         let part = cube(Point3::new(2.0, 2.0, 0.0), Point3::new(8.0, 8.0, 30.0)).facets.to_vec();
-        let both = cap_solids(Some(&stock), &part);
+        let both = cap_solids(Some(&stock), &part, None);
         assert_eq!(both.len(), 2);
         assert!(std::ptr::eq(both[0], &stock[..]) && std::ptr::eq(both[1], &part[..]));
-        assert_eq!(cap_solids(Some(&stock), &[]).len(), 1, "no part: the stock alone");
-        assert!(cap_solids(None, &part).is_empty(), "no stock solid: no acquittal");
+        assert_eq!(cap_solids(Some(&stock), &[], None).len(), 1, "no part: the stock alone");
+        assert_eq!(cap_solids(Some(&stock), &part, Some(&stock)).len(), 3, "the round of a bar stands beside them");
+        assert!(cap_solids(None, &part, Some(&stock)).is_empty(), "no stock solid: no acquittal");
     }
 }

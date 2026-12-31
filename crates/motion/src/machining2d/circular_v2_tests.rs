@@ -41,7 +41,7 @@ pub(super) fn params() -> CircularParams {
 }
 
 pub(super) fn job(bands: &[Band]) -> CircularV2Job<'_> {
-    CircularV2Job { raw_top: 20.0, hole_top: 20.0, beside: &[], stock_bottom: 0.0, below: 0.0, way: Default::default(), max_ramp: None, flute: Some(band("flute", 0.0, 22.0, 5.0)), bands, obstacles: &[] }
+    CircularV2Job { raw_top: 20.0, hole_top: 20.0, beside: &[], stock_bottom: 0.0, below: 0.0, way: Default::default(), max_ramp: None, flute: Some(band("flute", 0.0, 22.0, 5.0)), bands, obstacles: &[], meshes: &[] }
 }
 
 pub(super) fn plan(p: &CircularParams) -> Result<Toolpath, String> {
@@ -352,3 +352,6 @@ fn no_feed_crosses_an_earlier_one_at_its_depth() {
         }
     }
 }
+
+#[path = "circular_v2_vise_tests.rs"]
+mod vise;

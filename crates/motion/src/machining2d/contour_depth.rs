@@ -336,6 +336,7 @@ fn floor_search(
     let ceiling = match ceiling {
         Some(c) => c,
         None if top.is_finite() && top > z_bad + SAME_LEVEL => {
+            crate::cancel::check_inner()?; // the Top Z read is a plane tried too
             match legal_at(sec, pts, heights, top, f64::INFINITY, leave, need, proven) {
                 Ok(true) => top,
                 Ok(false) => return Ok(Ok(None)),

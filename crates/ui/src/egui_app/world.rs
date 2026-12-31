@@ -97,9 +97,8 @@ pub fn seed(state: &mut State) {
     // (an ungenerated seed still shows every panel mechanism, minus the
     // green path - the honest degraded case).
     state.pending.push_back(CommandKind::GenerateOperation("Contour1".into()));
-    state.pending.push_back(CommandKind::Select(Some("Contour1".into())));
     state.settle();
-    state.ui_target = UiTarget::Operation("Contour1".into());
+    state.land_on(UiTarget::Operation("Contour1".into()));
     state.sync_ops_ui();
 }
 
@@ -218,7 +217,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
                 preparing |= state.gen_jobs.background && camcraft_app::pick::prepare_picks(&body.facets, source.as_ref());
                 bodies.push(body);
             }
-            GpuPart { source, verts, selected: state.selection.is_selected(&state.world, &entity), stock: false, fill: false, classes }
+            GpuPart { source, verts, selected: state.selection().is_selected(&state.world, &entity), stock: false, fill: false, classes }
         })
         .collect();
     state.frame_cache.preparing_picks.store(preparing, std::sync::atomic::Ordering::Relaxed);
@@ -285,7 +284,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
                     parts.push(GpuPart {
                         source: None,
                         verts,
-                        selected: state.selection.is_selected(&state.world, &entity),
+                        selected: state.selection().is_selected(&state.world, &entity),
                         stock: true,
                         fill: false,
                         classes: Vec::new(),

@@ -99,7 +99,8 @@ pub(in crate::operation::generate) fn plan(
     // The fixtures only, each as its box: the part is judged by the shared laws, as on the old planner.
     let (_, _, obstacles) = super::face::steel_of(&[], g.fixtures, g.names, [&[], &[]], f64::NEG_INFINITY);
     let holes: Vec<HoleFacts> = p.holes.iter().map(|h| facts_of(&p, h, &bands, (raw_top, lo.z), (ls, &mut *prior, &g))).collect();
-    let job = BoreV2Job { raw_top, stock_bottom: lo.z, flute, bands: &bands, max_ramp: max_ramp(g.tool), holes: &holes, obstacles: &obstacles };
+    let proved = g.proved();
+    let job = BoreV2Job { raw_top, stock_bottom: lo.z, flute, bands: &bands, max_ramp: max_ramp(g.tool), holes: &holes, obstacles: &obstacles, meshes: &proved };
     let mut path = machining2d::bore_v2(&p, pass_start, &job)?;
     if let (Some(top), [h, ..]) = (g.hl.top, p.holes.as_slice())
         && p.holes.iter().all(|h| (h.top_z - top).abs() > 1e-6)

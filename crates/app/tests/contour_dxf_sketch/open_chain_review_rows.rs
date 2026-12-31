@@ -70,11 +70,15 @@ fn retarget_to_non_dxf_drops_dormant_sides_in_the_same_undoable_command() {
 fn legacy_inside_and_reverse_leftovers_survive_load_edit_repick_and_generation_without_effect() {
     let (dir, world, mut history) = sheet_world("review-legacy-dormant");
     let ids = plate_ids(&world);
+    // #9675: the drawing has an open line, so the side of the cut circle is stated.
+    let stated = row(ids.small_circle, Some(ChainSide::Inside), false);
+    let mut params = stock_contour_params();
+    if let OpParams::Contour { chain_overrides, .. } = &mut params { chain_overrides.push(stated.clone()); }
     run(&world, &mut history, CreateOperation::new(&world, "Cut", TOOL,
-        source("plate", ids.small_circle), stock_contour_params()), "legacy contour");
+        source("plate", ids.small_circle), params), "legacy contour");
     let baseline = operation::generate(&world, &op(&world), "baseline").expect("baseline motion").0.moves;
     assert!(!baseline.is_empty());
-    install_rows(&world, vec![row(ids.big_circle, Some(ChainSide::Inside), false), row(ids.open_line, None, true)]);
+    install_rows(&world, vec![stated, row(ids.big_circle, Some(ChainSide::Inside), false), row(ids.open_line, None, true)]);
     let file = dir.join("legacy-rows.camproj");
     project::save(&world, &file).expect("save base-format rows");
     let fresh = new_world();

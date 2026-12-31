@@ -7,6 +7,7 @@ mod common;
 
 mod arc_floor_sites;
 mod arc_touch_bound;
+mod closed_keep;
 mod closed_parts;
 mod corner_arc_radius;
 mod corner_blend;

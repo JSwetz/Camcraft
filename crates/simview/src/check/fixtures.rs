@@ -1,6 +1,8 @@
 //! The fixture law of `camcraft-sim check` (#2586): the flute, shank
 //! and holder bands of each move, and the tool body of each rapid,
 //! against each `--fixture` box, by the region-free laws of `verify`.
+//! With no box the law is not judged, unless the caller states that the
+//! work area is clear (#9516).
 //! Provenance: the fixture laws of `camcraft_sim::verify` (M3.2 stage B).
 
 use std::collections::BTreeMap;
@@ -34,10 +36,19 @@ fn geom(t: &ToolSpec) -> Option<ToolGeom> {
     })
 }
 
-/// Judge each section against the boxes (in the stock's frame).
-pub fn check(program: &Program, boxes: &[[f64; 6]], tools: &BTreeMap<u32, ToolSpec>, report: &mut Report) {
+/// What the law says with no box and with the caller's word that the work
+/// area is clear, and with no box and no word.
+const CLEAR: &str = "no fixture is judged: --no-fixture states that nothing but the stock stands in the work area";
+const UNSTATED: &str = "no fixture is stated, so nothing says that the work area is clear \
+     (--fixture <box> states what holds the stock; --no-fixture states that nothing but the stock stands there)";
+
+/// Judge each section against the boxes (in the stock's frame). With no box
+/// the law judges nothing. It passes then only on the word of the caller
+/// (`--no-fixture`: the work area is `clear`). A run that does not say what
+/// holds the stock is not judged, as a sim job with no workholding is (#9516).
+pub fn check(program: &Program, boxes: &[[f64; 6]], clear: bool, tools: &BTreeMap<u32, ToolSpec>, report: &mut Report) {
     if boxes.is_empty() {
-        return report.pass(CHECK, "no fixture is stated (--fixture): nothing stands in the work area to strike");
+        return if clear { report.pass(CHECK, CLEAR) } else { report.not_judged(CHECK, UNSTATED) };
     }
     let boxes: Vec<FixtureBox> = boxes
         .iter()

@@ -73,6 +73,7 @@ pub(super) fn path(p: &BoreParams, pass_start: PassStart, job: &BoreV2Job<'_>, o
         flute: job.flute.clone(),
         bands: job.bands,
         obstacles: job.obstacles,
+        meshes: job.meshes,
     };
     let mut path = circular_v2(&c, &job).map_err(|e| in_hole(h, e))?;
     path.notes.iter_mut().for_each(|n| *n = n.replace(V2_CIRCULAR, V2_BORE));

@@ -21,9 +21,9 @@ pub(super) fn stock(world: &World, setup: Option<&str>, min_r: f64) -> Option<(u
     crate::operation::write_setup_stock(world, setup, &mut h)?;
     h.write(b"column");
     h.write(crate::machine::kind_of_setup(world, setup).word().as_bytes());
-    let e = crate::model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))?;
-    let shape = crate::model::stock_def_of(world, &e)?;
-    let (shape, loc) = crate::stock_follow::sim_frame(&shape, crate::model::transform_of(world, &e).unwrap_or_default()).ok()?;
+    // The cell is the one `stock_grid` builds. The saved copy can name
+    // another span; that mismatch used to miss the chain and take the batch path.
+    let (e, shape, loc) = crate::stock_sim::resolved_stock(world, setup).ok()?;
     // Use the unplaced analytic dimensions, just as stock_grid does.
     // Subtracting placed endpoints can lose bits at large offsets.
     let (x, y) = match shape {

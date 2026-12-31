@@ -151,6 +151,8 @@ mod f0_microarc_test_part;
 mod f0_mill2d_b;
 #[path = "../mill2d_c.rs"]
 mod f0_mill2d_c;
+#[path = "../mill_feed.rs"]
+mod f0_mill_feed;
 #[path = "../mod_vise.rs"]
 mod f0_mod_vise;
 #[path = "../mod_vise_edit.rs"]

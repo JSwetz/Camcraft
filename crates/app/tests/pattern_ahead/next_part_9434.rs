@@ -12,6 +12,9 @@ use camcraft_app::schema::PatternOrder;
 use super::pocket_support::height_field;
 use super::*;
 
+#[path = "rounded_pitch_9871.rs"]
+mod rounded_pitch;
+
 fn row(count: u32, spacing: f64) -> PatternKind {
     PatternKind::Linear { dir: [1.0, 0.0, 0.0], count, spacing }
 }

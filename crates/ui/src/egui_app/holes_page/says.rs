@@ -106,10 +106,9 @@ pub(in crate::egui_app) enum AutoCycle {
 }
 
 /// The cycle that Auto picks, by the kernel's own rule (`drilling::auto_kind`)
-/// over the depth that Generate counts: from the mouth, or from the uncut
-/// stock over it, to the stated Bottom or the hole's own end. How much stock
-/// is left over a mouth only Generate knows: where that decides, the
-/// answer is [`AutoCycle::EachHole`].
+/// over the depth that Generate counts: from the mouth to the stated Bottom or the
+/// hole's own end. How much stock is left over a mouth only Generate knows, and
+/// without a stock box it reads the part: both give [`AutoCycle::EachHole`].
 pub(in crate::egui_app) fn auto_cycle(state: &State) -> AutoCycle {
     pick(state).unwrap_or(AutoCycle::EachHole)
 }
@@ -128,7 +127,8 @@ fn pick(state: &State) -> Option<AutoCycle> {
         None => None,
     };
     let r_plane = z(top_z)?;
-    let stock_top = camcraft_app::setup_stock::effective_stock_aabb(&state.world, setup).map_or(f64::NEG_INFINITY, |b| b.max.z);
+    // With no stock box Generate reads the part, which the page does not.
+    let stock_top = camcraft_app::setup_stock::effective_stock_aabb(&state.world, setup)?.max.z;
     // A lathe's drill always counts to its tip.
     let lathe = camcraft_app::setup_mount::kind_of_setup(&state.world, setup) == camcraft_app::machine::Kind::Lathe;
     let from = if lathe { drilling::BreakThroughFrom::Tip } else { *break_through_from };
@@ -142,13 +142,15 @@ fn pick(state: &State) -> Option<AutoCycle> {
     let mut found: Option<(CycleKind, f64)> = None;
     for h in holes {
         let end = stated.unwrap_or(h.floor_z - if h.through { run } else { 0.0 });
-        let least = h.entry_z.min(r_plane) - end;
-        let most = h.entry_z.max(stock_top).min(r_plane) - end;
-        let one = kind(least);
-        if one != kind(most) || found.is_some_and(|(k, _)| k != one) {
+        let mouth = h.entry_z.min(r_plane);
+        let depth = mouth - end;
+        let one = kind(depth);
+        // Uncut stock over the mouth: the depth is not the one of the hole. A spot
+        // names no depth.
+        if (one != CycleKind::Spot && stock_top.min(r_plane) > mouth + 1e-6) || found.is_some_and(|(k, _)| k != one) {
             return None;
         }
-        found = Some((one, found.map_or(least, |(_, d)| d.max(least))));
+        found = Some((one, found.map_or(depth, |(_, d)| d.max(depth))));
     }
     found.map(|(k, depth)| AutoCycle::One { name: crate::operations::cycle_kind_name(k), depth: (k != CycleKind::Spot).then_some(depth) })
 }

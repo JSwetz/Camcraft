@@ -73,6 +73,28 @@ fn a_copy_nearer_than_the_uncut_block_can_have_a_part_of_its_own() {
     }
 }
 
+/// #9871: Setup1 made the part narrower and drilled a hole at the place of copy 2, and that hole is no copy. At 40 mm copy 2 can have a
+/// block of its own with that hole in it. A pitch a rounding step under the block keeps the answer of a shorter one: what Setup1 cut
+/// there was the first part. The longer shift of #9402 would hold less here, so this reader takes the shift as it is.
+#[test]
+fn a_hole_of_an_earlier_setup_beside_the_first_part_is_no_hole_at_a_rounded_pitch() {
+    for (pitch, counts) in [(40.0, true), (1.574_803 * 25.4, false), (1.5748 * 25.4, false), (40.0 - 0.0127, false), (39.9, false)] {
+        let (w, mut h) = in_setup1();
+        add(&w, &mut h, "Trim", &side(20.5)).expect("the side is cut away");
+        add(&w, &mut h, "Beside", &drill(5.0, &[-pitch], (TOP, TOP, 4.0))).expect("a hole at the place of copy 2");
+        setup2(&w, &mut h);
+        add(&w, &mut h, AHEAD, &drill(5.0, &[0.0], (TOP, TOP, 4.0))).expect("the drill");
+        add(&w, &mut h, OP, &tap()).expect("in no folder");
+        folder(&w, &mut h, &PatternKind::Linear { dir: [-1.0, 0.0, 0.0], count: 2, spacing: pitch }, &[OP]);
+        generate(&w, &mut h, AHEAD).expect("the drill again");
+        let made = generate(&w, &mut h, OP);
+        assert_eq!(made.is_ok(), counts, "{pitch}: {made:?}");
+        if let Err(why) = made {
+            assert!(why.contains("copy 2") && why.contains("not drilled yet"), "{pitch}: {why}");
+        }
+    }
+}
+
 /// Setup1 drilled one hole or the two in the plate: the plate meets itself after the shift, so it is one part, and
 /// what Setup1 cut at the place of copy 2 counts there.
 #[test]

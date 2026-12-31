@@ -50,19 +50,15 @@ fn kind_word(kind: Kind) -> &'static str {
     machine_modes::mode_row(kind).map_or(kind.label(), |(_, caption, _)| caption)
 }
 
-/// Setup selects the row of the active setup (the Setup home), Tools opens
-/// the Tool library. The menu adds the two pages that the old Setup tab had,
-/// and with several setups one row for each: a pick activates that setup.
+/// Setup makes the next setup and opens its page (#7698): an action. The
+/// pages that the menu of this group had (Stock, Work zero, a setup's row) are
+/// rows of the Browser; Tools is a row of the Library menu (#9761).
 fn setup_group(facts: &RowFacts) -> Group {
-    let mut menu = vec![Cmd::Setups, Cmd::Stock, Cmd::Origin, Cmd::Tools];
-    if facts.setups > 1 {
-        menu.extend((0..facts.setups).map(Cmd::Activate));
-    }
     Group {
         title: table::SETUP,
         caption: facts.setup.as_ref().map(|(name, kind)| (name.clone(), format!(" \u{b7} {kind}"))),
-        cells: vec![Cmd::Setups, Cmd::Tools],
-        menu,
+        cells: vec![Cmd::Setups],
+        menu: Vec::new(),
         section: None,
     }
 }

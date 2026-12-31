@@ -248,6 +248,7 @@ fn planned(sections: &[Section<'_>], setup: Option<&str>) -> Result<Vec<Planned>
                 undercut: None,
                 corner_reliefs: Vec::new(),
                 insert_bores: Vec::new(),
+                tap_bores: Vec::new(),
             })
         })
         .collect()

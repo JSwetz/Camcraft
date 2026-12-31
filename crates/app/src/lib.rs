@@ -22,11 +22,13 @@ pub mod cutting_bite;
 // #890: which row of a tool's per-material cutting data the document picks.
 pub mod chip_pair;
 pub mod cutting_rows;
+pub mod open_feeds; // #9636: a feed that nobody gave runs at most what the tool gives
 // #6889: the stated machine limits a feeds-and-speeds edit is judged by.
 pub mod cutting_limits;
 // #891: turning cutting data - CSS ops, working diameter, the suggestion.
 pub mod cutting_hole;
 pub mod cutting_turn;
+pub mod turn_feed; // #9631: the feed per turn that an insert states
 pub mod smoothing;
 pub use camcraft_motion::drilling;
 // #6896: the export writers that the UI and MCP share.
@@ -59,13 +61,21 @@ pub mod fixture_clash;
 pub mod fixture_housing;
 pub mod fixture_in_work;
 pub mod fixture_locate;
+// #9840: the B that the post writes where the tool lies along Y.
+mod fixture_pole_b;
 pub mod fixture_stack;
 pub mod fixture_struck;
+// #9778: steel that stands still beside a turning table under a tilting head.
+mod fixture_table_head;
+mod fixture_lean_line; // #10211: a line of a rotary that leans out of level
+mod fixture_posted_turn; // #9934: the steel that rides the part, where the joints cannot be read
+// #9833: the same beside a machine with one rotary only, a table.
+mod fixture_lone_table;
 pub mod fixture_turning;
 pub mod fixture_view;
 // #8305: the machined stock that a fit stands on, and the vise on it.
 pub mod held_stock;
-pub mod vise_grip;
+pub mod vise_grip; pub mod vise_print;
 pub mod seat_check;
 pub mod vise;
 pub mod vise_fit;
@@ -119,6 +129,8 @@ pub mod pick;
 pub use camcraft_post::data_dir;
 pub use camcraft_post::post;
 pub mod path_sig;
+mod pole_swing;
+mod swing_pieces;
 pub mod posting;
 // #8467: the mesh-judged warnings of the carried clause, one scan with its refusals.
 mod posting_mesh_judged;
@@ -262,6 +274,7 @@ pub mod setup_stock;
 pub mod stock_corner;
 // #8078: an own stock that is a copy, and that its source stock outgrew.
 pub mod setup_stock_copy;
+pub(crate) mod setup_stock_probe;
 // #9217: a stated own stock that is larger than the stock that is there.
 mod setup_stock_stated;
 // #9328: an own stock that is a model with an open mesh.
@@ -281,6 +294,7 @@ pub mod stock_sim;
 // #1094: the model that is only the stock's source is not the part.
 pub mod stock_source;
 pub mod stock_material;
+pub mod stock_one_piece;
 pub mod stock_proposal;
 // #1538: fit-to-models measures the parts, never the fixtures.
 pub mod stock_fit;

@@ -41,6 +41,9 @@ fn a_blind_thread_with_no_turn_in_the_hole_is_refused_and_never_posts() {
     let post = json!({ "output": nc.display().to_string(), "post": "Fanuc" });
     for depth in [0.25, 0.31] {
         c.ok("edit_operation", json!({ "name": "Mill", "params": { "bottom_z": TOP - depth } }));
+        // #10070: the drill of the pair reads the depth of its thread, so a
+        // new bottom makes it Stale. Only the thread holds the post here.
+        c.ok("generate", json!({ "name": "Open" }));
         let why = c.refused("generate", json!({ "name": "Mill" }));
         assert!(why.contains(&format!("is {depth:.3} mm deep")) && why.contains("at least 0.314 mm; one whole turn needs 1.563 mm"), "{why}");
         let verdict = c.ok("verify", json!({}));
@@ -52,6 +55,7 @@ fn a_blind_thread_with_no_turn_in_the_hole_is_refused_and_never_posts() {
     // Under one whole turn the thread is cut, and generate says how much of it.
     for (depth, part) in [(0.314, Some("less than 0.01 of one turn")), (1.0, Some("0.55 of one turn")), (2.0, None)] {
         c.ok("edit_operation", json!({ "name": "Mill", "params": { "bottom_z": TOP - depth } }));
+        c.ok("generate", json!({ "name": "Open" }));
         let made = c.ok("generate", json!({ "name": "Mill" })).to_string();
         assert_eq!(made.contains("one whole turn needs 1.563 mm of depth"), part.is_some(), "depth {depth}: {made}");
         assert!(part.is_none_or(|p| made.contains(p)), "depth {depth}: {made}");

@@ -30,7 +30,7 @@ impl<'a> Interpreter<'a> {
         // #5091 (review of #5094): an A word is read here, before other motion
         // handlers, so no handler can drop it and leave the index behind.
         if let Some(a) = b.a {
-            return self.execute_index_a(b, a);
+            return if self.options.continuous_a { self.execute_turning_a(b, a) } else { self.execute_index_a(b, a) };
         }
         if b.cycle_cancel {
             // G80 and the cycle codes are all in group 09: two of them on one block is a modal conflict.
@@ -194,7 +194,7 @@ impl<'a> Interpreter<'a> {
         Ok(())
     }
 
-    fn execute_linear(
+    pub(crate) fn execute_linear(
         &mut self,
         b: &DecodedBlock,
         is_feed: bool,
@@ -207,12 +207,12 @@ impl<'a> Interpreter<'a> {
             return Ok(());
         }
         let unit = self.require_unit(line)?;
+        let to = self.target_point(b, unit)?;
         let (kind, feed) = if is_feed {
-            (MoveKind::Feed, Some(self.require_feed(line, "G1")?))
+            (MoveKind::Feed, Some(self.line_feed(b, crate::turning_a::apart(self.pos, to))?))
         } else {
             (MoveKind::Rapid, None)
         };
-        let to = self.target_point(b, unit)?;
         self.note_z_word(b);
         self.emit_line(line, kind, to, feed)?;
         self.pos = to;

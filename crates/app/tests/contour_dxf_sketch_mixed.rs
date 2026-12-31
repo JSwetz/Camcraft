@@ -43,11 +43,19 @@ fn tmp_dir(tag: &str) -> PathBuf {
 const HEAD: &str = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n";
 const TAIL: &str = "0\nENDSEC\n0\nEOF\n";
 
-/// Closed R8 circle at (25, 55) and the open line (20, 10) -> (100, 10).
-fn mixed_dxf() -> String {
-    format!(
-        "{HEAD}0\nCIRCLE\n8\nholes\n10\n25\n20\n55\n40\n8\n0\nLINE\n8\nopen\n10\n20\n20\n10\n11\n100\n21\n10\n{TAIL}"
-    )
+/// The profile `mixed`, a closed R8 circle at (25, 55), and the profile `line`, the open line
+/// (20, 10) -> (100, 10). In one drawing the line would take the Auto side of the circle (#9675).
+fn mixed_dxfs() -> [(&'static str, String); 2] {
+    [
+        ("mixed.dxf", format!("{HEAD}0\nCIRCLE\n8\nholes\n10\n25\n20\n55\n40\n8\n{TAIL}")),
+        ("line.dxf", format!("{HEAD}0\nLINE\n8\nopen\n10\n20\n20\n10\n11\n100\n21\n10\n{TAIL}")),
+    ]
+}
+
+/// The pick of the circle (`holes`) or of the line (`open`).
+fn mixed_pick(world: &World, layer: &str) -> GeoSel {
+    let entity = if layer == "open" { "line" } else { "mixed" };
+    GeoSel { entity: entity.into(), feature: FeatureSel::SketchChain(chain_on_layer(world, entity, layer)) }
 }
 
 /// Closed rectangle 0..120 x 0..80.
@@ -132,13 +140,8 @@ fn arc_radii_at(world: &World, op: &str, cx: f64, cy: f64) -> Vec<f64> {
 
 #[test]
 fn mixed_closed_and_open_sketch_pick_with_boundary_edits_is_refused_by_name() {
-    let (_dir, world, mut history) = sheet_world("mixed", &[("mixed.dxf", mixed_dxf())]);
-    let circle = chain_on_layer(&world, "mixed", "holes");
-    let line = chain_on_layer(&world, "mixed", "open");
-    let picks = vec![
-        GeoSel { entity: "mixed".into(), feature: FeatureSel::SketchChain(circle) },
-        GeoSel { entity: "mixed".into(), feature: FeatureSel::SketchChain(line) },
-    ];
+    let (_dir, world, mut history) = sheet_world("mixed", &mixed_dxfs());
+    let picks = vec![mixed_pick(&world, "holes"), mixed_pick(&world, "open")];
     let params = contour_params();
     run(&world, &mut history, CreateOperation::new(&world, "Cut", TOOL, SrcRef::Selection(picks), params.clone()), "create");
     // Without Boundary edits the mix is legal: the circle and the line both cut.
@@ -153,7 +156,7 @@ fn mixed_closed_and_open_sketch_pick_with_boundary_edits_is_refused_by_name() {
         .expect("a mixed closed + open sketch pick with Boundary edits must be refused");
     let msg = err.to_string();
     assert!(msg.contains("Boundary settings"), "{msg}");
-    assert!(msg.contains("open sketch chain") && msg.contains("mixed"), "names the open chain: {msg}");
+    assert!(msg.contains("open sketch chain") && msg.contains("line"), "names the open chain: {msg}");
 }
 
 #[test]
@@ -191,8 +194,8 @@ fn nested_loops_from_separate_sketches_keep_their_side_when_only_reverse_changes
 /// the circle and the D4 riding round it is "Do not touch" at 0.5: it blocks the circle at every level, and the
 /// line at Y10 stays clear.
 fn tabbed(tag: &str, circle: bool, guard: bool) -> camcraft_app::cl::Toolpath {
-    let (dir, world, mut history) = sheet_world(tag, &[("mixed.dxf", mixed_dxf())]);
-    let chain = |layer| GeoSel { entity: "mixed".into(), feature: FeatureSel::SketchChain(chain_on_layer(&world, "mixed", layer)) };
+    let (dir, world, mut history) = sheet_world(tag, &mixed_dxfs());
+    let chain = |layer| mixed_pick(&world, layer);
     let picks = if circle { vec![chain("holes"), chain("open")] } else { vec![chain("open")] };
     let mut params = contour_params();
     if let OpParams::Contour { bottom_z, tab_count, tab_width, tab_height, .. } = &mut params {
@@ -245,8 +248,8 @@ fn a_closed_chain_skipped_as_blocked_cuts_no_tab_and_the_path_says_so() {
 /// The line has no tab: the tool goes back over it at the retract plane.
 #[test]
 fn the_rapids_of_an_open_chain_stay_where_a_closed_one_has_tabs() {
-    let (_dir, world, mut history) = sheet_world("tab-lift", &[("mixed.dxf", mixed_dxf())]);
-    let sel = |layer: &str| GeoSel { entity: "mixed".into(), feature: FeatureSel::SketchChain(chain_on_layer(&world, "mixed", layer)) };
+    let (_dir, world, mut history) = sheet_world("tab-lift", &mixed_dxfs());
+    let sel = |layer: &str| mixed_pick(&world, layer);
     let mut params = contour_params();
     if let OpParams::Contour { retract_z, bottom_z, stepdown, tab_count, tab_width, tab_height, links, .. } = &mut params {
         (*retract_z, *bottom_z) = (Height::of(HeightReference::TopOfStock, 2.0), Height::of(HeightReference::TopOfStock, -9.0));

@@ -68,9 +68,9 @@ pub(crate) const NOT_USED: &str = "Boundary not used - see Issues";
 pub(super) fn boundary_group(ui: &mut Ui, state: &mut State) {
     if area_unsupported(state.op_ui.params.kind()).is_some() {
         // #6300: the state word only; the reason is an Issues row (page_reasons).
-        // A hole kind has no area at all: its Holes rows say what it cuts.
-        // Settings that nobody made need no word (`page_reasons` has the reason).
-        if !crate::hole_pick::takes(&state.op_ui.params) && !state.op_ui.area.is_default() {
+        // Settings that nobody made need no word; the ones that Generate refuses do,
+        // on each kind (a boundary that a Face had before it became a Drill).
+        if state.op_ui.area.has_boundary_edits() {
             list_row(ui, RichText::new(NOT_USED).weak());
         }
         protected_only(ui, state);

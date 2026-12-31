@@ -11,11 +11,17 @@ pub enum Mode {
     /// Contour/face: the path trims the region's boundary.
     Boundary,
     /// Trace: the cutter center runs on the boundary itself; laws that
-    /// assume tangency do not apply.
+    /// assume tangency do not apply. The neck, the shank and the holder
+    /// answer to the reach laws (c), (c4) and (c5), as in a slot (#9814).
     Engrave,
+    /// [`Self::Engrave`] on a drawn line, or on a part with no stock to
+    /// read (#9814, #9822): the mark law of the operation judges the whole
+    /// stack against that solid alone, so the reach laws (c), (c4) and
+    /// (c5) stand down.
+    Mark,
     /// V-carve (#1443): a cone's tip rides the medial axis of the
     /// region, and each branch of the axis is ridden two times, one
-    /// time from each wall. Engrave's stand-downs apply (the cut is a
+    /// time from each wall. The stand-downs of a mark apply (the cut is a
     /// mark inside the region, proved by the generator), and the
     /// crossing law (a) stands down too: the second ride of a branch
     /// lies on the first within the chord tolerance, so their chords
@@ -29,7 +35,7 @@ pub enum Mode {
     /// within one break width, is the burr: the cut's promise, not a
     /// collision). Law (b)'s tangency reading convicts both facts, so
     /// it stands down - Engrave's words, written from the cone side.
-    /// Unlike Engrave the shank law KEEPS its voice: a leaning-edge
+    /// Unlike a mark the shank law KEEPS its voice: a leaning-edge
     /// ride straddles a wall with a cylinder wider than the cone ever
     /// opens, and the column beside it is real steel the way an
     /// engraver's air never is. The kernel's reach doors (the cone's

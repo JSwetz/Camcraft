@@ -32,7 +32,7 @@ use crossing::{Sealed, Search};
 use curve::{Key, Piece, Shape};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-pub use faults::{OutlineFault, outline_faults};
+pub use faults::{LeftOut, OutlineFault, outline_faults, smallest_gap};
 pub use sample::{
     SketchChainRef, chain_bounds, chain_length, dist_to_primitive, nearest_point_on_primitive,
     parse_chain_id_hex, primitive_length, sample_segments,

@@ -532,6 +532,8 @@ mod laser_params;
 mod stock_shape;
 #[path = "posting_nose.rs"]
 pub mod nose;
+#[path = "posting_first_turn.rs"]
+mod first_turn;
 #[path = "posting_index_swing.rs"]
 pub mod index_swing;
 #[path = "posting_swing_standing.rs"]
@@ -541,6 +543,9 @@ mod swing_chain;
 // #5455: where the swing clauses measure from.
 #[path = "posting_swing_pivot.rs"]
 pub mod swing_pivot;
+// #9837: a tilt about a line that the WCS origin is not on.
+#[path = "posting_pivot_line.rs"]
+pub mod pivot_line;
 #[path = "posting_section_mode.rs"]
 mod section_mode;
 // #1973: the fixture track reads how the post runs an op's section.
@@ -680,7 +685,7 @@ fn post_script_body_with(
 ) -> Result<Posted, Refusal> {
     // The one mount, its records and the blocking checks (#2074: shared
     // with the MCP document preview, so the two cannot disagree).
-    let preview::Gated { mount, records, not_judged, setup: mount_setup, mesh_judged } = preview::gate(world, cps, label, post, extra)?;
+    let preview::Gated { mount, records, not_judged, setup: mount_setup, mesh_judged, one_piece } = preview::gate(world, cps, label, post, extra)?;
     let machine = mount.machine;
     let id = document_program_id_for_setups(world, 1, &mount.setups)?;
     let opts = program_options_for_script(world, cps, post, mount_setup.as_deref(), extra)?;
@@ -700,7 +705,7 @@ fn post_script_body_with(
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
     let bake = wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, post, Some(cps));
-    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::chip_pair::warning_texts(world, None), crate::seat_check::said(world, &mount.setups), crate::fixture_clearance::warnings_for_setups(world, &mount.setups), mesh_judged, [crate::tool_body::drill_chuck::texts(world, None), crate::setup_stock_copy::texts(world, None), crate::operation::empty_block::texts(world, None)]); // #8467: the fixtures the real faces judged, named with their recorded mesh error.
+    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::chip_pair::warning_texts(world, None), crate::seat_check::said(world, &mount.setups), crate::fixture_clearance::warnings_for_setups(world, &mount.setups), mesh_judged, [crate::tool_body::drill_chuck::texts(world, None), crate::setup_stock_copy::texts(world, None), crate::operation::empty_block::texts(world, None), one_piece]); // #8467: the fixtures the real faces judged, named with their recorded mesh error.
     Ok(Posted {
         bundle_files: Vec::new(),
         controller_review: None,
@@ -882,14 +887,15 @@ pub fn verification_report(world: &World) -> GateReport {
     verification_report_by(world, &crate::setup_workholding::mounted_voices(world))
 }
 
-/// [`verification_report`] with the workholding clause (#1174) judged
-/// for the post scripts that will actually run: `voice` names the
-/// dialect of the script each operation's setup context posts through
+/// [`verification_report`] with the workholding clause (#1174) and the
+/// rotary line clause (#9837) judged for the post scripts that will
+/// actually run: `voice` says what the manifest declares of the script each operation's setup context posts through
 /// (an explicit script: the same for every op).
 #[must_use]
-pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> post::dialect::WorkVoice) -> GateReport {
+pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> post::dialect::ScriptVoice) -> GateReport {
     use GateProblemKind as K;
     let mut gate = GateReport::default();
+    let joints = |declared: Option<&str>| voice(declared).joints; // #9846: whether that script writes the joints of the solver
 
     // The fidelity clause (#864), first: an operation judged against a
     // model imported too coarsely to verify is refused by name - the sim
@@ -932,7 +938,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::PostOptions, crate::setup_post_options::program_problems(world));
     // #1031/#1174: the work spindle over a setup's workholding maximum,
     // by name - judged for the post dialect each op runs through.
-    gate.add(K::WorkholdingRpm, crate::setup_workholding::program_problems_by(world, voice));
+    gate.add(K::WorkholdingRpm, crate::setup_workholding::program_problems_by(world, &|declared| voice(declared).work));
     // #3070: a sheet job's allowance floor and clamp plane, by name.
     gate.add(K::SheetJob, crate::sheet_job::program_problems(world));
     // #3406 / #4486: a part-in-spindle setup - its collet's rating, a tool
@@ -943,8 +949,8 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::CarriedStock, crate::operation::standing_path::problems(world)); // #9175: ... or a path into stock beside its own block.
     gate.add(K::CarriedStock, crate::setup_stock_stated::program_problems(world)); // #9217: a stated block that the simulation does not have.
     gate.add(K::CarriedStock, crate::setup_stock_open::program_problems(world)); // #9328: a stock from an open mesh.
-    gate.add(K::CopiedStock, crate::setup_stock_copy::program_problems(world)); // #8078: a copy its source outgrew
-    gate.add(K::ProposedStock, crate::stock_proposal::program_problems(world)); // a stock that nobody stated
+    gate.add(K::CopiedStock, crate::setup_stock_copy::program_problems(world)); gate.add(K::ProbeOnOwnStock, crate::setup_stock_probe::program_problems(world)); // #8078: a copy its source outgrew; #9854: a probe on another part
+    gate.add(K::ProposedStock, crate::stock_proposal::program_problems(world)); gate.one_piece = crate::stock_one_piece::Reading::of(world); gate.add(K::OnePieceTwoMaterials, gate.one_piece.problems()); // a stock that nobody stated; #9632
     // The limit check (M2.3 D), each op against the machine its own
     // setup mounts (#388): one block per machine, the program's order.
     gate.add(K::MachineLimits, mounts::machine_problems(world));
@@ -957,10 +963,15 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::IndexSwing, index_swing::index_swing_problems(world));
     // #5455: a swing about a WCS origin nobody placed on the pivot: refused.
     gate.add(K::SwingPivot, swing_pivot::not_stated(world));
+    // #9837: ... and a tilt about a pivot that the setup states elsewhere.
+    gate.add(K::SwingPivot, pivot_line::problems(world, &|declared| voice(declared).tip_control));
     // #1107: ... and the work it sweeps clears the face the rotary
     // stands on and the fixed fixtures over its length.
     let standing = swing_standing::standing_problems(world);
     gate.add(K::SwingStanding, standing.problems);
+    // #9876: a rapid of a rotary kind on the joint angles that the mounted post writes.
+    let (turns, turn_ops) = operation::rotary_turn_law::problems(world);
+    gate.add_named(K::RotaryTurn, turns, turn_ops);
 
     // The workholding clause (M3.2 B, live-gate law): the same fixture
     // bands and rapid laws generation reports early, re-run HERE against
@@ -970,7 +981,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // the post without staling a single stamp (the M2.3 machine-limits
     // precedent: what the room is made of is verified now, never baked
     // into a digest).
-    gate.add(K::Fixture, fixture_problems(world));
+    gate.add(K::Fixture, fixture_problems(world, &joints));
     let in_work = crate::fixture_in_work::judge(world); // #9034: steel drawn inside the part or the whole block
     gate.add(K::FixtureInWork, in_work.problems);
     // #321: a carried setup's fixtures against the body it is entered
@@ -985,10 +996,11 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // what came after it). The law and lines live in
     // `operation::probe_problems`.
     gate.add(K::Probe, crate::operation::probe_problems(world));
-    gate.add(K::DoNotTouch, crate::operation::avoid::live_avoid_problems(world));
+    gate.add(K::StockSim, crate::operation::part_pole_b::problems(world, &joints)); // #9846: a turn as the posting script writes it
+    gate.add(K::DoNotTouch, crate::operation::avoid::live_avoid_problems_by(world, &joints));
     // #3012: each shifted copy of a pattern folder, against the machine
     // travel and the fixtures - the copy-1 clauses above do not see it.
-    gate.add(K::PatternCopy, pattern::pattern_problems(world));
+    gate.add(K::PatternCopy, pattern::pattern_problems(world, &joints));
     let plasma_line = match (plasma.line, wire.line) {
         (Some(p), Some(w)) => Some(format!("{p}; {w}")),
         (p, w) => p.or(w),
@@ -1016,7 +1028,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     .flatten()
     .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
     gate.warnings = plasma.warnings; // #7148: and a speed outside the belt range; #8143: a chip over the table. Warned, not refused.
-    gate.warnings.extend(belt_range::warnings(world).into_iter().chain(crate::chip_pair::warnings(world)).chain(crate::tool_body::drill_chuck::warnings(world)).chain(crate::posting_mesh_judged::warnings(&gate.mesh_judged)).chain(crate::setup_stock_copy::warnings(world)).chain(crate::operation::empty_block::warnings(world))); // #8467: and a fixture the real faces judged. Warned, not refused.
+    gate.warnings.extend(belt_range::warnings(world).into_iter().chain(crate::chip_pair::warnings(world)).chain(crate::tool_body::drill_chuck::warnings(world)).chain(crate::posting_mesh_judged::warnings(&gate.mesh_judged)).chain(crate::setup_stock_copy::warnings(world)).chain(crate::operation::empty_block::warnings(world)).chain(gate.one_piece.warnings(None))); // #8467: and a fixture the real faces judged. Warned, not refused.
     crate::seat_check::judge(world, &mut gate); review::judge_plan(world, &mut gate); // #8305, #8551: these can hold the post
     gate.not_judged = not_judged;
     #[cfg(test)]
@@ -1029,10 +1041,11 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
 /// Ops that lost their tool or path mid-session are skipped here -
 /// `stream_records` refuses those by name before this ever releases
 /// metal; the gate's job is the steel, not the bookkeeping.
-fn fixture_problems(world: &World) -> Vec<String> {
+fn fixture_problems(world: &World, joints: &crate::pole_swing::JointsOf<'_>) -> Vec<String> {
     let mut collisions = Vec::new();
-    let Ok(mut problems) = walk_fixtures(world, |name, e, op, path, boxes, meshes, hits| {
-        let messages = crate::fixture_struck::live_messages(world, (Some(e), op), path, op.setup.as_deref(), boxes, meshes, &hits);
+    let Ok(mut problems) = walk_fixtures(world, joints, |name, e, op, path, boxes, meshes, hits| {
+        let setup = op.setup.as_deref();
+        let messages = crate::fixture_struck::live_messages(world, (Some(e), op), path, (setup, joints(setup)), boxes, meshes, &hits);
         collisions.extend(messages.into_iter().map(|message| format!("{name}: {message}")));
     }) else {
         return Vec::new();
@@ -1057,14 +1070,17 @@ pub struct FixtureFindings {
 /// op): no verdict, never "clear".
 pub fn fixture_findings(world: &World) -> Result<FixtureFindings, String> {
     let mut hits = Vec::new();
-    let unjudged = walk_fixtures(world, |name, _, _, _, _, _, warnings| {
+    let mut unjudged = walk_fixtures(world, &|declared| crate::pole_swing::mounted(world, declared), |name, _, _, _, _, _, warnings| {
         hits.extend(warnings.into_iter().map(|hit| (name.to_owned(), hit)));
     })?;
+    // #9993: the turn to the first pose has no move of its own in the path.
+    first_turn::add(world, &mut hits, &mut unjudged);
     Ok(FixtureFindings { hits, unjudged })
 }
 
 fn walk_fixtures(
     world: &World,
+    joints: &crate::pole_swing::JointsOf<'_>,
     mut record_hits: impl FnMut(&str, &Entity, &Operation, &ClPath, (&[FixtureBox], &[FixtureBox]), &[MeshedFixture], Vec<Warning>),
 ) -> Result<Vec<String>, String> {
     let mut unjudged = Vec::new();
@@ -1090,7 +1106,7 @@ fn walk_fixtures(
         // view (#339 slice 4) so the two can never disagree. Its `Err`
         // is #368's tool body that no longer fits its tool: unjudged,
         // by name, never read as clear.
-        match crate::fixture_struck::op_hits_at(world, Some(&e), &op, &cache.path, &turning, &fixed, meshes) {
+        match crate::fixture_struck::op_hits_by(world, Some(&e), &op, &cache.path, (&turning, &fixed), meshes, joints(op.setup.as_deref())) {
             Ok(hits) if !hits.is_empty() => record_hits(&name, &e, &op, &cache.path, (&turning, &fixed), meshes, hits),
             Ok(_) => {}
             Err(why) => unjudged.push(format!("{name}: {why}")),

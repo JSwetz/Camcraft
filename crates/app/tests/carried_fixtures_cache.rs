@@ -21,7 +21,7 @@ use flecs_ecs::prelude::World;
 use camcraft_app::cl::MoveKind;
 use camcraft_app::commands::{
     AddTool, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History, ImportModel,
-    LoadMachine, RenameOperation, SetSetupRelative, SetStock, TagFixture,
+    LoadMachine, MarkOperationReviewed, RenameOperation, SetSetupRelative, SetStock, TagFixture,
 };
 use camcraft_app::fixture_carried::{FIXTURE_IN_CARRIED, carried_fixture_problems};
 use camcraft_app::geometry::{Point3, cube};
@@ -111,6 +111,8 @@ fn program(cut1: f64, w2: f64, dz2: f64) -> (World, History) {
     h.execute(&world, block(&world, w2, -5.0, dz2));
     h.execute(&world, ImportModel::from_mesh("Jaw", cube(Point3::new(20.0, 0.0, 5.0), Point3::new(30.0, 10.0, 8.0))));
     h.execute(&world, TagFixture::new(&world, "Jaw", Some("Setup2")).expect("tag jaw"));
+    // #10060: the jaw stands in the raw block that Face1 cuts, so its tag asks one time.
+    h.execute(&world, MarkOperationReviewed::new(&world, "Face1").expect("review of the tag"));
     let op = CreateOperation::new(&world, "Contour2", TOOL, SrcRef::Entity("part".into()), contour(800.0)).expect("create");
     h.execute(&world, op);
     h.execute(&world, GenerateOperation::new(&world, "Contour2").expect("generate"));

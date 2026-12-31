@@ -19,7 +19,7 @@ use crate::plasma::ContourOverride;
 
 use super::contour_sketch::ResolvedSketchChain;
 use super::contour_sketch_pick::collect_chains;
-use super::{OpParams, PlasmaComp, SrcRef};
+use super::{OpParams, PlasmaComp, SrcRef, dxf_way_out};
 
 const SKETCH_CHORD_TOL: f64 = 0.01;
 
@@ -60,7 +60,7 @@ pub(super) fn resolve_plan(
         return Err(GenError::Invalid("not a Plasma Profile operation".into()));
     };
     super::contour_chain_rows::generation_check(world, src, params)?;
-    super::plasma_outline::refuse_broken_outline(world, src)?;
+    super::dxf_outline::refuse_broken_outline(world, src, super::dxf_outline::Cut::Plasma)?;
     let items = collect_chains(world, src, SKETCH_CHORD_TOL, Side::Auto, true, &op.chain_overrides)?;
 
     let mut loops = Vec::new();
@@ -142,7 +142,9 @@ pub(super) fn validate_plan(plan: &SketchPlasmaPlan, control_comp: bool) -> Resu
             && item.eff_side.is_none()
             && let Some(why) = &item.auto_role_err
         {
-            return Err(GenError::Invalid(why.clone()));
+            return Err(GenError::Invalid(
+                why.replace(dxf_way_out::CONTOUR, dxf_way_out::PLASMA).replace(dxf_way_out::CROSSING, dxf_way_out::CROSSING_PLASMA),
+            ));
         }
     }
     Ok(())

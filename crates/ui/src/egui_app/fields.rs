@@ -177,7 +177,25 @@ pub(crate) fn num_by(ui: &mut Ui, u: Unit, v: &mut f64, label: egui::Id) {
 
 /// Feed rates (mm/min stored, in/min shown): same lens, coarser text.
 pub(crate) fn num_feed(ui: &mut Ui, u: Unit, v: &mut f64) {
-    num_prec(ui, u, v, 2, u.feed_suffix());
+    let typed = feed_of_text(ui, u, |ui| {
+        num_prec(ui, u, v, 2, u.feed_suffix());
+    });
+    if let Some(typed) = typed {
+        super::feeds_page::typed_feed(ui, v, typed);
+    }
+}
+
+/// The number of the text that the user commits in the field that `draw` draws, as the field
+/// shows it, also when it is the number that stood there.
+pub(super) fn text_number(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) -> Option<f64> {
+    let typed = numeric::typed_in(ui, draw);
+    numeric::typed_number(ui).filter(|_| typed)
+}
+
+/// [`text_number`] of a feed field, in mm/min. A feed that nobody gave has no number to come
+/// back to (#9636): what the user reads and commits is the feed, not the number behind it.
+pub(super) fn feed_of_text(ui: &mut Ui, u: Unit, draw: impl FnOnce(&mut Ui)) -> Option<f64> {
+    text_number(ui, draw).map(|n| if u == Unit::Millimeters { n } else { units::from_display(n, u) })
 }
 
 fn plain_drag(ui: &mut Ui, v: &mut f64) -> egui::Response {
@@ -311,15 +329,20 @@ pub(super) fn combo_with_missing(ui: &mut Ui, id: &str, idx: &mut usize, names: 
     let before = *idx;
     if *idx >= names.len() {
         let label = missing.or_else(|| names.last().copied()).unwrap_or("");
-        let mut r = egui::ComboBox::from_id_salt(id).width(CTRL_W).selected_text(label).show_ui(ui, |ui| {
-            for (i, n) in names.iter().enumerate() {
-                ui.selectable_value(idx, i, *n);
-            }
+        // As wide as the kit's dropdown, and with the whole list. A text that is cut shows in full on a hover.
+        let text = ui.painter().layout_no_wrap(label.to_owned(), egui::TextStyle::Button.resolve(ui.style()), ui.visuals().text_color()).size().x;
+        let mut r = super::layout::dropdown(ui, CTRL_W, |ui, w| {
+            let combo = egui::ComboBox::from_id_salt(id).width(w).height(f32::INFINITY).truncate().selected_text(label);
+            combo.show_ui(ui, |ui| names.iter().enumerate().for_each(|(i, n)| { ui.selectable_value(idx, i, *n); })).response
         });
         if *idx != before {
-            r.response.mark_changed();
+            r.mark_changed();
         }
-        return super::layout::name_by_row(ui, r.response);
+        let room = r.rect.width() - ui.spacing().icon_width - ui.spacing().icon_spacing - 2.0 * ui.spacing().button_padding.x;
+        if text > room {
+            r = r.on_hover_text(label);
+        }
+        return super::layout::name_by_row(ui, r);
     }
     let mut pick = *idx;
     // In a card a dropdown fills the field column, as a field does.

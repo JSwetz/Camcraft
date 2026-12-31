@@ -102,6 +102,76 @@ fn a_form_mill_pilot_in_the_part_is_a_rotary_shank_hit() {
     a_buried_pilot_strikes_the_part("roundover", &Cutter::of(&t), 5.0);
 }
 
+/// The 6 mm ball with a flute of `flute_len` and a shank as wide as the cut.
+fn ball(flute_len: f64) -> Cutter {
+    Cutter { flute_len, shank_radius: 3.0, ..cutter() }
+}
+
+/// How much too small a depth reads on [`bar`]: an edge of its mesh is on top,
+/// and the nearest ray is half a cell (0.125 mm) beside it, on the side.
+fn beside_the_edge() -> f64 {
+    0.125 * (std::f64::consts::PI / 32.0).tan()
+}
+
+/// The heights over the tip that the shapes of `ball(flute_len)` take on the
+/// line `off` from the tool axis: those that cut, or those of a rapid.
+fn heights(flute_len: f64, off: f64, rapid: bool) -> Vec<(f64, f64)> {
+    use super::super::rotary_geom::shapes;
+    let v = shapes(&ball(flute_len).atoms(), Point3::ZERO, [0.0, 0.0, 1.0], if rapid { 1e-12 } else { flute_len }, 0.0);
+    let cuts = |flute: bool, carve: bool| rapid || flute && carve;
+    // The line starts 100 mm under the tip.
+    v.iter().filter(|(_, f, c)| cuts(*f, *c)).filter_map(|(s, ..)| s.interval([off, 0.0, -100.0], [0.0, 0.0, 1.0])).map(|(a, b)| (a - 100.0, b - 100.0)).collect()
+}
+
+/// #9852: only the part of a ball that is in the flute cuts. The rest is
+/// shank: it took away the stock that the shank rubs in.
+#[test]
+fn a_ball_takes_away_no_stock_over_the_end_of_its_flute() {
+    let top = |flute: f64, off: f64| heights(flute, off, false).iter().map(|h| h.1).fold(f64::NEG_INFINITY, f64::max);
+    for off in [0.0, 1.5, 2.9] {
+        assert!((top(3.18, off) - 3.18).abs() < 1e-9, "a flute over the middle of the ball, {off} from the axis: {}", top(3.18, off));
+    }
+    // A flute that ends under the middle: the cut goes up to its end, and
+    // beside the ball there nothing is cut.
+    assert!((top(2.0, 0.0) - 2.0).abs() < 1e-9, "{}", top(2.0, 0.0));
+    assert_eq!(top(2.0, 2.9), f64::NEG_INFINITY, "the ball is 2.83 mm wide at the end of the flute");
+    // The bottom of the ball is as it was.
+    let low = heights(3.18, 1.5, false).iter().map(|h| h.0).fold(f64::INFINITY, f64::min);
+    assert!((low - (3.0 - 6.75f64.sqrt())).abs() < 1e-9, "{low}");
+}
+
+/// #9852: a rapid cuts nothing, so each part of the tool counts.
+#[test]
+fn a_rapid_reads_the_whole_ball() {
+    for flute in [2.0, 3.18, 6.0] {
+        let whole = |h: &(f64, f64)| h.0.abs() < 1e-9 && (h.1 - 6.0).abs() < 1e-9;
+        assert!(heights(flute, 0.0, true).iter().any(whole), "flute {flute}: {:?}", heights(flute, 0.0, true));
+    }
+}
+
+/// #9852: the shank of a short ball rubs in the stock over the flute, and the
+/// finding says how much flute is missing.
+#[test]
+fn a_shank_over_a_flute_shorter_than_the_ball_is_a_hit() {
+    // The cut is 3.6 mm deep.
+    let w = hits(6.4, &ball(3.18));
+    let [Warning::ShankHit { part: false, short_mm, .. }] = w.as_slice() else { panic!("one shank finding: {w:?}") };
+    assert!((short_mm - (0.42 - beside_the_edge())).abs() < 0.001, "{short_mm}");
+    assert_eq!(hits(6.4, &ball(3.9)), vec![], "0.3 mm more flute than the cut needs");
+}
+
+/// #9852: a flute as long as the ball diameter has the whole ball in it, so
+/// its verdict is as before.
+#[test]
+fn a_flute_as_long_as_the_ball_diameter_cuts_with_the_whole_ball() {
+    let top = heights(6.0, 0.0, false).iter().map(|h| h.1).fold(f64::NEG_INFINITY, f64::max);
+    assert!((top - 6.0).abs() < 1e-9, "{top}");
+    assert_eq!(hits(4.1, &ball(6.0)), vec![], "5.9 mm deep");
+    let w = hits(3.9, &ball(6.0));
+    let [Warning::ShankHit { part: false, short_mm, .. }] = w.as_slice() else { panic!("6.1 mm deep: {w:?}") };
+    assert!((short_mm - (0.1 - beside_the_edge())).abs() < 0.001, "{short_mm}");
+}
+
 /// #3370 review: an outline frustum in the flute carves with its
 /// narrowest circle, as a bull nose carves with its flat: exact for a
 /// cylinder, never more than a slope cut. It is checked by its widest.
@@ -113,7 +183,7 @@ fn an_outline_frustum_carves_with_its_narrowest_circle() {
     let radii = |prof| {
         let at = Atom { z0: 0.0, z1: 4.0, prof, cap: false, seat: false };
         let v = shapes(&[at], Point3::ZERO, [0.0, 0.0, 1.0], 8.0, 0.0);
-        let r = |want: bool| v.iter().filter(|(_, f, c)| *f && *c == want).map(|(s, ..)| match s { Shape::Cyl { r, .. } | Shape::Sph { r, .. } => *r }).collect::<Vec<_>>();
+        let r = |want: bool| v.iter().filter(|(_, f, c)| *f && *c == want).map(|(s, ..)| match s { Shape::Cyl { r, .. } | Shape::Sph { r, .. } | Shape::Nose { r, .. } => *r }).collect::<Vec<_>>();
         (r(true), r(false))
     };
     assert_eq!(radii(Prof::Frus { r0: 3.0, k: 0.0 }), (vec![3.0], vec![3.0]), "a cylinder carves and is checked at its radius");

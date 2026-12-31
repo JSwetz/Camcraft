@@ -221,9 +221,10 @@ fn a_pair_past_the_soft_jaws_is_held_and_named() {
         let (mut j, pair) = soft_jaw_job(dy);
         let holds = holds(&j.world);
         assert_eq!(holds.len(), 1, "the soft-jaw pin, dy {dy}: {holds:?}");
-        assert!(holds[0].contains("in a jaw") && holds[0].contains(&pair), "the soft-jaw pin, dy {dy}: {}", holds[0]);
+        // The nearer face is that of the soft jaw, and the text names it (#9470).
+        assert!(holds[0].contains("in the soft jaw") && holds[0].contains(&pair), "the soft-jaw pin, dy {dy}: {}", holds[0]);
         let why = j.through_hole((0.0, 0.0), 15.5).expect_err("the soft-jaw pin: the post went through with the pair in a jaw");
-        assert!(why.contains("in a jaw"), "the soft-jaw pin, dy {dy}: {why}");
+        assert!(why.contains("in the soft jaw"), "the soft-jaw pin, dy {dy}: {why}");
     }
     // The same pair in the middle of the soft jaws carries the part: no finding.
     let (j, _) = soft_jaw_job(0.0);

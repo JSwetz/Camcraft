@@ -144,7 +144,7 @@ fn component_gauge_left_untouched_keeps_the_draft() {
     use super::tool_library_editor::click_window_button;
     let dir = lib_dir("5038-gauge");
     let mut h = shell(&dir);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(2);
     click_window_button(&mut h, crate::egui_app::tool_library_dialog::HOLDERS_PAGE);
     let lib = holder_library::find("BT40 Shrink 20 mm").expect("BT40 Shrink 20 mm");

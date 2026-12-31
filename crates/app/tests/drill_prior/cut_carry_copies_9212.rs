@@ -11,7 +11,7 @@ use super::*;
 
 /// A block of 100 x 40 x 30. With `trim` Setup1 cuts Y5 to Y20 away through the whole height, so a part of 25 is left. Setup2, active,
 /// takes that stock.
-fn trimmed(trim: bool) -> Doc {
+pub(super) fn trimmed(trim: bool) -> Doc {
     let mut d = Doc::new(30.0, None);
     let w = &d.world;
     d.history.execute(w, DeleteEntity::new(w, "part").expect("delete"));

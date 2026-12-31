@@ -102,7 +102,7 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
     // name stays the title row's words.
     let title = state.tool_use().map_or_else(|| TITLE.to_owned(), |(_, words)| format!("{TITLE} - {words}"));
     let window = Frame {
-        id: Id::unique("tool-library"),
+        id: super::super::panes::library_menu::window_id(super::super::panes::library_menu::Library::Tools),
         icon: "settings",
         title: &title,
         primary: &primary,

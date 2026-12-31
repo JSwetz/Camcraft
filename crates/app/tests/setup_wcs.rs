@@ -100,7 +100,7 @@ fn axis_words(nc: &str) -> Vec<(char, f64)> {
         .filter_map(|t| {
             let mut c = t.chars();
             let a = c.next()?;
-            if !matches!(a, 'X' | 'Y' | 'Z') {
+            if !matches!(a, 'X'..='Z') {
                 return None;
             }
             c.as_str().parse::<f64>().ok().map(|v| (a, v))
@@ -112,7 +112,7 @@ fn axis_words(nc: &str) -> Vec<(char, f64)> {
 fn shape(nc: &str) -> String {
     nc.split_whitespace()
         .map(|t| match t.chars().next() {
-            Some(a @ ('X' | 'Y' | 'Z')) if t[1..].parse::<f64>().is_ok() => a.to_string(),
+            Some(a @ ('X'..='Z')) if t[1..].parse::<f64>().is_ok() => a.to_string(),
             _ => t.to_string(),
         })
         .collect::<Vec<_>>()

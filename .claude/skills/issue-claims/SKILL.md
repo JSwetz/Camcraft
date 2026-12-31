@@ -120,8 +120,8 @@ takes it for code.
 2. Answer the open questions in issue comments: the research and the
    recorded decisions.
 3. File the sub-issues. Each has one `P*`, one `effort:*`, `area:*`,
-   `source:agent` (when an agent files it), a "Done means" line and "Part of
-   #N".
+   `source:agent` (when an agent files it), a "Done means" line, a section
+   `## Tests` (**Each issue names its tests**) and "Part of #N".
 4. Link the sub-issues from the umbrella issue.
 5. When each sub-issue is filed, remove `needs-research` and close the
    umbrella with a comment that names them. Do not keep it open: Pick must

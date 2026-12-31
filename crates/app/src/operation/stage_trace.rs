@@ -1,5 +1,5 @@
 //! The stage trace of one operation (#7534): the read-only data that the
-//! hidden "DEBUG Operation graph" pane draws. One node for each stage of the
+//! hidden Operation graph pane draws (View > Debug). One node for each stage of the
 //! path kernel (passes, cut order, tool load, depth cuts, linking, entry
 //! and exit) and one for each input (boundary, heights), with the wires of the data
 //! flow. A node shows one row for each port (`label: value`, see

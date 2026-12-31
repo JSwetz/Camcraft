@@ -126,6 +126,34 @@ pub(crate) fn user_dir(state: &mut State) -> Option<PathBuf> {
     state.machines_pane.user_dir.get_or_insert_with(store::user_dir).clone()
 }
 
+/// The catalogue as the app lists it: the shipped machines, the user
+/// machines folder `dir`, the files that the user loaded from elsewhere
+/// (#9427) and the document's own.
+pub(crate) fn catalogue(state: &State, dir: Option<&Path>) -> Vec<MachineEntry> {
+    library::enumerate_known(&state.world, dir, &state.session_prefs.library.machine_files)
+}
+
+/// The user loaded the machine file `path` (#9427): keep its path in the
+/// preferences, so that the library lists it in each later session, and star
+/// it when it is new. Not kept: a file of the browser's session (it has no
+/// path on disk), a file of the user machines folder (it is listed already)
+/// and a path that is not UTF-8 (the preferences could not name it).
+pub(crate) fn remember_file(state: &mut State, path: &Path) {
+    let Some(id) = path.to_str() else { return };
+    if !path.is_absolute() || camcraft_app::session_files::has_machine(path) {
+        return;
+    }
+    let dir = user_dir(state);
+    if dir.is_some() && path.parent() == dir.as_deref() {
+        return;
+    }
+    if state.session_prefs.library.remember_machine_file(id) {
+        state.session_prefs.library.star_machine(id);
+        state.machines_pane.list = None;
+        state.persist_prefs();
+    }
+}
+
 /// Make sure the catalogue is current: read once, and again when the
 /// document mounts a different machine. The Setup page's library list
 /// reads the same catalogue (#2358).
@@ -136,7 +164,7 @@ pub(crate) fn refresh(state: &mut State) {
     }
     if p.list.is_none() || p.listed_for != p.used.mounted {
         let dir = user_dir(state);
-        let list = Arc::new(library::enumerate_with(&state.world, dir.as_deref()));
+        let list = Arc::new(catalogue(state, dir.as_deref()));
         let p = &mut state.machines_pane;
         let old = p.list.take().or_else(|| p.last.take());
         p.selected = p.selected.zip(old).and_then(|(i, old)| followed(&old, i, &list));

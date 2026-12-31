@@ -190,7 +190,10 @@ fn a_closed_operation_draws_no_rectangle_and_no_ruler() {
     let mut state = contour();
     let inks: Vec<_> = height_planes(&state).into_iter().filter(|p| p.name != "Top").collect();
     state.close_operation_editor("P1");
-    assert_eq!(state.selected_operation().as_deref(), Some("P1"), "the deselect is still queued");
+    assert_eq!(state.selected_operation(), None, "Close lets it go in the same step");
+    // The frame of an older window: the page is closed, and the pick goes with the queue.
+    state.select(Some("P1"));
+    state.pending.push_back(CommandKind::Select(None));
     for _ in 0..2 {
         assert!(height_planes(&state).is_empty());
         assert!(crate::radial_view::height_labels(&state, 1.5).is_empty());

@@ -326,9 +326,9 @@ fn post_each(
     // otherwise each op's own mount's post (the scripts read above).
     let mut report = match explicit {
         Some((_, c)) => {
-            let voice = crate::post::dialect::work_voice(c).map_err(|e| format!("post engine: {}", e.shown()))?;
+            let voice = crate::post::dialect::script_voice(c).map_err(|e| format!("post engine: {}", e.shown()))?;
             let mut report = crate::posting::verification_report_by(world, &|_| voice);
-            // PR #5824 review: the opening traverse in THIS script's order.
+            report.add(GateProblemKind::RotaryTurn, crate::operation::rotary_turn_law::script_problems(world, &|_| Some(c.to_owned()))); // #9876; #5824: then its traverse order
             report.add(GateProblemKind::DoNotTouch, crate::operation::avoid::script_avoid_problems(world, &|_| Some(c.to_owned())));
             report
         }
@@ -375,7 +375,7 @@ fn post_each(
         // #3596: an EXAMPLE condition row is a notice, not blocking.
         let bake = super::wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, mount_post, Some(&cps));
         let (warnings, warning_kinds) =
-            super::gate_kind::posted_warnings(super::post_mismatch_warning(&mount.machine.1, mount_post, &cps), out.notices, bake, crate::chip_pair::warning_texts(world, Some(&own_names)), crate::seat_check::said(world, &mount.setups), crate::fixture_clearance::warnings_for_setups(world, &mount.setups), crate::posting_mesh_judged::texts(world, &report, &mount.setups), [crate::tool_body::drill_chuck::texts(world, Some(&own_names)), crate::setup_stock_copy::texts(world, Some(&own_names)), crate::operation::empty_block::texts(world, Some(&own_names))]);
+            super::gate_kind::posted_warnings(super::post_mismatch_warning(&mount.machine.1, mount_post, &cps), out.notices, bake, crate::chip_pair::warning_texts(world, Some(&own_names)), crate::seat_check::said(world, &mount.setups), crate::fixture_clearance::warnings_for_setups(world, &mount.setups), crate::posting_mesh_judged::texts(world, &report, &mount.setups), [crate::tool_body::drill_chuck::texts(world, Some(&own_names)), crate::setup_stock_copy::texts(world, Some(&own_names)), crate::operation::empty_block::texts(world, Some(&own_names)), report.one_piece.texts(Some(&own_names))]);
         files.push(PostedMount {
             path,
             mount,

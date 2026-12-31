@@ -7,9 +7,12 @@
 use super::path::Start;
 use super::{CircularV2Job, refuse};
 use crate::geo2d::Point2;
+use crate::geometry::Point3;
 use crate::machining2d::face::GenError;
 use crate::machining2d::{Band, CircularParams, Obstacle};
 use crate::plunge_law::CORE;
+use camcraft_sim::fixture::FIXTURE_HIT_TOL;
+use camcraft_sim::fixture_mesh::FixtureMesh;
 
 /// The first band above the flute that is wider than the cutter and goes down to the stock beside the hole when the tip is
 /// at `tip`, with the top of that stock: contact counts, as in the shared shank law. The stock is taken as solid up to the
@@ -51,9 +54,41 @@ pub(super) fn in_reach<'b, 'o>(flute: &'b Band, bands: &'b [Band], obstacles: &'
     })
 }
 
+/// The first fixture in reach whose box is not proved clear of one upright band about the hole (#9021).
+/// `place` is the hole axis, the tip and the reach of the tool centre. `hole` is the hole radius and the
+/// height of the band above the tip. A missing or open mesh is no proof: the box stays.
+pub(super) fn standing<'b, 'o>(
+    flute: &'b Band,
+    bands: &'b [Band],
+    obstacles: &'o [Obstacle],
+    meshes: &[(&str, &FixtureMesh)],
+    place: (Point2, f64, f64),
+    hole: (f64, f64),
+) -> Option<(&'b Band, &'o Obstacle)> {
+    let (at, tip, rc) = place;
+    obstacles.iter().find_map(|o| {
+        let (b, _) = in_reach(flute, bands, std::slice::from_ref(o), at, tip, rc)?;
+        (!band_clear(meshes, &o.who, at, tip, hole.0, hole.1)).then_some((b, o))
+    })
+}
+
+/// The named closed mesh proves the upright band clear: it does not meet the band, and the band is not inside the solid.
+fn band_clear(meshes: &[(&str, &FixtureMesh)], who: &str, at: Point2, tip: f64, hole_r: f64, up: f64) -> bool {
+    let Some((_, mesh)) = meshes.iter().find(|(name, _)| who == format!("fixture '{name}'")) else { return false };
+    if !(at.x.is_finite() && at.y.is_finite() && tip.is_finite() && hole_r.is_finite() && hole_r >= 0.0 && up.is_finite()) {
+        return false;
+    }
+    let hi = up.max(0.0);
+    let p = Point3::new(at.x, at.y, tip);
+    if mesh.band_meets(p, p, 0.0, hi, hole_r, FIXTURE_HIT_TOL) {
+        return false;
+    }
+    !mesh.contains(p) && !mesh.contains(Point3::new(at.x, at.y, tip + 0.5 * hi))
+}
+
 /// No fixture stands in the reach of the tool.
 pub(super) fn steel(p: &CircularParams, job: &CircularV2Job<'_>, rc: f64) -> Result<(), GenError> {
-    let hit = job.flute.as_ref().and_then(|f| in_reach(f, job.bands, job.obstacles, p.center, p.bottom_z, rc));
+    let hit = job.flute.as_ref().and_then(|f| standing(f, job.bands, job.obstacles, job.meshes, (p.center, p.bottom_z, rc), (p.radius, p.clearance_z - p.bottom_z)));
     match hit {
         Some((b, o)) => Err(refuse(&format!("cannot keep the {} (Ø{:.1}) off the {}: it stands in the reach of the tool", b.name, 2.0 * b.r, o.who))),
         None => Ok(()),

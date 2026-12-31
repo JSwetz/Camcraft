@@ -2,13 +2,14 @@
 //! rotary axis A (`assets/machines/doosan-dnm.mch`). A turning A is
 //! unclamped (`M11`), returned (`G00 A0.`), and clamped (`M10`) in three
 //! separate consecutive blocks before any tool change or X/Y traverse,
-//! for both normal (`[1, 0, 0]`) and reversed (`[-1, 0, 0]`) A axes.
+//! under both sign conventions. #9870: on a control with no RTCP the post
+//! refuses the tilted section by name, so there is no lean to return from.
 //!
 //! Provenance: DN Solutions DNM manual (M10/M11 rotary brake), RS-274
 //! modal rotary words, and our own `doosan-dnm.mch` / `doosan-dnm.cps`.
 //!
 //! Gate map: covers assets/posts/doosan-dnm.cps (`uprightAfterTilt`,
-//! `rotariesToZero`, `reversedLoneXRotary`), assets/machines/doosan-dnm.mch.
+//! `rotariesToZero`, `tilt`), assets/machines/doosan-dnm.mch.
 
 use super::{dump_of, is_motion, read, upright_path, word, Toolpath};
 use camcraft_post::machine::parse_mch;
@@ -29,8 +30,8 @@ fn rotary_part(v: &mut Value) -> Option<&mut Value> {
     }
 }
 
-/// Build the mirrored `doosan-dnm.mch` machine. When `rtcp` is `Some(false)`,
-/// configures 4-axis indexing mode with the stated A direction and sign convention.
+/// Build the mirrored `doosan-dnm.mch` machine with the stated `rtcp`
+/// (`None`: not stated), A direction and sign convention.
 fn doosan_lone_a_machine(rtcp: Option<bool>, direction: f64, conv: Option<&str>) -> Value {
     let mut raw: Value = serde_json::from_str(&read(MCH)).expect("doosan-dnm.mch parses as json");
     let rot = rotary_part(&mut raw["kinematics"]["default"]["parts"]).expect("A rotary in doosan-dnm.mch");
@@ -134,25 +135,28 @@ fn doosan_lone_a_unclamps_returns_and_clamps_after_tilted_section() {
 }
 
 #[test]
-fn doosan_non_rtcp_lone_a_returns_in_order_for_normal_and_reversed_axis() {
-    for (dir, conv, expected_a) in [
-        (1.0, "tool_rh", 30.0),
-        (1.0, "table_rh", -30.0),
-        (-1.0, "tool_rh", -30.0),
-        (-1.0, "table_rh", 30.0),
-    ] {
-        let mch = doosan_lone_a_machine(Some(false), dir, Some(conv));
+fn doosan_lone_a_returns_in_order_under_each_sign_convention() {
+    for (conv, expected_a) in [("tool_rh", 30.0), ("table_rh", -30.0)] {
+        let mch = doosan_lone_a_machine(Some(true), 1.0, Some(conv));
         for tool in [1, 2] {
             for retract in ["G28", "G53"] {
                 let out = post_tilted_then_upright(&mch, tool, retract);
-                assert_lone_a_return_order(
-                    &out,
-                    expected_a,
-                    tool,
-                    retract,
-                    &format!("dir={dir} {conv} tool={tool} {retract}"),
-                );
+                assert_lone_a_return_order(&out, expected_a, tool, retract, &format!("{conv} tool={tool} {retract}"));
             }
         }
+    }
+}
+
+#[test]
+fn doosan_non_rtcp_lone_a_refuses_the_tilted_section_for_normal_and_reversed_axis() {
+    for (dir, conv) in [(1.0, "tool_rh"), (1.0, "table_rh"), (-1.0, "tool_rh"), (-1.0, "table_rh")] {
+        let mch = doosan_lone_a_machine(Some(false), dir, Some(conv));
+        let out = post_tilted_then_upright(&mch, 2, "G28");
+        let prog = &out.program;
+        assert_eq!(out.warnings.len(), 1, "dir={dir} {conv}: {:?}\n{prog}", out.warnings);
+        for text in ["operation LeanA1", "no tool tip control"] {
+            assert!(out.warnings[0].contains(text), "dir={dir} {conv}, {text}: {:?}", out.warnings);
+        }
+        assert!(!prog.lines().any(|l| word(l, 'A').is_some()), "dir={dir} {conv}: no A word:\n{prog}");
     }
 }

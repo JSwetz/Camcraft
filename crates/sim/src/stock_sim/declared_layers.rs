@@ -83,11 +83,55 @@ fn body_layers(facets: &[Triangle], xs: &[f64], ys: &[f64]) -> Vec<Layer> {
     let met = surfaces(facets, xs, ys);
     let mut out: Vec<Layer> = Vec::new();
     for column in met.chunk_by(|a, b| a.0 == b.0) {
-        let turns = turns(column);
-        if turns.len().is_multiple_of(2) && turns.iter().enumerate().all(|(i, t)| t.2 == (i % 2 == 0)) {
-            out.extend(turns.as_chunks::<2>().0.iter().map(|[top, bottom]| (top.0, top.1, bottom.1)));
+        if let Some(layers) = in_turn(column) {
+            out.extend(layers);
         } else if let (Some(top), Some(bottom)) = (column.first(), column.last()) {
             out.push((top.0, top.1, bottom.1));
+        }
+    }
+    out
+}
+
+/// The layers of one column of a closed body; `None` where its surfaces do not go in and out in turn.
+fn in_turn(column: &[Surface]) -> Option<Vec<Layer>> {
+    let turns = turns(column);
+    let ok = turns.len().is_multiple_of(2) && turns.iter().enumerate().all(|(i, t)| t.2 == (i % 2 == 0));
+    ok.then(|| turns.as_chunks::<2>().0.iter().map(|[top, bottom]| (top.0, top.1, bottom.1)).collect())
+}
+
+/// The layers that are surely solid, by column and the highest first, for a proof that needs material (#9331): the strict side is
+/// here to read less. Each of the closed `bodies` is read with its own winding. A height counts where one body alone has it: a body
+/// in another one can be the skin of a cavity, and its winding does not tell. A column that a body does not go in and out of in turn
+/// has no layer.
+pub(super) fn sure_layers(bodies: &[Vec<Triangle>], xs: &[f64], ys: &[f64]) -> Vec<Layer> {
+    let mut unknown = vec![false; xs.len() * ys.len()];
+    // A column, a height, and if a layer opens there, seen from the top down.
+    let mut ends: Vec<Surface> = Vec::new();
+    for body in bodies {
+        for column in surfaces(body, xs, ys).chunk_by(|a, b| a.0 == b.0) {
+            match in_turn(column) {
+                Some(layers) => ends.extend(layers.iter().flat_map(|l| [(l.0, l.1, true), (l.0, l.2, false)])),
+                None => column.iter().for_each(|s| unknown[s.0] = true),
+            }
+        }
+    }
+    ends.retain(|e| !unknown[e.0]);
+    // At one height, a layer closes before the next one opens.
+    ends.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)).then(a.2.cmp(&b.2)));
+    let mut out: Vec<Layer> = Vec::new();
+    for column in ends.chunk_by(|a, b| a.0 == b.0) {
+        let mut deep = 0_usize;
+        for pair in column.windows(2) {
+            deep = if pair[0].2 { deep + 1 } else { deep.saturating_sub(1) };
+            let (k, top, bottom) = (pair[0].0, pair[0].1, pair[1].1);
+            if deep != 1 || top <= bottom {
+                continue;
+            }
+            match out.last_mut().filter(|l| l.0 == k && l.2 - top <= UNDER) {
+                // Two bodies that stand on each other.
+                Some(over) => over.2 = bottom,
+                None => out.push((k, top, bottom)),
+            }
         }
     }
     out
@@ -106,7 +150,7 @@ fn past(mut top: f64, bottom: f64, held: &[Layer]) -> Option<f64> {
 }
 
 /// A column, and the top and the bottom of one solid layer in it.
-type Layer = (usize, f64, f64);
+pub(super) type Layer = (usize, f64, f64);
 
 /// A column, the Z of one surface in it, and if that surface faces up.
 type Surface = (usize, f64, bool);
@@ -126,7 +170,7 @@ fn surfaces(facets: &[Triangle], xs: &[f64], ys: &[f64]) -> Vec<Surface> {
 
 /// The solid layers of `facets` with all their surfaces in one list, by column,
 /// and the highest first.
-fn layers(facets: &[Triangle], xs: &[f64], ys: &[f64]) -> Vec<Layer> {
+pub(super) fn layers(facets: &[Triangle], xs: &[f64], ys: &[f64]) -> Vec<Layer> {
     let mut out: Vec<Layer> = Vec::new();
     let mut open: Option<(usize, f64)> = None;
     for (k, z, up) in surfaces(facets, xs, ys) {

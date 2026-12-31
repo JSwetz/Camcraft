@@ -123,7 +123,8 @@ skill and this layer disagree, this layer is correct.
      two counted reviews by different agents on that head, and its targeted
      heavy step where "Heavy lanes at review" gives it one (**Review
      tier**). A gate of **Quick gate takeover** counts as the author's
-     quick gate.
+     quick gate. Each PR that merges to `main` outside a train also has a
+     green **Wide run** on its final head.
   5. Its kind can merge now (**When PRs merge**). These merges wait:
      - A PR with a new dependency, a `build.rs`, a `.cargo/` directory at
        any depth, a toolchain file or a scripts change carries
@@ -138,6 +139,9 @@ skill and this layer disagree, this layer is correct.
      - While the coordinator group is on, a `Council:` line that counts
        decides each of these merges in place of the maintainer (**Council
        stands in**, **Council record**).
+     - A PR that changes how a page, a card, the ribbon or the Browser of the
+       app looks or is laid out waits for the OK of a UI owner (**UI owners
+       see the look**). A `Council:` line does not replace this OK.
      - A safety PR and a `P1` PR are not on this list: they do
        not wait for the maintainer (#7963). They merge only with the
        review, the audit where **Review audit** asks for it, the batch rule
@@ -151,6 +155,21 @@ skill and this layer disagree, this layer is correct.
   6. **Red main hold**, **Post-merge hold** and **Merge batches are small**
      permit it. A **Maintainer bulk merge** line in force lifts only the
      parts of the last two that it names.
+- **UI owners see the look.** The design of `docs/ui/design.md` and
+  of #8719 are followed (the maintainer on #4245,
+  28 Dec 2026). The UI owners are the accounts `qsmits` and `sn3ro`.
+  - A PR that changes the look or the layout merges only with a comment or
+    a review of a UI owner that says `UI look: OK` and names the current
+    head. After a push of class SAME or MECHANICAL the OK stays. The OK is
+    not a counted review and replaces none.
+  - The comment names its agent (**Each record names its agent**). A UI
+    owner writes this line on its own PR too.
+  - The fix of a red `main` does not wait, and a fix that is linked to a `P1`
+    or `P2` issue does not wait. The merger reads the link as **Review tier**
+    reads a `P1` PR. The merger asks a UI owner to look after the merge, and a
+    fault in the look gets an issue.
+  - A PR that changes no look and no layout needs no OK. In doubt, the
+    merger asks a UI owner, and the PR waits for the answer.
 - **Red main hold.** While an issue `main is red` is open, only the fix of
   it merges to `main`. The merger reads the open issues itself: `gh issue
   list --state open --search "main is red in:title"`. An answer of the
@@ -336,7 +355,7 @@ skill and this layer disagree, this layer is correct.
   label and records his words (**The maintainer's word**). It does this in
   the same turn, before it tells a peer and before it ends a `HOLD` or a
   `FREEZE`. While the coordinator group is on, a `Council:` line with all
-  votes and 24 hours can end a hold of the maintainer from before the
+  votes and 20 minutes can end a hold of the maintainer from before the
   start line of the group (**Council stands in**).
 - **Merge queue.** With the queue (**Review slots**), the merger enters the
   PRs in the order of `cargo xtask merge-plan` and merges only the entry
@@ -378,7 +397,8 @@ skill and this layer disagree, this layer is correct.
   does not ride, a wave 2 PR, and each PR when no train can be built,
   merge one by one, as **Merge batches are small** and **Refresh only at
   merge time** say.
-  - No test suite runs on a train. Each rider has its counted review, and
+  - One **Wide run** is made on the head of each train, before the merge.
+    No other suite runs on a train: each rider has its counted review, and
     the post-merge run tests the train on `main`.
   - A train gives a rider no right. Each rule of "Merge law" stays for each
     rider, and a merge that waits for the maintainer stays his.
@@ -439,6 +459,25 @@ skill and this layer disagree, this layer is correct.
     rider moves after the build, the train does not merge (**Train
     merge**). If it moves after the last read, the new commits are class
     NEW CODE on that PR, and the PR stays open after the train merge.
+- **Wide run** (#3557). It is `cargo xtask gate quick --wide --base
+  origin/main` (**Wide plan**), one time, on the exact head of the train.
+  - The builder of the train runs it, or orders an agent to run it, on a
+    free runner or host (**The host decides its builds**).
+  - Each PR that merges to `main` outside a train gets the same run on its
+    final head, before its merge: one by one, in a batch, or a breaking PR
+    alone, of each level. Its author runs it, or the agent of a **Quick
+    gate takeover**, or an agent that the merger orders. A later head
+    needs a new run.
+  - When the plan of the quick gate on that exact head has no `NOT RUN`
+    line, the two plans are the same. Then the green quick gate record of
+    that head is the record of the Wide run.
+  - Its record is a comment on the train PR, or on the PR that merges
+    outside a train: the full head sha, the table of the steps and the `Agent:`
+    line. It is not a review.
+  - A red step stops the merge. The rider that caused it leaves the train,
+    and the builder builds a new train, as for a finding of the **Train
+    check**. A new train gets a new run.
+  - The post-merge run does not change.
 - **Train check.** One agent checks the train PR. It did not build the
   train, and it wrote no commit of a rider. It holds a review slot of the
   train PR (**Review slots**). The check is the counted review of the train
@@ -461,6 +500,8 @@ skill and this layer disagree, this layer is correct.
      and the targeted heavy step of each `P1` rider that "Heavy lanes at
      review" gives one. Each step runs one time, on the train head. The
      named mutation stays in the review of each rider.
+  5. The record of the **Wide run** on the train head, green. The agent
+     reads it and does not run it again.
   - The check runs no other test. "Not run" is never a pass for a row.
   - A finding against a rider is a change request on that PR (**An open
     change request wins**). The builder builds a new train without it.

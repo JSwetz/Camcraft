@@ -20,57 +20,14 @@ use egui::Ui;
 
 use camcraft_app::{setup, setup_mount};
 
-use crate::state::{CommandKind, SetupPage, State};
+use crate::state::{CommandKind, State};
 
 use super::pages;
-
-/// Draw the page of `name`'s `page` node (`""` - the implicit context).
-pub(super) fn page(ui: &mut Ui, state: &mut State, name: &str, page: SetupPage) {
-    let ctx = (!name.is_empty()).then_some(name);
-    let title = ctx.unwrap_or("Setup");
-    match page {
-        SetupPage::Settings => {
-            ui.heading(title);
-            ui.separator();
-            super::setup_settings_page::settings_page(ui, state, ctx);
-        }
-        SetupPage::Machine => {
-            // #6570: machine selection and setup live in the Machines
-            // window. `actions::target` opens it for this node, so Properties
-            // never shows a machine control; this line is the safe fallback.
-            ui.heading(format!("Machine - {title}"));
-            ui.separator();
-            ui.label(super::machines_window::IN_WINDOW);
-        }
-        SetupPage::Post => {
-            // #6571: post selection and setup live in the Post process
-            // window. `actions::target` opens it for this node, so
-            // Properties shows no post control; this is the safe fallback.
-            ui.heading(format!("Post - {title}"));
-            ui.separator();
-            ui.label(super::post_process_window::IN_WINDOW);
-        }
-        SetupPage::Fixtures => {
-            ui.heading(format!("Fixtures - {title}"));
-            ui.separator();
-            if editable(ui, state, ctx) {
-                pages::fixtures_section(ui, state, ctx);
-            }
-        }
-        SetupPage::Tools => {
-            ui.heading(format!("Tool list - {title}"));
-            ui.separator();
-            super::tool_list_page::tool_list_page(ui, state, ctx);
-        }
-    }
-}
 
 fn hint(ui: &mut Ui, key: &str, words: &str) {
     solidcraft_ui_kit::text(ui, words, solidcraft_ui_kit::Text::Note(key));
 }
 
-/// Whether `ctx` is the active setup (or the implicit one): the pages
-/// that edit the mounted steel draw their editors only then.
 /// #6570: the body of the Machines window for setup `ctx`: the setup's own
 /// machine page, then its rotary and trunnion sections. Same widgets and
 /// commands as the page that stood in Properties before; only the host moved.
@@ -100,7 +57,9 @@ pub(super) fn not_active_warning(ui: &mut Ui, name: &str) {
     solidcraft_ui_kit::status_line(ui, &format!("{name} is not the active setup - activate it to edit its machine, post and fixtures."), solidcraft_ui_kit::StatusTone::Warning);
 }
 
-fn editable(ui: &mut Ui, state: &mut State, ctx: Option<&str>) -> bool {
+/// Whether `ctx` is the active setup (or the unnamed one): the pages that edit
+/// the mounted machine and the stock draw their editors only then.
+pub(super) fn editable(ui: &mut Ui, state: &mut State, ctx: Option<&str>) -> bool {
     let Some(name) = ctx else {
         return true;
     };
@@ -206,14 +165,6 @@ pub(super) fn target_line(word: &str, name: &str, own: bool) -> String {
         format!("A {word} picked here is used by every setup without a {word} of its own.")
     }
 }
-
-/// The active-setup radio's words (#866: "furniture" was our in-code
-/// word for a setup's stock, WCS and fixtures - never a user's).
-/// The one pointer line to the browser's Fixtures and Tool list nodes, shared
-/// by the Setups page (no setups) and the implicit Settings page (#1197).
-pub(crate) const WORKHOLDING_POINTER: &str = "Fixtures and tools are under Setup in the browser, not on this page.";
-
-pub(crate) const ACTIVE_SETUP_LABEL: &str = "Active setup - new operations go into it, and the Stock and Work offset pages edit it";
 
 /// #6571: the body of the Post process window for setup `ctx`: the setup's
 /// own / document choice, the post picker, its options and the script

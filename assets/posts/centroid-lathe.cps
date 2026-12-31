@@ -218,7 +218,12 @@ function feedWordPerRev(fMmMin) {
     return null;
   }
   ensureFeedMode("G99");
-  return "F" + ffpr(f / sRpm);
+  var w = ffpr(f / sRpm);
+  if (Number(w) === 0) {
+    refuse("feed per revolution under the program's least increment (F0)");
+    return null;
+  }
+  return "F" + w;
 }
 
 function checkSpindleRunning(what) {

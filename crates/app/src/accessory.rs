@@ -183,7 +183,7 @@ impl Accessory {
                 d("height", "Height", height),
                 d("thickness", "Thickness", thickness),
                 d("length", "Length", length),
-                d("spacing", "Spacing (gap between them)", spacing),
+                d("spacing", "Gap (spacing)", spacing),
             ],
             Self::Block { length, width, height } => {
                 vec![d("length", "Length", length), d("width", "Width", width), d("height", "Height", height)]

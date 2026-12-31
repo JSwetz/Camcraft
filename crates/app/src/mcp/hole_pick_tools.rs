@@ -84,7 +84,8 @@ pub(super) fn store_params_with_source(
         Some(s) => EditOperationParams::with_source(env.session.world(), key, params, s),
         None => EditOperationParams::new(env.session.world(), key, params),
     }
-    .map_err(cmd_err)?;
+    .map_err(cmd_err)?
+    .beside_the_feeds();
     env.session.execute(cmd);
     Ok(())
 }

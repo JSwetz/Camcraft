@@ -53,10 +53,16 @@ pub(super) fn seen_word(world: &World, setup: &str, tagged: &[Steel]) -> Option<
 
 /// Two numbers that change with each size and choice of a fixture. The word itself
 /// is not one of them, and neither is the word that a gap is right (#8329:
-/// confirming a gap must not unconfirm a seat).
+/// confirming a gap must not unconfirm a seat), nor the record of what CamCraft placed.
 pub(super) fn sizes(def: &FixtureDef) -> [f64; 2] {
-    digest(&format!("{:?}", FixtureDef { hangs: None, gap_word: None, ..def.clone() }), None)
+    let words = format!("{:?}", FixtureDef { hangs: None, gap_word: None, fitted: None, ..def.clone() });
+    // A word of a file that is older than the record stands: the numbers are without its
+    // field, which is the last one. Only the end is cut, so no name of the user is read.
+    digest(&words.strip_suffix(NO_RECORD).map_or(words.clone(), |w| format!("{w} }}")), None)
 }
+
+/// The end of a fixture's words where its record is left out.
+const NO_RECORD: &str = ", fitted: None }";
 
 /// Two numbers that change with `words` and with a mesh.
 fn digest(words: &str, mesh: Option<&[Triangle]>) -> [f64; 2] {
@@ -133,4 +139,27 @@ pub(super) fn unless_held(s: &Scene, mut f: Finding, t: &Steel, holders: &[&Stee
         let what = format!("{}. By your word, something that is not in the model holds the part", f.what);
         Some(s.unchecked(&t.name, what))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{digest, sizes};
+    use crate::schema::FixtureDef;
+
+    /// A word that is in a file of before stands for the numbers of before: the record of
+    /// what CamCraft placed is not one of them, and no name is read as a part of it.
+    #[test]
+    fn a_word_of_an_older_file_stands() {
+        for name in ["Setup1", "B, fitted: false", "B, fitted: None }", "B, fitted: None"] {
+            let before = format!(
+                "FixtureDef {{ setup: Some({name:?}), fixed: true, vise: None, plate: PlateLink {{ plate: None, mount: None }}, \
+                 mod_jaw: None, accessory: None, profile: None, gap_word: None, hangs: None }}"
+            );
+            let fit = serde_json::from_str("{\"number\": {\"id\": 1}}").expect("a record");
+            for fitted in [None, Some(fit)] {
+                let def = FixtureDef { setup: Some(name.into()), fixed: true, fitted, ..FixtureDef::default() };
+                assert_eq!(sizes(&def), digest(&before, None), "{name}");
+            }
+        }
+    }
 }

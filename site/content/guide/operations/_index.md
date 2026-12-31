@@ -202,7 +202,7 @@ also show on [The Issues card](@/guide/getting-started/first-run.md).
 
 ## Checking
 
-- {{ <icon name="act-show-paths" /> }} **Paths** ({{ <icon name="act-hide-paths" /> }} when hidden) shows every cached toolpath at once.
+- {{ <icon name="act-show-paths" /> }} **All toolpaths** ({{ <icon name="act-hide-paths" /> }} when hidden) shows or hides the path of every operation at once.
 - {{ <icon name="act-simulate" /> }} **Simulate** plays the program against the stock. The playback card at
   the bottom of the view has back, play or pause and forward, a timeline
   with one named segment for each operation, the time, the speed, and

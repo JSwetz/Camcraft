@@ -73,7 +73,10 @@ pub(super) fn keep_in(ring: &Ring, fit: &mut TabFit, above: &[BandAbove], p: &Co
     if fit.keeps.is_empty() || !(ring.len > 0.0 && ring.len.is_finite()) || above.iter().all(|a| a.stands.is_empty()) {
         return;
     }
-    // A NaN distance reads as near a tab, and as off a cut.
+    // A NaN distance reads as not near a tab: poly_dist drops a NaN (it
+    // starts at infinity and uses f64::min) and gives infinity. No input
+    // reaches here with one: the guard above returns for a ring length
+    // that is not finite; the check in the rule stays a guard.
     let bands: Vec<(Lines, Lines)> = above.iter().map(|a| (Lines::new(&a.stands, d), Lines::new(&a.cuts, ON_CUT))).collect();
     let hit = |q: Point2| bands.iter().any(|(stands, cuts)| stands.any(q, |g| g.is_nan() || g < d - SLACK) && !cuts.any(q, |g| g <= ON_CUT));
     let forced = arcs_where(ring, ON_CUT, hit);
@@ -107,3 +110,7 @@ pub(super) fn fit_under(band: &PreparedBand, rz: &[f64], ring: &Ring, fit: &mut 
         ));
     }
 }
+
+#[cfg(test)]
+#[path = "tab_above_tests.rs"]
+mod tests;

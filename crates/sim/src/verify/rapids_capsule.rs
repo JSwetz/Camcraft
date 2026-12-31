@@ -31,6 +31,11 @@
 //! stop flag ([`crate::stop`]) ends the read early; the job is then refused as
 //! a whole, so the silent answer is never used as a verdict.
 //!
+//! Bar: a declared round that lies on its side has metal over its mesh and beside
+//! the outline. There [`super::rapids`] asks a second time with the bar as the
+//! stock ([`Ground::Bar`], #9421), beside the read of the outline and not in its
+//! place.
+//!
 //! Provenance: our own conservative rest-model geometry on the capsule
 //! sweep; no vendor material consulted.
 
@@ -40,13 +45,14 @@ use std::rc::Rc;
 use super::laws::{dist2_seg, dist2_segs};
 use super::probe::Cutter;
 use super::rest::{Cut, Rest};
+use super::round_bar::RoundBar;
 use super::slice_index::IndexedSlice;
 
 use crate::geo2d::{Point2, Region};
 
 /// Smallest quadtree half-side, mm; keeps leaf centers dense enough to hit
 /// any core wider than `2 * MIN_HALF` while capping work on tangent seams.
-const MIN_HALF: f64 = 0.01;
+pub(super) const MIN_HALF: f64 = 0.01;
 
 /// The squares that each rapid may need, whatever its length.
 const BASE_SQUARES: usize = 1 << 18;
@@ -59,27 +65,58 @@ const TOP_SQUARES: usize = 1 << 22;
 
 /// The most squares that a rapid of `len` mm may need. Past this the answer is a
 /// refusal, never a silent pass.
-fn max_squares(len: f64) -> usize {
+pub(super) fn max_squares(len: f64) -> usize {
     // The cast saturates, and a NaN gives 0.
     BASE_SQUARES.saturating_add((len * SQUARES_PER_MM) as usize).min(TOP_SQUARES)
 }
 
 /// The stop flag is read once for this many squares.
-const STOP_EVERY: usize = 256;
+pub(super) const STOP_EVERY: usize = 256;
 
-struct IslandView {
+pub(super) struct IslandView {
     slice: Rc<IndexedSlice>,
     edges: Vec<(Point2, Point2)>,
 }
 
-/// Returns `true` when the swept capsule of radius `d` along `a -> b` at
-/// height `low` contains an in-stock point where `rest.surface_before(q, i)`
-/// stands strictly above `low + cutter.lift_at(dist(q, a..b))`.
+/// The part islands that one read cut, by the height of the plane.
+pub(super) type Islands = HashMap<u64, Option<IslandView>>;
+
+/// The uncut stock that one read is asked about.
+#[derive(Clone, Copy)]
+pub(super) enum Ground {
+    /// The outline of the stock, up to the one top of the context.
+    Outline,
+    /// A round bar, up to its own height over each point (#9421).
+    Bar(RoundBar),
+}
+
+impl Ground {
+    /// The box around the stock, seen from +Z.
+    fn bounds(&self, outline: &Region) -> Option<(Point2, Point2)> {
+        match self {
+            Self::Outline => outline.bounds(),
+            Self::Bar(bar) => Some(bar.shadow()),
+        }
+    }
+
+    /// The top of the uncut stock over `p`; `None` in air.
+    fn top_at(&self, rest: &Rest, p: Point2) -> Option<f64> {
+        match self {
+            Self::Outline => rest.in_stock(p).then_some(rest.cx().stock_top_z),
+            Self::Bar(bar) => bar.top_at(p),
+        }
+    }
+}
+
+/// Returns `true` when the swept capsule of radius `d` along `a -> b` (the
+/// `way`) at height `low` contains a point of `ground` where the stock that the
+/// cuts before move `i` left stands strictly above
+/// `low + cutter.lift_at(dist(q, a..b))`.
 pub(super) fn uncut_in_capsule(
     rest: &Rest,
     cutter: &Cutter,
-    a: Point2,
-    b: Point2,
+    ground: Ground,
+    (a, b): (Point2, Point2),
     low: f64,
     d: f64,
     i: usize,
@@ -103,7 +140,7 @@ pub(super) fn uncut_in_capsule(
         return false;
     }
     let stock_region = cx.stock.unwrap_or(cx.region);
-    let Some((s_lo, s_hi)) = stock_region.bounds() else {
+    let Some((s_lo, s_hi)) = ground.bounds(stock_region) else {
         return false;
     };
     let x0 = (a.x.min(b.x) - d).max(s_lo.x);
@@ -140,9 +177,12 @@ pub(super) fn uncut_in_capsule(
     let root_cx = 0.5 * (x0 + x1);
     let root_cy = 0.5 * (y0 + y1);
     let cap_box = (Point2::new(x0, y0), Point2::new(x1, y1));
-    let mut islands: HashMap<u64, Option<IslandView>> = HashMap::new();
-    let Some(walls) = stock_walls(stock_region, a, b, d, Point2::new(root_cx, root_cy), root_half * std::f64::consts::SQRT_2)
-    else {
+    let mut islands: Islands = HashMap::new();
+    let walls = match ground {
+        Ground::Outline => stock_walls(stock_region, a, b, d, Point2::new(root_cx, root_cy), root_half * std::f64::consts::SQRT_2),
+        Ground::Bar(_) => Some(Vec::new()),
+    };
+    let Some(walls) = walls else {
         return false;
     };
     let mut stack = vec![(root_cx, root_cy, root_half, local, walls)];
@@ -168,16 +208,21 @@ pub(super) fn uncut_in_capsule(
             continue;
         }
 
-        // No wall of the stock comes into the square: it is all stock or all air.
-        let in_stock = rest.in_stock(p);
-        if !in_stock && walls.is_empty() {
+        let top = ground.top_at(rest, p);
+        // The stock in the square is not over `high`.
+        let high = match ground {
+            // No wall of the stock comes into the square: it is all stock or all air.
+            Ground::Outline => (top.is_some() || !walls.is_empty()).then_some(cx.stock_top_z),
+            Ground::Bar(bar) => bar.top_near(p, hd),
+        };
+        let Some(high) = high else {
             continue;
-        }
+        };
 
         let d_seg = d2_seg.sqrt();
-        if d_seg <= d && in_stock {
+        if let Some(top) = top.filter(|_| d_seg <= d) {
             let tip = low + cutter.lift_at(d_seg);
-            if tip < cx.stock_top_z {
+            if tip < top {
                 let cleared = highest(cuts, &chords, p, tip, r2)
                     .is_some_and(|c| cx.model.is_none_or(|f| !rest.island_holds(f, c.2, p, c.3)));
                 if rest.law_failed() {
@@ -194,7 +239,7 @@ pub(super) fn uncut_in_capsule(
         }
         let min_rho = (d_seg - hd).max(0.0);
         let min_tip = low + cutter.lift_at(min_rho);
-        if min_tip >= cx.stock_top_z {
+        if min_tip >= high {
             continue;
         }
         let whole = if r > hd { highest(cuts, &chords, p, min_tip, (r - hd) * (r - hd)) } else { None };
@@ -230,7 +275,7 @@ pub(super) fn uncut_in_capsule(
 }
 
 /// One edge of the stock outline.
-type Wall = (Point2, Point2);
+pub(super) type Wall = (Point2, Point2);
 
 /// The edges of `stock` that come into the disc of radius `reach` about `c`,
 /// or `None` where the whole capsule of radius `d` along `a -> b` is in air:
@@ -249,7 +294,7 @@ fn stock_walls(stock: &Region, a: Point2, b: Point2, d: f64, c: Point2, reach: f
 }
 
 /// The edges of `walls` that come into the disc of radius `reach` about `c`.
-fn walls_near(walls: &[Wall], c: Point2, reach: f64) -> Vec<Wall> {
+pub(super) fn walls_near(walls: &[Wall], c: Point2, reach: f64) -> Vec<Wall> {
     let reach = reach + 1e-9;
     walls.iter().copied().filter(|&(p, q)| dist2_seg(c, p, q) <= reach * reach).collect()
 }
@@ -258,13 +303,13 @@ fn walls_near(walls: &[Wall], c: Point2, reach: f64) -> Vec<Wall> {
 /// chords ascend in Z, and a part island only shrinks as Z rises, so where this
 /// cut leaves an island each deeper one does too. A 3D path has a plane of its
 /// own for almost each chord, and this reads one of them for each square.
-fn highest<'r>(cuts: &'r [Cut], chords: &[usize], p: Point2, tip: f64, reach2: f64) -> Option<&'r Cut> {
+pub(super) fn highest<'r>(cuts: &'r [Cut], chords: &[usize], p: Point2, tip: f64, reach2: f64) -> Option<&'r Cut> {
     chords.iter().rev().filter_map(|&k| cuts.get(k)).find(|c| c.2 <= tip && dist2_seg(p, c.0, c.1) <= reach2)
 }
 
 /// The piece of `a -> b` that holds the nearest point of each `q` with
 /// `dist(q, p) <= hd`: the nearest point on a segment moves no more than `q`.
-fn piece_near(a: Point2, b: Point2, p: Point2, hd: f64) -> (Point2, Point2) {
+pub(super) fn piece_near(a: Point2, b: Point2, p: Point2, hd: f64) -> (Point2, Point2) {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len = dx.hypot(dy);
     if len <= 0.0 {
@@ -280,7 +325,7 @@ fn piece_near(a: Point2, b: Point2, p: Point2, hd: f64) -> (Point2, Point2) {
 /// the whole `piece` of the rapid. The distance to a segment is convex, so the
 /// two ends decide. A point within `d` of the piece is then within `d + margin`
 /// of the cut: with `margin = r - d` the cut clears it.
-fn along_cut<'r>(cuts: &'r [Cut], chords: &[usize], tip: f64, piece: (Point2, Point2), margin: f64) -> Option<&'r Cut> {
+pub(super) fn along_cut<'r>(cuts: &'r [Cut], chords: &[usize], tip: f64, piece: (Point2, Point2), margin: f64) -> Option<&'r Cut> {
     if margin <= 0.0 {
         return None;
     }
@@ -289,13 +334,13 @@ fn along_cut<'r>(cuts: &'r [Cut], chords: &[usize], tip: f64, piece: (Point2, Po
 }
 
 /// True when no part island at `c.2` intersects the disc of radius `hd` about `p`.
-fn clear_of_island(
+pub(super) fn clear_of_island(
     rest: &Rest,
     c: &Cut,
     p: Point2,
     hd: f64,
     cap_box: (Point2, Point2),
-    islands: &mut HashMap<u64, Option<IslandView>>,
+    islands: &mut Islands,
 ) -> bool {
     let Some(f) = rest.cx().model else {
         return true;

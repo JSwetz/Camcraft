@@ -15,10 +15,10 @@ use std::hash::Hasher;
 
 use flecs_ecs::prelude::World;
 
-use super::{Entry, Segment, all_ahead, carry, passed};
-use crate::rest::ahead::digest_of;
+use super::{Chain, Entry, Segment, carry, chain_of_placed, passed};
+use crate::rest::ahead::{Ahead, all_ahead_placed, digest_of};
 use crate::stock_sim::route::blocks_differ;
-use crate::stock_sim::{Dexel, plan_ops, refuse_unjudged};
+use crate::stock_sim::{Dexel, TiltRead, active_folder_of, plan_placed_ops, refuse_unjudged};
 
 /// The setups that the stock of `setup` passes with the cuts of the program in
 /// them, from the block that it is made of, when a cut stands behind a clip, or
@@ -31,7 +31,7 @@ use crate::stock_sim::{Dexel, plan_ops, refuse_unjudged};
 fn cuts_behind_a_clip(world: &World, name: &str, setup: Option<&str>) -> Result<Option<Vec<Segment>>, String> {
     let in_program = |n: &str| crate::model::find_by_name(world, n).is_some_and(|e| !crate::active_program::is_suppressed(world, &e));
     let consumer = crate::setup::effective(world, setup);
-    let ahead = all_ahead(world, name, false).into_iter().filter(|a| a.cut && a.setup != consumer && in_program(&a.name)).collect();
+    let ahead = all_ahead_placed(world, name, false).into_iter().filter(|a| a.cut && a.setup != consumer && in_program(&a.name)).collect();
     let mut segments = passed(world, ahead, consumer);
     // While no clip counts, the own block of `start` is what stands.
     let (mut start, mut cut, mut behind_clip, mut refused) = (0, false, false, None);
@@ -112,6 +112,7 @@ pub fn clipped_digest(world: &World, name: &str, setup: Option<&str>) -> Option<
         if crate::operation::write_setup_stock(world, s.setup.as_deref(), &mut h).is_none() {
             h.write_u8(0xfe);
         }
+        write_pattern_places(world, &s.ops, &mut h);
     }
     Some(h.finish())
 }
@@ -119,22 +120,164 @@ pub fn clipped_digest(world: &World, name: &str, setup: Option<&str>) -> Option<
 /// The stock that the program sim enters `setup` with, where a cut or another
 /// block stands behind a clip; `None` as for [`clipped_digest`]. The walk starts
 /// on the block of the first segment, also when that setup cuts nothing.
+/// The cell resolves the cutters and `finest`: the radius of the probe that reads
+/// the height (#9266), or infinity.
+/// A law asks for the covering read of a tilted turn (#9351).
 ///
 /// # Errors
 /// Each refusal of the program sim.
-pub fn standing_stock(world: &World, name: &str, setup: Option<&str>) -> Result<Option<Dexel>, String> {
+pub fn standing_stock(world: &World, name: &str, setup: Option<&str>, finest: f64, read: TiltRead) -> Result<Option<Dexel>, String> {
     let Some(segments) = cuts_behind_a_clip(world, name, setup)? else { return Ok(None) };
     let into = segments.last().and_then(|s| s.setup.clone()).ok_or("no setup")?;
     let ops: Vec<_> = segments.iter().flat_map(|s| &s.ops).filter_map(|a| crate::model::find_by_name(world, &a.name).map(|e| (a.name.clone(), e))).collect();
-    let planned = plan_ops(world, &ops)?;
-    if planned.is_empty() && !ops.is_empty() {
+    let planned = plan_placed_ops(world, &ops)?;
+    if planned.is_empty() && !ops.is_empty() && !all_disabled_folders(world, &ops) {
         return Err("the simulation cuts no operation before this setup".into());
     }
     refuse_unjudged(&planned)?;
     let first = planned.first().map(|p| crate::setup::effective(world, p.setup.as_deref()));
     let end = first.and_then(|first| segments.iter().position(|s| s.setup == first)).map_or(segments.len(), |i| i + 1);
     let lead = segments.into_iter().take(end).map(|s| s.setup).collect();
-    carry::walk(world, &planned, lead, Some(&into), false)?.held.into_tops().map(Some)
+    carry::walk(world, &planned, lead, (Some(&into), read), false, finest)?.held.into_tops().map(Some)
+}
+
+/// The stock that would come into `setup` before `name` when another part lies in `from` (#9854): it starts on
+/// the block of `from`, and only the cuts from there on are in it. `None` without a cut in a setup before
+/// `from`: the program has nothing else to bring then.
+///
+/// # Errors
+/// Each refusal of the program sim.
+pub(crate) fn standing_from(world: &World, name: &str, from: &str, setup: &str, finest: f64) -> Result<Option<Dexel>, String> {
+    let names = crate::setup::names(world);
+    let at = |s: Option<&str>| names.iter().position(|n| Some(n.as_str()) == s);
+    let in_program = |a: &Ahead| crate::model::find_by_name(world, &a.name).is_some_and(|e| !crate::active_program::is_suppressed(world, &e));
+    let ahead: Vec<Ahead> = all_ahead_placed(world, name, false).into_iter().filter(|a| a.cut && a.setup.as_deref() != Some(setup) && in_program(a)).collect();
+    if !ahead.iter().any(|a| at(a.setup.as_deref()) < at(Some(from))) {
+        return Ok(None);
+    }
+    let later = ahead.iter().filter(|a| at(a.setup.as_deref()) >= at(Some(from)));
+    let ops: Vec<_> = later.filter_map(|a| crate::model::find_by_name(world, &a.name).map(|e| (a.name.clone(), e))).collect();
+    let planned = plan_placed_ops(world, &ops)?;
+    refuse_unjudged(&planned)?;
+    let first = planned.first().map_or_else(|| Some(setup.to_owned()), |p| crate::setup::effective(world, p.setup.as_deref()));
+    let mut lead = vec![Some(from.to_owned())];
+    if first.as_deref() != Some(from) {
+        lead.extend(crate::stock_sim::route::route(world, Some(from), first.as_deref()));
+    }
+    carry::walk(world, &planned, lead, (Some(setup), TiltRead::Exact), false, finest)?.held.into_tops().map(Some)
+}
+
+fn all_disabled_folders(world: &World, ops: &[(String, flecs_ecs::prelude::Entity)]) -> bool {
+    !ops.is_empty()
+        && ops.iter().all(|(name, _)| {
+            active_folder_of(world, name).is_some_and(|(_, def)| crate::pattern_folder::enabled_offsets(&def).is_empty())
+        })
+}
+
+fn write_pattern_places(world: &World, ops: &[Ahead], h: &mut std::hash::DefaultHasher) -> bool {
+    let pairs: Vec<_> = ops.iter().filter_map(|a| crate::model::find_by_name(world, &a.name).map(|e| (a.name.clone(), e))).collect();
+    let placed = crate::posting::pattern::placed_sections(world, &pairs);
+    let has_active_folder = pairs.iter().any(|(name, _)| active_folder_of(world, name).is_some());
+    let changed = placed.len() != pairs.len() || placed.iter().any(|(_, _, shifts)| shifts.as_slice() != [[0.0; 3]]);
+    if !has_active_folder && !changed {
+        return false;
+    }
+    h.write(b"pattern-places-9266");
+    for (name, _, shifts) in &placed {
+        h.write_usize(name.len());
+        h.write(name.as_bytes());
+        h.write_usize(shifts.len());
+        for s in shifts {
+            for v in s {
+                h.write_u64(v.to_bits());
+            }
+        }
+    }
+    for (name, e) in &pairs {
+        if let Some((_, def)) = active_folder_of(world, name) {
+            if let Some(why) = crate::pattern_folder::member_problem(world, name, e) {
+                h.write(why.as_bytes());
+            }
+            if crate::pattern_folder::enabled_offsets(&def).is_empty() {
+                h.write(b"no-enabled-copies-9266");
+            }
+        }
+    }
+    true
+}
+
+struct CarriedPlaced {
+    chain: Chain,
+    ahead: Vec<Ahead>,
+    ops: Vec<(String, flecs_ecs::prelude::Entity)>,
+}
+
+/// Carried stock bounds paired with its top-down dexel grid.
+pub type CarriedBody = (super::Bounds, Dexel);
+
+fn carried_placed_ops(world: &World, name: &str, setup: Option<&str>) -> Result<CarriedPlaced, String> {
+    let chain = chain_of_placed(world, name, setup)?;
+    if !chain.crosses() {
+        return Ok(CarriedPlaced { chain, ahead: Vec::new(), ops: Vec::new() });
+    }
+    let in_program = |n: &str| crate::model::find_by_name(world, n).is_some_and(|e| !crate::active_program::is_suppressed(world, &e));
+    let ahead: Vec<_> = chain
+        .ops()
+        .filter(|a| a.cut && !a.suppressed && in_program(&a.name))
+        .cloned()
+        .collect();
+    let ops = ahead
+        .iter()
+        .filter_map(|a| crate::model::find_by_name(world, &a.name).map(|e| (a.name.clone(), e)))
+        .collect();
+    Ok(CarriedPlaced { chain, ahead, ops })
+}
+
+/// The carried stock body entering `setup` before `name`, expanding active
+/// pattern-folder copies (#9266); `None` when no cuts precede it on the chain.
+/// The cell resolves the cutters and `tool_r`, as in `carried_stock_body`. The
+/// setup probe reads it, so a tilted turn is read exactly (#9351).
+///
+/// # Errors
+/// Each refusal of pattern placement expansion or program carry simulation.
+pub fn carried_placed_body(world: &World, name: &str, setup: Option<&str>, tool_r: f64, block: super::Bounds) -> Result<Option<CarriedBody>, String> {
+    let CarriedPlaced { chain, ops, .. } = carried_placed_ops(world, name, setup)?;
+    if ops.is_empty() {
+        return Ok(None);
+    }
+    let into = chain.segments.last().and_then(|s| s.setup.as_deref()).ok_or("no setup")?.to_owned();
+    let planned = plan_placed_ops(world, &ops)?;
+    if planned.is_empty() {
+        if all_disabled_folders(world, &ops) {
+            return Ok(None);
+        }
+        return Err("the simulation cuts no operation before this setup".into());
+    }
+    refuse_unjudged(&planned)?;
+    let first = planned.first().map(|p| crate::setup::effective(world, p.setup.as_deref()));
+    let end = first
+        .and_then(|first| chain.segments.iter().position(|s| s.setup == first))
+        .map_or(chain.segments.len(), |i| i + 1);
+    let lead = chain.segments.into_iter().take(end).map(|s| s.setup).collect();
+    let dex = carry::walk(world, &planned, lead, (Some(&into), TiltRead::Exact), false, tool_r)?
+        .held
+        .into_tops()?;
+    let bounds = super::bounds_in(&dex, block)
+        .ok_or_else(|| "setup-managed 'Probe work offset' has no verified incoming carried stock".to_owned())?;
+    Ok(Some((bounds, dex)))
+}
+
+/// Digest of active pattern placements on carried stock ahead of `name`,
+/// `None` when `clipped_digest` handles it or no cut ahead is patterned (#9266).
+pub fn carried_placed_digest(world: &World, name: &str, setup: Option<&str>) -> Option<u64> {
+    if cuts_behind_a_clip(world, name, setup).ok().flatten().is_some() {
+        return None;
+    }
+    let CarriedPlaced { ahead, .. } = carried_placed_ops(world, name, setup).ok()?;
+    let mut h = std::hash::DefaultHasher::new();
+    h.write(b"camcraft-carried-pattern-v1");
+    h.write_u64(digest_of(&ahead));
+    write_pattern_places(world, &ahead, &mut h).then(|| h.finish())
 }
 
 #[cfg(test)]

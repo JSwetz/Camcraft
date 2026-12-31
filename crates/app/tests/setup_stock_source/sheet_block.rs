@@ -236,6 +236,38 @@ fn the_sheet_has_the_block_that_is_taken_over_and_not_the_old_copy() {
     assert!(own.contains("entity   Setup2/Stock\n") && own.contains("Z 20.000") && own.contains("placed at"), "{own}");
 }
 
+/// #8681: Setup1 has no cut. Setup2 takes the stock over and has the only Face.
+/// The stock grid and the incoming stock start from the block of Setup1, the
+/// same block as `effective_stock_aabb`, not from the old copy.
+#[test]
+fn a_taken_over_stock_with_no_earlier_cut_starts_from_the_source_block() {
+    let (world, mut h) = turned(PLATE, [0.0; 3], false);
+    put(&world, &mut h, "Setup1", StockShape::Box { dx: 90.0, dy: 70.0, dz: 25.0 }, 10.0);
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+    add_face(&world, &mut h, "Face2", 16.5);
+    let eff = setup_stock::effective_stock_aabb(&world, Some("Setup2")).expect("source");
+    let (lo, hi) = camcraft_app::stock_sim::stock_bounds(&world, Some("Setup2")).expect("grid");
+    let inc = setup_stock::incoming(&world, "Setup2").expect("incoming");
+    let solid = camcraft_app::stock_sim::stock_grid(&world, Some("Setup2"), 2.0).expect("solid");
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-3;
+    let same = |a: [f64; 3], b: [f64; 3]| (0..3).all(|k| near(a[k], b[k]));
+    assert!(
+        same([lo.x, lo.y, lo.z], [eff.min.x, eff.min.y, eff.min.z]) && same([hi.x, hi.y, hi.z], [eff.max.x, eff.max.y, eff.max.z]),
+        "grid {lo:?}..{hi:?}, source {:?}..{:?}",
+        eff.min,
+        eff.max
+    );
+    assert!(
+        same(inc.min, [eff.min.x, eff.min.y, eff.min.z]) && same(inc.max, [eff.max.x, eff.max.y, eff.max.z]),
+        "incoming {:?}..{:?}, source {:?}..{:?}",
+        inc.min,
+        inc.max,
+        eff.min,
+        eff.max
+    );
+    assert!(near(solid.stock_z, eff.max.z), "solid top {}, source {}", solid.stock_z, eff.max.z);
+}
+
 /// An empty setup between, with an own older block: the simulation reads its top, and the
 /// sheet has the box of the simulation and says what it took from that block.
 #[test]

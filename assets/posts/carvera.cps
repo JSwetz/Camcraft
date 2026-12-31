@@ -67,7 +67,8 @@ declaredOptions = {
 // always posts to the same text (golden files depend on it).
 
 // ---------------------------------------------------------------- state
-var wcsWord = "G54";       // from the WorkOffset PARAM
+var wcsWord = "G54";
+var wcsAt = "";       // from the WorkOffset PARAM
 var wcsIndex = 1;          // the offset number wcsWord writes (#931)
 var sRpm = 0;              // spindle/T order follows the stream: PARAMs,
 var spindleWait = false;   // TOOL, SECTION - the preamble writes them
@@ -95,7 +96,7 @@ function trim(s) {
   return s === "-0" ? "0" : s;
 }
 function fu(v) { return has(v) ? trim(Number(v).toFixed(3)) : "0"; }
-function ff(v) { return has(v) && v > 0 ? String(Math.round(v)) : "0"; }
+function ff(v) { return has(v) && v > 0 ? trim(Number(v).toFixed(3)) : "0"; }  // #9426: the mm feed keeps three decimals, the step fu() writes for coordinates
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; } // integer word
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
 function fw(v) { return has(v) ? "F" + ff(v) : ""; }
@@ -410,6 +411,10 @@ function startPreamble() {
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
+  if (wcsAt && wcsAt !== wcsWord) {
+    msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no lift to a machine safe Z - post with \"One file per setup\"");
+  }
+  wcsAt = wcsWord;
   block(["G17", "G90", wcsWord]);
   planeG = 17;
   if (toolWait) {

@@ -75,7 +75,7 @@ pub(crate) fn browser_state(state: &State) -> Option<ChipState> {
 /// The Properties chip: the state of the open operation. `None` when the
 /// pane shows no operation.
 pub(crate) fn properties_state(state: &State) -> Option<ChipState> {
-    let UiTarget::Operation(name) = &state.ui_target else { return None };
+    let UiTarget::Operation(name) = state.target() else { return None };
     let w = &state.world;
     let e = model::find_by_name(w, name)?;
     let st = OperationState::read(state, &e);
@@ -92,7 +92,7 @@ pub(crate) fn properties_state(state: &State) -> Option<ChipState> {
 /// What the header strip of a folded pane that shows `tab` names besides
 /// its title (#5230, #5888): the open operation of Properties.
 pub(crate) fn subject(state: &State, tab: &Tab) -> Option<String> {
-    match (tab, &state.ui_target) {
+    match (tab, state.target()) {
         (Tab::Properties, UiTarget::Operation(name)) => Some(name.clone()),
         _ => None,
     }

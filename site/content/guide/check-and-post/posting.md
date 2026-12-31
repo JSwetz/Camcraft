@@ -21,7 +21,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 
 | Post choice | Script | Control | Supplied machine files |
 |---|---|---|---|
-| Fanuc | `fanuc.cps` | Fanuc milling | No control-specific file; generic `vmc.mch` and `3axis-vmc.mch` templates |
+| Fanuc | `fanuc.cps` | Fanuc milling | No control-specific file; generic `vmc.mch` template |
 | Haas | `haas.cps` | Haas milling | `haas-vf2.mch`, `haas-vf2-hrt210.mch`, `haas-vf2ss.mch`, `haas-vf2ssyt.mch`, `haas-mini-mill.mch`, `haas-dt1.mch`, `haas-dm1.mch`, `haas-vf7-classic.mch` |
 | Siemens 840D | `sinumerik.cps` | Siemens Sinumerik 840D | None dedicated |
 | Siemens 810M | `sinumerik-810m.cps` | Siemens Sinumerik 810M / WinNC 810M | `emco-vmc-200.mch` (EMCO VMC-200) |
@@ -39,7 +39,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Mach4 | `mach4.cps` | Mach4 Mill | None dedicated |
 | RichAuto DSP A11 | `richauto.cps` | RichAuto DSP A11 router | None dedicated |
 | Mach3 | `mach3.cps` | Mach3 Mill | Mach3-era templates: `tormach-pcnc770.mch`, `tormach-pcnc770-s3.mch`, `tormach-pcnc1100-s1.mch`, `tormach-pcnc1100-s2.mch`, `tormach-pcnc1100-s3.mch`; select the post manually and check the installed control |
-| Centroid CNC12 Mill | `centroid-mill.cps` | Centroid CNC12 / Acorn 3-axis mill (state: drafted; not verified on a machine) | None dedicated; generic `3axis-vmc.mch` template |
+| Centroid CNC12 Mill | `centroid-mill.cps` | Centroid CNC12 / Acorn 3-axis mill (state: drafted; not verified on a machine) | None dedicated; generic `vmc.mch` template |
 | Heidenhain Klartext | `heidenhain-klartext.cps` | iTNC 530, each NC software release that the dialect table knows, from 340422 (the Picomax has 340490-03), and TNC 640 (NC 34059x) on a manual tool change machine; an unknown release is refused | `fehlmann-picomax55.mch` |
 | Fanuc Lathe | `fanuc-lathe.cps` | Fanuc turning | No control-specific file; generic `lathe.mch` template |
 | Haas Lathe | `haas-lathe.cps` | Haas turning (`classic` and `ngc` variants; drafted, air cut required) | No control-specific file; generic `lathe.mch` template |
@@ -407,7 +407,7 @@ path in the label. Check this path when two scripts have similar names.
   A program near a pole, or one with a limited stroke, can therefore post
   different rotary words than before.
 - **AC trunnion datum:** a setup can state where its AC trunnion A pivot
-  stands and the point its work offset is set on (Setup > Machine; MCP
+  stands and the point its work offset is set on (Library > Machines…; MCP
   `set_setup_trunnion`). The Mach4 post writes the program from that datum,
   and a post that cannot read it is refused by name. One file refuses setups
   that share one work offset with different resolved datum shifts. The
@@ -486,8 +486,13 @@ program gets longer. The change is one undo step.
 
 ### Stops between setups
 
-For a setup-change stop, Haas, Mazak, Doosan DNM, Sinumerik, Heidenhain,
-grblHAL and TinyG lift Z and name the next setup before the M0 or M1.
+For a setup-change stop, Fanuc, Haas, Mazak, Doosan DNM, Siemens 840D,
+Heidenhain, Tormach, LinuxCNC, Mach3, Mach4, Grbl 1.1, grblHAL, FluidNC and
+TinyG lift Z and name the next setup before the M0 or M1. A post that knows
+no safe Z height writes no program and says why. For example, LinuxCNC with
+**Retract** set to None refuses a stop between two setups, because the
+control moves Z only at a tool change: choose G53, G28 or G30. For the same
+reason it refuses a tool that you load by hand: that tool gets no `M6`.
 Ordinary operation stops keep their existing behavior. Heidenhain uses the
 section's work clearance and refuses missing or unsafe clearance; it
 preserves a tip already above that height. Carvera refuses setup-change

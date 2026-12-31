@@ -226,7 +226,7 @@ fn every_bottom_toolbar_button_explains_its_action_on_hover() {
         (Nav::Iso, "Isometric view", "Look at the model from an isometric angle."),
         (Nav::Wire, "Wireframe", "Switch between shaded edges and wireframe."),
         (Nav::Display, "Display", "Open or close the menu of display modes and graphics."),
-        (Nav::Paths, "Toolpaths", "Show or hide all cached toolpaths."),
+        (Nav::Paths, "All toolpaths", "Show or hide the path of every operation."),
         (Nav::Axes, "World axes", "Show or hide the world origin axes."),
         (Nav::PickThrough, "Pick through", "Allow selection through the part."),
         (Nav::Move, "Move target", "Show handles to move the selected part or model group."),

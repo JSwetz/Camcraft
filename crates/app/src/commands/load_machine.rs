@@ -11,6 +11,7 @@ use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
+use crate::machine::library::{read_for_assign, MachineSource};
 use crate::machine::{self, Machine};
 use crate::post_source::{self, PostSource};
 use crate::schema::PostRef;
@@ -70,14 +71,12 @@ impl LoadMachine {
         })
     }
 
-    /// Read and parse a `.mch` file, then mount it. The refusal names
+    /// Read and validate a `.mch` file, then mount it. The refusal names
     /// the file: a machine that loads from nowhere is the silent wrong
-    /// answer wearing a setup change.
+    /// answer wearing a setup change. #9770: it is the catalogue's read,
+    /// so a stated limit that is not a number refuses, by its field.
     pub fn from_file(world: &World, path: &std::path::Path) -> Result<Self, CommandError> {
-        let text = crate::session_files::read_machine(path)
-            .map_err(|e| CommandError::Invalid(format!("machine file {}: {e}", path.display())))?;
-        let m = crate::machine::parse_mch(&text).map_err(|e| CommandError::Invalid(format!("{}: {e}", path.display())))?;
-        Self::new(world, path.display().to_string(), Some(m))
+        Self::from_catalogue(world, &MachineSource::File(path.to_path_buf()))
     }
 
     /// Mount a built-in machine from the shipped library (M3.3 stage
@@ -85,10 +84,9 @@ impl LoadMachine {
     /// mounting a different machine than the pane advertised. The
     /// mount path records the library, not a file that exists.
     pub fn builtin(world: &World, name: &str) -> Result<Self, CommandError> {
-        // #2282: the shipped file is read from disk; a missing one refuses by name.
-        let text = crate::posting::builtin_machine_text(name).map_err(CommandError::Invalid)?;
-        let m = crate::machine::parse_mch(text).map_err(CommandError::Invalid)?;
-        Self::new(world, crate::posting::builtin_path(name), Some(m))
+        // #2282: the shipped file is read from disk; a missing one refuses by
+        // name, and so does one whose text a person broke (#9770).
+        Self::from_catalogue(world, &MachineSource::builtin(name).map_err(CommandError::Invalid)?)
     }
 
     /// Mount a machine picked in the Machines pane's catalogue (#384)
@@ -98,9 +96,9 @@ impl LoadMachine {
     /// through the active setup's own machine when it owns one.
     pub fn from_catalogue(
         world: &World,
-        source: &crate::machine::library::MachineSource,
+        source: &MachineSource,
     ) -> Result<Self, CommandError> {
-        let (path, m) = crate::machine::library::read_for_assign(source).map_err(CommandError::Invalid)?;
+        let (path, m) = read_for_assign(source).map_err(CommandError::Invalid)?;
         Self::new(world, path, Some(m))
     }
 }

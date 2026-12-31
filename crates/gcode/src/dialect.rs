@@ -267,6 +267,13 @@ pub struct IndexedA {
 pub struct ParseOptions {
     /// The machine's indexed A axis (#5091). `None`: every A, B or C word is refused by line.
     pub indexed_a: Option<IndexedA>,
+    /// The axis of [`Self::indexed_a`] also turns while the tool moves (#2224): an A word is read
+    /// beside X, Y and Z on a `G0` or `G1` block, and `G93` is read. All axes of a block start and
+    /// end together, also in a rapid. Each section then states its [`ParsedSection::a_angles`],
+    /// and an A block is a motion, not an index.
+    ///
+    /// [`ParsedSection::a_angles`]: crate::types::ParsedSection::a_angles
+    pub continuous_a: bool,
     /// Machine M codes that move no axis (a clamp, a door, a conveyor signal).
     /// Each listed code on a block is kept as a [`crate::types::PassiveMEvent`] and moves nothing.
     /// A code that the parser reads itself, or M98/M99, is refused as a value.

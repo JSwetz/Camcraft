@@ -3,7 +3,7 @@
 //! options, the order of cuts, lead sizes - stand behind one "Advanced"
 //! fold at the end of their group, folded by default. They edit the same
 //! data; a fix or a search that names one of them opens the fold
-//! (`field_mark`, `field_find`).
+//! (`field_mark`, `field_find`), and so does a post that waits for one.
 //!
 //! Kit gap: the kit has no plain disclosure row; this one is composed of
 //! the kit's `disclosure` chevron and a caption, as the group header is.
@@ -56,7 +56,29 @@ pub(in crate::egui_app) fn fold(ui: &mut Ui, state: &mut State, sec: usize, draw
     // A search for one of its rows, or a fix that marks one, opens the fold.
     let wanted = super::super::layout::field_find::pending(&ctx).is_some_and(|l| labels.contains(&l))
         || labels.iter().any(|l| super::super::layout::field_mark::is(&ctx, l) || super::super::layout::field_mark::is(&ctx, &format!("{l} Z")));
+    // The post waits for the plunge feed of a slow tool (#9497): its row is not hidden then.
+    let wanted = wanted || (sec == SEC_FEEDS && waits_for_plunge(state));
     let mut open = wanted || ui.ctx().data(|d| d.get_temp::<bool>(key(sec))).unwrap_or(false);
+    if header(ui, open).on_hover_text(labels.join(", ")).clicked() {
+        open = !open;
+    }
+    ui.ctx().data_mut(|d| d.insert_temp(key(sec), open));
+    if open {
+        draw(ui, state, adv(sec));
+    }
+}
+
+/// Does the post wait for the plunge feed of the operation that is open?
+fn waits_for_plunge(state: &State) -> bool {
+    let open = state.op_ui.to_store().1;
+    let find = |name: &str| camcraft_app::model::find_by_name(&state.world, name);
+    let op = find(&state.op_ui.name).filter(|_| open.plunge_feed).and_then(|e| camcraft_app::model::operation_of(&state.world, &e));
+    op.and_then(|op| Some((find(&op.tool).and_then(|e| camcraft_app::model::tool_of(&state.world, &e))?, op)))
+        .is_some_and(|(tool, op)| camcraft_app::open_feeds::held(&state.world, &op, open, &tool).is_some())
+}
+
+/// The row of the fold: its chevron and its word. The setup page has the same one.
+pub(in crate::egui_app) fn header(ui: &mut Ui, open: bool) -> egui::Response {
     let h = ui.spacing().interact_size.y;
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::click());
     let painter = ui.painter_at(rect);
@@ -67,13 +89,7 @@ pub(in crate::egui_app) fn fold(ui: &mut Ui, state: &mut State, sec: usize, draw
     painter.text(egui::pos2(rect.left() + 18.0, rect.center().y), Align2::LEFT_CENTER, ADVANCED, font, ink);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ADVANCED));
     ui.ctx().accesskit_node_builder(resp.id, |b| b.set_expanded(open));
-    if resp.on_hover_text(labels.join(", ")).clicked() {
-        open = !open;
-    }
-    ui.ctx().data_mut(|d| d.insert_temp(key(sec), open));
-    if open {
-        draw(ui, state, adv(sec));
-    }
+    resp
 }
 
 /// Open the Advanced fold of every group (tests that read every row).

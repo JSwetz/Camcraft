@@ -39,6 +39,7 @@ mod rows;
 mod stated_travel;
 mod swing;
 pub mod tilt_chain;
+pub mod head_turn; // #9727
 pub use swing::{turns_work, work_length_refusals, WORK_LENGTHS};
 mod tooling;
 pub mod reservations;

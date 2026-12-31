@@ -51,7 +51,7 @@ fn plan(kind: Kind, entry: Entry3D, links: Links, max_ramp: Option<f64>, clearan
         links,
     };
     let holes = [HoleFacts { stands: 20.0, beside: vec![], open: 0.0 }];
-    let job = BoreV2Job { raw_top: 20.0, stock_bottom: 0.0, flute: Some(band("flute", 0.0, 22.0, 5.0)), bands: &[], max_ramp, holes: &holes, obstacles: &[] };
+    let job = BoreV2Job { raw_top: 20.0, stock_bottom: 0.0, flute: Some(band("flute", 0.0, 22.0, 5.0)), bands: &[], max_ramp, holes: &holes, obstacles: &[], meshes: &[] };
     bore_v2(&p, PassStart::Auto, &job).map_err(|e| e.to_string())
 }
 

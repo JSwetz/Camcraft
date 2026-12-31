@@ -10,7 +10,9 @@
 //! - **Validated and snapshotted at construction.** A live setup, not the
 //!   first (nothing before it), a carry the sim can verify when taking
 //!   what the setup before leaves (refused by name otherwise), and a
-//!   change from what the setup uses now. `apply`/`invert` are pure
+//!   change from what the setup uses now, or the own stock where nobody
+//!   picked a source yet: that says that another piece lies there
+//!   (#9854, `stock_one_piece`), and the stock stays. `apply`/`invert` are pure
 //!   writes; undo restores the stored pick, "never picked" included.
 //! - **Nothing else moves.** The stock entity, the part alignment and the
 //!   work offset are untouched; the setup's operations read Stale
@@ -53,7 +55,7 @@ impl SetSetupStockSource {
         {
             return Err(CommandError::Invalid(why));
         }
-        if now == source {
+        if now == source && !(source == StockSource::Own && prev.is_none()) {
             return Err(CommandError::Invalid(format!(
                 "setup '{name}' already uses that stock ({})",
                 setup_stock::describe(world, name).unwrap_or_default()

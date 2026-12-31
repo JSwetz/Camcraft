@@ -183,6 +183,21 @@ pub fn prior_band_ceiling(dex: &Columns<'_>, ab: (Point2, Point2), bands: &[Wide
     })
 }
 
+/// The lowest tip height at which every wide band clears the part under the
+/// capsule that it sweeps along the plan segment `a`-`b`: each band reads the
+/// part as [`bands_clear_part`] reads it, the facet's own top within the
+/// capsule at the band's radius, then the highest part point over the strip,
+/// less the band's height over the tip. A band that reads no part contributes
+/// nothing; `NEG_INFINITY` with no band. A number that is not finite is no
+/// proof: `None`. The 3D Finish links lift a lowered hop over this bound too
+/// (#9080), so a hop they lower is one that verify acquits.
+pub fn part_band_ceiling(part: &[Triangle], (a, b): (Point2, Point2), bands: &[WideBand]) -> Option<f64> {
+    bands.iter().try_fold(f64::NEG_INFINITY, |low, &(above, r)| {
+        let top = top_over(part.iter().filter(|t| top_within(&[std::slice::from_ref(*t)], (a, b), r).is_some()), a, b, r);
+        (above.is_finite() && r.is_finite()).then(|| top.map_or(low, |z| low.max(z - above)))
+    })
+}
+
 /// Whether every prior column under the capsule of radius `r` (padded by
 /// one cell diagonal) about the plan segment `a`-`b` stands at or under
 /// `low` (less `z_tol`): [`prior_capsule_top`] read against `low`.

@@ -133,13 +133,10 @@ pub(crate) enum Held {
 /// stock from its mesh read from below). Upright cuts never move the
 /// floor, so it is read when the first carry needs it.
 pub(crate) fn first_body(world: &World, setup: Option<&str>, dex: Dexel) -> Result<Body, String> {
-    use crate::{model, stock::StockShape};
-    let name = crate::setup::stock_entity_name(world, setup);
-    let e = model::find_by_name(world, &name).ok_or_else(|| format!("no stock '{name}' to carry"))?;
-    let shape = model::stock_def_of(world, &e).ok_or("the stock entity lost its shape")?;
-    let (shape, loc) = crate::stock_follow::sim_frame(&shape, model::transform_of(world, &e).unwrap_or_default())?;
+    use crate::stock::StockShape;
+    let (e, shape, loc) = super::grid::resolved_stock(world, setup)?;
     Ok(match shape {
-        StockShape::FromModel { .. } => Body::on_mesh(dex, &model::world_facets(world, &e).unwrap_or_default()),
+        StockShape::FromModel { .. } => Body::on_mesh(dex, &super::grid::placed_facets(world, &e, &loc)),
         _ => Body::on_floor(dex, loc.pos.z),
     })
 }
@@ -147,15 +144,12 @@ pub(crate) fn first_body(world: &World, setup: Option<&str>, dex: Dexel) -> Resu
 /// The setup's stock as a field body over `dex`'s lattice (the module
 /// law).
 fn first_field(world: &World, setup: Option<&str>, dex: &Dexel, band: u32) -> Result<FieldBody, String> {
-    use crate::{model, stock::StockShape};
-    let name = crate::setup::stock_entity_name(world, setup);
-    let e = model::find_by_name(world, &name).ok_or_else(|| format!("no stock '{name}' to carry"))?;
-    let shape = model::stock_def_of(world, &e).ok_or("the stock entity lost its shape")?;
-    let (shape, loc) = crate::stock_follow::sim_frame(&shape, model::transform_of(world, &e).unwrap_or_default())?;
+    use crate::stock::StockShape;
+    let (e, shape, loc) = super::grid::resolved_stock(world, setup)?;
     let lat = lattice_of_grid(dex);
     match shape {
         StockShape::Box { .. } => FieldBody::block(lat, loc.pos.z, dex.stock_z, band).map(|f| f.with_blank(dex.blank_xy())),
-        StockShape::FromModel { .. } => FieldBody::mesh(lat, &model::world_facets(world, &e).unwrap_or_default(), band),
+        StockShape::FromModel { .. } => FieldBody::mesh(lat, &super::grid::placed_facets(world, &e, &loc), band),
         StockShape::Cylinder { .. } => return Err(FIELD_CARRY_SHAPE_REFUSAL.into()),
     }
     .map_err(|e| e.to_string())
@@ -181,6 +175,19 @@ pub(crate) fn first_held(world: &World, setup: Option<&str>, min_r: f64) -> Resu
 /// As [`first_held`], and a stock entity that cannot be read as a body.
 pub(crate) fn first_carried(world: &World, setup: Option<&str>, min_r: f64) -> Result<CarriedStock, String> {
     first_held(world, setup, min_r)?.into_carried(world, setup)
+}
+
+/// Initial held stock for a walk that may cross setups: a model stock begins
+/// mesh-backed so cuts before the first carry record into its history like
+/// box and cylinder stocks do (#9266).
+pub(crate) fn first_held_for_carry(world: &World, setup: Option<&str>, min_r: f64) -> Result<Held, String> {
+    if matches!(
+        crate::setup::stock_entity(world, setup).and_then(|e| crate::model::stock_def_of(world, &e)),
+        Some(crate::stock::StockShape::FromModel { .. })
+    ) {
+        return first_carried(world, setup, min_r).map(Held::Carried);
+    }
+    first_held(world, setup, min_r)
 }
 
 /// What a sinker electrode sweeps: its face's half sizes (the box atom,
@@ -323,12 +330,14 @@ impl Held {
         }
     }
 
-    /// The tops standing, on the stock's lattice: the rest grid.
+    /// The tops standing, on the stock's lattice: the rest grid. A column
+    /// the program cut through stands no top: it reads air, as the viewer's
+    /// `display` does (#9075). An unjudged floor keeps the raw reading.
     pub(crate) fn into_tops(self) -> Result<Dexel, String> {
         match self {
             Held::Plain(Stock::Column(d)) => Ok(d),
             Held::Plain(Stock::Field(_)) => Err(PLAIN_FIELD_REFUSAL.into()),
-            Held::Carried(c) => c.into_body().map(|b| b.dex),
+            Held::Carried(c) => c.into_body().map(|b| b.display()),
         }
     }
 }

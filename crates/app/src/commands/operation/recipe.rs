@@ -15,10 +15,10 @@ use crate::cut_recipe::CutRecipe;
 use crate::model;
 use crate::operation::{OpParams, SrcRef};
 
-use super::CreateOperation;
+use super::{CreateOperation, WithOpenFeeds};
 
 /// One undo step: the operation the recipe made.
-pub struct ApplyCutRecipe(CreateOperation);
+pub struct ApplyCutRecipe(WithOpenFeeds<CreateOperation>);
 
 impl ApplyCutRecipe {
     /// Operation `name` from `recipe` on `src`, in the active setup.
@@ -58,7 +58,7 @@ impl ApplyCutRecipe {
                 .map_err(|e| CommandError::Needs(format!("cut recipe '{r}': its spindle speed override is refused: {e}")))?;
         }
         CreateOperation::with_spindle_rpm(world, name, &recipe.tool, src, recipe.params.clone(), recipe.spindle_rpm, true)
-            .map(Self)
+            .map(|cmd| Self(WithOpenFeeds::new(cmd, name, recipe.open_feeds)))
     }
 }
 

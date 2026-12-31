@@ -81,7 +81,7 @@ mod tests {
     fn refusals_are_alerts() {
         let mut state = State::new();
         for s in [
-            "cannot add an operation: no tool in the document - add one (Setup > Tools)",
+            "cannot add an operation: no tool in the document - add one (Library > Tools…)",
             "import refused: not a mesh",
             "save failed: permission denied",
             "origin not set: the picked face is gone",

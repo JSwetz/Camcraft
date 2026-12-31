@@ -121,3 +121,21 @@ fn a_body_that_crosses_itself_is_solid() {
     let top = uncovered_tops(&mesh, std::slice::from_ref(&mesh), &lying_channel(), &[3.0], &[0.3]);
     assert_eq!(top, Some(vec![20.0]));
 }
+
+/// For a proof of material, a body in another body is a cavity or a second solid, and its winding does not tell which.
+#[test]
+fn only_what_one_body_alone_has_is_surely_solid() {
+    let block = |lo: f64, hi: f64, flip: bool| -> Vec<Triangle> {
+        let f = slab(0.0, 10.0, lo, hi);
+        if flip { f.iter().map(|t| Triangle::new(t.a, t.c, t.b)).collect() } else { f }
+    };
+    let read = |bodies: &[Vec<Triangle>]| sure_layers(bodies, &[4.0], &[3.0]);
+    for (a, b) in [(false, false), (false, true), (true, false), (true, true)] {
+        assert_eq!(read(&[block(0.0, 30.0, a), block(10.0, 20.0, b)]), [(0, 30.0, 20.0), (0, 10.0, 0.0)], "one in the other, {a} {b}");
+        assert_eq!(read(&[block(0.0, 4.0, a), block(26.0, 30.0, b)]), [(0, 30.0, 26.0), (0, 4.0, 0.0)], "air between them, {a} {b}");
+        assert_eq!(read(&[block(0.0, 10.0, a), block(10.0, 30.0, b)]), [(0, 30.0, 0.0)], "one on the other, {a} {b}");
+    }
+    // Two blocks that overlap in one body do not go in and out in turn.
+    let one = [block(0.0, 20.0, false), block(10.0, 30.0, false)].concat();
+    assert!(read(&[one]).is_empty());
+}

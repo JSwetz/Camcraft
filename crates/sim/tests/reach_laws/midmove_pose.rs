@@ -314,3 +314,37 @@ fn leaning_plunge_chain_ending_in_air_reports_final_move_and_true_part_distance(
         other => panic!("expected final plunge rest, got {other:?}"),
     }
 }
+
+/// #9418: a feed straight back along its own axis, out of a cut and before a rapid, is a retract. Each other leaning feed in air
+/// still claims contact.
+#[test]
+fn a_retract_along_its_own_axis_claims_no_contact() {
+    let facets = box_facets([-20.0, -20.0, 0.0], [20.0, 20.0, 10.0]);
+    let (r, lean) = (3.0, [45.0, 0.0, 0.0]);
+    let a = axis(lean);
+    // The ball touches the top plane, `l` back along the axis.
+    let tip = |y: f64, l: f64| Point3::new(a[0] * (l - r), y + a[1] * (l - r), 10.0 + r + a[2] * (l - r));
+    let (start, end, out) = (tip(-5.0, 0.0), tip(5.0, 0.0), tip(5.0, 4.0));
+    let cut = feed(start, end, lean);
+    let up = |from: Point3| {
+        let mut m = Move::new(MoveKind::Rapid, from, Point3::new(from.x, from.y, 40.0), None);
+        m.axis = Some(a);
+        m
+    };
+    let held = |moves: Vec<Move>| match posed_contact(&Toolpath::new(moves), &facets, &ball(), r, 0.01, 0.0) {
+        Some(Warning::Envelope { at, .. }) => Some(at),
+        _ => None,
+    };
+    assert_eq!(held(vec![cut, feed(end, out, lean), up(out)]), None, "a retract");
+    assert_eq!(held(vec![cut, feed(end, out, lean)]), None, "a retract at the end of the path");
+    // Up in Z, a little off the axis, and in a pose that turns.
+    let aside = Point3::new(out.x + 0.01, out.y, out.z);
+    let high = Point3::new(end.x, end.y, end.z + 4.0);
+    assert_eq!(held(vec![cut, feed(end, high, lean), up(high)]), Some(1), "not along the axis");
+    assert_eq!(held(vec![cut, feed(end, aside, lean), up(aside)]), Some(1), "off the axis");
+    assert_eq!(held(vec![cut, feed(end, out, [40.0, 0.0, 0.0]), up(out)]), Some(1), "a pose that turns");
+    // A cut in air that starts where a rapid ends, and a cut that goes on from the retract.
+    assert_eq!(held(vec![up(end), feed(end, out, lean), up(out)]), Some(1), "no cut before it");
+    let on = tip(0.0, 4.0);
+    assert!(held(vec![cut, feed(end, out, lean), feed(out, on, lean), up(on)]).is_some(), "a cut after it");
+}

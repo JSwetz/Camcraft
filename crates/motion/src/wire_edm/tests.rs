@@ -61,7 +61,7 @@ fn top_at_x0(pts: &[Point2]) -> f64 {
     (0..n)
         .filter_map(|i| {
             let (a, b) = (pts[i], pts[(i + 1) % n]);
-            ((a.x <= 0.0) != (b.x <= 0.0)).then(|| a.y + (b.y - a.y) * (0.0 - a.x) / (b.x - a.x))
+            ((a.x <= 0.0) != (b.x <= 0.0)).then_some(a.y + (b.y - a.y) * (0.0 - a.x) / (b.x - a.x))
         })
         .fold(f64::NEG_INFINITY, f64::max)
 }

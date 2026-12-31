@@ -42,19 +42,28 @@
 //!   of a move law (c) named) and is no cycle's first move (the cycle
 //!   depth law's word): elsewhere a stock word is another law's.
 //!
+//! - #9716: a word of law (c4) that only the length of the flutes gives
+//!   (each cut column cleared whole, there is none) is read again as the
+//!   others are, but in law (c)'s own domain only. Elsewhere it stays: it
+//!   may be another law's.
+//!
+//! - #9921: the mesh of a round bar that lies stands inside the true round,
+//!   so the round stands beside the solids, and an uncut column starts at its
+//!   top ([`super::true_top`]).
+//!
 //! A coarse model (#864/#904) may stand up to its excess `e` outside its
 //! facets, sideways and up: a column reads the facets within `e` of it
 //! and every top rises by `e`. Fails closed, as those re-reads do: with
-//! no solids, a solid that is not one closed outward shell
-//! ([`super::stock_top_shell`]), or an excess or tolerance that is not a
+//! no solids, a solid that is not made of closed outward shells
+//! ([`super::stock_top_shell`]; more than one since #9822), or an excess or tolerance that is not a
 //! finite number, every conviction stands. A column no facet stands over
 //! holds no material: the solids bound everything the op can meet.
 
 use super::facet_grid::FacetGrid;
-use super::kerf_reach::{arc_heights, buried, kerf_bands, stands_down};
+use super::kerf_reach::{arc_heights, buried, kerf_bands, left::Left, stands_down};
 use super::reach_points::{reach_points, reach_step};
 use super::rest::Rest;
-use super::stock_top_shell::closed_shell;
+use super::stock_top_shell::closed_shells;
 use super::types::{VerifyContext, Warning};
 use super::upright::is_upright;
 
@@ -74,8 +83,15 @@ pub fn acquit_kerf_by_stock_top(
     z_tol: f64,
     warns: &mut Vec<Warning>,
 ) {
+    if solids.is_empty() {
+        return;
+    }
+    let raised = super::true_top::raised(cx);
+    let cx = raised.as_ref().unwrap_or(cx);
+    let round = super::true_top::lying(cx).map(|bar| bar.solid());
+    let solids: Vec<&[Triangle]> = solids.iter().copied().chain(round.as_deref()).collect();
     let e = cx.model_excess;
-    if solids.is_empty() || !z_tol.is_finite() || !e.is_finite() || !solids.iter().all(|s| closed_shell(s)) {
+    if !z_tol.is_finite() || !e.is_finite() || !solids.iter().all(|s| closed_shells(s)) {
         return;
     }
     if !warns.iter().any(|w| matches!(w, Warning::ShankHit { part: false, .. })) {
@@ -93,17 +109,17 @@ pub fn acquit_kerf_by_stock_top(
     let rest = Rest::new(path, cx, chord_tol, bodies);
     // #7492: the solids' facets near each column, built at the first ask.
     let grid = std::cell::OnceCell::new();
-    let top_under = |q: Point2, r: f64| grid.get_or_init(|| FacetGrid::new(solids)).top_under(q, r);
+    let top_under = |q: Point2, r: f64| grid.get_or_init(|| FacetGrid::new(&solids)).top_under(q, r);
     // The highest material the solids allow over q: no facet over it, none.
     let solid_top = |q: Point2| top_under(q, e + z_tol).map_or(f64::NEG_INFINITY, |t| t + e);
     // #5695: where a stock word not law (c4)'s is law (c)'s own (module doc).
     let turning = super::sweep::turning_moves(path);
-    let law_c = |at: usize, m: &crate::cl::Move| {
+    let plain = |at: usize, m: &crate::cl::Move| {
         !stands_down(cx)
-            && !wide.is_empty()
             && m.rotary.is_none()
             && turning.get(at).is_some_and(|&t| !t)
-            && !path.cycles.iter().any(|c| c.first_move == at)
+            // #9651: the exemption names the cycle's cut, past an opening rapid of no length.
+            && !path.cycles.iter().any(|c| c.cut(&path.moves).is_some_and(|cut| cut == at))
     };
     warns.retain(|w| {
         let Warning::ShankHit { at, part: false, .. } = *w else { return true };
@@ -111,14 +127,15 @@ pub fn acquit_kerf_by_stock_top(
         if m.kind == MoveKind::Rapid || m.axis.is_some_and(|a| !is_upright(&a)) {
             return true;
         }
-        let own = |q: Point2| rest.surface_before(q, at);
+        let left = Left { rest: &rest, path, cutter: &cutter, at, tol: cx.tightened(cx.gouge_tol) };
+        let own = |q: Point2, h: f64| left.stands(q, cx.stock_top_z, h);
         let in_stock = |q: Point2| rest.in_stock(q);
-        if (!buried(m, cx, &kerf, (chord_tol, kerf_step), &own, &in_stock) && !law_c(at, m))
-            || rest.failed_slice().is_some()
-        {
+        let whole = buried(m, cx, &kerf, (chord_tol, kerf_step), &|q, h| left.stands_if_cut_whole(q, h), &in_stock);
+        let by_the_flutes = || buried(m, cx, &kerf, (chord_tol, kerf_step), &own, &in_stock);
+        if !(whole || plain(at, m) && (!wide.is_empty() || by_the_flutes())) || rest.failed_slice().is_some() {
             return true; // neither law (c4)'s word nor law (c)'s, or a slice failed
         }
-        let capped = |q: Point2| own(q).min(solid_top(q));
+        let capped = |q: Point2, h: f64| own(q, h) && left.stands(q, cx.stock_top_z.min(solid_top(q)), h);
         if buried(m, cx, &kerf, (chord_tol, kerf_step), &capped, &in_stock) {
             return true; // the solids bear it out
         }

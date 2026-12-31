@@ -50,7 +50,7 @@ fn other_tool(h: &H) -> String {
 }
 
 fn ribbon(h: &mut H) {
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click_accesskit();
+    crate::egui_app::tests::view_menu::open_tools(h);
     h.run_steps(3);
 }
 

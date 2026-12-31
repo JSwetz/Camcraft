@@ -33,8 +33,12 @@ impl SetStockMaterial {
     /// Refused by name when the active setup has no stock yet, or the
     /// stock already states `next`.
     pub fn new(world: &World, next: Option<WorkMaterial>) -> Result<Self, CommandError> {
-        let active = setup::active(world);
-        let stock_name = setup::stock_entity_name(world, active.as_deref());
+        Self::of(world, setup::active(world).as_deref(), next)
+    }
+
+    /// The same for the stock of `setup`, whichever setup is active (#9632).
+    pub fn of(world: &World, setup: Option<&str>, next: Option<WorkMaterial>) -> Result<Self, CommandError> {
+        let stock_name = setup::stock_entity_name(world, setup);
         let entity = model::find_by_name(world, &stock_name)
             .filter(|e| model::is_stock(world, e))
             .ok_or_else(|| CommandError::Invalid(format!("no stock '{stock_name}' - set the stock first")))?;
@@ -45,7 +49,7 @@ impl SetStockMaterial {
         let material = next.or_else(|| crate::cutting::material_of(world));
         let mut ops = Vec::new();
         for (name, e) in model::named_entities(world) {
-            let Some(op) = model::operation_of(world, &e) else { continue };
+            let Some(op) = model::stored_operation_of(world, &e) else { continue };
             // #8143: keyed on the stock entity, so setups that share a stock all follow it.
             if setup::stock_entity_name(world, op.setup.as_deref()) != stock_name {
                 continue;
@@ -54,8 +58,8 @@ impl SetStockMaterial {
                 continue;
             };
             let prev_in_force = stock_material::in_force(world, op.setup.as_deref());
-            if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, prev_in_force, material, crate::cutting::material_of(world)) {
-                ops.push(EditOperationParams::new(world, &name, params)?);
+            if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, prev_in_force, material, crate::cutting::material_of(world)).or_else(|| crate::turn_feed::on_material_change(&op, &tool, prev_in_force, material)) {
+                ops.push(EditOperationParams::by_rule(world, &name, params)?);
             }
         }
         Ok(Self { stock_name, prev, next, ops })

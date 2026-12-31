@@ -33,7 +33,7 @@ pub(super) fn take(state: &mut State, file: &std::sync::Arc<dyn egui::DroppedFil
     if sketch::face_frame(&state.world, active.as_deref()).is_none() {
         let a = if kind == "SVG" { "an" } else { "a" };
         state.fail("Drop", "drop refused", format!(
-            "{name} is {a} {kind} profile - make a stock first (Setup > Stock), then drop it to place it on the stock top"
+            "{name} is {a} {kind} profile - make a stock first (the Stock row of the setup, in the Browser), then drop it to place it on the stock top"
         ));
         return;
     }
@@ -50,7 +50,7 @@ pub(super) fn take(state: &mut State, file: &std::sync::Arc<dyn egui::DroppedFil
     }
     #[cfg(target_arch = "wasm32")]
     state.fail("Drop", "drop refused", format!(
-        "{name} - placing a dropped {kind} profile is not supported in the browser yet; use Setup > Stock > Add DXF profile in the desktop app"
+        "{name} - placing a dropped {kind} profile is not supported in the browser yet; use the Stock row of the setup (in the Browser) > Add DXF profile in the desktop app"
     ));
 }
 

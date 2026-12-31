@@ -9,8 +9,10 @@ use super::*;
 /// Two rows on the layer `edge`: Y10 drawn east, Y30 drawn west.
 const ROWS: [((f64, f64), (f64, f64)); 2] = [((0.0, 10.0), (50.0, 10.0)), ((50.0, 30.0), (0.0, 30.0))];
 
-fn layer_source() -> SrcRef {
-    SrcRef::Selection(vec![GeoSel { entity: "edge".into(), feature: FeatureSel::SketchLayer("edge".into()) }])
+/// Both rows, each picked by itself: a layer does not say that its lines are open runs (#9574).
+fn rows_source(world: &World) -> SrcRef {
+    let pick = |y| GeoSel { entity: "edge".into(), feature: FeatureSel::SketchChain(row_chain(world, y)) };
+    SrcRef::Selection(vec![pick(10.0), pick(30.0)])
 }
 
 fn row_chain(world: &World, y: f64) -> ChainId {
@@ -52,7 +54,7 @@ fn two_rows(tag: &str) -> (PathBuf, World, History) {
 }
 
 fn generate(world: &World, history: &mut History, name: &str, params: OpParams) -> camcraft_app::cl::Toolpath {
-    run(world, history, CreateOperation::new(world, name, TOOL, layer_source(), params), "create");
+    run(world, history, CreateOperation::new(world, name, TOOL, rows_source(world), params), "create");
     run(world, history, GenerateOperation::new(world, name), "generate");
     cached_path(world, name)
 }

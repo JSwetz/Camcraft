@@ -209,15 +209,21 @@ fn mill_canned_cycles_g81_g82_g73_g83_g84_g74_g85_g89_g76_g98_g99() {
     assert!(out.program.contains("G99 G85 X70. Y10. Z-12. R2. F120."), "G85:\n{}", out.program);
     assert!(out.program.contains("G99 G89 X80. Y10. Z-12. R2. P0.25 F120."), "G89:\n{}", out.program);
 
-    // G98 option + G84 with Q on EVERY hole line
+    // G98 option + G84 with Q on EVERY hole line (first_move: 1 so the preceding Rapid sets initial Z)
     let tap_recs = vec![
         p("OperationName", json!("TapRH")),
         p("SpindleSpeed", json!(500.0)),
         Record::Tool { number: 4, name: "M6 TAP".into() },
         Record::Section { begin: true },
         mv(MoveKind::Rapid, 10.0, 10.0, 5.0, None),
-        cyc(CycleKind::Tap, (10.0, 10.0), 2.0, -10.0, 0.0, 0.0, 500.0),
-        cyc(CycleKind::Tap, (25.0, 10.0), 2.0, -10.0, 0.0, 0.0, 500.0),
+        Record::Cycle(CycleRec {
+            kind: CycleKind::Tap, x: 10.0, y: 10.0, r_z: 2.0, bottom_z: -10.0,
+            entry_z: 0.0, peck: 0.0, dwell: 0.0, first_move: 1, feed: Some(500.0),
+        }),
+        Record::Cycle(CycleRec {
+            kind: CycleKind::Tap, x: 25.0, y: 10.0, r_z: 2.0, bottom_z: -10.0,
+            entry_z: 0.0, peck: 0.0, dwell: 0.0, first_move: 1, feed: Some(500.0),
+        }),
         Record::Section { begin: false },
     ];
     let tap = run_mill(&tap_recs, &vmc_mch(), &json!({ "cycleRetract": "G98" }));

@@ -59,7 +59,7 @@ const MAX_ARC_CHORDS: f64 = 4096.0;
 /// 0.2 of the radius there), a cone (read from its virtual sharp) a disc
 /// at half its radius. A disc with a number that is not finite, or not
 /// positive, is left out: it cuts nothing.
-fn discs(op: &SimOp<'_>) -> Vec<(f64, f64)> {
+pub(super) fn discs(op: &SimOp<'_>) -> Vec<(f64, f64)> {
     let r = op.radius;
     let all = match (op.cone, op.corner) {
         (Some(cot), _) => vec![(0.5 * r, 0.5 * r * cot), (r, r * cot)],

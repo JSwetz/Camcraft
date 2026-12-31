@@ -32,3 +32,8 @@ pub(super) fn delete(ctx: &Context, state: &State, name: &str) -> Option<Action>
         kit_prompt::message(ui, format!("Delete '{name}' from the recipe library? This edits the file and cannot be undone."));
     })
 }
+
+/// Whether a cut recipe window (Save or Apply) is open now, with its draft in it.
+pub(in crate::egui_app) fn is_open(ctx: &Context) -> bool {
+    ctx.data(|data| data.get_temp::<Option<super::Dialog>>(super::draft_id()).flatten().is_some())
+}

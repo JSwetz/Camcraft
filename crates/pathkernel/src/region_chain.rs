@@ -31,6 +31,7 @@ impl ChainRegion {
     /// Refused for a keep-out area that is not finite. The selection is
     /// already checked (no crossing, no repeated point).
     pub fn new(plane: WorkPlane, sel: &Selection, keep_out: Region, tool: ToolShape) -> Result<Self, Refusal> {
+        crate::host::check()?;
         if !region_finite(&keep_out) {
             return Err(Refusal::new(Stage::Region, KEEP_OUT_NOT_FINITE));
         }

@@ -19,7 +19,7 @@ mod tool_library_holder_kinds;
 
 /// Open the window on its Holders page.
 pub(super) fn open_holders(h: &mut H) {
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(h);
     h.run_steps(2);
     click_window_button(h, HOLDERS_PAGE);
 }

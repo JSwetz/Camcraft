@@ -12,19 +12,20 @@ use crate::state::{CommandKind, State};
 /// draft takes its change in (`mirror_operation`).
 pub(crate) fn needs_the_page(action: &CommandKind, page: &str) -> Option<&'static str> {
     use CommandKind as C;
-    Some(match action {
+    Some(match action.act() {
         C::SaveProjectDialog | C::SaveProjectAsDialog | C::SaveProjectFile(_) | C::ResolveUnsaved(crate::unsaved::UnsavedChoice::Save) => "not saved",
         C::PostProgramDialog | C::PostProgramFile(_) | C::PostProgramFolder(_) => "not posted",
         C::ApplyPostDialog { post_path, per_op_dir, .. } if post_path.is_some() || per_op_dir.is_some() => "not posted",
         C::ExportAgieInspection(_) | C::SetupSheetDialog | C::SetupSheetFile(_) | C::ToolListExportDialog(_) | C::ToolListExportFile { .. } | C::SheetReportExport { .. } => "not exported",
         C::ExportStockDialog | C::ExportStockFile(_) => "not exported",
         C::GenerateOperation(name) | C::GenerateOperationDraft(name) if name == page => "not generated",
-        C::RegenerateAll | C::RegenerateProgram => "not regenerated",
+        C::RegenerateAll | C::RegenerateSetup(_) | C::RegenerateProgram => "not regenerated",
         C::NewDocument | C::OpenProjectDialog | C::OpenProjectFile(_) | C::OpenProjectReadOnly(_) | C::OpenPicked(_) | C::OpenRecent(..) => "the document stays open",
         C::ActivateDocument(_) | C::CloseDocument(_) | C::Quit => "the document stays open",
         C::ChangeOperationKind { name, .. } if name == page => "the kind is not changed",
         C::Select(Some(n)) if n != page => "the page stays",
         C::PasteOperation { .. } => "not pasted", // it opens the page of the copy
+        C::AddSetup { .. } | C::AddSetupFrom(_) => "setup not added", // it opens the page of the new setup
         C::SetOperationGeometry { name, .. } | C::ReplaceOperationGeometry { name, .. } if name == page => "the pick is not made", // the Source on the page first
         _ => return None,
     })
@@ -37,7 +38,7 @@ pub(crate) fn needs_the_page(action: &CommandKind, page: &str) -> Option<&'stati
 /// no use for a number of what it deletes.
 pub(crate) fn leaves_the_caret(action: &CommandKind) -> bool {
     use CommandKind as C;
-    matches!(action, C::ImportFile(_) | C::SetComponentMesh(_) | C::DeleteOperation(_) | C::DeleteByName(_))
+    matches!(action.act(), C::ImportFile(_) | C::SetComponentMesh(_) | C::DeleteOperation(_) | C::DeleteByName(_))
 }
 
 impl State {

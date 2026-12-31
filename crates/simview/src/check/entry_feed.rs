@@ -54,7 +54,7 @@ pub struct Steep {
 impl Steep {
     /// What a pass of the entry check does not cover.
     pub const SCOPE: &'static str =
-        "a feed down that is not straight is read only where it is steeper than 30 degrees from level and its tool is not stated as centre-cutting";
+        "a feed down that is not straight is read only where it is steeper than 30 degrees from level and its tool is not stated as centre-cutting, one move at a time (a stair of level and straight feeds under 0.01 mm stays silent)";
 
     /// Name each steep feed. `true`: there is none.
     pub fn close(&self, report: &mut Report) -> bool {
@@ -122,6 +122,7 @@ impl Entry {
             }
             self.judge(&plunge, f.cell, report);
         } else if f.tool.center_cut != Some(true) && !f.tool.probe && PlungeChain::steep_feed(f.mv, TOL) {
+            // A stair of level and straight feeds is not one move, so this read stays silent (#8729).
             let mut meets = near(stock, f, r);
             if meets != Ok(false) && !pending.is_empty() {
                 cut(stock, pending, f.shape)?;

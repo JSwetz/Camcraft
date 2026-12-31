@@ -93,7 +93,7 @@ pub enum Way {
 /// each an upper bound of what stands: `raw_top` is the top of the stock ANYWHERE, `hole_top` the one over the hole (the
 /// first rapid down stops over it), and `beside` the one that each band of `bands` can reach (an earlier operation can
 /// lower the stock over the hole and leave a rib beside it). A band with no height of its own is read against `raw_top`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct CircularV2Job<'a> {
     pub raw_top: f64,
     pub hole_top: f64,
@@ -110,6 +110,24 @@ pub struct CircularV2Job<'a> {
     pub bands: &'a [Band],
     /// The fixtures. The part is judged by the shared laws: a box of a facet of a round wall reaches into the hole.
     pub obstacles: &'a [Obstacle],
+    /// Closed meshes that may prove a fixture box clear of one upright band about the hole (#9021).
+    /// The name is the one in `who` (`fixture 'Vise 100 mm'`). No entry keeps the box.
+    pub meshes: &'a [(&'a str, &'a camcraft_sim::fixture_mesh::FixtureMesh)],
+}
+
+impl PartialEq for CircularV2Job<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.raw_top == other.raw_top
+            && self.hole_top == other.hole_top
+            && self.beside == other.beside
+            && self.stock_bottom == other.stock_bottom
+            && self.below == other.below
+            && self.way == other.way
+            && self.max_ramp == other.max_ramp
+            && self.flute == other.flute
+            && self.bands == other.bands
+            && self.obstacles == other.obstacles
+    }
 }
 
 impl CircularV2Job<'_> {

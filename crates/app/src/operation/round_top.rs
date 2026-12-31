@@ -10,10 +10,11 @@
 use flecs_ecs::prelude::World;
 
 use crate::cl::TiltedFrame;
-use crate::geometry::{Point3, Triangle};
+use crate::geometry::{Aabb, Point3, Triangle, cube};
 use crate::stock::StockShape;
 use crate::verify::RoundBar;
 
+use super::material::Material;
 use super::stock_top_law::{kerf_stock, round_bar};
 use super::SrcRef;
 
@@ -44,4 +45,47 @@ pub(super) fn over_in(top: f64, bar: Option<RoundBar>, frame: Option<&TiltedFram
 pub(super) fn ride(mut rides: Vec<Point3>, bar: Option<RoundBar>) -> Vec<Point3> {
     rides.extend(bar.into_iter().flat_map(|b| b.rims()));
     rides
+}
+
+/// A side of the round that is out of the box by less than this is float noise, mm.
+const LEVEL: f64 = 1e-6;
+
+/// #9412: the box of the round that `setup` takes from the setup before, for an
+/// operation on the stock. `material_of` gives the box of its mesh, and with a side
+/// of the mesh there the bar stands out of that box. `None` for each other source
+/// or stock, and where the box of the mesh holds the round.
+pub(super) fn carried_box(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<(Point3, Point3)> {
+    if !matches!(src, SrcRef::Stock) || !crate::setup_stock::uses_carried_stock(world, setup) {
+        return None;
+    }
+    let mesh = crate::setup_stock::effective_stock_aabb(world, setup)?;
+    let Aabb { min: lo, max: hi } = declared(world, setup, None, src, &[])?.bounds();
+    let low = |m: f64, r: f64| if r < m - LEVEL { r } else { m };
+    let high = |m: f64, r: f64| if r > m + LEVEL { r } else { m };
+    let lo = Point3::new(low(mesh.min.x, lo.x), low(mesh.min.y, lo.y), low(mesh.min.z, lo.z));
+    let hi = Point3::new(high(mesh.max.x, hi.x), high(mesh.max.y, hi.y), high(mesh.max.z, hi.z));
+    (lo != mesh.min || hi != mesh.max).then_some((lo, hi))
+}
+
+/// The material and the stock box of a job, out to [`carried_box`]. A stock that
+/// the setups before did cut is judged as its own box (`carried_stock::judged`,
+/// #9336), and the caller does not ask here.
+pub(super) fn hold_carried(world: &World, setup: Option<&str>, src: &SrcRef, material: &mut Material, stock_aabb: &mut Option<(Point3, Point3)>) {
+    if let Some((lo, hi)) = carried_box(world, setup, src) {
+        material.facets = cube(lo, hi).facets.to_vec();
+        material.top = hi.z;
+        *stock_aabb = Some((lo, hi));
+    }
+}
+
+/// The box round the own block of `setup`, out to the true round where the block is
+/// declared as one (#9404). The box is only made larger, so no top gets lower.
+pub(super) fn block_box(world: &World, setup: &str) -> Option<Aabb> {
+    let mesh = crate::model::stock_world_aabb_for(world, Some(setup))?;
+    let e = crate::setup::stock_entity(world, Some(setup))?;
+    let declared = matches!(crate::model::stock_def_of(world, &e), Some(StockShape::Cylinder { .. }));
+    let Some(bar) = round_bar(declared, crate::model::world_facets(world, &e).as_deref()) else { return Some(mesh) };
+    let round = bar.bounds();
+    let (lo, hi) = (|a: Point3, b: Point3| Point3::new(a.x.min(b.x), a.y.min(b.y), a.z.min(b.z)), |a: Point3, b: Point3| Point3::new(a.x.max(b.x), a.y.max(b.y), a.z.max(b.z)));
+    Some(Aabb { min: lo(mesh.min, round.min), max: hi(mesh.max, round.max) })
 }

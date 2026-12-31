@@ -265,7 +265,7 @@ fn every_command_that_reads_the_page_waits_for_the_typed_number() {
         crate::egui_app::panes::run_cmd(cmd, &mut h.state_mut().state);
         let held = !h.state().state.op_page.held.is_empty();
         // The doors that open another page are held by the target (`actions::target`).
-        let opens_a_page = matches!(cmd, Cmd::Setups | Cmd::Stock | Cmd::Origin | Cmd::Tools);
+        let opens_a_page = matches!(cmd, Cmd::Stock | Cmd::Origin | Cmd::Tools);
         assert_eq!(held, cmd.reads_the_page() || opens_a_page, "{cmd:?}: held while a number is typed");
         if held {
             assert_eq!(h.state().state.history.done_len(), before, "{cmd:?}: nothing ran in the frame of the press");

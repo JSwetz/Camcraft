@@ -31,15 +31,15 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
         Cmd::SaveAs => actions::save_project_as(state),
         Cmd::Post => actions::post_program(state),
         Cmd::Setups => {
-            // A document without a setup: the page that makes the first one.
-            let page = camcraft_app::setup::active(&state.world).map_or(UiTarget::Setups, |name| UiTarget::SetupNode(name, crate::state::SetupPage::Settings));
-            actions::target(state, page);
+            // #7698: the next setup, with its own stock, and its page: one undo step. A
+            // document that names no setup gets its first one in the same step.
+            // One path with the menu's New setup (`State::add_setup` opens the page).
+            state.run(crate::state::CommandKind::AddSetup { carry: false });
         }
         // The setup's row, and the setup itself, as a click in the Browser does.
         Cmd::Activate(n) => {
             if let Some(name) = super::cmd::setup_named(state, n) {
-                actions::target(state, UiTarget::SetupNode(name.clone(), crate::state::SetupPage::Settings));
-                state.pending.push_back(crate::state::CommandKind::ActivateSetup(Some(name)));
+                state.show_in(&name, UiTarget::SetupNode(name.clone(), crate::state::SetupPage::Settings));
             }
         }
         Cmd::Stock => actions::target(state, UiTarget::Stock),
@@ -80,7 +80,7 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
         Cmd::More(s) => state.ribbon_more = (state.ribbon_more != Some(s)).then_some(s),
         // View > Panels and View > Theme are submenus; from the command
         // search they open the windows that have the same choices.
-        Cmd::View => state.panel_setups_open = true,
+        Cmd::View => state.bar_menu_ask = Some("view"), // #9758: the View menu opens
         Cmd::Theme => crate::egui_app::settings_window::open_at(state, crate::egui_app::settings_window::Section::Appearance),
         Cmd::Copy => {
             if let Some(name) = state.selected_operation() {

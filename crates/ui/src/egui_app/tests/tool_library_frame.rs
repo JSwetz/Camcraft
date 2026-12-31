@@ -73,7 +73,7 @@ fn first_tool(h: &H) -> String {
 fn the_tool_list_has_the_header_and_the_close_footer() {
     let mut h = shell_harness();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(3);
     assert!(has(&h, TITLE), "the header names the window");
     assert!(PAGES.iter().all(|p| has(&h, p)), "the window has its three pages");

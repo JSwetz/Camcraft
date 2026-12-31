@@ -20,3 +20,10 @@ pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
         });
     }
 }
+
+/// Tests: does the Work zero group of the setup page have a tick for `setup`?
+#[cfg(test)]
+pub(crate) fn ticked(state: &State, setup: &str) -> bool {
+    use crate::egui_app::{op_page::groups::Check, setup_home::checklist::work_zero};
+    work_zero(state, Some(setup)).0 == Check::Set
+}

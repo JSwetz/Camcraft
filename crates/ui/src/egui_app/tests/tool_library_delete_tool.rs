@@ -42,7 +42,7 @@ fn editing(h: &H) -> bool {
 }
 
 fn queued(h: &H) -> bool {
-    h.state().state.pending.iter().any(|c| matches!(c, CommandKind::DeleteTool(_)))
+    h.state().state.pending.iter().any(|c| matches!(c.act(), CommandKind::DeleteTool(_)))
 }
 
 fn asking(h: &H) -> bool {
@@ -141,7 +141,7 @@ fn a_question_about_a_tool_the_document_does_not_own_deletes_nothing() {
     }
     h.run_steps(3);
     let state = &h.state().state;
-    assert!(!state.pending.iter().any(|c| matches!(c, CommandKind::DeleteTool(_))), "no delete of a name the document lacks");
+    assert!(!state.pending.iter().any(|c| matches!(c.act(), CommandKind::DeleteTool(_))), "no delete of a name the document lacks");
     assert!(
         state.tool_library.as_ref().is_some_and(|v| v.tool_delete_ask.is_none()),
         "the question drops with its subject"

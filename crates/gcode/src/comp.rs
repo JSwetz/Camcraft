@@ -231,12 +231,16 @@ impl<'a> Interpreter<'a> {
         Ok(())
     }
 
+    pub(crate) fn comp_is_off(&self) -> bool {
+        matches!(self.comp.mode, Mode::Off)
+    }
+
     /// Compensation makes arcs (the outside corners), and only lines are turned into the part frame of an A index
     /// other than 0 (#5091, the arc refusal of `motion.rs`). So compensation is read at A0 only: a `G41`/`G42` read at
     /// an A index, and an A index turn while it is armed or active, are refused by line, whatever the radius (#4733,
     /// fifth review). The test is made after the block's motion, where the new A index is known.
     pub(crate) fn refuse_comp_at_a_index(&self, line: usize) -> Result<(), GcodeError> {
-        if matches!(self.comp.mode, Mode::Off) || self.index_a == 0.0 {
+        if self.comp_is_off() || self.index_a == 0.0 {
             return Ok(());
         }
         Err(refuse(

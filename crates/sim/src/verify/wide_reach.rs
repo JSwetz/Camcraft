@@ -29,7 +29,7 @@
 //! is the sagitta of a circular segment. No vendor source was consulted.
 
 use super::band_read::{Slot, on_sample};
-use super::kerf_reach::{buried, stands_down};
+use super::kerf_reach::{buried, left::Left, stands_down};
 use super::prior::{column_ahead, past_the_stock, prior_surface};
 use super::prior_bound::BlockMax;
 use super::reach_points::{reach_cut, reach_points, reach_step};
@@ -51,13 +51,17 @@ const MAX_RINGS: usize = 6;
 const MAX_SPLIT: usize = 1024;
 
 /// The program ahead's columns, with the block bound of #7104.
-struct Ahead<'p, 'd> {
+pub(super) struct Ahead<'p, 'd> {
     columns: &'p Columns<'d>,
     blocks: Option<BlockMax>,
     z_tol: f64,
 }
 
-impl Ahead<'_, '_> {
+impl<'p, 'd> Ahead<'p, 'd> {
+    pub(super) fn of(columns: &'p Columns<'d>, z_tol: f64) -> Self {
+        Self { columns, blocks: BlockMax::new(columns), z_tol }
+    }
+
     /// Whether the band's whole disc stands over the program ahead: the
     /// reading law (c)'s acquittal makes.
     fn clears(&self, pc: Point2, rad: f64, h0: f64) -> bool {
@@ -72,9 +76,11 @@ impl Ahead<'_, '_> {
     }
 }
 
-struct Law<'r, 'c, 'a> {
+pub(super) struct Law<'r, 'c, 'a> {
     cx: &'r VerifyContext<'a>,
     rest: &'r Rest<'c, 'a>,
+    path: &'r Toolpath,
+    cutter: super::Cutter,
     /// `(bottom above the tip, radius, length)`, wider than the cutter.
     bands: Vec<(f64, f64, f64)>,
     /// The bands of those with no annulus outside the tolerance.
@@ -84,6 +90,10 @@ struct Law<'r, 'c, 'a> {
     grow: f64,
     step: f64,
     cap: Option<SolidCap<'r>>,
+    /// The path is read at a copy of a pattern folder ([`super::feed_there`]):
+    /// the grid ahead says where stock is, not the outline or the solid of the
+    /// first place.
+    there: bool,
 }
 
 /// (c5) See the module doc. `others` are the findings of the laws before:
@@ -103,27 +113,7 @@ pub(super) fn wide_reach<'p, 'd: 'p>(
     if stands_down(cx) {
         return;
     }
-    let cutter = super::Cutter::judged(cx.tool, cx.cutter);
-    let r = cx.tool.radius;
-    let bands: Vec<(f64, f64, f64)> =
-        cutter.shank_bands().into_iter().chain(cutter.holder_bands()).filter(|b| b.2 > 0.0 && b.1 > r).collect();
-    let (tol, grow) = (cx.tightened(cx.gouge_tol), cx.band_growth());
-    if bands.is_empty() {
-        return;
-    }
-    let skin = bands.iter().copied().filter(|b| b.1 + grow - tol <= r + tol).collect();
-    let narrow = bands.iter().map(|b| b.1).fold(f64::INFINITY, f64::min);
-    let law = Law {
-        cx,
-        rest,
-        skin,
-        chord_tol,
-        tol,
-        grow,
-        step: reach_step(narrow, &[], RIM_SAG),
-        cap: SolidCap::of(cx.cap_solids, cx.model_excess),
-        bands,
-    };
+    let Some(law) = Law::of(cx, rest, path, chord_tol, false) else { return };
     let named: std::collections::HashSet<usize> = others
         .iter()
         .flat_map(|w| w.iter())
@@ -145,23 +135,41 @@ pub(super) fn wide_reach<'p, 'd: 'p>(
     if !hits.is_empty()
         && let Some(columns) = prior()
     {
-        let ahead = Ahead { columns, blocks: BlockMax::new(columns), z_tol };
+        let ahead = Ahead::of(columns, z_tol);
         hits.retain(|&i| path.moves.get(i).is_none_or(|m| law.meets(m, i, Some(&ahead))));
     }
     warns.extend(hits.into_iter().map(|at| Warning::ShankHit { at, part: false, point: None, short_mm: 0.0 }));
 }
 
-impl Law<'_, '_, '_> {
+impl<'r, 'c, 'a> Law<'r, 'c, 'a> {
+    /// `None` for a tool with no band wider than the cutter.
+    pub(super) fn of(cx: &'r VerifyContext<'a>, rest: &'r Rest<'c, 'a>, path: &'r Toolpath, chord_tol: f64, there: bool) -> Option<Self> {
+        let cutter = super::Cutter::judged(cx.tool, cx.cutter);
+        let r = cx.tool.radius;
+        let bands: Vec<(f64, f64, f64)> =
+            cutter.shank_bands().into_iter().chain(cutter.holder_bands()).filter(|b| b.2 > 0.0 && b.1 > r).collect();
+        let (tol, grow) = (cx.tightened(cx.gouge_tol), cx.band_growth());
+        if bands.is_empty() {
+            return None;
+        }
+        let skin = bands.iter().copied().filter(|b| b.1 + grow - tol <= r + tol).collect();
+        let narrow = bands.iter().map(|b| b.1).fold(f64::INFINITY, f64::min);
+        let cap = if there { None } else { SolidCap::of(cx.cap_solids, cx.model_excess) };
+        Some(Self { cx, rest, path, cutter, skin, chord_tol, tol, grow, step: reach_step(narrow, &[], RIM_SAG), cap, bands, there })
+    }
+
     /// Whether a band of feed `m` (move `i`) meets standing material.
-    fn meets(&self, m: &Move, i: usize, ahead: Option<&Ahead>) -> bool {
+    pub(super) fn meets(&self, m: &Move, i: usize, ahead: Option<&Ahead>) -> bool {
         if m.kind == MoveKind::Rapid {
             return false;
         }
         let r = self.cx.tool.radius;
         let lean = m.axis.filter(|a| !is_upright(a));
-        let top = |q: Point2| self.lower(q, self.rest.surface_before(q, i), ahead);
+        // The grid ahead comes first: over air what this path cut is not asked (#9342).
+        let left = Left { rest: self.rest, path: self.path, cutter: &self.cutter, at: i, tol: self.tol };
+        let stands = |q: Point2, h: f64| left.stands(q, self.lower(q, self.cx.stock_top_z, ahead), h);
         let in_stock = |q: Point2| self.in_stock(q);
-        if lean.is_none() && buried(m, self.cx, &self.skin, (self.chord_tol, self.step), &top, &in_stock) {
+        if lean.is_none() && buried(m, self.cx, &self.skin, (self.chord_tol, self.step), &stands, &in_stock) {
             return true;
         }
         let joints = reach_points(m, self.chord_tol, self.step);
@@ -181,6 +189,9 @@ impl Law<'_, '_, '_> {
     /// Whether `q` stands over the stock. The region of a Slot off the
     /// stock is its own channel: the stock beside it is the outline's.
     fn in_stock(&self, q: Point2) -> bool {
+        if self.there {
+            return true;
+        }
         match (self.cx.stock, self.cx.stock_outline) {
             (None, Some(outline)) => outline.contains(q),
             _ => self.rest.in_stock(q),
@@ -249,6 +260,10 @@ impl Law<'_, '_, '_> {
         rings(pc, inner, rad - self.tol, self.cx.tool.radius).any(|q| {
             let (dx, dy) = (q.x - p.x, q.y - p.y);
             if dx * dx + dy * dy < (kerf - 1e-7).powi(2) || !self.in_stock(q) {
+                return false;
+            }
+            // At a copy almost each point is over air, and the grid says it in one look (#9342).
+            if self.there && self.lower(q, f64::INFINITY, ahead) <= h0 {
                 return false;
             }
             let own = self.rest.surface_before(q, upto);

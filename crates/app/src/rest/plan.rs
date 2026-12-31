@@ -10,7 +10,7 @@ use super::declared_over::DeclaredOver;
 use super::declared_past::DeclaredPast;
 use super::plate::Plate;
 use super::stock_state::{self, Source};
-use super::{PriorPlan, atoms, carried_cache, highest, nose_tips, setup_sure, sources, staged};
+use super::{PriorPlan, atoms, carried_cache, highest, nose_tips, setup_sure, sources, staged, upright_sure};
 use crate::stock_sim::{self, CarryTurn, Dexel, SimOp, carry::Held};
 
 /// The program ahead of `name` in its setup, collected for verify's
@@ -51,6 +51,23 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
             Ok(Some(PriorPlan { copies, kept, in_folder: true, ..plan }))
         }
     }
+}
+
+/// #9847: [`prior_plan`] for a reader that judges the program that posts, and not the path that was planned.
+///
+/// The rule for the two: a cut that is not in the program clears nothing. [`prior_plan`] keeps the cut of a suppressed
+/// operation, because the path was planned with it. That is safe only where the post gate names that cut
+/// (`active_program::suppressed_dependencies`), and the gate does not name it for each operation: a tilted one is planned
+/// without the cuts of its own setup. So a reader at the post asks here. A deleted, a moved and a not generated operation is
+/// not in the chain, which is read from the document as it is now.
+///
+/// # Errors
+/// As [`prior_plan`], and by name for a suppressed operation ahead that has a cut on record.
+pub fn posted_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Result<Option<PriorPlan>, String> {
+    if let Some(gone) = super::suppressed_cuts_ahead(world, name, setup).first() {
+        return Err(format!("the cut of suppressed {gone} is not in the program"));
+    }
+    prior_plan(world, name, setup, tool_r)
 }
 
 /// The operations ahead in the setup of a path that cut each place of it in the same way (#9212).
@@ -108,7 +125,7 @@ fn seen_plan(world: &World, setup: Option<&str>, min_r: f64, chain: Chain, at: &
     let held = if crosses { Held::Carried(stock_sim::carry::first_carried(world, origin.as_deref(), min_r)?) } else { staged::same_setup_held(world, setup, min_r)? };
     let entry_top = entry_top(world, origin.as_deref(), &carried, over.as_ref());
     let box_xy = (!crosses).then(|| stock_sim::stock_box_xy(world, setup)).flatten();
-    Ok(PriorPlan { source: Source::Batch(Box::new(held)), ahead, carried, box_xy, entry_top, carried_grid: None, over, past, copies: Vec::new(), kept: Vec::new(), plate: None, top: None, in_folder: false })
+    Ok(PriorPlan { source: Source::Batch(Box::new(held)), upright: None, ahead, carried, box_xy, entry_top, carried_grid: None, over, past, copies: Vec::new(), kept: Vec::new(), plate: None, top: None, in_folder: false })
 }
 
 /// The plan of one chain, and the same chain with its paths when it crosses a setup.
@@ -136,9 +153,11 @@ fn plan_of(world: &World, setup: Option<&str>, tool_r: f64, (chain, full): (Chai
     }
     let min_r = ahead.iter().map(|a| a.nose.unwrap_or(a.radius)).filter(|r| *r > 0.0).fold(tool_r, f64::min);
     let box_xy = (!crosses).then(|| stock_sim::stock_box_xy(world, setup)).flatten();
+    let mut upright = None;
     let source = if let Some(plan) = (!crosses && !nose_ahead)
-        .then(|| stock_state::stage(world, setup, min_r, &first)).transpose()?.flatten()
+        .then(|| stock_state::stage(world, setup, min_r, &ahead)).transpose()?.flatten()
     {
+        upright = upright_sure::stage(world, setup, min_r, &ahead)?;
         Source::Chain(Box::new(plan))
     } else {
         stock_state::load_moves(world, &mut first);
@@ -151,5 +170,5 @@ fn plan_of(world: &World, setup: Option<&str>, tool_r: f64, (chain, full): (Chai
     // #7577: the crossing plan's key, over the chain with its paths (the
     // key digests every cutting atom's moves).
     let carried_grid = full.filter(|_| over.is_none()).and_then(|full| carried_cache::prior_key(world, &full, min_r)).map(|k| stock_state::keyed(world, k));
-    Ok(Some(PriorPlan { source, ahead: first, carried, box_xy, entry_top, carried_grid, over, past, copies: Vec::new(), kept: Vec::new(), plate: None, top: None, in_folder: false }))
+    Ok(Some(PriorPlan { source, upright, ahead: first, carried, box_xy, entry_top, carried_grid, over, past, copies: Vec::new(), kept: Vec::new(), plate: None, top: None, in_folder: false }))
 }

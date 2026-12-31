@@ -95,6 +95,7 @@ function rotaryANew(h) {
     var rs = m.rotaries || [], r = rs[0] || {}, d = r.direction || [];
     if (rs.length !== 1 || String(r.name || "").toUpperCase() !== "A") aWhy = "the machine does not state one rotary, an A";
     else if (!(d[0] > 0) || Math.abs(d[1]) > A_EPS || Math.abs(d[2]) > A_EPS) aWhy = "its axis is not +X";
+    else if (typeof r.turnsPart !== "boolean") aWhy = turnUnstated("A");  // #9864 (head_tilt.rs)
     else if (r.turnsPart !== true) aWhy = "it does not turn the part";
     else if (r.signConvention !== "tool_rh") aWhy = "its sign convention is " + r.signConvention + ", not tool_rh";
     else if (r.rollover === true) aWhy = "it rolls over";

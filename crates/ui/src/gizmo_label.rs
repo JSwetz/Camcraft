@@ -10,6 +10,18 @@
 use camcraft_app::setup;
 use flecs_ecs::prelude::World;
 
+/// The words of a work zero that nobody placed: the program then counts from
+/// the model origin (owner, 21 Dec: the default, with a warning).
+pub(crate) const NOT_PLACED: &str = "model origin (not placed)";
+
+/// The work offset of a setup by its name, and [`NOT_PLACED`] while its zero
+/// has no place: a name alone reads as a zero that somebody set. Words only: no
+/// gate reads this.
+pub(crate) fn offset_words(world: &World, ctx: Option<&str>) -> String {
+    let name = setup::wcs_name(world, ctx);
+    if setup::wcs_entity(world, ctx).is_some() { name } else { format!("{name} \u{b7} {NOT_PLACED}") }
+}
+
 /// The neutral label of a WCS entity that no setup claims.
 pub(crate) const NEUTRAL: &str = "WCS";
 

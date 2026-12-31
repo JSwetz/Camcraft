@@ -4,7 +4,7 @@
 //! Provenance: our own module, as `actions`.
 
 use crate::operations::quick_params;
-use crate::state::{CommandKind, State, UiTarget};
+use crate::state::{CommandKind, State};
 
 /// A new operation of `kind` with the tool `tool`, which the user chose or the document
 /// proposed (`""` for a kind that mounts none).
@@ -40,6 +40,5 @@ pub(crate) fn add_operation_with(state: &mut State, kind: usize, tool: &str) {
         src,
         params,
     });
-    state.pending.push_back(CommandKind::Select(Some(name.clone())));
-    state.ui_target = UiTarget::Operation(name);
+    state.show_when_made(name);
 }

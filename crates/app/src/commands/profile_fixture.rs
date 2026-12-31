@@ -5,7 +5,8 @@ use camcraft_geometry::drawing::Unit;
 use flecs_ecs::prelude::World;
 
 use crate::commands::fixture::{check_location, require_writable};
-use crate::commands::insert_fixture::free_name;
+use crate::commands::insert_fixture::{asked_by_insert, free_name};
+use crate::commands::turn_places::{LOOSE, Placed, write_note};
 use crate::commands::{Command, CommandError, UpdateModel};
 use crate::fixture::{self, MACHINE_TABLE};
 use crate::fixture_profile::{ExtrudeAxis, FixtureProfile};
@@ -21,6 +22,8 @@ pub struct InsertProfileFixture {
     facets: std::sync::Arc<[Triangle]>,
     location: Location,
     def: FixtureDef,
+    /// #10163: the operations that ask, as [`crate::commands::InsertFixture`] says.
+    asked: Placed,
 }
 
 impl InsertProfileFixture {
@@ -48,8 +51,10 @@ impl InsertProfileFixture {
         }
         let location = check_location(location, "fixture")?;
         let mesh = profile.mesh().map_err(CommandError::Invalid)?;
+        let name = free_name(world, base);
         Ok(Self {
-            name: free_name(world, base),
+            asked: asked_by_insert(world, (&name, setup_name), &mesh.facets, location),
+            name,
             facets: mesh.facets,
             location,
             def: FixtureDef {
@@ -119,9 +124,11 @@ impl Command for InsertProfileFixture {
         model::set_rev(world, &entity, 1);
         model::set_transform(world, &entity, self.location);
         entity.entity_view(world).set(self.def.clone());
+        write_note(world, &self.asked, LOOSE, true);
     }
 
     fn invert(&self, world: &World) {
+        write_note(world, &self.asked, LOOSE, false);
         if let Some(entity) = model::find_by_name(world, &self.name) {
             model::remove(world, &entity);
         }
@@ -153,7 +160,7 @@ impl SetFixtureProfile {
             )));
         }
         let mesh = profile.mesh().map_err(CommandError::Invalid)?;
-        let update = UpdateModel::new(world, name, mesh)?.keeping_fixture();
+        let update = UpdateModel::new(world, name, mesh)?;
         let next = FixtureDef { profile: Some(profile), ..prev.clone() };
         Ok(Self { name: name.to_owned(), update, prev, next })
     }

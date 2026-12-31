@@ -5,7 +5,7 @@
 //! rotary and trunnion sections); "Library" holds the machine catalogue
 //! (`library`). Every change is the command that the Properties page queued
 //! before; the window itself is view state, never saved, never undoable.
-//! The Browser's Machine node, the Browser's View menu, the Issues card and
+//! The Browser's Machine node, the Library menu, the Issues card and
 //! the gate route open it through `actions::target` / `open_machines_window`.
 //! Flow v2 slice 31: the frame, the grouped list and the detail card are the
 //! shared library scaffold (`library_view`).
@@ -48,8 +48,6 @@ const HOST: &str = "machines-window";
 /// The width of the "This setup" column: kit rows have a label column, and
 /// wider than this a value runs far from its label, and at 1280 px it would reach the Properties leaf.
 pub(crate) const SETUP_W: f32 = 600.0;
-/// The one line that Properties keeps where the machine page was.
-pub(crate) const IN_WINDOW: &str = "The machine of a setup is chosen in the Machines window.";
 
 impl State {
     /// Open the Machines window for setup `name` (`""` - the implicit
@@ -76,7 +74,7 @@ impl State {
 pub(crate) use super::library_view::frame::card;
 
 fn window_id() -> Id {
-    Id::unique(HOST)
+    super::panes::library_menu::window_id(super::panes::library_menu::Library::Machines)
 }
 
 /// Draw the window when it is open. The title row's close, the footer's

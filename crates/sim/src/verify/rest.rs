@@ -5,6 +5,7 @@ use super::cut_index::CutIndex;
 mod island_cache;
 use island_cache::IslandCache;
 use super::laws::dist2_seg;
+use super::island_threshold::Threshold;
 use super::slab::Slabs;
 use super::slice_index::IndexedSlice;
 use super::types::VerifyContext;
@@ -90,7 +91,9 @@ pub(super) struct Rest<'c, 'a> {
     /// The chords' grid broad phase (M13.7 cut order): with order a
     /// query can no longer stop at the first in-reach chord, so it walks
     /// only the chords that can reach its column.
-    index: CutIndex,
+    pub(super) index: CutIndex,
+    /// What [`Self::island_threshold`] keeps (#9327).
+    pub(super) threshold: Threshold,
     /// The stock hidden under overhangs per plane (M13.7 B) - read by
     /// [`super::hidden`]; `None` is a failed slice, failing closed.
     pub(super) hidden_cache: RefCell<HashMap<u64, Option<Rc<super::hidden::Hidden>>>>,
@@ -157,6 +160,7 @@ impl<'c, 'a> Rest<'c, 'a> {
             sliced: Cell::new(0),
             cut,
             index,
+            threshold: Threshold::default(),
             hidden_cache: RefCell::new(HashMap::new()),
             overhead_cache: RefCell::new(HashMap::new()),
             failed_slice: Cell::new(None),
@@ -266,10 +270,11 @@ impl<'c, 'a> Rest<'c, 'a> {
     }
 
     /// This rest with every plane sectioned on its own, as before #3831:
-    /// the reference the tests compare the slab reading against.
+    /// the reference the tests compare the slab reading against. It halves the
+    /// whole list for each island threshold also, as before #9327.
     #[cfg(test)]
     pub(super) fn plane_exact(self) -> Self {
-        Self { slabs: OnceCell::from(None), ..self }
+        Self { slabs: OnceCell::from(None), threshold: Threshold::halving(), ..self }
     }
 
     /// The model's section strictly above plane `z` (cached).
@@ -377,29 +382,4 @@ impl<'c, 'a> Rest<'c, 'a> {
         let r2 = (r + 1e-9) * (r + 1e-9);
         dist2_seg(q, c.0, c.1) <= r2 && cx.model.is_none_or(|f| !self.island_holds(f, c.2, q, c.3))
     }
-
-    /// The first chord at or above q's island threshold. The island
-    /// clause is a monotone threshold in z, not a scan (M2.5 E): `q`
-    /// sits inside the plane-z island exactly while z < h(q) - the
-    /// slice IS the part above z - so below the threshold every chord
-    /// fails the island test whatever its reach or move index, and above
-    /// it every chord clears iff it reaches. Binary-searched over log
-    /// probed planes, no clones (`island_holds`).
-    fn island_threshold(&self, q: Point2) -> usize {
-        let cut = &self.cut;
-        let mut lo = 0usize;
-        let mut hi = cut.len();
-        if let Some(f) = self.cx.model {
-            while lo < hi {
-                let mid = lo + (hi - lo) / 2;
-                if cut.get(mid).is_some_and(|c| self.island_holds(f, c.2, q, c.3)) {
-                    lo = mid + 1;
-                } else {
-                    hi = mid;
-                }
-            }
-        }
-        lo
-    }
 }
-

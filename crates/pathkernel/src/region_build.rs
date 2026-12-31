@@ -107,6 +107,7 @@ pub fn region(
     tool: ToolShape,
     leave: f64,
 ) -> Result<KernelRegion, Refusal> {
+    crate::host::check()?;
     if let Some(c) = sel.first_open() {
         let r = Refusal::new(Stage::Region, OPEN_NEEDS_SIDE).fix("pick a closed chain, or join the points back to the first one");
         return Err(match c.points().first() {

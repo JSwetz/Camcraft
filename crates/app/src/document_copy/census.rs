@@ -20,6 +20,7 @@ use crate::operation::planner_choice::PlannerChoice;
 use crate::operation::ProbeResults;
 use crate::post_source::{PostRef, PostSource};
 use crate::fixture_clearance::FixtureClearanceThreshold;
+use crate::open_feeds::OpenFeeds;
 use crate::schema::*;
 use crate::stock_proposal::ProposedStock;
 
@@ -161,6 +162,7 @@ pub fn rows() -> Vec<Row> {
         row!(DocumentComponents, singleton),
         row!(ToolAssembly, entity),
         row!(Operation, entity),
+        row!(OpenFeeds, entity),
         row!(OperationMeta, entity),
         row!(ProgramEntry, entity),
         row!(PatternDef, entity),

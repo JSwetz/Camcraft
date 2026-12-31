@@ -118,11 +118,15 @@ fn the_incoming_stock_shows_while_the_carried_setups_page_is_open() {
     h.run_steps(3);
     assert_eq!(h.state().incoming_view.measured, once + 1, "re-measured once per document version");
 
-    // The page's Close: the sheet leaves the scene and the cache.
-    h.get_by_label("Close").click();
+    // Close. With nothing selected the page is the one of the active setup, so the sheet
+    // leaves the scene and the cache with the setup.
+    h.state_mut().close_property_editor();
     h.run_steps(2);
     assert!(!matches!(h.state().ui_target, UiTarget::SetupNode(..)), "the page closed");
-    assert!(incoming_parts(h.state()).is_empty(), "no incoming sheet once the page is closed");
+    assert_eq!(incoming_parts(h.state()).len(), 1, "Setup2 is the active setup: its page is the page of nothing");
+    h.state_mut().pending.push_back(crate::state::CommandKind::ActivateSetup(Some("Setup1".into())));
+    h.run_steps(2);
+    assert!(incoming_parts(h.state()).is_empty(), "no incoming sheet on another page");
     assert!(incoming_view::mesh(h.state()).is_none(), "nothing cached to draw");
     assert!(incoming_view::measured(h.state(), "Setup2").is_none(), "the cached mesh is dropped");
 }
@@ -134,10 +138,10 @@ fn no_incoming_stock_for_own_stock_or_another_page() {
     state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Settings);
     state.drain_actions();
     assert!(incoming_parts(&state).is_empty(), "the first setup carries nothing");
-    // Setup2's Machine page: not the settings page.
-    state.ui_target = UiTarget::SetupNode("Setup2".into(), SetupPage::Machine);
+    // The page of a model: not the page of the setup.
+    state.ui_target = UiTarget::Model("part".into());
     state.drain_actions();
-    assert!(incoming_parts(&state).is_empty(), "only the settings page shows it");
+    assert!(incoming_parts(&state).is_empty(), "only the page of the setup shows it");
     // Setup2 back on its own stock: nothing carried to show.
     state.ui_target = UiTarget::SetupNode("Setup2".into(), SetupPage::Settings);
     let own = SetSetupStockSource::new(&state.world, "Setup2", StockSource::Own).expect("own");

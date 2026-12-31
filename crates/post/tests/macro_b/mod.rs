@@ -237,7 +237,7 @@ impl Ctl<'_> {
                 ('M', 0) => return Ok(Flow::Stop(Stop::Halt("M0".into()))),
                 ('M', 20 | 300) => return Ok(Flow::Stop(Stop::End)),
                 ('M', 10 | 50 | 60 | 80 | 90) | ('T' | 'H' | 'F' | 'S', _) => {}
-                ('X' | 'Y' | 'Z', _) => {}
+                ('X'..='Z', _) => {}
                 ('L' | 'P', _) if g10 || words.iter().any(|(c, w)| *c == 'G' && *w == 10.0) => {}
                 _ => return Err(format!("{l}{v} is not modelled")),
             }

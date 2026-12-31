@@ -24,7 +24,7 @@ use crate::tools::Tool;
 use crate::verify::{self, PlungesThere, StockThere, VerifyContext, Warning};
 
 use super::OpParams;
-use super::rapid_copies::{AtCopies, SHOWN, V, sub, whose};
+use super::rapid_copies::{AtCopies, CutAt, SHOWN, V, sub, whose};
 
 /// The most cells along one side of the grid under one feed.
 const MOST_CELLS: f64 = 1000.0;
@@ -66,7 +66,7 @@ pub(super) fn judge(
     path: &Toolpath,
     cx: &VerifyContext,
     bodies: &[std::ops::Range<usize>],
-    (places, cuts): (&[(u32, V)], Option<&crate::rest::CutsThere>),
+    (places, cuts): (&[(u32, V)], Option<CutAt<'_>>),
     near: Option<&AtCopies>,
     all_in_it: &dyn Fn(&[usize]) -> bool,
     warns: &mut Vec<Warning>,
@@ -102,7 +102,7 @@ pub(super) fn judge(
                 continue;
             }
             let cleared = path.moves.get(i).zip(cuts).is_some_and(|(m, cuts)| {
-                let grid = grids.entry([m.to.x.to_bits(), m.to.y.to_bits()]).or_insert_with(|| under(cx, m.to.x, m.to.y).map(|uncut| cuts.cut(*at, uncut)));
+                let grid = grids.entry([m.to.x.to_bits(), m.to.y.to_bits()]).or_insert_with(|| under(cx, m.to.x, m.to.y).map(|uncut| cuts(k, uncut)));
                 grid.as_ref().is_some_and(|ahead| !reader.into_stock(i, &StockThere { solids: &solids, error, before: &before, ahead: Some(ahead) }))
             });
             if !cleared {

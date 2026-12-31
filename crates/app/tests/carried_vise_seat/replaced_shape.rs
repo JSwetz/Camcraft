@@ -1,10 +1,11 @@
-//! #9604: replacing a built-in vise, accessory or mod vise jaw with an imported
-//! shape (`UpdateModel`) drops its parametric sizes in the same undo step, and
-//! `seat_check` ignores stale sizes when the mesh does not match them.
+//! #9604: under Option 1, `UpdateModel` keeps built-in `vise`, `accessory`,
+//! and `mod_jaw` sizes on `FixtureDef`, and `seat_check` asks
+//! `vise_print::built_in` before reading `vise` or `accessory` sizes as facts.
 //! Provenance: our own fixtures over the scenario of #9604.
 
 use super::*;
 use camcraft_app::commands::{SetAccessory, UpdateModel};
+use camcraft_app::vise_print;
 
 fn tiny_block() -> Mesh {
     cube(Point3::new(-5.0, -35.0, -60.0), Point3::new(5.0, -25.0, -50.0))
@@ -14,8 +15,12 @@ fn def_of(world: &World, name: &str) -> camcraft_app::schema::FixtureDef {
     fixture::def_of(world, &model::find_by_name(world, name).expect(name)).expect("fixture def")
 }
 
+fn is_built_in(world: &World, name: &str) -> bool {
+    vise_print::built_in(world, &model::find_by_name(world, name).expect(name))
+}
+
 #[test]
-fn update_model_on_builtin_vise_drops_sizes_and_undo_restores_them() {
+fn update_model_on_builtin_vise_treats_it_as_imported_and_undo_restores() {
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
     let cmd = fit(&world, 0.0).expect("fits");
     let vise_name = cmd.name().to_owned();
@@ -26,7 +31,8 @@ fn update_model_on_builtin_vise_drops_sizes_and_undo_restores_them() {
 
     // Replace the built-in vise's mesh with a small block 50 mm under the stock.
     h.execute(&world, UpdateModel::new(&world, &vise_name, tiny_block()).expect("update"));
-    assert!(def_of(&world, &vise_name).vise.is_none(), "UpdateModel must drop FixtureDef::vise");
+    assert_eq!(def_of(&world, &vise_name).vise.as_ref(), Some(&orig_params), "Option 1 keeps FixtureDef::vise");
+    assert!(!is_built_in(&world, &vise_name), "replaced vise must not be built_in");
 
     let findings = seat_check::findings(&world);
     assert!(
@@ -40,22 +46,22 @@ fn update_model_on_builtin_vise_drops_sizes_and_undo_restores_them() {
         report.warnings
     );
 
-    // Undo restores both the vise mesh and its built-in sizes.
+    // Undo restores both the vise mesh and clean seat.
     assert!(h.undo(&world));
-    assert_eq!(def_of(&world, &vise_name).vise.as_ref(), Some(&orig_params));
+    assert!(is_built_in(&world, &vise_name));
     assert!(seat_check::findings(&world).is_empty(), "undo restores clean seat: {:?}", seat_check::findings(&world));
 
-    // Redo drops them again.
+    // Redo treats it as imported again.
     assert!(h.redo(&world));
-    assert!(def_of(&world, &vise_name).vise.is_none());
+    assert!(!is_built_in(&world, &vise_name));
     assert!(
         seat_check::findings(&world).iter().any(|f| f.fixture == vise_name && f.kind == "fixture_seat_not_checked"),
-        "redo must drop vise sizes again"
+        "redo must treat replaced vise as imported again"
     );
 }
 
 #[test]
-fn update_model_on_builtin_parallels_drops_sizes_and_holds_floating_stock() {
+fn update_model_on_builtin_parallels_holds_floating_stock() {
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
     let cmd = InsertVise::new(&world, &low_vise(25.0), Some("Setup2"), VisePlacement::FitStock).expect("vise");
     let vise_name = cmd.name().to_owned();
@@ -71,7 +77,8 @@ fn update_model_on_builtin_parallels_drops_sizes_and_holds_floating_stock() {
     // Replace the 6 mm parallels with a 2 mm block: 4 mm of air under the stock.
     let low_block = cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 2.0));
     h.execute(&world, UpdateModel::new(&world, &par_name, low_block).expect("update"));
-    assert!(def_of(&world, &par_name).accessory.is_none(), "UpdateModel must drop FixtureDef::accessory");
+    assert_eq!(def_of(&world, &par_name).accessory.as_ref(), Some(&orig_acc), "Option 1 keeps FixtureDef::accessory");
+    assert!(!is_built_in(&world, &par_name));
 
     let findings = seat_check::findings(&world);
     assert!(
@@ -83,14 +90,29 @@ fn update_model_on_builtin_parallels_drops_sizes_and_holds_floating_stock() {
         "vise must no longer treat replaced parallels as 6 mm support: {findings:?}"
     );
 
-    // Undo restores the parallels sizes and clean seat.
+    op(&world, &mut h, "Outline", part(), contour(27.0, 20.0));
+    let report = posting::verification_report(&world);
+    assert!(
+        report.problems.iter().any(|p| p.contains(&vise_name)),
+        "post must hold when replaced parallels leave floating stock: {:?}",
+        report.problems
+    );
+    assert!(
+        report.warnings.iter().any(|w| w.kind == "fixture_seat_not_checked" && w.message.contains(&par_name)),
+        "post must warn on replaced parallels: {:?}",
+        report.warnings
+    );
+
+    // Undo restores the clean seat (undo the op first, then the UpdateModel).
     assert!(h.undo(&world));
-    assert_eq!(def_of(&world, &par_name).accessory.as_ref(), Some(&orig_acc));
+    assert!(h.undo(&world));
+    assert!(h.undo(&world));
+    assert!(is_built_in(&world, &par_name));
     assert!(seat_check::findings(&world).is_empty(), "undo restores clean seat: {:?}", seat_check::findings(&world));
 }
 
 #[test]
-fn update_model_on_builtin_block_and_chuck_drops_sizes_and_undo_restores() {
+fn update_model_on_builtin_block_and_chuck_ignores_stale_sizes_and_undo_restores() {
     // Built-in block under carried stock.
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
     let blk = Accessory::Block { length: 76.2, width: 50.8, height: 25.4 };
@@ -100,7 +122,8 @@ fn update_model_on_builtin_block_and_chuck_drops_sizes_and_undo_restores() {
     assert!(seat_check::findings(&world).is_empty(), "seated on block: {:?}", seat_check::findings(&world));
 
     h.execute(&world, UpdateModel::new(&world, &blk_name, tiny_block()).expect("update"));
-    assert!(def_of(&world, &blk_name).accessory.is_none());
+    assert_eq!(def_of(&world, &blk_name).accessory.as_ref(), Some(&blk), "Option 1 keeps FixtureDef::accessory");
+    assert!(!is_built_in(&world, &blk_name));
     assert!(
         seat_check::findings(&world)
             .iter()
@@ -109,7 +132,7 @@ fn update_model_on_builtin_block_and_chuck_drops_sizes_and_undo_restores() {
         seat_check::findings(&world)
     );
     assert!(h.undo(&world));
-    assert_eq!(def_of(&world, &blk_name).accessory.as_ref(), Some(&blk));
+    assert!(is_built_in(&world, &blk_name));
     assert!(seat_check::findings(&world).is_empty());
 
     // Built-in chuck on round stock.
@@ -121,9 +144,10 @@ fn update_model_on_builtin_block_and_chuck_drops_sizes_and_undo_restores() {
     let fitted = cmd.params().cloned().expect("fitted chuck");
     h.execute(&world, cmd);
     h.execute(&world, UpdateModel::new(&world, &chuck_name, tiny_block()).expect("update"));
-    assert!(def_of(&world, &chuck_name).accessory.is_none());
-    assert!(h.undo(&world));
     assert_eq!(def_of(&world, &chuck_name).accessory.as_ref(), Some(&fitted));
+    assert!(!is_built_in(&world, &chuck_name));
+    assert!(h.undo(&world));
+    assert!(is_built_in(&world, &chuck_name));
 }
 
 #[test]
@@ -205,7 +229,7 @@ fn saved_project_with_mismatched_vise_or_accessory_mesh_is_treated_as_imported()
 }
 
 #[test]
-fn update_model_on_mod_vise_jaw_drops_mod_jaw_and_undo_restores() {
+fn update_model_on_mod_vise_jaw_keeps_mod_jaw_and_undo_restores() {
     let row = modvise::preset("1 in grid 3/8-16").expect("preset");
     let (fixed, adj) = (row.fixed(), row.adjustable());
     let inch = 25.4;
@@ -221,36 +245,36 @@ fn update_model_on_mod_vise_jaw_drops_mod_jaw_and_undo_restores() {
     let orig_jaw = def_of(&world, &jaw_name).mod_jaw.expect("mod_jaw");
 
     h.execute(&world, UpdateModel::new(&world, &jaw_name, tiny_block()).expect("update"));
-    assert!(def_of(&world, &jaw_name).mod_jaw.is_none(), "UpdateModel must drop FixtureDef::mod_jaw");
+    assert_eq!(def_of(&world, &jaw_name).mod_jaw.as_ref(), Some(&orig_jaw), "Option 1 keeps FixtureDef::mod_jaw (#9983)");
     assert!(h.undo(&world));
     assert_eq!(def_of(&world, &jaw_name).mod_jaw, Some(orig_jaw));
 }
 
 #[test]
-fn saved_project_with_mismatched_mod_jaw_mesh_is_treated_as_imported() {
-    let row = modvise::preset("1 in grid 3/8-16").expect("preset");
-    let (fixed, adj) = (row.fixed(), row.adjustable());
-    let inch = 25.4;
-    let plate_params = plate::preset("12 x 12 in").expect("preset").params();
+fn replaced_vise_does_not_hold_block_in_old_bed_or_jaw() {
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
-    let corner = at(-3.5 * inch, -26.86 - fixed.face_offset - 2.5 * inch, 0.0);
-    let plate_cmd = InsertPlate::new(&world, &plate_params, Some("Setup2"), PlatePlacement::At(corner)).expect("plate");
-    let plate_name = plate_cmd.name().to_owned();
-    h.execute(&world, plate_cmd);
-    let pair = PlaceModVisePair::new(&world, &plate_name, &fixed, &adj, "C3", 0.0).expect("mod vise pair");
-    let jaw_name = pair.names().0.to_owned();
-    h.execute(&world, pair);
+    let cmd = fit(&world, 0.0).expect("fits");
+    let vise_name = cmd.name().to_owned();
+    h.execute(&world, cmd);
 
-    let jaw_entity = model::find_by_name(&world, &jaw_name).expect("mod jaw");
-    model::set_facets(&world, &jaw_entity, tiny_block().facets);
-    let saved = project::save_text(&world).expect("save");
-    let loaded = new_world();
-    project::open(&loaded, &saved).expect("open");
-    assert!(def_of(&loaded, &jaw_name).mod_jaw.is_some(), "legacy file still carries mod_jaw key");
-
-    let findings = seat_check::findings(&loaded);
+    // Block standing where the vise's bed/jaw used to be, replaced vise moved away as tiny_block.
+    let blk = Accessory::Block { length: 40.0, width: 20.0, height: 10.0 };
+    let blk_cmd = InsertAccessory::new(&world, &blk, Some("Setup2"), AccessoryPlacement::At(at(0.0, -5.0, -10.0))).expect("block");
+    let blk_name = blk_cmd.name().to_owned();
+    h.execute(&world, blk_cmd);
     assert!(
-        findings.iter().any(|f| f.fixture == jaw_name && f.level == Level::Unchecked && f.kind == "fixture_seat_not_checked"),
-        "seat_check must treat mismatched mod_jaw as imported: {findings:?}"
+        seat_check::findings(&world).iter().any(|f| f.fixture == vise_name && f.level == Level::Hold),
+        "built-in vise must hold block in its bed/jaw before replacement"
+    );
+
+    h.execute(&world, UpdateModel::new(&world, &vise_name, tiny_block()).expect("update"));
+    let findings = seat_check::findings(&world);
+    assert!(
+        !findings.iter().any(|f| f.fixture == vise_name && f.level == Level::Hold),
+        "replaced vise must not hold block using stale bed/jaw sizes: {findings:?}"
+    );
+    assert!(
+        findings.iter().any(|f| f.fixture == blk_name || (f.fixture == vise_name && f.kind == "fixture_seat_not_checked")),
+        "replaced vise must be unchecked: {findings:?}"
     );
 }

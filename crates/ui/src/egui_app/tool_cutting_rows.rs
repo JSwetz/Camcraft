@@ -114,7 +114,7 @@ pub(super) fn cutting_rows_with(ui: &mut Ui, t: &mut ToolUi, u: Unit, torch: boo
             .iter()
             .all(|m| t.cutting.iter().any(|r| r.material == Some(*m) && !r.is_recipe()));
     if button_enabled(ui, !full, "Add material row")
-        .on_hover_text(if waterjet { "Add a recipe, then enter its material, thickness and pierce values" } else { "a row for the next material, starting from the rpm and feed above; the setup stock's material (else the document's) picks its row, else Unknown" })
+        .on_hover_text(if waterjet { "Add a recipe, then enter its material, thickness and pierce values" } else { "a row for the next material, starting from the rpm and feed above; the material of the setup's stock picks its row, else Unknown" })
         .clicked()
     {
         add_row(t);

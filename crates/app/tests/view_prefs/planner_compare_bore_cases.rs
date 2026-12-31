@@ -29,8 +29,8 @@ fn beside(f: &Fix, bx: [f64; 6]) -> Vec<bore_measure::Hole> {
     holes_of(f).into_iter().map(|h| bore_measure::Hole { job: circular_measure::Job { jaws: vec![bx], ..h.job }, ..h }).collect()
 }
 
-/// Jobs 1 and 2: a vise is read as one box, so a hole between its jaws is refused, with the vise, its height and what to
-/// do. A hole that ends over the vise is planned.
+/// A hole in the gap above the vise floor is planned: the closed mesh leaves that band clear (#9021). A through hole
+/// into the floor stays refused, with the vise, its height and what to do. A hole that ends over the vise is planned.
 #[test]
 fn a_hole_in_a_vise_is_refused_with_the_vise_and_its_height() {
     for edit in BOTH {
@@ -44,12 +44,14 @@ fn a_hole_in_a_vise_is_refused_with_the_vise_and_its_height() {
             let planned = generated(&world, &mut h, true);
             (world, planned, top)
         };
-        for floor in [0.0, 8.0] {
-            let (_, planned, top) = run(floor);
-            let why = refusal(planned, "1: in the jaws");
-            let words = [V2_WORD, "fixture 'Vise 100 mm'", "read as one box", "move it, or lift the part over it"];
-            assert!(words.iter().all(|w| why.contains(w)) && why.contains(&format!("up to Z{top:.3}")), "{why}");
-        }
+        let (_, planned, top) = run(0.0);
+        let why = refusal(planned, "1: through the floor");
+        let words = [V2_WORD, "fixture 'Vise 100 mm'", "read as one box", "move it, or lift the part over it"];
+        assert!(words.iter().all(|w| why.contains(w)) && why.contains(&format!("up to Z{top:.3}")), "{why}");
+        let (world, planned, top) = run(8.0);
+        assert!(top > 8.0, "the jaws stand over Z8 ({top})");
+        let gap = Fix { edit, ..Fix::one(EM10, 16.0, 40.0, 8.0) };
+        clean("1: in the gap", (world, planned), &holes_of(&gap));
         let (world, planned, top) = run(35.0);
         assert!(top < 35.0, "the jaws end at {top}");
         let f = Fix { edit, ..Fix::one(EM10, 16.0, 40.0, 35.0) };
@@ -57,6 +59,26 @@ fn a_hole_in_a_vise_is_refused_with_the_vise_and_its_height() {
     }
 }
 const V2_WORD: &str = "V2 bore, the hole at (0.000, 0.000)";
+
+/// #9021: a jaw 4 mm off the wall is clear of the band about the hole, but the wider holder meets it. The path is planned,
+/// and the shared fixture law names the hit. A jaw that ends under the holder gives no hit.
+#[test]
+fn a_tall_jaw_that_the_holder_meets_is_named_on_the_path() {
+    use camcraft_app::verify::{FixturePart, Warning};
+    for edit in BOTH {
+        let f = Fix { edit, ..Fix::one(EM10, 16.0, 20.0, 8.0) };
+        let hits = |top: f64| -> Vec<FixturePart> {
+            let (world, planned) = with_clamp(&f, [12.0, -20.0, -10.0, 32.0, 20.0, top]);
+            path_of(planned, "a jaw beside the hole");
+            let e = model::find_by_name(&world, OP).expect("op");
+            let warnings = model::toolpath_of(&world, &e).expect("path").warnings.clone();
+            warnings.iter().filter_map(|w| if let Warning::FixtureHit { fixture_part, .. } = w { Some(*fixture_part) } else { None }).collect()
+        };
+        assert_eq!(hits(65.0), Vec::new(), "the holder starts at Z70 when the tip is at Z8");
+        let tall = hits(100.0);
+        assert!(tall.contains(&FixturePart::Holder), "{tall:?}");
+    }
+}
 
 /// Jobs 3 and 4: a parallel or a plate under the hole, and a parallel beside it.
 #[test]

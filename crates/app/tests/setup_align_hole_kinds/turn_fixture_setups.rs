@@ -96,7 +96,11 @@ fn pair_of(bodies: Bodies, old: &str, new: &str, tilted: bool) -> (World, Histor
     for body in TAGGED.into_iter().filter(|_| four) {
         h.execute(&world, TagFixture::new(&world, body, Some("Setup1")).expect("tag"));
     }
-    assert!(notes(&world, "Cut").is_empty());
+    // #10060: a box with several bodies has the two in it, so their tags ask one time.
+    assert_eq!(notes(&world, "Cut").is_empty(), !(four && old == SEVERAL), "{old}: the tags");
+    if !notes(&world, "Cut").is_empty() {
+        h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("review of the tags"));
+    }
     (world, h)
 }
 

@@ -36,6 +36,8 @@ pub(super) struct LinkCeiling<'a> {
     raw_top_z: f64,
     /// The shank and holder bands wider than the cutter (#8959).
     bands: Vec<WideBand>,
+    /// The op's model excess (#864/#904): what verify acquits the bands with.
+    excess: f64,
 }
 
 impl<'a> LinkCeiling<'a> {
@@ -48,13 +50,15 @@ impl<'a> LinkCeiling<'a> {
     }
 
     fn of_grid(prior: Option<&'a Dexel>, r: f64, raw_top_z: f64) -> Self {
-        Self { cols: prior.map(Columns::of_grid), r, raw_top_z, bands: Vec::new() }
+        Self { cols: prior.map(Columns::of_grid), r, raw_top_z, bands: Vec::new(), excess: 0.0 }
     }
 
-    /// The same ceiling under a tool stack with these wide `bands`: a hop
-    /// keeps the holder over the stock beside the cutter too (#8959).
-    pub(super) fn under(self, bands: Vec<WideBand>) -> Self {
-        Self { bands, ..self }
+    /// The same ceiling under a tool stack with these wide `bands`, acquitting
+    /// with the op's model `excess`: a hop keeps the holder over the stock
+    /// beside the cutter too (#8959), and over a part feature the prior grid
+    /// never saw (#9080).
+    pub(super) fn under(self, bands: Vec<WideBand>, excess: f64) -> Self {
+        Self { bands, excess, ..self }
     }
 
     /// The rapid ceiling reads the same capsule as the verify's prior-grid
@@ -78,13 +82,26 @@ impl<'a> LinkCeiling<'a> {
         crate::verify::prior_band_ceiling(c, (a, b), &self.bands).map(|z| tip.max(z))
     }
 
+    /// #9080: the hop ceiling with the part standing under every wide band.
+    /// The prior grid never saw a feature outside the stock outline, and
+    /// `verify::bands_clear_part` convicts a hop whose holder rides below
+    /// such a feature. The lift is the tip height every band needs over the
+    /// part ([`crate::verify::part_band_ceiling`]) plus the model excess the
+    /// verify acquits with, over the grid read. No proof on either read
+    /// leaves the hop at its grid ceiling.
+    fn swept_over_drive(&self, a: Point2, b: Point2, drive: &[Triangle]) -> Option<f64> {
+        let base = self.swept(a, b)?;
+        let lift = crate::verify::part_band_ceiling(drive, (a, b), &self.bands).map(|z| z + self.excess.max(0.0));
+        Some(lift.map_or(base, |z| base.max(z)))
+    }
+
     fn ball(&self, q: Point2) -> Option<f64> {
         crate::verify::prior_ball_surface(self.cols.as_ref()?, q, self.r)
     }
 
     /// `path` with its links certified against this ceiling.
     pub(super) fn certify(&self, path: Toolpath, drive: &[Triangle], fp: &Finish3DParams, clip: Option<&Region>) -> Toolpath {
-        let (cyl, ball, swept) = (|q| self.cylinder(q), |q| self.ball(q), |a, b| self.swept(a, b));
+        let (cyl, ball, swept) = (|q| self.cylinder(q), |q| self.ball(q), |a, b| self.swept_over_drive(a, b, drive));
         let stock = finishing3d::StockCeiling { cylinder_at: &cyl, swept_at: &swept, ball_at: &ball, raw_top_z: self.raw_top_z };
         finishing3d::certify_links(path, drive, fp, &stock, clip, camcraft_motion::approach::DEFAULT_PLUNGE_HEIGHT)
     }
@@ -255,10 +272,102 @@ mod tests {
         let mut dex = Dexel::block(-20.0, -20.0, 20.0, 20.0, 30.0, 0.25).expect("block");
         dex.cut_chord(Point3::new(-30.0, 0.0, 10.0), Point3::new(30.0, 0.0, 10.0), 4.0);
         let (a, b) = (Point2::new(-15.0, 0.0), Point2::new(15.0, 0.0));
-        let hop = |bands: Vec<WideBand>| LinkCeiling::of_grid(Some(&dex), 3.0, 30.0).under(bands).swept(a, b);
+        let hop = |bands: Vec<WideBand>| LinkCeiling::of_grid(Some(&dex), 3.0, 30.0).under(bands, 0.0).swept(a, b);
         assert_eq!(hop(vec![]), Some(10.0));
         assert_eq!(hop(vec![(12.0, 10.0)]), Some(18.0), "the walls' top less the holder's height");
         assert_eq!(hop(vec![(25.0, 10.0)]), Some(10.0), "a holder over the walls changes nothing");
         assert_eq!(hop(vec![(f64::NAN, 10.0)]), None, "no proof");
+    }
+
+    /// A closed box as twelve facets, outward winding, from two corners.
+    fn cube(lo: (f64, f64, f64), hi: (f64, f64, f64)) -> Vec<Triangle> {
+        use crate::geometry::Point3 as P;
+        let (x0, y0, z0) = lo;
+        let (x1, y1, z1) = hi;
+        let (a, b, c, d) = (P::new(x0, y0, z0), P::new(x1, y0, z0), P::new(x1, y1, z0), P::new(x0, y1, z0));
+        let (e, f, g, h) = (P::new(x0, y0, z1), P::new(x1, y0, z1), P::new(x1, y1, z1), P::new(x0, y1, z1));
+        vec![
+            Triangle::new(a, c, b), Triangle::new(a, d, c),
+            Triangle::new(e, f, g), Triangle::new(e, g, h),
+            Triangle::new(a, b, f), Triangle::new(a, f, e),
+            Triangle::new(c, d, h), Triangle::new(c, h, g),
+            Triangle::new(b, c, g), Triangle::new(b, g, f),
+            Triangle::new(d, a, e), Triangle::new(d, e, h),
+        ]
+    }
+
+    /// #9080's row: no explicit retract, prior stock faced to 10 over
+    /// [-20,20]x[-5,5], a part floor at 8, and a lug to 25 that stands
+    /// outside the stock outline. A 30 mm hop of a 6 mm tool, one wide band
+    /// 12 mm over the tip at radius 10. The prior grid never saw the lug, so
+    /// the grid read alone lowers the hop to Z11 and its holder meets the
+    /// lug; the certification lifts over the drive under the bands, to Z14:
+    /// the holder bottom at Z26 clears the lug, and verify's prior-grid
+    /// traverse re-read acquits every lateral rapid it keeps. Without the
+    /// lift the hop runs at Z11, verify convicts it with a shank hit, and
+    /// this test fails.
+    #[test]
+    fn a_hop_without_retract_lifts_over_a_lug_outside_the_stock_outline() {
+        use crate::cl::{Move, MoveKind};
+        use crate::finishing3d::{FinishPattern, GapLink};
+        use crate::geometry::Point3 as P;
+        let mv = |kind, from: (f64, f64), z0, to: (f64, f64), z1| Move {
+            rotary: None,
+            kind,
+            from: P::new(from.0, from.1, z0),
+            to: P::new(to.0, to.1, z1),
+            feed: (kind != MoveKind::Rapid).then_some(300.0),
+            arc: None,
+            axis: None,
+        };
+        let raw = Toolpath {
+            moves: vec![
+                mv(MoveKind::Feed, (-19.0, 0.0), 8.0, (-15.0, 0.0), 8.0),
+                mv(MoveKind::Feed, (-15.0, 0.0), 8.0, (-15.0, 0.0), 20.0),
+                mv(MoveKind::Rapid, (-15.0, 0.0), 20.0, (15.0, 0.0), 20.0),
+                mv(MoveKind::Plunge, (15.0, 0.0), 20.0, (15.0, 0.0), 8.0),
+            ],
+            ..Default::default()
+        };
+        let fp = Finish3DParams {
+            pattern: FinishPattern::Parallel,
+            stepover: Some(0.5),
+            tool_diameter: 6.0,
+            tolerance: 0.1,
+            chord_tolerance: None,
+            clearance_z: 55.0,
+            retract_z: None,
+            top_z: 25.0,
+            bottom_z: 8.0,
+            feed: 1500.0,
+            plunge_feed: 300.0,
+            climb: true,
+            ramp: false,
+            min_step: None,
+            ramp_angle: 45.0,
+            entry_ramp: false,
+            steep_stepover: None,
+            pencil_reference: None,
+            gap_link: GapLink::Jump,
+            waterlines: true,
+        };
+        let (a, b, c, d) = (P::new(-20.0, -5.0, 8.0), P::new(20.0, -5.0, 8.0), P::new(20.0, 5.0, 8.0), P::new(-20.0, 5.0, 8.0));
+        let mut part = vec![Triangle::new(a, b, c), Triangle::new(a, c, d)];
+        part.extend(cube((-2.0, 6.0, 0.0), (2.0, 8.0, 25.0)));
+        let dex = Dexel::block(-20.0, -5.0, 20.0, 5.0, 10.0, 0.25).expect("block");
+        let bands = vec![(12.0, 10.0)];
+        let out = LinkCeiling::of_grid(Some(&dex), 3.0, 10.0).under(bands.clone(), 0.0).certify(raw, &part, &fp, None);
+        let lateral = |m: &Move| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).abs() > 1.0;
+        let mut warns: Vec<crate::verify::Warning> = (0..out.moves.len())
+            .filter(|&at| lateral(&out.moves[at]))
+            .map(|at| crate::verify::Warning::RapidInStock { at })
+            .collect();
+        let tr = crate::verify::Traverse { part: &part, tool_r: 3.0, clearance_z: 55.0, z_tol: 1e-3, excess: 0.0, under_plane: true, bands: &bands };
+        crate::verify::acquit_traverses_by_prior(&out, crate::verify::Mode::Area, &Columns::of_grid(&dex), &tr, &mut warns);
+        assert!(warns.is_empty(), "verify convicts the hop: {warns:?} in {:?}", out.moves);
+        for m in out.moves.iter().filter(|m| lateral(m)) {
+            assert!(m.to.z >= 13.0, "the hop at Z{} runs into the lug at Z25", m.to.z);
+            assert!(m.to.z + 12.0 >= 25.0, "the holder bottom at Z{} meets the lug", m.to.z + 12.0);
+        }
     }
 }

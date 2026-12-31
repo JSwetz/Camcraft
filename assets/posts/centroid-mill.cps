@@ -96,10 +96,18 @@ var lastFeed = 0;
 var curX = 0, curY = 0, curZ = 0;
 var xyKnown = false;
 var zKnown = false;
+var zAtSafe = true;
+var needOffsetRetract = false;
+var offsetOrSetupReset = false;
+var setupNext = null;        // #1647: null means no marker; a cleaned name may be empty
+var sectionRefused = false;  // #9793: one refusal, and no move of the refused section
+var clearZ = null, hopZ = null;
+var statedStart = {};
 var inCycle = false;
 var cycleSig = "";
 var cycX = 0, cycY = 0, cycR = 0;
 var cycleInitZ = 0;
+var cycleInitZKnown = false;
 var seatKnown = false;
 var tapLeft = false;
 var compG = "";
@@ -122,6 +130,10 @@ function has(v) { return v !== null && v !== undefined && isFinite(v); }
 function opt(k, def) { return (typeof postOptions !== "undefined" && postOptions && postOptions[k] !== undefined) ? postOptions[k] : def; }
 function who() { return coolantOp ? ("operation " + coolantOp + ": ") : ""; }
 function refuse(reason) { message(who() + reason); }
+function refuseSection(reason) {
+  if (!sectionRefused) refuse(reason);
+  sectionRefused = true;
+}
 
 function workOffsetName(n) {
   if (n >= 1 && n <= 6) return "G" + (53 + n);
@@ -202,6 +214,7 @@ function safeRetractZ() {
     block(["G90"]);
   }
   zKnown = false;
+  zAtSafe = true;
   return true;
 }
 
@@ -313,19 +326,43 @@ function onOpen() {
 }
 
 // ----------------------------------------------------------- parameters
+function resetModalPosition(fromOffsetOrSetup) {
+  xyKnown = false;
+  zKnown = false;
+  cycleInitZ = 0;
+  cycleInitZKnown = false;
+  if (fromOffsetOrSetup) offsetOrSetupReset = true;
+}
+
 function onParameter(name, value) {
   if (name === "WorkOffset") {
     var idx = Number(value);
     if (isFinite(idx) && idx >= 1) {
-      wcsIndex = Math.round(idx);
-      wcsWord = workOffsetName(wcsIndex);
+      var nextIdx = Math.round(idx);
+      if (nextIdx !== wcsIndex) {
+        wcsIndex = nextIdx;
+        wcsWord = workOffsetName(wcsIndex);
+        resetModalPosition(!firstSection);
+        if (!firstSection) needOffsetRetract = true;
+      }
     }
-  } else if (name === "OriginX") { orgX = Number(value) || 0; }
-  else if (name === "OriginY") { orgY = Number(value) || 0; }
-  else if (name === "OriginZ") { orgZ = Number(value) || 0; }
+  } else if (name === "OriginX") {
+    var ox = Number(value) || 0;
+    if (ox !== orgX) { orgX = ox; resetModalPosition(!firstSection); if (!firstSection) needOffsetRetract = true; }
+  } else if (name === "OriginY") {
+    var oy = Number(value) || 0;
+    if (oy !== orgY) { orgY = oy; resetModalPosition(!firstSection); if (!firstSection) needOffsetRetract = true; }
+  } else if (name === "OriginZ") {
+    var oz = Number(value) || 0;
+    if (oz !== orgZ) { orgZ = oz; resetModalPosition(!firstSection); if (!firstSection) needOffsetRetract = true; }
+  }
+  else if (name === "ClearancePlane" && has(value)) { clearZ = Number(value); }
+  else if (name === "RetractPlane" && has(value)) { hopZ = Number(value); }
+  else if (name === "StartX" || name === "StartY" || name === "StartZ") { statedStart[name] = has(value); }
   else if (name === "OperationName") { coolantOp = String(value || ""); }
   else if (name === "Coolant") { coolantAsk = String(value || "flood"); }
   else if (name === "AfterOperation") { afterAsk = String(value || ""); }
+  else if (name === "SetupChange") { setupNext = commentText(value).trim(); }
   else if (name === "MillSpindle") { spinRev = String(value || "").toLowerCase() === "reverse"; }
   else if (name === "TapHand") { tapLeft = String(value || "right").toLowerCase() !== "right"; }
   else if (name === "Smoothing") { smoothTol = Number(value) || 0; }
@@ -359,7 +396,11 @@ function onToolChange(number, name) {
 
 // ------------------------------------------------------------- sections
 function startPreamble() {
-  if (sectionOpen) return;
+  if (sectionOpen) {
+    // #9793: the preamble that retracts and writes the offset word is over.
+    if (needOffsetRetract) refuseSection("the work offset or the origin changed inside an open section, with no Z retract - refused");
+    return;
+  }
   sectionOpen = true;
   feedKnown = false;
   smoothNoted = false;
@@ -368,7 +409,8 @@ function startPreamble() {
   compD = "";
   if (coolantOp) writeComment(coolantOp);
   if (wcsFlip) writeComment("WCS FLIP " + wcsFlip);
-  if (!checkWcs()) return;
+  // #9793: a refusal here ends the preamble, so the section writes no move.
+  if (!checkWcs()) { sectionRefused = true; return; }
   var probeStop = spindleWait && !(sRpm > 0);
   var needTool = toolWait && tNo > 0 && tNo !== loadedTool;
   if (needTool) {
@@ -376,7 +418,7 @@ function startPreamble() {
       if (spindleOn) emitM05();
       if (coolant) emitM09();
       block(["G49"]);
-      if (!safeRetractZ()) return;
+      if (!safeRetractZ()) { sectionRefused = true; return; }
     }
     // T and M06 on separate lines (Mill-Operator p. 278: one M-function per line).
     // M06 moves Z home first (Mill-Operator p. 278): Z is unknown after M06.
@@ -386,8 +428,14 @@ function startPreamble() {
     toolWait = false;
     zKnown = false;
     xyKnown = false;
+    zAtSafe = true;
+    needOffsetRetract = false;
   } else {
     if (toolWait && tNo > 0) toolWait = false;
+    if (!firstSection && needOffsetRetract && !zAtSafe) {
+      if (!safeRetractZ()) { sectionRefused = true; return; }
+    }
+    needOffsetRetract = false;
     if (seqMode === "op-start") {
       block([wcsWord], true);
     }
@@ -400,7 +448,7 @@ function startPreamble() {
     block(["G43", "H" + loadedTool]);
   }
   if (spindleWait && sRpm > 0) {
-    if (!checkSpindleMax(sRpm)) return;
+    if (!checkSpindleMax(sRpm)) { sectionRefused = true; return; }
     var mSpin = (spinRev || tapLeft) ? "M04" : "M03";
     block(["S" + Math.round(sRpm), mSpin]);
     spindleOn = true;
@@ -413,7 +461,7 @@ function startPreamble() {
     spindleWait = false;
   }
   var wantCool = probeStop ? "" : resolveCoolant();
-  if (wantCool === null) return;
+  if (wantCool === null) { sectionRefused = true; return; }
   if (wantCool && wantCool !== coolant) {
     block([wantCool]);
     coolant = wantCool;
@@ -459,22 +507,38 @@ function endPreamble() {
   smoothOff();
   if (sectionOpen) {
     var ask = String(afterAsk || "").toLowerCase().replace(/[\s_]+/g, "-");
+    if (setupNext !== null && (!ask || ask === "none")) ask = "stop";
     if (ask === "optional-stop" || ask === "stop" || ask === "home") {
       if (spindleOn) emitM05();
       if (coolant) emitM09();
       if (ask === "home") {
         safeRetractZ();
+        if (setupNext !== null) {
+          writeComment("SETUP CHANGE - NEXT: " + (setupNext || "UNNAMED SETUP"));
+          block(["M00"]);
+        }
         homedAt = linesWritten();
-      } else if (ask === "optional-stop") {
-        block(["M01"]);
-      } else if (ask === "stop") {
-        block(["M00"]);
+      } else {
+        if (setupNext !== null) {
+          safeRetractZ();
+          writeComment("SETUP CHANGE - NEXT: " + (setupNext || "UNNAMED SETUP"));
+        }
+        block([ask === "optional-stop" ? "M01" : "M00"]);
+      }
+      if (setupNext !== null) {
+        resetModalPosition(true);
+        zAtSafe = false;  // #9963: the operator can have moved Z at the stop
       }
     }
   }
   sectionOpen = false;
   coolantAsk = "flood";
   afterAsk = "";
+  setupNext = null;
+  sectionRefused = false;
+  clearZ = null;
+  hopZ = null;
+  statedStart = {};
   spinRev = false;
   tapLeft = false;
   smoothTol = 0;
@@ -502,6 +566,7 @@ function onRadiusCompensation(side) {
 function onDwell(seconds) {
   if (inCycle) return;
   startPreamble();
+  if (sectionRefused) return;
   var s = Number(seconds);
   if (!(s >= 0.01 && s <= 327.67)) {
     refuse("G04 dwell " + s + " s is outside Centroid CNC12 range 0.01 to 327.67 s (Mill-Operator p. 244)");
@@ -535,17 +600,10 @@ function restorePlane(want) {
   }
 }
 
-function onRapid() {
-  if (feedRevRefused) return;
-  startPreamble();
-  var p = properties;
-  if (checkRotary(p)) return;
-  if (leaveCycleIfNeeded(p, true)) return;
-  seatKnown = true;
-
-  var dx = xyKnown ? Math.abs(p.X - curX) : Infinity;
-  var dy = xyKnown ? Math.abs(p.Y - curY) : Infinity;
-  var dz = zKnown ? (p.Z - curZ) : 0;
+function emitRapidTo(tx, ty, tz, applyComp) {
+  var dx = xyKnown ? Math.abs(tx - curX) : Infinity;
+  var dy = xyKnown ? Math.abs(ty - curY) : Infinity;
+  var dz = zKnown ? (tz - curZ) : 0;
   var xyMoves = !xyKnown || dx > EPS || dy > EPS;
   var zMoves = !zKnown || Math.abs(dz) > EPS;
 
@@ -554,43 +612,103 @@ function onRapid() {
   // matches the control's real path: Z up first, or XY first before Z down.
   if (xyMoves && zMoves && zKnown) {
     if (dz > EPS) {
-      block(["G00", wo("Z", p.Z, orgZ)]);
+      block(["G00", wo("Z", tz, orgZ)]);
       var xyUp = ["G00"];
-      if (compG) { xyUp.push(compG); if (compD) xyUp.push(compD); compOn = (compG !== "G40"); compG = ""; compD = ""; }
-      xyUp.push(wo("X", p.X, orgX), wo("Y", p.Y, orgY));
+      if (applyComp && compG) { xyUp.push(compG); if (compD) xyUp.push(compD); compOn = (compG !== "G40"); compG = ""; compD = ""; }
+      xyUp.push(wo("X", tx, orgX), wo("Y", ty, orgY));
       block(xyUp);
     } else {
       var xyDn = ["G00"];
-      if (compG) { xyDn.push(compG); if (compD) xyDn.push(compD); compOn = (compG !== "G40"); compG = ""; compD = ""; }
-      xyDn.push(wo("X", p.X, orgX), wo("Y", p.Y, orgY));
+      if (applyComp && compG) { xyDn.push(compG); if (compD) xyDn.push(compD); compOn = (compG !== "G40"); compG = ""; compD = ""; }
+      xyDn.push(wo("X", tx, orgX), wo("Y", ty, orgY));
       block(xyDn);
-      block(["G00", wo("Z", p.Z, orgZ)]);
+      block(["G00", wo("Z", tz, orgZ)]);
     }
   } else if (xyMoves && !zKnown) {
-    // After M06 (Z home), move XY first, then Z down to clearance/start.
+    // From unknown Z (after M06, safe retract, or offset/setup change), move XY first, then Z down.
     var xyFirst = ["G00"];
-    if (compG) { xyFirst.push(compG); if (compD) xyFirst.push(compD); compOn = (compG !== "G40"); compG = ""; compD = ""; }
-    xyFirst.push(wo("X", p.X, orgX), wo("Y", p.Y, orgY));
+    if (applyComp && compG) { xyFirst.push(compG); if (compD) xyFirst.push(compD); compOn = (compG !== "G40"); compG = ""; compD = ""; }
+    xyFirst.push(wo("X", tx, orgX), wo("Y", ty, orgY));
     block(xyFirst);
-    block(["G00", wo("Z", p.Z, orgZ)]);
+    block(["G00", wo("Z", tz, orgZ)]);
   } else {
     var words = ["G00"];
-    if (compG) { words.push(compG); if (compD) words.push(compD); compOn = (compG !== "G40"); compG = ""; compD = ""; }
-    if (xyMoves) { words.push(wo("X", p.X, orgX), wo("Y", p.Y, orgY)); }
-    if (zMoves) { words.push(wo("Z", p.Z, orgZ)); }
+    if (applyComp && compG) { words.push(compG); if (compD) words.push(compD); compOn = (compG !== "G40"); compG = ""; compD = ""; }
+    if (xyMoves) { words.push(wo("X", tx, orgX), wo("Y", ty, orgY)); }
+    if (zMoves) { words.push(wo("Z", tz, orgZ)); }
     if (words.length > 1) block(words);
   }
-  curX = p.X; curY = p.Y; curZ = p.Z;
-  xyKnown = true; zKnown = true;
+  curX = tx; curY = ty; curZ = tz;
+  xyKnown = true; zKnown = true; zAtSafe = false; offsetOrSetupReset = false;
+}
+
+// One guard for all motion hooks (rapid, feed, arc, cycle):
+// establishes or refuses the tool position in the current offset before writing.
+function ensureKnownPosition(kind, p) {
+  if (xyKnown && zKnown) return true;
+  if (kind === "rapid") {
+    if (!has(p.X) || !has(p.Y) || !has(p.Z)) {
+      refuseSection("rapid move has no known target position - refused");
+      return false;
+    }
+    return true;
+  }
+  if (kind === "linear" || kind === "circular") {
+    if (!(statedStart.StartX && statedStart.StartY && statedStart.StartZ) ||
+        !has(p.StartX) || !has(p.StartY) || !has(p.StartZ)) {
+      refuseSection((kind === "linear" ? "feed" : "arc") + " move starts with position unknown in current offset (state StartX, StartY, StartZ or rapid first) - refused");
+      return false;
+    }
+    emitRapidTo(Number(p.StartX), Number(p.StartY), Number(p.StartZ), false);
+    return true;
+  }
+  if (kind === "cycle") {
+    if (!has(p.X) || !has(p.Y) || !has(p.R)) {
+      refuseSection("canned cycle has no known hole coordinates - refused");
+      return false;
+    }
+    var retractG = String(opt("cycleRetract", "G99")) === "G98" ? "G98" : "G99";
+    var startZ = null;
+    if (has(clearZ)) startZ = Math.max(clearZ, Number(p.R));
+    else if (has(hopZ)) startZ = Math.max(hopZ, Number(p.R));
+    else if (statedStart.StartZ && has(p.StartZ)) startZ = Math.max(Number(p.StartZ), Number(p.R));
+    else if (retractG === "G99") startZ = Number(p.R);
+    if (startZ !== null) {
+      emitRapidTo(Number(p.X), Number(p.Y), startZ, false);
+      return true;
+    }
+    if (offsetOrSetupReset) {
+      refuseSection("G98 canned cycle starts with Z unknown in current offset (state ClearancePlane, RetractPlane, or StartZ) - refused");
+      return false;
+    }
+    // #9780: in the same offset/setup after M06 or safe retract, G98 returns
+    // to that unknown height, so cycleInitZKnown stays false.
+    return true;
+  }
+  return false;
+}
+
+function onRapid() {
+  if (feedRevRefused) return;
+  startPreamble();
+  if (sectionRefused) return;
+  var p = properties;
+  if (checkRotary(p)) return;
+  if (leaveCycleIfNeeded(p, true)) return;
+  if (!ensureKnownPosition("rapid", p)) return;
+  seatKnown = true;
+  emitRapidTo(p.X, p.Y, p.Z, true);
 }
 
 function onLinear() {
   if (feedRevRefused) return;
   startPreamble();
+  if (sectionRefused) return;
   var p = properties;
   if (checkRotary(p)) return;
   if (leaveCycleIfNeeded(p, false)) return;
   if (!checkSpindleRunning("linear cut")) return;
+  if (!ensureKnownPosition("linear", p)) return;
   seatKnown = true;
 
   var f = Number(p.FeedRate);
@@ -609,16 +727,18 @@ function onLinear() {
   }
   block(words);
   curX = p.X; curY = p.Y; curZ = p.Z;
-  xyKnown = true; zKnown = true;
+  xyKnown = true; zKnown = true; zAtSafe = false;
 }
 
 function onCircular() {
   if (feedRevRefused) return;
   startPreamble();
+  if (sectionRefused) return;
   var p = properties;
   if (checkRotary(p)) return;
   if (leaveCycleIfNeeded(p, false)) return;
   if (!checkSpindleRunning("circular cut")) return;
+  if (!ensureKnownPosition("circular", p)) return;
   seatKnown = true;
 
   var f = Number(p.FeedRate);
@@ -690,13 +810,14 @@ function onCircular() {
   }
   block(words);
   curX = p.X; curY = p.Y; curZ = p.Z;
-  xyKnown = true; zKnown = true;
+  xyKnown = true; zKnown = true; zAtSafe = false;
 }
 
 // -------------------------------------------------------- canned cycles
 function onCycle() {
   if (feedRevRefused) return;
   startPreamble();
+  if (sectionRefused) return;
   restorePlane("G17");
   var p = properties;
   if (checkRotary(p)) return;
@@ -760,9 +881,15 @@ function onCycle() {
     return;
   }
 
+  if (!ensureKnownPosition("cycle", p)) return;
+
   var retractG = String(opt("cycleRetract", "G99")) === "G98" ? "G98" : "G99";
   if (!inCycle) {
-    cycleInitZ = zKnown ? curZ : Number(p.R);
+    // #9725: G98 returns to the initial Z level that stood before the cycle.
+    // When Z is unknown (after M06 or safeRetractZ), the control returns to
+    // that unknown height, not to R.
+    cycleInitZKnown = zKnown;
+    cycleInitZ = zKnown ? curZ : 0;
   }
   var tapLead = (g === "G84" || g === "G74") && !floating && sRpm > 0 ? (f / sRpm) : 0;
   var sig = g + "|" + retractG + "|" + p.Z + "|" + p.R + "|" + p.Q + "|" + dwell + "|" + f + "|" + (floating ? "fl" : "rg");
@@ -800,8 +927,15 @@ function onCycle() {
   }
 
   cycX = p.X; cycY = p.Y; cycR = p.R;
-  curX = p.X; curY = p.Y; curZ = (retractG === "G98") ? cycleInitZ : Number(p.R);
-  xyKnown = true; zKnown = true; seatKnown = true;
+  curX = p.X; curY = p.Y;
+  if (retractG === "G98") {
+    curZ = cycleInitZ;
+    zKnown = cycleInitZKnown;
+  } else {
+    curZ = Number(p.R);
+    zKnown = true;
+  }
+  xyKnown = true; zAtSafe = false; seatKnown = true;
   inCycle = true;
 }
 

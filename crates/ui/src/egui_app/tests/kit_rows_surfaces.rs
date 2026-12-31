@@ -79,7 +79,7 @@ fn the_machine_taper_heading_is_marked() {
 fn with_user_holder(test: &str) -> (std::path::PathBuf, H) {
     let dir = lib_dir(test);
     let mut h = shell(&dir);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(2);
     click_window_button(&mut h, HOLDERS_PAGE);
     h.state_mut().state.open_holder_in_library(Some(HOLDER));

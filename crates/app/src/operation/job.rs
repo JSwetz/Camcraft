@@ -19,7 +19,7 @@ use std::sync::Arc;
 use super::*;
 
 #[path = "setup_probe_aim.rs"]
-mod setup_probe_aim;
+pub(super) mod setup_probe_aim;
 
 /// Everything one generation reads from the world, and nothing else.
 /// The world-touching precomputes ride as stored `Result`s, taken at
@@ -69,6 +69,8 @@ pub struct GenJob {
     pub(super) stack_excess: f64,
     /// #9001: the true shape of a carried stock that is judged as a box, for the holder law; #9212: and the copies of the path.
     pub(super) stack_carried: super::rapid_copies::Stock,
+    /// #9377: the points of the blocks at the places past the first one (`blocks_beside::points`), for the first traverse.
+    pub(super) blocks_beside: Vec<Point3>,
     pub(super) section_z: Option<Result<f64, GenError>>,
     pub(super) picked_region: Option<Result<Region, GenError>>,
     pub(super) contour_sel:
@@ -120,6 +122,9 @@ pub struct GenJob {
     /// kind down the spindle axis, and the rotary kinds read their
     /// letter off the machine's rotary inventory.
     pub(super) machine_kind: crate::machine::Kind,
+    /// The kind of the mounted machine: a mill also where the setup holds
+    /// the part in its spindle (`machine_kind` is then a lathe's, #9950).
+    pub(super) mounted_kind: crate::machine::Kind,
     /// The mounted machine's rotary inventory, `(model, axes)` - None
     /// when no machine is mounted, which checks nothing (the
     /// unstated-limit law).
@@ -148,6 +153,10 @@ pub struct GenJob {
     /// the machine-frame judgement down: fixed steel keeps the path-frame verdict), and whether
     /// the setup's machine posts that turn the short way (#8085, `fixture::a_turn_short_of`).
     pub(super) rotary_axis: (Option<crate::verify::RotaryAxis>, bool),
+    /// #9702: the machine axis that turns the work for fixed-fixture
+    /// verification (`Workholding::axis`); `None` when the mounted machine
+    /// tilts the head instead of turning the part about `rotary_axis`.
+    pub(super) fixed_rotary_axis: Option<crate::verify::RotaryAxis>,
     /// Whether `material` is a finished PART (a named model, or picks
     /// made only on models) rather than the setup's stock: the depth-
     /// aware verify judges the 2D kinds against its solid only then -
@@ -221,6 +230,8 @@ pub struct GenJob {
     pub(super) sinker_pass: Option<Result<super::sinker_pass::PassRead, String>>,
     /// #546: that condition's stated axial wear rate, when it states one.
     pub(super) sinker_wear: Option<f64>,
+    /// #8946: a link through standing stock may go over the clearance plane.
+    pub(super) lifts: bool,
     /// #740: the document's display unit, read off the world here where
     /// it can be. The drill-reach refusals run on worker threads with
     /// no World to read, so they spell their depths through this lens.
@@ -357,9 +368,11 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
     }
     let sketch_chamfer = super::chamfer_sketch::is_sketch_chamfer(world, &op.src, &op.params);
     let sketch_plasma_flag = super::plasma_sketch::is_sketch_plasma(world, &op.src, &op.params);
+    let sketch_laser = super::laser_sketch::is_sketch_laser(world, &op.src, &op.params);
     let picked_region = if sketch_mark.is_some()
         || sketch_chamfer
         || sketch_plasma_flag
+        || sketch_laser
         || super::contour_sketch::is_sketch_contour(world, &op.src, &op.params)
     {
         None
@@ -412,6 +425,8 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
     let sketch_plasma = sketch_plasma_flag
         .then(|| super::plasma_sketch::resolve_plan(world, &op.src, &op.params));
     let contour_sel = match (&op.params, &op.src) {
+        // #4081, #9574: a Laser Profile on a DXF profile, whole or picked.
+        _ if sketch_laser => Some(super::laser_sketch::resolve(world, &op.src)),
         // The plasma cut and 2D Chamfer read their picks the contour's
         // way (#670, #2988): closed rings AND open runs, each cut as
         // picked.
@@ -431,8 +446,6 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         {
             Some(selection_geometry_impl(world, setup, items, &op.params, None))
         }
-        // #4081: a Laser Profile on a whole DXF profile cuts all its chains.
-        (OpParams::LaserProfile(_), src @ SrcRef::Entity(_)) => super::laser_sketch::whole_profile(world, src),
         _ => None,
     };
     let chamfer_edge_z = match (&op.params, &op.src, &contour_sel) {
@@ -479,6 +492,8 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         stock_cover_carried = facets.filter(|_| matches!(op.params, OpParams::Contour { .. }));
     }
     let mut stack_carried = super::rapid_copies::Stock::of(world, op_name, setup, &op.src, carried.stock.is_some(), super::plunge_copies::reads(&op.params, &tool));
+    let blocks_beside = super::blocks_beside::points(world, op_name, setup, carried.stock.as_ref()).map_err(|e| GenError::Invalid(format!("{op_name}: {e}")))?;
+    let uncut = carried.stock.is_none();
     if let Some((facets, aabb)) = carried.stock {
         if matches!(op.src, SrcRef::Stock) {
             material.facets = facets.clone();
@@ -494,6 +509,9 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
     let facets = if matches!(op.src, SrcRef::Stock) { &material.facets[..] } else { stock_facets.as_deref().unwrap_or(&[]) };
     let face_stock = super::face_job::FaceStock { facets, aabb: stock_aabb, entered };
     super::face_job::floor_refusal(world, &op.params, &hs, &face_stock, frame.as_ref())?;
+    if uncut {
+        super::round_top::hold_carried(world, setup, &op.src, &mut material, &mut stock_aabb); // #9412
+    }
     let (carried_overhang, over_note) = (carried.overhang, carried.over_note);
     let prior_staged = match &op.params {
         OpParams::Pocket3D { .. } | OpParams::MultiAxisRough { .. } => {
@@ -585,6 +603,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
     let unread_steel = crate::fixture::unreadable_for(world, setup);
     let fixture_meshes = crate::fixture::meshes_for(world, setup);
     let rotary_axis = crate::fixture::rotary_axis_of(world, op);
+    let fixed_rotary_axis = crate::fixture::fixed_rotary_axis_of(world, op);
     let mounted = crate::machine::of_setup(world, setup).1;
     let spindle = mounted
         .as_ref()
@@ -623,7 +642,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
     let wcs_yaw = super::wcs_yaw::WcsYaw::from_world(world, setup, machine_kind, &op.params);
     let (keep_parts, keep_bodies) = super::keep_law::parts_in_stock(world, setup, &op.params, part_solid);
     let mut params = super::waterjet_recipe::resolved(world, op, &tool, &hs)?;
-    let standing = setup_probe_aim::aim(world, op_name, setup, (carried.incoming.as_ref(), carried.distrust_prior), tool.diameter * 0.5, &mut params, &mut hs.clearance)?;
+    let standing = setup_probe_aim::aim(world, op_name, setup, (carried.incoming.as_ref(), carried.distrust_prior, carried.declared_taller), tool.diameter * 0.5, &mut params, &mut hs.clearance)?;
     // #8770: the box of what stands, as a carried body is judged (#319).
     if let (Some(top), Some((lo, hi))) = (standing, stock_aabb) {
         let hi = Point3::new(hi.x, hi.y, top);
@@ -656,6 +675,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         stock_fidelity_known:crate::model_fidelity::stock_fidelity_known(world, setup),
         stack_excess: super::material::judged_excess(world, setup, &op.src),
         stack_carried,
+        blocks_beside,
         section_z,
         picked_region,
         contour_sel,
@@ -677,6 +697,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         thread_walls: crate::thread_callout_ops::ThreadWalls::of(world, &op.src, setup, &op.params), copy_gap: crate::rest::copy_gap(world, op_name, setup), alone: None, leave_ahead: crate::rest::leave_ahead(world, op_name, setup),
         is_mill,
         machine_kind,
+        mounted_kind: crate::machine::kind_of_setup(world, setup),
         machine_rotaries,
         spindle,
         fixtures,
@@ -687,6 +708,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         workholding,
         fixture_meshes,
         rotary_axis: (rotary_axis, crate::fixture::a_turn_short_of(world, setup)),
+        fixed_rotary_axis,
         part_solid,
         around_part,
         keep_parts,
@@ -707,6 +729,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         has_marking_head: crate::machine::of_setup(world, setup).1.map(|m| m.marking_head.is_some()),
         sinker_pass,
         sinker_wear,
+        lifts: super::lifted_links::may_lift(world, op_name, &op.params),
         unit: crate::units::of(world),
         wcs_yaw,
         walk,

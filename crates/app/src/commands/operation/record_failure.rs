@@ -28,8 +28,8 @@ pub struct RecordGenerationFailure {
 }
 
 /// Set the stored success stamp of the operation `entity` to `stamp`.
-fn set_success_stamp(world: &World, entity: &flecs_ecs::prelude::Entity, stamp: Option<GenStamp>) {
-    if let Some(mut op) = model::operation_of(world, entity)
+pub fn set_success_stamp(world: &World, entity: &flecs_ecs::prelude::Entity, stamp: Option<GenStamp>) {
+    if let Some(mut op) = model::stored_operation_of(world, entity)
         && op.stamp != stamp
     {
         op.stamp = stamp;

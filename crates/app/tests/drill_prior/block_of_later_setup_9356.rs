@@ -220,6 +220,25 @@ fn a_copy_of_a_later_setup_that_is_switched_on_makes_the_drill_stale() {
     }
 }
 
+/// #9402: two pitches in inches are the width of the block (40 mm) or its height (30 mm), rounded. So copy 3 has a block of its own, along
+/// each of the two. The second pitch of a row is short by more than the rounding: one plate.
+#[test]
+fn a_rounded_pitch_of_a_later_setup_is_two_blocks_along_the_width_and_along_the_height() {
+    for (rows, block, plate) in [(&TURNS[..], 0.787, 0.7865), (&[ON_ITS_SIDE][..], 0.5905, 0.59)] {
+        for (what, turn, dir) in rows.iter().copied() {
+            for (inches, two) in [(block, true), (plate, false)] {
+                let mut d = Later { turn, dir, apart: inches * 25.4, on: &[1, 2], ..JOB }.doc();
+                assert!(d.fresh("Drill1") && !is_hit(&d), "{what}, {inches} in");
+                switch_of(&mut d, "Slot2", 3, true);
+                assert_eq!(d.fresh("Drill1"), !two, "{what}, {inches} in: does copy 3 show a block");
+                d.generate("Drill1");
+                // A block along the height stands over the first one, and not beside it, where the drill hops.
+                assert_eq!(is_hit(&d), two && turn != ON_ITS_SIDE.1, "{what}, {inches} in");
+            }
+        }
+    }
+}
+
 /// Copy 2 of the drill stands on the two blocks, and the Face cut the first one only. This is the reader of the stock inside the edge.
 #[test]
 fn a_copy_inside_the_edge_reads_the_block_of_a_later_setup() {

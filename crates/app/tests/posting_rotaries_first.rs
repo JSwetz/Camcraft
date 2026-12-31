@@ -11,6 +11,8 @@
 //! LinuxCNC G-code reference for G53 (machine coordinates). No vendor
 //! material.
 //!
+//! #9864: the same two posts refuse a tilt on a machine whose head tilts.
+//!
 //! Gate map (#3100): covers app::posting, post::dialect
 //! (turns_rotaries_first), post::post (tormach.cps, haas.cps).
 
@@ -126,6 +128,50 @@ fn turns_a_first(machine: &str, post: &str) {
         assert!(turn < xy, "A turns before the first X/Y traverse:\n{section}");
         assert!(turn > 0 && lines[turn - 1].starts_with("G53 G0 Z"), "A turns right after the safe-Z move:\n{section}");
     }
+}
+
+/// #9864: the "Tilt-head 5-axis" carries A and B in the head, so the part
+/// stands still. The Haas post wrote the positions of a part that a table
+/// turned, and the program posted.
+#[test]
+fn the_haas_post_refuses_a_tilted_operation_on_a_head_that_tilts() {
+    refuses_a_tilting_head("Haas");
+}
+
+/// #9864: the same with the Tormach PathPilot post.
+#[test]
+fn the_tormach_post_refuses_a_tilted_operation_on_a_head_that_tilts() {
+    refuses_a_tilting_head("Tormach PathPilot");
+}
+
+fn refuses_a_tilting_head(post: &str) {
+    let machine = "Tilt-head 5-axis";
+    let on = |a_deg: f64, post: &str| {
+        let world = camcraft_app::world::new_world();
+        let mut h = History::default();
+        h.execute(&world, LoadMachine::builtin(&world, machine).expect("machine"));
+        h.execute(&world, SelectPost::new(&world, PostRef::Named(post.into())).expect("post"));
+        let at = Location { pos: Point3::new(20.0, 0.0, -25.0), ..Location::default() };
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 50.0, dz: 50.0 }, at).expect("stock"));
+        let (_, mut t) = catalog().into_iter().next().expect("catalog tool");
+        (t.diameter, t.shank_d, t.flute_len, t.rpm, t.feed) = (6.0, 6.0, 20.0, 6000.0, 400.0);
+        h.execute(&world, AddTool::new(&world, TOOL, t).expect("tool"));
+        h.execute(&world, CreateOperation::new(&world, "Face", TOOL, SrcRef::Stock, slot(a_deg)).expect("slot"));
+        h.execute(&world, GenerateOperation::new(&world, "Face").expect("generate"));
+        let dir = tempfile::tempdir().expect("temp dir");
+        let file = dir.path().join("post.nc");
+        let posted = posting::post_setup(&world, &file).map(|p| p.program);
+        assert_eq!(posted.is_ok(), file.exists(), "a refused program is not written");
+        posted
+    };
+    let refused = on(90.0, post).expect_err("the head tilts and the part stands still");
+    // The post names the machine by the model of its .mch file.
+    for part in [post, "TILT-HEAD 5-AXIS", "Face", "A axis in the head", "Fanuc"] {
+        assert!(refused.contains(part), "no '{part}' in: {refused}");
+    }
+    // The controls: the same job upright, and tilted with a post for a tilting head.
+    on(0.0, post).unwrap_or_else(|e| panic!("upright posts with {post}: {e}"));
+    on(90.0, "Fanuc").unwrap_or_else(|e| panic!("the Fanuc post writes the part that stands still: {e}"));
 }
 
 #[test]

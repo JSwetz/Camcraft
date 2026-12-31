@@ -46,7 +46,7 @@ pub(super) fn plan_in<'a>(p: &BoreParams, raw: f64, edit: impl Fn(&mut BoreV2Job
     // The few bands and facts of a test may stay in memory.
     let bands: &'static [Band] = vec![band("shank", 22.0, 62.0, 5.0), band("holder", 62.0, 97.0, 22.0)].leak();
     let facts: &'static [HoleFacts] = p.holes.iter().map(|_| HoleFacts { stands: raw, beside: vec![raw, raw], open }).collect::<Vec<_>>().leak();
-    let mut job = BoreV2Job { raw_top: raw, stock_bottom: 0.0, max_ramp: None, flute: Some(band("flute", 0.0, 22.0, 5.0)), bands, holes: facts, obstacles: &[] };
+    let mut job = BoreV2Job { raw_top: raw, stock_bottom: 0.0, max_ramp: None, flute: Some(band("flute", 0.0, 22.0, 5.0)), bands, holes: facts, obstacles: &[], meshes: &[] };
     edit(&mut job);
     bore_v2(p, PassStart::Auto, &job).map_err(|e| e.to_string())
 }

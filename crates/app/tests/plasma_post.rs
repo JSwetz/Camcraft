@@ -342,3 +342,6 @@ mod dxf_sketch;
 
 #[path = "plasma_post/dxf_broken_outline.rs"]
 mod dxf_broken_outline;
+// #9675: each way out of the text, followed up to the post.
+#[path = "plasma_post/dxf_way_out.rs"]
+mod dxf_way_out;

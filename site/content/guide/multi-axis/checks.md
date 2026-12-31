@@ -15,6 +15,9 @@ tilted and rotary moves it says:
 
 - the move tilts the tool but the machine states no tilting rotary;
 - the move commands a rotary letter the machine states no axis for;
+- the move turns the A or the B of a machine that has the two, and the
+  machine file states no axis for that rotary, or an axis that is not along X
+  (for A) or Y (for B): its joint angle is unknown;
 - the commanded angle is outside that rotary's travel (it prints the range);
 - a lone rotary about X cannot reach the pose, judged through the tool axis;
 - a spindle C turn on a machine with no C axis, or outside its travel.
@@ -96,6 +99,11 @@ little clearance refuses the post by name.
     clears the figure. A coordinate that is not finite or is past
     100000 mm, and a call that changes nothing, are refused.
     `get_rotary_stack` reads the figure back as `stated_wcs_from_pivot`.
+
+  A post with no tool tip control turns the program about the work offset.
+  It refuses by name a tilted operation of a setup whose WCS origin is off
+  the rotary's line (`WCS origin off the rotary line`): put the WCS origin
+  on the line, or correct the figure. An offset along the line only posts.
 
   The check of the swept work against the mounting face and fixed fixtures
   (below) uses the same pivot. The post refuses a setup that states

@@ -37,7 +37,7 @@ const BAR_TOL: f64 = 1e-5;
 /// The slack of the two bottoms, mm: that of `DeclaredGaps`.
 const BOTTOM_TOL: f64 = 1e-5;
 /// The gaps of a mesh that are no hole, mm: as `setup_stock_stated` (#9252).
-const CLOSE_TOL: f64 = 1e-3;
+pub(super) const CLOSE_TOL: f64 = 1e-3;
 
 /// A declared block, and the uncut carried stock that can leave a part of its
 /// own bounds empty or that the block goes under, in the consumer's frame.
@@ -215,7 +215,7 @@ pub(crate) fn carried_solids(world: &World, name: &str, setup: Option<&str>) -> 
 pub(crate) type CarriedSolids = Vec<(Option<String>, Vec<Triangle>)>;
 
 /// The uncut stock of `origin`, the first setup of `chain`, in the consumer's frame.
-fn turned_facets(world: &World, chain: &Chain, origin: Option<&str>) -> Result<Vec<Triangle>, String> {
+pub(super) fn turned_facets(world: &World, chain: &Chain, origin: Option<&str>) -> Result<Vec<Triangle>, String> {
     Ok(stock_facets(world, origin)?
         .iter()
         .map(|f| Triangle::new(turned(chain, f.a), turned(chain, f.b), turned(chain, f.c)))
@@ -248,6 +248,20 @@ pub(crate) fn declared_gaps(world: &World, name: &str, setup: Option<&str>) -> R
 /// A stock that cannot be read.
 pub(crate) fn gaps_between(dex: &Dexel, solid: &[Triangle], other: &[Triangle]) -> Result<Option<DeclaredGaps>, String> {
     DeclaredGaps::of(dex, solid, closed_bodies(solid, CLOSE_TOL).as_deref(), other)
+}
+
+/// [`gaps_between`], and each column that any part of `solid` past `shell` touches (#9331). The two readings take one shape: the
+/// facets of `solid` where it is surely closed, else its outer box. `shell`: `other`, or no facet where it is no closed shell.
+///
+/// # Errors
+/// A stock that cannot be read, or the error of `go`.
+pub(crate) fn gaps_touched(dex: &Dexel, solid: &[Triangle], (other, shell): (&[Triangle], &[Triangle]), go: impl Fn() -> Result<(), String>) -> Result<Option<DeclaredGaps>, String> {
+    let bodies = closed_bodies(solid, CLOSE_TOL);
+    let middle = DeclaredGaps::of(dex, solid, bodies.as_deref(), other)?;
+    Ok(match (middle, DeclaredGaps::touched(dex, solid, bodies.is_some(), shell, go)?) {
+        (Some(middle), Some(touched)) => Some(middle.and(&touched)?),
+        (middle, touched) => middle.or(touched),
+    })
 }
 
 /// Does `declared` stand over the empty part or over the top of `carried`, go

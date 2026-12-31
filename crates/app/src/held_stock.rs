@@ -32,7 +32,6 @@ use std::sync::Arc;
 use flecs_ecs::prelude::World;
 
 use crate::geometry::{Aabb, Point3, Triangle};
-use crate::operation::{self, OpStatus};
 use crate::setup;
 use crate::setup_stock::{self, StockSource};
 use crate::stock_sim::{self, Body};
@@ -40,6 +39,14 @@ use crate::vise_fit::FitRefusal;
 
 #[path = "held_stock_bar.rs"]
 mod bar;
+#[path = "held_stock_begins.rs"]
+mod begins;
+pub use begins::{untouched, waits};
+pub(crate) use begins::waits_from_the_start;
+use begins::first_open;
+#[path = "held_stock_behind.rs"]
+mod behind;
+pub(crate) use behind::{Program, Way, block_before_the_cuts, fits};
 #[path = "held_stock_bodies.rs"]
 mod bodies;
 #[path = "held_stock_faces.rs"]
@@ -131,21 +138,25 @@ pub fn rough(world: &World, declared: Option<&str>) -> Result<Option<Held>, Stri
             .unwrap_or_else(|| "no setup before it has a stock - set the stock first (Stock page)".into());
         return Err(unknown(why));
     };
-    let ops = ahead(world, Some(&origin), &name);
+    // #10010: the cuts in the block of `origin` start before it, where it does not move the part.
+    let first = begins::from(world, &begins::cut_in(world), &origin, &name);
+    let ops = ahead(world, Some(&first.setup), &name);
     if let Some(op) = first_open(world, &ops) {
         return Err(unknown(format!("{op} has no current toolpath - generate it first")));
     }
+    // Only a clip ends on the grid: a stock with none before it is the same on each.
+    let finest = if first.setup == origin { f64::INFINITY } else { behind::finest_by_the_tools(world) };
     let read = || {
         let planned = stock_sim::plan_ops(world, &ops)?;
-        if planned.is_empty() {
+        if planned.is_empty() && (!first.whole || first.setup == origin) {
             let (body, whole) = uncut(world, Some(&origin), &turn)?;
             return piece::keep(world, &name, &from, body, Some(whole));
         }
-        stock_sim::refuse_unjudged(&planned)?;
-        let w = stock_sim::carry::walk(world, &planned, Vec::new(), Some(&name), false)?;
-        piece::keep(world, &name, &from, w.held.into_carried(world, w.origin.as_deref())?.into_body()?, None)
+        piece::keep(world, &name, &from, first.bring(world, &planned, &name, finest)?, planned.is_empty().then_some(None))
     };
-    let kept = memo::or_read(memo::Key::of(world, &origin, &name, &ops), read).map_err(unknown)??;
+    // `whole` is in the key too. No job shows a difference: with no cut both read the uncut block, and with one the walk
+    // starts on the same block, only by another step.
+    let kept = memo::or_read(memo::Key::of(world, &first.setup, &name, &ops).map(|k| k.on(finest, first.whole)), read).map_err(unknown)??;
     Ok(Some(Held { tol: tol_of(&kept.body), own: false, pieces: kept.pieces, kept, from, raw_low: raw.min.z }))
 }
 
@@ -174,6 +185,15 @@ pub fn own(world: &World, declared: Option<&str>) -> Result<Option<Held>, String
     let kept = memo::or_read(key, read)??;
     let tol = if kept.whole.is_some() { TOL } else { tol_of(&kept.body) };
     Ok(Some(Held { tol, own: true, pieces: kept.pieces, kept, from: said, raw_low: raw.min.z }))
+}
+
+/// The stock that stands in a setup before its first cut: the one that it takes over
+/// ([`rough`]), or its own ([`own`]). `None` without a stock.
+///
+/// # Errors
+/// It is not known, by name.
+pub fn standing(world: &World, declared: Option<&str>) -> Result<Option<Held>, String> {
+    if taken(world, declared).is_some() { rough(world, declared) } else { own(world, declared) }
 }
 
 impl Held {
@@ -219,22 +239,21 @@ fn tol_of(body: &Body) -> f64 {
     if body.has_continuous_history() { TOL } else { TOL + body.dex.cell }
 }
 
-/// Does setup `name` start from a stock that no operation of the program cut?
-#[must_use]
-pub fn untouched(world: &World, name: &str) -> bool {
-    let declared = (!name.is_empty()).then_some(name);
-    let Some((name, _)) = taken(world, declared) else { return true };
-    let origin = setup_stock::carried_origin_stock(world, Some(&name)).map(|(o, _, _)| o);
-    ahead(world, origin.as_deref(), &name).is_empty()
-}
-
 /// Two numbers that change with the stock of setup `name` and with all that
 /// cuts it before; `None` when that cannot be told.
 #[must_use]
 pub fn signature(world: &World, name: &str) -> Option<[f64; 2]> {
     let key = if taken(world, Some(name)).is_some() {
-        let (origin, _, _) = setup_stock::carried_origin_stock(world, Some(name))?;
-        memo::sum(world, &origin, name, &ahead(world, Some(&origin), name))?
+        let first = begins::of(world, name)?;
+        // The sum has no machine in it, and projects keep it. Where another machine refuses the way there is no stock
+        // that a word can stand for. With the way it is there again.
+        if first.refusal(world, &begins::cut_in(world), name).is_some() {
+            return None;
+        }
+        let sum = memo::sum(world, &first.setup, name, &ahead(world, Some(&first.setup), name))?;
+        // A clip ends on the grid, and a smaller cutter anywhere in the program makes another one ([`rough`]). With no
+        // clip the number is the one that projects have.
+        if first.setup == setup_stock::carried_origin_stock(world, Some(name))?.0 { sum } else { sum ^ behind::finest_by_the_tools(world).to_bits().rotate_left(17) }
     } else {
         memo::sum(world, name, name, &crate::active_program::OpList::default())?
     };
@@ -351,7 +370,7 @@ pub fn boxed(x: Range, y: Range, z: Range) -> Aabb {
     Aabb { min: Point3::new(x.0, y.0, z.0), max: Point3::new(x.1, y.1, z.1) }
 }
 
-/// The setup and the one before it, when it takes over that one's stock.
+/// The setup and the one before it, when it takes that stock over.
 #[must_use]
 pub fn taken(world: &World, declared: Option<&str>) -> Option<(String, String)> {
     let name = setup::effective(world, declared)?;
@@ -373,16 +392,4 @@ fn ahead(world: &World, origin: Option<&str>, name: &str) -> crate::active_progr
         (first..end).contains(&at) && !off.contains(n)
     });
     ops
-}
-
-fn first_open(world: &World, ops: &crate::active_program::OpList) -> Option<String> {
-    ops.iter().find(|(_, e)| operation::status_of(world, e) != OpStatus::Ok).map(|(n, _)| n.clone())
-}
-
-/// The operation ahead with no current toolpath that the stock of `name`
-/// waits for. The post holds that operation itself, and names it.
-#[must_use]
-pub fn waits(world: &World, name: &str) -> Option<String> {
-    let origin = setup_stock::carried_origin_stock(world, Some(name)).map(|(o, _, _)| o);
-    first_open(world, &ahead(world, origin.as_deref(), name))
 }

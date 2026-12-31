@@ -1,5 +1,5 @@
-//! #1953: the named layout checks of the setup pages (Setups, Settings,
-//! Machine, Post, Fixtures, Tool list), split out of `page_layout.rs` (the
+//! #1953: the named layout checks of the setup pages (the home and its
+//! menu, Machine, Post, Fixtures, Tool list), split out of `page_layout.rs` (the
 //! 400-line limit). Same page law: `assert_page_layout`, and the #6191
 //! fit rule: `assert_page_reachable`.
 //! Gate map: covers ui::egui_app::pages (setup pages).
@@ -12,19 +12,34 @@ use super::*;
 use crate::state::SetupPage;
 
 #[test]
-fn layout_page_setups() {
+fn layout_page_setup_menu() {
     let _g = snapshot_guard();
-    let mut h = page(UiTarget::Setups);
-    assert_page_layout(&h, "Setups", &["Setup1", "Carry stock and WCS over", "Guided setup…", "Export setup sheets…"]);
-    assert_page_reachable(&mut h, "Setups", &["Guided setup…", "Export setup sheets…"]);
+    let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
+    h.get_by_label(crate::egui_app::setup_home::MENU_NAME).click();
+    h.run_steps(3);
+    let screen = h.ctx.content_rect();
+    let mut last = f32::MIN;
+    for item in ["New setup", "New setup with this stock and work zero", "Regenerate stale", "Post the program…", "Export setup sheets…", "Machine…", "Add to the program", "Workholding", "Stock and work zero", "Delete setup"] {
+        let r = h.query_all_by_label(item).map(|n| n.rect()).filter(|r| r.top() > last).min_by(|a, b| a.top().total_cmp(&b.top())).unwrap_or_else(|| panic!("{item} under the one before it"));
+        assert!(screen.contains_rect(r), "{item} is on screen: {r:?}");
+        last = r.top();
+    }
 }
 
 #[test]
 fn layout_page_setup_settings() {
     let _g = snapshot_guard();
     let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
-    assert_page_layout(&h, "Setup settings", &["Its own stock (the Stock node)", "+Y by Edge", "+X by Edge", "Place origin"]);
-    assert_page_reachable(&mut h, "Setup settings", &["Place origin"]);
+    // The Setup home (flow slices 7 and 8): five groups. The seed has no
+    // machine, so Machine opens; Stock, opened before it, folds when the
+    // two do not fit the card (flow v1 design 2.4), and opens again on a
+    // click of its header.
+    assert_page_layout(&h, "Setup home", &["Machine group", "Choose machine\u{2026}", "Change Machine", "Stock group"]);
+    if h.query_by_label("Add sides").is_none() {
+        h.get_by_label("Stock group").click();
+        h.run_steps(4);
+    }
+    assert_page_reachable(&mut h, "Setup home", &["Add sides", "Advanced: Stock", "Work zero group", "Workholding group"]);
 }
 
 // #6570: the setup's machine page is in the Machines window; its layout
@@ -34,26 +49,27 @@ fn layout_page_setup_settings() {
 fn layout_page_setup_post() {
     let _g = snapshot_guard();
     // #6571: the Post node opens the Post process window; its layout check is
-    // `post_process_window::layout_window_post_setup`. Properties shows one line.
+    // `post_process_window::layout_window_post_setup`. Properties has the
+    // Machine group, with the machine and the post by name.
     let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Post));
     h.state_mut().state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Post);
     h.run_steps(3);
-    assert_page_layout(&h, "Setup post", &[crate::egui_app::post_process_window::IN_WINDOW]);
+    assert_page_layout(&h, "Setup post", &["Change Machine", "Change Post"]);
 }
 
 #[test]
 fn layout_page_setup_fixtures() {
     let _g = snapshot_guard();
     let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Fixtures));
-    assert_page_layout(&h, "Setup fixtures", &["Import fixture…", "Add built-in vise…", "Add accessory…", "Add fixture plate…"]);
-    assert_page_reachable(&mut h, "Setup fixtures", &["Import fixture…", "Add fixture plate…"]);
+    assert_page_layout(&h, "Setup fixtures", &["Workholding group", "Add workholding"]);
+    assert_page_reachable(&mut h, "Setup fixtures", &["Add workholding"]);
 }
 
 #[test]
 fn layout_page_setup_tools() {
     let _g = snapshot_guard();
     let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Tools));
-    assert_page_layout(&h, "Setup tool list", &["Tools in this setup", "Export tool list…", "Export setup sheets…"]);
+    assert_page_layout(&h, "Setup tool list", &["Open tool library…", "Time and travel", "Export tool list…", "Export setup sheets…"]);
     assert_page_reachable(&mut h, "Setup tool list", &["Export tool list…", "Export setup sheets…"]);
 }
 
@@ -65,8 +81,11 @@ fn part_in_spindle_rows_and_ribbon_gating_on_mill_setup() {
 
     let _g = snapshot_guard();
     let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
-    h.state_mut().state.session_prefs.library.show_machine_type = true; // 43c: the button is a preference
     assert!(h.query_by_label("Part in spindle").is_some());
+    // Behind "Advanced" of the Machine group, folded. The group is open: the
+    // seed has no machine.
+    h.get_by_label("Part in spindle").click();
+    h.run_steps(3);
     assert!(h.query_by_label("Length offset register (H)").is_some());
     assert!(h.query_by_label("Collet stick-out").is_some());
     assert!(h.query_by_label("Collet outer diameter").is_some());

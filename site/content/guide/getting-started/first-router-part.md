@@ -44,7 +44,7 @@ steps generalize to any sheet part cut from a 2D drawing:
    `1200–24000 RPM`). Set the post processor to **grblHAL** (`grblhal.cps`).
    See [Machines](@/guide/check-and-post/machines.md) for how CamCraft models
    routers under the `mill` machine kind.
-2. **Define sheet stock (`Setup > Stock`).** Use a `Box` stock of
+2. **Define sheet stock (the `Stock` row of the setup in the Browser).** Use a `Box` stock of
    `200 × 160 × 12 mm` around the `140 × 100 × 12 mm` model. That leaves a
    `30 mm` hold-down border on all four sides for perimeter clamps, brass
    screws, or double-sided tape on top of your MDF spoilboard.
@@ -52,7 +52,7 @@ steps generalize to any sheet part cut from a 2D drawing:
    spoilboard, vacuum table or clamp generator for routers yet — model physical
    clamps as fixtures (see [Workholding](@/guide/set-up/workholding.md)) or
    keep retract height safely above fastener heads.
-4. **Set a corner work offset (`G54`).** In **Setup > Origin**, put `G54` at
+4. **Set a corner work offset (`G54`).** In the Browser, click **Work zero** under the setup and put `G54` at
    the **front-left top corner** of the sheet stock (`X = -100`, `Y = -80`,
    `Z = 12` in document coordinates). In posted G-code (`G54`), every X/Y
    coordinate stays positive inside `0..200 mm × 0..160 mm`. Cutting depths
@@ -64,7 +64,7 @@ steps generalize to any sheet part cut from a 2D drawing:
 
 ## Tool selection (flat end mill and drill)
 
-Open **Setup > Tools** and add two catalog cutters:
+Open **Library > Tools…** and add two catalog cutters:
 
 - **Flat end mill (`EM-0600-4FL`):** `6 mm` diameter, `0 mm` corner radius,
   `15 mm` flute length, `8 mm` shank diameter, `9500 RPM`, `1800 mm/min` feed.

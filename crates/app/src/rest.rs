@@ -66,23 +66,27 @@ pub use copy_gap::{CopyGap, copy_gap};
 pub(crate) mod credit;
 mod declared_over;
 mod declared_past;
+mod dive_places;
 mod highest;
 pub use declared_over::{DeclaredReach, declared_reach};
-pub(crate) use declared_past::{Past, carried_solids, declared_gaps, gaps_between, stands_past};
+pub(crate) use declared_past::{Past, carried_solids, declared_gaps, gaps_between, gaps_touched, stands_past};
 mod behind_clip;
 pub(crate) use behind_clip::BehindClip;
 mod others;
-pub(crate) use others::places_of_others;
+pub(crate) use others::{Proof, blocks_of_others_at, blocks_past_the_first, places_of_others};
 pub(crate) mod pilots; pub mod opened; // #4889: what a V2 hole may count on
-mod one_part; mod plan; mod plate;
+mod on_the_table;
+pub(crate) use on_the_table::{OnTheTable, cuts_behind};
+mod one_part; mod plan; mod plate; mod reach_box; mod cut_reading;
 pub(crate) use plan::{SharedCuts, cut_before};
-pub(crate) use one_part::{OnePart, write_ahead};
+pub(crate) use one_part::{OnePart, write_ahead}; pub(crate) use plate::{pitch_stretch, rounding_of};
 mod cuts_there;
 pub(crate) use cuts_there::CutsThere;
-pub use plan::prior_plan;
+pub use plan::{posted_plan, prior_plan};
 mod sources;
 pub use sources::{rest_source_walks, rest_sources};
 mod setup_sure;
+mod upright_sure;
 mod staged;
 mod stale;
 pub use stale::prior_stale;
@@ -94,8 +98,8 @@ pub(crate) use stock_state::reset as reset_stock_chain;
 pub(crate) use stock_state::tests as stock_chain_test_fixtures;
 pub use pilots::{drills_ahead, turned_ahead, turned_ahead_named, DrillAhead, DrillsAhead, TurnedAhead};
 pub use staged::{prior_simulations, stage as stage_prior, StagedPrior};
-pub(crate) use across::standing_start;
-pub use across::{REST_CARRY_REFUSAL, carried_digest, carried_stock_block, carried_turns, crosses_setup, cuts_ahead, clipped_digest, standing_stock, bounds_in, carried_stock_body, entered_body, entered_upright_body, suppressed_cuts_ahead, suppressed_cuts_carried_in};
+pub(crate) use across::{standing_from, standing_start};
+pub use across::{REST_CARRY_REFUSAL, bounds_in, carried_digest, carried_placed_body, carried_placed_digest, carried_stock_block, carried_stock_body, carried_turns, clipped_digest, crosses_setup, cuts_ahead, entered_body, entered_upright_body, standing_stock, suppressed_cuts_ahead, suppressed_cuts_carried_in};
 pub use carried_cache::{CAP as CARRIED_CACHE_CAP, clear as clear_carried_cache, computes as carried_body_computes};
 use across::{carried_grid, chain_of};
 use ahead::{digest_of, Ahead};
@@ -161,7 +165,7 @@ pub fn prior_digest(world: &World, name: &str, setup: Option<&str>) -> Option<u6
             return Some(h.finish());
         }
     };
-    let copies = copies::term(world, name, &chain); // #9212
+    let copies = copies::term(world, name, setup, &chain); // #9212
     if !chain.crosses() && copies.is_none() {
         let ahead = chain.into_ops();
         return ahead.iter().any(|a| a.cut).then(|| digest_of(&ahead));
@@ -214,6 +218,8 @@ pub fn prior_state(
 /// until a generator or the verify traverse law reads it.
 pub struct PriorPlan {
     source: stock_state::Source,
+    /// #9395: the upright operations alone, when one ahead leans.
+    upright: Option<Box<stock_state::Plan>>,
     ahead: Vec<Ahead>,
     /// #318: each setup turn and the operations following that turn.
     carried: Vec<(crate::stock_sim::CarryTurn, Vec<Ahead>)>,
@@ -300,7 +306,8 @@ impl PriorPlan {
         sweep(&mut held, &self.ahead)?;
         for (turn, ops) in &self.carried {
             held = match held {
-                Held::Carried(c) => Held::Carried(c.carry_through(turn)?),
+                // #9351: laws read this grid, so it covers what a tilt leaves between the columns.
+                Held::Carried(c) => Held::Carried(c.carry_read(turn, stock_sim::TiltRead::Covering)?),
                 // `prior_plan` builds every crossing plan carried.
                 Held::Plain(_) => return Err("a plain prior stock cannot be carried between setups".into()),
             };

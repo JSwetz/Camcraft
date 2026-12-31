@@ -29,6 +29,10 @@ mod probe_carried_stock;
 #[path = "setups/own_block_copies.rs"] mod own_block_copies; // #9210
 #[path = "setups/own_block_probed.rs"] mod own_block_probed; // #9220
 #[path = "setups/own_block_copy_off.rs"] mod own_block_copy_off; // #9249
+#[path = "setups/own_block_probe_cell.rs"] mod own_block_probe_cell; // #9266
+#[path = "setups/own_block_over_cap.rs"] mod own_block_over_cap; // #9266
+#[path = "setups/own_block_long_stock.rs"] mod own_block_long_stock; // #9432
+#[path = "setups/own_block_model_turn.rs"] mod own_block_model_turn; // #9266
 // #6884: the finite and range laws live in the command constructors.
 #[path = "setups/finite_placement.rs"]
 mod finite_placement;
@@ -39,6 +43,7 @@ mod empty_setup_block;
 mod own_block_in_standing_stock;
 #[path = "setups/standing_stock_gaps.rs"] mod standing_stock_gaps; // #9164
 #[path = "setups/standing_stock_kinds.rs"] mod standing_stock_kinds; // #9164
+#[path = "setups/tilted_carry_top.rs"] mod tilted_carry_top; // #9351
 #[path = "setups/on_standing_top.rs"] mod on_standing_top; // #9272
 #[path = "setups/on_carried_top.rs"] mod on_carried_top; // #9330
 #[path = "setups/rotary_start_under_bar.rs"] mod rotary_start_under_bar; // #9329

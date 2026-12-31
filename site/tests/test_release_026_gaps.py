@@ -17,8 +17,10 @@ POSTS_026 = (
     "tinyg", "tormach", "tormach-lathe", "tormach-plasma", "waterjet-iso",
     "wire-iso",
 )
+# Without 3axis-vmc: it is the default of the post, and it is refused as a
+# machine file (#9797). The guide does not offer it (#9818).
 MACHINES_026 = (
-    "3axis-vmc", "agiecut-classic-2s", "doosan-dnm", "doosan-dnm-3axis",
+    "agiecut-classic-2s", "doosan-dnm", "doosan-dnm-3axis",
     "emco-vmc-200", "fehlmann-picomax55", "grbl-3axis", "grblhal-3axis",
     "haas-dm1", "haas-dt1", "haas-mini-mill", "haas-vf2", "haas-vf2ss",
     "lathe", "linuxcnc-3axis", "makera-carvera", "makera-carvera-air",

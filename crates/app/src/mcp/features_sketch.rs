@@ -18,6 +18,8 @@ fn sketch_chains_view(
     limit: usize,
 ) -> (Vec<Value>, usize) {
     let all: Vec<_> = sketch.data.chains().all().collect();
+    // #9675: a drawing with an open contour gives no sure role, as the chain rows of an operation show.
+    let unsure = crate::operation::unsure_role(&sketch.data);
     let rows = all
         .iter()
         .take(limit)
@@ -26,6 +28,7 @@ fn sketch_chains_view(
             let pts_3d: Vec<[f64; 3]> = local.iter().map(|p| [p.x, p.y, 0.0]).collect();
             let sel = FeatureSel::SketchChain(c.id());
             let (nesting, nesting_error) = match c.nesting() {
+                Some(Ok(_)) if unsure.is_some() => (Value::Null, json!(unsure)),
                 Some(Ok(n)) => (
                     json!(match n.role {
                         crate::geometry::sketch_chains::LoopRole::Outer => "outer",

@@ -9,7 +9,7 @@
 //! geometry uses `entry_arc` and `links::push_zig` and crossing checks use
 //! `machining2d::moves_cross_prior`. No vendor material consulted.
 
-use super::descent::{Ask, arc_from, zig};
+use super::descent::{Ask, STANDS, arc_from, zig};
 use super::level_ctx::{LevelCtx, dive_link, feed_leg, traverse};
 use super::rest_standing::standing;
 
@@ -165,35 +165,54 @@ pub(super) fn try_push_diag_ramp(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, l
 
 /// Try a vertical-plane arc entry from `z0`, then retry from `prior_plane`
 /// (with rapid margin to `pz + plunge_height` and vertical feed to `pz`) if
-/// the elevated arc crosses prior moves. Returns `false` if both cross so the
-/// caller stands down to `fallback`. An arc whose start plane is under the
-/// stock that stands along it now, or whose capped sweep leaves more than
-/// one stepdown of that stock to the axial drop, stands down too (#8610).
-pub(super) fn try_push_arc(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, l: &ArcLead, leg: Point2, z0: f64) -> bool {
+/// the elevated arc crosses prior moves. Returns `Err(why)` if both fail so
+/// the caller stands down to `fallback` with the true cause. An arc whose
+/// start plane is under the stock that stands along it now, or whose capped
+/// sweep leaves standing stock over the arc top (more than one stepdown, or
+/// any stock for a tool that is not centre-cutting), stands down too (#8610,
+/// #9253).
+pub(super) fn try_push_arc(
+    b: &mut PathBuilder,
+    lvl: &LevelCtx,
+    a: &Ask,
+    l: &ArcLead,
+    leg: Point2,
+    z0: f64,
+) -> Result<(), &'static str> {
     let (p, ap) = (lvl.p, &lvl.p.links.approach);
     let (fd, pf) = (ap.descent_feed(p.feed), ap.plunge(p.plunge_feed));
-    let clear = |b: &PathBuilder, l: &ArcLead, z: f64| {
+    let clear = |b: &PathBuilder, l: &ArcLead, z: f64| -> Result<f64, &'static str> {
         let top = standing(b, lvl, &[l.start, a.entry], 0.0, lvl.z);
-        (top <= z && top - l.top <= p.stepdown + 1e-6 && (ap.center_cutting || top <= l.top + 1e-6)).then_some(top)
+        if top <= z && top - l.top <= p.stepdown + 1e-6 && (ap.center_cutting || top <= l.top + 1e-6) {
+            Ok(top)
+        } else if top > z {
+            Err(STANDS)
+        } else {
+            Err("stock stands over the top of the arc")
+        }
     };
-    if let Some(top) = clear(b, l, z0)
-        && commit_clear(b, |t| {
-            if a.restart || top > z0 - 1e-6 || (lvl.kept && (leg.x != l.start.x || leg.y != l.start.y)) {
-                let hopped = traverse(t, lvl, l.start);
-                rapid_to_descent(t, lvl, l.start, z0, true, hopped);
-                push_vertical_arc(t, l, fd, pf);
-            } else {
-                push_arc_lead(t, l, lvl.tz, z0, fd, pf);
+    let why = match clear(b, l, z0) {
+        Ok(top) => {
+            if commit_clear(b, |t| {
+                if a.restart || top > z0 - 1e-6 || (lvl.kept && (leg.x != l.start.x || leg.y != l.start.y)) {
+                    let hopped = traverse(t, lvl, l.start);
+                    rapid_to_descent(t, lvl, l.start, z0, true, hopped);
+                    push_vertical_arc(t, l, fd, pf);
+                } else {
+                    push_arc_lead(t, l, lvl.tz, z0, fd, pf);
+                }
+                true
+            }) {
+                return Ok(());
             }
-            true
-        })
-    {
-        return true;
-    }
-    prior_plane(lvl, a, false, z0).is_some_and(|pz| {
+            "the arc entry would cross an earlier cut"
+        }
+        Err(why) => why,
+    };
+    if prior_plane(lvl, a, false, z0).is_some_and(|pz| {
         arc_from(lvl, a, pz).is_ok_and(|l2| {
             (ap.center_cutting || l2.top >= pz - 1e-6)
-                && clear(b, &l2, pz).is_some()
+                && clear(b, &l2, pz).is_ok()
                 && commit_clear(b, |t| {
                     let hopped = traverse(t, lvl, l2.start);
                     rapid_to_descent(t, lvl, l2.start, pz, true, hopped);
@@ -201,7 +220,11 @@ pub(super) fn try_push_arc(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, l: &Arc
                     true
                 })
         })
-    })
+    }) {
+        Ok(())
+    } else {
+        Err(why)
+    }
 }
 
 #[cfg(test)]

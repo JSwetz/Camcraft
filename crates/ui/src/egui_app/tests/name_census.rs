@@ -90,7 +90,7 @@ pub(super) fn census<S>(h: &Harness<'static, S>, who: &str) {
 
 /// The census guard fails on an unnamed field: a bare `DragValue` beside
 /// a label, with no `labelled_by`, is caught; the same field drawn by
-/// `grid_row` is named by its label.
+/// `prop_row` is named by its label.
 #[test]
 fn census_catches_a_field_without_a_name() {
     let mut a = 1.0_f64;
@@ -107,9 +107,7 @@ fn census_catches_a_field_without_a_name() {
     assert!(found[0].starts_with("SpinButton\tBare"), "the row label locates it: {found:?}");
     let mut b = 1.0_f64;
     let h = Harness::new_ui(move |ui| {
-        crate::egui_app::layout::prop_grid(ui, "census_pin", |ui| {
-            crate::egui_app::layout::grid_row(ui, "Named", |ui| crate::egui_app::fields::num_plain(ui, &mut b));
-        });
+        crate::egui_app::layout::prop_row(ui, "Named", |ui| crate::egui_app::fields::num_plain(ui, &mut b));
     });
-    assert!(unnamed(&h).is_empty(), "grid_row names its field: {:?}", unnamed(&h));
+    assert!(unnamed(&h).is_empty(), "prop_row names its field: {:?}", unnamed(&h));
 }

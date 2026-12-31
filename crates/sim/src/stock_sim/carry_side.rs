@@ -191,6 +191,18 @@ impl CarryTurn {
         matches!(self, CarryTurn::Side(_) | CarryTurn::Tilted(_))
     }
 
+    /// Does the old tool axis get a different direction in the part (#9331)? A
+    /// turn about it, or one that puts the part upside down, keeps each column
+    /// of the body a column.
+    #[must_use]
+    pub fn tips(&self) -> bool {
+        match self {
+            CarryTurn::Lattice(_) => false,
+            CarryTurn::Side(_) => true,
+            CarryTurn::Tilted(t) => t.r[2][2].abs() < 1.0 - 1e-12,
+        }
+    }
+
     /// Map a point.
     #[must_use]
     pub fn apply(&self, p: Point3) -> Point3 {

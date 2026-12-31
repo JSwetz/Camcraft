@@ -57,10 +57,27 @@ pub fn of_entity(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<F
     let name = crate::model::name_of(world, entity).unwrap_or_default();
     let feeds = crate::model::with_toolpath(world, entity, |t| feeds::posted_on(&op.params, Some(&t.path)))
         .unwrap_or_else(|| feeds::posted(&op.params));
-    judge(world, &name, &op, &tool, rpm, &feeds).map(|(factor, message)| {
+    let judged = judge(world, &name, &op, &tool, rpm, &feeds).map(|(factor, message)| {
         let material = crate::stock_material::in_force(world, op.setup.as_deref()).map_or("", crate::tools::WorkMaterial::label);
         Finding { factor, message, phrase: format!("chip load x{factor:.2} of the {material} table for {}", op.tool) }
-    })
+    });
+    // #9631: the feed per turn of an insert. A note, and never a refusal.
+    let judged = with_note(judged, crate::turn_feed::finding(world, &name, &op, &tool, rpm));
+    // #9884: a tool that states no feed for an operation to which nobody gave one. A note too.
+    with_note(judged, crate::open_feeds::finding(world, &name, &op, crate::open_feeds::of(world, entity), &tool))
+}
+
+/// What the table says of an operation, with the note on it. The higher factor counts,
+/// so a pair that refuses the post still does, and no text is lost.
+fn with_note(judged: Option<Finding>, note: Option<Finding>) -> Option<Finding> {
+    match (judged, note) {
+        (Some(j), Some(n)) => Some(Finding {
+            factor: j.factor.max(n.factor),
+            message: format!("{}; {}", j.message, n.message),
+            phrase: format!("{}. {}", j.phrase, n.phrase),
+        }),
+        (judged, note) => judged.or(note),
+    }
 }
 
 /// The findings of every active operation of the program: (op name, finding).
@@ -156,4 +173,22 @@ fn judge(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64, feeds
             op.tool
         ),
     ))
+}
+
+#[cfg(test)]
+mod note_tests {
+    use super::{BLOCK_FACTOR, Finding, with_note};
+
+    /// #9631: a note beside a pair that refuses the post does not free it.
+    #[test]
+    fn a_note_never_hides_a_pair_that_refuses() {
+        let of = |factor: f64, text: &str| Some(Finding { factor, message: format!("{text}."), phrase: text.into() });
+        let both = with_note(of(3.0, "pair"), of(BLOCK_FACTOR, "note")).expect("both");
+        assert!(both.factor > BLOCK_FACTOR, "still refused");
+        assert_eq!((both.message.as_str(), both.phrase.as_str()), ("pair.; note.", "pair. note"));
+        assert_eq!(with_note(of(1.1, "pair"), of(1.8, "note")).map(|f| f.factor), Some(1.8));
+        assert_eq!(with_note(of(3.0, "pair"), None), of(3.0, "pair"));
+        assert_eq!(with_note(None, of(1.8, "note")), of(1.8, "note"));
+        assert_eq!(with_note(None, None), None);
+    }
 }

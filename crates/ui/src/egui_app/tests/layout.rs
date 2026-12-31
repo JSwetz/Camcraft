@@ -89,7 +89,7 @@ fn reset_layout_restores_all_three_panes() {
     h.state_mut().dock.apply(LayoutRequest::Toggle(Panel::Browser));
     h.state_mut().dock.apply(LayoutRequest::Toggle(Panel::Properties));
     h.run_steps(2);
-    super::menu_acts::in_panel_setups(&mut h, |h| h.get_by_role_and_label(egui::accesskit::Role::Button, "Reset to default").click());
+    super::view_menu::pick(&mut h, panes::RESET);
     h.run_steps(3);
     let dock = &h.state().dock;
     for (t, w) in [Tab::Browser, Tab::Viewport, Tab::Properties].iter().zip(&want) {
@@ -102,16 +102,17 @@ fn reset_layout_restores_all_three_panes() {
     assert_no_commands(&h);
 }
 
-/// The panels list has no row for the view: it is always open.
+/// The View menu has no row for the view: it is always open.
 #[test]
 fn the_view_has_no_row_in_the_panels_list() {
     use egui::accesskit::Role;
     let mut h = blank_harness();
     h.run();
-    super::menu_acts::in_panel_setups(&mut h, |h| {
-        assert!(h.query_by_role_and_label(Role::CheckBox, "Browser").is_some());
-        assert!(h.query_by_role_and_label(Role::CheckBox, "Viewport").is_none());
-    });
+    super::view_menu::open(&mut h);
+    assert!(h.query_by_role_and_label(Role::CheckBox, "Browser").is_some());
+    assert!(h.query_by_role_and_label(Role::CheckBox, "Viewport").is_none());
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
     assert!(h.state().dock.is_open(&Tab::Viewport));
     assert_no_commands(&h);
 }

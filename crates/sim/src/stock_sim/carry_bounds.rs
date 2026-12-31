@@ -39,6 +39,28 @@ impl Body {
     #[must_use]
     pub fn holding_bounds(&self) -> Option<(Point3, Point3)> {
         let (mut lo, mut hi) = self.bounds_of(|k| self.stands_at(k))?;
+        self.widen_xy_on_lines(&mut lo, &mut hi);
+        if self.has_continuous_history() {
+            if let Some((slo, shi)) = self.side_reach_solid() {
+                lo.x = lo.x.min(slo.x);
+                hi.x = hi.x.max(shi.x);
+                lo.y = lo.y.min(slo.y);
+                hi.y = hi.y.max(shi.y);
+            }
+            if let Some(b) = self.continuous_bounds() {
+                super::carry_bounds_z::widen_z(self, b, &mut lo.z, &mut hi.z);
+            }
+        }
+        if let Some((bx0, bx1, by0, by1)) = self.history_xy_bounds() {
+            lo.x = lo.x.max(bx0);
+            hi.x = hi.x.min(bx1);
+            lo.y = lo.y.max(by0);
+            hi.y = hi.y.min(by1);
+        }
+        Some((lo, hi))
+    }
+
+    fn widen_xy_on_lines(&self, lo: &mut Point3, hi: &mut Point3) {
         for along_x in [true, false] {
             for outward in [-1.0, 1.0] {
                 let mut bound = match (along_x, outward < 0.0) {
@@ -61,13 +83,6 @@ impl Body {
                 }
             }
         }
-        if let Some((bx0, bx1, by0, by1)) = self.history_xy_bounds() {
-            lo.x = lo.x.max(bx0);
-            hi.x = hi.x.min(bx1);
-            lo.y = lo.y.max(by0);
-            hi.y = hi.y.min(by1);
-        }
-        Some((lo, hi))
     }
 
     /// [`Body::display`] for a picture that goes with [`Body::holding_bounds`]: a

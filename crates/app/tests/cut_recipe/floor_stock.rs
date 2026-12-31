@@ -29,7 +29,7 @@ fn with_floor(kind: OpType, allowance: f64) -> OpParams {
 }
 
 fn recipe(kind: OpType, name: &str, allowance: f64) -> CutRecipe {
-    CutRecipe { name: name.into(), tool: TOOL.into(), material: None, params: with_floor(kind, allowance), spindle_rpm: None }
+    CutRecipe { name: name.into(), tool: TOOL.into(), material: None, params: with_floor(kind, allowance), spindle_rpm: None, open_feeds: Default::default()}
 }
 
 fn version(text: &str) -> u64 {
@@ -72,9 +72,9 @@ fn recipe_reader_refuses_an_unknown_version_by_name() {
     let row = recipe(OpType::Face, "Face", 0.0);
     let text = cut_recipe::to_text(&[row]).expect("library");
     let mut doc: Value = serde_json::from_str(&text).expect("recipe JSON");
-    doc["version"] = 4.into();
+    doc["version"] = 6.into();
     let refusal = cut_recipe::parse(&doc.to_string()).expect_err("unknown version");
-    assert_eq!(refusal, "cut recipe library version Some(4) is not 1, 2 or 3");
+    assert_eq!(refusal, "cut recipe library version Some(6) is not 1, 2, 3, 4 or 5");
 }
 
 #[test]

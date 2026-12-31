@@ -160,6 +160,14 @@ impl Answer {
             };
             return Self { notes, refusal, inside };
         }
+        // #9574: the picks of a laser cut on a drawing. A whole profile has no picks to account for.
+        if matches!(src, SrcRef::Selection(_)) && super::laser_sketch::is_sketch_laser(world, src, params) {
+            if let Some(why) = crate::sketch_model::source_problem(world, setup, src, params) {
+                return Self { notes: Vec::new(), refusal: Some(why), inside: None };
+            }
+            let (notes, refusal) = super::laser_sketch::account(world, src);
+            return Self { notes, refusal, inside: None };
+        }
         // #1867: only picked chains are judged here. Generate refuses a whole profile.
         if matches!(src, SrcRef::Selection(_)) && super::area_sketch::is_sketch_area(world, src, params) {
             if let Some(why) = crate::sketch_model::source_problem(world, setup, src, params) {

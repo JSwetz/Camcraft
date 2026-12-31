@@ -155,7 +155,7 @@ fn go(world: &World, walk: Option<Walk>, user: &str) -> Walk {
         for name in carried_and_stated(world, &walk.at, &to) {
             walk.compare(world, &name, true);
         }
-        if setup_stock::between(world, &walk.at, &to) == StockSource::Own {
+        if setup_stock::entering(world, &walk.at, &to) == StockSource::Own {
             if !setup_stock::same_hold(world, &walk.at, &to) {
                 // A new block: the piece before it is not on the machine.
                 walk.origin.clone_from(&to);

@@ -20,9 +20,9 @@ fn open_new_tool_dialog() -> Harness<'static, ShellUi> {
         .with_size(Vec2::new(1440.0, 960.0))
         .build_ui_state(frame, ShellUi::blank());
     h.run_steps(2);
-    h.get_by_label("View").click();
+    h.get_by_label("Library menu").click();
     h.run_steps(2);
-    h.get_by_label("Tool library…").click();
+    h.get_by_label("Tools…").click();
     h.run_steps(3);
     super::tool_library_editor::click_window_button(&mut h, "New tool…");
     h.run_steps(3);

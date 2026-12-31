@@ -31,7 +31,9 @@ use super::descent_pass_room::{along_pass, links_to};
 use super::slots::chord_clears;
 use super::start_plane::{lifted_from, lifted_or_fed, lifted_ramp_top};
 
-/// One bore-side descent's level facts.
+/// One bore-side descent's level facts. `Default` is for the unit tests only:
+/// each production caller names every field.
+#[cfg_attr(test, derive(Default))]
 pub(super) struct BoreStep {
     pub arm: Entry3D,
     /// A transition helix's Z per turn (0: the entry's law).

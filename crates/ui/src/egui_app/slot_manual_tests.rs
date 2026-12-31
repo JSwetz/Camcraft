@@ -143,7 +143,7 @@ fn no_marks_after_switching_to_a_tool_or_setup_page() {
     let mut state = opened();
     for target in [
         UiTarget::Tool(String::new()),
-        UiTarget::Setups,
+        UiTarget::Wcs,
         UiTarget::SetupNode(String::new(), SetupPage::Settings),
     ] {
         state.ui_target = UiTarget::Operation("Op".into());

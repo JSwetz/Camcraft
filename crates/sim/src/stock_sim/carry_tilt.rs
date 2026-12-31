@@ -30,7 +30,8 @@
 //!   (#8297's pre-review: home from a tilt, the pocket's rim read short
 //!   by up to a quarter of a cell without it). Each new
 //!   column's centre line is walked through the cells its plan crosses,
-//!   its floor the first material met and its top the last. Never smaller
+//!   its floor the first material met and its top the last. On that line,
+//!   and not between two lines (`carry_cover`, #9351), never smaller
 //!   than the stock whose faces stand between the column centres (a
 //!   feather thinner than a cell between two cut centres is below the
 //!   grid, as before the turn); a face level in the old frame lands exact
@@ -110,14 +111,19 @@ impl Body {
     /// A turned lattice past the per-axis limit, or an exact read that
     /// cannot prove finite bounds, by name.
     pub fn carry_tilted(&self, turn: &TiltTurn) -> Result<Body, String> {
+        self.tilted_and_exact(turn).map(|(body, _)| body)
+    }
+
+    /// [`Body::carry_tilted`], and whether the cuts were read exactly: `false` for
+    /// the column hull. The bound of `carry_cover` asks (#9351).
+    pub(super) fn tilted_and_exact(&self, turn: &TiltTurn) -> Result<(Body, bool), String> {
         match self.exact_turned(Frame::tilted(turn)) {
             Some(Ok(mut body)) => {
                 body.dex.history = None;
-                Ok(body)
+                Ok((body, true))
             }
-            Some(Err(e)) if e == READ_BUDGET || e == RAY_SPENT || e == SLANTED_MESH => self.column_tilted(turn),
-            Some(Err(e)) => Err(e),
-            None => self.column_tilted(turn),
+            Some(Err(e)) if e != READ_BUDGET && e != RAY_SPENT && e != SLANTED_MESH => Err(e),
+            _ => Ok((self.column_tilted(turn)?, false)),
         }
     }
 

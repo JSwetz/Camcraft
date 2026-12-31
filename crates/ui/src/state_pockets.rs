@@ -12,7 +12,7 @@
 use camcraft_app::operation::{tool_gate, KindInfo};
 use camcraft_app::recognize::{self, Pocket};
 
-use super::{CommandKind, ErrorScope, State, UiTarget};
+use super::{CommandKind, ErrorScope, State};
 
 /// The last Detect pockets / slots pass: which model, at which document
 /// version, and what it found. View state, never authoritative - a
@@ -85,8 +85,7 @@ impl State {
                     src: plan.src,
                     params: plan.params,
                 });
-                self.pending.push_back(CommandKind::Select(Some(name.clone())));
-                self.ui_target = UiTarget::Operation(name);
+                self.show_when_made(name);
             }
             Err(e) => self.refuse(ErrorScope::Operation, format!("operation not created: {e}")),
         }

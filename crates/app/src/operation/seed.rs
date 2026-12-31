@@ -66,8 +66,9 @@ pub fn seed_face_plane(world: &World, setup: Option<&str>, params: &mut OpParams
 /// The one seed chain of a NEW operation made for its tool (#6882): the
 /// finish plane of a Face (#7910, from the active setup, where a new
 /// operation lands), the helix radius (M11.3), the slot width (#3475), the
-/// 3D roughing stepover (#8798), the 3D Finish pattern (#1531) and the
-/// cutting feed (#890), each from the tool, in this order. Every seed is a
+/// 3D roughing stepover (#8798), the 3D Finish pattern (#1531), the
+/// cutting feed (#890) and the feed per turn of an insert (#9631), each from
+/// the tool, in this order. Every seed is a
 /// no-op for a kind it does not speak to, so the full chain gives every site
 /// the same params for the same tool; the sites that chained a subset before
 /// land on the numbers they had.
@@ -80,6 +81,7 @@ pub fn seed_for_tool(world: &World, params: &mut OpParams, tool: &Tool) {
     seed_stepover_for_tool(params, tool);
     seed_finish3d_for_tool(params, tool.kind);
     seed_feed_for_tool(world, params, tool);
+    crate::turn_feed::seed_into(params, tool, crate::stock_material::in_force(world, crate::setup::active(world).as_deref()), None);
 }
 
 /// #535 / #2011 / #6882: the seed condition of a NEW Wire Contour - the

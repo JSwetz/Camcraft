@@ -47,7 +47,7 @@ fn tilts(a: &AxisLimits) -> bool {
     a.axis.is_none_or(|d| d[0].abs() > 1e-9 || d[1].abs() > 1e-9)
 }
 
-fn multi_axis(params: &OpParams) -> bool {
+pub(super) fn multi_axis(params: &OpParams) -> bool {
     let info = params.kind().info();
     info.section == Section::MultiAxis || info.mode == verify::Mode::Rotary
 }
@@ -222,11 +222,11 @@ pub(super) struct PostOrder {
 pub(super) const DECLARED_NOTE: &str = "First traverse: judged at the operation's own pose, because the post script declares rotariesBeforeTraverse (it turns the rotaries at the safe Z before the first X/Y traverse) - this script's order is taken at its word";
 
 /// #3100: the setup's post's declaration, read only for an operation
-/// that the posed law would read ([`reads`]). An unknown post, a script
+/// that the posed law ([`reads`]) or the head law (#9727) would read. An unknown post, a script
 /// that does not load, or one that declares nothing reads the strict
 /// way: `first == false`, never looser.
 pub(super) fn post_order(world: &flecs_ecs::prelude::World, setup: Option<&str>, params: &OpParams) -> PostOrder {
-    if !reads(world, setup, params) {
+    if !reads(world, setup, params) && !super::first_traverse_head::tilts_head(world, setup, params) {
         return PostOrder::default();
     }
     let post = crate::setup_mount::post_of(world, setup);
@@ -239,7 +239,7 @@ pub(super) fn post_order(world: &flecs_ecs::prelude::World, setup: Option<&str>,
 /// recheck reads that script's own declaration, so a mount that turns the
 /// rotaries first never clears a verdict for a script that does not.
 pub(super) fn post_order_through(world: &flecs_ecs::prelude::World, setup: Option<&str>, params: &OpParams, text: &str) -> PostOrder {
-    if !reads(world, setup, params) {
+    if !reads(world, setup, params) && !super::first_traverse_head::tilts_head(world, setup, params) {
         return PostOrder::default();
     }
     PostOrder { first: declares_first(text), custom: false }
@@ -338,7 +338,7 @@ pub(super) fn judge(path: &Toolpath, params: &OpParams, frame: Option<&TiltedFra
     let worked = verify::first_traverse_low_posed(height, &work, up, base, Z_TOL);
     let table = table_top(&turn, posed.fixtures, posed.names, up, base)
         .filter(|t| table_stays(posed.rotaries) && height.is_finite() && height < t - Z_TOL)
-        .map(|top_mm| Warning::FirstTraverseLow { at: 0, height_mm: height, top_mm, fixture: true, tilted: false });
+        .map(|top_mm| Warning::FirstTraverseLow { at: 0, height_mm: height, top_mm, fixture: true, tilted: false, lathe: false });
     let top_of = |w: &Option<Warning>| match w {
         Some(Warning::FirstTraverseLow { top_mm, .. }) => *top_mm,
         _ => f64::NEG_INFINITY,

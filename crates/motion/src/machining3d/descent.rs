@@ -180,7 +180,7 @@ pub(super) fn start(lvl: &LevelCtx, a: &Ask, leg: Point2) -> Point2 {
         },
         Entry3D::Arc => arc(lvl, a).map_or_else(|_| sub(), |l| l.start),
         Entry3D::Helix => helix(lvl, a).map_or_else(|_| if zig_fallback(lvl, a).is_ok() { a.entry } else { sub() }, |h| h.start),
-        Entry3D::Plunge if !cc => helix(lvl, a).map_or_else(|_| a.entry, |h| h.start),
+        Entry3D::Plunge if !cc => helix(lvl, a).map_or(a.entry, |h| h.start),
         Entry3D::Plunge => sub(),
     }
 }
@@ -234,9 +234,9 @@ pub(super) fn push_zig3(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, pre: &[Poi
 }
 
 /// Said where a motion stands down for stock no level above cut (#8610).
-const STANDS: &str = "stock stands there that no level above cut";
+pub(super) const STANDS: &str = "stock stands there that no level above cut";
 
-/// Why a ramp or an arc from `z0` along `pts` stands down: the stock that
+/// Why a ramp from `z0` along `pts` stands down: the stock that
 /// stands there now, else `cross`, an earlier cut in its way.
 fn blocked(b: &PathBuilder, lvl: &LevelCtx, pts: &[Point2], z0: f64, cross: &'static str) -> &'static str {
     if standing(b, lvl, pts, 0.0, z0) > z0 { STANDS } else { cross }
@@ -346,8 +346,7 @@ pub(super) fn descend(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask) -> Option<Po
                 fallback(b, lvl, a, "the arc's capped sweep ends in an axial drop", false)
             }
             Ok(l) => {
-                if !try_push_arc(b, lvl, a, &l, leg, from(lvl, a, false)) {
-                    let why = blocked(b, lvl, &[l.start, entry], from(lvl, a, false), "the arc entry would cross an earlier cut");
+                if let Err(why) = try_push_arc(b, lvl, a, &l, leg, from(lvl, a, false)) {
                     return fallback(b, lvl, a, why, false);
                 }
                 None

@@ -339,6 +339,41 @@ fn the_whole_tool_is_read_on_a_rapid_down_and_on_a_lateral_one() {
     assert_eq!(whole(vec![at(0.0, 50.0, 12.0)], Mode::Rotary), vec![], "another law has the rapids of a rotary path");
 }
 
+#[test]
+fn cone_of_a_drill_clears_a_wall_beside_the_tip_at_a_copy() {
+    use crate::verify::Cutter;
+    let cutter = Cutter { tip_angle: 118.0, ..Cutter::flat(&TOOL) };
+    let mut g = Dexel::block(-17.0, -20.0, 17.0, 20.0, 30.0, 0.375).expect("grid");
+    for k in 0..g.nx * g.ny {
+        let p = g.center(k % g.nx, k / g.nx);
+        if p.y < 0.0 || p.y > 0.5 {
+            g.lower(k, 28.0);
+        }
+    }
+    let hop_y = -2.625; // 2.625 mm from Y0; 118-deg cone rise is ~1.58 mm (even after 0.375 cell margin: ~1.35 mm), so tip 29.5 clears Z30
+    let path = Toolpath::new(vec![hop(hop_y, 29.5)]);
+    let cx = VerifyContext { tool: &TOOL, cutter: Some(cutter), mode: Mode::Boundary, stock_top_z: 30.0, clearance_z: 50.0, gouge_tol: 0.01, z_tol: 1e-3, ..Default::default() };
+    let mut warns = Vec::new();
+    rapid_hits(&path, &cx, &[], (&[0], Reads::Whole), &StandingStock { solid: None, outline: None, facets: None, prior: Some(&Columns::of_grid(&g)) }, &mut warns);
+    assert_eq!(warns, vec![], "118-deg cone clears Z30 wall");
+
+    let mut tall = g.clone();
+    for k in 0..tall.nx * tall.ny {
+        if tall.top_at(k) > 29.0 {
+            tall.set(k, 32.0);
+        }
+    }
+    let cx_tall = VerifyContext { stock_top_z: 32.0, ..cx };
+    let mut warns_tall = Vec::new();
+    rapid_hits(&path, &cx_tall, &[], (&[0], Reads::Whole), &StandingStock { solid: None, outline: None, facets: None, prior: Some(&Columns::of_grid(&tall)) }, &mut warns_tall);
+    assert_eq!(warns_tall, vec![Warning::RapidInStock { at: 0 }], "118-deg cone hits Z32 wall");
+
+    let cx_flat = VerifyContext { cutter: Some(Cutter::flat(&TOOL)), ..cx };
+    let mut warns_flat = Vec::new();
+    rapid_hits(&path, &cx_flat, &[], (&[0], Reads::Whole), &StandingStock { solid: None, outline: None, facets: None, prior: Some(&Columns::of_grid(&g)) }, &mut warns_flat);
+    assert_eq!(warns_flat, vec![Warning::RapidInStock { at: 0 }], "180-deg flat end hits Z30 wall");
+}
+
 /// #9059: a nose radius alone does not make a turned path. A boring bar on a
 /// mill is read; a ride on the nose centre (`Envelope`) is not.
 #[test]

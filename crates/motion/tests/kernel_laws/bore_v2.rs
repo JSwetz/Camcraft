@@ -79,7 +79,7 @@ impl Case {
         let bands: Vec<Band> = self.bands().iter().zip(["flute", "shank", "holder"]).map(|(b, n)| Band { name: n.into(), lo: b.0, hi: b.1, r: b.2 }).collect();
         let raw_top = self.facts.iter().flat_map(|f| f.beside.iter().copied().chain([f.stands])).fold(self.top, f64::max);
         let steel: Vec<Obstacle> = self.jaws.iter().map(|bx| Obstacle { who: "fixture 'jaw'".into(), bx: *bx }).collect();
-        let job = BoreV2Job { raw_top, stock_bottom: self.bottom, flute: bands.first().cloned(), bands: &bands[1..], max_ramp: None, holes: &self.facts, obstacles: &steel };
+        let job = BoreV2Job { raw_top, stock_bottom: self.bottom, flute: bands.first().cloned(), bands: &bands[1..], max_ramp: None, holes: &self.facts, obstacles: &steel, meshes: &[] };
         bore_v2(&self.p, PassStart::Auto, &job).map_err(|e| e.to_string())
     }
     fn holes(&self) -> Vec<Hole> {

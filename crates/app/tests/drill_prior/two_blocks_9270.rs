@@ -13,6 +13,8 @@ use super::*;
 mod block_of_others;
 #[path = "block_of_later_9299.rs"]
 mod block_of_later;
+#[path = "pitch_step_9402.rs"]
+mod pitch_step;
 #[path = "later_after_a_cut_8698.rs"]
 mod later_after_a_cut;
 #[path = "block_of_later_setup_9356.rs"]

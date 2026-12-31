@@ -107,7 +107,7 @@ fn hiding_the_ai_pane_drops_the_typed_key() {
     open_editor(&mut h);
     h.state_mut().state.ai_chat.settings.draft = DRAFT.into();
     h.run_steps(2);
-    // The View door's menu stands behind the entry: hide the pane the way
+    // The Display menu stands behind the entry: hide the pane the way
     // that door does, through the dock.
     h.state_mut().dock.apply(crate::state::LayoutRequest::Toggle(crate::state::Panel::AiChat));
     h.run_steps(2);

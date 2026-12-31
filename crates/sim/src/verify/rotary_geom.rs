@@ -1,9 +1,9 @@
 //! The radial field law's geometry ([`super::rotary`]): the tool
-//! assembly as convex solids at a pose (finite cylinders and the
-//! ball's sphere), their intervals along a ray out of the work's axis,
+//! assembly as convex solids at a pose (finite cylinders, the ball's
+//! sphere and its part in the flute), their intervals along a ray out of the work's axis,
 //! and the ray-triangle hit the field is cast with.
-//! Provenance: ray-cylinder and ray-sphere intervals are textbook
-//! quadratics; ray-triangle after Möller and Trumbore, "Fast, Minimum
+//! Provenance: ray-cylinder, ray-sphere and ray-half-space intervals are
+//! textbook algebra; ray-triangle after Möller and Trumbore, "Fast, Minimum
 //! Storage Ray/Triangle Intersection" (JGT 1997, public). Our own code.
 
 use crate::geometry::{Point3, Triangle};
@@ -33,18 +33,20 @@ pub(super) fn p3(p: Point3) -> V3 {
 }
 
 /// One convex piece of the tool: a finite cylinder from `p0` along
-/// `ax` for `len`, or a sphere about `p0`.
+/// `ax` for `len`, a sphere about `c`, or the part of that sphere that
+/// is not more than `top` over `c` along the unit `ax`.
 #[derive(Clone, Copy)]
 pub(super) enum Shape {
     Cyl { p0: V3, ax: V3, len: f64, r: f64 },
     Sph { c: V3, r: f64 },
+    Nose { c: V3, r: f64, ax: V3, top: f64 },
 }
 
 impl Shape {
     pub(super) fn ends(&self) -> (V3, V3, f64) {
         match *self {
             Shape::Cyl { p0, ax, len, r } => (p0, add_s(p0, ax, len), r),
-            Shape::Sph { c, r } => (c, c, r),
+            Shape::Sph { c, r } | Shape::Nose { c, r, .. } => (c, c, r),
         }
     }
 
@@ -52,14 +54,18 @@ impl Shape {
     pub(super) fn interval(&self, o: V3, d: V3) -> Option<(f64, f64)> {
         match *self {
             Shape::Sph { c, r } => {
-                let w = sub(o, c);
-                let b = dot(w, d);
-                let disc = b * b - (dot(w, w) - r * r);
-                if disc < 0.0 {
-                    return None;
+                let (lo, hi) = sphere(o, d, c, r)?;
+                clip(lo, hi)
+            }
+            Shape::Nose { c, r, ax, top } => {
+                let (lo, hi) = sphere(o, d, c, r)?;
+                // The half space wa + t·da <= top.
+                let (wa, da) = (dot(sub(o, c), ax), dot(d, ax));
+                if da.abs() <= 1e-14 {
+                    return if wa > top { None } else { clip(lo, hi) };
                 }
-                let q = disc.sqrt();
-                clip(-b - q, -b + q)
+                let t = (top - wa) / da;
+                if da > 0.0 { clip(lo, hi.min(t)) } else { clip(lo.max(t), hi) }
             }
             Shape::Cyl { p0, ax, len, r } => {
                 let w = sub(o, p0);
@@ -98,6 +104,18 @@ impl Shape {
     }
 }
 
+/// Where the line `o + t·d` (unit d) is in the sphere of radius `r` about `c`.
+fn sphere(o: V3, d: V3, c: V3, r: f64) -> Option<(f64, f64)> {
+    let w = sub(o, c);
+    let b = dot(w, d);
+    let disc = b * b - (dot(w, w) - r * r);
+    if disc < 0.0 {
+        return None;
+    }
+    let q = disc.sqrt();
+    Some((-b - q, -b + q))
+}
+
 fn clip(lo: f64, hi: f64) -> Option<(f64, f64)> {
     let lo = lo.max(0.0);
     (hi > lo && lo.is_finite() && hi.is_finite()).then_some((lo, hi))
@@ -106,6 +124,10 @@ fn clip(lo: f64, hi: f64) -> Option<(f64, f64)> {
 /// The assembly's solids at a pose: (shape, is_flute, for_carving).
 /// The atoms of the pilot band up to `pilot` (#3370 review) are steel
 /// that does not cut: never flute, never carved.
+/// #9852: only the part of a ball that is in the flute cuts, so a flute
+/// that ends inside the ball ends its cut there. The shank over it is the
+/// band that the tool states. With no flute (`fl` near 0: a rapid) the
+/// ball is no flute and is read whole.
 pub(super) fn shapes(atoms: &[Atom], tip: Point3, a: V3, fl: f64, pilot: f64) -> Vec<(Shape, bool, bool)> {
     let t = p3(tip);
     let mut v = Vec::with_capacity(atoms.len() + 1);
@@ -116,8 +138,11 @@ pub(super) fn shapes(atoms: &[Atom], tip: Point3, a: V3, fl: f64, pilot: f64) ->
             Prof::Flat(r) => v.push((cyl(r, at.z0, at.z1), flute, flute)),
             Prof::Bull { flat, cr } if flat <= 1e-12 => {
                 // A ball: the sphere about its center is the corner
-                // exactly below the center, inside the flute above it.
-                v.push((Shape::Sph { c: add_s(t, a, at.z0 + cr), r: cr }, flute, flute));
+                // exactly below the center, and it is inside the flute
+                // above the center where the flute is that long.
+                let (c, top) = (add_s(t, a, at.z0 + cr), fl - (at.z0 + cr));
+                let ball = if flute && top < cr { Shape::Nose { c, r: cr, ax: a, top } } else { Shape::Sph { c, r: cr } };
+                v.push((ball, flute, flute));
             }
             Prof::Bull { flat, .. } => {
                 v.push((cyl(at.rho_max(), at.z0, at.z1), flute, false));
@@ -136,7 +161,7 @@ pub(super) fn shapes(atoms: &[Atom], tip: Point3, a: V3, fl: f64, pilot: f64) ->
     }
     v.retain(|(s, _, carve)| match *s {
         Shape::Cyl { len, .. } => len > 0.0 || *carve,
-        Shape::Sph { .. } => true,
+        Shape::Sph { .. } | Shape::Nose { .. } => true,
     });
     v
 }

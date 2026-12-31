@@ -44,7 +44,9 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
     let mut queued: Option<CommandKind> = None;
     ui.horizontal(|ui| {
         let lab = ui.label("    Relative to previous setup");
-        let r = kit_menu(ui, ("setup_relative", name), &shown, PICK_W, |ui| {
+        // Never past the pane (#6132).
+        let width = PICK_W.min(ui.available_width()).max(0.0);
+        let r = kit_menu(ui, ("setup_relative", name), &shown, width, |ui| {
             if ui.selectable_label(linked.is_none(), "Not linked").clicked() && linked.is_some() {
                 queued = Some(CommandKind::SetSetupRelative { setup: name.to_owned(), to: None, angles: [0.0; 3] });
             }
@@ -70,7 +72,7 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
     let id = ui.scope_id().with(("setup_relative_draft", name));
     let held = setup_relative::angles(&state.world, name);
     let mut draft: [f64; 3] = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || held));
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label("      Turn from previous");
         for (axis, v) in ["X", "Y", "Z"].into_iter().zip(draft.iter_mut()) {
             ui.label(axis);

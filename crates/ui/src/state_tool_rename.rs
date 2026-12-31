@@ -226,7 +226,7 @@ impl State {
             self.rename_library_drafts(&new);
         }
         if let Some(new) = target {
-            self.ui_target = UiTarget::Tool(new);
+            self.follow_tool_name(new);
         }
         if let Some(new) = properties {
             self.tool_ui.name = new;

@@ -29,7 +29,7 @@ use std::sync::OnceLock;
 ///
 /// This is a descriptor, not a closed enum: every shipped language is one row
 /// of [`REGISTRY`]. Adding one is a catalogue file plus a row - lookup,
-/// caching, locale parsing and the View door's picker all read the registry,
+/// caching, locale parsing and the language picker all read the registry,
 /// so no matching logic and no call site has to change. The `id` is kept
 /// first so `Ord` follows the registry (and therefore the picker's) order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

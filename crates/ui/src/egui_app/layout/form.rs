@@ -17,7 +17,7 @@
 //! - concept groups, collapsible, an optional feature's group enabled by
 //!   a checkbox in its header ([`group`]);
 //! - a one-line coloured status banner that expands on click
-//!   (`status_banner`) and a bottom action bar (`action_bar`), in
+//!   (`status_banner`), in
 //!   the sibling module `status`.
 //!
 //! Every helper is immediate-mode layout only: it edits the `&mut` it is
@@ -77,19 +77,29 @@ pub fn prop_row_hint<R>(ui: &mut Ui, label: &str, help: &str, add: impl FnOnce(&
     searched_row(ui, label, Some(help), add)
 }
 
+/// [`prop_row_hint`] with a short `label` for the narrow label column of a card. The command search and
+/// "Show field" know the row by its full `name`; its control says that name too (the caller sets it).
+pub fn prop_row_short<R>(ui: &mut Ui, label: &str, name: &str, help: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    row_named(ui, label, name, Some(help), add)
+}
+
 /// One seam row on the kit row, with the command search's hooks (#6443):
 /// a row that the search asked for scrolls into view, and its first
 /// control takes the focus.
 fn searched_row<R>(ui: &mut Ui, label: &str, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> R {
+    row_named(ui, label, label, tip, add)
+}
+
+fn row_named<R>(ui: &mut Ui, label: &str, name: &str, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> R {
     let w = super::card::label_width(ui, label, column(ui, CTRL_W));
-    let found = super::field_find::take(ui.ctx(), label);
+    let found = super::field_find::take(ui.ctx(), name);
     super::field_ring::want_focus(ui, found);
     let (out, control) = kit_row::row(ui, label, w, tip, add);
     super::field_ring::want_focus(ui, false);
     if found {
         ui.scroll_to_rect(control, Some(egui::Align::Center));
     }
-    super::field_mark::paint(ui, label, control);
+    super::field_mark::paint(ui, name, control);
     out
 }
 

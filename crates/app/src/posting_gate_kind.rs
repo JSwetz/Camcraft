@@ -49,8 +49,12 @@ pub enum GateProblemKind {
     CarriedStock,
     /// #8078: a setup on an unedited copy of a stock that is larger now.
     CopiedStock,
+    /// #9854: a work-offset probe expects the cut stock of an earlier setup, and the own stock is picked.
+    ProbeOnOwnStock,
     /// A setup whose stock is only proposed by the window, not stated.
     ProposedStock,
+    /// #9632: a setup cuts the block of an earlier one, and the two state different materials.
+    OnePieceTwoMaterials,
     /// M2.3 D, #388: a machine limit that the program outruns.
     MachineLimits,
     /// #2598: a hole operation that feeds above its tool's stated feed.
@@ -61,10 +65,12 @@ pub enum GateProblemKind {
     ChipLoad,
     /// #804: the retracted tool against what an A index sweeps.
     IndexSwing,
-    /// #5455: a swing about a WCS origin that is not on the pivot.
+    /// #5455, #9837: a swing or a tilt about a WCS origin that is not on the pivot.
     SwingPivot,
     /// #1107: the swept work against the rotary's face and fixed fixtures.
     SwingStanding,
+    /// #9876: a rapid that turns through the work on the joints that the post writes.
+    RotaryTurn,
     /// M3.2 B: a live collision with the workholding.
     Fixture,
     /// #9034: a fixture drawn inside the part or the uncut stock of its setup.
@@ -92,14 +98,12 @@ pub enum GateProblemKind {
 impl GateProblemKind {
     /// Every kind, in the order of the gate's clauses (#5859 I2 pins the
     /// names and their order).
-    pub const ALL: [Self; 37] = [
+    pub const ALL: [Self; 40] = [
         Self::ModelFidelity, Self::MissingSetup, Self::MigrationReview, Self::Waterjet, Self::ThreadCallout, Self::StockSim, Self::Plasma,
-        Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange,
-        Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
-        Self::CarriedStock, Self::CopiedStock, Self::ProposedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
-        Self::ChipLoad, Self::IndexSwing, Self::SwingPivot, Self::SwingStanding,
-        Self::Fixture, Self::FixtureInWork, Self::CarriedFixture, Self::FixtureStack, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::ProgramPlan, Self::PostServes,
-        Self::SharedOffsetWord, Self::EmptyProgram,
+        Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange, Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
+        Self::CarriedStock, Self::CopiedStock, Self::ProbeOnOwnStock, Self::ProposedStock, Self::OnePieceTwoMaterials, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
+        Self::ChipLoad, Self::IndexSwing, Self::SwingPivot, Self::SwingStanding, Self::RotaryTurn,
+        Self::Fixture, Self::FixtureInWork, Self::CarriedFixture, Self::FixtureStack, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::ProgramPlan, Self::PostServes, Self::SharedOffsetWord, Self::EmptyProgram,
     ];
 
     /// The stable name that a client reads (`gate_kind`).
@@ -124,7 +128,9 @@ impl GateProblemKind {
             Self::PartInSpindle => "part_in_spindle",
             Self::CarriedStock => "carried_stock",
             Self::CopiedStock => "copied_stock",
+            Self::ProbeOnOwnStock => "probe_on_own_stock",
             Self::ProposedStock => "proposed_stock",
+            Self::OnePieceTwoMaterials => "one_piece_two_materials",
             Self::MachineLimits => "machine_limits",
             Self::FeedRating => "feed_rating",
             Self::SyncedFeed => "synced_feed",
@@ -132,6 +138,7 @@ impl GateProblemKind {
             Self::IndexSwing => "index_swing",
             Self::SwingPivot => "swing_pivot",
             Self::SwingStanding => "swing_standing",
+            Self::RotaryTurn => "rotary_turn",
             Self::Fixture => "fixture",
             Self::FixtureInWork => "fixture_in_work",
             Self::CarriedFixture => "carried_fixture",
@@ -161,6 +168,8 @@ pub struct GateReport {
     /// problems together; a post file reads its own setups through
     /// [`crate::posting_mesh_judged::texts`].
     pub mesh_judged: Vec<crate::fixture_carried::MeshJudged>,
+    /// #9632: read one time for a post; each file takes its own warnings from it.
+    pub(crate) one_piece: crate::stock_one_piece::Reading,
     pub problem_ops: Vec<(usize, Vec<String>)>, // #4812: the op keys a problem names, by its index; `problems` only grows
     /// #5859: the kind of each problem, in the order of `problems`. Read
     /// through [`GateReport::kind_of`]: a problem pushed to `problems`
@@ -283,11 +292,13 @@ pub enum PostWarningKind {
     StatedStock,
     /// #9357: a path goes under or into the block of an earlier setup with no operation.
     EmptySetupBlock,
+    /// #9632: a setup cuts a piece with a stated material and states none.
+    OnePieceNoMaterial,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::PostMismatch,
         Self::ExampleCondition,
         Self::YawBake,
@@ -298,6 +309,7 @@ impl PostWarningKind {
         Self::DrillChuck,
         Self::StatedStock,
         Self::EmptySetupBlock,
+        Self::OnePieceNoMaterial,
     ];
 
     /// The stable name that a client reads (`kind`).
@@ -314,6 +326,7 @@ impl PostWarningKind {
             Self::DrillChuck => "drill_chuck",
             Self::StatedStock => crate::setup_stock_copy::STATED_STOCK,
             Self::EmptySetupBlock => crate::operation::empty_block::EMPTY_SETUP_BLOCK,
+            Self::OnePieceNoMaterial => crate::stock_one_piece::ONE_PIECE_NO_MATERIAL,
         }
     }
 }
@@ -324,8 +337,8 @@ impl PostWarningKind {
 /// chip load pairs (#8143), the seats that were not checked (#8305), any
 /// fixture clearance below threshold (#7223), the fixtures the real
 /// faces judged, named with their recorded mesh error (#8467), the
-/// drill chucks, the probes on a stated stock (#8830), and the paths at the
-/// block of a setup with no operation (#9357).
+/// drill chucks, the probes on a stated stock (#8830), the paths at the block
+/// of a setup with no operation (#9357), and the setups with no material (#9632).
 #[allow(clippy::too_many_arguments)] // one list per warning kind; the order is the order every post reports them
 pub(super) fn posted_warnings(
     mismatch: Option<String>,
@@ -335,7 +348,7 @@ pub(super) fn posted_warnings(
     seat: Vec<String>,
     clearance: Vec<String>,
     mesh: Vec<String>,
-    [chucks, stated, empty]: [Vec<String>; 3],
+    [chucks, stated, empty, silent]: [Vec<String>; 4],
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
     let parts = [
@@ -349,6 +362,7 @@ pub(super) fn posted_warnings(
         (PostWarningKind::DrillChuck, chucks),
         (PostWarningKind::StatedStock, stated),
         (PostWarningKind::EmptySetupBlock, empty),
+        (PostWarningKind::OnePieceNoMaterial, silent),
     ];
     for (kind, texts) in parts {
         for text in texts {

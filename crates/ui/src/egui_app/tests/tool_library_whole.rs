@@ -55,7 +55,7 @@ fn holders_open(h: &mut H) {
 /// The tools of the document, with the search `text` typed.
 fn tools_open(h: &mut H, text: &str) -> (String, String) {
     let (a, b) = two_tools(h);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(h);
     h.run_steps(3);
     click_window_button(h, PAGES[0]);
     h.state_mut().state.tool_search = text.to_owned();
@@ -115,7 +115,7 @@ fn escape_leaves_an_open_tool_only_without_a_draft() {
 fn escape_keeps_the_draft_of_a_new_tool() {
     let mut h = shell_harness();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(3);
     click_window_button(&mut h, item_actions::NEW_TOOL);
     press(&mut h, Key::Escape);
@@ -158,7 +158,7 @@ fn a_shipped_holder_opens_read_only_and_duplicate_opens_the_copy() {
 fn a_library_tool_opens_read_only_and_can_be_added() {
     let mut h = shell_harness();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(3);
     click_window_button(&mut h, PAGES[1]);
     let taken = h.state().state.tool_names();
@@ -302,7 +302,7 @@ fn a_long_list_does_not_scroll_on_the_way_back() {
     h.run_steps(6);
     let names = h.state().state.tool_names();
     assert!(names.len() > 24, "more than the window shows: {}", names.len());
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(3);
     click_window_button(&mut h, PAGES[0]);
     // The list at its end, and a row near its top: not the middle.

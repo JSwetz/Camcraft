@@ -43,6 +43,8 @@ mod f0_carried_fixture_side_contact;
 mod f0_carried_fixture_side_exact;
 #[path = "../carried_fixtures_cache.rs"]
 mod f0_carried_fixtures_cache;
+#[path = "../carried_slot_9102.rs"]
+mod f0_carried_slot_9102;
 #[path = "../carried_stock_entry.rs"]
 mod f0_carried_stock_entry;
 #[path = "../carried_turned_cache.rs"]

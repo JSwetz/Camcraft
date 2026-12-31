@@ -1,4 +1,4 @@
-//! The Machines pane's frame tests (issue #287): the View door opens it
+//! The Machines pane's frame tests (issue #287): the Library menu opens it
 //! beside the properties pane, it lists the shipped library, selecting a
 //! machine shows its properties and its validation - a clean pass, or
 //! each refusal by name - and none of it touches the command queue (the
@@ -15,6 +15,8 @@ use super::*;
 
 #[path = "machines_pane/assign.rs"]
 mod assign;
+#[path = "machines_pane/file_limits.rs"]
+mod file_limits;
 #[path = "machines_pane/marking_head.rs"]
 mod marking_head;
 #[path = "machines_pane/order.rs"]
@@ -84,7 +86,7 @@ pub(super) fn assert_no_commands(h: &Harness<'static, ShellUi>) {
     assert!(st.history.is_empty(), "the pane landed in the history");
 }
 
-/// #6570: the dock's Machines tab is retired: the View door has no row for
+/// #6570: the dock's Machines tab is retired: the View menu has no row for
 /// it, and the window shows the whole shipped library, in order.
 #[test]
 fn the_machines_window_lists_the_shipped_library_and_the_dock_has_no_tab() {

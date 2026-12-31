@@ -11,7 +11,7 @@ use camcraft_app::prefs::{self, FILE_NAME, LibraryPrefs, ViewPrefs};
 fn the_marks_survive_a_restart_and_an_empty_set_is_no_key() {
     let path = dir("library-marks").join(FILE_NAME);
     let none = ViewPrefs::default().to_json();
-    for key in ["favoriteMachines", "defaultMachine", "favoritePosts", "defaultPost", "favoriteTools", "machineStarsSeeded", "newProjectInch", "showMachineType"] {
+    for key in ["favoriteMachines", "defaultMachine", "favoritePosts", "defaultPost", "favoriteTools", "machineStarsSeeded", "newProjectInch"] {
         assert!(!none.contains(key), "{key} is absent when empty: {none}");
     }
     let library = LibraryPrefs {
@@ -22,7 +22,7 @@ fn the_marks_survive_a_restart_and_an_empty_set_is_no_key() {
         favorite_tools: vec!["shipped:EM-0600-4FL".into(), "mine:Shop".into()],
         machine_stars_seeded: true,
         new_project_inch: true,
-        show_machine_type: true,
+        ..LibraryPrefs::default()
     };
     let on = ViewPrefs { library, ..ViewPrefs::default() };
     prefs::save(&path, &on).expect("save");
@@ -74,4 +74,27 @@ fn an_unstar_is_kept_across_a_reload_and_the_migration_runs_once() {
     assert!(!back.library.machine_is_favorite("old-a.mch"), "the unstar stays after a reload");
     let (old, _) = ViewPrefs::from_json(r#"{"format":"camcraft-prefs/1","favoriteMachines":["x"]}"#).expect("old file");
     assert!(!old.library.machine_stars_seeded, "a file from before the migration has not run it");
+}
+
+/// #9427: the machine files that the user loaded from any folder.
+#[test]
+fn the_loaded_machine_files_survive_a_restart() {
+    let text = r#"{"format":"camcraft-prefs/1","machineFiles":["/shop/a.mch","","/shop/a.mch"]}"#;
+    let (p, _) = ViewPrefs::from_json(text).expect("reads");
+    let back: serde_json::Value = serde_json::from_str(&p.to_json()).expect("json");
+    assert_eq!(back["machineFiles"], serde_json::json!(["/shop/a.mch"]), "kept, each path once");
+    assert!(!ViewPrefs::default().to_json().contains("machineFiles"), "no key when empty");
+}
+
+/// #9760: the machine type button is always in the ribbon, so the old key
+/// `showMachineType` is no setting any more. A file that still holds it, on or
+/// off, loads with no note, and the key is not written again.
+#[test]
+fn an_old_show_machine_type_key_loads_with_no_note_and_is_not_written_again() {
+    for value in ["false", "true"] {
+        let text = format!(r#"{{"format":"camcraft-prefs/1","showMachineType":{value}}}"#);
+        let (p, notes) = ViewPrefs::from_json(&text).expect("reads");
+        assert!(notes.is_empty(), "no note for the old key: {notes:?}");
+        assert!(!p.to_json().contains("showMachineType"), "the key is gone from the file");
+    }
 }

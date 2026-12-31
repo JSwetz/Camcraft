@@ -87,8 +87,9 @@ pub(super) enum Spot {
 }
 
 /// The clearance the tool body above the ball keeps off the part, mm:
-/// the stated shank and holder are cylinders, the real holder's profile
-/// is the verify's (it judges the posted program again). A planner
+/// the shank and holder are the bands of the tool's own outline (#9098),
+/// or the two stated cylinders of a tool that has none; the verify
+/// judges the posted program again. A planner
 /// stop, not the proof: the kernel reads the body at every station and
 /// on every radial lift and plunge, never along a chord's interior or
 /// an index over the retract cylinder - the verify's radial field

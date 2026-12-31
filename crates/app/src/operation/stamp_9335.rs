@@ -6,6 +6,9 @@
 //! (`stamp_9289::lowest_and_top` reads the tip); an op whose heights can not be
 //! read is salted too. A box, an upright round, a stock from a model, and the
 //! modes that the column law does not read keep their stamp.
+//! #9421: the law now also finds a thin core in the metal that only the round has. The
+//! same operations can hold such a rapid, so the word of the salt is a new one, and a
+//! cache made with the word of #9335 reads Stale once too.
 //! Provenance: our own staleness design (`stamp`, the #3704 law, the #8825
 //! pattern); no vendor material.
 
@@ -45,25 +48,28 @@ fn applies(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) 
 
 /// Write the salt into `h` where [`applies`] holds.
 pub(in crate::operation) fn write(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams, h: &mut std::hash::DefaultHasher) {
-    if !skip_salt() && applies(world, setup, src, params) {
-        h.write(b"rapid-round-bar-9335");
+    if applies(world, setup, src, params) {
+        h.write(word());
     }
 }
 
+/// The word of the salt.
+const WORD: &[u8] = b"rapid-round-bar-9421";
+
 #[cfg(test)]
 thread_local! {
-    /// Test seam: digest as a document saved before the salt did.
-    static SKIP_BAR_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test seam: the word that a document saved before had.
+    static BAR_WORD: std::cell::Cell<&'static [u8]> = const { std::cell::Cell::new(WORD) };
 }
 
 #[cfg(test)]
-fn skip_salt() -> bool {
-    SKIP_BAR_SALT.with(std::cell::Cell::get)
+fn word() -> &'static [u8] {
+    BAR_WORD.with(std::cell::Cell::get)
 }
 
 #[cfg(not(test))]
-const fn skip_salt() -> bool {
-    false
+const fn word() -> &'static [u8] {
+    WORD
 }
 
 #[cfg(test)]
@@ -86,13 +92,16 @@ mod tests {
         h.execute(&world, AddTool::new(&world, "EM8", mill).expect("tool"));
         let at = Location { rot: stock_axis_rot(axis, [0.0; 3]).expect("a preset"), ..Location::default() };
         h.execute(&world, SetStock::new(&world, shape, at).expect("stock"));
-        let stamp = |before: bool| {
-            SKIP_BAR_SALT.with(|c| c.set(before));
+        let stamp = |word: &'static [u8]| {
+            BAR_WORD.with(|c| c.set(word));
             let s = current_stamp(&world, "EM8", &SrcRef::Stock, &p, "Op", None).expect("digest");
-            SKIP_BAR_SALT.with(|c| c.set(false));
+            BAR_WORD.with(|c| c.set(WORD));
             s
         };
-        stamp(true) != stamp(false)
+        // A document from before #9335, and one from before #9421.
+        let moved = [&b""[..], &b"rapid-round-bar-9335"[..]].map(|old| stamp(old) != stamp(WORD));
+        assert_eq!(moved[0], moved[1], "the two are stale for the same operations");
+        moved[0]
     }
 
     /// The axis of the bar is at Z0, so its top is at Z50.

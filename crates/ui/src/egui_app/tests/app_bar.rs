@@ -16,10 +16,10 @@ fn create_setup(h: &mut H) {
     h.run();
 }
 
-/// The bar shows the app name, one File menu, the open documents, and its
+/// The bar shows the app name, the File and View menus, the open documents, and its
 /// own controls. The retired top-level menus are absent.
 #[test]
-fn the_app_bar_names_the_document_and_keeps_only_file() {
+fn the_app_bar_names_the_document_and_has_file_and_view() {
     let mut h = shell_harness();
     h.run_steps(3);
     let name = panes::document_name(&h.state().state);
@@ -27,7 +27,8 @@ fn the_app_bar_names_the_document_and_keeps_only_file() {
     assert!(h.query_by_role_and_label(Role::Tab, &name).is_some(), "the one tab names the document");
     let file = h.get_by_role_and_label(Role::Button, panes::FILE_MENU);
     assert!(!file.accesskit_node().is_disabled(), "File is enabled");
-    for menu in ["Edit", "View", "Operations", "Window"] {
+    assert!(h.query_by_role_and_label(Role::Button, panes::VIEW_MENU).is_some(), "View stands in the bar (#9758)");
+    for menu in ["Edit", "Operations", "Window"] {
         assert!(
             h.query_by_role_and_label(Role::Button, &format!("{menu} menu")).is_none(),
             "{menu} is no longer a top-level menu"
@@ -120,7 +121,7 @@ fn layout_window_app_bar() {
         assert!(shown >= r.height().min(bar.height()) - 0.5, "{r:?} shows only {shown} of its height in the bar {bar:?}");
         assert!(r.right() <= width, "{r:?} leaves the window");
     }
-    for cell in ["Setup", "Tools", "Face", "Post"] {
+    for cell in ["Setup", "Face", "Post"] {
         let r = rect(&h, Role::Button, cell);
         assert!(r.top() >= bar_bottom - 1.0, "ribbon cell {cell} {r:?} must sit under the bar");
     }
@@ -136,6 +137,8 @@ fn start_zone(h: &H) -> (Vec<egui::Rect>, egui::Rect) {
     let mut start = vec![
         rect(h, Role::Button, super::super::home::HOME),
         rect(h, Role::Button, panes::FILE_MENU),
+        rect(h, Role::Button, panes::VIEW_MENU),
+        rect(h, Role::Button, panes::library_menu::LIBRARY_MENU),
     ];
     for q in &panes::QUICK {
         start.push(rect(h, Role::Button, q.name));
@@ -146,7 +149,7 @@ fn start_zone(h: &H) -> (Vec<egui::Rect>, egui::Rect) {
     (start, tab)
 }
 
-/// The left side follows Home, File, Save, Undo, Redo, tabs and plus.
+/// The left side follows Home, File, View, Save, Undo, Redo, tabs and plus.
 #[test]
 fn the_app_bar_left_side_follows_the_approved_order() {
     let mut h = shell_harness();
@@ -160,7 +163,7 @@ fn the_app_bar_left_side_follows_the_approved_order() {
     let name = texts.iter().find(|t| t.text == panes::NAME).expect("the painted app name");
     assert!(name.pos.x + name.width <= start[0].left() + 1.0, "the name {name:?} sits left of Home {:?}", start[0]);
     let first_quick = rect(&h, Role::Button, panes::QUICK[0].name);
-    assert!(start[1].right() < first_quick.left(), "the quick actions come after File");
+    assert!(start[3].right() < first_quick.left(), "the quick actions come after File, View and Library");
 }
 
 /// revD, right side: Help, then Settings at the edge. The CamCraft extras
@@ -211,13 +214,14 @@ fn bar_texts(h: &H) -> Vec<Painted> {
 
 /// File remains a visible top-level button in the 34-point row.
 #[test]
-fn the_app_bar_keeps_file_as_its_only_top_level_menu() {
+fn the_app_bar_has_file_and_view_as_its_only_top_level_menus() {
     let mut h = shell_harness();
     h.set_size(egui::Vec2::new(1366.0, 768.0));
     h.run_steps(3);
     let texts = bar_texts(&h);
     assert!(texts.iter().any(|text| text.text == "File"), "File is painted");
-    for title in ["Edit", "View", "Operations", "Window"] {
+    assert!(texts.iter().any(|text| text.text == "View"), "View is painted beside File (#9758)");
+    for title in ["Edit", "Operations", "Window"] {
         assert!(!texts.iter().any(|text| text.text == title), "{title} is not painted as a menu title");
     }
 }

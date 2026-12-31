@@ -46,6 +46,11 @@ pub struct Section {
     /// For each move, whether the Z of its start and of its end is a place of the gauge line
     /// (`G28`, `G30`, `G53`; `ParsedSection::machine_z`), not of the tip.
     pub gauge: Vec<[bool; 2]>,
+    /// The H register of the `G43` that was active while the section ran (#9518). `None`: the
+    /// tool length compensation was off (`G49`, or no `G43` before).
+    pub length_offset: Option<u32>,
+    /// For each move, whether its NC line has a Z word (#9518), a computed one (`Z#500`) also.
+    pub z_word: Vec<bool>,
 }
 
 impl Section {
@@ -213,6 +218,7 @@ pub fn read_with(
             blind.push(heights.take(*line, feed, end_unknown, here));
             end_unknown = here;
         }
+        let z_word = s.move_lines.iter().map(|line| source.get(line.wrapping_sub(1)).is_some_and(|text| has_z_word(&code(text)))).collect();
         sections.push(Section {
             tool: s.tool_number,
             offset,
@@ -225,6 +231,8 @@ pub fn read_with(
             spindle_dir: s.spindle_dir,
             length: None,
             gauge: s.machine_z,
+            length_offset: s.length_offset,
+            z_word,
         });
     }
     // The first move starts where the machine stands. Only `--start` says
@@ -259,6 +267,12 @@ pub(super) fn has_axis(text: &str, letter: char) -> bool {
     text.char_indices().any(|(i, c)| {
         c == letter && text[i + c.len_utf8()..].trim_start().starts_with(|d: char| d.is_ascii_digit() || matches!(d, '-' | '+' | '.'))
     })
+}
+
+/// Whether `text` (from [`code`]) has a Z word (#9518): a number, a parameter (`Z#500`) or an
+/// expression (`Z[#1+2.]`).
+fn has_z_word(text: &str) -> bool {
+    has_axis(text, 'Z') || text.match_indices('Z').any(|(i, z)| text[i + z.len()..].trim_start().starts_with(['#', '[']))
 }
 
 /// Why `--start` cannot start the first move (NC `line`), or `None`.

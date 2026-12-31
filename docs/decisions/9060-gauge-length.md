@@ -54,7 +54,9 @@ machine checks. The tip after `G53 G0 Z0` is now where it is on the machine.
   length and still fail: a reference move past a stop, as it states the nose,
   and a tip past the upper stop, as the nose is never below the tip. The machine is not drawn there, and the pane says why.
 - The run reads a program as if the length compensation (`G43`) is on at each
-  move. A program that cuts before its `G43` is not found by this check.
+  move. Where it is not on for the called tool, the `tool length` heading
+  names the lines as not judged (#9518,
+  `docs/decisions/9518-tool-length-comp.md`).
 - The length in the T map is the nominal length. The stick-out of the tool in
   the machine can be different.
 - A reference move before the first T word needs no length: it states the

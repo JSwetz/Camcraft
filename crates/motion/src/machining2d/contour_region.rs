@@ -6,6 +6,7 @@ use crate::geometry::{Point3, Triangle};
 
 use super::contour::{ContourParams, emit_band, finish_contour, prepare_band};
 use super::contour_comp;
+use super::contour_keep::{Fence, fence_band};
 use super::contour_depth::{Ladder, check_band_unread, ladder, ladder_picked, picked_law};
 use super::contour_start;
 use super::contour_step::Said;
@@ -84,6 +85,17 @@ pub fn contour_on_picked(
     p: &ContourParams,
 ) -> Result<Toolpath, GenError> {
     contour_impl(region, p, Some((part, bodies, true)))
+}
+
+/// [`contour`] with the walls and the feeds of `fence` taken out of the
+/// air of its entry, leads and links (#10214).
+pub(super) fn contour_kept(region: &Region, p: &ContourParams, fence: &Fence<'_>) -> Result<Toolpath, GenError> {
+    p.validate()?;
+    contour_comp::door(p)?;
+    let (mut planned, mut lead_notes) = plan_ring_band(region, p, None, p.stock_to_leave)?;
+    fence_band(&mut planned.band, p, fence)?;
+    super::contour_part_gap::say_part_gaps(&mut lead_notes, std::slice::from_ref(region), p);
+    emit_planned(&planned, p, lead_notes)
 }
 
 /// The part a contour reads: its facets, its body ranges, and whether the

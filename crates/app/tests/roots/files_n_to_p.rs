@@ -28,6 +28,12 @@ mod f0_opframe_picks;
 mod f0_opframe_seam;
 #[path = "../orient_dropdowns.rs"]
 mod f0_orient_dropdowns;
+#[path = "../packing_beside_the_opening.rs"]
+mod f0_packing_beside_the_opening;
+#[path = "../parallels_in_an_empty_vise.rs"]
+mod f0_parallels_in_an_empty_vise;
+#[path = "../parallels_in_soft_jaw.rs"]
+mod f0_parallels_in_soft_jaw;
 #[path = "../parallels_in_vise.rs"]
 mod f0_parallels_in_vise;
 #[path = "../part_off_saved_before_3452.rs"]
@@ -92,6 +98,8 @@ mod f0_points_align;
 mod f0_posed_contact;
 #[path = "../post_cycle_feed_spindle.rs"]
 mod f0_post_cycle_feed_spindle;
+#[path = "../post_feed_fraction.rs"]
+mod f0_post_feed_fraction;
 #[path = "../post_not_judged.rs"]
 mod f0_post_not_judged;
 #[path = "../post_script_options.rs"]

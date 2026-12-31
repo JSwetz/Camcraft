@@ -134,3 +134,15 @@ fn the_user_says_that_the_part_hangs_and_the_row_goes() {
     assert_eq!(about(&st), 0, "{:?}", rows::collect(&st));
     assert_eq!(fixture_verdict(&st).0, Verdict::Passed);
 }
+
+/// The Workholding group of the setup page has no tick while a row says that the vise
+/// does not stand right; the seat gives it back.
+#[test]
+fn the_setup_page_has_no_tick_over_a_vise_that_stands_wrong() {
+    use crate::egui_app::{op_page::groups::Check, setup_home::checklist::workholding};
+    let (mut st, name) = job();
+    assert_eq!(workholding(&st, Some("Setup2")).0, Check::Issue);
+    assert_eq!(workholding(&st, Some("Setup1")).0, Check::None, "the other setup has none");
+    crate::egui_app::issues_card::apply(&mut st, Fix::SeatFixture(name));
+    assert_eq!(workholding(&st, Some("Setup2")).0, Check::Set, "{}", *st.status);
+}

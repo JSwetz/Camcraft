@@ -25,19 +25,33 @@ use solidcraft_ui_kit::{Button, Column, Item, Menu, Text, table_custom};
 
 use super::kit_table::{Face, button_width, cell_width, revealed};
 use super::layout::group;
+use super::setup_home::says;
 
-pub(super) fn tool_list_page(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
-    group(ui, "Tools in this setup", None, |ui| {
-        tool_table(ui, state, ctx)
-    });
-    group(ui, "Time and travel", None, |ui| readout(ui, state, ctx));
+/// The title of a fold with a line of its own (`setup_home::says`).
+pub(super) const TIMES: &str = "Time and travel";
+
+/// The time and travel readout, and the exports.
+pub(super) fn times_and_exports(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
+    let _ = says::fold(ui, state, TIMES, true, |ui, state| readout(ui, state, ctx));
     // The export rows keep their own widgets: `browser_files::button`
     // (#1438) routes each through the browser build's refusal, which an
     // equal-width `even_row` cannot carry.
     group(ui, "Export", None, |ui| {
         super::setup_post_page::tool_list_export(ui, state, ctx);
         super::setup_post_page::sheet_report_export(ui, state, ctx);
-        super::pages::sheet_footer(ui, state);
+        sheet_footer(ui, state);
+    });
+}
+
+/// The setup-sheet export row (M3.2 stage D). Writing a sheet is a
+/// read of the document plus a file write - like posting - so the
+/// button queues the dialog arm and nothing touches the history.
+fn sheet_footer(ui: &mut Ui, state: &mut State) {
+    ui.horizontal(|ui| {
+        if crate::browser_files::button(ui, state.browser_refusal_of(&CommandKind::SetupSheetDialog), "Export setup sheets…", "") {
+            state.pending.push_back(CommandKind::SetupSheetDialog);
+        }
+        ui.label("(one page per setup, text)");
     });
 }
 
@@ -244,16 +258,11 @@ pub(super) fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
             }
         }
     });
-    let names: Vec<String> = used.iter().map(|(t, _)| t.clone()).collect();
-    if let Some(why) = tool_numbers::clash(&state.world, &names) {
-        let ink = super::colorvision::text_inks(ui, &state.session_prefs).error;
-        super::error_text::error_text(ui, ink, &why);
-    }
     if let Some(tool) = open {
         super::tool_library_dialog::leave::open_tool(state, &tool);
     }
     if let Some(tool) = remove {
-        state.pending.push_back(CommandKind::DeleteTool(tool));
+        state.queue(CommandKind::DeleteTool(tool));
     }
 }
 
@@ -311,7 +320,7 @@ pub(super) fn table_rows(state: &State, ctx: Option<&str>) -> Vec<(String, usize
 
 /// (tool, operation count) for the setup's active operations, in program
 /// order - the same walk as [`readout`] (#8885).
-fn tools_of(state: &State, ctx: Option<&str>) -> Vec<(String, usize)> {
+pub(super) fn tools_of(state: &State, ctx: Option<&str>) -> Vec<(String, usize)> {
     camcraft_app::tool_list::for_setup(&state.world, ctx)
         .into_iter()
         .map(|row| (row.tool, row.ops.len()))

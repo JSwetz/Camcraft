@@ -100,7 +100,7 @@ impl EditThreadCallouts {
         callouts.sort_by_key(|c| c.id);
         let built = original.build(&callouts).map_err(|e| invalid(name, e))?;
         let replaced = (!callouts.is_empty()).then(|| Arc::new(Replaced { original, callouts }));
-        let inner = UpdateModel::new(world, name, built.mesh)?.keeping_fidelity().keeping_fixture().with_brep_faces(built.brep_faces).with_callouts(built.record, replaced);
+        let inner = UpdateModel::new(world, name, built.mesh)?.keeping_fidelity().keeping_plate().with_brep_faces(built.brep_faces).with_callouts(built.record, replaced);
         Ok(EditThreadCallouts { label, inner, changed })
     }
 

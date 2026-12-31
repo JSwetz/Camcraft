@@ -1,5 +1,5 @@
 //! Native ISO lines and arcs (G01, G02, G03) for one selected reentrant DXF die opening on a
-//! 20 mm plate (#3178). Provenance: our own implementation of classical line and circle geometry
+//! 20 mm plate (#3178), and for the arcs read from a solid (#9435). Provenance: our own implementation of classical line and circle geometry
 //! on the integer ISO grid, RS-274 / ISO 6983 arc words with incremental I/J, and the offline
 //! control checks of #2957 (c_die, counter-clockwise nominal ISO) and #3178.
 
@@ -13,7 +13,7 @@ pub(crate) use walls::Span;
 
 use super::contour::{self, Point};
 use super::round_profile::{HEIGHT_UM, LEAD, exact};
-use super::{AgieJob, AgieSide, ExportedJob, publish, separation, valid_name};
+use super::{AgieJob, AgieSide, AgieWork, ExportedJob, JobFiles};
 use crate::agie_setup::{InspectionSegment, PunchSetup20, Quality, qn2_offsets_um};
 
 const UNITS: f64 = 100_000.0; // Five decimal places in the native ISO geometry file.
@@ -344,20 +344,18 @@ pub fn export_opening_with_review(
     program: &str,
     separation_length_mm: f64,
 ) -> Result<ExportedJob, String> {
-    separation::check(false, separation_length_mm)?;
-    if !valid_name(program) {
-        return Err("The job program name must be a non-reserved 1–8 character DOS name starting with a letter and using uppercase letters or digits".into());
-    }
+    AgieWork::Opening(job, spans).export(destination, program, separation_length_mm)
+}
+
+/// The files of one die opening of lines and arcs.
+pub(super) fn files(job: &AgieJob, spans: &[InspectionSegment], program: &str) -> Result<JobFiles, String> {
     let (walls, setup) = prepare(job, spans, program)?;
     let setup = setup.encode_die().map_err(|error| error.to_string())?;
     let iso_name = format!("{program}.ISO");
-    let files = [
+    let files = vec![
         (iso_name.clone(), iso(&iso_name, &walls)),
         (format!("{program}.SBR"), setup.sbr),
         (format!("{program}.SBL"), setup.sbl),
     ];
-    Ok(ExportedJob {
-        files: publish(destination, &files)?,
-        controller_review: setup.controller_review,
-    })
+    Ok(JobFiles { files, controller_review: setup.controller_review })
 }

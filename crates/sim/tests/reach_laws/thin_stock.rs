@@ -269,3 +269,59 @@ fn the_missed_zone_keeps_main_s_disc_and_a_disc_away_from_it_stays_clean() {
     let far = strip_region(10.0, 30.0, -1.0, 1.0);
     assert!(judged_with(&far).is_empty(), "a missed zone the disc stays clear of convicts nothing");
 }
+
+/// #9441: the part's own block with a through hole - the issue's
+/// fixture at the law's scale. The block X[-15, 15] x Y[-11, 11] x
+/// Z[10, 25] with a 7 x 8 hole through it at the centre: four cubes
+/// around the gap, one mesh. A vertical line inside the hole crosses
+/// no facet (air); a line on a cube crosses its top and its bottom
+/// (one metal span). The vertical walls are never crossed by a
+/// vertical line, and the JITTER keeps the lines off the cube edges.
+fn holed_block() -> Vec<Triangle> {
+    let mut f = cube(Point3::new(-15.0, -11.0, 10.0), Point3::new(-3.5, 11.0, 25.0)).facets.to_vec();
+    f.extend(cube(Point3::new(3.5, -11.0, 10.0), Point3::new(15.0, 11.0, 25.0)).facets.iter().cloned());
+    f.extend(cube(Point3::new(-3.5, -11.0, 10.0), Point3::new(3.5, -4.0, 25.0)).facets.iter().cloned());
+    f.extend(cube(Point3::new(-3.5, 4.0, 10.0), Point3::new(3.5, 11.0, 25.0)).facets.iter().cloned());
+    f
+}
+
+/// The (d4) convictions of `moves` with the issue's D6 tool over the
+/// holed block and no missed zone - the #9441 no-stock reading: the
+/// part's own facets are the metal the law reads.
+fn judged_hole(moves: Vec<Move>, center_cutting: bool) -> Vec<Warning> {
+    let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+    let (region, footprint) = (rect(40.0), rect(15.0));
+    let tool = ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 15.0, shank_radius: 4.0, shank_len: 40.0, holder_radius: 22.0, holder_len: 35.0 };
+    let facets = holed_block();
+    let cx = VerifyContext {
+        region: &region,
+        stock: Some(&footprint),
+        tool: &tool,
+        mode: Mode::Area,
+        stock_top_z: 25.0,
+        clearance_z: 46.0,
+        gouge_tol: 0.01,
+        z_tol: 1e-6,
+        thin_stock: Some(ThinStock { facets: &facets, missed: None, center_cutting }),
+        ..Default::default()
+    };
+    verify(&p, &cx).into_iter().filter(|w| matches!(w, Warning::RapidInStock { .. } | Warning::CenterCutPlunge { .. })).collect()
+}
+
+/// #9441: with no declared stock the part's own facets are the metal
+/// the law reads (missed: None). A feed plunge over the hole's open
+/// centre cuts air and stays clean; the same plunge on the block's
+/// metal, 1 mm under Top of Part, convicts and holds the post; a
+/// centre-cutting tool's plunge over the metal stays clean.
+#[test]
+fn a_feed_plunge_over_a_hole_reads_air_and_over_metal_convicts() {
+    // The issue's feed: from 2 mm above Top of Part (26) down to Top
+    // of Part (24), 1 mm of metal standing above it.
+    let over_hole = vec![at(MoveKind::Plunge, (0.0, 0.0, 26.0), (0.0, 0.0, 24.0))];
+    assert!(judged_hole(over_hole, false).is_empty(), "the hole is open: a plunge over its centre cuts air");
+    let on_metal = || vec![at(MoveKind::Plunge, (10.0, 0.0, 26.0), (10.0, 0.0, 24.0))];
+    let v = judged_hole(on_metal(), false);
+    assert_eq!(v, vec![Warning::CenterCutPlunge { at: 0 }], "the part metal 1 mm above Top of Part convicts the feed plunge");
+    assert!(v[0].blocks_post(), "the named refusal holds the post");
+    assert!(judged_hole(on_metal(), true).is_empty(), "a centre-cutting tool has an edge at its centre and may plunge into the part metal");
+}

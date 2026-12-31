@@ -265,6 +265,39 @@ fn a_shell_is_a_sheet_by_most_of_its_area() {
     assert!(has(&[plate, sheet].concat()), "a sheet that stands on a plate");
 }
 
+/// #9147: the wall of a closed cavity winds the other way than the outside
+/// of its body, and it is no second copy of it. There is steel on one side
+/// of each facet, and the cavity itself is empty.
+#[test]
+fn a_body_with_a_cavity_is_judged_by_its_steel() {
+    let outside = cube([0.0, 0.0, 0.0], [40.0, 40.0, 40.0]);
+    let cavity = |lo: f64, hi: f64| flipped(&cube([lo; 3], [hi; 3]));
+    // The last wall is 0.05 mm: thin, and still steel.
+    for (lo, hi) in [(10.0, 30.0), (1.0, 39.0), (0.05, 39.95)] {
+        let hollow = [outside.clone(), cavity(lo, hi)].concat();
+        for (x, z) in [(0.0, 0.0), (13.0, 77.0)] {
+            for steel in [turned(&hollow, x, z), flipped(&turned(&hollow, x, z))] {
+                assert!(!FixtureMesh::build(&steel).expect("closed").has_sheet(), "cavity {lo} to {hi}, turned {x} and {z}");
+            }
+        }
+    }
+    let hollow = [outside, cavity(10.0, 30.0)].concat();
+    for (name, other, hit) in [
+        ("through the outside", cube([-5.0, 15.0, 15.0], [5.0, 25.0, 25.0]), true),
+        ("through the wall of the cavity", cube([5.0, 15.0, 15.0], [15.0, 25.0, 25.0]), true),
+        ("through the whole body", cube([-5.0, 15.0, 15.0], [45.0, 25.0, 25.0]), true),
+        ("free in the cavity", cube([12.0, 12.0, 12.0], [28.0, 28.0, 28.0]), false),
+        ("on the floor of the cavity", cube([12.0, 12.0, 10.0], [28.0, 28.0, 28.0]), false),
+    ] {
+        for (x, z) in [(0.0, 0.0), (13.0, 77.0)] {
+            for steel in [hollow.clone(), flipped(&hollow)] {
+                let found = meet(&turned(&steel, x, z), &turned(&other, x, z));
+                assert_eq!(found.is_some(), hit, "{name}, turned {x} and {z}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_depth_that_is_no_length_finds_nothing() {
     let (bar, block) = &pairs()[1];

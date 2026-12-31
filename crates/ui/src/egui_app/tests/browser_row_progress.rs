@@ -112,7 +112,7 @@ fn cancel_on_a_queued_row_takes_only_that_operation_out() {
 fn live_row() -> Harness<'static, (BrowserState, Vec<Act>)> {
     let rows = vec![tree_rows::Row {
         label: "Op".into(),
-        suffix: String::new(),
+        suffix: String::new(), subtitle: String::new(),
         kind: tree_rows::Kind::Op,
         icon: None,
         state: Some(row_state(Word::Stale, "2D Contour")),
@@ -257,7 +257,7 @@ fn rows_with_live(n: usize, live: Option<usize>) -> (Vec<tree_rows::Row>, Vec<Le
     let rows = (0..n)
         .map(|ix| tree_rows::Row {
             label: format!("Op{ix}"),
-            suffix: String::new(),
+            suffix: String::new(), subtitle: String::new(),
             kind: tree_rows::Kind::Op,
             icon: None,
             state: Some(row_state(Word::Stale, "2D Contour")),

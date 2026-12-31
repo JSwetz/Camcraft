@@ -24,11 +24,12 @@ fn selected_at(root: &Path, file: &str, krate: &str) -> Vec<String> {
     got
 }
 
+/// The wide plan (#3557): it holds each suite that a Gate map selects, without the limit of the PR plan.
 fn planned_at(root: &Path, file: &str) -> Plan {
     let changed = vec![file.to_string()];
     let hunks = |_: &str| -> Vec<String> { Vec::new() };
     let diff = Diff { changed: &changed, untracked: &[], hunks: &hunks, before: &|_| None };
-    let Ok(Quick::Plan(p)) = quick::plan(root, &diff, false) else { panic!("{file} did not plan") };
+    let Ok(Quick::Plan(p)) = quick::plan_with(root, &diff, false, true) else { panic!("{file} did not plan") };
     p
 }
 

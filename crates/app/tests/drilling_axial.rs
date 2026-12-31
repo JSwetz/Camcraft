@@ -13,7 +13,7 @@
 //! camcraft-motion's drilling `axial`; this file is the document.
 //!
 //! Gate map (M4.4): covers camcraft_app::operation (the axial arm of
-//! generate, holes_of), camcraft_app::commands (family gate,
+//! generate, holes_of, first_traverse, first_traverse_live), camcraft_app::commands (family gate,
 //! Create/GenerateOperation), camcraft_app::machine, post::machine (the lathe kind),
 //! camcraft_app::posting (the cycle words on a lathe document).
 //! Lane shape (M4.4): all tests here run in seconds.
@@ -35,6 +35,9 @@ use camcraft_app::schema::{Location, Operation};
 use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::world::new_world;
 
+#[path = "drilling_axial/first_traverse.rs"]
+mod first_traverse;
+
 const TAU: f64 = std::f64::consts::TAU;
 const BLANK: f64 = 10.0;
 /// The modeled bore stands a hair wider than the 4 mm drill's radius,
@@ -43,7 +46,7 @@ const BLANK: f64 = 10.0;
 /// never reads a chord sliver of the tessellated wall as cut model.
 const BORE: f64 = 2.05;
 const SEGS: usize = 64;
-const TOP: f64 = 20.0;
+pub(super) const TOP: f64 = 20.0;
 const FLOOR: f64 = 10.0;
 const END: f64 = -20.0;
 
@@ -65,7 +68,7 @@ fn status(world: &World, name: &str) -> OpStatus {
     operation::status_of(world, &e)
 }
 
-fn cache(world: &World, name: &str) -> Option<camcraft_app::schema::Toolpath> {
+pub(super) fn cache(world: &World, name: &str) -> Option<camcraft_app::schema::Toolpath> {
     model::find_by_name(world, name).and_then(|e| model::toolpath_of(world, &e))
 }
 
@@ -113,7 +116,7 @@ fn machine(word: &str) -> Machine {
     }
 }
 
-fn lathe_world() -> (World, History) {
+pub(super) fn lathe_world() -> (World, History) {
     lathe_world_with(bored())
 }
 
@@ -144,11 +147,11 @@ fn lathe_world_with(bar: Mesh) -> (World, History) {
     (world, history)
 }
 
-fn hole(x: f64, y: f64, radius: f64) -> Hole {
+pub(super) fn hole(x: f64, y: f64, radius: f64) -> Hole {
     Hole { xy: Point2::new(x, y), radius, entry_z: TOP, floor_z: FLOOR, through: false, stepped: false }
 }
 
-fn axial_params(holes: Vec<Hole>, bottom_z: Option<Height>) -> OpParams {
+pub(super) fn axial_params(holes: Vec<Hole>, bottom_z: Option<Height>) -> OpParams {
     OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),
@@ -181,7 +184,7 @@ fn op(src: &str, params: OpParams) -> Operation {
     }
 }
 
-fn create(world: &World, history: &mut History, name: &str, params: OpParams) {
+pub(super) fn create(world: &World, history: &mut History, name: &str, params: OpParams) {
     history.execute(
         world,
         CreateOperation::new(world, name, "DR-0400", SrcRef::Entity("bar".into()), params)
@@ -190,7 +193,7 @@ fn create(world: &World, history: &mut History, name: &str, params: OpParams) {
     history.execute(world, GenerateOperation::new(world, name).expect("generate"));
 }
 
-fn tmp_nc(tag: &str) -> std::path::PathBuf {
+pub(super) fn tmp_nc(tag: &str) -> std::path::PathBuf {
     let mut p = std::env::temp_dir();
     p.push(format!("camcraft-axial-{}-{}.nc", tag, std::process::id()));
     let _ = std::fs::remove_file(&p);

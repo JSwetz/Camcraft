@@ -212,7 +212,6 @@ mod issue_2064_pins {
         // button and the group.
         let _g = super::super::snapshot_guard();
         let mut h = super::super::shell_harness();
-        h.state_mut().state.session_prefs.library.show_machine_type = true; // 43c: the button is a preference
         h.run_steps(3);
         let base_mode = find_text_x(&h, "Milling");
         let base_setup = find_text_x(&h, "Setup");
@@ -245,5 +244,26 @@ fn builtin_caption_font_fits_caption_row() {
             t.font_caption,
             t.ribbon_caption_row_h
         );
+    }
+}
+
+/// #9760: at 1280 and at 1366 points the machine type button and the three
+/// Run buttons stand whole in the window, and the button does not overlap the
+/// first group.
+#[test]
+fn the_machine_type_button_and_the_run_buttons_are_whole_at_1280_and_1366() {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::{NodeT, Queryable};
+    for width in [1280.0_f32, 1366.0] {
+        let mut h = Harness::builder().with_size(Vec2::new(width, 768.0)).build_ui_state(frame, ShellUi::seeded());
+        h.run_steps(4);
+        let mode = h.get_by_role_and_label(Role::Button, &format!("{}: Milling", super::super::panes::MODE_NAME)).rect();
+        assert!(mode.left() >= 0.0 && mode.width() > 20.0, "{width}: the button is whole: {mode:?}");
+        let setup = h.get_by_role_and_label(Role::Button, "Setup").rect();
+        assert!(mode.right() <= setup.left() + 1.0, "{width}: the button {mode:?} is left of Setup {setup:?}");
+        for run in ["Generate", "Simulate", "Post"] {
+            let r = h.query_all_by_label(run).filter_map(|n| n.accesskit_node().bounding_box()).map(|b| egui::Rect::from_min_max(egui::pos2(b.x0 as f32, b.y0 as f32), egui::pos2(b.x1 as f32, b.y1 as f32))).find(|r| r.width() > 20.0).unwrap_or_else(|| panic!("{width}: the {run} button"));
+            assert!(r.right() <= width && r.width() > 20.0, "{width}: {run} is whole: {r:?}");
+        }
     }
 }

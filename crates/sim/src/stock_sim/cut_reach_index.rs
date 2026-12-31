@@ -16,7 +16,8 @@
 use std::sync::{Arc, PoisonError, RwLock};
 
 use super::carry_boundary_prune::cut_current_bounds;
-use super::carry_history::{Cut, History, Span};
+use super::carry_history::{Cut, History, Purse, Span};
+use super::side_feature::Feature;
 
 /// First cell size, mm. Grown so the grid stays at most [`MAX_CELLS`].
 const CELL_MM: f64 = 2.0;
@@ -35,11 +36,52 @@ mod tests;
 /// clone starts empty: two histories must not share a cache after one of
 /// them changes.
 #[derive(Debug, Default)]
-pub(super) struct ReachCache(RwLock<Option<(usize, Arc<CutIndex>)>>);
+pub(super) struct ReachCache(RwLock<Option<(usize, Arc<CutIndex>)>>, RwLock<Option<(ThinKey, Arc<Vec<Feature>>)>>, RwLock<Vec<(SideKey, SideRead)>>);
+
+/// What the thin metal of a history was read from, beside its cuts (#9670): the numbers of
+/// cuts and clips, the blank and the grid.
+type ThinKey = ([usize; 3], [u64; 7]);
+/// The same for a side: the [`ThinKey`], and all numbers that its search starts from.
+type SideKey = (ThinKey, [u64; 11]);
+/// The two answers of the search of a side, and its steps of work and floors.
+pub(super) type SideRead = ((f64, f64), (usize, usize));
+
+fn thin_key(h: &History, gap: f64) -> ThinKey {
+    let numbers = [h.lo.x, h.lo.y, h.lo.z, h.hi.x, h.hi.y, h.hi.z, gap].map(f64::to_bits);
+    ([h.cuts.len(), h.clips.len(), usize::from(h.mesh.is_some())], numbers)
+}
 
 impl ReachCache {
     pub(super) fn clear(&mut self) {
         *self = Self::default();
+    }
+
+    /// The search of a side of `h` that starts from `from`; `search` runs one time for each
+    /// (#9670). `side_reach` and `holding_bounds` ask for the same four.
+    pub(super) fn side(&self, h: &History, from: [f64; 11], search: impl FnOnce() -> SideRead) -> SideRead {
+        let key = (thin_key(h, 0.0), from.map(f64::to_bits));
+        if let Some((_, read)) = self.2.read().unwrap_or_else(PoisonError::into_inner).iter().find(|(k, _)| *k == key) {
+            return *read;
+        }
+        let read = search();
+        let mut kept = self.2.write().unwrap_or_else(PoisonError::into_inner);
+        // The four sides of one body. A different grid starts again.
+        if kept.len() >= 4 {
+            kept.clear();
+        }
+        kept.push((key, read));
+        read
+    }
+
+    /// The thin metal of `h`, whose cache this is; `find` reads it one time (#9670).
+    pub(super) fn thin(&self, h: &History, gap: f64, find: impl FnOnce() -> Vec<Feature>) -> Arc<Vec<Feature>> {
+        let key = thin_key(h, gap);
+        if let Some((_, thin)) = self.1.read().unwrap_or_else(PoisonError::into_inner).as_ref().filter(|(k, _)| *k == key) {
+            return Arc::clone(thin);
+        }
+        let thin = Arc::new(find());
+        *self.1.write().unwrap_or_else(PoisonError::into_inner) = Some((key, Arc::clone(&thin)));
+        thin
     }
 }
 
@@ -185,14 +227,14 @@ impl History {
     }
 }
 
-/// [`History::spans`] over the cuts that can reach `(x, y)`.
-pub(super) fn spans_reaching(h: &History, x: f64, y: f64) -> Result<Vec<Span>, String> {
+/// [`History::spans`] over the cuts that can reach `(x, y)`, down to intervals of `eps`.
+pub(super) fn spans_reaching(h: &History, x: f64, y: f64, eps: f64, purse: &mut Purse) -> Result<Vec<Span>, String> {
     if h.cuts.is_empty() {
-        return h.spans_among(x, y, None);
+        return h.spans_to(x, y, None, eps, purse);
     }
     let index = h.index();
     let ids = index.ids(x - POINT_PAD, x + POINT_PAD, y - POINT_PAD, y + POINT_PAD);
-    h.spans_among(x, y, Some((&ids, &index.reaches)))
+    h.spans_to(x, y, Some((&ids, &index.reaches)), eps, purse)
 }
 
 /// XY box a cut can affect: the union of its `reach` ([`Cut::reach`]) and

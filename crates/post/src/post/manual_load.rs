@@ -26,7 +26,12 @@ pub(super) fn voiced(s: &mut Script) -> Result<bool, PostError> {
 /// Take the mark off the properties at its `TOOL` record, so that it never
 /// reaches a later tool. True when the mark said "loaded by hand".
 pub(super) fn take(base: &mut BTreeMap<String, Value>) -> bool {
-    base.remove(PARAM).is_some_and(|v| v.as_f64().is_some_and(|x| x != 0.0) || v.as_bool() == Some(true))
+    base.remove(PARAM).is_some_and(|v| says_by_hand(&v))
+}
+
+/// True when the value of the mark says "loaded by hand".
+pub(super) fn says_by_hand(v: &Value) -> bool {
+    v.as_f64().is_some_and(|x| x != 0.0) || v.as_bool() == Some(true)
 }
 
 /// The refusal for a script that does not declare `manualLoadTools`.

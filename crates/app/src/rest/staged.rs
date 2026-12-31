@@ -152,7 +152,7 @@ pub fn stage(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Res
     let min_r = ahead.iter().filter(|a| a.cut && a.radius > 0.0).map(|a| a.radius).fold(tool_r, f64::min);
     let refused = |e: String| GenError::Invalid(format!("rest from previous operations: {e}"));
     // #637: the stock on this thread's engine (the column grid by default).
-    let source = if let Some(plan) = stock_state::stage_rest(world, setup, min_r, &ahead).map_err(refused)? {
+    let source = if let Some(plan) = stock_state::stage_rest(world, setup, min_r, &ahead.iter().collect::<Vec<_>>()).map_err(refused)? {
         Source::Chain(Box::new(plan))
     } else {
         stock_state::load_moves(world, &mut ahead);

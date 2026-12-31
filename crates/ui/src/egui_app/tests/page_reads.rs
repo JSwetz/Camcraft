@@ -35,7 +35,7 @@ fn no_suggestion_stands_beside_a_tool_that_is_not_applied() {
     h.run_steps(3);
     assert!(h.state().state.has_page_edits());
     assert!(h.query_by_label_contains("the page has edits that are not applied").is_some());
-    assert!(h.query_by_label("Suggested spindle speed").is_none() && h.query_by_label("Suggested feed").is_none());
+    assert!(h.query_by_label("Suggested speed").is_none() && h.query_by_label("Suggested feed").is_none());
 }
 
 /// The recipe has the numbers of the page.
@@ -128,7 +128,6 @@ fn escape_of_an_open_search_or_list_leaves_the_edits_of_the_page() {
         let mut h = shell_harness();
         show(&mut h, SEC_PASSES);
         type_and_enter(&mut h, "0.7");
-        h.state_mut().state.session_prefs.library.show_machine_type = true;
         h.run_steps(2);
         let view = &mut h.state_mut().state.ribbon_view;
         if search { view.open_search() } else { view.mode_open = true }

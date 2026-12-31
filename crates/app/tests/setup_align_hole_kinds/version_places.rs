@@ -8,8 +8,9 @@ use super::turn::{drill_holes, upright_drill};
 use super::turn_pattern::{notes, patterned};
 use super::*;
 use camcraft_app::commands::turn_places::VERSION as NOTE;
-use camcraft_app::commands::{ImportFixture, MarkOperationReviewed, UpdateModel};
+use camcraft_app::commands::{ImportFixture, MarkOperationReviewed, SetSetupProbeWorkOffset, UpdateModel};
 use camcraft_app::project::{open, save_text};
+use camcraft_app::setup;
 
 /// The plate turned about Z through its centre (the origin).
 pub(super) fn turned(deg: f64) -> Vec<Triangle> {
@@ -176,4 +177,35 @@ fn the_hold_stays_in_the_file_and_through_an_edit() {
     let again = new_world();
     open(&again, &save_text(&read).expect("save")).expect("open");
     assert!(notes(&again, "Cut").is_empty(), "the file keeps the review");
+}
+
+/// A tilted plane is a place of the document that a turn of the setup leaves alone
+/// (`stores_places`), but a new version of the part asks for it (`holds_place`).
+#[test]
+fn a_new_version_holds_a_tilted_operation() {
+    for src in [SrcRef::Entity("part".into()), SrcRef::Stock] {
+        let (world, mut h) = document(Case::Baked, "EM-0400-2FL");
+        let mut p = contour_params();
+        let OpParams::Contour { tilt, .. } = &mut p else { panic!("expected Contour") };
+        *tilt = Some(operation::Tilt { basis_version: 1, a_deg: 0.0, b_deg: 10.0, origin: [0.0, 0.0, 5.0] });
+        h.execute(&world, CreateOperation::new(&world, "Tilted", "EM-0400-2FL", src.clone(), p).expect("tilted"));
+        update(&world, &mut h, "part", turned(180.0));
+        assert_eq!(own_notes(&world, "Tilted"), [NOTE], "{src:?}");
+    }
+}
+
+/// The probe that the setup makes finds its target again at each generation. The
+/// same probe made by the user has its target as a stored place.
+#[test]
+fn a_new_version_asks_for_the_probe_of_the_user_and_not_for_that_of_the_setup() {
+    let (world, mut h) = document(Case::Baked, "EM-0400-2FL");
+    h.execute(&world, AddTool::new(&world, "PROBE-4", camcraft_app::tools::probe_tool(4.0, 30.0)).expect("probe"));
+    h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup1"), true).expect("probe the work offset"));
+    let is_managed = |e: &_| model::operation_meta_of(&world, e).setup_work_offset_probe;
+    let (managed, e) = setup::operation_order(&world).into_iter().find(|(_, e)| is_managed(e)).expect("the probe of the setup");
+    let op = model::operation_of(&world, &e).expect("params");
+    h.execute(&world, CreateOperation::new(&world, "Mine", &op.tool, op.src.clone(), op.params.clone()).expect("the probe of the user"));
+    update(&world, &mut h, "part", turned(180.0));
+    assert!(own_notes(&world, &managed).is_empty(), "the probe of the setup");
+    assert_eq!(own_notes(&world, "Mine"), [NOTE], "the probe of the user");
 }

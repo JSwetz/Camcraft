@@ -26,7 +26,7 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     let kind = state.op_ui.params.kind();
     if let (UiTarget::Operation(n), Some(why)) = (state.pane_target(), camcraft_app::operation::area_unsupported(kind))
         && *n == state.op_ui.name
-        && !crate::hole_pick::takes(&state.op_ui.params)
+        && state.op_ui.area.has_boundary_edits()
     {
         out.push(IssueRow { level: Level::Note, cause: format!("{n}: boundary settings do not apply to it: {why}."), fix: Fix::Open(n.clone()), op: Some(n.clone()), say: Default::default() });
     }

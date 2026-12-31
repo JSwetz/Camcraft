@@ -100,7 +100,7 @@ fn a_tool_with_no_stated_length_is_named_and_only_z_is_left_out() {
 }
 
 fn spec(flute: f64, holder: f64) -> ToolSpec {
-    ToolSpec { diameter: 10.0, ball: false, probe: false, flute: Some(flute), shank: None, holder: Some((40.0, holder)), center_cut: None }
+    ToolSpec { diameter: 10.0, ball: false, probe: false, flute: Some(flute), shank: None, holder: Some((40.0, holder)), center_cut: None, flat: false, corner: None, point: None, form: false }
 }
 
 /// The Z of the end of each move of `body` (tip, work frame, `G54` at

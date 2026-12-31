@@ -30,7 +30,7 @@ fn library_window(h: &H) -> egui::Rect {
 fn the_tool_library_window_closes_and_opens_again() {
     let mut h = shell_harness();
     h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(3);
     let _ = library_window(&h);
     assert!(!h.state().dock.is_open(&Tab::Tools), "no dock tab");
@@ -41,7 +41,7 @@ fn the_tool_library_window_closes_and_opens_again() {
             .any(|n| n.accesskit_node().label().as_deref() == Some("Tool library")),
         "a closed window is gone"
     );
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(3);
     let _ = library_window(&h);
 }
@@ -60,7 +60,7 @@ fn layout_window_tool_editor() {
     let _g = snapshot_guard();
     let mut h = shell_harness();
     h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(2);
     let Some(name) = h.state().state.tool_names().into_iter().next() else {
         panic!("the seeded document has a tool");
@@ -197,7 +197,7 @@ fn layout_window_holders() {
     let _g = snapshot_guard();
     let mut h = shell_harness();
     h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(2);
     super::tool_library_editor::click_window_button(&mut h, HOLDERS_PAGE);
     super::tool_library_holders_ui::filter_to_holder(&mut h);
@@ -223,7 +223,7 @@ fn layout_window_holder_form() {
     let _g = snapshot_guard();
     let mut h = shell_harness();
     h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(2);
     super::tool_library_editor::click_window_button(&mut h, HOLDERS_PAGE);
     super::tool_library_editor::click_window_button(&mut h, crate::egui_app::tool_library_dialog::holder_shelf::NEW_HOLDER);
@@ -250,7 +250,7 @@ fn layout_window_my_library() {
     let _g = snapshot_guard();
     let mut h = shell_harness();
     h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(2);
     super::tool_library_components::open_components(&mut h);
     use crate::egui_app::tool_library_dialog::item_actions::COMPONENTS;
@@ -271,7 +271,7 @@ fn layout_window_my_library() {
 fn the_footer_close_closes_the_tool_library() {
     let mut h = shell_harness();
     h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(3);
     let win = library_window(&h);
     let in_footer = |r: egui::Rect| win.contains_rect(r) && win.right() - r.right() < 40.0 && win.bottom() - r.bottom() < 40.0;

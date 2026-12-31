@@ -123,10 +123,7 @@ fn a_deleted_pick_reads_unresolved_and_its_fix_opens_the_operation() {
     assert!(!row.cause.contains("Generate it again"), "{}", row.cause);
     assert_eq!(row.operation(), Some(FACE));
     crate::egui_app::issues_card::apply(&mut h.state_mut().state, row.fix);
-    assert!(
-        h.state().state.pending.iter().any(|c| matches!(c, CommandKind::Select(Some(n)) if n == FACE)),
-        "the fix selects the operation"
-    );
+    assert_eq!(h.state().state.selected_names(), [FACE], "the fix selects the operation");
 }
 
 /// The words are built once for each input change: a still frame builds

@@ -33,14 +33,14 @@ impl Plan {
         let up = quat_rotate_point(pose.rot, Point3::new(0.0, 0.0, 1.0));
         let x = quat_rotate_point(pose.rot, Point3::new(1.0, 0.0, 0.0));
         let long = x.x.hypot(x.y);
-        (up.z > 1.0 - 1e-9 && long > 0.5).then(|| Plan { at: (pose.pos.x, pose.pos.y), along: (x.x / long, x.y / long) })
+        (up.z > 1.0 - 1e-9 && long > 0.5).then_some(Plan { at: (pose.pos.x, pose.pos.y), along: (x.x / long, x.y / long) })
     }
 
     /// The frame at `a` that runs along the line to `b`.
     pub(crate) fn through(a: (f64, f64), b: (f64, f64)) -> Option<Self> {
         let (x, y) = (b.0 - a.0, b.1 - a.1);
         let long = x.hypot(y);
-        (long > 1e-9).then(|| Plan { at: a, along: (x / long, y / long) })
+        (long > 1e-9).then_some(Plan { at: a, along: (x / long, y / long) })
     }
 
     /// (along, across) of a world point.

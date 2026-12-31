@@ -32,11 +32,6 @@ mod stock_restore;
 
 use stock_restore::stock_copies;
 
-fn has_shape_bound(d: &FixtureDef) -> bool {
-    let acc = d.accessory.as_ref().is_some_and(|a| crate::accessory::subplate::figures(a).is_none());
-    d.plate.plate.is_some() || d.vise.is_some() || acc || d.mod_jaw.is_some() || d.profile.is_some() || d.gap_word.is_some() || d.hangs.is_some()
-}
-
 pub struct UpdateModel {
     name: String,
     mesh: Mesh,
@@ -82,14 +77,16 @@ pub struct UpdateModel {
     /// Unstated, the update drops it.
     brep_faces: Option<Arc<BrepFaces>>,
     prev_brep_faces: Option<Arc<BrepFaces>>,
-    /// #826, #9604: a fixture's shape-bound metadata (plate grid, built-in vise,
-    /// accessory, mod-vise jaw, profile, and height/hang words). Its sizes describe
-    /// the old mesh, so an import drops them (and unmounts a plate's riders) in
-    /// this same undo step - the rule `ImportFixture` already keeps.
-    fixture: Option<Box<(FixtureDef, crate::plate::mount::Unmounts)>>,
+    /// #826: a fixture plate's marker, when the model is one. Its grid was
+    /// measured on the old mesh, so it goes with it and the riders leave
+    /// the plate (the safe reading: the user re-detects), in this same
+    /// undo step - the rule `ImportFixture` already kept for itself.
+    plate: Option<Box<(FixtureDef, crate::plate::mount::Unmounts)>>,
     /// #1094: a raw-stock-only mark was said of the geometry it replaces,
     /// so a re-import in place drops it, in this same undo step.
     marks: super::stock_source_only::MarkDrops,
+    /// An import over a fixture of CamCraft makes it the user's (`vise_print`).
+    ended: crate::vise_print::Marks,
     /// #3915: picks that follow their faces by SolidCraft name, decided in
     /// `with_source_faces` and traded in this same undo step.
     follow: super::update_model_follow::Follow,
@@ -177,11 +174,11 @@ impl UpdateModel {
             prev_source_faces: crate::source_faces::of(world, &entity),
             brep_faces: None,
             prev_brep_faces: crate::brep_faces::of(world, &entity),
-            fixture: crate::fixture::def_of(world, &entity).filter(has_shape_bound).map(|d| {
-                let riders = if d.plate.plate.is_some() { crate::plate::mount::Unmounts::of(world, name) } else { Default::default() };
-                Box::new((d, riders))
-            }),
+            plate: crate::fixture::def_of(world, &entity)
+                .filter(|d| d.plate.plate.is_some())
+                .map(|d| Box::new((d, crate::plate::mount::Unmounts::of(world, name)))),
             marks: super::stock_source_only::MarkDrops::of(world, name),
+            ended: crate::vise_print::Marks::ended_by(world, name),
             follow: super::update_model_follow::Follow::snapshot(world, name),
             threads: crate::modeled_threads::Swap::of(world, &entity),
             asked,
@@ -279,14 +276,17 @@ impl UpdateModel {
         self
     }
 
-    /// Drop the fixture snapshot so apply/invert leave shape-bound fixture
-    /// metadata and plate riders alone. For parametric editors (`SetPlate`,
-    /// `SetVise`, `SetAccessory`, `SetModJaw`, `RefitModVise`, `SetFixtureProfile`,
-    /// `ImportFixture`, `EditThreadCallouts`) that manage the marker themselves.
+    /// Drop the plate snapshot, so apply/invert leave the plate's grid and
+    /// its riders' mount markers alone. For `SetPlate`, which edits the
+    /// grid and re-seats the riders itself (#826 review).
     #[must_use]
-    pub(crate) fn keeping_fixture(mut self) -> Self {
-        self.fixture = None;
-        self
+    pub(crate) fn keeping_plate(self) -> Self {
+        Self { plate: None, asked: self.asked.own_edit(), ..self }
+    }
+
+    /// For the commands that write what CamCraft placed themselves.
+    pub(crate) fn keeping_marks(self) -> Self {
+        Self { ended: crate::vise_print::Marks::default(), asked: self.asked.own_edit(), ..self }
     }
 
     /// What moved between the two revisions this command trades. Computed
@@ -351,14 +351,14 @@ impl Command for UpdateModel {
                 crate::mesh_open::set(world, &stock, self.hole.as_deref());
             }
         }
-        if let Some(f) = &self.fixture {
-            let mut off = f.0.clone();
-            off.accessory = off.accessory.filter(|a| crate::accessory::subplate::figures(a).is_some());
-            (off.plate.plate, off.vise, off.mod_jaw, off.profile, off.gap_word, off.hangs) = (None, None, None, None, None, None);
+        if let Some(p) = &self.plate {
+            let mut off = p.0.clone();
+            off.plate.plate = None;
             entity.entity_view(world).set(off);
-            f.1.write(world, true);
+            p.1.write(world, true);
         }
         self.marks.write(world, true);
+        self.ended.write(world, true);
         self.follow.write(world, true);
         self.asked.write(world, true);
         self.wcs.apply(world);
@@ -385,13 +385,14 @@ impl Command for UpdateModel {
             crate::source_faces::set(world, &entity, self.prev_source_faces.as_ref());
             crate::brep_faces::set(world, &entity, self.prev_brep_faces.as_ref());
             self.threads.invert(world, &entity);
-            if let Some(f) = &self.fixture {
-                entity.entity_view(world).set(f.0.clone());
-                f.1.write(world, false);
+            if let Some(p) = &self.plate {
+                entity.entity_view(world).set(p.0.clone());
+                p.1.write(world, false);
             }
         }
         self.restore_stock_copies(world);
         self.marks.write(world, false);
+        self.ended.write(world, false);
         self.follow.write(world, false);
         self.asked.write(world, false);
     }

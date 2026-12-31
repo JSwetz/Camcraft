@@ -11,12 +11,15 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use super::budget_tests::params;
-use super::planes::{CANCEL_ON_READ, CANCEL_SET_AT, SHADOW_FAULT};
+use super::planes::{CANCEL_ON_READ, CANCEL_SET_AT, FRESH_READS, SHADOW_FAULT};
 use super::{Ladder, ladder, ladder_picked};
 use crate::cancel::{Scope, inner_points_reached, points_reached};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::{Point3, Triangle};
-use crate::machining2d::{GenError, Side, contour_on_part, contour_on_picked, contour_whole_bodies};
+use crate::machining2d::{
+    GenError, Side, contour_on_part, contour_on_picked, contour_on_picked_avoid, contour_whole_bodies, contour_whole_bodies_with_avoid,
+};
+use crate::verify::{AvoidItem, AvoidSpec, Cutter};
 
 /// Block `[0,40]^2 x [0,10]` with a blind pocket `[10,30]^2` down to Z 4.
 /// The pocket walls are cut into `bands` strips: `bands + 1` vertex heights
@@ -163,7 +166,24 @@ fn a_cancel_inside_the_ladder_ends_the_public_contour_as_cancelled() {
     let on_part = || contour_on_part(&pocket, &facets, &inside).map(|_| ());
     let picked = || contour_on_picked(&pocket, &facets, &[], &inside).map(|_| ());
     let whole = || contour_whole_bodies(&outline, &facets, &[], &outside).map(|_| ());
-    let runs: [(&str, &Entry); 3] = [("on_part", &on_part), ("picked", &picked), ("whole", &whole)];
+    // The two "Do not touch" callers (follow-up to #8867): a clamp far from the cut, so
+    // each one builds its own ladder and cuts the same rings.
+    let geom = crate::tools::ToolGeom {
+        radius: 3.0,
+        nose_radius: 0.0,
+        flute_len: 20.0,
+        shank_radius: 3.0,
+        shank_len: 20.0,
+        holder_radius: 12.0,
+        holder_len: 20.0,
+    };
+    let p3 = |x: f64, y: f64| Point3::new(x, y, 5.0);
+    let clamp = AvoidItem { label: "clamp".into(), tris: vec![Triangle::new(p3(200.0, 200.0), p3(210.0, 200.0), p3(200.0, 210.0))], edges: vec![] };
+    let avoid = AvoidSpec { items: vec![clamp], cutter: Cutter::flat(&geom), clearance: 1.0 };
+    let picked_avoid = || contour_on_picked_avoid(&pocket, &facets, &[], &inside, &avoid).map(|_| ());
+    let whole_avoid = || contour_whole_bodies_with_avoid(&outline, &facets, &[], &outside, &avoid, &mut Ok).map(|_| ());
+    let runs: [(&str, &Entry); 5] =
+        [("on_part", &on_part), ("picked", &picked), ("whole", &whole), ("picked_avoid", &picked_avoid), ("whole_avoid", &whole_avoid)];
     for (name, run) in runs {
         assert_eq!(run(), Ok(()), "{name}: the fixture contours without a cancel");
         CANCEL_SET_AT.with(|c| c.set(None));
@@ -185,6 +205,29 @@ fn a_cancel_during_the_last_plane_read_still_cancels_the_ladder() {
         let (got, fired) = cancel_during((3.99, 4.01), || run(picked, &mut Vec::new()));
         assert!(fired, "picked {picked}: the cancel lands at the floor read");
         assert_eq!(got.map(|l| l.per_ring), Err(GenError::Cancelled), "picked {picked}: a late cancel is a cancel");
+    }
+}
+
+#[test]
+fn a_cancel_set_during_the_level_read_stops_before_the_top_z_read() {
+    for picked in [false, true] {
+        // The ring walks no level: its first one (Z 2) is under the pocket floor, so the
+        // floor search starts with a read at Top Z. The cancel lands during the level read.
+        let facets = pocket_block(4);
+        let rings = [pocket_ring()];
+        let mut notes = Vec::new();
+        FRESH_READS.with(|c| c.set(0));
+        let (got, fired) = cancel_during((1.99, 2.01), || {
+            if picked {
+                ladder_picked(&rings, &facets, &[], &[2.0], 10.0, 3.0, 0.0, &mut notes)
+            } else {
+                ladder(&rings, &facets, &[], &[2.0], 10.0, 3.0, 0.0, &mut notes)
+            }
+        });
+        let reads = FRESH_READS.with(std::cell::Cell::get);
+        assert!(fired, "picked {picked}: the cancel lands at the level read");
+        assert_eq!(got.map(|l| l.per_ring), Err(GenError::Cancelled), "picked {picked}: the ladder ends as a cancel");
+        assert_eq!(reads, 1, "picked {picked}: no plane is read after the cancel, Top Z included");
     }
 }
 

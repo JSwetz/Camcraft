@@ -16,7 +16,7 @@ use std::hash::Hasher;
 
 use flecs_ecs::prelude::World;
 
-use super::copies::V;
+use super::copies::{V, near};
 use crate::geometry::{Triangle, transform_point};
 use crate::schema::Location;
 use crate::setup_stock::{self, StockSource};
@@ -38,6 +38,8 @@ pub(crate) struct BehindClip {
     blocks: Vec<Block>,
     /// The last one is where the stock starts. Else the stock starts on a block of the size that the setup reads.
     starts_there: bool,
+    /// How much longer each shift can be meant than it is (#9402).
+    stretch: f64,
 }
 
 /// The solid of a block and the setup whose stock it is; no solid where it cannot be read.
@@ -46,7 +48,7 @@ pub(crate) type BlockSolid = (String, Option<Vec<Triangle>>);
 impl BehindClip {
     /// For the operation `name` in `setup`.
     pub(crate) fn of(world: &World, name: &str, setup: Option<&str>) -> Self {
-        let mut out = Self { blocks: Vec::new(), starts_there: false };
+        let mut out = Self { blocks: Vec::new(), starts_there: false, stretch: super::pitch_stretch(world) };
         let Some(into) = crate::setup::effective(world, setup) else { return out };
         let read = setup_stock::effective_stock_setup(world, Some(&into)).unwrap_or_else(|| into.clone());
         let order = crate::setup::names(world);
@@ -77,10 +79,33 @@ impl BehindClip {
         self.blocks.is_empty()
     }
 
-    /// The shift `v` is shorter than each of the blocks, so a copy there surely stands on the first one.
+    /// How much longer each shift can be meant than it is (#9402).
+    pub(crate) fn stretch(&self) -> f64 {
+        self.stretch
+    }
+
+    /// The shift `v` is shorter than each of the blocks, also when each pitch in it was rounded down (#9402). So a copy there surely
+    /// stands on the first one.
     pub(crate) fn one_block(&self, v: V) -> bool {
-        let shorter = |size: V| v.iter().zip(size).all(|(v, size)| v.abs() < size - SAME);
-        v.iter().all(|x| x.abs() < SAME) || self.blocks.iter().all(|b| b.size.is_some_and(shorter))
+        self.shorter(v, self.stretch)
+    }
+
+    /// The same for the shift as it is. It says "yes" more often: for a reader that holds more with a "yes".
+    pub(crate) fn one_block_as_it_is(&self, v: V) -> bool {
+        self.shorter(v, 1.0)
+    }
+
+    fn shorter(&self, v: V, stretch: f64) -> bool {
+        near(v, [0.0; 3]) || self.blocks.iter().all(|b| b.size.is_some_and(|size| within(v, size, stretch)))
+    }
+
+    /// For a stamp: does the factor change what a reader says of `v` for one of the blocks? For a block that is no upright box there is no
+    /// proof, and it can.
+    pub(crate) fn a_step_short(&self, v: V) -> bool {
+        /// The readers can differ by the noise of a sum.
+        const NOISE: f64 = 1e-9;
+        let short = |size: V| within(v, size, 1.0 - NOISE) && !within(v, size, self.stretch + NOISE);
+        !near(v, [0.0; 3]) && self.blocks.iter().any(|b| b.size.is_none_or(short))
     }
 
     /// The solid of each block, and the place in that list of the one where the stock starts.
@@ -91,9 +116,9 @@ impl BehindClip {
     }
 
     /// The blocks go into the stamp `h` where one of `places` can have a block of its own by them. So copies that are all on the
-    /// first block make no operation out of date.
-    pub(crate) fn write(&self, world: &World, places: impl IntoIterator<Item = V>, h: &mut std::hash::DefaultHasher) {
-        if self.is_empty() || places.into_iter().all(|v| self.one_block(v)) {
+    /// first block make no operation out of date. Where an earlier setup `cut` the part, its uncut shape does not say so (#9809).
+    pub(crate) fn write(&self, world: &World, places: impl IntoIterator<Item = V>, cut: bool, h: &mut std::hash::DefaultHasher) {
+        if self.is_empty() || places.into_iter().all(|v| if cut { near(v, [0.0; 3]) } else { self.one_block(v) }) {
             return;
         }
         h.write(b"blocks-behind-a-clip-9445");
@@ -106,6 +131,11 @@ impl BehindClip {
             }
         }
     }
+}
+
+/// `v` is shorter than `size` along each axis, also when it is `stretch` times as long.
+fn within(v: V, size: V, stretch: f64) -> bool {
+    v.iter().zip(size).all(|(v, size)| v.abs() * stretch < size - SAME)
 }
 
 impl Block {
@@ -133,4 +163,26 @@ fn turned_size(world: &World, setup: &str, turn: Location) -> Option<V> {
     let (own, there) = (size(&b), size(&round));
     // A tilted box has a larger box round it.
     (there.iter().product::<f64>() <= own.iter().product::<f64>() * (1.0 + 1e-6)).then_some(there)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #9402: the factor of a pitch in inches with four places. Only the step under the width changes a verdict, and only that asks for the word.
+    #[test]
+    fn a_shift_a_rounding_step_under_a_block_that_stands_is_another_block() {
+        let of = |size| BehindClip { blocks: vec![Block { setup: "Setup1".into(), turn: None, size }], starts_there: true, stretch: 1.0 + 1e-4 };
+        let clip = of(Some([100.0, 40.0, 30.0]));
+        for (y, one, as_it_is) in [(0.0, true, true), (39.9, true, true), (1.5748 * 25.4, false, true), (40.0, false, false)] {
+            for v in [[0.0, y, 0.0], [0.0, -y, 0.0]] {
+                assert_eq!((clip.one_block(v), clip.one_block_as_it_is(v)), (one, as_it_is), "{v:?}");
+                assert_eq!(clip.a_step_short(v), as_it_is && !one, "{v:?}");
+            }
+        }
+        // No upright box: no proof but for the first place itself.
+        let bar = of(None);
+        assert!(bar.one_block([0.0; 3]) && !bar.a_step_short([0.0; 3]));
+        assert!(!bar.one_block([0.0, 1.0, 0.0]) && bar.a_step_short([0.0, 1.0, 0.0]));
+    }
 }

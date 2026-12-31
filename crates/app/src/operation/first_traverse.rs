@@ -155,6 +155,38 @@ pub(super) fn posted_height(params: &OpParams, start: f64, clearance: f64) -> f6
     }
 }
 
+/// `path` for the laws of the stock (#10187): its first rapid from the height
+/// that the post comes from ([`verify::posted_start`]), or `None` where the
+/// path states that way itself. `clearance` is in the path's frame.
+///
+/// The post goes to the higher of the clearance and the start, so a Retract
+/// under the clearance is the end of a rapid down, also where the path only
+/// stands there. The operations are those whose post opens in that order
+/// ([`answers`]). The rotary kinds are not among them: their stock turns, and
+/// the column laws do not read them. A turning tool comes from the side.
+pub(super) fn as_posted(path: &Toolpath, params: &OpParams, mill: bool, clearance: f64) -> Option<Toolpath> {
+    column_read(params, mill).then(|| verify::posted_start(path, clearance)).flatten()
+}
+
+/// Whether [`as_posted`] is for this operation.
+fn column_read(params: &OpParams, mill: bool) -> bool {
+    use verify::Mode;
+    answers(params, mill) && !matches!(params.kind().info().mode, Mode::Rotary | Mode::Radial | Mode::Revolve)
+}
+
+/// Whether the path of this operation can open under its clearance height, so
+/// that [`as_posted`] changes what the laws read: the stamp of #10187. A Multi-Axis
+/// Contour with a Retract does, and a cross drill, which stands beside the
+/// work at the height of its hole. The other kinds open at their clearance.
+pub(super) fn opens_low(params: &OpParams) -> bool {
+    let low = match params {
+        OpParams::MultiAxisContour { retract_z, .. } => retract_z.is_some(),
+        OpParams::Drill { cross, .. } => !cross.is_empty(),
+        _ => false,
+    };
+    low && column_read(params, true)
+}
+
 /// The rotary kinds' law (#2965): the path's first point and its tool
 /// axis, carried to the world when the path is in a tilted frame, read
 /// against the work swept about its axis.
@@ -275,12 +307,13 @@ pub(super) fn in_user_frame(w: Warning, f: &TiltedFrame) -> Warning {
         Warning::FirstTraverseUnderTable { at, height_mm, limit_mm } => {
             Warning::FirstTraverseUnderTable { at, height_mm: height_mm + f.origin.z, limit_mm: limit_mm + f.origin.z }
         }
-        Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, .. } => Warning::FirstTraverseLow {
+        Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, lathe, .. } => Warning::FirstTraverseLow {
             at,
             height_mm: height_mm + f.origin.z,
             top_mm: top_mm + f.origin.z,
             fixture,
             tilted: !f.is_upright(),
+            lathe,
         },
         other => other,
     }

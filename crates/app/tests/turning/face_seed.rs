@@ -18,6 +18,12 @@ use camcraft_app::operation::{seed_params, HeightReference, OpParams, OpType};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
+// #9631: the start feeds of each turning kind, in the posted text.
+#[path = "feed_per_turn.rs"]
+mod feed_per_turn;
+#[path = "feed_only_lower.rs"]
+mod feed_only_lower;
+
 fn tmp_dir(tag: &str) -> PathBuf {
     let mut p = std::env::temp_dir();
     p.push(format!("camcraft-face-seed-{tag}-{}", std::process::id()));

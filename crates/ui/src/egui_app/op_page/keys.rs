@@ -85,19 +85,36 @@ pub(in crate::egui_app) fn after(ctx: &Context, state: &mut State, esc: Option<N
     }
 }
 
+/// Does a text field in `pane`, or a number field, have the keys? The setup page asks
+/// too: a save or a post takes the number that is typed there first.
+pub(in crate::egui_app) fn typing(ui: &Ui, pane: egui::Rect) -> bool {
+    let ctx = ui.ctx();
+    let text = ui.memory(egui::Memory::focused).is_some_and(|id| {
+        egui::TextEdit::load_state(ctx, id).is_some() && ctx.read_response(id).is_some_and(|r| pane.intersects(r.rect))
+    });
+    text || numeric::editing(ui)
+}
+
+/// The one registration of a page with the typed-first rule: the field of
+/// `pane` that has the caret, when `typing` says that a number or text is typed
+/// in `pane`. Each page that has fields calls it once at the end of its frame
+/// (the operation page and the setup page). Gives back whether the field is of
+/// the page, and not of a window over it.
+pub(in crate::egui_app) fn register(ui: &Ui, state: &mut State, pane: egui::Rect, typing: bool) -> bool {
+    let focused = ui.memory(egui::Memory::focused);
+    let own = focused.filter(|id| typing && typed_first::on_page(ui, pane, *id));
+    state.op_page.typing_here = own.is_some();
+    typed_first::note(ui.ctx(), own);
+    own.is_some()
+}
+
 /// The end of the page's own frame: whether one of its text fields has the
 /// keys, and what stands over the page.
 pub(super) fn note(ui: &Ui, state: &mut State, pane: egui::Rect) {
     let ctx = ui.ctx();
-    let focused = ui.memory(egui::Memory::focused);
-    let text = focused.is_some_and(|id| {
-        egui::TextEdit::load_state(ctx, id).is_some() && ctx.read_response(id).is_some_and(|r| pane.intersects(r.rect))
-    });
-    state.op_page.typing = text || numeric::editing(ui);
+    state.op_page.typing = typing(ui, pane);
     // A number in a window over the page is the window's.
-    let own = focused.filter(|id| state.op_page.typing && typed_first::on_page(ui, pane, *id));
-    state.op_page.typing_here = own.is_some();
-    typed_first::note(ctx, own);
+    register(ui, state, pane, state.op_page.typing);
     state.op_page.drawn = true;
     // A window of the key-owner list (#8476) owns Esc as it owns the scene keys.
     state.op_page.esc_above = if kit_window::any_open(ctx) || super::super::panes::window_on_top(state).is_some() {

@@ -16,7 +16,7 @@ means in general, see [Reading a refusal](@/guide/reference/refusals.md).
 
 Lengths are in mm (inches in an inch document), feeds in mm/min (in/min),
 angles in degrees. The defaults below are what a freshly created operation
-starts with: feed 1200, plunge feed 300, climb milling on, clearance 25
+starts with: a feed and plunge feed from its tool ([Feeds and speeds](@/guide/fundamentals/feeds-and-speeds.md)), climb milling on, clearance 25
 above the stock top, top at the model top, bottom at the model bottom,
 stepdown 5, stepover 3 and tolerance 0.05. A retyped operation keeps the
 numbers it already had; a retype from an indexed (3+2) operation drops
@@ -117,7 +117,7 @@ open only from below) is not refused.
 | Passes | Lead / side tilt / max tilt | 0 / 0 / 90 |
 | Passes | Avoid shank collisions | off |
 | Passes | Cusp height | 0.05: levels drop by 2 x sqrt(tool radius x cusp height) |
-| Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+| Feeds | Feed / Plunge feed / Climb milling | from the tool / a quarter of the feed / on |
 
 ## 5-Axis Parallel
 
@@ -141,7 +141,7 @@ the ball off its dead centre on flat-ish ground.
 | Passes | Lead / side tilt / max tilt | 0 / 0 / 90 |
 | Passes | Avoid shank collisions | off |
 | Passes | Cusp height | 0.05 |
-| Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+| Feeds | Feed / Plunge feed / Climb milling | from the tool / a quarter of the feed / on |
 
 A stated stepover is the flat-ground spacing; on a slope it follows the
 terrain's cosine.
@@ -191,7 +191,7 @@ picked edge chain of two distinct points".
 | Passes | Lead / side tilt / max tilt | 0 / 0 / 90 |
 | Passes | Avoid shank collisions | off |
 | Passes | Tolerance | 0.05 (the verify budget only; it authors nothing) |
-| Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+| Feeds | Feed / Plunge feed / Climb milling | from the tool / a quarter of the feed / on |
 
 **Common refusals:** "Multi-Axis Contour needs a ball-nose tool, '...' is
 a ..."; "picked chain ... stands at z ..., outside the window [..., ...]
@@ -220,12 +220,12 @@ walls; doubly-curved ground is 5-Axis Parallel work.
 | Passes | Stepover | Auto: by the scallop law, across the ruling |
 | Passes | Lead / side tilt / max tilt | 0 / 0 / 90 |
 | Passes | Cusp height | 0.05 |
-| Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+| Feeds | Feed / Plunge feed / Climb milling | from the tool / a quarter of the feed / on |
 
 ![Unsafe CamCraft five-axis swarf example with red collision paths along a cylindrical blade](../../../images/guide/op-multiaxis-swarf.png)
 
 **Unsafe example — do not post or machine.** In
-`examples/guide-multiaxis.camproj`, `Swarf1` has **1197 shank-hit warnings**
+`examples/guide-multiaxis.camproj`, `Swarf1` has **1221 shank-hit warnings**
 (the shank or holder intersects material), **19 sweep-hit warnings**
 (the tool assembly intersects material during a pose change),
 **9 rapid-in-stock warnings** (rapid moves enter remaining material), and
@@ -299,7 +299,7 @@ an upright Z part axis and a horizontal X part axis.
 | Passes | Lead / side tilt / max tilt | 0 / 0 / 90, off the radial |
 | Passes | Cusp height | 0.05: stations drop by the scallop law |
 | Lead in / Lead out | Lead in/out / Lead arc radius | None: a radial plunge in and a radial lift out (Tangential seeds a 2 mm radius) |
-| Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+| Feeds | Feed / Plunge feed / Climb milling | from the tool / a quarter of the feed / on |
 
 **Lead in / Lead out.** With **Lead in/out** set to **Tangential**, each
 pass (each ring on Rotary Contour) that a radial plunge enters runs onto
@@ -693,7 +693,7 @@ With these two tools, the operation refuses by name:
 | Passes | Lateral shift (Shift) | 0 |
 | Passes | Cusp height | 0.05: the scallop budget between passes |
 | Lead in / Lead out | Tangential lead | off: the radial plunge onto each pass and the radial lift off it; on, a radius in mm (2 when armed) |
-| Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+| Feeds | Feed / Plunge feed / Climb milling | from the tool / a quarter of the feed / on |
 
 ### Stock to leave on the rotary ball kinds
 
@@ -1024,7 +1024,7 @@ the same way.
 | Passes | Cusp height | 0.05: the scallop budget between passes |
 | Passes | Axial window | off: the whole part along the axis; from and to in mm along the axis from the work offset origin |
 | Lead in / Lead out | Tangential lead | off: the radial plunge onto each pass and the radial lift off it; on, a radius in mm (2 when armed) |
-| Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+| Feeds | Feed / Plunge feed / Climb milling | from the tool / a quarter of the feed / on |
 
 **The tool.** A ball-nose tool, a flat end mill or a bull-nose tool. The
 flat end mill and the bull nose follow the ball's passes, each point

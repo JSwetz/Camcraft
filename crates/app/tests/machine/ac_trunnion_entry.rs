@@ -28,6 +28,9 @@ use flecs_ecs::prelude::*;
 
 use super::ac_trunnion_swing::machine;
 
+#[path = "leaning_copies_9618.rs"]
+mod leaning_copies_9618;
+
 const LEAN: [f64; 3] = [0.0, 0.5, 0.866_025_403_784_438_6];
 
 /// A document on the test trunnion with one identical 5-axis contour per

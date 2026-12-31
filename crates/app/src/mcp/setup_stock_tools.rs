@@ -17,7 +17,7 @@ use crate::setup_stock::{self, StockSource};
 pub(super) const TOOLS: &[Tool] = &[
     Tool {
         name: "set_setup_stock_source",
-        description: "Pick whether a declared setup (not the first) starts from its own stock (\"own\") or from what the preceding setup leaves behind (\"from_previous\"). One undo step. A WCS on a stock point goes with the stock the setup starts from: taking the carried stock puts it on the same point of the block that stock is cut from, and going back to the own stock puts it on that point of the own block, or where it was placed when that is nearer the material (origins_moved). Refused by name on the first setup, an uncarryable setup transition, or when already using that source.",
+        description: "Pick whether a declared setup (not the first) starts from its own stock (\"own\") or from what the preceding setup leaves behind (\"from_previous\"). One undo step. A WCS on a stock point goes with the stock the setup starts from: taking the carried stock puts it on the same point of the block that stock is cut from, and going back to the own stock puts it on that point of the own block, or where it was placed when that is nearer the material (origins_moved). Refused by name on the first setup, an uncarryable setup transition, or when already using that source - only \"own\" is taken there while nobody picked a source: the setup is then another piece of metal, and a different material on its stock no longer holds the post. A setup that is placed relative to an earlier one can read less of the earlier cuts after it: a rest operation can cut more. Generate again.",
         schema: s_set_setup_stock_source,
         run: set_setup_stock_source,
     },

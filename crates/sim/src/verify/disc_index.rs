@@ -28,6 +28,7 @@
 
 use std::collections::HashMap;
 
+use super::laws::dist2_seg;
 use super::rest::Cut;
 use super::sample_grid::{SPAN_LIMIT, cell_index, query_margin};
 use crate::geo2d::Point2;
@@ -50,7 +51,34 @@ pub(super) struct Disc {
 /// One width class: the coarse cell width in fine cells, and its buckets.
 struct Class {
     span: i64,
-    buckets: HashMap<(i64, i64), Vec<usize>>,
+    buckets: HashMap<(i64, i64), Bucket>,
+}
+
+/// The ids of a bucket, and beside them what the reach test of each reads
+/// (#9327): a query walks one short run of memory, not a whole `Disc` per id.
+#[derive(Default)]
+struct Bucket {
+    ids: Vec<usize>,
+    rings: Vec<Ring>,
+}
+
+/// The ring in which a disc reads a sample: inside the band, outside the kerf.
+#[derive(Clone, Copy)]
+struct Ring {
+    pc: Point2,
+    r2: f64,
+    tip: Point2,
+    kerf2: f64,
+}
+
+impl Ring {
+    fn of(d: &Disc) -> Self {
+        Self { pc: d.pc, r2: d.r2, tip: d.tip, kerf2: d.kerf2 }
+    }
+
+    fn holds(&self, q: Point2) -> bool {
+        !(dist2_seg(q, self.pc, self.pc) > self.r2 || dist2_seg(q, self.tip, self.tip) <= self.kerf2)
+    }
 }
 
 /// Discs, each stored once, answering which of them a sample-grid range
@@ -63,7 +91,8 @@ pub(super) struct DiscIndex {
     /// Ordered by `span`; at most `SPAN_LIMIT` classes.
     classes: Vec<Class>,
     always: Vec<usize>,
-    /// Each disc's box, computed once ([`disc_box`]).
+    /// Each disc's box, for the reference answer of the tests ([`Self::cover`]).
+    #[cfg(test)]
     boxes: Vec<Option<[i64; 4]>>,
     /// The fine cells some box holds, or `None` (no bounded disc, or the
     /// rectangle is over [`MARK_LIMIT`] cells: every sample reads buckets).
@@ -158,11 +187,23 @@ impl DiscIndex {
                 }
             };
             if let Some(c) = classes.get_mut(k) {
-                c.buckets.entry((x0.div_euclid(span), y0.div_euclid(span))).or_default().push(id);
+                let b = c.buckets.entry((x0.div_euclid(span), y0.div_euclid(span))).or_default();
+                if let Some(d) = discs.get(id) {
+                    b.ids.push(id);
+                    b.rings.push(Ring::of(d));
+                }
             }
         }
         let marks = Marks::new(&boxes);
-        Self { cell, discs, classes, always, boxes, marks }
+        Self {
+            cell,
+            discs,
+            classes,
+            always,
+            #[cfg(test)]
+            boxes,
+            marks,
+        }
     }
 
     /// The disc of id `k` (an id [`Self::cover`] gave).
@@ -170,10 +211,26 @@ impl DiscIndex {
         self.discs.get(k)
     }
 
+    /// Whether a cover of `q` reads the buckets: some box can hold it.
+    pub(super) fn reads_buckets(&self, q: Point2) -> bool {
+        match (cell_index(q.x, self.cell), cell_index(q.y, self.cell)) {
+            (Some(ix), Some(iy)) => self.marks.as_ref().is_none_or(|m| m.held(ix, iy)),
+            _ => false,
+        }
+    }
+
+    /// Whether some disc box holds `q`: what [`Self::reads_buckets`] claims.
+    #[cfg(test)]
+    pub(super) fn in_box(&self, q: Point2) -> bool {
+        let mut near = Vec::new();
+        self.cover(q, &mut near) && near.len() > self.always.len()
+    }
+
     /// Ids of the discs whose box holds `q`, ascending, then the discs
     /// the grid cannot bound. Cleared into `out`. True when it read the
     /// buckets; false when the answer needed none (#7104: the work bound
     /// the tests count).
+    #[cfg(test)]
     pub(super) fn cover(&self, q: Point2, out: &mut Vec<usize>) -> bool {
         out.clear();
         let (Some(ix), Some(iy)) = (cell_index(q.x, self.cell), cell_index(q.y, self.cell)) else {
@@ -189,7 +246,7 @@ impl DiscIndex {
             for bx in [cx.saturating_sub(1), cx] {
                 for by in [cy.saturating_sub(1), cy] {
                     let Some(ids) = c.buckets.get(&(bx, by)) else { continue };
-                    out.extend(ids.iter().copied().filter(|&k| {
+                    out.extend(ids.ids.iter().copied().filter(|&k| {
                         self.boxes
                             .get(k)
                             .copied()
@@ -202,6 +259,34 @@ impl DiscIndex {
         out.sort_unstable();
         out.extend(self.always.iter().copied());
         true
+    }
+
+    /// The discs of [`Self::cover`] whose ring holds `q`, in the same order,
+    /// and how many rings were tested. A ring that holds `q` lies in a box
+    /// that does, so the box is not read (#9327).
+    pub(super) fn reach(&self, q: Point2, out: &mut Vec<usize>) -> usize {
+        out.clear();
+        let ring = |k: &usize| self.discs.get(*k).is_some_and(|d| Ring::of(d).holds(q));
+        let (Some(ix), Some(iy)) = (cell_index(q.x, self.cell), cell_index(q.y, self.cell)) else {
+            out.extend((0..self.discs.len()).filter(ring));
+            return self.discs.len();
+        };
+        let mut read = 0usize;
+        if self.marks.as_ref().is_none_or(|m| m.held(ix, iy)) {
+            for c in &self.classes {
+                let (cx, cy) = (ix.div_euclid(c.span), iy.div_euclid(c.span));
+                for bx in [cx.saturating_sub(1), cx] {
+                    for by in [cy.saturating_sub(1), cy] {
+                        let Some(b) = c.buckets.get(&(bx, by)) else { continue };
+                        read += b.ids.len();
+                        out.extend(b.ids.iter().zip(&b.rings).filter(|(_, r)| r.holds(q)).map(|(k, _)| *k));
+                    }
+                }
+            }
+            out.sort_unstable();
+        }
+        out.extend(self.always.iter().copied().filter(ring));
+        read + self.always.len()
     }
 
     /// The discs, in id order.
@@ -217,14 +302,9 @@ impl DiscIndex {
         *self = Self::new(discs.into_iter().filter(|d| keep(d)).collect(), cell);
     }
 
-    /// How many discs the grid cannot bound (asked of every sample).
-    pub(super) fn unbounded(&self) -> usize {
-        self.always.len()
-    }
-
     /// Ids the index holds: each disc once, in a bucket or in `always`.
     #[cfg(test)]
     pub(super) fn stored_entries(&self) -> usize {
-        self.classes.iter().flat_map(|c| c.buckets.values()).map(Vec::len).sum::<usize>() + self.always.len()
+        self.classes.iter().flat_map(|c| c.buckets.values()).map(|b| b.ids.len()).sum::<usize>() + self.always.len()
     }
 }

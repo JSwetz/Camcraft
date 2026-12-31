@@ -262,7 +262,7 @@ fn row_harness() -> H {
                 return;
             }
             st.drain_actions();
-            egui::ScrollArea::vertical().show(ui, |ui| crate::egui_app::pages::fixtures_section(ui, st, None));
+            egui::ScrollArea::vertical().show(ui, |ui| crate::egui_app::fixtures_page::fixtures_section(ui, st, None));
         },
         st,
     );

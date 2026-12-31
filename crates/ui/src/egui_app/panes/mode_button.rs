@@ -1,5 +1,5 @@
 //! The machine type button (flow v2 4.2a, D32) at the left of the ribbon
-//! row, with its list. A preference, off by default (`mode_pref`). It names
+//! row, with its list. Always there (#9760, `mode_pref`). It names
 //! the machine type of the active setup; a pick changes that setup's machine.
 //! Our own design notes (revD mockups of 2026-11-29, flow v2 4.2a).
 
@@ -31,9 +31,9 @@ pub(super) fn close_doors(state: &mut State) {
 }
 
 /// The button and its list at the left of the ribbon card `card`. Returns
-/// where the groups start: the card's left edge when the preference is off.
+/// where the groups start: right of the button.
 pub(super) fn mode(ui: &mut Ui, state: &mut State, pal: &Tokens, card: Rect) -> f32 {
-    let Some(r) = mode_button(ui, state, pal, card) else { return card.left() };
+    let r = mode_button(ui, state, pal, card);
     mode_list(ui, state, pal, r);
     let x = r.right() + kit::CARD_INSET + pal.ribbon_tab_gap;
     if !state.ribbon_view.folded {
@@ -44,12 +44,11 @@ pub(super) fn mode(ui: &mut Ui, state: &mut State, pal: &Tokens, card: Rect) -> 
 }
 
 /// The machine-mode button: the mode's name and a down mark. A click opens
-/// the list of modes (`mode_list`). Since slice 43c (D32) a preference,
-/// off by default (`mode_pref`): `None` when it is off.
-fn mode_button(ui: &mut Ui, state: &mut State, pal: &Tokens, card: Rect) -> Option<Rect> {
+/// the list of modes (`mode_list`). Always there (#9760).
+fn mode_button(ui: &mut Ui, state: &mut State, pal: &Tokens, card: Rect) -> Rect {
     // #4487: the machine's identity, not the work kind - a part-in-spindle
     // mill stays captioned as its mill.
-    let caption = super::mode_pref::caption(state)?;
+    let caption = super::mode_pref::caption(state);
     let galley = ui
         .painter()
         .layout_no_wrap(caption.to_owned(), egui::FontId::proportional(pal.font_label), pal.text);
@@ -92,7 +91,7 @@ fn mode_button(ui: &mut Ui, state: &mut State, pal: &Tokens, card: Rect) -> Opti
         close_doors(state);
         state.ribbon_view.mode_open = !open;
     }
-    Some(r)
+    r
 }
 
 /// The machine-mode list under its button: one row per mode in

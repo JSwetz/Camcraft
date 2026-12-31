@@ -175,13 +175,13 @@ pub fn closed_solids(solids: &[Vec<Triangle>]) -> bool {
 }
 
 /// No column stands over the stock top.
-fn over_the_top(cx: &VerifyContext, (_, _, low): (Point2, Point2, f64), (above, _): WideBand) -> bool {
+pub(super) fn over_the_top(cx: &VerifyContext, (_, _, low): (Point2, Point2, f64), (above, _): WideBand) -> bool {
     low - cx.model_excess.max(0.0) + above >= cx.stock_top_z - cx.z_tol
 }
 
 /// Whether a band rides over each facet of the closed shell `solid` under its
 /// capsule, or no facet comes near it.
-fn clears(cx: &VerifyContext, (a, b, low): (Point2, Point2, f64), (above, r): WideBand, solid: &[Triangle]) -> bool {
+pub(super) fn clears(cx: &VerifyContext, (a, b, low): (Point2, Point2, f64), (above, r): WideBand, solid: &[Triangle]) -> bool {
     let h = low - cx.model_excess.max(0.0) + above;
     h.is_finite() && r.is_finite() && top_near(solid, a, b, r).is_none_or(|top| h >= top - cx.z_tol)
 }
@@ -230,7 +230,10 @@ pub fn rapid_hits(
     for i in open {
         let Some((a, b, low)) = path.moves.get(i).and_then(|m| trace(m, cx.z_tol, reads)) else { continue };
         let tip = low - cx.model_excess.max(0.0);
-        if let Some(n) = bands.iter().position(|&(above, r)| meets(&rest, stock, i, (a, b), (tip + above, r))) {
+        if let Some(n) = bands.iter().enumerate().position(|(n, &(above, r))| {
+            let conical = reads == Reads::Whole && n == 0;
+            meets(&rest, stock, i, (a, b), (tip + above, r), conical)
+        }) {
             let cutter = reads == Reads::Whole && n == 0;
             warns.push(if cutter { Warning::RapidInStock { at: i } } else { Warning::ShankHit { at: i, part: false, point: None, short_mm: 0.0 } });
         }
@@ -246,9 +249,44 @@ struct Lattice {
     ny: f64,
 }
 
+/// Minimum plan distance from segment `a`-`b` to cell `[c.x - half, c.x + half] x [c.y - half, c.y + half]`.
+fn min_dist_cell_to_seg(c: Point2, half: f64, a: Point2, b: Point2) -> f64 {
+    let (x0, x1, y0, y1) = (c.x - half, c.x + half, c.y - half, c.y + half);
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
+    let mut hits = true;
+    for (p, q) in [(-dx, a.x - x0), (dx, x1 - a.x), (-dy, a.y - y0), (dy, y1 - a.y)] {
+        if p == 0.0 {
+            if q < 0.0 {
+                hits = false;
+                break;
+            }
+        } else {
+            let t = q / p;
+            if p < 0.0 { t0 = t0.max(t); } else { t1 = t1.min(t); }
+            if t0 > t1 {
+                hits = false;
+                break;
+            }
+        }
+    }
+    if hits {
+        return 0.0;
+    }
+    let into = |q: Point2| Point2::new(q.x.clamp(x0, x1), q.y.clamp(y0, y1));
+    let dist2 = |p: Point2, q: Point2| (p.x - q.x).powi(2) + (p.y - q.y).powi(2);
+    let mut d2 = dist2(a, into(a)).min(dist2(b, into(b)));
+    for corner in [Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)] {
+        d2 = d2.min(dist2_seg(corner, a, b));
+    }
+    d2.sqrt()
+}
+
 /// Whether a band of radius `r` with its bottom at `h` meets stock that
-/// stands before move `at`, along the trace `a`-`b`.
-fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, (a, b): (Point2, Point2), (h, r): (f64, f64)) -> bool {
+/// stands before move `at`, along the trace `a`-`b`. When `conical` is true
+/// and `cx.cutter` is present, each cell is checked at its lowest cutter
+/// height (`h + cutter.lift_at(...)`) rather than the flat tip height `h`.
+fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, (a, b): (Point2, Point2), (h, r): (f64, f64), conical: bool) -> bool {
     let cx = rest.cx();
     if h >= cx.stock_top_z - cx.z_tol {
         return false;
@@ -287,20 +325,26 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, (a, b): (Point2, Poi
     };
     let in_stock = |q: Point2| stock.outline.map_or_else(|| rest.in_stock(q), |o| o.contains(q));
     let half = cell * 0.5;
+    let excess = cx.model_excess.max(0.0);
+    let cutter = conical.then(|| super::Cutter::judged(cx.tool, cx.cutter));
     // A height that is no number is stock.
-    let over = |z: f64| z.partial_cmp(&(h + cx.z_tol)).is_none_or(|o| o.is_gt());
+    let over_at = |z: f64, level: f64| z.partial_cmp(&(level + cx.z_tol)).is_none_or(|o| o.is_gt());
     // With no grid ahead the lattice is the capsule's own box, all of it read.
-    let shadow = stock.facets.filter(|_| stock.prior.is_none() && over(raw)).map(|f| Shadow::of(f, (x0, y0), cell, (nx as usize, ny as usize)));
+    let shadow = stock.facets.filter(|_| stock.prior.is_none() && over_at(raw, h)).map(|f| Shadow::of(f, (x0, y0), cell, (nx as usize, ny as usize)));
     (iy0 as usize..iy1 as usize).any(|iy| {
         (ix0 as usize..ix1 as usize).any(|ix| {
             let c = Point2::new(x0 + (ix as f64 + 0.5) * cell, y0 + (iy as f64 + 0.5) * cell);
             let Some(p) = reached(c, half, (a, b), r) else {
                 return false; // the capsule does not reach the cell
             };
+            let cell_h = match cutter {
+                Some(cut) => h + cut.lift_at((min_dist_cell_to_seg(c, half, a, b) - excess).max(0.0)),
+                None => h,
+            };
             let standing = match stock.prior {
-                Some(prior) => over(prior.top_at(ix, iy)),
+                Some(prior) => over_at(prior.top_at(ix, iy), cell_h),
                 None => {
-                    over(raw)
+                    over_at(raw, cell_h)
                         && (shadow.as_ref().is_some_and(|s| s.covers(ix, iy))
                             || in_stock(p)
                             || in_stock(c)
@@ -310,8 +354,8 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, (a, b): (Point2, Poi
                 }
             };
             standing
-                && (over(rest.surface_before(p, at))
-                    || (dist2_seg(c, a, b) <= r * r && over(rest.surface_before(c, at))))
+                && (over_at(rest.surface_before(p, at), cell_h)
+                    || (dist2_seg(c, a, b) <= r * r && over_at(rest.surface_before(c, at), cell_h)))
         })
     })
 }

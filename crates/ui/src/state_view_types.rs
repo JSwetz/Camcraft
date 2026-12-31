@@ -155,8 +155,7 @@ pub enum Panel {
     /// View > Panels beside the properties pane.
     AiChat,
     /// #7534: the read-only "Operation graph" pane. Closed by default; its
-    /// View > Panels row is listed only while the "DEBUG Operation graph"
-    /// setting is on.
+    /// row is in View > Debug (#9758: no setting stands behind it).
     OperationGraph,
 }
 
@@ -221,12 +220,17 @@ pub struct OperationClipboard {
     pub places: camcraft_app::commands::turn_places::Places,
     pub needs_review: Vec<String>,
     pub label: String,
+    /// As the document stores it, with the feeds that nobody gave (#9636).
     pub operation: OperationDef,
+    pub open: camcraft_app::open_feeds::OpenFeeds,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TreeMenuTarget {
     Operation(String),
+    /// A setup node (`""` - the implicit setup).
+    Setup(String),
+    /// The program of the active setup: what a setup's menu adds at its end.
     Operations,
     /// #339 slice 4: a model row (Models section, or a setup's Fixtures
     /// child) - "Use as fixture" / "Stop using as fixture". `row` is the
@@ -234,7 +238,7 @@ pub enum TreeMenuTarget {
     /// when the name stands in the tree twice.
     Model { name: String, row: usize },
     ModelGroup { name: String, row: usize },
-    /// A setup's Fixtures node (`""` - the implicit setup): "Import
+    /// A setup's workholding (`""` - the implicit setup): "Import
     /// fixture…".
     Fixtures(String),
     /// A Pause / Home entry row (#155).
@@ -274,9 +278,6 @@ pub enum UiTarget {
     Tool(String),
     /// An operation entity: its properties.
     Operation(String),
-    /// The Setups page (M3.2 A): always resolves - it doubles as the
-    /// creation form, like Stock and the empty-name Tool page.
-    Setups,
     /// One setup's own page from its browser node (#343): the setup's
     /// settings, machine, post, fixtures or tool list. The empty name is
     /// the implicit context of a document without setups.
@@ -316,7 +317,6 @@ impl UiTarget {
             UiTarget::Operation(name) => {
                 model::find_by_name(world, name).is_some_and(|e| model::is_operation(world, &e))
             }
-            UiTarget::Setups => true,
             UiTarget::SetupNode(name, _) => {
                 if name.is_empty() {
                     camcraft_app::setup::names(world).is_empty()

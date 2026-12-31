@@ -31,6 +31,13 @@ pub(crate) struct Refusal {
     taking: bool,
 }
 
+impl Refusal {
+    /// The refusal stops the setup `name`, which takes the carried stock.
+    pub(crate) fn stops(&self, name: &str) -> bool {
+        self.taking && self.setup == name
+    }
+}
+
 /// What a setup's carry reads of its record: pick, alignment, relative-to.
 type Inputs = Option<(Option<StockSource>, Option<camcraft_app::schema::Location>, Option<String>)>;
 
@@ -189,11 +196,14 @@ fn posts_through(state: &State, name: &str) -> bool {
 
 /// A setup that takes the carried stock and cannot get it blocks the stock
 /// simulation (Failed), and the post too while an operation of it is active.
-/// A setup with its own stock gets a Note, but only while its own Settings
-/// page is open.
+/// A setup with its own stock gets a Note, but only while its own page is open.
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     let list = refusals(state);
+    // The settings of the setup have the reason, as before. The other groups of the page add
+    // no second row for one that the stock simulation says.
+    let chosen = matches!(state.pane_target(), UiTarget::SetupNode(_, SetupPage::Settings));
     let mut out = proposals(state);
+    out.extend(super::one_piece_rows::rows(state)); // #9632
     out.extend(misfits(state));
     for r in list.iter() {
         let (name, prev, why) = (&r.setup, &r.prev, r.why.trim_end_matches('.'));
@@ -208,7 +218,7 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
             );
             let say = if stops { Say::stops() } else { Say::default() };
             out.push(IssueRow { level: Level::Failed, cause, fix, op: None, say });
-        } else if matches!(state.pane_target(), UiTarget::SetupNode(n, SetupPage::Settings) if n == *name) {
+        } else if crate::setup_groups::page_setup(state).flatten().as_deref() == Some(name.as_str()) && (chosen || !super::sim_rows::says(state, why)) {
             let cause = format!("{name} cannot take what {prev} leaves behind. {why}.");
             out.push(IssueRow { level: Level::Note, cause, fix, op: None, say: Default::default() });
         }

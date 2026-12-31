@@ -126,7 +126,7 @@ fn cleanup_refs(root: &Path, numbers: &[u32]) {
 }
 
 /// `gh` stdout, or the error gh printed.
-fn gh(root: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn gh(root: &Path, args: &[&str]) -> Result<String, String> {
     let out = Command::new("gh")
         .current_dir(root)
         .args(args)
@@ -151,7 +151,7 @@ fn git_status(root: &Path, args: &[&str]) -> Result<(i32, String), String> {
 }
 
 /// `git -C root <args>`: trimmed stdout; an error when git exits non-zero.
-fn git(root: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String, String> {
     let (code, out) = git_status(root, args)?;
     if code != 0 {
         return Err(format!("git {} failed (exit {code})", args.join(" ")));
@@ -159,7 +159,7 @@ fn git(root: &Path, args: &[&str]) -> Result<String, String> {
     Ok(out.trim().to_string())
 }
 
-fn is_ancestor(root: &Path, a: &str, b: &str) -> Result<bool, String> {
+pub(crate) fn is_ancestor(root: &Path, a: &str, b: &str) -> Result<bool, String> {
     Ok(git_status(root, &["merge-base", "--is-ancestor", a, b])?.0 == 0)
 }
 
@@ -373,7 +373,12 @@ fn delta(root: &Path, a: &Args, pr: u32, reviewed_arg: &str) -> Result<String, S
     let base_ref = format!("refs/remotes/{remote}/{base}");
     let head = git(root, &["rev-parse", &format!("refs/merge-plan/{pr}")])?;
     let reviewed = git(root, &["rev-parse", reviewed_arg])?;
-    let ancestor = is_ancestor(root, &reviewed, &head)?;
+    Ok(merge_delta::render(&delta_between(root, base, &base_ref, &head, &reviewed)?))
+}
+
+/// The class of the commits from `reviewed` to `head`, both in this clone; `base_ref` is the tip of the base branch.
+pub(crate) fn delta_between(root: &Path, base: &str, base_ref: &str, head: &str, reviewed: &str) -> Result<merge_delta::Delta, String> {
+    let ancestor = is_ancestor(root, reviewed, head)?;
     let mut commits: Vec<Commit> = Vec::new();
     if head != reviewed && ancestor {
         let range = format!("{reviewed}..{head}");
@@ -387,7 +392,7 @@ fn delta(root: &Path, a: &Args, pr: u32, reviewed_arg: &str) -> Result<String, S
             let subject = git(root, &["show", "-s", "--format=%s", sha])?;
             // Only a two-parent merge can be a merge of main: git skips the remerge-diff of an octopus.
             let second_is_base = match parents.as_slice() {
-                [_, second] => is_ancestor(root, second, &base_ref)?,
+                [_, second] => is_ancestor(root, second, base_ref)?,
                 _ => false,
             };
             let remerge_files = if second_is_base {
@@ -402,6 +407,5 @@ fn delta(root: &Path, a: &Args, pr: u32, reviewed_arg: &str) -> Result<String, S
             commits.push(Commit { sha: sha.to_string(), subject, parents, second_is_base, remerge_files });
         }
     }
-    let d = merge_delta::classify(&head, &reviewed, ancestor, base, &commits);
-    Ok(merge_delta::render(&d))
+    Ok(merge_delta::classify(head, reviewed, ancestor, base, &commits))
 }

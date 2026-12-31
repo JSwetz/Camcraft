@@ -148,7 +148,7 @@ pub(super) fn set_operation_area(env: &mut Env, a: &Map<String, Value>) -> Resul
     let e = model::find_by_name(env.session.world(), &key).ok_or_else(|| format!("no operation named '{key}'"))?;
     let op = model::operation_of(env.session.world(), &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
     area.do_not_touch = op.area.do_not_touch;
-    let cmd = EditOperationParams::with_area(env.session.world(), &key, op.params, area).map_err(|e| e.to_string())?;
+    let cmd = EditOperationParams::with_area(env.session.world(), &key, op.params, area).map_err(|e| e.to_string())?.beside_the_feeds();
     env.session.execute(cmd);
     let mut out = super::pick::geometry_view(env, &key)?;
     // #3631: the containment moves the pocket's region: its fit is said again.

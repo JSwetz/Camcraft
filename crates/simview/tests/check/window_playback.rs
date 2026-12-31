@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use camcraft_simview::playback::Playback;
 use camcraft_simview::viewer::{load, Job, Model};
-use camcraft_simview::window::Window;
+use camcraft_simview::window::{Window, look};
 use egui::{Event, Id, Key, PointerButton, Pos2, RawInput, Rect, Shape};
 
 use super::playback::loaded;
@@ -327,6 +327,7 @@ fn a_focused_picture_has_an_outline_that_reads_in_both_themes() {
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         for by_click in [true, false] {
             let (ctx, mut window) = open(loaded("pane-outline.nc", ""));
+            look::install(&ctx);
             ctx.set_theme(theme);
             drawn(&ctx, &mut window, 0);
             assert_eq!(outlines(&ctx, &mut window), [], "{theme:?}: without focus");
@@ -344,7 +345,7 @@ fn a_focused_picture_has_an_outline_that_reads_in_both_themes() {
             assert_eq!(ctx.memory(|m| m.focused()), Some(id), "{theme:?} {by_click}");
             let seen = outlines(&ctx, &mut window);
             let [(stroke, on_top)] = seen[..] else { panic!("{theme:?} {by_click}: {seen:?}") };
-            let ground = ctx.global_style().visuals.extreme_bg_color;
+            let ground = look::view_ground(&ctx.global_style().visuals);
             assert_eq!(ctx.global_style().visuals.dark_mode, theme == egui::Theme::Dark);
             let read = ratio(over(stroke.color, ground), ground);
             assert!(on_top && read >= 3.0, "{theme:?} {by_click}: on top {on_top}, {read:.2}:1");

@@ -15,9 +15,7 @@ use crate::egui_app::dialog_tests::{opened, pocket};
 use crate::egui_app::operation_graph::{self, Layout, StageView, snarl_of};
 
 fn pocket_state() -> crate::state::State {
-    let mut state = opened(pocket(camcraft_app::machining3d::Entry3D::Plunge));
-    state.debug_op_graph = true;
-    state
+    opened(pocket(camcraft_app::machining3d::Entry3D::Plunge))
 }
 
 fn trace_of(state: &crate::state::State) -> StageTrace {

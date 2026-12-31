@@ -20,7 +20,7 @@
 
 use flecs_ecs::prelude::World;
 
-use super::{Finding, NOT_CHECKED, NOT_KNOWN, Scene, beside, carriers, finding, has_seat, inside, is_plain, judged, steel_of};
+use super::{Finding, NOT_CHECKED, NOT_KNOWN, Scene, Steel, beside, carriers, finding, has_seat, inside, is_plain, judged, mod_jaw, steel_of};
 use crate::held_stock::{self, TOL};
 use crate::seat_check::Level;
 
@@ -31,6 +31,15 @@ pub(super) fn of_setup(world: &World, declared: Option<&str>, out: &mut Vec<Find
         return;
     }
     let setup = declared.unwrap_or_default().to_owned();
+    // It needs no stock, so no answer about the stock leaves it out. It comes after the seats:
+    // `SeatFixture` takes the first hold of a fixture, and this one has no seat.
+    let in_jaws = mod_jaw::judge(&tagged, &setup, &setup);
+    of_the_stock(world, declared, tagged, setup, out);
+    out.extend(in_jaws);
+}
+
+/// What the stock of setup `declared` says of its workholding `tagged`.
+fn of_the_stock(world: &World, declared: Option<&str>, tagged: Vec<Steel>, setup: String, out: &mut Vec<Finding>) {
     let read = held_stock::own(world, declared).and_then(|h| match h {
         Some(h) => h.whole().map(|all| Some((h, all))),
         None => Ok(None),

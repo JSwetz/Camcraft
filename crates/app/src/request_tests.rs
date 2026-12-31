@@ -92,8 +92,8 @@ pub(super) fn all_24_samples() -> Vec<Request> {
             stepdown: 1.0,
             stepover: 8.0,
             climb: true,
-            feed: 500.0,
-            plunge_feed: 100.0,
+            feed: Some(500.0),
+            plunge_feed: Some(100.0),
         },
     ]
 }
@@ -213,8 +213,8 @@ fn all_24_variants_reject_unknown_and_missing_fields_and_accept_explicit_nulls()
             stepdown: 1.0,
             stepover: 8.0,
             climb: true,
-            feed: 500.0,
-            plunge_feed: 100.0,
+            feed: None,
+            plunge_feed: None,
         },
     ];
     for req in &explicit_nulls {

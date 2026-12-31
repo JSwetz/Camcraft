@@ -71,6 +71,9 @@ fn ride_bottom(c: &mut Client, nc: &PathBuf, starts: u8, bottom: f64) -> (Value,
         params["thread_starts"] = json!(starts);
     }
     c.ok("edit_operation", json!({ "name": "Mill", "params": params }));
+    // #10070: the drill of the pair reads the depth of its thread, so a new
+    // bottom makes it Stale.
+    c.ok("generate", json!({ "name": "Open" }));
     let made = c.ok("generate", json!({ "name": "Mill" }));
     assert_eq!(c.ok("verify", json!({}))["ok"], json!(true), "{starts} starts, bottom {bottom}");
     c.ok("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));

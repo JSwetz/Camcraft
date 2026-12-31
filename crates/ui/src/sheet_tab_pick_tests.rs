@@ -144,3 +144,38 @@ fn marks_draw_for_the_open_sheet_profile_and_hide_elsewhere() {
     st.op_ui.params = crate::operations::quick_params(OpType::Pocket.ordinal());
     assert_eq!(marks(&st, 1.3), (Vec::new(), Vec::new()), "no marks on a kind without tabs");
 }
+
+/// An Undo of a move of the plate stands in the queue before the click. The tab of
+/// the click is no place of the plate as it lies then: it is not lost without a
+/// word, the post waits.
+#[test]
+fn a_tab_that_is_clicked_behind_an_undo_of_a_move_makes_the_post_wait() {
+    let mut st = job();
+    let to = camcraft_app::schema::Location { pos: Point3::new(2.0, 0.0, 0.0), ..Default::default() };
+    let go = camcraft_app::commands::MoveModel::new(&st.world, "plate", to).expect("move");
+    st.execute_edit(go);
+    st.drain_actions();
+    st.sync_ops_ui();
+    let view = view(&st).expect("a sheet profile is open").expect("the tabs lie");
+    let target = view.marks.iter().find(|m| m.auto).copied().expect("an automatic tab");
+    arm(&mut st);
+    st.pending.push_back(CommandKind::Undo);
+    let px = pixel(&st, [target.at.x, target.at.y, view.z]);
+    click(&mut st, px);
+    st.drain_actions();
+    let e = model::find_by_name(&st.world, "Plasma1").expect("Plasma1");
+    let notes = model::operation_meta_of(&st.world, &e).needs_review;
+    assert!(stored(&st).suppress.is_empty(), "{}", st.status);
+    assert_eq!(notes, [camcraft_app::commands::turn_places::Lost::NOTES[3]], "{}", st.status);
+    // Another feed of an action point is no new tab: the note stays.
+    for (n, feed) in [1.0, 0.8].into_iter().enumerate() {
+        st.sync_ops_ui();
+        let OpParams::PlasmaProfile(p) = &mut st.op_ui.params else { panic!("a plasma profile") };
+        let at = camcraft_app::geo2d::Point2::new(5.0, -20.0);
+        p.rules.actions = vec![camcraft_app::plasma::ActionPoint { at, length: 5.0, feed, thc_lock: true, signal: None }];
+        st.apply_operation_params("Plasma1");
+        st.drain_actions();
+        let notes = model::operation_meta_of(&st.world, &model::find_by_name(&st.world, "Plasma1").unwrap()).needs_review;
+        assert_eq!(notes, [camcraft_app::commands::turn_places::Lost::NOTES[3]], "{n}: {}", st.status);
+    }
+}

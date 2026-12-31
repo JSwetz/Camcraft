@@ -12,7 +12,7 @@ use crate::tools::ToolGeom;
 const FLUTE: f64 = 12.0;
 
 /// The path through `points` as feeds (`true`) and rapids (`false`).
-fn path(points: &[(bool, f64, f64)]) -> Vec<Move> {
+pub(in super::super) fn path(points: &[(bool, f64, f64)]) -> Vec<Move> {
     let mut at = Point3::new(-15.0, 0.0, 25.0);
     points
         .iter()
@@ -25,11 +25,11 @@ fn path(points: &[(bool, f64, f64)]) -> Vec<Move> {
         .collect()
 }
 
-fn run(moves: &[Move], center_cutting: bool) -> Vec<Warning> {
+pub(in super::super) fn run(moves: &[Move], center_cutting: bool) -> Vec<Warning> {
     run_at(moves, center_cutting, 0.02)
 }
 
-fn run_at(moves: &[Move], center_cutting: bool, tol: f64) -> Vec<Warning> {
+pub(in super::super) fn run_at(moves: &[Move], center_cutting: bool, tol: f64) -> Vec<Warning> {
     let geom = ToolGeom {
         radius: 2.0,
         nose_radius: 0.0,

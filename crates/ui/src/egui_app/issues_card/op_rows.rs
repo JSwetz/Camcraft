@@ -76,6 +76,31 @@ pub(super) fn operation_row(state: &State, name: &str, e: &Entity) -> Option<Iss
     }
 }
 
+/// One row for each tool that has no values for the material of the stock, with the
+/// operations that it cuts there. The post goes on.
+pub(super) fn no_values_rows(state: &State) -> Vec<IssueRow> {
+    use camcraft_app::operation::recipe::{Missing, missing};
+    let w = &state.world;
+    let mut tools: Vec<(Missing, Vec<String>)> = Vec::new();
+    for (name, e) in camcraft_app::program_entry::sequence(w) {
+        let Some(op) = model::operation_of(w, &e).filter(|op| !op.suppressed) else { continue };
+        let Some(tool) = model::find_by_name(w, &op.tool).and_then(|t| model::tool_of(w, &t)) else { continue };
+        let Some(missing) = missing(w, &name, &op, &tool) else { continue };
+        match tools.iter_mut().find(|(m, _)| m.head == missing.head) {
+            Some((_, ops)) => ops.push(name),
+            None => tools.push((missing, vec![name])),
+        }
+    }
+    let row = |(missing, ops): (Missing, Vec<String>)| {
+        let labels = ops.iter().map(|n| state.op_label(n)).collect::<Vec<_>>().join(", ");
+        // The numbers of one operation; those of several are on their pages.
+        let title = if ops.len() == 1 { missing.text() } else { format!("{}.", missing.head) };
+        let first = ops.first().cloned().unwrap_or_default();
+        op_row(Level::Review, first.clone(), format!("{title}\nOperations: {labels}"), Fix::Open(first), Say { title: Some(title), facts: labels, ..Say::default() })
+    };
+    tools.into_iter().map(row).collect()
+}
+
 /// The row of one operation, `None` when it needs nothing. A never
 /// generated operation is no issue: generating it is the next step of the
 /// work, and the Browser row says "never".

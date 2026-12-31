@@ -56,7 +56,7 @@ pub struct HoleFacts {
 }
 
 /// The tool, the stock and the steel of one V2 Bore, beyond [`BoreParams`].
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct BoreV2Job<'a> {
     /// The top of the stock ANYWHERE, and its bottom.
     pub raw_top: f64,
@@ -69,6 +69,20 @@ pub struct BoreV2Job<'a> {
     pub holes: &'a [HoleFacts],
     /// The fixtures, each as its box. The part is judged by the shared laws, as in the V2 Circular.
     pub obstacles: &'a [Obstacle],
+    /// Closed meshes paired with `obstacles` by name, as on [`super::CircularV2Job`].
+    pub meshes: &'a [(&'a str, &'a camcraft_sim::fixture_mesh::FixtureMesh)],
+}
+
+impl PartialEq for BoreV2Job<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.raw_top == other.raw_top
+            && self.stock_bottom == other.stock_bottom
+            && self.flute == other.flute
+            && self.bands == other.bands
+            && self.max_ramp == other.max_ramp
+            && self.holes == other.holes
+            && self.obstacles == other.obstacles
+    }
 }
 
 fn refuse(what: &str) -> GenError {
@@ -208,7 +222,7 @@ fn prepare<'a>(p: &BoreParams, job: &BoreV2Job<'_>, flute: &Band, h: &'a BoreHol
         let what = format!("it has no room for a tool of {:.3} mm in {:.3} mm. Use Drill, or a smaller tool", p.tool_diameter, 2.0 * (h.radius - p.stock_to_leave));
         return Err(at_hole(h, &what));
     }
-    if let Some((b, o)) = reach::in_reach(flute, job.bands, job.obstacles, h.xy, tip, rc) {
+    if let Some((b, o)) = reach::standing(flute, job.bands, job.obstacles, job.meshes, (h.xy, tip, rc), (h.radius, p.clearance_z - tip)) {
         let (reach, high) = (format!("the {} (Ø{:.1}) would meet the {}", b.name, 2.0 * b.r, o.who), tidy(o.bx[5]));
         let what = if o.bx[5] <= h.floor_z + 1e-6 {
             format!("{reach}, which stands under the hole up to Z{high:.3}: lift the part, or set a smaller Break-through")

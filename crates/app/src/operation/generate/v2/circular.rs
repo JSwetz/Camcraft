@@ -37,6 +37,15 @@ pub(in crate::operation::generate) struct Gen<'a> {
     pub fixtures: &'a [crate::fixture::FixtureBox],
     pub names: &'a [String],
     pub unread: &'a [String],
+    /// Closed meshes that can prove one fixture box clear of the hole (#9021).
+    pub meshes: &'a [crate::fixture::MeshedFixture],
+}
+
+impl Gen<'_> {
+    /// Closed meshes, named as the fixture boxes are. An open mesh is no proof.
+    pub(in crate::operation::generate) fn proved(&self) -> Vec<(&str, &camcraft_sim::fixture_mesh::FixtureMesh)> {
+        self.meshes.iter().filter_map(|m| m.mesh().ok().map(|mesh| (m.name.as_str(), mesh))).collect()
+    }
 }
 
 fn refuse(what: &str) -> GenError {
@@ -197,7 +206,8 @@ pub(in crate::operation::generate) fn plan(
     let mut stands = |r: f64| if rc + r > 0.0 && told(&g, p.center, rc + r) { standing(ls, prior, raw_top, p.center, rc + r) } else { raw_top };
     let hole_top = stands(0.5 * g.d);
     let beside: Vec<f64> = bands.iter().map(|b| stands(b.r)).collect();
-    let job = CircularV2Job { raw_top, hole_top, beside: &beside, stock_bottom: g.aabb.map_or(f64::INFINITY, |(lo, _)| lo.z), below: 0.0, way: Default::default(), max_ramp: max_ramp(g.tool), flute, bands: &bands, obstacles: &obstacles };
+    let proved = g.proved();
+    let job = CircularV2Job { raw_top, hole_top, beside: &beside, stock_bottom: g.aabb.map_or(f64::INFINITY, |(lo, _)| lo.z), below: 0.0, way: Default::default(), max_ramp: max_ramp(g.tool), flute, bands: &bands, obstacles: &obstacles, meshes: &proved };
     let first = machining2d::circular_v2(&p, &job)?;
     let mut notes = Vec::new();
     // The read of the levels asks for no copy past the plate and for no probe: there the ladder starts at the raw stock.
@@ -236,6 +246,8 @@ mod tests {
     }
 
     fn job<'a>(tool: &'a Tool, planner: &'a JobPlanner) -> Gen<'a> {
+        // These tests call the planner behind `Planner::engine`, which opens the path kernel for CamCraft.
+        camcraft_motion::pathkernel::host::enter();
         let mut links = Links::PLANAR;
         links.approach.stock_top = Some(20.0);
         let at = |z: f64| crate::geometry::Point3::new(0.0, 0.0, z);
@@ -255,6 +267,7 @@ mod tests {
             fixtures: &[],
             names: &[],
             unread: &[],
+            meshes: &[],
         }
     }
 

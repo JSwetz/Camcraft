@@ -1,29 +1,24 @@
 //! The straight plunge of an NC program into standing stock (#7967): a tool
 //! that does not cut at its centre, and a plunge deeper than the flute.
-//! Provenance: the shop practice that only a centre-cutting tool plunges
-//! into solid stock and that a hole deeper than the flute packs its chips
-//! (machine-tool handbooks), read on CamCraft's own stock models; no vendor
-//! material consulted.
+//! Provenance: shop practice that only a centre-cutting tool plunges into
+//! solid stock, read on CamCraft's own stock models; no vendor material.
 //!
 //! Consecutive straight moves at one XY are one hole ([`PlungeChain`]): the
-//! stock is read one time, before the first of them cuts, down to the lowest
-//! end of the hole. So pecks, and a plunge split into feeds thinner than the
-//! tolerance, do not hide the stock or the depth. Stock that stands only in
-//! the rim band that the probe leaves out is named as not judged.
-//!
-//! A feed down that is not straight and is steeper than a ramp
-//! ([`PlungeChain::RAMP_LIMIT_DEG`]) is no ramp for a tool with no edge at its
-//! centre. Where it takes stock it is named as not judged, never left clean.
+//! stock is read once, before the first cut, so pecks and thin feeds do not
+//! hide it. A feed down that is not straight and is steeper than a ramp
+//! ([`PlungeChain::RAMP_LIMIT_DEG`]) is named as not judged where it takes
+//! stock; `nc_stair` tracks stairs beside it (#8729).
 
+use super::nc_stair::StairRun;
 use super::{window_clear, Cutter, Dexel, Move, Point2, Warning};
 use crate::cl::MoveKind;
 
 /// The lateral share of a descent that still reads as a straight plunge
 /// (0.01 is about 0.6 degrees from vertical).
-const STRAIGHT: f64 = 0.01;
+pub(super) const STRAIGHT: f64 = 0.01;
 /// A feed down with less lateral travel than this many times its descent is
 /// steeper than [`PlungeChain::RAMP_LIMIT_DEG`] from level (cot 30 degrees).
-const STEEP: f64 = 1.732_050_807_568_877_2;
+pub(super) const STEEP: f64 = 1.732_050_807_568_877_2;
 /// The most stations of one steep feed that are read one by one.
 const STEEP_STATIONS: usize = 4096;
 /// The cut lowers each column whose centre is within the tool radius. The rim
@@ -56,7 +51,7 @@ fn plunges(m: &Move, tol: f64) -> bool {
 
 /// Whether `m` is a linear feed down with slope steeper than a ramp
 /// (includes tiny steps `down <= tol`, #8576).
-fn steep_step(m: &Move) -> bool {
+pub(super) fn steep_step(m: &Move) -> bool {
     let (down, lateral) = (m.from.z - m.to.z, (m.to.x - m.from.x).hypot(m.to.y - m.from.y));
     m.arc.is_none() && m.kind != MoveKind::Rapid && down > 0.0 && lateral < STEEP * down
 }
@@ -119,6 +114,8 @@ pub struct PlungeChain {
     /// Highest stock seen under the current tiny-step steep run before the
     /// steps cut it away (#8576), so `0.009 mm` steps do not mask a 9 mm cut.
     steep_surface: Option<f64>,
+    /// Separate stair run kept beside `steep_*` so level treads never alter `main` verdicts (#8729).
+    pub(super) stair: StairRun,
 }
 
 impl PlungeChain {
@@ -150,8 +147,8 @@ impl PlungeChain {
     pub fn step(&mut self, m: &Move, tol: f64) -> bool {
         let straight = straight(m, tol);
         let down = m.from.z - m.to.z;
-        // One run of steep feeds (including tiny steps, #8576) is tracked together.
-        // A full straight plunge (`down > tol && straight`) or shallow/up/arc move resets it.
+        // One run of steep feeds (tiny steps #8576) is tracked together.
+        // A full straight plunge (`down > tol && straight`) or shallow/up/arc/level move resets it.
         let prev = *self;
         if !(straight && self.same(m, tol)) {
             *self = Self { xy: straight.then(|| Point2::new(m.from.x, m.from.y)), ..Self::default() };
@@ -163,6 +160,8 @@ impl PlungeChain {
         self.steep_down = if run { prev.steep_down + down } else { 0.0 };
         self.steep_lateral = if run { prev.steep_lateral + lat } else { 0.0 };
         self.steep_surface = prev.steep_surface.filter(|_| run);
+        self.stair = prev.stair;
+        self.stair.step(m, tol);
         plunges(m, tol)
     }
 
@@ -364,7 +363,7 @@ fn steep_meets(dex: &Dexel, m: &Move, cutter: &Cutter, tool: &PlungeTool, tol: f
 
 /// The highest stock that a tool tip at `z` over `q` takes under the disc of
 /// radius `d`, or `None` when it takes none deeper than `tol`.
-fn disc_top(dex: &Dexel, q: Point2, z: f64, d: f64, cutter: &Cutter, tol: f64) -> Option<f64> {
+pub(super) fn disc_top(dex: &Dexel, q: Point2, z: f64, d: f64, cutter: &Cutter, tol: f64) -> Option<f64> {
     let rr = d + dex.cell * 0.5;
     if window_clear(dex, q.x, q.y, q.x, q.y, rr, z, tol) {
         return None;
@@ -396,4 +395,4 @@ fn disc_top(dex: &Dexel, q: Point2, z: f64, d: f64, cutter: &Cutter, tol: f64) -
 
 #[cfg(test)]
 #[path = "nc_plunge_tests.rs"]
-mod tests;
+pub(super) mod tests;

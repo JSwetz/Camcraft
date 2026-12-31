@@ -29,6 +29,10 @@ tracing-subscriber = { workspace = true }
 egui = { workspace = true, optional = true }
 eframe = { workspace = true, optional = true }
 winit = { workspace = true, optional = true }
+# The look of CamCraft (#9456): the palettes and the fonts of SolidCraft. The
+# rev is the one of crates/ui and of [patch.crates-io] in the root Cargo.toml.
+solidcraft-look = { git = "https://github.com/tangency-labs/solidcraft", rev = "feb7a6ceaafe7c436fd439ac3932cfeb60b3b636", optional = true }
+solidcraft-theme = { git = "https://github.com/tangency-labs/solidcraft", rev = "feb7a6ceaafe7c436fd439ac3932cfeb60b3b636", optional = true }
 
 [features]
-window = ["dep:egui", "dep:eframe", "dep:winit"]
+window = ["dep:egui", "dep:eframe", "dep:winit", "dep:solidcraft-look", "dep:solidcraft-theme"]

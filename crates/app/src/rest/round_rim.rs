@@ -35,7 +35,7 @@ use super::super::copies::Seen;
 use super::{Bounds, Chain, Segment, bounds_in, carried_body};
 use crate::geometry::{Point3, transform_point};
 use crate::stock::StockShape;
-use crate::stock_sim::{CarryTurn, Columns, Dexel};
+use crate::stock_sim::{CarryTurn, Columns, Dexel, TiltRead};
 
 /// A facet of the top is level within this (mm).
 const LEVEL: f64 = 1e-6;
@@ -94,10 +94,11 @@ fn rim(world: &World, chain: &Chain, (b0, b1): Bounds) -> Bounds {
 }
 
 /// The bounds that the columns have of the uncut stock: the chain without its
-/// cuts, on the same lattice. Without them no side counts as cut back.
+/// cuts, on the same lattice. Without them no side counts as cut back. The exact read
+/// (#9351) ends further inside the rim than the covering one, so it moves more sides out.
 fn seen(world: &World, chain: &Chain, min_r: f64, block: Bounds) -> Bounds {
     let segments = chain.segments.iter().map(|s| Segment { setup: s.setup.clone(), turn: s.turn, ops: Vec::new() }).collect();
-    let whole = carried_body(world, &Chain { segments }, min_r, false);
+    let whole = carried_body(world, &Chain { segments }, min_r, false, TiltRead::Exact);
     let (far, near) = (Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY), Point3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY));
     whole.ok().and_then(|b| bounds_in(&b.dex, block)).unwrap_or((far, near))
 }
@@ -109,16 +110,19 @@ fn seen(world: &World, chain: &Chain, min_r: f64, block: Bounds) -> Bounds {
 pub(super) fn bounds(world: &World, chain: &Chain, copies: &[Seen], dex: &Dexel, held: Option<Bounds>, min_r: f64, block: Bounds) -> Option<Bounds> {
     let body = bounds_in(dex, block)?;
     let cell = Columns::of_grid(dex).cell();
-    let cut = |rim: Bounds| held.map(|h| cut_side::out(body, h, cell * 0.5, rim));
-    let Some(shape) = rimmed(world, chain) else { return Some(cut(block).unwrap_or(body)) };
+    let cut = |body: Bounds, rim: Bounds| held.map(|h| cut_side::out(body, h, cell * 0.5, rim));
+    let Some(shape) = rimmed(world, chain) else { return Some(cut(body, block).unwrap_or(body)) };
     let Some(facets) = facets(world, chain) else { return Some(block) };
     let rim = rim(world, chain, block);
+    // #9351: the covering read goes up to two cells past the metal, and no metal stands past the rim.
+    let (lo, hi) = cut_side::shared(body, rim);
+    let body = (Point3 { z: body.0.z, ..lo }, hi);
     let level = facets.iter().any(|t| t.iter().all(|p| (p.z - rim.1.z).abs() < LEVEL));
     // No corner of a round or a box is sharp: there the columns end less than a cell inside the rim.
     let model = matches!(shape, StockShape::FromModel { .. });
     let seen = if model { seen(world, chain, min_r, block) } else { rim };
     let whole = to_rim(body, rim, seen, !level, cell);
-    let whole = cut(rim).map_or(whole, |c| cut_side::both(whole, c));
+    let whole = cut(body, rim).map_or(whole, |c| cut_side::both(whole, c));
     Some(if model { unseen::reach(world, chain, copies, min_r, &facets, whole, block) } else { whole })
 }
 

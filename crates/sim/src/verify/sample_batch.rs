@@ -2,12 +2,12 @@
 
 use super::band_read::{self, Slot};
 use super::disc_index::{Disc, DiscIndex};
-use super::laws::{boundary_samples, dist2_seg};
+use super::laws::boundary_samples;
 use super::reach::ReachStats;
 use super::reach_points::{reach_cut, reach_points, reach_step};
 use super::rest::Rest;
 use super::slice_index::IndexedSlice;
-use super::types::{VerifyContext, Warning};
+use super::types::{Mode, VerifyContext, Warning};
 use super::upright::is_upright;
 use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::Point2;
@@ -82,8 +82,10 @@ pub(super) fn judge(
     // through the exact edge index (`IndexedSlice::contains` is
     // `Region::contains`, bit for bit): a query reads the edges near its Y.
     let region = IndexedSlice::new(cx.region.clone());
+    // #9814: the region of an Engrave is a line of the stock, so what stands outside is stock too.
+    let edge_is_part = cx.mode != Mode::Engrave;
     let part_at = |q: Point2| -> bool {
-        !region.contains(q)
+        edge_is_part && !region.contains(q)
             || deepest_island
                 .as_ref()
                 .and_then(|o| o.as_ref())
@@ -353,19 +355,19 @@ fn scan_plane(
     let mut column = None;
     for &q in samples {
         // #7104: a bucket read is paid only by a sample some disc box holds.
-        if index.cover(q, &mut near) {
+        if index.reads_buckets(q) {
+            // #9327: a sample outside the stock meets no material, whatever
+            // discs lie over it. Most reads were of such samples.
+            if !in_stock(q) {
+                continue;
+            }
             stats.bucket_reads += 1;
-            stats.boxed_samples += usize::from(near.len() > index.unbounded());
+            #[cfg(test)]
+            { stats.boxed_samples += usize::from(index.in_box(q)) }
         }
+        stats.sample_tests += index.reach(q, &mut near);
         for d in near.iter().filter_map(|&k| index.disc(k)) {
-            if (0..d.slot).any(|s| hits[d.mov].groups[d.group][s].is_part()) {
-                continue;
-            }
-            if hits[d.mov].groups[d.group][d.slot].is_part() {
-                continue;
-            }
-            stats.sample_tests += 1;
-            if dist2_seg(q, d.pc, d.pc) > d.r2 || dist2_seg(q, d.tip, d.tip) <= d.kerf2 {
+            if (0..=d.slot).any(|s| hits[d.mov].groups[d.group][s].is_part()) {
                 continue;
             }
             let Some((steps, part)) = column.get_or_insert_with(|| {

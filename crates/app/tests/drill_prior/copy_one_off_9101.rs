@@ -16,7 +16,7 @@
 
 use camcraft_app::commands::{
     ActivateSetup, AddTool, CreateOperation, CreatePatternFolder, CreateSetup, EditPatternFolder, GenerateOperation, History,
-    ImportModel, PatternEdit, SetPatternInstanceEnabled, SetSetupStockSource, SetStock, TagFixture,
+    ImportModel, MarkOperationReviewed, PatternEdit, SetPatternInstanceEnabled, SetSetupStockSource, SetStock, TagFixture,
 };
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::fixture_carried::carried_fixture_problems;
@@ -313,6 +313,8 @@ fn a_later_setup_takes_over_the_stock_that_copy_1_did_not_cut() {
     job.setup2();
     job.history.execute(&job.world, ImportModel::from_mesh("Jaw", cube(Point3::new(-5.0, -5.0, 26.0), Point3::new(5.0, 5.0, 29.0))));
     job.history.execute(&job.world, TagFixture::new(&job.world, "Jaw", Some("Setup2")).expect("jaw"));
+    // #10060: the jaw stands in the top that Face1 cuts, so its tag asks one time.
+    job.history.execute(&job.world, MarkOperationReviewed::new(&job.world, "Face1").expect("review of the tag"));
     job.drill_from(40.0);
     let top = |job: &Job| held_stock::box_to_hold(&job.world, Some("Setup2"), "the vise to").expect("held").max.z;
     let incoming = |job: &Job| setup_stock::incoming(&job.world, "Setup2").expect("incoming").max[2];

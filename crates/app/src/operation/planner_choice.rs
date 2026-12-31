@@ -85,7 +85,12 @@ impl Planner {
     /// The effective engine: the variable wins when set.
     #[must_use]
     pub fn engine(self) -> PlannerEngine {
-        effective_engine(self.env, self.v2)
+        let engine = effective_engine(self.env, self.v2);
+        if engine == PlannerEngine::New {
+            // The kernel works in CamCraft only: it hears here that this is CamCraft.
+            camcraft_motion::pathkernel::host::enter();
+        }
+        engine
     }
 
     /// The V2 planner plans `params` on this planner (#8181): the engine is

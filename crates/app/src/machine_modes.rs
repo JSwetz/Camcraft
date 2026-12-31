@@ -107,7 +107,8 @@ pub fn switch_findings(world: &World, kind: Kind, target: Option<&str>) -> Switc
         };
         let setup_name = op.setup.as_deref();
         let changes = match target {
-            Some(t) => setup_name == Some(t),
+            // An operation with no setup name belongs to the first setup (`setup::effective`).
+            Some(t) => crate::setup::effective(world, setup_name).as_deref() == Some(t),
             None => crate::setup_mount::own_machine(world, setup_name).is_none(),
         };
         if !changes {

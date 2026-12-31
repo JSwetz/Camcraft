@@ -179,6 +179,10 @@ pub fn decode_block(parsed: &ParsedLine, options: &crate::types::ParseOptions) -
     }
     for w in &parsed.words {
         match w.letter {
+            // #2224: read for a continuous A axis only; `apply_g` refuses it by name.
+            'G' if options.continuous_a && w.value == 93.0 => {
+                set_group(line, "Group 5 (feed mode)", &mut b.feed_mode, FeedMode::InverseTime)?;
+            }
             'G' => apply_g(line, &mut b, w, &options.dialect)?,
             'M' => apply_m(line, &mut b, w, &options.passive_m)?,
             'X' => set_unique(line, 'X', &mut b.x, w.value)?,
@@ -199,7 +203,7 @@ pub fn decode_block(parsed: &ParsedLine, options: &crate::types::ParseOptions) -
             'H' => set_unique_int(line, 'H', &mut b.h, w)?,
             'L' => set_unique_int(line, 'L', &mut b.l, w)?,
             'A' if options.indexed_a.is_some() => set_unique(line, 'A', &mut b.a, w.value)?,
-            'A' | 'B' | 'C' => {
+            'A'..='C' => {
                 return Err(GcodeError::UnsupportedCode {
                     line,
                     code: w.raw.clone(),

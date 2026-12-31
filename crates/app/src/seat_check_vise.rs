@@ -137,11 +137,11 @@ fn floors(s: &Scene, but: &Steel) -> Vec<(Plan, Foot)> {
 
 /// How far the faces `on` stand inside the jaws at `jaws`, on each side:
 /// positive when the jaw does not touch.
-fn gaps(jaws: Range, on: Range) -> (f64, f64) {
+pub(super) fn gaps(jaws: Range, on: Range) -> (f64, f64) {
     (on.0 - jaws.0, jaws.1 - on.1)
 }
 
-fn touches(g: (f64, f64), tol: f64) -> bool {
+pub(super) fn touches(g: (f64, f64), tol: f64) -> bool {
     g.0.abs() <= tol && g.1.abs() <= tol
 }
 
@@ -177,12 +177,19 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
         Err(why) => return seen(Some(unread(f, why)), false),
     }
 
-    let shims = shims::between(s, v, p, &plan);
-    let on_top = shims::highest(&shims);
-    let soft = super::soft::in_the_jaws(s, v, p, &plan);
+    let soft = super::soft::in_the_jaws(&s.tagged, v, p, &plan);
+    let shims = super::soft::shims_between(&s.tagged, Some(s), v, p, &plan, &soft);
     if !soft.is_empty() {
-        return seen(super::soft::judge(s, v, p, &plan, &shims, &soft), false);
+        return seen(super::soft::judge(s, v, p, &plan, shims, &soft), false);
     }
+    // #9674, #9721: the plain vise reads a block by its footprint over the
+    // whole contact class: `between` keeps a block only where it meets the
+    // vise in height and reaches a jaw steel band, the opening, or stock over
+    // it, and `highest` keeps the non-carriers out of the seat by the same
+    // reading. The centre rule of #9669 (BLOCKER 3) was the stopgap until
+    // this push; the seat no longer reads it (the hold facts still do, in
+    // `shims::in_the_seat`).
+    let on_top = shims::highest(&shims);
     let under = on_top.first().map_or(0.0, |t| t.height);
     // Where the vise floor goes: the part comes down on the floor or on the
     // parallels, and what then stands between the jaws can be another section.
@@ -207,9 +214,14 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
     }
     let up = to - floor;
     let side = gaps(jaws, on);
-    let loose: Vec<&Shim> = shims.iter().filter(|t| t.over.abs() > TOL || t.across()).collect();
+    // #9721 review, SHOULD-FIX: a block that carries nothing says nothing of
+    // its floor: a stop that stands beside the stock is no finding. Only a
+    // block that carries stock, or a pair that runs across the jaws, is
+    // loose.
+    let loose: Vec<&Shim> = shims.iter().filter(|t| (t.carries && t.over.abs() > TOL) || t.across()).collect();
     // #9447: a pair whose bar stands in a jaw steel cannot carry the part
-    // where it is. It is a hold, and the text names the pair.
+    // where it is. It is a hold, and the text names the pair. #9674: a block
+    // that stands in a jaw steel is named the same way.
     let in_jaw: Vec<(&Shim, f64)> = shims.iter().filter(|t| t.jaw > TOL).map(|t| (t, t.jaw)).collect();
     let tol = s.held.tol;
     if up.abs() <= tol && touches(side, tol) && loose.is_empty() && in_jaw.is_empty() {
@@ -236,7 +248,8 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
         });
     }
     for (t, deep) in &in_jaw {
-        what.push(format!("the parallels '{}' stand {deep:.3} mm in a jaw", t.steel.name));
+        let verb = if matches!(t.kind, Kind::Bars { .. }) { "stand" } else { "stands" };
+        what.push(format!("the {} '{}' {verb} {deep:.3} mm in a jaw", t.word(), t.steel.name));
     }
     let (off, into) = (side.0.max(side.1), -side.0.min(side.1));
     if off > tol {
@@ -246,17 +259,22 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
         what.push(format!("a jaw stands {into:.3} mm in the stock"));
     }
     f.what = what.join(", ");
+    f.in_jaw = in_jaw.iter().map(|(t, _)| t.steel.name.clone()).collect();
     f.up = if up.abs() > tol { up } else { 0.0 };
 
     // The word that the part hangs: a gap under it, and jaws that touch it
     // where they stand now.
     let now = s.held.faces(&plan, (floor, floor + reach), wide).ok().flatten();
-    // A pair in a jaw is never covered by the word that the part hangs: the
-    // hold on the pair stands whatever the user says of the height (#9447).
+    // A pair or a block in a jaw is never covered by the word that the part
+    // hangs: the hold on it stands whatever the user says of the height
+    // (#9447, #9674).
     if up > tol && loose.is_empty() && in_jaw.is_empty() && let Some(now) = now.filter(|n| touches(gaps(jaws, *n), tol)) {
         let mut key = vec![now.0, now.1, reach, p.opening, p.jaw_width, under];
-        key.extend(shims.iter().flat_map(Shim::sizes));
-        let steel: Vec<&Steel> = std::iter::once(v).chain(shims.iter().map(|t| t.steel)).collect();
+        // #9721 review of the rework, SHOULD-FIX: only the blocks that can
+        // carry the part go into the key and its steel, so a stop that lies
+        // beside the part no longer changes the saved word of the hang.
+        key.extend(shims.iter().filter(|t| t.carries).flat_map(Shim::sizes));
+        let steel: Vec<&Steel> = std::iter::once(v).chain(shims.iter().filter(|t| t.carries).map(|t| t.steel)).collect();
         f.hang = Some(s.hang(key, &steel));
     }
     steps(&mut f, v, p, &plan, &shims, on, (to, touches(side, tol)));
@@ -267,6 +285,17 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
     };
     if let Err(why) = seat {
         f.refusal = Some(why);
+    }
+    // #9721 review, point 5: a block that stands in a jaw steel cannot be
+    // seated again: no step moves the steel out of the jaw, so the seat is
+    // dead. The refusal wins over a seat error, and the finding seats nothing.
+    // The dead seat offers no step either: the move to the floor height would
+    // drive the block deeper into the jaw steel, and the jaws can not close
+    // after it either. First the block, then the height - the seat check says
+    // it again once the block stands between the jaws.
+    if in_jaw.iter().any(|(t, _)| matches!(t.kind, Kind::Block { .. })) {
+        f.refusal = Some("stand the block between the jaws".into());
+        f.steps.clear();
     }
     seen(s.unless_said(f, v), false)
 }
@@ -360,7 +389,7 @@ fn steps(f: &mut Finding, v: &Steel, p: &ViseParams, plan: &Plan, shims: &[Shim]
                 let bar = |side: f64| (around(x, rails.length), around(y + side * 0.5 * (gap + rails.thickness), rails.thickness));
                 vec![bar(-1.0), bar(1.0)]
             }
-            Kind::Block { plan: q, foot } => {
+            Kind::Block { plan: Some(q), foot } => {
                 let corners = [(foot.0.0, foot.1.0), (foot.0.0, foot.1.1), (foot.0.1, foot.1.0), (foot.0.1, foot.1.1)]
                     .map(|(u, w)| q.world(u, w))
                     .map(|(wx, wy)| plan.local(wx, wy));
@@ -370,9 +399,21 @@ fn steps(f: &mut Finding, v: &Steel, p: &ViseParams, plan: &Plan, shims: &[Shim]
                 }
                 vec![((a0, a1), (b0, b1))]
             }
+            // A block that carries nothing has no plan of its own (tilted, or
+            // upside down): it keeps no feet in the vise plan, and its origin
+            // is over the part, so a Move step would drive its steel into the
+            // vise base (#9721 review, BLOCKER 2). It is not seated: it keeps
+            // its drawn place.
+            Kind::Block { plan: None, .. } => Vec::new(),
         };
         after.push((moves, feet, t));
-        f.steps.push(Step::Move(t.steel.name.clone(), pose));
+        // #9721 review, BLOCKER 2: a block that carries nothing must not move
+        // either. The seat never makes a job that posts where the block was
+        // held before with it in another place.
+        let seats_it = t.carries && !matches!(t.kind, Kind::Block { plan: None, .. });
+        if seats_it {
+            f.steps.push(Step::Move(t.steel.name.clone(), pose));
+        }
     }
     // Two pieces that would stand in one place after the seat: the seat
     // refuses by name, and the word names the two pieces (#9461).

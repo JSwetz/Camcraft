@@ -19,7 +19,7 @@ use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 
-use crate::state::{CommandKind, SetupPage, State, TreeMenuTarget};
+use crate::state::{CommandKind, State, TreeMenuTarget};
 
 use super::browser_tree::{Leaf, browser_rows};
 use super::fixture_menu::menu_rows;
@@ -126,9 +126,9 @@ fn use_as_fixture_binds_to_the_active_setup_and_fixtures_offers_import() {
         ["Fixtures", "Import fixture…", "Save fixture to library…", "Insert from library…", "Add built-in vise…", "Add accessory…", "Add fixture plate…"]
     );
     assert!(matches!(rows[1].1, Some(CommandKind::ImportFixtureDialog)));
-    // The Fixtures node the menu anchors on stands in the tree.
+    // They are a submenu of the setup's node.
     let (_, leaves) = browser_rows(&state);
-    assert!(leaves.contains(&Leaf::Page("Setup1".into(), SetupPage::Fixtures)));
+    assert!(leaves.contains(&Leaf::Setup("Setup1".into())));
     // A row whose model is gone offers nothing (the menu closes).
     assert!(menu_rows(&state, &TreeMenuTarget::Model { name: "Gone".into(), row: 0 }).is_empty());
 }
@@ -212,19 +212,17 @@ fn each_fixture_row_says_mesh_or_box_only_and_why() {
     mark(&mut state, "Open");
     let (rows, leaves) = browser_rows(&state);
     let suffix = |name: &str| {
-        // The Fixtures child (depth 2 under the implicit setup), not the
-        // Models row of the same name.
         rows.iter()
             .zip(&leaves)
-            .find(|(r, l)| **l == Leaf::Model(name.into()) && r.depth == 2)
+            .find(|(_, l)| **l == Leaf::Model(name.into()))
             .map(|(r, _)| r.suffix.clone())
     };
-    assert_eq!(suffix("Closed").as_deref(), Some("mesh"));
-    assert_eq!(suffix("Open").as_deref(), Some("box only"));
+    assert_eq!(suffix("Closed").as_deref(), Some("(fixture) mesh"));
+    assert_eq!(suffix("Open").as_deref(), Some("(fixture) box only"));
     state.hidden_models.push("Open".into());
     let (rows, leaves) = browser_rows(&state);
-    let hidden = rows.iter().zip(&leaves).find(|(r, l)| **l == Leaf::Model("Open".into()) && r.depth == 2);
-    assert_eq!(hidden.map(|(r, _)| r.suffix.as_str()), Some("box only (hidden)"));
+    let hidden = rows.iter().zip(&leaves).find(|(_, l)| **l == Leaf::Model("Open".into()));
+    assert_eq!(hidden.map(|(r, _)| r.suffix.as_str()), Some("(fixture) box only (hidden)"));
 }
 
 /// #6185: the row says only "box only"; the reason is a row of the Issues
@@ -251,8 +249,8 @@ fn a_box_only_fixture_has_its_reason_in_the_issues_card() {
     assert!(found[0].cause.starts_with("Open is ") && found[0].cause.contains(&detail), "{}", found[0].cause);
     // The row has none of it.
     let (rows, leaves) = browser_rows(&state);
-    let row = rows.iter().zip(&leaves).find(|(r, l)| **l == Leaf::Model("Open".into()) && r.depth == 2).map(|(r, _)| r.suffix.clone());
-    assert_eq!(row.as_deref(), Some("box only"));
+    let row = rows.iter().zip(&leaves).find(|(_, l)| **l == Leaf::Model("Open".into())).map(|(r, _)| r.suffix.clone());
+    assert_eq!(row.as_deref(), Some("(fixture) box only"));
 }
 
 /// A face pass with one jaw reaching 1 mm into its low-y edge.
@@ -340,9 +338,11 @@ fn the_fixtures_page_shows_the_state_word_and_the_card_the_reason() {
     mark(&mut state, "OpenVise");
     let mut harness = crate::egui_app::test_harness::Harness::builder()
         .with_size(egui::Vec2::new(700.0, 400.0))
-        .build_ui_state(|ui, st: &mut State| super::pages::fixtures_section(ui, st, None), state);
+        .build_ui_state(|ui, st: &mut State| super::fixtures_page::fixtures_section(ui, st, None), state);
     harness.run();
     let reason = "the fixture mesh is not closed";
+    harness.get_by_label(super::fixture_rows::CHECK).click();
+    harness.run_steps(3);
     harness.get_by_label("Collision: box only");
     assert!(harness.query_by_label_contains(reason).is_none(), "no reason on the page");
     // #6185: no reason is lost: the Issues card has it.

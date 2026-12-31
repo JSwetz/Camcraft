@@ -229,20 +229,10 @@ impl Body {
                 }
             }
             if mlo.is_finite() && mhi.is_finite() {
-                let (lo, hi) = match prior.as_deref().filter(|h| h.is_uncut()) {
-                    Some(h) => (
-                        Point3::new(
-                            h.lo.x.max(mlo.x),
-                            h.lo.y.max(mlo.y),
-                            if h.lo.z.is_finite() { h.lo.z.max(mlo.z) } else { mlo.z },
-                        ),
-                        Point3::new(h.hi.x.min(mhi.x), h.hi.y.min(mhi.y), h.hi.z.min(mhi.z)),
-                    ),
-                    None => (mlo, mhi),
-                };
-                dex.history = Some(std::sync::Arc::new(super::carry_history::History::with_mesh(
-                    lo,
-                    hi,
+                dex.history = Some(std::sync::Arc::new(super::carry_history::History::attach_mesh(
+                    prior,
+                    mlo,
+                    mhi,
                     dex.cell,
                     std::sync::Arc::new(mesh),
                 )));

@@ -30,6 +30,7 @@ mod avoid;
 #[cfg(test)]
 mod avoid_tests;
 mod curv;
+mod curve_leave;
 mod curve_links;
 mod curve_walk;
 pub mod deburr_axis;
@@ -195,7 +196,7 @@ mod twist;
 
 pub use avoid::Shank;
 pub use contour5d::{contour5d, contour5d_seamed};
-pub use curve::{contour_curve, CurveParams};
+pub use curve::{contour_curve, contour_curve_in, CurveParams, LeaveStock};
 pub use deburr_axis::{multiaxis_deburr, multiaxis_deburr_with_obstacles, AxisDeburrParams, MAX_TILT_CAP_DEG};
 pub use deburr_obstacle::{DeburrBand, DeburrObstacle};
 pub use deburr_params::{SteelBands, STEEL_BANDS_CAP};

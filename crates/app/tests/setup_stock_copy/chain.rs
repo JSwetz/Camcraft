@@ -28,14 +28,15 @@ struct Doc {
     dz: f64,
 }
 
-/// The user picks `source` for `setup`, also where it is the default.
+/// `source` is in force for `setup`. The user picks it, but not an own stock that is there without a pick: such a
+/// pick says that another part lies there (#9854), and then the height of the cut part holds the post.
 fn pick(world: &World, h: &mut History, setup: &str, source: StockSource) {
-    if setup_stock::stored(world, setup) == Some(source) {
+    let own = source == StockSource::Own && setup_stock::effective(world, setup) == Some(source);
+    if own || setup_stock::stored(world, setup) == Some(source) {
         return;
     }
     if setup_stock::effective(world, setup) == Some(source) {
-        let other = if source == StockSource::Own { StockSource::FromPrevious } else { StockSource::Own };
-        h.execute(world, SetSetupStockSource::new(world, setup, other).expect("the other source"));
+        h.execute(world, SetSetupStockSource::new(world, setup, StockSource::Own).expect("the other source"));
     }
     h.execute(world, SetSetupStockSource::new(world, setup, source).expect("the source"));
 }

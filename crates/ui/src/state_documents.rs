@@ -64,6 +64,7 @@ impl State {
     /// blank launch tab; otherwise keep the current document and show a new
     /// one beside it.
     pub(crate) fn new_document(&mut self) {
+        let dropped = self.dialog_dropped_note();
         self.post_jobs.stop();
         if self.reusable_blank() {
             // #6880: the blank installs through Open's one sequence (#6881).
@@ -75,6 +76,7 @@ impl State {
         self.doc_version = self.doc_version.saturating_add(1);
         self.home_page = None;
         self.start_new_document();
+        self.add_dropped_note(dropped);
     }
 
     /// Install a fully loaded `World`. It replaces an untouched blank tab, or

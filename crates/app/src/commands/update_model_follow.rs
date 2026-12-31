@@ -82,7 +82,7 @@ impl Follow {
         let held = crate::setup::operation_order(world)
             .into_iter()
             .filter_map(|(key, e)| {
-                let op = model::operation_of(world, &e)?;
+                let op = model::stored_operation_of(world, &e)?;
                 let holds =
                     stores::holds_face_pick(&op, name) || chains::holds_chain_pick(&op, name);
                 holds.then(|| {

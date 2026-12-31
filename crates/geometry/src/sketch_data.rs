@@ -17,7 +17,9 @@ use crate::drawing::{
     LayeredEntity as LayeredPrimitive, Unit, Units,
 };
 use crate::geo2d::Point2;
-use crate::sketch_chains::{ChainError, ChainOptions, DEFAULT_JOIN_TOLERANCE, SketchChains, chain};
+use crate::sketch_chains::{
+    ChainError, ChainOptions, DEFAULT_JOIN_TOLERANCE, SketchChains, chain,
+};
 use std::collections::BTreeSet;
 use std::f64::consts::{FRAC_PI_2, TAU};
 

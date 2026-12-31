@@ -73,6 +73,20 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     out
 }
 
+/// The button that seats a built-in vise at the stock (`SeatFixture`).
+pub(crate) const PUT_IN_VISE: &str = "Put the part in the vise";
+
+/// The words of the button of `fix`: a vise is named by what the user does with it.
+pub(crate) fn label(state: &State, fix: &Fix) -> &'static str {
+    use camcraft_app::{fixture, model};
+    let w = &state.world;
+    let vise = |n: &str| model::find_by_name(w, n).and_then(|e| fixture::def_of(w, &e)).is_some_and(|d| d.vise.is_some());
+    match fix {
+        Fix::SeatFixture(n) if vise(n) => PUT_IN_VISE,
+        _ => fix.label(),
+    }
+}
+
 /// The Fixture row of the Checks tab: a pass was judged against steel that
 /// stands in another place on the machine, or that nobody could judge.
 pub(crate) fn judged(state: &State, row: CheckRow) -> CheckRow {

@@ -86,19 +86,9 @@ pub(super) fn open_flyout(h: &mut H, title: &str, via: &str, (role, row): (Role,
     assert!(run_until(h, |h| h.query_by_role_and_label(role, row).is_some()), "{title} > {via} shows {row:?}");
 }
 
-/// Switch the panel `row` in the Panel setups window, as the user does.
+/// Switch the card or row `row` in the View menu, as the user does.
 pub(super) fn pick_panel(h: &mut H, row: &str) {
-    in_panel_setups(h, |h| h.get_by_role_and_label(Role::CheckBox, row).click());
-}
-
-/// Open the Panel setups window, do `act` in it, and close it.
-pub(super) fn in_panel_setups(h: &mut H, act: impl FnOnce(&mut H)) {
-    h.state_mut().state.panel_setups_open = true;
-    h.run_steps(4);
-    act(h);
-    h.run_steps(3);
-    h.state_mut().state.panel_setups_open = false;
-    h.run_steps(2);
+    super::view_menu::pick(h, row);
 }
 
 #[test]
@@ -155,4 +145,11 @@ fn opening_help_closes_the_file_popup() {
         "Help opens"
     );
     assert_eq!(tops(&h, Role::Button, "Quit"), before_quit, "File closes");
+}
+
+/// The control `label`, scrolled into the pane first.
+pub(super) fn scrolled<'h>(h: &'h mut H, label: &'h str) -> egui_kittest::Node<'h> {
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(4);
+    h.get_by_label(label)
 }

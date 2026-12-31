@@ -349,16 +349,24 @@ replaces a regular file.
 `camcraft-sim` is a stand-alone program. `camcraft-sim check` reads a posted
 G-code file back and judges it on the stock, the tools, the machine file and
 the fixtures, without a window. Its exit code is 0 when each check ran and
-passed (this needs `--start`), 1 for bad input, 2 when a check failed (each
-finding names its NC line) and 3 when a check was not judged.
+passed (this needs `--start`, and `--fixture` or `--no-fixture` when no
+`--job` is given), 1 for bad input, 2 when a check failed (each finding names
+its NC line) and 3 when a check was not judged.
 
 ```sh
 camcraft-sim check part.nc --stock -50,-50,-20,50,50,0 --tools T1=6 \
-    --dialect linuxcnc --start 0,0,25
+    --dialect linuxcnc --start 0,0,25 --no-fixture
 ```
 
 `--stock` and each `--fixture` take a box `x0,y0,z0,x1,y1,z1` in mm, in the
-frame of the program's first work offset. `--tools` maps each tool number
+frame of the program's first work offset. A `--fixture` box is a vise, a
+clamp or the table: the fixture law judges the tool, its shank and its holder
+against each box. `--no-fixture` states that nothing but the stock stands in
+the work area, and the fixture law then has nothing to judge. With neither
+of the two words the fixture law is named as not judged, and the exit code
+is 3: the check does not guess that the work area is clear.
+
+`--tools` maps each tool number
 to its diameter in mm, with optional words: `ball`, `probe`, `flute=<length>`,
 `shank=<diameter>x<length>` and `holder=<diameter>x<length>`, for example
 `T1=6,T2=10:ball,T3=8:flute=20:holder=40x50:shank=8x30,T4=6:probe`. The
@@ -385,6 +393,27 @@ stock grid; without it the cell comes from the smallest tool.
 axis, such as a clamp or a door: each one is kept and moves nothing. A
 code that the reader already knows (M0 to M9, M30, M88, M89) and M98 or
 M99 are refused.
+
+**The end of a cutter.** A tool of `--tools` states the end that it cuts
+with: `flat`, `ball`, `corner=<radius>` for a bull nose, or `point=<angle>`
+for a drill (the angle of its point in degrees), for example
+`T2=10:point=118,T3=12:corner=1`. The stock check cuts each tool with that
+end. A drill point and a bull corner leave material that a flat end removes,
+and a later move into that material is a finding. A tool that states no end
+is cut as a flat end, and a note names each such tool that the program uses.
+State the end of each tool: a stock with too little material hides a
+collision. A spot drill, and a chamfer mill with a sharp point, have the
+cone of a drill: state them with `point=`.
+
+State another tool that is not a cylinder with `form` and its largest
+diameter, for example `T2=10:form`: a chamfer mill with a flat tip, a tapered
+mill, a T-slot, keyseat or dovetail cutter. The check does not know what such
+a tool cuts. So its feeds do not cut the stock, the `stock` check names them as
+not judged, and the exit code is not 0. All the material stays for the moves
+after them. A later rapid into that material is a finding, also where the form
+tool removed it in truth: the check can report too much there, and never too
+little. The rapid that takes a form tool out of its own cut is reported for the
+same reason. The playback refuses a program with a `form` tool.
 
 **Straight plunges.** The `entry` check reads each straight feed down into
 the stock. It fails, by NC line, when the tool has no edge at its centre or
@@ -413,6 +442,21 @@ rapids before the plunge. A touch probe (`probe`) that feeds straight into
 material is named as not judged also, and needs no `center-cut` or `flute=`
 word.
 
+**The tool length compensation.** The check reads each Z of the program as
+the place of the tool tip. That is true while `G43 H<n>` is active with the
+number of the tool in the spindle, and after a `G28`, `G30` or `G53` move.
+Where a tool goes to another Z with the compensation off (no `G43`, or after
+`G49`), or with the H of another number, the `tool length` heading names the
+lines as not judged: the control does not add the length of that tool, and
+the tip is not where the check reads it. A move along X and Y before the
+`G43` block is not named. `--length-comp machine` states a machine that sets
+the tool length with no word of the program: a tool setter, a tool change
+macro that applies the length, a sender that measures each tool, or a work Z
+that is set with each tool. A Z with no `G43` is then read as the place of
+the tip, and a note says so. That is the default of the `grblhal`, `tinyg`
+and `carvera` dialects. `--length-comp program` states a control with a tool
+table, and it is the default of the other dialects.
+
 ### Check against a sim job
 
 ```sh
@@ -421,7 +465,8 @@ camcraft-sim check part.nc --job part-job --dialect linuxcnc --start 0,0,25
 ```
 
 With `--job` the stock, the tools, the fixtures and the work offset come from
-the sim job of one setup, so `--stock`, `--tools` and `--fixture` are refused.
+the sim job of one setup, so `--stock`, `--tools`, `--fixture` and
+`--no-fixture` are refused.
 `--job` also takes the `.cc` or `.camproj` project itself, with `--setup` when
 the project has several setups: the `camcraft-cli` in the same folder as
 `camcraft-sim` writes the job to a temporary folder, which is removed.
@@ -487,6 +532,16 @@ offset differs from the stock's in Y or Z is named as not judged in the stock
 check. A block that has an A word beside X, Y or Z, an arc word, a tool
 change, a plane, units or cutter compensation word, an arc or a canned cycle
 at an index other than 0, or any B or C word, is refused by line.
+
+**The generated machine model.** A machine file with no `urdf` gets a
+generated model: a block for each slide that states a `travel`, a table as
+large as the X and Y travel, and a cylinder for a head that states
+`body_diameter` and `body_length`. A part that states no such number gets no
+body, and a rotary part never gets one. The machine model check judges the
+bodies that the model has, and a contact between two of them fails by line.
+It names each part that has no body as not judged, and it then gives no
+pass: a contact with a part that is not in the model cannot be found. State
+the sizes in the machine file, or state a URDF model.
 
 **A URDF machine model.** `--machine <file.mch>` reads the machine file. When
 that file states `kinematics.default.urdf`, the machine model is built from

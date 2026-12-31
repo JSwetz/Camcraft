@@ -138,7 +138,7 @@ fn draft_of(h: &Harness<'static, State>) -> String {
 fn set_params(st: &mut State, edit: impl FnOnce(&mut OpParams)) {
     let mut params = st.op_ui.params.clone();
     edit(&mut params);
-    st.pending.push_back(CommandKind::DetectedHoles { name: "Op".into(), params, notes: Vec::new() });
+    st.pending.push_back(CommandKind::DetectedHoles { name: "Op".into(), params, notes: Vec::new(), page: Box::default() });
     st.drain_actions();
     st.sync_ops_ui();
 }

@@ -24,15 +24,12 @@ use super::report::Report;
 
 pub use stock::round_stock;
 
-/// What a job states beyond the T map.
+/// What a job states beyond the T map. The end of each cutter (a bull corner, a drill
+/// point) is in its `ToolSpec`, as for a T map (#9519).
 #[derive(Clone, Debug, Default)]
 pub struct Shapes {
     /// The stock is an upright cylinder that fills the stock box in X and Y.
     pub round: bool,
-    /// The corner radius of each bull nose.
-    pub corner: BTreeMap<u32, f64>,
-    /// The cotangent of the half point angle of each drill.
-    pub point: BTreeMap<u32, f64>,
     /// The tools whose record states no kind.
     pub untyped: Vec<u32>,
     /// The holder segments of each tool that states them, bottom-up.
@@ -77,6 +74,7 @@ pub(super) fn check_options(a: &Args, stock: bool, tools: bool) -> Result<(), St
         (stock, "--stock", "the job gives the stock"),
         (tools, "--tools", "the job gives the tools"),
         (!a.fixtures.is_empty(), "--fixture", "the job gives the workholding"),
+        (a.no_fixture, "--no-fixture", "the job gives the workholding"),
         (a.indexed_a.is_some(), "--indexed-a", "a sim job states no rotary work"),
     ] {
         if given {
@@ -215,16 +213,6 @@ impl Job {
             }
         }
         fixtures::check(self, program, r);
-    }
-
-    /// The corner radius of T`n` when it is a bull nose.
-    pub(crate) fn corner(&self, n: u32) -> Option<f64> {
-        self.shapes.corner.get(&n).copied()
-    }
-
-    /// The cotangent of the half point angle of T`n` when it is a drill.
-    pub(crate) fn point(&self, n: u32) -> Option<f64> {
-        self.shapes.point.get(&n).copied()
     }
 
     /// The stock box that a play seed can play.
