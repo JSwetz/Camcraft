@@ -9,8 +9,8 @@
 
 use camcraft_simview::check::report::Report;
 use camcraft_simview::viewer::{Job, Model};
-use camcraft_simview::window::Window;
-use egui::{Color32, Pos2, Rect, Shape, Theme};
+use camcraft_simview::window::{Window, look};
+use egui::{Color32, Id, Pos2, Rect, Shape, Theme};
 
 fn luminance(c: Color32) -> f64 {
     let linear = |v: u8| {
@@ -32,11 +32,12 @@ pub fn over(top: Color32, under: Color32) -> Color32 {
     Color32::from_rgb(mix(top.r(), under.r()), mix(top.g(), under.g()), mix(top.b(), under.b()))
 }
 
-/// A painted text, its colour and its ground.
+/// A painted text, its colour, its ground and the middle of its place.
 struct Painted {
     text: String,
     ink: Color32,
     ground: Color32,
+    at: Pos2,
 }
 
 /// The texts of `shapes` in paint order, each on the last filled rect under it.
@@ -51,7 +52,7 @@ fn painted(shape: &Shape, panel: Color32, grounds: &mut Vec<(Rect, Color32)>, ou
                 let text = t.galley.job.text[section.byte_range.start.0..section.byte_range.end.0].to_owned();
                 let own = if section.format.color == Color32::PLACEHOLDER { t.fallback_color } else { section.format.color };
                 let ink = over(t.override_text_color.unwrap_or(own).gamma_multiply(t.opacity_factor), ground);
-                out.push(Painted { text, ink, ground });
+                out.push(Painted { text, ink, ground, at });
             }
         }
         _ => {}
@@ -60,7 +61,13 @@ fn painted(shape: &Shape, panel: Color32, grounds: &mut Vec<(Rect, Color32)>, ou
 
 /// The texts of the window over `job`, after `select`, in `theme`.
 fn texts(theme: Theme, job: Job, select: Option<usize>) -> Vec<Painted> {
+    shown(theme, job, select).0
+}
+
+/// The same, with the context that drew them: it has the place of each row.
+fn shown(theme: Theme, job: Job, select: Option<usize>) -> (Vec<Painted>, egui::Context) {
     let ctx = egui::Context::default();
+    look::install(&ctx);
     ctx.set_theme(theme);
     let mut window = Window::new("part.nc".to_owned(), job);
     let mut frames = 0;
@@ -86,7 +93,7 @@ fn texts(theme: Theme, job: Job, select: Option<usize>) -> Vec<Painted> {
             let mut out = Vec::new();
             let mut grounds = Vec::new();
             full.shapes.iter().for_each(|s| painted(&s.shape, style.visuals.panel_fill, &mut grounds, &mut out));
-            return out;
+            return (out, ctx);
         }
     }
 }
@@ -106,6 +113,48 @@ fn each_kind() -> Report {
         r.fail("stock", &format!("line {line}: the rapid runs through material"));
     }
     r
+}
+
+/// Whether a text starts with `head`, and each text that does is in `ink`.
+fn each_in(all: &[Painted], head: &str, ink: Color32) -> bool {
+    let mut with = all.iter().filter(|p| p.text.starts_with(head)).peekable();
+    with.peek().is_some() && with.all(|p| p.ink == ink)
+}
+
+/// #9456: a contrast of 4.5:1 does not say which colour it is. Each kind has
+/// its colour of the look, and so has each text on a selected row.
+#[test]
+fn each_kind_and_each_selected_row_is_in_its_ink_of_the_look() {
+    for theme in [Theme::Light, Theme::Dark] {
+        let t = if theme == Theme::Dark { solidcraft_theme::Tokens::dark() } else { solidcraft_theme::Tokens::light() };
+        let plain = texts(theme, checked(each_kind()), None);
+        for (head, ink, name) in [
+            ("result: FAILED", t.form_error, "form_error"),
+            ("FAIL", t.form_error, "form_error"),
+            ("NOT JUDGED", t.surface_ink, "surface_ink"),
+            ("note", t.text_dim, "text_dim"),
+            ("PASS", t.text, "text"),
+        ] {
+            let seen: Vec<_> = plain.iter().filter(|p| p.text.starts_with(head)).map(|p| (&p.text, p.ink)).collect();
+            assert!(each_in(&plain, head, ink), "{theme:?}: {head:?} is not in {name} ({ink:?}): {seen:?}");
+        }
+        let mut unjudged = Report::default();
+        unjudged.not_judged("stock", "line 1: no stock");
+        assert!(each_in(&texts(theme, checked(unjudged), None), "result: NOT JUDGED", t.surface_ink), "{theme:?}: the result");
+        // Finding 3 is the first FAIL: its row and its NC line are selected.
+        let (selected, ctx) = shown(theme, checked(each_kind()), Some(3));
+        let place = |id: Id| ctx.read_response(id).unwrap_or_else(|| panic!("{theme:?}: a selected row is not drawn")).rect;
+        let rows = [place(Id::unique(("sim-finding", 3_usize))), place(Id::unique(("sim-line", 3_usize)))];
+        // A text is on a selected row by its place, not by its ground: with a
+        // ground of another colour the ink is still measured.
+        let on_row: Vec<_> = selected.iter().filter(|p| rows.iter().any(|row| row.contains(p.at))).collect();
+        for head in ["FAIL  stock  (line 3)", "line 3: the rapid", "G1 X3"] {
+            assert!(on_row.iter().any(|p| p.text.starts_with(head)), "{theme:?}: {head:?} is not on a selected row");
+        }
+        for p in on_row {
+            assert_eq!((p.ink, p.ground), (t.selected_ink, t.accent_soft), "{theme:?}: the ink and the ground of {:?} on a selected row", p.text);
+        }
+    }
 }
 
 #[test]
@@ -152,7 +201,9 @@ fn each_text_of_the_window_reads_in_both_themes() {
         ] {
             assert!(all.iter().any(|p| p.text.contains(want)), "{theme:?}: {want:?} is not painted");
         }
-        let selection = theme.default_visuals().selection.bg_fill;
+        let t = if theme == Theme::Dark { solidcraft_theme::Tokens::dark() } else { solidcraft_theme::Tokens::light() };
+        let selection = t.accent_soft;
+        assert!(all.iter().any(|p| p.ground == t.panel), "{theme:?}: no text on the panel of the look is measured");
         assert!(all.iter().any(|p| p.ground == selection), "{theme:?}: no text on a selected row is measured");
         for p in &all {
             let read = ratio(p.ink, p.ground);

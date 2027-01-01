@@ -8,7 +8,9 @@
 
 use super::tests::{circle, params};
 use super::*;
+use crate::cl::{Move, MoveKind};
 use crate::geo2d::Loop as Ring;
+use crate::geometry::Point3;
 use crate::quality::{QualitySpec, measure, rest_area, stock_for};
 
 /// A rectangle with its centre at (`x`, 0), half sizes `a` and `b`, and
@@ -95,8 +97,49 @@ fn an_overlap_with_an_island_and_a_lost_circle_are_seen() {
     islands_check::covers(&areas, &path, -2.0).expect("the whole path");
     // The island one millimetre larger than the one that was planned.
     let larger = islands::Areas::new(&pocket(circle(0.0, 20.0), vec![circle(3.0, 7.0)]), 3.0).expect("areas");
-    let e = islands_check::covers(&larger, &path, -2.0).expect_err("cuts the island").to_string();
+    islands_check::within(&areas, &path, 0.0).expect("off the island");
+    let e = islands_check::within(&larger, &path, 0.0).expect_err("cuts the island").to_string();
     assert!(e.contains("into a wall or an island"), "{e}");
+}
+
+/// A straight move from one side of an island to the other has its two ends
+/// in the cleared pocket (#8874).
+#[test]
+fn a_straight_move_through_an_island_is_refused() {
+    let walls = pocket(circle(0.0, 20.0), vec![circle(3.0, 6.0)]);
+    let path = pocket_v2(&fine(), &walls, &CornerRelief::default()).expect("plans");
+    let areas = islands::Areas::new(&walls, 3.0).expect("areas");
+    islands_check::within(&areas, &path, 0.0).expect("the whole path");
+    let (one, other) = (Point3::new(14.537, 4.456, -2.0), Point3::new(-8.537, -4.456, -2.0));
+    let last = path.moves.iter().rposition(|m| m.kind == MoveKind::Feed && (m.to.z + 2.0).abs() < 1e-9).expect("a cut");
+    // A rapid goes through the island as a feed does, and the island stands
+    // to the top of the pocket: only a move above it is clear.
+    for (kind, up, through) in [(MoveKind::Feed, 0.0, true), (MoveKind::Rapid, 0.0, true), (MoveKind::Feed, 1.0, true), (MoveKind::Rapid, 1.0, true), (MoveKind::Rapid, 2.0, false)] {
+        let at = |q: Point3| Point3::new(q.x, q.y, q.z + up);
+        let line = |from, to| Move { kind, from: at(from), to: at(to), feed: (kind == MoveKind::Feed).then_some(100.0), arc: None, axis: None, rotary: None };
+        let mut path = path.clone();
+        path.moves.splice(last + 1..last + 1, [line(one, other), line(other, one)]);
+        let e = islands_check::within(&areas, &path, 0.0).err().map(|e| e.to_string()).unwrap_or_default();
+        assert_eq!(e.contains("into a wall or an island"), through, "{kind:?} {up}: {e}");
+    }
+}
+
+/// Review of #8936: the ends of the chords of a long arc are off the island,
+/// and the arc goes a few hundredths of a millimetre into it.
+#[test]
+fn a_flat_arc_that_grazes_an_island_is_refused() {
+    let areas = islands::Areas::new(&pocket(circle(0.0, 20.0), vec![circle(3.0, 1.0)]), 3.0).expect("areas");
+    // A tool of 3 mm goes past the island at 4 mm from its centre. The arc of
+    // radius 1000 mm is lowest at X 3, where it is `gap` nearer.
+    for (gap, hits) in [(0.03, true), (-0.03, false)] {
+        let (rad, half) = (1000.0_f64, 0.5 * 0.95 * (8.0_f64 * 1000.0 * 0.001).sqrt());
+        let low = 4.0 - gap;
+        let end = low + rad - (rad * rad - half * half).sqrt();
+        let mut b = crate::cl::PathBuilder::new(Point3::new(3.0 - half, end, -2.0));
+        b.push_arc(MoveKind::Feed, Point3::new(3.0 + half, end, -2.0), Some(100.0), Point2::new(3.0, low + rad), true);
+        let got = islands_check::within(&areas, &b.finish(), 0.0);
+        assert_eq!(got.is_err(), hits, "{gap}: {got:?}");
+    }
 }
 
 /// What no circle clears in the limit is refused by name and place.

@@ -22,6 +22,13 @@
 //!   against its own declared stock, so the material is not lost. A block that
 //!   goes under the bounds of the carried stock is still held. That judgement
 //!   reads material there now (#9199), and this hold stays as the stricter one.
+//! - **The stock is followed to where the simulation starts it** (#9226). The
+//!   carry can start on an unedited copy, and the simulation can carry the stock
+//!   of an earlier setup past that copy. The copy can be old and taller, so the
+//!   blocks are compared with that earlier stock too. A block that the user
+//!   stated ends the walk when it differs from the block of the setup directly
+//!   before it: the later setups are judged on it. The simulation goes past the
+//!   same block stated again, so that one is compared as a middle block.
 //! - **The document is read, not a cached path.** A block that is made larger
 //!   after the path was made holds the post too, and no stamp is necessary.
 //!
@@ -32,12 +39,15 @@ use flecs_ecs::prelude::World;
 
 use crate::geometry::{Point3, Triangle, transform_point};
 use crate::model;
+use crate::operation::READ_AS_OUTER_BOX;
+use crate::rest::Past;
 use crate::setup;
 use crate::setup_align;
 use crate::setup_relative::transform_between;
 use crate::setup_stock::{self, StockSource};
-use crate::setup_stock_copy::{missing, program_setups};
+use crate::setup_stock_copy::{missing, program_setups, same_block_before, stands_on};
 use crate::stock::StockShape;
+use crate::stock_sim::route;
 
 /// The slack of two bottoms, mm: over the noise of a turned block.
 const BOTTOM_TOL: f64 = 1e-5;
@@ -48,46 +58,101 @@ const BOTTOM_TOL: f64 = 1e-5;
 pub(crate) fn program_problems(world: &World) -> Vec<String> {
     let mut named: Vec<String> = Vec::new();
     let mut out = Vec::new();
-    for (user, _) in program_setups(world) {
-        let Some((origin, between)) = way_back(world, &user) else { continue };
-        for mid in between {
-            if named.contains(&mid)
-                || !setup_stock::has_declared_stock(world, Some(&mid))
-                || declares_all_of(world, &origin, &mid, &user)
-            {
-                continue;
+    for (user, cuts) in program_setups(world) {
+        if setup_stock::effective(world, &user) != Some(StockSource::FromPrevious) {
+            continue;
+        }
+        let origins = origins(world, &user, &cuts);
+        for origin in &origins {
+            for mid in between(world, origin, &user) {
+                if named.contains(&mid) || !setup_stock::has_declared_stock(world, Some(&mid)) {
+                    continue;
+                }
+                if let Some(line) = lost(world, origin, &mid, &user) {
+                    out.push(line);
+                    named.push(mid);
+                }
             }
-            let what = match past(world, &origin, &mid, &user) {
-                Ok(None) => continue,
-                Ok(Some(what)) => format!("declares a stock that {what}"),
-                Err(why) => format!("declares a stock that cannot be compared with it ({why})"),
-            };
-            out.push(format!(
-                "setup '{user}' takes the stock of setup '{origin}' through setup '{mid}', and setup '{mid}' {what} - \
-                 that material is not carried into '{user}', so a move there can go into material that no check sees: \
-                 set the stock of '{mid}' to the stock that it takes, or set the stock of '{origin}' to the full block"
-            ));
-            named.push(mid);
         }
     }
     out
 }
 
-/// The setup whose stock is carried into `user`, and the setups between the
-/// two, the nearest one first. `None` when `user` starts from its own stock.
-fn way_back(world: &World, user: &str) -> Option<(String, Vec<String>)> {
-    let takes = |s: &str| setup_stock::effective(world, s) == Some(StockSource::FromPrevious);
-    if !takes(user) {
+/// The setups on whose stock the piece in `user` can start: where its carry
+/// starts, and where the simulation starts it with each list of `cuts`.
+fn origins(world: &World, user: &str, cuts: &[Vec<String>; 2]) -> Vec<String> {
+    let mut origins = vec![stands_on(world, user)];
+    for cut in cuts {
+        let from = simulated_from(world, user, cut);
+        if !origins.contains(&from) {
+            origins.push(from);
+        }
+    }
+    origins
+}
+
+/// The setups that the stock passes on its way into `user`, which takes it from
+/// the setup before (#9399): each one between an origin of it and `user`.
+pub(crate) fn passed(world: &World, user: &str, cuts: &[Vec<String>; 2]) -> Vec<String> {
+    origins(world, user, cuts).iter().flat_map(|origin| between(world, origin, user)).collect()
+}
+
+/// The line of a block of `mid` that is not in the stock carried from `origin`
+/// into `user`; `None` where nothing is lost.
+fn lost(world: &World, origin: &str, mid: &str, user: &str) -> Option<String> {
+    if declares_all_of(world, origin, mid, user) {
         return None;
     }
-    let mut at = setup_stock::previous(world, user)?;
-    let mut between = Vec::new();
+    let what = match past(world, origin, mid, user) {
+        Ok(None) => return None,
+        Ok(Some(what)) => format!("declares a stock that {what}"),
+        Err(why) => format!("declares a stock that cannot be compared with it ({why})"),
+    };
+    let repair = if setup_stock::effective(world, mid) == Some(StockSource::Own) {
+        format!("let '{mid}' take what the setup before it leaves behind")
+    } else {
+        format!("set the stock of '{mid}' to the stock that it takes")
+    };
+    Some(format!(
+        "setup '{user}' takes the stock of setup '{origin}' through setup '{mid}', and setup '{mid}' {what} - \
+         that material is not carried into '{user}', so a move there can go into material that no check sees: \
+         {repair}, or set the stock of '{origin}' to the full block"
+    ))
+}
+
+/// The setups after `origin` and before `user`, the nearest one to `user` first.
+fn between(world: &World, origin: &str, user: &str) -> Vec<String> {
     // Each step goes one setup back, so the first setup ends the walk.
-    while takes(&at) {
-        let Some(before) = setup_stock::previous(world, &at) else { break };
-        between.push(std::mem::replace(&mut at, before));
+    std::iter::successors(setup_stock::previous(world, user), |at| setup_stock::previous(world, at))
+        .take_while(|at| at != origin)
+        .collect()
+}
+
+/// The setup on whose stock the simulation starts the piece that it has in
+/// `user` (#9226), with the setups that cut before `user` in `cuts`. It is the
+/// setup where the carry starts, but not when the simulation carries the stock of
+/// an earlier setup past that one. It does so only where that block is no word of
+/// the user: an unedited copy, or the same block stated again.
+fn simulated_from(world: &World, user: &str, cuts: &[String]) -> String {
+    let mut frame = user.to_owned();
+    let mut origin = stands_on(world, user);
+    let mut inside = frame != origin;
+    for at in same_block_before(world, user) {
+        if cuts.contains(&at) {
+            if !inside && !route::carries_past(world, &at, &frame) {
+                break;
+            }
+            if !inside {
+                origin = stands_on(world, &at);
+            }
+            inside = at != origin;
+            frame = at;
+        } else if at == origin {
+            // The setups before this one are not in the carry of `frame`.
+            inside = false;
+        }
     }
-    Some((at, between))
+    origin
 }
 
 /// Does `user` declare a stock that holds the whole block of `mid`? It is then
@@ -140,10 +205,13 @@ fn past(world: &World, origin: &str, mid: &str, user: &str) -> Result<Option<Str
     if !sides.is_empty() {
         return Ok(Some(format!("stands past it by {}, seen in '{origin}'", sides.join(", "))));
     }
-    if matches!(shape, StockShape::FromModel { .. })
-        && crate::rest::stands_past(&seen(world, &declared, mid, user)?, &seen(world, &carried, origin, user)?)?
-    {
-        return Ok(Some(format!("has material where it has none, seen in '{user}'")));
+    if !matches!(shape, StockShape::FromModel { .. }) {
+        return Ok(None);
     }
-    Ok(None)
+    let what = format!("has material where it has none, seen in '{user}'");
+    Ok(match crate::rest::stands_past(&seen(world, &declared, mid, user)?, &seen(world, &carried, origin, user)?)? {
+        Past::Nothing => None,
+        Past::Material => Some(what),
+        Past::OuterBox => Some(format!("{what} ({READ_AS_OUTER_BOX})")),
+    })
 }

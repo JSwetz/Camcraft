@@ -2,8 +2,8 @@
 //! opening at one end of the slot, the edge-walking strokes of the kernel
 //! along the slot, each return lifted as the user set it, and one finish lap
 //! on the walls. The moves are the judge: the largest contact angle is read
-//! off a stock, and the floor and the walls are read off the area that the
-//! moves sweep. What does not hold is refused by name; the old planner is
+//! by geometry (`v2_contact`), and the floor and the walls are read off the
+//! area that the moves sweep. What does not hold is refused by name; the old planner is
 //! never called. Provenance: our own design record
 //! `docs/decisions/4897-v2-trochoidal-slot.md`; measured engagement after
 //! Otkur & Lazoglu (2007), as in `trochoid_slot`.
@@ -18,7 +18,6 @@ use camcraft_pathkernel::{Bounds, PlannerEngine, Selection, ToolShape, Verdict, 
 
 use super::face::GenError;
 use super::levels::cut_levels_under;
-use super::trochoid_air::lifted_cut;
 use super::trochoid_slot::{TrochoidParams, TrochoidReturn};
 use super::trochoid_v2_check::{self as check, Slot};
 use super::v2_shared::{exit_at, flat, named, refused};
@@ -31,9 +30,6 @@ use crate::kernel_emit::{EmitFeeds, EmitHeights, LevelPlan, emit_levels};
 pub const V2_TROCHOIDAL_SLOT: &str = "V2 trochoidal slot";
 /// The tolerance (mm) of the kernel's plan and of the opening's chords.
 const PLAN_TOLERANCE: f64 = 0.001;
-/// The plans of one job at smaller steps, and the factor of each step.
-const STEP_TRIES: usize = 8;
-const STEP_SHRINK: f64 = 0.8;
 /// The most strokes of one level: the work bound of one plan.
 const MAX_STROKES: f64 = 400.0;
 /// The chords of each half circle of the slot that the kernel reads.
@@ -117,6 +113,14 @@ fn thinned(p: &[Point2], tol: f64) -> Vec<Point2> {
     p.iter().zip(keep).filter_map(|(q, k)| k.then_some(*q)).collect()
 }
 
+/// A text of the kernel in the words of this kind (review of #8936): a
+/// Trochoidal Slot is no pocket and has no strategy to choose.
+fn in_words(text: &str) -> String {
+    ["plan the narrow part with another strategy", "plan this pocket with another strategy"]
+        .iter()
+        .fold(text.to_string(), |t, hint| t.replace(hint, "use the old planner"))
+}
+
 /// The kernel's plan of one level. The kernel calls it incomplete, because
 /// it links no strokes and proves no floor: this module does the two.
 fn strokes_of(slot: &Slot, p: &TrochoidParams, z: f64, top: f64, step: f64) -> Result<(TrochoidalPlan, Plan, WorkPlane), GenError> {
@@ -150,8 +154,8 @@ fn strokes_of(slot: &Slot, p: &TrochoidParams, z: f64, top: f64, step: f64) -> R
     };
     let plan = match trochoidal_recipe(&recipe) {
         Ok(Verdict::Done { out, .. } | Verdict::Incomplete { out, .. }) => out,
-        Ok(Verdict::Refused(e)) => return Err(refuse(&format!("is refused: at Z{z:.3}, {e}"))),
-        Err(e) => return Err(refuse(&format!("is refused: at Z{z:.3}, {}", e.text()))),
+        Ok(Verdict::Refused(e)) => return Err(refuse(&format!("is refused: at Z{z:.3}, {}", in_words(&e.to_string())))),
+        Err(e) => return Err(refuse(&format!("is refused: at Z{z:.3}, {}", in_words(e.text())))),
     };
     let opening = flat(V2_TROCHOIDAL_SLOT, &thinned(plan.opening.pts(), PLAN_TOLERANCE))?;
     let cut = geometry(Cut::new(geometry(Curve::new(opening, None, false, 0, Family::Ring))?, None))?;
@@ -308,6 +312,21 @@ fn level_along_x(slot: &Slot, p: &TrochoidParams, z: f64, top: f64, step: f64) -
 /// `b`; the cut starts at `a`. The forward step is the user's, made smaller
 /// until the measured contact angle is at most the engagement limit.
 pub fn trochoid_v2(a: Point2, b: Point2, p: &TrochoidParams) -> Result<Toolpath, GenError> {
+    crate::machining2d::v2_shared::camcraft_only(V2_TROCHOIDAL_SLOT)?;
+    judged(a, b, p, &|path| path)
+}
+
+/// The forward step that was found on the first level.
+struct Found {
+    step: f64,
+    strokes: usize,
+    /// A larger step was over the engagement limit.
+    by_limit: bool,
+}
+
+/// [`trochoid_v2`] with `made` between the plan and its proofs: a law spoils
+/// the path there and reads the refusal.
+fn judged(a: Point2, b: Point2, p: &TrochoidParams, made: &dyn Fn(Toolpath) -> Toolpath) -> Result<Toolpath, GenError> {
     p.validate()?;
     supported(p)?;
     let slot = Slot::new(a, b, p.tool_diameter * 0.5, p.band()?)?;
@@ -320,31 +339,12 @@ pub fn trochoid_v2(a: Point2, b: Point2, p: &TrochoidParams) -> Result<Toolpath,
     let Some(&first) = zs.first() else {
         return Err(GenError::Empty("the slot has no level".into()));
     };
-    let judged = |step: f64| -> Result<(f64, usize), GenError> {
-        crate::cancel::check_inner()?;
-        let (path, strokes) = level(&slot, p, first, top, step)?;
-        let deg = check::load(&slot, &wall, &path, (top, first), p.max_engagement)?;
-        Ok((deg, strokes))
-    };
-    let (mut step, mut last, mut found) = (p.step, None, None);
-    for _ in 0..STEP_TRIES {
-        match judged(step) {
-            Ok(v) => {
-                found = Some(v);
-                break;
-            }
-            Err(e) => last = Some(e),
-        }
-        step *= STEP_SHRINK;
-    }
-    let Some((first_deg, strokes)) = found else {
-        return Err(last.unwrap_or_else(|| refuse("is refused: no forward step was tried")));
-    };
+    let found = steps::search(&slot, &wall, p, first, top)?;
+    let step = found.step;
     let mut path = Toolpath::new(Vec::new());
     for &z in &zs {
         crate::cancel::check_inner()?;
         let (one, _) = level(&slot, p, z, top, step)?;
-        check::covers(&slot, &one, z)?;
         // Each level starts and ends at the clearance plane.
         if let (Some(end), Some(start)) = (path.end(), one.start()) {
             let mut b = PathBuilder::new(end);
@@ -353,28 +353,17 @@ pub fn trochoid_v2(a: Point2, b: Point2, p: &TrochoidParams) -> Result<Toolpath,
         }
         path.moves.extend(one.moves);
     }
-    // The limit is read once more on the whole path: each level on the stock
-    // that the levels above it left. One level is the path that was read.
-    let deg = if zs.len() == 1 {
-        first_deg
-    } else {
-        check::load(&slot, &wall, &path, (top, p.bottom_z), p.max_engagement)?
-    };
-    let mut stock = check::stock(&slot, &wall, top, p.bottom_z)?;
-    if let Some(at) = geometry(lifted_cut(&path, &mut stock, slot.r))? {
-        return Err(refuse(&format!("is refused: a lifted return at X{:.3} Y{:.3} would cut stock", at.x, at.y)));
-    }
-    if !path.all_finite() || !path.is_chained() {
-        return Err(refuse("is refused: the levels do not make one path"));
-    }
+    path = made(path);
+    let deg = steps::proved(&slot, &wall, p, &path, &zs, top)?;
     path.notes.push(format!(
-        "{V2_TROCHOIDAL_SLOT}: {strokes} strokes a level at a {step:.3} mm step, measured {deg:.1} deg engagement after the helix entry (limit {:.1} deg)",
-        p.max_engagement
+        "{V2_TROCHOIDAL_SLOT}: {} strokes a level at a {step:.3} mm step, measured {deg:.1} deg engagement after the helix entry (limit {:.1} deg)",
+        found.strokes, p.max_engagement
     ));
     if step < p.step {
         path.notes.push(format!(
-            "{V2_TROCHOIDAL_SLOT}: the forward step was cut from {:.3} to {step:.3} mm to hold the engagement limit",
-            p.step
+            "{V2_TROCHOIDAL_SLOT}: the forward step was cut from {:.3} to {step:.3} mm {}",
+            p.step,
+            if found.by_limit { "to hold the engagement limit" } else { "because the strokes find no way to turn back at a larger one" }
         ));
     }
     if p.smoothing > 0.0 {
@@ -386,6 +375,8 @@ pub fn trochoid_v2(a: Point2, b: Point2, p: &TrochoidParams) -> Result<Toolpath,
     Ok(path)
 }
 
+#[path = "trochoid_v2_step.rs"]
+mod steps;
 #[cfg(test)]
 #[path = "trochoid_v2_tests.rs"]
 mod tests;

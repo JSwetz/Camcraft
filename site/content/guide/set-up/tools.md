@@ -7,14 +7,14 @@ aliases = ["guide/tools/"]
 
 ## Create and edit a tool
 
-Open {{ <icon name="tools" /> }} **Tools** at the left of the ribbon. Choose **New...**, then **New tool…**, give the
+Open {{ <icon name="tools" /> }} **Library > Tools…** in the bar. Choose **New...**, then **New tool…**, give the
 tool a unique name, and select its type. Enter its cutter, flute, shank,
 holder, speed and feed values. Choose **Add tool** to save it.
 
-**Tools** opens the separate **Tool library** window, not a dock pane.
-You can keep it open beside the viewport while Properties shows another
-subject. The old Tool library dock tab is gone. **View > Tool library…**
-also opens the window. On **Cutting tools**, choose **Document** for the
+**Library > Tools…** in the bar opens the separate **Tool library** window,
+not a dock pane. You can keep it open beside the viewport while Properties
+shows another subject. The old Tool library dock tab is gone. The command
+search (key **S**, text "Tools") also opens the window. On **Cutting tools**, choose **Document** for the
 job's tools or **Catalog** for built-in tools. Tool type and name filters
 apply to both sources. **My library** shows your own tool components (see
 [Tool components and stacks](#tool-components-and-stacks)).
@@ -168,12 +168,12 @@ Slant-PRO, so a first Facing operation on that machine posts.
 
 ## Cutting data for wood and plastics
 
-On an operation's **Feeds** tab, open **Cutting data** and select
-**Workpiece material**. The choices include **Softwood**, **Hardwood**,
+On the **Stock** page select the **Material**. The choices include **Softwood**, **Hardwood**,
 **MDF**, **Plywood**, **Acrylic (PMMA)** and **HDPE**. The list also has
 the metal **Copper (C11000)**, with its own cutting data rows. State the tool's
-**Tool material** and **Flutes** too. The suggestion shows cutting speed,
-chip load, spindle rpm and feed. **Apply suggestion** writes the spindle
+**Tool material** and **Flutes** too. On an operation's **Feeds** tab,
+**Cutting data** shows the suggested cutting speed, chip load, spindle rpm
+and feed. **Use suggestion** writes the spindle
 and feed as one undoable change; first apply or revert any other edits
 on the operation page.
 

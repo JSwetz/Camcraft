@@ -23,7 +23,8 @@ pub const ALL_CRATES: &[&str] = &[
     "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit",
     "i18n", "nclint", "ui",
 ];
-/// A touch to a shared crate (or the workspace manifest) makes quick a batch.
+/// The crates that most others use. A change of one outside its `src/` (or of the workspace manifest) makes
+/// quick a batch; a changed source file selects by Gate map (#3557).
 pub const SHARED: &[&str] = &["geometry", "cl"];
 pub const CLIPPY: &[&str] = &[
     "geometry", "pathkernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "i18n", "nclint", "ui",

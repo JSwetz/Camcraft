@@ -18,7 +18,7 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
     AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History,
-    ImportModel, SetStock, TagFixture,
+    ImportModel, MarkOperationReviewed, SetStock, TagFixture,
 };
 use camcraft_app::fixture_carried::{MESH_JUDGED_KIND, carried_fixture_verdicts};
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
@@ -266,6 +266,8 @@ fn the_post_carries_the_mesh_judged_warning_with_its_stable_kind() {
     model_fidelity::set(&world, &e, Some(0.1));
     // Setup2 is flipped, and the jaws have a share of the block. So their tag moves a
     // body that Brim can cut, and the user checks its places first (#8877).
+    // The jaws also stand in the raw block that Sides cuts in Setup1 (#10060).
+    h.execute(&world, MarkOperationReviewed::new(&world, "Sides").expect("review of the tag"));
     moved_fixture::confirm(&world, &mut h, "Brim");
     let posted =
         posting::post_setup_unwritten(&world).expect("the accepted post posts with its warning");

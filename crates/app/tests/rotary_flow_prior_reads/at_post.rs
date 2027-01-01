@@ -110,6 +110,12 @@ fn a_shipped_post_is_known_by_its_text() {
     let _ = (std::fs::remove_file(&copy), std::fs::remove_file(&edited));
     assert!(same.is_ok(), "an unedited copy is LinuxCNC: {same:?}");
     refused("an edited copy", other);
+    // #9993: with no stepdown nothing refuses the edited copy. The machine
+    // table stands still, and this machine has an A alone for the first turn.
+    std::fs::write(&edited, format!("{text}\n// edited\n")).expect("edited");
+    let plain = script_post(&on_the_fourth(false), "edited-plain", &exact(&edited));
+    let _ = std::fs::remove_file(&edited);
+    assert!(plain.is_ok(), "an edited copy with no stepdown: {plain:?}");
 }
 
 #[test]

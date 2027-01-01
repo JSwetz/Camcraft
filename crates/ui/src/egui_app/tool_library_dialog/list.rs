@@ -44,7 +44,7 @@ pub(super) fn holder_words(r: &ToolRow, u: Unit) -> [(String, String); 2] {
 use super::shelf_rows::{self as rows, DIAMETER, FLUTE, FLUTES, KIND, MATERIAL, NAME, SOURCES, STAR, STATE, T, USED, View};
 use crate::egui_app::library_view::list::{self, Hit, ListGroup, Marks};
 use crate::egui_app::library_view::{self, Head};
-use crate::state::{CommandKind, State, ToolHits, ToolRow, ToolSource};
+use crate::state::{State, ToolHits, ToolRow, ToolSource};
 
 /// The search box's hint, and its accessible name.
 pub(crate) const SEARCH: &str = "Search tools";
@@ -79,11 +79,21 @@ pub(super) fn selected(state: &mut State) -> Option<ToolRow> {
     view.row(&name).and_then(|(_, r)| hits.rows.get(r.index)).cloned()
 }
 
-/// The primary action of the Library page: its words, and why it is shut.
+/// The primary action: its words, and why it is shut. "Add to document" on the
+/// Library page; "Use for <operation>" on both pages of a window that was
+/// opened for an operation.
 pub(super) fn gate(state: &mut State) -> (String, Option<String>) {
-    let why = match selected(state) {
+    let picked = selected(state);
+    if let Some((info, words)) = state.tool_use() {
+        let why = match &picked {
+            None => Some(PICK_FIRST.to_owned()),
+            Some(r) if !info.accepts(r.tool.kind) => Some(format!("A {} operation does not cut with this kind of tool", info.label)),
+            Some(_) => None,
+        };
+        return (format!("Use for {words}"), why);
+    }
+    let why = match picked {
         None => Some(PICK_FIRST.to_owned()),
-        // An own tool of a taken name goes in as "name (2)", if it is not the same.
         Some(r) if r.same => Some(match r.number {
             Some(n) => format!("The document has this tool as T{n}"),
             None => "The document has this tool".to_owned(),
@@ -93,12 +103,14 @@ pub(super) fn gate(state: &mut State) -> (String, Option<String>) {
     (ADD.to_owned(), why)
 }
 
-/// Add the selected tool of the Library page to the document (one undo
-/// step). The window stays open: a user adds several tools.
+/// The primary action on the selected tool. "Add to document" is one undo step
+/// and the window stays open: a user adds several tools. "Use for" closes it.
 pub(super) fn add(state: &mut State) {
-    if let Some(r) = selected(state).filter(|r| !r.same) {
-        state.pending.push_back(if r.mine { CommandKind::AddMyTool(r.name) } else { CommandKind::AddCatalogTool { name: r.name, tool: r.tool } });
+    if gate(state).1.is_some() {
+        return;
     }
+    let Some(r) = selected(state) else { return };
+    super::pick::choose(state, r);
 }
 
 /// Open the tool of a row that the user sees. The list comes back at the scroll
@@ -147,7 +159,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
 /// The header row: the search, and on the Library page the sources, the
 /// check "Fits <setup>" and Refresh.
 fn header(ui: &mut Ui, state: &mut State, source: ToolSource, refresh: &mut bool) {
-    let (_, setup) = rows::target(state);
+    let setup = rows::target(state).words;
     let Some(v) = state.tool_library.as_mut() else { return };
     let mut fits = v.shelf.fits;
     let mut by_machine = v.shelf.by_machine;
@@ -163,7 +175,7 @@ fn header(ui: &mut Ui, state: &mut State, source: ToolSource, refresh: &mut bool
         if library {
             *refresh = icon_label_button(ui, "Refresh", "refresh", true, false).on_hover_text("Read the library again").clicked();
             checkbox(ui, &format!("Fits {setup}"), &mut fits)
-                .on_hover_text("Show only the tools of a kind that the machine can use. It compares the kind only, never a length or a reach");
+                .on_hover_text("Show only the tools of a kind that can be used here. It compares the kind only, never a length or a reach");
         } else {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 checkbox(ui, GROUP, &mut by_machine).on_hover_text("Show the tools under the machine whose setups use them");
@@ -227,7 +239,7 @@ fn table(ui: &mut Ui, state: &mut State, source: ToolSource, view: &View, parts:
         }
         if hit.assign.is_some() {
             match source {
-                ToolSource::Document => open_row(state, &row.name),
+                ToolSource::Document if state.tool_use().is_none() => open_row(state, &row.name),
                 _ => add(state),
             }
         }

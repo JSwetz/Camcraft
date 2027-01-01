@@ -47,7 +47,7 @@ use clipper2_rust::{
     difference_64, union_64, union_subjects_64,
 };
 
-/// Millimeters to Clipper units and back: 1e6, so a unit is a micron.
+/// Millimeters to Clipper units and back: 1e6, so a unit is a nanometre.
 pub const SCALE: f64 = 1e6;
 
 /// Coordinate magnitude guard: |mm| must stay far below i64::MAX / SCALE

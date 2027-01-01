@@ -1,3 +1,534 @@
+# CamCraft 0.34.0 (clean-room implementation)
+
+Released 2026-12-27.
+
+## Breaking
+This release has breaking changes. The major version is still 0, so the minor
+version goes up.
+
+- **Turning and boring cut the way the insert leads** (#8351, PR #8375).
+  Profile Rough, Profile Finish, Chamfering, Taper Turning, Multi-Pass Turning
+  and Boring now follow the lathe orientation of the insert. The default
+  orientations (2 for a turning insert, 3 for a boring bar) start in front of
+  the free end and feed toward the chuck. Orientations 1 and 4 keep the walk
+  away from the chuck. A cut that leads with a side that the orientation
+  cannot present is refused at the post, and the message names the
+  orientations that fit. Generate each turning operation again and look at the
+  path before you cut.
+- **"Probe work offset" on a setup** (#6645, PR #6792). A checkbox of the setup
+  adds or removes a probe of the stock top in front of its operations, in step
+  with the work offset of the setup.
+- **Maximum ramp angle of a tool** (#5447, PR #5626). A tool can state the
+  steepest angle that it may go down in a cut. Verify then names each feed
+  into stock that is steeper. The finding is a note: it does not hold the
+  post. A tool with no stated angle changes nothing. When you state the angle,
+  the operations of that tool read Stale.
+
+**Project format.** CamCraft 0.33.0 and older refuse a project that uses one
+of these features, by its version. A project without them keeps its older
+version.
+- v108: a deep-hole pecking group on a Drill (#4095, PR #8022).
+- v109: a modeled thread that was replaced by a tap-drill bore (#6374,
+  PR #8037).
+- v110: "Probe work offset" (#6645, PR #6792).
+- v112: a ramp-angle finding in a saved path (#5447, PR #5626).
+- v114: a proposed stock that nobody confirmed (#62, #7017, PR #8941). The
+  project goes back to its older version when you state the stock.
+
+These changes are not marked as breaking, but they can change or stop a
+program that you already have:
+- The Doosan DNM post writes `M29 S<rpm>` before each `G84`. "Rigid tap M29
+  before G84" is now on by default, also for a project that never set it. Set
+  it to off to keep the old output (#8423, PR #8436).
+- Many saved paths read Stale, and more programs are held at the post. Read
+  "Upgrade notes" before you post a project of an older version.
+
+A minor release headlined by **checks against the stock that really stands**
+(copies of a pattern folder, the stock of an earlier setup, a stock from a
+model), **2D Contour levels that stay inside one stepdown**, **turning that
+follows the insert**, **two new lathe posts** (Doosan Puma, Sinumerik),
+**deep-hole pecking**, **holes in place of modeled threads**, **a new tool
+library, a one-row ribbon and repair buttons in Issues**, and **a window that
+plays an NC program**.
+
+362 merge commits are on the first-parent line since 0.33.0, without the 5
+commits that 0.33.0 copied. 42 of them are trains that carry more than one PR.
+Of the 495 PRs, 352 have a row in `CHANGELOG.md`. The others are docs, tests,
+process, CI and internal work.
+
+The V2 path planner is off by default, for debugging only, and its paths
+cannot be posted.
+
+## Stock that really stands
+A program is checked against the stock at the time of each move. In 0.33.0
+some stock counted as air. Then a rapid, a holder or a feed could go into
+metal, and the program posted with no finding. This release closes many of
+these gaps. The gaps that are known and still open are in "Known issues".
+
+- **Pattern folders.** Each rapid of a copy is read with the cutter, the shank
+  and the holder (#9112, #9281, #9319, PR #9333). A copy is read against the
+  stock that an earlier setup leaves (#9210, PR #9236), against each of two
+  blocks that touch (#9270, PR #9284), and against a block that only a
+  different pattern folder shows (#9280, #9299, #9356, #9431). A drilled hole
+  or lowered stock counts only where each copy has it (#9212, #9271,
+  PR #9242). A copy that is switched off no longer counts as cut (#9101,
+  PR #9119). A tool that does not cut at its centre is held when it would feed
+  straight down into stock at a copy (#9347, #9367, PR #9361).
+- **Stock of an earlier setup.** The first rapid is held when it starts on or
+  under stock that still stands (#9164, #9272, #9329, #9330). A block that a
+  setup declares counts as material also where the stock that it takes is
+  empty (#9139, #9199). A setup that stands on an old copy of a stock is held
+  (#8830, #9217, #9226, #9275). A narrow rib or fin between two grid columns
+  is seen (#9373, PR #9384).
+- **Stock from a model.** A model that is not a closed mesh counts as its solid
+  outer box, and the path says so (#9293, #9308, PR #9315). An open mesh of
+  the kinds that the check recognises holds the post (#9252, #9328, #9399,
+  #9414). Use only closed, clean meshes as stock: see "Known issues".
+- **Holder and shank.** Verify refuses a rapid or a feed that takes the holder
+  or the shank through stock beside the cut (#8959, #9000, #9001, #9258,
+  #9350).
+- **Round stock.** More rapids are read against the true round, not against a
+  polygon (#9289, #9335, #9336). The open rest is #9400, #9404 and #9412.
+- **Workholding.** Workholding that does not touch the stock, or that no
+  longer stands at it, holds the post, and "Seat on the stock" fits it again
+  (#8305, #8378, #8461). Vise, parallels, mod vise and chuck in a turned setup
+  stand at the machined stock (#8305, PR #8400). Parallels in a self-centering
+  vise stand against the two jaws (#9422, PR #9429). A fixture that is drawn
+  inside the part or the uncut stock is found (#9034, PR #9068).
+
+## Upgrade notes
+- **Generate each saved operation again before you post, and look at the new
+  path.** The checks changed for most kinds of operation. The post refuses a
+  path that reads Stale.
+- These saved operations must be generated again in each case:
+  - turning and boring operations (#8351);
+  - each 2D Contour with tabs (#8648, PR #8657);
+  - 2D Contour with an arc entry (#8279, #9038), with "Do not touch" items
+    (#8499, #8864, #9057), or in a bore (#8537);
+  - each operation in a pattern folder (PR #9333, PR #9242);
+  - each operation on a stock from a model (PR #9315);
+  - each milled Thread (#9391, PR #9413);
+  - each operation with a rapid under the top of the stock (#9318, PR #9338;
+    #8810, PR #8840);
+  - 3D Pocket and Multi-Axis Rough with Adaptive (#8611, PR #8659).
+- **Parallels in a self-centering vise.** A saved project keeps the pair at the
+  old, wrong place. Delete the pair and add it again (#9422; the open rest is
+  #9447).
+- **A new version of a part.** When its shape changed, each operation that
+  stores a place on it (hole list, slot, probe target, tilted plane) asks for
+  a review, and the post waits. Look at each place, then click "Mark
+  reviewed" (#8811, PR #8832). The direction of a pattern folder asks for the
+  same review (#8636, PR #8754).
+- A turned part in an older project asks for the direction of its pattern
+  folders again (#8879, PR #8927).
+- If you imported a model again before this version and then set an origin or
+  aligned the part, read the row of PR #8501 in `CHANGELOG.md`.
+- A project with two rows of one name opens, and a note names the row that got
+  a new name (#8984, PR #9008).
+- An origin on a point of the stock box moves with that point when the stock
+  changes (#8281, PR #8327).
+- Refused by name now:
+  - an operation whose setup is not in the document (#8206, PR #8244);
+  - a stepover that leaves posts, ribs or ridges: 3D Pocket Waterline, Zigzag
+    and Auto (#8136, #8407), 2D Pocket (#8540), Slot Undercut (#8135), V-Carve
+    flat clearing (#8134) and Trochoidal Slot (#8137);
+  - V-Carve of a whole engraved or stepped part, or of stock over a finished
+    face (#9097, #9170, #9193, #9229);
+  - a tool that is not centre-cutting and that feeds straight down into stock
+    in a 2D area job (#7469, PR #9154) or at the arc entry of a 2D Contour
+    (#9115, PR #9128);
+  - a Face with its Cut Z below the stock (#8825, #8903);
+  - a wire tab that is narrower than the wire (#8678);
+  - a span over the slides of the Haas DT-1, Mini Mill and VF-2SS YT (#8057);
+  - an unknown unit or key in a machine, tool or fixture file (#8342).
+
+## Changes to posted G-code
+These change the program that an existing project posts, or stop a post that
+went through before. The changes of "Breaking" and "Stock that really stands"
+also belong here.
+- **2D Contour:** each level stays within one stepdown in these cases: the last
+  lead-out (#8250), the Arc, Ramp and Helix transitions (#8267, #8835, #8870,
+  #9163, #9213, #9374), Keep down (#8368, #8596, #8795), stock over Top Z
+  (#9043, #9133), two depth bands (#8925, #9037, #9038), blends (#8471,
+  #9096) and "Do not touch" items (#8397, #8529, #8901, #8953). A tabbed level
+  no longer leads through stock or a tab (#8369, #8995), and tabs stay when a
+  "Do not touch" item trims the contour (#8472). An unnecessary level at Top is
+  left out (#7370).
+- **Pocket, Circular, 2D Adaptive:** a Circular vault cuts at most one stepdown
+  at each ring (#9237, #9269, #9310). Level dives through
+  stock above the retract plane are corrected (#8810). 2D Adaptive no
+  longer reads a pick near the wall of a pocket as a narrow band (#8298).
+- **3D:** a 3D Pocket entry starts over the stock that stands and takes at most
+  one stepdown (#8610). A Ramp transition stops its rapid at the plunge height
+  (#9382). 3D Finish waterline ramps start at the level that is already cut
+  and are written as arcs (#8583). More 3D Finish patterns hold their chords
+  to 0.005 mm (#8191), and an area no longer lets the tool into convex shapes
+  (#8105).
+- **Holes and threads:** a Rings bore stops its rapid over stock at the mouth
+  (#9019). The arcs into and out of a milled thread keep the stated feed
+  (#9391). A through hole with more than 4 starts is threaded to its exit
+  (#9142). The Feed of a drill page is the feed that posts (#7530).
+- **All posts:** a tool name or a comment with a line break, or a comment that
+  the control would run, is refused (#7992, #7999, #8170).
+- **LinuxCNC:** `M60` is written only for a two-pallet shuttle after a retract
+  (#5556), and the program names the pallet to load (#8617).
+- **grblHAL and FluidNC:** a tool marked manual load gets a load stop and an
+  unload stop (#7144).
+- **Centroid CNC12:** Smoothing writes `G64 ON` and `G64 OFF` round the cuts
+  (#8273). "Trailing zeroes" is a new option, off by default (#8274).
+- **Fanuc family:** the program ends with a summary of its measure-only probe
+  results (#7135).
+- **Mach4:** "Skip tool change for the same tool" is a new option, off by
+  default (#3565).
+- **Doosan DNM:** measured probing is refused by name (#8325).
+- **Lathe posts:** a change of the spindle direction inside an open section is
+  refused (#8549).
+- **Wire EDM:** a tabbed punch that hangs only on a sliver is refused (#8347),
+  and earlier wire cuts count (#8360).
+
+## Highlights
+- **Turning.** New posts for Doosan / DN Solutions Puma (#6331) and Siemens
+  Sinumerik 801T/808D in Siemens mode (#6332). They were not run on a machine.
+  A turning tool with no holder body is judged by its nose, insert, shank and
+  holder cylinder (#8352).
+- **Holes and threads.** Deep-hole pecking with a decrement, chip breaking and
+  a deepened start, written as plain moves by every post (#4095). A modeled
+  thread of a STEP model can be replaced by a tap-drill bore (#6374).
+- **Rotary.** The FluidNC post writes tilted and rotary operations on the new
+  example machine "FluidNC 4-axis" (#8076; not verified on a machine). Rotary
+  Flow, Parallel and Contour lead in and out on an arc (#6762, #7479). Rotary
+  Flow takes flat and bull-nose tools, but such a program cannot post yet
+  (#7523).
+- **2D.** Circular takes a start and an exit point (#3325). The 2D Adaptive
+  page has "Rest machining" (#2884). 3D Finish keeps a set amount on slopes
+  and walls with a ball-nose tool (#8072).
+- **Jobs and setups.** A new job starts with a setup and a proposed stock
+  round the model (#7017, #7696). A setup that is turned by any angle starts
+  from the stock that the setup before it left (#5435, #6660). A model group
+  has Move and Rotate for each member (#4987).
+- **Tool library.** It has the pages This document, Library and Holders, "My
+  tools" and stars (#7637, #8278). The tool of an operation is chosen from the
+  library (#7636). A tool and its holder open in one editor with one Apply
+  (#8275).
+- **Window.** The ribbon is one row, with names for the machine of the active
+  setup (#7632). Each row in Issues starts with the cause and has the button
+  that repairs it (#8980). The view stays quick with large models and long
+  paths (#8736). A CJK font and a language picker are in; no text is
+  translated yet (#4256). CamCraft keeps the panel arrangement (#7841). The
+  Post window has a library page (#6571), shows its stage and can be
+  cancelled (#7054).
+- **Browser app.** It starts again (#8386), also with WebGL2 (#8796).
+- **NC simulation.** `camcraft-sim-window` plays an NC program with the stock
+  in 3D and jumps from a finding to its move (#2587). `camcraft-sim check
+  --job` judges a G-code file with the stock, tools and workholding of a
+  project (#2588). The FANUC reader follows `M98`/`M99` and bounded Macro B
+  programs (#2225).
+- **Reports.** The post, the setup sheet and MCP give the clearance to the
+  fixtures for each operation (#7223). Cycle times count the speed of rotary
+  axes (#9099).
+- **MCP and scripts.** The findings of a refused post come as data next to the
+  text (#5859). `set_planner` (#8180), `set_setup_probe_work_offset` (#6645)
+  and thread replacement (#6374) are new.
+
+## Known issues
+Each `P1` and `P2` issue that is open at the cut line (2026-12-27 18:16 UTC),
+and nineteen `P1` issues that were found after it (#9499, #9505, #9536, #9539,
+#9556, #9569, #9574, #9580, #9581, #9585, #9590, #9592, #9631, #9632,
+#9636, #9642, #9661, #9674, #9675),
+and the `P3` issue #9589.
+Their fixes ship in a later minor.
+
+**Use only closed, clean meshes as stock, and look at the holder at each copy
+of a pattern folder** (#9342, #9433, #9477).
+
+Issues where a program can cut wrong, or where a check can pass a wrong
+program (all `P1`, but #9589 is `P3`). A way round is given only where the issue has one. For the
+others, examine the program before you cut.
+- #9590, #9592 Stock from a model that leans and is also turned about Z: a low rapid
+  across can take the cutter past the sharp corner of the block, up to 1.5 mm
+  in the metal with a 50 mm tool (0.5 mm with a 20 mm tool), and the program
+  posts with no finding. The same holds for a rapid down that ends partly in
+  metal that is cut and partly in thin uncut metal (#9592: up to 0.78 mm)
+  - Way round: Keep each low rapid, across and down, 3 mm or more clear of a
+    leaning block, also beside a cut that is made already, or lift it above the
+    block.
+- #9631 A new lathe Facing starts with a fixed feed and does not take the feed
+  per turn of its insert. The program posts with no finding: F0.6 mm per turn
+  where the insert states 0.15 (measured on `main`; the start values are the
+  same in 0.34.0, by reading). The other new turning operations take the same
+  start values (by reading, not run).
+  - Way round: Set the feed of each new turning operation by hand from the
+    data of the insert, and read the F values in the program before you cut.
+- #9632 When the stock of the first setup is deleted and made again, the
+  setups that take over that stock keep the old material. The program can then
+  cut steel with the speed and feed of brass, and the check of the chip load
+  reads the old material too (measured on `main`; the code is the same in
+  0.34.0).
+  - Way round: After a change of the first stock, look at the material of the
+    stock in each setup and set it again where it is old. Read S and F in the
+    program before you cut.
+- #9636 "Face to size" does not take the feed of its tool. It starts with a
+  fixed feed of 1200 mm/min and a plunge feed of 300 mm/min. A 10 mm mill that
+  states F400 at S4000 cuts at F1200, and the program posts (measured on
+  `main`; the start values are the same in 0.34.0, by reading).
+  - Way round: Type the feed and the plunge feed in "Face to size" from the
+    data of the tool, and read the F values in the program before you cut.
+- #9642 2D Contour and Plasma Profile with side Auto on a hole of a DXF: when
+  a whole piece of the outline round the hole is missing in the drawing, the
+  hole is cut on its outside. It is too large, and the program posts with no
+  finding (seen on `main`; not run in 0.34.0, where #9580 gives the same
+  result).
+  - Way round: Set the side of each hole by itself (Inside), or repair the
+    outline in the drawing. Measure a hole in the simulation before you cut.
+- #9675 2D Contour, 2D Chamfer, Plasma Profile and Laser Profile with side Auto
+  on a DXF with a broken outline round an island or a hole (corners open by 0.8
+  mm or more, a side or the large fillets missing): the island or the hole is
+  cut on the wrong side, and the program posts with no finding (seen on `main`;
+  not run in 0.34.0, which has the same or a wider fault, #9574 and #9580).
+  - Way round: Set the side of each island and hole by itself, or repair the
+    outline in the drawing. Check in the simulation that the tool runs on the
+    correct side of each line.
+- #9661 Haas Lathe and Doosan Puma lathe posts with the post option "Feed
+  mode" on G98 (feed per minute, not the default): with constant surface
+  speed (G96) the cut runs at more feed for each turn than stated, and the
+  program posts with no finding. Example: 0.42 mm for each turn where 0.15
+  is stated (the program lines are measured on `main`, the feed for each
+  turn is calculated; both post files are the same in 0.34.0).
+  - Way round: Leave "Feed mode" at its default G99. Before you cut, make
+    sure that no G98 is in a program that has G96.
+- #9589 Web app in a browser that has only WebGL2: the simulation plays to the
+  end, but the stock stays an uncut transparent box, and the window gives no
+  message. A collision that shows only on the cut stock can be missed by eye.
+  Generate, playback and Post operate correctly. The picture with WebGPU was
+  not examined
+  - Way round: Use the desktop program to examine the cut stock.
+- #9585 A Drill with its Clearance set under the top of the stock: the first
+  rapid goes through the uncut stock, the check says ok, and the program posts.
+  The warning when the drill is added says that the post is held, but it is not
+  held (measured on `main`; not measured on 0.34.0)
+  - Way round: Leave the Clearance of a Drill at its default, or set it above
+    the top of the stock. Do not post when adding the drill gives the Clearance
+    warning.
+- #9581 With a cut ahead in the same setup, a rapid down beside a wall can go
+  into the metal, and the program posts with no finding. At the wall that the
+  earlier cut leaves, this applies to stock from a model and to a declared box.
+  At the uncut side of the stock, it applies to stock from a model (measured on
+  `main`: up to 0.45 mm deep with a 20 mm mill, up to 0.25 mm with a small
+  mill; the depth grows with the mill)
+  - Way round: Keep each rapid down 1 mm or more from the sides of the stock
+    and from each wall that an earlier cut leaves. With a mill larger than
+    20 mm, keep 5 percent of its diameter. A declared box does not close the
+    gap at a wall that a cut leaves.
+- #9580 Plasma Profile on a DXF with the holes on their own layer: when the
+  outline on another layer is broken, the holes are cut as outsides. Each hole
+  is too large by two times the kerf, and the program posts
+  - Way round: Set the side of each hole by itself (Inside), or repair the
+    outline in the drawing. After the import, read the count of open and
+    rejected pieces. If the note of the operation gives "0 inside" for a part
+    with holes, do not cut (by reading, not run).
+- #9574 2D Contour, Laser Profile and 2D Chamfer on a DXF with a broken outline
+  (a gap, very short pieces, a branch): the outline is cut on its line, or it
+  is left out, and the gate says ok. It is the fault of #9556 in three more
+  operations
+  - Way round: Read the summary after the DXF import. If it gives an open or a
+    rejected piece, do not cut: repair the outline in the drawing first. Then
+    check in the simulation that each outline is there, and that the tool runs
+    on the correct side of the line (by reading, not run).
+- #9569 With an operation page open and edits that are not applied, Undo, Redo
+  or a turn by an agent can leave old hole, start or slot end places in the
+  page. Apply writes them: the tool can drill the wrong hole, go down at the
+  wrong start point, or cut a slot 10 to 14 mm outside its place, and the
+  program posts with no message
+  - Way round: Click Apply or leave the operation page before you turn the
+    part, undo or redo. After it, look at the picked holes, the start point and
+    the ends of a slot before Generate and before Post, then simulate (by
+    reading, not run).
+- #9556 Plasma Profile on a DXF with a broken outline (a gap, very short
+  pieces, a branch, a side that two plates share) posts a wrong program: the
+  outline is cut on its line, or it is left out, and the gate says ok
+  - Way round: Read the summary after the DXF import. If it gives an open or a
+    rejected piece, do not cut: repair the outline in the drawing first. Then
+    check in the simulation that the outline is there, and that the torch runs
+    beside the line and not on it (by reading, not run).
+- #9539 A low rapid to the side can go through the edge of a wall that an
+  earlier setup left on a stock model, and the program posts: at a later copy
+  of a pattern folder (walls of 0.5 to 3 mm), and with no folder at a wall of
+  0.5 mm
+  - Way round: Retract over the top of the stock that stands, at each copy (by
+    reading, not run).
+- #9536 A higher spare pair of parallels in the vise gives a false finding, and
+  "Seat fixture" then stands the vise too low
+  - Way round: Delete the spare pair before you use "Seat fixture" (by reading,
+    not run).
+- #9505 Seat check: a very small rest of the stock gives no warning in the
+  height of the vise jaws, on a taken-over stock, or under a step or a round
+- #9499 A block that stands in a soft jaw gives no finding
+- #9674 A block that stands in a jaw of a plain vise gives no finding, and the
+  job posts (found by reading the code of 0.34.0, not measured with a job)
+  - Way round: Look at each block beside the jaws in the simulation, and move
+    it out of the jaw.
+- #9477 A sheet in a stock model on a plate with one more closed body on the
+  line reads as closed: a rapid goes into the block under its gap and posts
+  - Way round: Use a box or a cylinder as the stock, or a closed, clean mesh.
+- #9470 Parallels that stand in a soft jaw give no finding, and the job posts
+- #9460 A 0.05 mm wall beside a large top that a bull mill took away: a low
+  rapid in the next setup goes through it and posts
+  - Way round: a rapid over the raw top of the stock.
+- #9447 A saved project keeps parallels at the old wrong place in a
+  self-centering vise, with no warning
+  - Way round: Delete the pair of parallels and add it again.
+- #9445 Pattern folder: a later setup in the same hold with a larger stock of
+  its own hides the second block of Setup1, and a drill goes at rapid into it
+  and posts
+- #9441 2D Pocket and 2D Offset in a setup with no stock: a tool that is not
+  centre-cutting feeds straight down into part metal above Top of Part, and
+  the job posts with no warning
+  - Way round: Declare a stock for the setup. In the measured jobs, no
+    straight feed then went through the metal above Top of Part.
+- #9434 A copy of a pattern folder cuts into the part at the next copy, and
+  the program posts
+  - Way round: In the example, a spacing with at least the cutter diameter
+    between the parts does not cut the next part.
+- #9433 An open two-sided body in a stock model with a closed body below it
+  reads as closed: a rapid goes into the block under its gap and posts
+  - Way round: Use a box or a cylinder as the stock, or a repaired mesh.
+- #9432 "Probe work offset" on a stock longer than about 256 mm: a wall beside
+  the touch is read as its height, and the setup cuts too deep with no message
+- #9415 A small post with a sloped top on a model stock: a low rapid in the
+  next setup goes 1 mm deep into it, and the program posts
+  - Way round: a rapid over the raw top of the stock.
+- #9412 A setup that takes an uncut round bar from the setup before, with the
+  stock as the source: a rapid goes up to 0.7 mm into the bar and the program
+  posts
+- #9407 3D Pocket, Keep down with an Arc level transition: the tool hops, and
+  the rapid stops on the floor of the level above, with no plunge height
+- #9406 A thin strip that a cut leaves of a small post on a model stock: a low
+  rapid in the next setup goes through it and posts
+- #9404 The first rapid goes up to 0.7 mm into a round bar that still stands
+  from the setup before: its check reads the top of the mesh
+- #9402 Pattern folder: a pitch a rounding step under the block width (1.5748
+  in for 40 mm) makes the second block air, and a drill rapids into it
+  - Way round: Give the pitch as the width of the block or more, in exact mm
+    (40, not 1.5748 in).
+- #9400 The first rapid goes up to 0.7 mm into a round bar that lies on its
+  side: its check reads the top of the mesh, and the program posts
+- #9395 Verify clears a leaning rapid whose cutter goes through raw stock at
+  its rim (2.1 mm measured): the second reading has no radius
+- #9392 A stock with cusps or a sloped face that Setup2 stands on its edge: a
+  low rapid goes up to 0.2 mm into it, and the program posts
+- #9377 The first traverse at a clearance over the first block only goes
+  through a higher block that a pattern copy ahead shows, and posts
+- #9365 A stock that Setup1 faced and Setup2 stands on its edge: a low rapid
+  goes up to 0.2 mm into the faced side, and the program posts
+- #9360 A low rapid takes the cutter up to 2.5 mm into a leaning block and
+  posts: the cutter's rapid law reads the stock outline from 16 slices
+- #9351 A stock carried through a tilted turn is read too low: a first rapid
+  inside the stock posts
+- #9342 sim: a feed at copy 2 of a pattern folder with the holder in stock
+  posts when the first place is off the block
+  - Way round: Put the first place of the folder on the block, or make the
+    operation at each place without a folder (by reading, not run).
+- #9331 Pattern folder: at a copy, a rapid goes through a very thin piece of
+  stock and the program posts
+  - Way round: R plane and Retract over the top of the stock, at each copy.
+- #9266 The stock before a setup leaves out the cuts of the other copies of a
+  pattern folder: 'Probe work offset' expects a face that is too high, and a
+  clear job is refused
+- #9059 The rapid law for the holder does not read a boring bar with a nose
+  radius, and refuses some clear hops
+- #9056 Verify passes a leaning rapid whose tip is over the stock top while
+  its holder goes through the stock (8.2 mm deep measured)
+- #8587 Seat check: a very small rest of the stock in the jaws, or on a block,
+  gives no warning
+- #8395 G-code simulation: the turning fixture check misses the nose radius
+  and does not revolve turning steel (same gaps as #8352)
+- #7469 2D Adaptive Auto posts a vertical feed into remaining stock at the rim
+  of a non-centre-cutting D8 mill
+  - This release refuses such a program before the post (PR #9154). The issue
+    is not closed yet.
+- #7377 2D Adaptive fallback to Offset rings opens with a full-width slot (100
+  % engagement) and posts with a warning only
+
+The other open `P1` issues:
+- #7219 Session API part 2: MCP Env and UI State hold the app Session;
+  doc_version bumps go; caches key on the revision
+- #6898 App-owned Request enum: domain variants of the UI CommandKind dispatch
+  through Session (optional)
+- #6897 Seal the boundary: crates/ui builds without flecs_ecs, app writers
+  pub(crate), command fields private
+- #6892 Session API: an app Session owns world, history, path, stamp and
+  revision; manual doc_version bumps go
+- #6875 Everything is a command: every state change goes through a
+  camcraft-app command (tracking)
+- #5153 Speed up cuts: shard the gate, run heavy lanes early, reuse results by
+  tree, no freeze
+- #3934 Pass starts at Outside: every strategy clears in straight lines, not
+  along the stock and the selected edge
+
+All open `P2` issues:
+- #9426 Post: most posts round an mm feed to a whole mm/min, so a feed under
+  0.5 mm/min posts as F0 with no warning
+- #9421 Check: does a sideways rapid miss a thin core in the top sliver of a
+  lying round bar?
+- #9418 Multi-Axis Contour lifts straight up out of a leaning cut, through the
+  raw stock over the ball (0.4 mm wide, 6.8 mm high)
+- #9123 V-Carve of a picked top face that has an engraved letter in it cuts
+  the land round the letter, with no message
+- #8967 xtask: the test plan misses a new refusal outside commands/ (#8872
+  made main red)
+- #8844 The carried read and the sim stand on different blocks when the origin
+  stock is grown: the sim carries the grown material through the clip, the
+  carried walk-back stops at the stale copy of the last entered setup
+- #6545 A program-level gouge 'cuts below the model in 6 cells' at through
+  holes under counterbores names no operation and blocks the post
+- #6112 post-merge: GitHub cancels a waiting report job when several runs
+  finish close together - the run reads cancelled and a red result can go
+  unreported
+- #4895 Path kernel: 2D Adaptive and simple 2D kinds on one core engine
+  (mutated base strategies)
+- #4819 Side branch: clippy fails on camcraft-motion tests (unused import in
+  law_measure, from #4751)
+- #4023 Path kernel: one motion planning pipeline for all strategies
+- #3933 2D Pocket offset rings: waterline-like passes with a nominal
+  engagement, not a constant-engagement spiral
+- #3754 Do not touch, the 2D Adaptive ring fallback and the 3D Pocket levels
+  on the shared ring set (identical output)
+- #3753 2D Pocket rest machining and the Zigzag closing rings on the shared
+  ring set: one chain law (identical output)
+- #3330 Start and exit points: multi-axis kinds (5-axis, swarf, rotary, flow,
+  multi-axis rough and contour)
+- #3327 Start and exit points: 2D Adaptive (entry of the first pass, end of
+  the last pass)
+- #3325 Start and exit points: 2D ring and chain kinds (Pocket, Offset,
+  Circular, Slot, Trochoidal slot, Trace, Engrave, Chamfer)
+  - Circular has a start and an exit point in this release (PR #7548). The
+    other kinds are open.
+- #1448 Operations: user-set start and exit points, path regenerated to them
+
+## Process changes
+`PROCESS_VERSION` went from 210 to 219 (pinned issue #681):
+- 211: a free agent can take the next review or audit itself (PR #8243).
+- 212: the `camcraft-mcp` skill has a row for `set_planner` (PR #8247).
+- 213: the counted-review scan refuses two kinds of forged records (PR #8198).
+  The next review or audit goes before a new issue, and fewer PRs wait for the
+  word of the maintainer (PR #7964, #8218, #8390).
+- 214: an open `P1` goes before the review list. Heavy lanes include the
+  ignored tests of `sim` and `post` (PR #7893, #8464, #8473, #8474, #8478,
+  #8493).
+- 215: the quick gate runs the named `ui` tests, and a new worktree gets the
+  unit hashes of its build (PR #8603, #8634).
+- 216: the quick gate runs the whole app suite for a change in the commands or
+  the post gate (PR #8965). A coordinator group is described and is off
+  (PR #8966).
+- 217: routine status lines go to the coordinator, and build slots come from
+  the broker (PR #9029).
+- 218: on a host with a build queue, the queue decides how many builds run
+  (PR #9223).
+- 219: a conflict of interest in a council counts the agent, not the account
+  (PR #9397).
+
+---
+
 # CamCraft 0.33.0 (clean-room implementation)
 
 Released 2026-12-22.
@@ -340,6 +871,8 @@ All open `P2` issues:
   header of `docs/process/roles.md` names the new rules (PR #8090). No rule
   changed its meaning.
 
+---
+
 # CamCraft 0.32.0 (clean-room implementation)
 
 Released 2026-12-15.
@@ -540,6 +1073,8 @@ All open `P2` issues:
   does not matter (#6439, PR #6603).
 - 200: the PR-reviewer agent file asks for the same evidence as
   `docs/process/review.md`. No rule is loosened (#6776, PR #6781).
+
+---
 
 # CamCraft 0.31.0 (clean-room implementation)
 

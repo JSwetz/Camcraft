@@ -92,9 +92,13 @@ fn leaving_the_face_geometry_tab_disarms_the_pick() {
     h.get_by_label("Pick start").click();
     h.run();
     assert!(start_exit_pick::collecting(h.state()));
-    h.state_mut().op_tab = crate::egui_app::op_tabs::SEC_HEIGHTS;
+    // Flow slice 13: the Face is on the group page; folding Geometry (only
+    // Heights open) disarms it, as leaving the tab did.
+    let st = h.state_mut();
+    st.op_groups.show_only(st.op_ui.params.kind(), crate::egui_app::op_tabs::SEC_HEIGHTS);
+    st.op_tab = crate::egui_app::op_tabs::SEC_HEIGHTS;
     h.run_steps(2);
-    assert_eq!(h.state().op_ui.start_exit_pick, None, "another tab disarms the pick");
+    assert_eq!(h.state().op_ui.start_exit_pick, None, "another group disarms the pick");
 }
 
 #[test]

@@ -43,6 +43,8 @@ mod f0_carried_fixture_side_contact;
 mod f0_carried_fixture_side_exact;
 #[path = "../carried_fixtures_cache.rs"]
 mod f0_carried_fixtures_cache;
+#[path = "../carried_slot_9102.rs"]
+mod f0_carried_slot_9102;
 #[path = "../carried_stock_entry.rs"]
 mod f0_carried_stock_entry;
 #[path = "../carried_turned_cache.rs"]
@@ -131,6 +133,8 @@ mod f0_contour_start_point;
 mod f0_contour_stock_run;
 #[path = "../contour_tab_positions.rs"]
 mod f0_contour_tab_positions;
+#[path = "../contour_tab_lift_last.rs"]
+mod f0_contour_tab_lift_last;
 #[path = "../contour_whole_step.rs"]
 mod f0_contour_whole_step;
 #[path = "../control_comp.rs"]

@@ -18,12 +18,12 @@ const SAG: f64 = 0.1 * super::TOL;
 ///
 /// # Errors
 /// The stock is oblique, or its grid cannot be built.
-pub(super) fn lying(world: &World, setup: &str, tool_r: f64) -> Result<Option<(Body, Vec<Triangle>)>, String> {
+pub(super) fn lying(world: &World, setup: Option<&str>, tool_r: f64) -> Result<Option<(Body, Vec<Triangle>)>, String> {
     let Some((prism, axis)) = bar(world, setup)? else { return Ok(None) };
     if axis.z.abs() >= 0.5 {
         return Ok(None);
     }
-    let cell = stock_sim::stock_grid(world, Some(setup), tool_r)?.cell;
+    let cell = stock_sim::stock_grid(world, setup, tool_r)?.cell;
     let dex = Dexel::from_facets(&prism, cell).map_err(|e| e.to_string())?;
     Ok(Some((Body::on_mesh(dex, &prism), prism)))
 }
@@ -32,13 +32,13 @@ pub(super) fn lying(world: &World, setup: &str, tool_r: f64) -> Result<Option<(B
 ///
 /// # Errors
 /// The stock is oblique.
-pub(super) fn prism_of(world: &World, setup: &str) -> Result<Option<Vec<Triangle>>, String> {
+pub(super) fn prism_of(world: &World, setup: Option<&str>) -> Result<Option<Vec<Triangle>>, String> {
     Ok(bar(world, setup)?.map(|(prism, _)| prism))
 }
 
 /// The prism of a bar, and the way that its axis points.
-fn bar(world: &World, setup: &str) -> Result<Option<(Vec<Triangle>, Point3)>, String> {
-    let Some(e) = setup::stock_entity(world, Some(setup)) else { return Ok(None) };
+fn bar(world: &World, setup: Option<&str>) -> Result<Option<(Vec<Triangle>, Point3)>, String> {
+    let Some(e) = setup::stock_entity(world, setup) else { return Ok(None) };
     let Some(shape) = model::stock_def_of(world, &e) else { return Ok(None) };
     let (shape, loc) = stock_follow::sim_frame(&shape, model::transform_of(world, &e).unwrap_or_default())?;
     let StockShape::Cylinder { diameter, height } = shape else { return Ok(None) };

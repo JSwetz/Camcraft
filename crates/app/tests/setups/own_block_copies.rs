@@ -34,7 +34,7 @@ fn low(x: f64) -> OpParams {
 
 /// The same slot with a clearance over all the stock: only what the tool meets
 /// on its way down, or in the cut, can hold it.
-fn high(x: f64) -> OpParams {
+pub(super) fn high(x: f64) -> OpParams {
     slot(x, 65.0, 15.0)
 }
 
@@ -88,7 +88,8 @@ fn a_copy_beside_the_block_is_held_by_its_number() {
 #[test]
 fn a_copy_in_the_block_posts() {
     for order in ORDERS {
-        posts(&copied(vec![("Long", high(-17.0))], 8.0, order, None));
+        // The two slots are in the block, one on each side of the casting. At X-9 the copy would cut into it (#9434).
+        posts(&copied(vec![("Long", high(17.0))], -34.0, order, None));
     }
 }
 

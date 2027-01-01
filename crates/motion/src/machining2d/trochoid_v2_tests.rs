@@ -4,6 +4,10 @@
 
 use super::*;
 use crate::quality::{QualitySpec, measure};
+use angle::true_angle;
+
+#[path = "trochoid_v2_angle_tests.rs"]
+mod angle;
 
 fn params(width: f64, step: f64) -> TrochoidParams {
     TrochoidParams {
@@ -44,7 +48,7 @@ fn proven(p: &TrochoidParams) -> Toolpath {
     let path = trochoid_v2(A, B, p).expect("plans");
     let s = Slot::new(A, B, 3.0, 0.5 * p.width - 3.0 - p.stock_to_leave).expect("slot");
     let wall = s.wall(64).expect("wall");
-    let deg = check::load(&s, &wall, &path, (p.top_z, p.bottom_z), p.max_engagement).expect("load");
+    let deg = check::load(&s, &wall, &path, p.max_engagement).expect("load");
     assert!(deg > 20.0, "the tool cuts: {deg}");
     check::covers(&s, &path, p.bottom_z).expect("covers");
     path
@@ -147,7 +151,7 @@ fn a_deep_cut_inside_the_circle_of_the_helix_is_refused() {
     let path = b.finish();
     let q = measure(&path, &mut check::stock(&s, &wall, 0.0, -2.0).expect("stock"), &QualitySpec::new(6.0)).expect("measure");
     assert_eq!(q.max_deg, 0.0, "the meter itself counts the cut as entry");
-    let e = check::load(&s, &wall, &path, (0.0, -2.0), 90.0).expect_err("over the limit").to_string();
+    let e = check::load(&s, &wall, &path, 90.0).expect_err("over the limit").to_string();
     assert!(e.contains("above the limit 90.0 deg"), "{e}");
 }
 
@@ -199,6 +203,154 @@ fn a_stock_of_its_own_shows_the_slot_cleared_at_each_depth_and_the_walls_whole()
                     let whole = crate::quality::rest_area(&st, &beside, -1e-3 - 1e-6).expect("beside");
                     assert!((whole - beside.area()).abs() < 0.02 * beside.area(), "leave {leave}, Z{floor}: {whole} of {} mm2 beside the slot", beside.area());
                 }
+            });
+        }
+    });
+}
+
+/// #8805 pre-read: a smaller step does not always lower the angle. The
+/// refusal names the least angle that was read, and never the bound on the
+/// strokes of a step that the planner made itself.
+#[test]
+fn a_limit_that_no_step_holds_is_refused_with_the_least_angle() {
+    let p = TrochoidParams { max_engagement: 70.0, ..params(12.0, 0.6) };
+    let far = Point2::new(A.x + 200.0, A.y);
+    let e = text(trochoid_v2(A, far, &p));
+    assert!(e.contains("above the limit 70.0 deg") && e.contains("the lowest of the steps"), "{e}");
+    assert!(!e.contains("raise the forward step"), "{e}");
+    // The bound on the strokes is the reason where the user's own step is over it.
+    let e = text(trochoid_v2(A, far, &TrochoidParams { step: 0.3, ..p }));
+    assert!(e.contains("raise the forward step"), "{e}");
+}
+
+/// The note names why the step was cut: no limit is over 180 degrees.
+#[test]
+fn a_step_that_was_cut_for_the_turn_back_does_not_blame_the_limit() {
+    let path = trochoid_v2(A, B, &TrochoidParams { max_engagement: 180.0, ..params(12.0, 3.0) }).expect("plans");
+    let note = path.notes.iter().find(|n| n.contains("the forward step was cut")).expect("the note");
+    assert!(note.contains("no way to turn back") && !note.contains("engagement limit"), "{note}");
+}
+
+/// #8805 pre-read: the planner reads each path before it gives it out. A
+/// path that is spoiled between the plan and the proofs is refused.
+#[test]
+fn the_planner_refuses_a_path_that_a_proof_does_not_pass() {
+    let refused = |p: TrochoidParams, made: &dyn Fn(Toolpath) -> Toolpath| judged(A, B, &p, made).expect_err("refused").to_string();
+    let one = params(12.0, 0.6);
+    // The walls and the floor: the last cuts clear nothing.
+    let e = refused(one, &|mut t| {
+        let n = t.moves.len();
+        t.moves[n - 9..].iter_mut().for_each(|m| m.kind = MoveKind::Rapid);
+        t
+    });
+    assert!(e.contains("of material"), "{e}");
+    // After the first flat cut at `z`: along the slot at `z` + `up`, and back.
+    let detour = |t: Toolpath, z: f64, up: f64| {
+        let k = t.moves.iter().position(|m| m.kind == MoveKind::Feed && m.from.z == z && m.to.z == z).expect("a flat cut");
+        let at = t.moves[k].to;
+        let mut b = PathBuilder::new(at);
+        for to in [Point3::new(at.x, at.y, z + up), Point3::new(B.x, B.y, z + up), Point3::new(at.x, at.y, z + up), at] {
+            if b.at() != to {
+                b.push(MoveKind::Feed, to, Some(600.0));
+            }
+        }
+        let mut moves = t.moves[..=k].to_vec();
+        moves.extend(b.finish().moves);
+        moves.extend_from_slice(&t.moves[k + 1..]);
+        Toolpath::new(moves)
+    };
+    // A lifted return over stock that still stands.
+    let e = refused(one, &|t| detour(t, -2.0, 0.2));
+    assert!(e.contains("a lifted return at"), "{e}");
+    // A cut at full width on the one level, and on the second level.
+    for (p, z) in [(one, -2.0), (TrochoidParams { bottom_z: -4.0, ..one }, -4.0)] {
+        let e = refused(p, &|t| detour(t, z, 0.0));
+        assert!(e.contains("the tool is engaged") && e.contains("above the limit"), "{z}: {e}");
+    }
+}
+
+/// #8837: the slots of the review of #8805, whose paths were up to 8 degrees
+/// over the limit. The step is cut until the true angle holds it, or the slot
+/// is refused by the angle. The step is pinned: a reader that reads low takes
+/// a larger one (0.400, 0.640 and 0.768 mm for a reader 8.4 degrees low).
+#[test]
+fn the_slots_that_read_low_hold_their_limit_or_are_refused() {
+    let cases = [(9.5, 0.8, 90.0, Some(0.52)), (12.0, 1.2, 90.0, Some(0.62)), (8.0, 0.4, 90.0, Some(0.33)), (20.0, 1.0, 60.0, None)];
+    std::thread::scope(|s| {
+        for (w, step, max_engagement, most) in cases {
+            s.spawn(move || {
+                let p = TrochoidParams { max_engagement, ret: TrochoidReturn::Retract, ..params(w, step) };
+                let made = trochoid_v2(A, B, &p);
+                println!("ROW slot {w}, {step} mm, limit {max_engagement}: {:?}", made.as_ref().map(|t| &t.notes));
+                match made {
+                    Ok(path) => {
+                        assert!(most.is_some_and(|m| step_of(&path) <= m), "slot {w}: at most {most:?} mm: {:?}", path.notes);
+                        let deg = true_angle(&path, w);
+                        assert!(deg > 60.0 && deg <= max_engagement, "slot {w}: {deg:.1} deg, limit {max_engagement}");
+                    }
+                    Err(e) => assert!(most.is_none() && e.to_string().contains("that is the lowest of the steps that were tried (turn"), "slot {w}: {e}"),
+                }
+            });
+        }
+    });
+}
+
+/// Review of #8936: the result does not turn on the step that the user types.
+/// The seed value of the operation (1.0 mm) was refused, 1.2 and 0.8 planned.
+#[test]
+fn a_narrow_slot_plans_from_each_typed_step() {
+    std::thread::scope(|s| {
+        for step in [1.2, 1.0, 0.8] {
+            s.spawn(move || {
+                let p = TrochoidParams { ret: TrochoidReturn::Retract, ..params(7.5, step) };
+                let path = trochoid_v2(A, B, &p).unwrap_or_else(|e| panic!("step {step}: {e}"));
+                assert!(true_angle(&path, 7.5) <= 90.0, "step {step}: {:?}", path.notes);
+            });
+        }
+    });
+}
+
+/// Review of #8936: the swept area left loops that print as 0.0000 mm2 in a
+/// narrow slot, and the finished path was refused for them.
+#[test]
+fn a_narrow_slot_is_not_refused_for_a_sliver_of_rounding() {
+    std::thread::scope(|s| {
+        for (tool, width, step) in [(8.0, 9.0, 0.4), (12.7, 14.2875, 0.635), (16.0, 18.0, 0.635)] {
+            s.spawn(move || {
+                let p = TrochoidParams { tool_diameter: tool, ret: TrochoidReturn::Retract, ..params(width, step) };
+                trochoid_v2(A, Point2::new(A.x + 40.0, A.y), &p).unwrap_or_else(|e| panic!("{tool} in {width}: {e}"));
+            });
+        }
+    });
+}
+
+/// The hints of the kernel speak of a strategy, which this kind has not.
+#[test]
+fn no_refusal_speaks_of_a_pocket_or_a_strategy() {
+    let e = text(trochoid_v2(A, B, &params(6.4, 1.0)));
+    assert!(e.contains("no turn-back") && e.contains("use the old planner"), "{e}");
+    let hint = "take a smaller step or another first front, or plan this pocket with another strategy";
+    assert_eq!(in_words(hint), "take a smaller step or another first front, or use the old planner");
+}
+
+/// The forward step that the note of the path states, mm.
+fn step_of(path: &Toolpath) -> f64 {
+    let note = path.notes.iter().find_map(|n| n.split_once("strokes a level at a ")).expect("the note of the step");
+    note.1.split_once(" mm step").and_then(|(s, _)| s.parse().ok()).expect("a step in mm")
+}
+
+/// #8837: the angle can rise at one step and fall again at a smaller one (slot
+/// 9.5 mm: 72 degrees at 0.256 mm, 73 at 0.205, 62 at 0.164). The search goes
+/// on past the rise: a slot that a smaller step holds is not refused. The
+/// typed step is the last one before the rise (#9506).
+#[test]
+fn the_search_goes_on_where_the_angle_rises_at_one_step() {
+    std::thread::scope(|s| {
+        for (w, step, max_engagement) in [(9.5, 0.256, 70.0), (10.0, 0.256, 65.0)] {
+            s.spawn(move || {
+                let p = TrochoidParams { max_engagement, ret: TrochoidReturn::Retract, ..params(w, step) };
+                let path = trochoid_v2(A, B, &p).unwrap_or_else(|e| panic!("slot {w}: {e}"));
+                assert!(step_of(&path) < 0.2, "slot {w}: {:?}", path.notes);
             });
         }
     });

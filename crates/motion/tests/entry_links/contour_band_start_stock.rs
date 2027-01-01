@@ -37,10 +37,9 @@ fn carried(height: f64, transition: Option<Entry3D>, (stock, plunge, retract): (
 
 /// Stock carried over Top Z by no more than the plunge height is not in
 /// `material_top`, and the stock of a tilted frame never is. The leads of the
-/// later band start from its top all the same, and no rapid goes into it. In
-/// a tilted frame the first rapid of the job already stops under a stock that
-/// is higher than the plunge height (#9114): there the rapids are read from
-/// the later band on.
+/// later band start from its top all the same, and no rapid goes into it.
+/// The first rapid of the job stops over the stock's own top in a tilted
+/// frame too (#9114), so every rapid of every row is read from move 0.
 #[test]
 fn the_leads_of_a_later_band_step_down_from_the_carried_stock() {
     // ((stock, plunge height, retract), tilted, `material_top` is known, every rapid is read)
@@ -49,9 +48,9 @@ fn the_leads_of_a_later_band_step_down_from_the_carried_stock() {
         ((30.0, 5.0, 35.0), false, false, true),
         ((35.0, 2.0, 27.0), false, true, true),
         ((30.0, 5.0, 35.0), true, false, true),
-        ((30.0, 5.0, 27.0), true, false, false),
-        ((30.0, 2.0, 35.0), true, false, false),
-        ((35.0, 2.0, 40.0), true, false, false),
+        ((30.0, 5.0, 27.0), true, false, true),
+        ((30.0, 2.0, 35.0), true, false, true),
+        ((35.0, 2.0, 40.0), true, false, true),
     ];
     let mut bad = Vec::new();
     for (heights, tilted, known, all) in rows {
@@ -129,6 +128,52 @@ fn with_no_lead_in_no_pass_is_entered_by_the_arc() {
             assert!(descents(&t).is_empty(), "{label}: {:?} {:?}", descents(&t), t.notes);
         }
     }
+}
+
+/// #9114 review round 4 (SF-D, M3b): the fresh-top ramp of a descent that
+/// runs `ramp_to_depth` stops over the carried stock in a tilted frame
+/// too - the stock-ceiling law of #9114 on the ramp's own line (the
+/// fresh-top `zf` of `contour_wall_ramp`). The first engagement is the
+/// Ramp, so its arm stands the ramp at the top of the job, where
+/// `fresh_top` holds. Reading the entry's top instead would end the
+/// descent inside the stock: both rows stand the stock over Top Z by
+/// more than the plunge height, so the entry's top and the stock
+/// ceiling part company, and `material_top` is unknown - the tilted
+/// frame's own case. The rows are the M3a rows with the ramp to depth
+/// on; the later bands keep the M3a law, which this file pins above.
+#[test]
+fn the_ramp_to_depth_of_a_fresh_top_stops_over_the_carried_stock() {
+    // ((stock, plunge height, retract), tilted).
+    let rows = [((35.0, 2.0, 40.0), true), ((30.0, 2.0, 35.0), true)];
+    let mut bad = Vec::new();
+    for (heights, tilted) in rows {
+        for height in [0.0, 4.0] {
+            let mut p = carried(height, None, heights, tilted, false);
+            // The first engagement's arm is the Ramp: wall_ramp stands at
+            // the top of the job, where `fresh_top` holds.
+            p.entry = Entry3D::Ramp;
+            p.links.approach.ramp_to_depth = true;
+            for (word, t) in paths(-60.0, 30.0, &p) {
+                let label = format!("{word} {heights:?} tilted {tilted} height {height}");
+                // The ramp stands: a graze would not pin the ramp's line.
+                assert!(!t.notes.iter().any(|n| n.contains("cannot stand")), "{label}: the ramp did not stand; notes {:?}", t.notes);
+                // The fresh-top descent: every rapid before the first feed
+                // ends over the stock (the #9114 rapid law). The deepest
+                // end is the ramp's own stop.
+                let deepest = t
+                    .moves
+                    .iter()
+                    .take_while(|m| m.kind != MoveKind::Feed)
+                    .filter(|m| m.kind == MoveKind::Rapid)
+                    .map(|m| m.to.z)
+                    .fold(f64::INFINITY, f64::min);
+                if deepest < heights.0 - 1e-3 {
+                    bad.push(format!("{label}: the fresh-top ramp ends {:.3} mm in stock (Z{deepest:.3}, stock Z{:.3})", heights.0 - deepest, heights.0));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 /// With the step of the base at Z 18 only the lane of the transition Arc is

@@ -23,7 +23,7 @@ fn open_at(size: Vec2) -> H {
     let mut h = Harness::builder().with_size(size).build_ui_state(frame, ShellUi::seeded());
     h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
     h.run_steps(3);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(4);
     h
 }
@@ -59,9 +59,25 @@ fn off(h: &H, label: &str) -> bool {
     library_window(h).get_by_role_and_label(Role::Button, label).accesskit_node().is_disabled()
 }
 
+/// Each cell of the row `name` that states something stands in the row, whole:
+/// not cut by its column and not elided.
+fn assert_row_whole(h: &H, name: &str, columns: &[usize]) {
+    let band = library_window(h).get_by_role_and_label(Role::Button, name).rect();
+    let v = view(h);
+    let (_, r) = v.row(name).unwrap_or_else(|| panic!("a row for {name}"));
+    let painted = super::super::page_layout_1366::texts(h);
+    for &column in columns {
+        let cell = r.cells[column].as_str();
+        assert!(!cell.is_empty(), "{name}: column {column} states something");
+        let whole = painted.iter().any(|(t, at, clip, elided)| t == cell && band.y_range().contains(at.center().y) && band.x_range().contains(at.center().x) && !elided && clip.expand(1.0).contains_rect(*at));
+        assert!(whole, "{name}: {cell:?} of column {column} is whole in {band:?}: {:?}", painted.iter().filter(|(t, ..)| t == cell).collect::<Vec<_>>());
+    }
+}
+
 /// The named layout check of the window: the pages, the header row, the heads
 /// left to right, the table left of the detail and the footer under both, at
-/// the two small screens; each head and each cell of the first row is whole.
+/// the two small screens; each head is whole, and so is
+/// each cell of a shipped tool and of a tool that the document has.
 #[test]
 fn layout_window_tool_library_list_pages() {
     let _g = snapshot_guard();
@@ -94,11 +110,15 @@ fn layout_window_tool_library_list_pages() {
             let r = library_window(&h).query_all_by_label(words).next().unwrap_or_else(|| panic!("the card says {words}")).rect();
             assert!(r.left() > state.right() && win.contains_rect(r), "{size:?}: {words} {r:?} in the card");
         }
+        let sizes = [rows::NAME, rows::DIAMETER, rows::FLUTE, rows::FLUTES, rows::MATERIAL];
+        assert_row_whole(&h, "EM-0800-4FL", &sizes);
         super::super::fit_rule::assert_reachable(&mut h, "Tool library", win, &[list::ADD, item_actions::NEW, item_actions::MORE, list::SEARCH]);
         // The footer's Close shares its name with the title row's and with the
         // Close of the page behind the window: its own columns name it.
         use super::super::fit_rule::{Which, assert_reachable_as};
         assert_reachable_as(&mut h, "Tool library footer", close.expand(2.0), Role::Button, Which::Lowest, "Close");
+        click_row(&mut h, "EM-0600-4FL");
+        assert_row_whole(&h, "EM-0600-4FL", &[&sizes[..], &[rows::T, rows::STATE]].concat());
     }
 }
 
@@ -133,13 +153,14 @@ fn the_window_opens_on_the_documents_tools_t1_first() {
 fn fits_hides_the_other_machine_kinds_and_says_how_many() {
     let mut h = library(Vec2::new(1366.0, 768.0));
     let all = h.state_mut().state.tool_hits(ToolSource::Catalog, "").rows.clone();
-    let (kind, setup) = rows::target(&h.state().state);
-    let unfit: Vec<String> = all.iter().filter(|r| !rows::fits(r, kind)).map(|r| r.name.clone()).collect();
+    let to = rows::target(&h.state().state);
+    let setup = to.words.clone();
+    let unfit: Vec<String> = all.iter().filter(|r| !rows::fits(r, &to)).map(|r| r.name.clone()).collect();
     assert!(!unfit.is_empty() && unfit.len() < all.len(), "the catalog has tools for other machines");
     let v = view(&h);
     assert_eq!(v.count, format!("{} of {} tools · {} do not fit {setup}", all.len() - unfit.len(), all.len(), unfit.len()));
     assert!(names(&v).iter().all(|n| !unfit.contains(n)));
-    let shortest = all.iter().filter(|r| rows::fits(r, kind)).min_by(|a, b| a.tool.flute_len.total_cmp(&b.tool.flute_len)).expect("a tool");
+    let shortest = all.iter().filter(|r| rows::fits(r, &to)).min_by(|a, b| a.tool.flute_len.total_cmp(&b.tool.flute_len)).expect("a tool");
     assert!(names(&v).contains(&shortest.name), "a flute length hides no tool");
     library_window(&h).get_by_role_and_label(Role::CheckBox, "Fits Setup1").click();
     h.run_steps(3);
@@ -154,14 +175,14 @@ fn fits_hides_the_other_machine_kinds_and_says_how_many() {
 fn fits_needs_a_setup_and_never_loses_a_tool_of_the_document() {
     let mut none = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
     none.run_steps(3);
-    none.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut none);
     none.run_steps(4);
     to_page(&mut none, "Library");
     let all = none.state_mut().state.tool_hits(ToolSource::Catalog, "").rows.clone();
     assert_eq!(view(&none).count, format!("{} tools", all.len()), "no setup: nothing is hidden");
     let mut h = library(Vec2::new(1366.0, 768.0));
-    let (kind, _) = rows::target(&h.state().state);
-    let unfit: Vec<_> = all.iter().filter(|r| !rows::fits(r, kind) && !r.in_document).cloned().collect();
+    let to = rows::target(&h.state().state);
+    let unfit: Vec<_> = all.iter().filter(|r| !rows::fits(r, &to) && !r.in_document).cloned().collect();
     let Some(first) = unfit.first() else { panic!("the catalog has a tool of another machine kind") };
     assert!(!names(&view(&h)).contains(&first.name), "{} is hidden before it is added", first.name);
     h.state_mut().state.pending.push_back(CommandKind::AddCatalogTool { name: first.name.clone(), tool: first.tool.clone() });

@@ -18,6 +18,8 @@ use crate::state::{CommandKind, FixtureUi, SetupPage, UiTarget};
 
 #[path = "number_owner_guard.rs"]
 mod guards;
+#[path = "setup_typed_first.rs"]
+mod setup_typed_first;
 
 type H = Harness<'static, ShellUi>;
 type Go = fn(&mut H);
@@ -82,15 +84,27 @@ fn type_in(h: &mut H, label: &str, window: bool) {
 /// user goes on: the number is on no field and `owner` is named.
 fn never_lands(h: &mut H, label: &str, window: bool, owner: &str, way: &str, go: Go) {
     type_in(h, label, window);
+    let waits = h.state().state.op_page.typing_here;
+    let steps = h.state().state.history.done_len();
     go(h);
     h.run_steps(4);
     // An operation page takes the number before it is left (`op_draft`): it
     // lands where it was typed. Each other page says that it was dropped.
     let said = [format!("{owner}: {LEFT}"), format!("{owner}: 1 edit applied")];
-    assert!(said.iter().any(|w| status(h).contains(w)), "{way}, {label}: {}", status(h));
+    let landed = waits && h.state().state.history.done_len() > steps;
+    assert!(landed || said.iter().any(|w| status(h).contains(w)), "{way}, {label}: {}", status(h));
     press(h, egui::pos2(3.0, 1397.0));
     let on: Vec<_> = fields(h, window).into_iter().filter(|(.., v)| v.contains(TYPED)).collect();
-    assert!(on.is_empty(), "{way}, {label}: the number is on {on:?}");
+    assert!((landed && ["Add sides", "Depth"].contains(&label)) || on.is_empty(), "{way}, {label}: the number is on {on:?}");
+    if landed && label.ends_with(" origin") {
+        let at = |h: &H, setup: &str| {
+            let w = &h.state().state.world;
+            let p = model::transform_of(w, &model::find_by_name(w, &setup::wcs_entity_name(w, Some(setup)))?)?.pos;
+            Some([p.x, p.y, p.z][usize::from(label.starts_with('Y')) + 2 * usize::from(label.starts_with('Z'))])
+        };
+        assert_eq!(at(h, "Setup1"), TYPED.parse().ok(), "{way}, {label}: Setup1 has the number");
+        assert_ne!(at(h, "Setup2"), TYPED.parse().ok(), "{way}, {label}: Setup2 did not change");
+    }
 }
 
 fn add_op(h: &mut H, name: &str, kind: OpType) {
@@ -161,6 +175,7 @@ fn setups() -> H {
 
 fn setup_two(h: &mut H) {
     command(h, CommandKind::ActivateSetup(Some("Setup2".into())));
+    h.run_steps(6);
     assert_eq!(setup::active(&h.state().state.world).as_deref(), Some("Setup2"));
 }
 
@@ -169,15 +184,18 @@ fn a_number_typed_for_a_setup_never_lands_in_the_next_one() {
     for label in ["X origin", "Y origin", "Z origin"] {
         let mut h = setups();
         target(&mut h, UiTarget::Wcs);
-        never_lands(&mut h, label, false, "Work zero", "the other setup", setup_two);
+        never_lands(&mut h, label, false, "Setup1", "the other setup", setup_two);
     }
     for label in ["Add sides", "Depth"] {
         let mut h = setups();
         target(&mut h, UiTarget::Stock);
-        never_lands(&mut h, label, false, "Stock", "the other setup", setup_two);
+        never_lands(&mut h, label, false, "Setup1", "the other setup", setup_two);
     }
     let mut h = setups();
+    h.state_mut().state.setup_groups.all = true;
     target(&mut h, UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
+    h.get_by_label("Part in spindle").click();
+    h.run_steps(3);
     never_lands(&mut h, "Collet stick-out", false, "Setup1", "the page of the other setup", |h| {
         setup_two(h);
         target(h, UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
@@ -198,7 +216,7 @@ fn a_number_that_is_typed_when_the_stock_page_closes_is_said() {
         }
         h.state_mut().state.close_property_editor();
         h.run_steps(4);
-        assert_eq!(status(&h).contains(&format!("Stock: {LEFT}")), !ended, "{}", status(&h));
+        assert_eq!(status(&h).contains(&format!("Setup1: {LEFT}")), !ended, "{}", status(&h));
         target(&mut h, UiTarget::Stock);
         assert_eq!(fields(&h, false).iter().any(|(.., v)| v.contains(TYPED)), ended, "the page opens on the stock as it is");
     }
@@ -209,7 +227,7 @@ fn a_number_that_is_typed_when_the_stock_page_closes_is_said() {
 fn a_number_typed_in_the_blank_tab_never_lands_in_the_document_that_opens() {
     let mut h = shell(ShellUi::blank());
     target(&mut h, UiTarget::Stock);
-    never_lands(&mut h, "Length (X)", false, "Stock", "Open", |h| {
+    never_lands(&mut h, "Length (X)", false, "The setup", "Open", |h| {
         h.state_mut().state.adopt_loaded_document(camcraft_app::project::LoadedDocument::blank());
         target(h, UiTarget::Stock);
     });
@@ -291,7 +309,7 @@ fn a_number_typed_for_a_fixture_never_lands_in_the_one_that_takes_its_row() {
 
 fn open_machine(h: &mut H, path: &str) {
     let m = camcraft_app::machine::of(&h.state().state.world).1.unwrap_or_else(|| panic!("a mounted machine"));
-    h.state_mut().state.machine_editor = Some(crate::egui_app::machine_editor::MachineEditor { path: path.to_owned(), machine: m });
+    h.state_mut().state.machine_editor = Some(crate::egui_app::machine_editor::MachineEditor { path: path.to_owned(), machine: m, setup: None });
     h.run_steps(4);
 }
 

@@ -145,6 +145,16 @@ fn notes_need_this_versions_section_above_the_history() {
     assert!(check_notes("# CamCraft 0.17.0\n \n\n---\n", "0.17.0").expect_err("empty").contains("empty"));
 }
 
+/// #9491: without the `---` line the release page of 0.33.0 also showed 0.32.0.
+#[test]
+fn notes_with_an_older_version_before_the_first_rule_are_refused() {
+    let why = check_notes("# CamCraft 0.33.0\n\nnew\n\n# CamCraft 0.32.0 (x)\n\nold\n---\n", "0.33.0").expect_err("two versions");
+    assert!(why.contains("line 5") && why.contains("'# CamCraft 0.32.0 (x)'") && why.contains("put a '---' line before it"), "{why}");
+    // A heading that is not a version is a part of the notes, and so is a lower one.
+    let own = "# CamCraft 0.33.0\n\n# CamCraft on Linux\n## CamCraft 0.32.0 files\nnew\n---\n\n# CamCraft 0.32.0\n";
+    assert_eq!(check_notes(own, "0.33.0"), Ok(4));
+}
+
 #[test]
 fn preflight_ignores_the_files_the_cut_commits() {
     let st = " M Cargo.toml\n M RELEASE_NOTES.md\n?? tmp/\n M \"odd name.rs\"\n";

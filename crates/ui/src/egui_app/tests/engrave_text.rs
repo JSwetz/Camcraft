@@ -105,9 +105,10 @@ fn the_engrave_page_engraves_typed_text_in_one_undo_step() {
     assert!(h.query_by_role_and_label(Role::TextInput, "Text").is_none(), "the form opens on demand");
     choose_source(&mut h, "Stock", NEW_TEXT);
     assert_eq!(src_of(&h, &op), SrcRef::Stock, "opening the form changes no Source");
-    // The form sits above the tabs (its rows: `layout_page_engrave_text`).
-    let geometry = h.get_by_role_and_label(Role::Button, "Geometry").accesskit_node().bounding_box().expect("tab").y0;
-    assert!(top(&h, "Engrave this text") < geometry, "the form sits above the tabs");
+    // Flow slice 18b: the Engrave is on the operation page; the form sits in
+    // its Geometry group, under the header (its rows: `layout_page_engrave_text`).
+    let geometry = h.get_by_role_and_label(Role::Button, "Geometry").accesskit_node().bounding_box().expect("header").y0;
+    assert!(top(&h, "Engrave this text") > geometry, "the form sits in the Geometry group");
     assert!(h.get_by_label("Engrave this text").accesskit_node().is_disabled(), "no text yet");
 
     enter_text(&mut h, "L-7");

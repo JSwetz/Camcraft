@@ -419,10 +419,11 @@ mod anchor_tests {
         state.wcs_ui.pick_anchor = true;
         let lines = collect_overlay(&state);
         assert_eq!(lines.len(), 6 + 9 * 6, "nine crosses plus the axes");
-        assert!(
-            lines[6..].iter().any(|v| v[3] > 0.9 && v[4] > 0.9),
-            "the pane-highlighted anchor (center, draft default) is brightest"
-        );
+        assert!(!lines[6..].iter().any(|v| v[3] > 0.9 && v[4] > 0.9), "#8281: no cell placed the origin, none is lit");
+        let c = anchor_points(&state)[4].0;
+        crate::wcs_anchor_z::place_cell(&mut state, 4, c);
+        state.drain_actions();
+        assert!(collect_overlay(&state)[6..].iter().any(|v| v[3] > 0.9 && v[4] > 0.9), "the live cell (C, placed) is brightest");
         assert!(
             lines[6..].iter().any(|v| (v[3] - 0.82).abs() < 0.01),
             "the others are yellow"
@@ -1205,7 +1206,7 @@ mod feature_pick_tests {
             )
             .expect("operation"),
         );
-        state.op_ui.name = "G1".into();
+        state.op_ui.name = "G1".into(); state.ui_target = crate::state::UiTarget::Operation("G1".into());
         state
     }
 

@@ -47,7 +47,7 @@ fn older(text: &str) -> String {
 /// The file of a version before #8412 when the current save states no turn:
 /// every direction key is out, and none need have been there (an exempt vise
 /// of CamCraft marks no folder, so its save states nothing).
-fn older_quiet(text: &str) -> String {
+pub(super) fn older_quiet(text: &str) -> String {
     let mut file: serde_json::Value = serde_json::from_str(text).unwrap();
     let rows = file["entities"].as_array_mut().unwrap().iter_mut().filter_map(|e| e.get_mut("pattern")?.as_object_mut());
     for p in rows {

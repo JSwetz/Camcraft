@@ -84,9 +84,10 @@ fn sub(a: Point3, b: Point3) -> [f64; 3] {
 
 /// The column over the block's middle tops out at Setup1's faced top
 /// (old Z 17) turned into Setup2 - not the block's old top, 1 / cos 30
-/// above it: never below the faced top, and at most the exact read's
-/// 0.0001 step (RAY_EPS) above it, as an unproven sliver stays material.
-fn tops_out_at_the_faced_top(world: &World, dex: &Dexel) {
+/// above it: never below the faced top, and at most `over` and the exact
+/// read's 0.0001 step (RAY_EPS) above it, as an unproven sliver stays
+/// material.
+fn tops_out_at_the_faced_top(world: &World, dex: &Dexel, over: f64) {
     let carried = |x: f64, y: f64, z: f64| carry_point(world, "Setup1", "Setup2", Point3::new(x, y, z)).expect("carried");
     let p = carried(0.0, 0.0, 17.0);
     let (u, v) = (sub(carried(10.0, 0.0, 17.0), p), sub(carried(0.0, 10.0, 17.0), p));
@@ -96,7 +97,7 @@ fn tops_out_at_the_faced_top(world: &World, dex: &Dexel) {
     let c = dex.center(k % dex.nx, k / dex.nx);
     let want = p.z - (n[0] * (c.x - p.x) + n[1] * (c.y - p.y)) / n[2];
     let top = dex.top_at(k);
-    assert!(top >= want - 1e-9 && top <= want + 1e-4, "the column over the middle tops out at {top}, the faced top at {want}");
+    assert!(top >= want - 1e-9 && top <= want + over + 1e-4, "the column over the middle tops out at {top}, the faced top at {want}");
 }
 
 #[test]
@@ -110,7 +111,7 @@ fn a_tilted_setup_takes_what_the_last_left() {
     // Setup2 faces the part's top, so the program enters it.
     add_face(&world, &mut h, "Face2", SrcRef::Entity("part".into()), part_top(&world));
     let body = incoming_body(&world, "Setup2").expect("the carried body");
-    tops_out_at_the_faced_top(&world, &body.dex);
+    tops_out_at_the_faced_top(&world, &body.dex, 0.0);
     // The verdict says the stock was turned and read again.
     let clause = camcraft_app::posting::sim_clause(&world);
     let line = clause.not_judged.unwrap_or_default();
@@ -138,13 +139,19 @@ fn a_gouge_cut_before_a_tilt_still_reads_in_the_verdict() {
 fn the_prior_plan_reads_the_carried_stock_through_a_tilt() {
     // Verify's prior plan - what the rapid, reach and entry acquittals
     // read - crosses the tilt too: Setup2's op is judged against the
-    // faced body, never the raw block.
+    // faced body, never the raw block. A law reads the covering body
+    // (#9351): two cells up the slant and the margin of 1 + 1 / sqrt 2
+    // cells over the face, which is still under the raw block's top.
     let block = StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 };
     let at = Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
     let (world, mut h) = document(block, at, 17.0, 30.0);
     add_face(&world, &mut h, "Face2", SrcRef::Entity("part".into()), part_top(&world));
     let plan = prior_plan(&world, "Face2", Some("Setup2"), 3.0).expect("readable").expect("a plan across the tilt");
-    tops_out_at_the_faced_top(&world, &plan.simulate().expect("the program ahead, simulated"));
+    let dex = plan.simulate().expect("the program ahead, simulated");
+    let tilt = 30.0_f64.to_radians();
+    let over = (3.0 + std::f64::consts::FRAC_1_SQRT_2) * tilt.tan() * dex.cell;
+    assert!(over < 1.0 / tilt.cos(), "the bound {over} tells the faced top from the raw one");
+    tops_out_at_the_faced_top(&world, &dex, over);
 }
 
 /// A wedge 60 long in X, its YZ section the triangle (-30, 40), (30, 40),
@@ -230,9 +237,10 @@ fn drill(r: f64, at: Point3) -> OpParams {
 /// The issue's probe (#5435): the 60 x 60 x 20 block faced 1 mm in
 /// Setup1, held turned 30 degrees about X in Setup2. Over a D6 drill's
 /// disk the faced top stands at most 3 tan 30 = 1.73 over the middle, the
-/// raw top 1 / cos 30 = 1.15 higher still: an R plane 2.3 over the middle
-/// is in air on the carried stock and is generated, and on a raw block of
-/// its own it would cross uncut stock and is refused.
+/// raw top 1 / cos 30 = 1.15 higher still, at 2.88. The covering read of a
+/// law (#9351) holds the faced top to 2.34 here: an R plane 2.6 over the
+/// middle is in air on the carried stock and is generated, and on a raw
+/// block of its own it would cross uncut stock and is refused.
 #[test]
 fn a_drill_over_a_tilted_carry_reads_the_faced_top_not_the_raw_block() {
     const DRILL: &str = "DR-0600";
@@ -244,7 +252,7 @@ fn a_drill_over_a_tilted_carry_reads_the_faced_top_not_the_raw_block() {
     assert_eq!(setup_stock::carry_refusal(&world, "Setup2"), None, "a 30 degree turn carries");
     assert_eq!(setup_stock::effective(&world, "Setup2"), Some(StockSource::FromPrevious));
     let mid = carry_point(&world, "Setup1", "Setup2", Point3::new(0.0, 0.0, 17.0)).expect("carried");
-    let r = mid.z + 2.3;
+    let r = mid.z + 2.6;
     let op = CreateOperation::new(&world, "Drill2", DRILL, SrcRef::Stock, drill(r, mid)).expect("create");
     h.execute(&world, op);
     let made = GenerateOperation::new(&world, "Drill2").map(|g| h.execute(&world, g));

@@ -20,6 +20,8 @@
 mod moved_fixture;
 use camcraft_app::cl::Toolpath;
 use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, MoveFixture, SetSetupRelative, SetStock, TagFixture};
+use camcraft_app::drilling::{CycleChoice, Hole};
+use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{cube, IDENTITY_Q, Point3};
 use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef, Tilt};
 use camcraft_app::schema::Location;
@@ -99,7 +101,7 @@ fn a_far_clamp_over_the_clearance_plane_holds_the_post_by_name() {
     assert_eq!(status, OpStatus::Ok);
     let m = path.moves[0];
     assert!((m.from.x - 150.0).abs() > 20.0 && m.from.x < 100.0, "the path stays far from the clamp: {m:?}");
-    let want = Warning::FirstTraverseLow { at: 0, height_mm: CLEAR, top_mm: 40.0, fixture: true, tilted: false };
+    let want = Warning::FirstTraverseLow { at: 0, height_mm: CLEAR, top_mm: 40.0, fixture: true, tilted: false, lathe: false };
     assert_eq!(warns, vec![want], "only the first-traverse verdict: no struck move, no routed link");
     let err = posting::post_setup_unwritten(&world).expect_err("the program must not post");
     for text in ["Face1", "clearance height Z30.000", "under the fixture top at Z40.000", "raise the clearance height above Z40.000"] {
@@ -145,7 +147,7 @@ fn a_3_2_plane_reads_the_stock_top_along_its_tool_axis() {
         let (status, path, warns) = generate(&world, &mut h, face(clear, Some(tilt), 19.5));
         assert_eq!(status, OpStatus::Ok);
         let low = warns.iter().find_map(|w| match *w {
-            Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, tilted } => Some((at, height_mm, top_mm, fixture, tilted)),
+            Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, tilted, .. } => Some((at, height_mm, top_mm, fixture, tilted)),
             _ => None,
         });
         if refused {
@@ -363,6 +365,66 @@ fn the_probe_in_its_own_section_still_reads_the_first_traverse() {
     h.execute(&world, GenerateOperation::new(&world, "Probe1").expect("generate"));
     let err = posting::post_setup_unwritten(&world).expect_err("the probe program must not post");
     for text in ["Probe1", "under the fixture top at Z40.000"] {
+        assert!(err.contains(text), "{text}: {err}");
+    }
+}
+
+/// #9651 (rework decision's safety row, "keep it as it is"): a Drill whose
+/// clearance stands AT the R plane opens its chain with the zero-length
+/// approach rapid at the seed, and the first-traverse law reads the start
+/// of that first move. A clamp that stands higher than the clearance at R
+/// holds the post by the name of the clamp, exactly as it does for the
+/// Face: the drill's anchor stands on the clearance plane, under the clamp
+/// top. Green on `main` too - the row pins that the #9651 approach rapid
+/// does not weaken the law.
+#[test]
+fn a_drill_at_r_with_a_clamp_over_its_clearance_is_held_by_the_clamp_name() {
+    let (world, mut h) = world();
+    far_clamp(&world, &mut h, 40.0);
+    // A Drill cuts with a drill: the create law refuses any other tool in
+    // the setup's library. The flute reaches the 8 mm deep hole (#84's
+    // reach law holds a drill to its usable flute).
+    let mut drill_t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "DR-0400")
+        .map(|(_, t)| t)
+        .expect("catalog drill DR-0400");
+    drill_t.diameter = 5.0;
+    drill_t.flute_len = 12.0;
+    h.execute(&world, AddTool::new(&world, "DR-0400", drill_t).expect("drill tool"));
+    let drill = OpParams::Drill {
+        break_through: None,
+        break_through_from: Default::default(),
+        clearance_z: Height::fixed(CLEAR),
+        retract_z: None,
+        top_z: Height::fixed(CLEAR),
+        bottom_z: Some(Height::fixed(2.0)),
+        cycle: CycleChoice::Drill,
+        peck: 0.0,
+        dwell: 0.0,
+        feed: 180.0,
+        plunge_feed: 100.0,
+        holes: vec![Hole {
+            xy: Point2::new(60.0, 40.0),
+            radius: 2.5,
+            entry_z: 10.0,
+            floor_z: 2.0,
+            through: false,
+            stepped: false,
+        }],
+        cross: Vec::new(),
+        picks: Default::default(),
+        deep_peck: None,
+    };
+    h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-0400", SrcRef::Stock, drill).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generate"));
+    let e = model::find_by_name(&world, "Drill1").expect("op");
+    assert_eq!(camcraft_app::operation::status_of(&world, &e), OpStatus::Ok);
+    let cached = model::toolpath_of(&world, &e).expect("cached path");
+    let want = Warning::FirstTraverseLow { at: 0, height_mm: CLEAR, top_mm: 40.0, fixture: true, tilted: false, lathe: false };
+    assert_eq!(cached.warnings, vec![want], "only the first-traverse verdict on the drill at R");
+    let err = posting::post_setup_unwritten(&world).expect_err("the clamp over the clearance at R holds the post");
+    for text in ["Drill1", "clearance height Z30.000", "under the fixture top at Z40.000", "raise the clearance height above Z40.000"] {
         assert!(err.contains(text), "{text}: {err}");
     }
 }

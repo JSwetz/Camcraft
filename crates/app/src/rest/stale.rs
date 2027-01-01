@@ -22,6 +22,9 @@ use super::across::chain_of;
 /// #9101: a member of a pattern folder whose copy 1 is off cuts nothing
 /// here, so no cutting predecessor tells of it: the sentence names it too.
 pub fn prior_stale(world: &World, name: &str, setup: Option<&str>) -> Option<String> {
+    if let Some(why) = super::copy_gap::stale(world, name, setup) {
+        return Some(why); // #9212
+    }
     let chain = match chain_of(world, name, setup, false) {
         Ok(c) => c,
         Err(e) => return Some(e),

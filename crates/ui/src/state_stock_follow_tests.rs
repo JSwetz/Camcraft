@@ -90,6 +90,22 @@ fn a_proposal_waits_for_the_next_model() {
     assert!(proposed(&state) && !misfit(&state), "a proposal has no misfit row");
 }
 
+/// A stock that is only proposed is a choice that waits, not a failure: its row
+/// says so, and the count says that it stops the post.
+#[test]
+fn a_proposed_stock_waits_for_the_user_and_stops_the_post() {
+    use crate::egui_app::issues_card::rows::{Counts, WAITS};
+    let mut state = first_model();
+    let rows = collect(&state);
+    let row = rows.iter().find(|r| r.fix == Fix::CheckStock("Setup1".into())).expect("the row of the proposal");
+    assert_eq!((row.subtitle().as_str(), row.say.stops), (WAITS, true), "{row:?}");
+    let before = Counts::from_rows(&rows);
+    assert!(before.text().contains("the post") && !before.text().contains("failed"), "{}", before.text());
+    use_this_stock(&mut state);
+    let after = Counts::from_rows(&collect(&state));
+    assert_eq!(after.stops + 1, before.stops, "stated: nothing waits any more: {}", after.text());
+}
+
 #[test]
 fn use_this_stock_states_the_block_around_all_the_models() {
     let mut state = first_model();

@@ -26,7 +26,7 @@ mod punched_bar;
 
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock, TagFixture};
 use camcraft_app::drilling::{CrossHole, CycleChoice};
-use camcraft_app::geometry::{cube, Mesh, Point3, Triangle, IDENTITY_Q};
+use camcraft_app::geometry::{cube, quat_from_axis_angle, quat_mul, Mesh, Point3, Triangle, IDENTITY_Q};
 use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
@@ -120,6 +120,31 @@ fn a_rotary_kind_reads_its_square_bar_swept_about_the_axis() {
     let (_, status, warns) = laid_square_bar(12.0);
     assert_eq!(status, OpStatus::Ok);
     assert_eq!(first_low(&warns), None, "clearance 12 stands over the swept bar: {warns:?}");
+}
+
+/// #9400: a round stock of 40 mm along X, 12 mm under the rotary axis, turns up to
+/// 32. With a side of its mesh at the far point, the mesh turns up to 31.904 only.
+/// (A stock over the axis would have its upright top there too.)
+#[test]
+fn a_rotary_kind_reads_the_true_round_of_its_stock() {
+    for turn in [0.0f64, 5.625] {
+        for (clearance, held) in [(31.975, true), (32.02, false)] {
+            let world = camcraft_app::world::new_world();
+            let mut h = History::default();
+            let lay = quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2);
+            let at = Location { pos: Point3::new(-16.0, 0.0, -12.0), rot: quat_mul(lay, quat_from_axis_angle(2, turn.to_radians())) };
+            h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 40.0, height: 32.0 }, at).expect("stock"));
+            h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(common::rotary_bar::laid())));
+            tool(&world, &mut h, BALL);
+            let (_, warns) = generate(&world, &mut h, BALL, "bar", rotary_parallel(clearance));
+            let low = first_low(&warns);
+            assert_eq!(low.is_some(), held, "turned {turn}, clearance {clearance}: {warns:?}");
+            if let Some((_, _, top, fixture)) = low {
+                assert!((top - 32.0).abs() < 1e-3 && !fixture, "turned {turn}: {top}");
+                held_by_name(&world, "Z32.000");
+            }
+        }
+    }
 }
 
 /// A spherical cap (radius 12, to 60 degrees off the pole) on z = 0.

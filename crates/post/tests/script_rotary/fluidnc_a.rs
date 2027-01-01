@@ -300,7 +300,9 @@ fn every_other_machine_keeps_the_3_axis_output_and_both_refusals() {
             let Ok(out) = run(&[tilted, face("Face")].concat()) else { continue };
             // Beside them only a slow spindle is named.
             let said: Vec<&String> = out.warnings.iter().filter(|w| *w != "spindle rpm over machine maximum").collect();
-            assert!(said.len() == 2 && said[0] == TILT_3AXIS, "{name}: {said:?}");
+            // #9864: the machine whose head tilts is refused by that rule.
+            let head = name.ends_with("tilthead.mch") && said[0].contains("has its A axis in the head");
+            assert!(said.len() == 2 && (head || said[0] == TILT_3AXIS), "{name}: {said:?}");
             assert!(said[1].contains("the post script does not declare uprightReturn"), "{name}: {said:?}");
             assert!(!out.program.contains("G93") && words(&out.program, 'A').is_empty(), "{name}: {}", out.program);
             judged += 1;

@@ -2,12 +2,11 @@
 
 use super::band_read::{self, Slot};
 use super::disc_index::{Disc, DiscIndex};
-use super::laws::{boundary_samples, dist2_seg};
 use super::reach::ReachStats;
 use super::reach_points::{reach_cut, reach_points, reach_step};
 use super::rest::Rest;
 use super::slice_index::IndexedSlice;
-use super::types::{VerifyContext, Warning};
+use super::types::{Mode, VerifyContext, Warning};
 use super::upright::is_upright;
 use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::Point2;
@@ -82,8 +81,10 @@ pub(super) fn judge(
     // through the exact edge index (`IndexedSlice::contains` is
     // `Region::contains`, bit for bit): a query reads the edges near its Y.
     let region = IndexedSlice::new(cx.region.clone());
+    // #9814: the region of an Engrave is a line of the stock, so what stands outside is stock too.
+    let edge_is_part = cx.mode != Mode::Engrave;
     let part_at = |q: Point2| -> bool {
-        !region.contains(q)
+        edge_is_part && !region.contains(q)
             || deepest_island
                 .as_ref()
                 .and_then(|o| o.as_ref())
@@ -118,7 +119,7 @@ pub(super) fn judge(
         cell,
     );
     // Plane counters land after the closure: it writes `sample_tests` on `stats`.
-    let (slices, max_raw, raw_sum) = for_each_grid(cx, rest, &mut |samples| {
+    let (slices, max_raw, raw_sum) = super::rest::ahead::for_each_grid(cx, rest, &mut |samples| {
         if rest.law_failed() {
             return;
         }
@@ -192,62 +193,6 @@ pub(super) fn judge(
             rest.hidden_in_cover(bx, h, probes, heights, upto, &columns)
         },
     ));
-}
-
-/// Region and stock first, then each distinct cut plane on its own.
-/// An empty plane still counts, as the old loop did.
-fn for_each_grid(
-    cx: &VerifyContext,
-    rest: &Rest,
-    each: &mut dyn FnMut(&[Point2]),
-) -> (usize, usize, usize) {
-    let mut max_raw = 0usize;
-    let mut raw_sum = 0usize;
-    let mut base = boundary_samples(cx.region);
-    if let Some(s) = cx.stock {
-        base.extend(boundary_samples(s));
-    }
-    emit(&base, &mut max_raw, &mut raw_sum, each);
-    let Some(facets) = cx.model else {
-        return (0, max_raw, raw_sum);
-    };
-    let mut zs: Vec<(u64, usize)> = rest.cut().iter().map(|c| (c.2.to_bits(), c.3)).collect();
-    zs.sort_unstable();
-    zs.dedup_by_key(|p| p.0);
-    let mut slices = 0usize;
-    for (k, at) in zs {
-        // #7121: a stopped job ends here, one plane at most after its stop.
-        if crate::stop::requested() || rest.law_failed() {
-            break;
-        }
-        slices += 1;
-        let z = f64::from_bits(k);
-        if !z.is_finite() {
-            continue;
-        }
-        let Some(s) = rest.reach_slice(facets, z, at) else {
-            break;
-        };
-        let raw = boundary_samples(s.region());
-        emit(&raw, &mut max_raw, &mut raw_sum, each);
-    }
-    (slices, max_raw, raw_sum)
-}
-
-fn emit(raw: &[Point2], max_raw: &mut usize, raw_sum: &mut usize, each: &mut dyn FnMut(&[Point2])) {
-    if raw.is_empty() {
-        return;
-    }
-    *max_raw = (*max_raw).max(raw.len());
-    *raw_sum = raw_sum.saturating_add(raw.len());
-    // The same first-seen bit dedup as one `SampleGrid`: a repeat cannot move a max.
-    let mut seen = std::collections::HashSet::with_capacity(raw.len());
-    let samples: Vec<Point2> = raw
-        .iter()
-        .copied()
-        .filter(|q| seen.insert((q.x.to_bits(), q.y.to_bits())))
-        .collect();
-    each(&samples);
 }
 
 pub(super) fn band_column(
@@ -353,19 +298,19 @@ fn scan_plane(
     let mut column = None;
     for &q in samples {
         // #7104: a bucket read is paid only by a sample some disc box holds.
-        if index.cover(q, &mut near) {
+        if index.reads_buckets(q) {
+            // #9327: a sample outside the stock meets no material, whatever
+            // discs lie over it. Most reads were of such samples.
+            if !in_stock(q) {
+                continue;
+            }
             stats.bucket_reads += 1;
-            stats.boxed_samples += usize::from(near.len() > index.unbounded());
+            #[cfg(test)]
+            { stats.boxed_samples += usize::from(index.in_box(q)) }
         }
+        stats.sample_tests += index.reach(q, &mut near);
         for d in near.iter().filter_map(|&k| index.disc(k)) {
-            if (0..d.slot).any(|s| hits[d.mov].groups[d.group][s].is_part()) {
-                continue;
-            }
-            if hits[d.mov].groups[d.group][d.slot].is_part() {
-                continue;
-            }
-            stats.sample_tests += 1;
-            if dist2_seg(q, d.pc, d.pc) > d.r2 || dist2_seg(q, d.tip, d.tip) <= d.kerf2 {
+            if (0..=d.slot).any(|s| hits[d.mov].groups[d.group][s].is_part()) {
                 continue;
             }
             let Some((steps, part)) = column.get_or_insert_with(|| {

@@ -21,7 +21,7 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
     AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History,
-    ImportModel, RegenerateProgram, SetPostOptions, SetSetupProbeWorkOffset, SetStock,
+    ImportModel, MarkOperationReviewed, RegenerateProgram, SetPostOptions, SetSetupProbeWorkOffset, SetStock,
     TagFixture,
 };
 use camcraft_app::fixture_carried::carried_fixture_verdicts;
@@ -207,6 +207,11 @@ fn review_doc() -> (World, History) {
     h.execute(
         &world,
         TagFixture::new(&world, "Soft jaws", Some("Setup3")).expect("tag jaws"),
+    );
+    // #10060: the jaws stand in the raw block that Contour2 cuts, so their tag asks one time.
+    h.execute(
+        &world,
+        MarkOperationReviewed::new(&world, "Contour2").expect("review of the tag"),
     );
     let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
     model_fidelity::set(&world, &e, Some(0.1));

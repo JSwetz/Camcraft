@@ -67,6 +67,30 @@ fn parallels_or_a_block_without_a_vise_hold_at_the_raw_floor() {
     }
 }
 
+/// #9827: the question reads the parallels against the raw block, and not against the
+/// milled face. So the seat command, which takes them up to that face, asks an operation
+/// of Setup2 on the stock one question too many. It is the safe side: one review ends it.
+#[test]
+fn the_seat_of_a_carrier_asks_an_operation_of_its_setup_on_the_stock() {
+    use camcraft_app::commands::{MarkOperationReviewed, turn_places::LOOSE};
+    let bars = Accessory::Parallels { height: 25.0, thickness: 3.0, length: 100.0, spacing: 30.0 };
+    for a in [bars, block(25.0)] {
+        let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+        let name = accessory(&world, &mut h, &a, at(0.0, 0.0, -27.0));
+        op(&world, &mut h, "Second", SrcRef::Stock, face(27.0));
+        let notes = |key: &str| model::operation_meta_of(&world, &model::find_by_name(&world, key).expect(key)).needs_review;
+        assert!(notes("Second").is_empty() && notes("Top").is_empty(), "{a:?}: before");
+        let cmd = SeatFixture::new(&world, &name).expect("seats");
+        h.execute(&world, cmd);
+        assert_eq!((notes("Second"), notes("Top")), (vec![LOOSE.to_owned()], Vec::new()), "{a:?}");
+        let gate = posting::verification_gate(&world);
+        assert!(!gate.is_empty() && gate.iter().all(|p| p.contains("Second") && p.contains(LOOSE)), "{a:?}: {gate:?}");
+        h.execute(&world, MarkOperationReviewed::new(&world, "Second").expect("review"));
+        let gate = posting::verification_gate(&world);
+        assert!(gate.is_empty(), "{a:?}: {gate:?}");
+    }
+}
+
 #[test]
 fn a_carrier_that_touches_excuses_a_plate_far_below() {
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));

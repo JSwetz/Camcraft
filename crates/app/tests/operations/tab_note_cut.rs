@@ -12,7 +12,8 @@
 use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::ImportModel;
 use camcraft_app::geometry::{Point3, cube, feature};
-use camcraft_app::machining2d::{Side, TAB_LEAD_OUT, TABS_HELD_NOTE};
+use camcraft_app::links::Link;
+use camcraft_app::machining2d::{Side, TAB_LEAD_OUT, TAB_LIFT_LEFT, TABS_HELD_NOTE};
 use camcraft_app::model;
 use camcraft_app::operation::{self, DoNotTouch, FeatureSel, GeoSel, Height, OpParams, SrcRef};
 use flecs_ecs::prelude::World;
@@ -25,9 +26,14 @@ const NONE_CUT: &str = "tabs: none are cut";
 
 /// The block's north top edge (Y 20, Z 20): an open run, cut on its air side, clear of the box.
 fn north_edge(world: &World) -> GeoSel {
+    top_edge(world, 20.0)
+}
+
+/// The block's top edge at this Y (Z 20).
+fn top_edge(world: &World, y: f64) -> GeoSel {
     let e = model::find_by_name(world, "part").expect("model");
     let f = model::features_of(world, &e).expect("features");
-    let on = |q: &[f64; 3]| (q[1] - 20.0).abs() < 1e-9 && (q[2] - 20.0).abs() < 1e-9;
+    let on = |q: &[f64; 3]| (q[1] - y).abs() < 1e-9 && (q[2] - 20.0).abs() < 1e-9;
     let c = feature::chains(&f)
         .into_iter()
         .find(|c| !c.closed && feature::chain_points(&f, c).iter().all(on))
@@ -141,4 +147,30 @@ fn a_picked_outline_cut_under_the_tab_top_carries_its_tabs() {
     assert!(feeds(&t).iter().any(|(a, b)| a.z.max(b.z) < 13.0 - 1e-6), "a cut under the tab top");
     let tabs: Vec<&String> = t.notes.iter().filter(|n| n.starts_with("tabs:")).collect();
     assert_eq!(tabs, [TAB_LEAD_OUT], "{:?}", t.notes);
+}
+
+/// #9462: the hole's ring is held whole and cuts nothing (Top Z 20 and Bottom Z 19: its one level, Z 19, is under the tab top, Z 20 = Bottom Z 19 + Tab
+/// height 1), and the north and the south edge are two open runs beside it. The retract plane is Z 21, under the lift plane Z 25
+/// (the stock top Z 20 + a plunge height of 5). The stepdown is 0.5, so each run has two levels, and the rapid from the end of a level back to its start is at Z 21. These rapids have no closed loop beside them, so none rises. Where
+/// the first cut of the first run counted as a cut of a closed loop, they rose to Z 25.
+#[test]
+fn the_rapids_of_two_open_runs_beside_a_held_loop_with_no_cut_stay_low() {
+    let (world, _h) = world();
+    let SrcRef::Selection(mut picks) = hole(&world) else { panic!("the hole's floor face is a selection") };
+    picks.extend([north_edge(&world), top_edge(&world, -20.0)]);
+    let mut params = contour(None, None, 4);
+    let OpParams::Contour { top_z, bottom_z, retract_z, stepdown, links, .. } = &mut params else { panic!("a contour") };
+    *stepdown = 0.5;
+    (*top_z, *bottom_z, *retract_z) = (Height::fixed(20.0), Height::fixed(19.0), Height::fixed(21.0));
+    (links.level, links.pass, links.approach.plunge_height) = (Link::Retract, Link::Retract, 5.0);
+    let o = op(SrcRef::Selection(picks), params);
+    let (t, _warns) = operation::generate(&world, &o, "").expect("the contour generates");
+    assert!(t.notes.iter().any(|n| n.starts_with("tabs:") && n.ends_with(TABS_HELD_NOTE)), "the ring is held whole: {:?}", t.notes);
+    let cuts = feeds(&t);
+    assert!(!cuts.is_empty() && cuts.iter().all(|(a, b)| a.y.abs() > 19.0 && b.y.abs() > 19.0), "only the two runs are cut: {cuts:?}");
+    let flat: Vec<f64> = t.moves.iter().filter(|m| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-6).map(|m| m.from.z.max(m.to.z)).collect();
+    let low = flat.iter().filter(|z| (**z - 21.0).abs() < 1e-6).count();
+    // The link between the two runs is at the clearance plane (Z 40) and never rises; the links between the two levels of a run are at Z 21.
+    assert!(low > 0 && flat.iter().all(|z| (z - 21.0).abs() < 1e-6 || (z - 40.0).abs() < 1e-6), "rapids across: {flat:?}\n{:?}", t.notes);
+    assert!(!t.notes.iter().any(|n| n == TAB_LIFT_LEFT), "{:?}", t.notes);
 }

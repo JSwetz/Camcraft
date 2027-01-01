@@ -17,6 +17,7 @@ use std::hash::Hasher;
 use flecs_ecs::prelude::World;
 
 use super::{OpParams, SrcRef};
+use crate::geometry::Point3;
 
 /// Whether this op can hold a rapid that #8959 judges again.
 fn applies(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> bool {
@@ -41,34 +42,44 @@ fn applies(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) 
 /// no stock and takes none is read at the op's own material alone, as the law
 /// reads it. `None`: one of them has no known top, or there is none of them.
 pub(super) fn judged_top(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<f64> {
-    use crate::setup_stock::{effective_stock_aabb, has_declared_stock, uses_carried_stock};
-    let carried = uses_carried_stock(world, setup);
-    let mut tops = Vec::new();
-    if carried || crate::setup::stock_entity(world, setup).is_some() {
-        tops.push(effective_stock_aabb(world, setup)?.max.z);
-    }
-    if carried && has_declared_stock(world, setup) {
-        tops.push(crate::model::stock_world_aabb_for(world, setup)?.max.z);
-    }
-    match src {
-        SrcRef::Stock => {}
-        SrcRef::Entity(name) => tops.push(entity_top(world, setup, name)?),
-        SrcRef::Selection(items) => {
-            for item in items {
-                tops.push(entity_top(world, setup, &item.entity)?);
-            }
-        }
-    }
+    let tops: Vec<f64> = judged_boxes(world, setup, src)?.into_iter().map(|(_, hi)| hi.z).collect();
     tops.iter().all(|z| z.is_finite()).then(|| tops.into_iter().reduce(f64::max)).flatten()
 }
 
-/// The top of one source entity, as `material::named_material` reads it.
-fn entity_top(world: &World, setup: Option<&str>, name: &str) -> Option<f64> {
+/// The boxes that [`judged_top`] reads the top of, as (low, high) corners
+/// (#9001 reads them along a tilted tool too).
+pub(super) fn judged_boxes(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<Vec<(Point3, Point3)>> {
+    use crate::setup_stock::{effective_stock_aabb, has_declared_stock, uses_carried_stock};
+    let carried = uses_carried_stock(world, setup);
+    let mut boxes = Vec::new();
+    if carried || crate::setup::stock_entity(world, setup).is_some() {
+        let stock = effective_stock_aabb(world, setup)?;
+        boxes.push((stock.min, stock.max));
+    }
+    if carried && has_declared_stock(world, setup) {
+        let declared = crate::model::stock_world_aabb_for(world, setup)?;
+        boxes.push((declared.min, declared.max));
+    }
+    match src {
+        SrcRef::Stock => {}
+        SrcRef::Entity(name) => boxes.push(entity_box(world, setup, name)?),
+        SrcRef::Selection(items) => {
+            for item in items {
+                boxes.push(entity_box(world, setup, &item.entity)?);
+            }
+        }
+    }
+    Some(boxes)
+}
+
+/// The box of one source entity, as `material::named_material` reads it; a
+/// sketch is its plane's own point.
+fn entity_box(world: &World, setup: Option<&str>, name: &str) -> Option<(Point3, Point3)> {
     let entity = crate::model::find_by_name(world, name)?;
     if crate::sketch::is_sketch(world, &entity) {
-        return crate::sketch::world_pose(world, &entity).map(|pose| pose.pos.z);
+        return crate::sketch::world_pose(world, &entity).map(|pose| (pose.pos, pose.pos));
     }
-    crate::setup_align::entity_aabb_in(world, &entity, setup).map(|b| b.max.z)
+    crate::setup_align::entity_aabb_in(world, &entity, setup).map(|b| (b.min, b.max))
 }
 
 /// Write the salt into `h` where [`applies`] holds.
@@ -98,7 +109,7 @@ const fn skip_salt() -> bool {
 mod tests {
     use super::*;
     use crate::commands::{ActivateSetup, AddTool, CreateSetup, History, ImportModel, SetSetupStockSource, SetStock};
-    use crate::geometry::{Point3, cube};
+    use crate::geometry::cube;
     use crate::operation::{Height, OpType, Tilt, current_stamp, seed_params};
     use crate::schema::Location;
     use crate::setup_stock::StockSource;

@@ -161,15 +161,18 @@ fn drain_buf(
     writer: &mut Stream,
     args: &SessionArgs<'_>,
 ) -> std::io::Result<Option<End>> {
-    while let Some(nl) = buf.iter().position(|b| *b == b'\n') {
+    // Consumed bytes leave `buf` once, after the loop (#9155).
+    let mut done = 0;
+    while let Some(nl) = buf.get(done..).and_then(|rest| rest.iter().position(|b| *b == b'\n')) {
         if args.stop.load(Ordering::Relaxed) {
             return Ok(Some(End::Closed));
         }
-        let rest = buf.split_off(nl.saturating_add(1));
-        let line = std::mem::replace(buf, rest);
+        let end = done.saturating_add(nl).saturating_add(1);
+        let line = buf.get(done..end).unwrap_or_default();
+        done = end;
         if let Some(want) = gate.take() {
             let server_nonce = challenge.unwrap_or("");
-            let Some(proof) = link::hello_matches_challenge(&line, want, server_nonce) else {
+            let Some(proof) = link::hello_matches_challenge(line, want, server_nonce) else {
                 let _ = writeln!(writer, "{}", link::HELLO_REFUSED).and_then(|()| writer.flush());
                 return Ok(Some(End::Refused));
             };
@@ -178,11 +181,12 @@ fn drain_buf(
             *active = Instant::now();
             continue;
         }
-        if !forward(&line, args.tx, writer, args.stop, args.wake)? {
+        if !forward(line, args.tx, writer, args.stop, args.wake)? {
             return Ok(Some(End::Closed));
         }
         *active = Instant::now();
     }
+    buf.drain(..done);
     let cap = if gate.is_some() { MAX_HELLO_LINE } else { MAX_LINE };
     if buf.len() > cap {
         if gate.is_some() {
@@ -201,10 +205,11 @@ fn drain_buf(
 /// Drains unread bytes in non-blocking mode so a reset is caught even after
 /// `initialize`, and keeps those bytes for the next session.
 fn probe_waiting_client(mut stream: Stream, peer: String) -> Option<QueuedClient> {
-    if stream.set_nonblocking(true).is_err() {
+    let pre_read = stream.set_nonblocking(true).ok().and_then(|()| probe_readable(&mut stream));
+    let Some(pre_read) = pre_read else {
+        tracing::info!("mcp: queued client {peer} dropped before it was served: closed or failed");
         return None;
-    }
-    let pre_read = probe_readable(&mut stream)?;
+    };
     Some(QueuedClient { stream, peer, pre_read })
 }
 

@@ -318,7 +318,7 @@ fn a_start_exit_pick_owns_a_modified_box_drag() {
             assert_eq!(h.state().state.pick_box, None, "Start/Exit owns the drag: {mode:?}, {mods:?}");
             release_drag(&mut h, mods);
             let geometry_cmd = h.state().state.pending.iter()
-                .any(|c| matches!(c, crate::state::CommandKind::SetOperationGeometry { .. }));
+                .any(|c| matches!(c.act(), crate::state::CommandKind::SetOperationGeometry { .. }));
             assert!(!geometry_cmd, "no geometry command queued: {mode:?}, {mods:?}");
             assert_eq!(picks(&h), before, "the machining geometry stays: {mode:?}, {mods:?}");
             assert!(h.state().state.op_ui.start_exit_pick.is_some(), "the Start/Exit pick stays armed");

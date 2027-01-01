@@ -14,11 +14,9 @@ use camcraft_app::component_geometry::ComponentGeometry;
 use camcraft_app::connection_code::ConnectionCode;
 use camcraft_app::holder_library::{self, BT40, HolderShape, ShapeClamp};
 use camcraft_app::tool_assembly as ta;
-use egui::accesskit::Role;
 
 use super::tool_library_components::{done, lib_dir, shell, undo};
 use super::tool_library_editor::{H, click_window_button};
-use super::*;
 use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, component_edit};
 use crate::state::ErrorScope;
 
@@ -58,7 +56,7 @@ fn row_geometry(h: &H, id: &str) -> Option<ComponentGeometry> {
 fn a_gauge_edit_never_draws_the_library_body_over_wider_steel() {
     let dir = lib_dir("4496-gauge");
     let mut h = shell(&dir);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(2);
     click_window_button(&mut h, HOLDERS_PAGE);
     let lib = holder_library::find("BT40 Shrink 20 mm").expect("BT40 Shrink 20 mm");

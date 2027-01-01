@@ -49,6 +49,19 @@ impl ModelUser {
             }
         }
     }
+
+    /// The refusal of a deletion of profile `name`: the user and what to do first.
+    #[must_use]
+    pub fn profile_refusal(&self, name: &str) -> String {
+        match self {
+            ModelUser::Operation(_) => {
+                format!("profile '{name}' is used by {self} - remove its profile references first; nothing deleted")
+            }
+            ModelUser::Stock(_) => {
+                format!("profile '{name}' is used by {self} - change that stock's source first; nothing deleted")
+            }
+        }
+    }
 }
 
 /// #8772: said when `name` is the last part and an operation remains.
@@ -102,6 +115,13 @@ pub fn user_of(world: &World, name: &str) -> Option<ModelUser> {
     None
 }
 
+/// The first from-model stock that is a copy of `name`: it changes with that model.
+#[must_use]
+pub fn stock_from(world: &World, name: &str) -> Option<ModelUser> {
+    let mut all = model::named_entities(world).into_iter();
+    all.find(|(_, e)| matches!(model::stock_def_of(world, e), Some(StockShape::FromModel { source }) if source == name)).map(|(key, _)| ModelUser::Stock(key))
+}
+
 impl DeleteEntity {
     /// [`DeleteEntity::new`] for a deletion that the user or an agent asks
     /// for: refused by name while an operation or a from-model stock still
@@ -109,7 +129,14 @@ impl DeleteEntity {
     pub fn unreferenced(world: &World, name: &str) -> Result<Self, CommandError> {
         let command = Self::new(world, name)?;
         match user_of(world, name) {
-            Some(user) => Err(CommandError::Needs(user.refusal(name))),
+            Some(user) => {
+                let why = if command.sketch.is_some() {
+                    user.profile_refusal(name)
+                } else {
+                    user.refusal(name)
+                };
+                Err(CommandError::Needs(why))
+            }
             None => Ok(command),
         }
     }

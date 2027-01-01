@@ -22,7 +22,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{fit_arcs, Seg};
 
 use super::super::super::params::{chord_budget, Finish3DParams};
-use super::seg_clears_exact;
+use super::{PlanError, seg_clears_exact, too_short};
 
 /// Maximum helical laps or zig-zag legs permitted for a ring ramp entry.
 const MAX_RAMP_LAPS: f64 = 64.0;
@@ -85,10 +85,10 @@ fn arc_len(from: Point2, to: Point2, center: Point2, ccw: bool) -> f64 {
 /// Build the XY polyline of length `need` ending at `poly[0]`.
 /// Closed rings wrap backwards around `poly[0..n]` (then reverse for forward
 /// helical descent); open runs zig-zag along `poly` and end at `poly[0]`.
-fn ring_ramp_xy(poly: &[Point2], closed: bool, need: f64) -> Result<Vec<Point2>, String> {
+fn ring_ramp_xy(poly: &[Point2], closed: bool, need: f64) -> Result<Vec<Point2>, PlanError> {
     let seg_count = poly.len().saturating_sub(1);
     if seg_count == 0 {
-        return Err("the ring is too short for a ramp entry".into());
+        return Err(too_short(closed, "the ring is too short for a ramp entry"));
     }
     let mut lengths = Vec::with_capacity(seg_count);
     let mut total = 0.0;
@@ -98,10 +98,10 @@ fn ring_ramp_xy(poly: &[Point2], closed: bool, need: f64) -> Result<Vec<Point2>,
         total += d;
     }
     if !(total.is_finite() && total > 1e-6) {
-        return Err("the ring is too short for a ramp entry".into());
+        return Err(too_short(closed, "the ring is too short for a ramp entry"));
     }
     if need / total > MAX_RAMP_LAPS {
-        return Err("the ring ramp exceeds the lap cap".into());
+        return Err(too_short(closed, "the ring ramp exceeds the lap cap"));
     }
     let mut rev = vec![poly[0]];
     let mut rem = need;
@@ -238,13 +238,13 @@ fn lay(
     p: &Finish3DParams,
     fit: bool,
     seat: &impl Fn(Point2) -> Option<Point2>,
-) -> Result<(Point3, Vec<Leg>), String> {
+) -> Result<(Point3, Vec<Leg>), PlanError> {
     let dz = from_z - z_tip;
     if dz <= 1e-9 {
         return Ok((Point3::new(poly[0].x, poly[0].y, from_z), Vec::new()));
     }
     if !(p.ramp_angle.is_finite() && p.ramp_angle > 0.0) {
-        return Err("ramp angle must be positive for a ring ramp entry".into());
+        return Err(PlanError::Refused("ramp angle must be positive for a ring ramp entry".into()));
     }
     // Cap at 45° so every ramp move stays well outside `plunge_law`'s 30° axial cone.
     let slope = p.ramp_angle.min(45.0).to_radians().tan();
@@ -253,7 +253,7 @@ fn lay(
     for _ in 0..LENGTH_TRIES {
         let mut xy = ring_ramp_xy(poly, closed, ask)?;
         let Some(q) = seat(xy[0]) else {
-            return Err("no cut stands above the ring ramp start".into());
+            return Err(PlanError::Refused("no cut stands above the ring ramp start".into()));
         };
         // Onto the cut: a separate leg, or the first point itself when the
         // two are one point to the machine.
@@ -265,7 +265,7 @@ fn lay(
         let walk = pieces(&xy, poly, fit.then(|| chord_budget(p)));
         let total: f64 = walk.iter().map(|w| w.2).sum();
         if !(total.is_finite() && total > 1e-9) {
-            return Err("the ring is too short for a ramp entry".into());
+            return Err(too_short(closed, "the ring is too short for a ramp entry"));
         }
         if total < need - 1e-6 {
             ask *= need / total * 1.001;
@@ -283,10 +283,10 @@ fn lay(
                 Leg { to: Point3::new(q.x, q.y, z), arc }
             })
             .collect();
-        certify(facets, start, &legs, r, p, fit.then_some(slope))?;
+        certify(facets, start, &legs, r, p, fit.then_some(slope)).map_err(PlanError::Refused)?;
         return Ok((start, legs));
     }
-    Err("the ring ramp does not reach its length".into())
+    Err(PlanError::Refused("the ring ramp does not reach its length".into()))
 }
 
 /// The lowest level that `moves` cut last above `z_tip`: its height and the
@@ -345,7 +345,7 @@ pub(super) fn plan(
     p: &Finish3DParams,
     approach_z_at: &impl Fn(f64, f64) -> f64,
     cut: Option<&[Move]>,
-) -> Result<RingRamp, String> {
+) -> Result<RingRamp, PlanError> {
     let fits: &[bool] = if cut.is_some() { &[true, false] } else { &[false] };
     if let Some((z, cuts)) = cut.and_then(|moves| cut_above(moves, z_tip)) {
         let seat = |s: Point2| on_cut(&cuts, s, r * CUT_REACH, chord_budget(p));
@@ -361,7 +361,7 @@ pub(super) fn plan(
             }
         }
     }
-    let mut why = String::new();
+    let mut why = PlanError::Refused(String::new());
     for &fit in fits {
         match from_approach(facets, poly, closed, z_tip, r, p, approach_z_at, fit) {
             Ok(ramp) => return Ok(ramp),
@@ -383,7 +383,7 @@ fn from_approach(
     p: &Finish3DParams,
     approach_z_at: &impl Fn(f64, f64) -> f64,
     fit: bool,
-) -> Result<RingRamp, String> {
+) -> Result<RingRamp, PlanError> {
     let at = |z: f64| lay(facets, poly, closed, z, z_tip, r, p, fit, &Some);
     let mut approach_z = approach_z_at(poly[0].x, poly[0].y);
     let (mut start, mut legs) = at(approach_z)?;

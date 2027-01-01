@@ -67,6 +67,12 @@ impl AddTool {
         Some(said)
     }
 
+    /// The holder body that this add lands on the tool, if any.
+    #[must_use]
+    pub fn holder_body(&self) -> Option<&crate::schema::ToolBody> {
+        self.holder.as_ref().map(|(_, body)| body)
+    }
+
     /// The clamp line of this add, for the status line, if it clamped.
     #[must_use]
     pub fn clamp_note(&self) -> Option<String> {

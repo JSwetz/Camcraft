@@ -352,7 +352,21 @@ fn emit_band_inner(
     Ok(())
 }
 
+/// [`finish_plain`], then the lift of the rapids beside tabbed levels (#8648).
 pub(super) fn finish_contour(
+    b: PathBuilder,
+    lead_notes: Vec<String>,
+    tally: &FilletTally,
+    p: &ContourParams,
+) -> Result<Toolpath, GenError> {
+    let mut path = finish_plain(b, lead_notes, tally, p)?;
+    if let Some(lift) = super::tab_lift::TabLift::of(p) {
+        lift.raise(&mut path, |_| false);
+    }
+    Ok(path)
+}
+
+pub(super) fn finish_plain(
     mut b: PathBuilder,
     lead_notes: Vec<String>,
     tally: &FilletTally,

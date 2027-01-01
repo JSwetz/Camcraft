@@ -28,7 +28,7 @@ use camcraft_ui::boundary_draft::{self, EntryRef, Role};
 use camcraft_ui::boundary_viz::{self, MarkKind};
 use camcraft_ui::egui_app::colorvision::palette_of;
 use camcraft_ui::interact::{Mods, queue_boundary_pick};
-use camcraft_ui::state::{BoundaryPick, CommandKind, OpUi, State};
+use camcraft_ui::state::{BoundaryPick, CommandKind, OpUi, State, UiTarget};
 
 fn face_params() -> OpParams {
     OpParams::Face { floor_stock: 0.0, holes: Default::default(),
@@ -70,6 +70,7 @@ fn block_state() -> State {
     let e = model::find_by_name(&state.world, "Face1").expect("op");
     let op = model::operation_of(&state.world, &e).expect("op");
     state.op_ui = OpUi::from_op("Face1", &op);
+    state.show(UiTarget::Operation("Face1".into()));
     state
 }
 

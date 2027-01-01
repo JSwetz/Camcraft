@@ -11,6 +11,12 @@
 
 use crate::common;
 
+// #9675: drawings with a ring in an open contour.
+#[path = "../common/open_contours.rs"]
+pub(super) mod open_contours;
+#[path = "../common/dxf_layouts.rs"]
+pub(super) mod layouts;
+
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{ContourRole, Toolpath};
@@ -33,7 +39,7 @@ use camcraft_app::tools::torch_tool;
 use camcraft_app::world::new_world;
 use std::path::{Path, PathBuf};
 
-const TORCH: &str = "PT-KERF-150";
+pub(super) const TORCH: &str = "PT-KERF-150";
 
 fn tmp_dir(tag: &str) -> PathBuf {
     let mut p = std::env::temp_dir();
@@ -66,7 +72,7 @@ fn write_dxf(dir: &Path, name: &str, text: &str) -> PathBuf {
     path
 }
 
-fn setup_sketch_plasma_world(tag: &str, dxf: &str) -> (PathBuf, World, History) {
+pub(super) fn setup_sketch_plasma_world(tag: &str, dxf: &str) -> (PathBuf, World, History) {
     let dir = tmp_dir(tag);
     let world = new_world();
     let mut h = History::default();
@@ -81,7 +87,7 @@ fn setup_sketch_plasma_world(tag: &str, dxf: &str) -> (PathBuf, World, History) 
 }
 
 /// The plasma op of `plasma_profile.rs`, with its heights on the stock.
-fn stock_plasma_op() -> PlasmaOp {
+pub(super) fn stock_plasma_op() -> PlasmaOp {
     PlasmaOp {
         clearance_z: Height::of(HeightReference::TopOfStock, 20.0),
         top_z: Height::of(HeightReference::TopOfStock, 0.0),
@@ -173,7 +179,10 @@ fn sketch_layer_and_chain_picks_honor_side_and_direction_overrides() {
 
     // 1. Pick only SketchLayer("holes") without outer loop.
     let holes_src = SrcRef::Selection(vec![GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer("holes".into()) }]);
-    h.execute(&world, CreateOperation::new(&world, "HolesOnly", TORCH, holes_src, OpParams::PlasmaProfile(stock_plasma_op())).expect("op"));
+    // #9675: the drawing has an open line, so Auto asks: the sides are stated.
+    let stated = open_contours::stated_sides(&world, "plate");
+    let op = PlasmaOp { chain_overrides: stated.clone(), ..stock_plasma_op() };
+    h.execute(&world, CreateOperation::new(&world, "HolesOnly", TORCH, holes_src, OpParams::PlasmaProfile(op)).expect("op"));
     h.execute(&world, GenerateOperation::new(&world, "HolesOnly").expect("holes generate"));
     let tp = model::toolpath_of(&world, &model::find_by_name(&world, "HolesOnly").expect("op")).expect("tp");
     let rec = tp.path.plasma.as_ref().expect("plasma");
@@ -198,7 +207,7 @@ fn sketch_layer_and_chain_picks_honor_side_and_direction_overrides() {
         GeoSel { entity: "plate".into(), feature: FeatureSel::SketchChain(outer) },
         GeoSel { entity: "plate".into(), feature: FeatureSel::SketchChain(big_hole) },
     ];
-    let ov_out = vec![ChainOverride { entity: "plate".into(), chain: big_hole, side: Some(ChainSide::Outside), reverse: false }];
+    let ov_out = stated.into_iter().map(|row| ChainOverride { side: Some(ChainSide::Outside), ..row }).filter(|row| row.chain == outer || row.chain == big_hole).collect();
     h.execute(&world, SetOperationGeometry::with_chain_overrides(&world, "HolesOnly", both, ov_out).expect("geom"));
     h.execute(&world, GenerateOperation::new(&world, "HolesOnly").expect("outside override generates"));
     let out_tp = model::toolpath_of(&world, &model::find_by_name(&world, "HolesOnly").expect("op")).expect("tp");

@@ -124,16 +124,16 @@ pub(in crate::operation::generate) fn plan_job(
         return Err(GenError::Invalid(crate::operation::POCKET_ADAPTIVE_RETIRED.into()));
     }
     let (mut top, bottom) = (req_z(job.hl.top, "Top of Part Z")?, req_z(job.hl.bottom, "Bottom of Part Z")?);
-    if matches!(params, OpParams::Pocket { .. } | OpParams::Offset2D { .. }) {
-        // #7793, #4884: the ladder of the rings starts at the true stock top where
-        // the stock stands over Top of Part; `validate` refuses a clearance
-        // or retract plane under that top by name. #7957 audit: the authored
-        // window is checked before the raise, as the old planner checks it.
-        if top < bottom {
-            return Err(GenError::Invalid("cut top below cut bottom".into()));
-        }
-        top = job.links.approach.stock_top.map_or(top, |s| s.max(top));
+    // #7793, #4884, #7801: the ladder starts at the true stock top where the
+    // stock stands over Top of Part; `validate` refuses a clearance or retract
+    // plane under that top by name. #7957 audit: the authored window is
+    // checked before the raise, as the old planner checks it.
+    // The stock top is the highest stock of the job: where the stock over the
+    // pocket is lower, the first level cuts less, never more than one stepdown.
+    if top < bottom {
+        return Err(GenError::Invalid("cut top below cut bottom".into()));
     }
+    top = ladder_top(top, job.links.approach.stock_top);
     let heights = (job.hl.clearance, job.hl.retract, top, bottom);
     let own = of_params(params, job.d, job.links, heights)?;
     let extras = Extras {
@@ -190,8 +190,10 @@ fn check(i: &Inputs<'_>) -> Result<(), GenError> {
     if e.picks {
         return refuse("does not plan start or exit picks yet");
     }
-    // Stock over the first level is material that the ladder does not plan:
-    // it is never assumed cleared (2D Adaptive; the rings start there).
+    // A backstop: stock over the first level is never assumed cleared.
+    // `plan_job` starts the ladder at the stock top (`ladder_top`), so no job
+    // comes here with stock over it today; a change that loses the raise is
+    // refused here, not planned through the stock.
     if e.stock_top.is_some_and(|s| s > i.params.top_z + 1e-6) {
         return refuse("does not plan stock above Top of Part yet: raise Top of Part to the stock top");
     }
@@ -208,4 +210,38 @@ fn plan(i: &Inputs<'_>, walls: &Region) -> Result<Toolpath, GenError> {
     };
     path.notes.push(format!("{V2_EXPERIMENTAL} the path kernel planned this {kind}; it can be shown and simulated, and it cannot be posted"));
     Ok(path)
+}
+
+/// The top that the V2 ladder starts from: Top of Part, or the stock top of
+/// the job where that stands over it. A lower stock top does not lower it.
+/// The Top below stock note reads it too (#7801): no approach rapid of this
+/// ladder comes under the stock top, so the note would not be true.
+fn ladder_top(top: f64, stock_top: Option<f64>) -> f64 {
+    stock_top.map_or(top, |s| s.max(top))
+}
+
+/// The top that the path of `params` was planned from, for that note: the
+/// [`ladder_top`] of the kinds of this module under V2 (`v2`), else `top`.
+pub(in crate::operation::generate) fn noted_top(params: &OpParams, v2: bool, top: Option<f64>, stock_top: Option<f64>) -> Option<f64> {
+    let here = v2 && matches!(params, OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. });
+    if here { top.map(|t| ladder_top(t, stock_top)) } else { top }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::operation::{OpType, seed_params};
+
+    /// #7801: the note reads the raised top for the kinds of this module
+    /// under V2 only: the old planner and the other kinds keep their note.
+    #[test]
+    fn the_top_of_the_note_is_raised_only_where_this_ladder_is() {
+        let read = |kind: OpType, v2: bool, stock: f64| noted_top(&seed_params(kind.ordinal()), v2, Some(8.0), Some(stock));
+        for kind in [OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D] {
+            assert_eq!(read(kind, true, 10.0), Some(10.0), "{kind:?} on V2");
+            assert_eq!(read(kind, true, 7.0), Some(8.0), "{kind:?} over lower stock");
+            assert_eq!(read(kind, false, 10.0), Some(8.0), "{kind:?} on the old planner");
+        }
+        assert_eq!(read(OpType::Contour, true, 10.0), Some(8.0), "another kind on V2");
+    }
 }

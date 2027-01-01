@@ -75,7 +75,7 @@ pub use kinds::*;
 mod pick_adaptive; mod pick_tabs; // #7882
 mod pick_kinds;
 pub use pick_kinds::*;
-mod seed;
+mod seed; pub mod recipe;
 pub use seed::{free_name, free_name_avoiding, seed_condition, seed_face_plane, seed_for_tool, seed_params, seed_source};
 // #6888: the seed behind every Auto row, one home for the pages and MCP.
 mod auto_seed;
@@ -102,6 +102,10 @@ mod stamp;
 mod stamp_modules;
 use stamp_modules::*;
 mod stamp_air_stock;
+// #9651: the scoped salt for a Drill whose clearance stands at or below the
+// R plane - the opening rapid moved inside the cycle group, so those cached
+// chains changed.
+mod stamp_9651;
 mod finish_links;
 mod waterline_reach;
 mod stamp_deburr;
@@ -188,6 +192,7 @@ pub mod wire_op;
 pub mod wire_comp;
 mod agie_profile;
 mod agie_die;
+mod agie_solid;
 mod planner_switch;
 pub use planner_switch::{PHASE1_KINDS, check_engine, planner_engine};
 // #7382: the Settings choice of the planner, read at each collect.
@@ -199,6 +204,7 @@ pub mod stage_ports;
 // #7534: the rows of that graph that edit the operation (via the panel's command).
 pub mod stage_edit;
 mod stage_values;
+pub(crate) use agie_solid::agie_solid_walls;
 pub(crate) use agie_profile::{AgieSketch, agie_job, agie_quality, agie_sketch_job};
 mod wire_ruled;
 pub(crate) mod wire_sketch;
@@ -284,6 +290,7 @@ fn boundary_chain_error(error: boundary_chains::BoundaryError) -> GenError {
     }
 }
 mod contour_open;
+mod contour_leave;
 // The Limit boundary of a 2D Contour: its rings cut only inside it.
 mod contour_limit;
 mod contour_sketch_pick;
@@ -292,15 +299,22 @@ mod sketch_memo;
 pub use contour_sketch_pick::{SketchChainInfo, sketch_chain_infos_fresh, sketch_z_range_fresh};
 pub use sketch_memo::{display_heights, sketch_chain_info_builds, sketch_chain_infos, sketch_z_builds, sketch_z_fresh_reads};
 mod contour_sketch;
+mod contour_sketch_clear;
 mod contour_sketch_open;
 mod contour_chain_rows;
 pub(crate) use contour_chain_rows::{reconcile_chain_rows, side_edit_sane, side_pick_sane};
 mod chamfer_edge_z;
 mod chamfer_sketch;
 pub(crate) use chamfer_sketch::is_sketch_chamfer;
+mod dxf_hatch;
+pub(crate) use dxf_hatch::unsure_chain;
+mod dxf_outline;
+mod dxf_way_out;
+pub(crate) use dxf_outline::unsure_role;
 mod plasma_sketch;
 pub(crate) mod area_sketch;
 mod finish_clip;
+pub(crate) mod copy_parts; pub(crate) mod part_pole_b; // #9846: the part laws on a swing at the posted joints
 pub(crate) mod finish_scope;
 mod finish_picks;
 mod finish_entry;
@@ -323,11 +337,14 @@ mod pass_start_stock;
 mod corner_relief_sim;
 mod contour_stock;
 mod job;
-pub use job::*;
+pub use job::*; mod member; pub use member::{collect_job, run_job};
 mod generate;
 pub mod body_judged;
 /// #339 slice 5: links routed over the setup's fixtures.
 pub mod fixture_route;
+mod lifted_links;
+mod way_down;
+pub use lifted_links::LIFTED_NOTE;
 mod cross_entry;
 mod cross_sag;
 mod cross_part;
@@ -345,9 +362,12 @@ pub use break_through::BELOW_STOCK_NOTE;
 mod drill_prior; mod deep_start_note; // #4095: the note of a deepened start with no pilot hole
 mod carried_stock;
 pub(crate) mod standing_path; // #9175: a path in the stock beside the own block
-mod standing_way;
+mod standing_way; pub mod empty_block; // #9357: the note about a block that no law reads
+pub(crate) use carried_stock::{READ_AS_OUTER_BOX, distrusts_carried_prior};
 pub use carried_stock::{CARRIED_OUTSIDE_DECLARED, CARRIED_OUTSIDE_NOTED, DECLARED_GAPS_NOTED, DECLARED_OVER_NOTED, carried_problems};
 pub(crate) use drill_prior::reads_prior;
+// #9475 blocker: the post gate's ahead walk asks this per operation.
+pub(crate) use stamp_modules::stamp_9441::reads_ahead_of_own_setup;
 mod plunge_solid;
 mod predrilled_typed;
 pub use predrilled_typed::{TYPED_HOLE_NEEDS_ENTRY, TYPED_HOLE_NOT_CENTER_CUTTING, TYPED_HOLE_POCKET_ONLY, TYPED_HOLE_POSED};
@@ -374,6 +394,10 @@ mod rotary_gate;
 mod rotary_guided_arm; // #6462: the Rotary Guided generate arm.
 mod rotary_flow_lean; // #7342: Rotary Flow's lean or shift, one or the other.
 mod rotary_traverse;
+pub(crate) mod rotary_first_law; // #9914: the turn from the upright tool to the first pose.
+mod rotary_first_steel; // #9993: the fixtures on that turn.
+mod rotary_first_words;
+pub(crate) mod rotary_turn_law; // #9876: a rapid on the joints that the post writes.
 mod rotary_picks;
 mod air_law;
 // #1595: the depth law an Engrave or Trace on the part carries itself.
@@ -394,26 +418,31 @@ mod clearance_stock; mod exact_loop; pub mod exact_ride; mod exact_words; // #65
 mod prior_reread;
 mod first_traverse;
 mod first_traverse_entry;
-mod first_traverse_live; mod standing_top; pub(crate) use standing_top::StandingCorners; // #9164
+mod first_traverse_live; mod carried_top; mod on_standing_top; mod standing_top; pub(crate) use standing_top::{StandingCorners, corners_of, first_entered, upright_box}; // #9164
 mod first_traverse_script_cache;
 // #7469: the words a post refusal gives.
 mod plunge_text;
 mod post_hold;
-pub use plunge_text::plunge_named;
+pub use plunge_text::{TWO_WAY_TURN, on_a_two_way_turn, plunge_named};
 pub use post_hold::{hold_inputs, post_hold, status_word, HoldInputs, PostHold};
 pub use first_traverse_live::{cache_revision as display_revision, effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings, post_warning, finding_of};
 pub use first_traverse_script_cache::script_digest_computes;
 mod first_traverse_posed;
 pub(crate) use first_traverse_posed::turns_work;
-mod first_traverse_table;
+mod first_traverse_table; mod tilted_retract; pub(crate) use tilted_retract::reads_way_up; // #9847
+mod first_traverse_turning; mod first_traverse_turning_stock; // #9950, #10155
+mod first_traverse_head;
 // #5798: the stock and part top in a tilted frame.
 mod tilted_top;
 mod top_stock; mod contour_exit; mod contour_first_plan; mod contour_travel;
 // #5611: a contour tab's height counts from the stock's bottom under a through cut.
-mod tab_stock;
-mod stock_top_law;
+mod tab_stock; mod tab_lift_last;
+mod stock_top_law; mod round_top;
+// #9001: the shank and the holder on a lateral rapid.
+mod blocks_beside; mod blocks_unread; mod feed_copies; mod plunge_copies; mod prism_stock; mod rapid_clip; mod rapid_copies; mod rapid_on_the_part; mod rapid_stack; mod round_cover; mod stands_there; mod box_cover;
 // #266: a tap judged at its thread's core.
 mod tap_core;
+pub(crate) use tap_core::way_round;
 pub mod tap_pair;
 pub use clearance_stock::{CLEARANCE_STOCK_WARNING, creation_advice as clearance_in_stock_advice};
 // #3631: a 2D Pocket's tool that no position in its region fits, said at edit time.

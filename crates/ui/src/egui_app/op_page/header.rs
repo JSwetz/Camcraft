@@ -2,10 +2,13 @@
 
 use egui::Ui;
 use camcraft_app::schema::Operation;
-use crate::state::{CommandKind, State};
+use crate::state::{CommandKind, State, ToolUse};
 use super::super::fields::{combo_owned, combo_with_missing};
 use super::super::issues_card::causes::TOOL_FIELD;
-use super::super::layout::{field_find, field_mark, list_row, named_by, prop_grid};
+use super::super::layout::{self, field_find, field_mark, list_row, named_by, prop_grid};
+
+/// The door from the Tool field to the tool library.
+pub(crate) const CHOOSE: &str = "Choose from library\u{2026}";
 
 /// Tool, Coolant, Source and Setup as label | control rows, in two grids:
 /// the tool half and the link half (#5502: the plan-B page puts each half
@@ -15,7 +18,18 @@ pub(super) fn header_rows(ui: &mut Ui, state: &mut State, target: &str, live: Op
     prop_grid(ui, "op_header_link", |ui| link_rows(ui, state, target, live));
 }
 
-/// The Tool and Coolant rows (call inside a property grid).
+/// One row of the header: a kit row in a card, else a cell pair of the
+/// property grid.
+fn labelled<R>(ui: &mut Ui, label: &str, help: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    if layout::in_card(ui) {
+        return layout::prop_row_hint(ui, label, help, add);
+    }
+    let l = list_row(ui, label);
+    let l = if help.is_empty() { l } else { l.on_hover_text(help) };
+    named_by(ui, l.id, add)
+}
+
+/// The Tool and Coolant rows (call inside a property grid, or in a card).
 pub(super) fn tool_rows(ui: &mut Ui, state: &mut State, live: Option<&Operation>, exists: bool) {
     // #535: a kind that mounts no library tool (the wire EDM's) has no
     // Tool row - and must not adopt the rack's first tool into its draft.
@@ -34,19 +48,20 @@ pub(super) fn tool_rows(ui: &mut Ui, state: &mut State, live: Option<&Operation>
     if toolless {
         // no row: the wire is the machine's
     } else if tools.is_empty() {
-        list_row(ui, "Tool");
-        list_row(ui, "none").on_hover_text("no tools in the document - the Tools page has a catalog");
+        labelled(ui, "Tool", "", |ui| list_row(ui, "none").on_hover_text("no tools in the document - the Tools page has a catalog"));
     } else {
-        let l = list_row(ui, "Tool");
         let mut t_idx = tools.iter().position(|t| *t == state.op_ui.tool).unwrap_or(0);
         let before = t_idx;
         // #1119: the combo is named by the row's label.
-        let control = named_by(ui, l.id, |ui| ui.horizontal(|ui| { super::super::tool_icons::named_glyph(ui, &state.world, &state.op_ui.tool); super::super::tool_icons::tool_combo(ui, &state.world, "op_tool", &mut t_idx, &tools); }).response.rect);
+        let control = labelled(ui, "Tool", "", |ui| ui.horizontal(|ui| { super::super::tool_icons::named_glyph(ui, &state.world, &state.op_ui.tool); super::super::tool_icons::tool_combo(ui, &state.world, "op_tool", &mut t_idx, &tools); }).response.rect);
         // An issue whose cause is the tool lands here (flow design 2.7).
-        if field_find::take(ui.ctx(), TOOL_FIELD) {
-            ui.scroll_to_rect(control, Some(egui::Align::Center));
+        // A card's row does that itself.
+        if !layout::in_card(ui) {
+            if field_find::take(ui.ctx(), TOOL_FIELD) {
+                ui.scroll_to_rect(control, Some(egui::Align::Center));
+            }
+            field_mark::paint(ui, TOOL_FIELD, control);
         }
-        field_mark::paint(ui, TOOL_FIELD, control);
         if t_idx != before
             && let Some(t) = tools.get(t_idx)
         {
@@ -55,11 +70,23 @@ pub(super) fn tool_rows(ui: &mut Ui, state: &mut State, live: Option<&Operation>
     }
     if !toolless {
         ui.end_row();
+        if exists {
+            labelled(ui, "", "", |ui| library_door(ui, state));
+        }
+        ui.end_row();
     }
     // #535: a wire EDM flushes with dielectric, which no coolant code
     // of the machine states - no coolant row (the post ignores it).
     if state.op_ui.params.kind().info().family() != camcraft_app::operation::Family::WireEdm {
         coolant_row(ui, state, live);
+    }
+}
+
+/// Flow v2 slice 38: the tool can come from the library, on this page.
+pub(super) fn library_door(ui: &mut Ui, state: &mut State) {
+    if layout::button(ui, CHOOSE).on_hover_text("Pick a tool of the library for this operation; the document gets it when it does not have it").clicked() {
+        let name = state.op_ui.name.clone();
+        state.choose_tool_for(ToolUse::Operation(name));
     }
 }
 
@@ -75,7 +102,6 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
     };
     let mut src_items = super::super::op_source::source_items(&state.world, op_setup.as_deref(), &state.op_ui.params);
     let models: Vec<String> = src_items.iter().skip(1).cloned().collect();
-    let source_label = list_row(ui, "Source");
     let mut s_idx: usize = if state.op_ui.src_kind == 2 {
         src_items.push("Selection".to_owned());
         src_items.len() - 1
@@ -98,7 +124,7 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
         src_items.len() - 1
     });
     let before = s_idx;
-    named_by(ui, source_label.id, |ui| combo_owned(ui, "op_src", &mut s_idx, &src_items));
+    labelled(ui, "Source", "", |ui| combo_owned(ui, "op_src", &mut s_idx, &src_items));
     if s_idx != before && Some(s_idx) == text_entry {
         state.start_engrave_text(target, op_setup.clone());
     } else if s_idx != before {
@@ -125,12 +151,11 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
     if setups.is_empty() {
         return;
     }
-    let setup_label = list_row(ui, "Setup");
     let cur = live.and_then(|o| o.setup.clone()).or_else(|| setups.first().cloned());
     let mut s_idx = setups.iter().position(|n| Some(n) == cur.as_ref()).unwrap_or(setups.len());
     let before = s_idx;
     let refs: Vec<&str> = setups.iter().map(String::as_str).collect();
-    named_by(ui, setup_label.id, |ui| combo_with_missing(ui, "op_setup", &mut s_idx, &refs, cur.as_deref()));
+    labelled(ui, "Setup", "", |ui| combo_with_missing(ui, "op_setup", &mut s_idx, &refs, cur.as_deref()));
     if s_idx != before
         && let Some(n) = setups.get(s_idx)
     {
@@ -148,13 +173,11 @@ fn coolant_row(ui: &mut Ui, state: &mut State, live: Option<&Operation>) {
         return;
     }
     use camcraft_app::operation::CoolantMode;
-    let l = list_row(ui, "Coolant").on_hover_text(
-        "the cutting fluid the post switches on for this operation - the machine's own code for it; a choice the machine states no code for blocks the post by name",
-    );
+    let help = "the cutting fluid the post switches on for this operation - the machine's own code for it; a choice the machine states no code for blocks the post by name";
     let labels: Vec<String> = CoolantMode::ALL.iter().map(|m| m.label().to_owned()).collect();
     let mut idx = CoolantMode::ALL.iter().position(|m| *m == state.op_ui.coolant).unwrap_or(1);
     let before = idx;
-    named_by(ui, l.id, |ui| combo_owned(ui, "op_coolant", &mut idx, &labels));
+    labelled(ui, "Coolant", help, |ui| combo_owned(ui, "op_coolant", &mut idx, &labels));
     if idx != before
         && let Some(m) = CoolantMode::ALL.get(idx)
     {

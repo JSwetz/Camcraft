@@ -220,3 +220,25 @@ fn a_low_retract_plane_leaves_the_lifts_for_verify_to_convict_by_name() {
         .collect();
     assert!(!lifts.is_empty(), "the vertical lifts through the skin are convicted: {warns:?}");
 }
+
+/// #9212: only the floor pass is in a folder, and its copy 2 is on a block that the rough does not cut. So the rough does not count, but
+/// the skin that it left on the first tower stands: no rapid goes through it, or the path is refused or held.
+#[test]
+fn a_skin_beside_the_first_place_stands_for_a_floor_pass_in_a_folder() {
+    use camcraft_app::commands::CreatePatternFolder;
+    use camcraft_app::schema::PatternKind;
+    for (leave, rough_bottom, rest_rough) in [(0.3, 15.3, false), (2.0, 17.0, false), (0.3, 15.3, true)] {
+        let (world, _, _) = rough_then_floor(leave, rough_bottom, floor_pass(rest_rough));
+        let mut h = History::default();
+        let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 400.0 };
+        h.execute(&world, CreatePatternFolder::new(&world, &kind, Default::default(), &["floor".to_owned()]).expect("folder"));
+        let Ok(made) = GenerateOperation::new(&world, "floor") else { continue };
+        h.execute(&world, made);
+        let tp = model::toolpath_of(&world, &model::find_by_name(&world, "floor").expect("the floor op")).expect("a path");
+        let hits = through_skin(&tp.path, leave);
+        assert!(hits.is_empty() || tp.warnings.iter().any(Warning::blocks_post), "leave {leave}, rest rough {rest_rough}: {}", hits.join("\n"));
+    }
+}
+
+#[path = "skin_lift_folder.rs"]
+mod folder;

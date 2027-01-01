@@ -42,10 +42,13 @@ pub(super) const WIDE_SHADER: &str = "
 struct WideOut {
     @builtin(position) clip: vec4<f32>,
     @location(0) rgb: vec3<f32>,
-    @location(1) @interpolate(linear) dist: f32,
-    @location(2) @interpolate(linear) along: f32,
+    // Screen-linear values, sent times clip w: see `fs_wide` (#8796).
+    @location(1) dist_w: f32,
+    @location(2) along_w: f32,
     @location(3) @interpolate(flat) len: f32,
     @location(4) @interpolate(flat) dash: f32,
+    // Clip w itself: `fs_wide` divides by it.
+    @location(5) w: f32,
 };
 
 // The world distance one pixel spans at clip depth w: the y row of the
@@ -94,10 +97,11 @@ fn vs_wide(@builtin(vertex_index) vi: u32,
     if (qa.z < 0.0 && qb.z < 0.0) {
         out.clip = vec4<f32>(0.0, 0.0, -1.0, 1.0);
         out.rgb = vec3<f32>(0.0);
-        out.dist = 0.0;
-        out.along = 0.0;
+        out.dist_w = 0.0;
+        out.along_w = 0.0;
         out.len = 0.0;
         out.dash = 0.0;
+        out.w = 1.0;
         return out;
     }
     if (qa.z < 0.0) { qa = mix(qa, qb, qa.z / (qa.z - qb.z)); }
@@ -115,21 +119,28 @@ fn vs_wide(@builtin(vertex_index) vi: u32,
     let off = (n * side * ext + along) / half_vp * me.w;
     out.clip = me + vec4<f32>(off, 0.0, 0.0);
     out.rgb = select(rgb_a.rgb, rgb_b.rgb, at_b);
-    out.dist = side * ext;
-    out.along = select(-ext, len + ext, at_b);
+    out.dist_w = side * ext * me.w;
+    out.along_w = select(-ext, len + ext, at_b) * me.w;
     out.len = len;
     // A start alpha under 1 marks a dashed line (`dashed`).
     out.dash = select(0.0, 1.0, rgb_a.a < 0.999);
+    out.w = me.w;
     return out;
 }
 
 // Coverage: one pixel of fade at the sides and past each end; the end
-// reaches half the width past its point.
+// reaches half the width past its point. Both distances are linear on the
+// screen. WebGL has no `noperspective`, so `@interpolate(linear)` does not
+// build there (#8796): the vertex sends each value times its clip w, and w
+// as a varying of its own takes it out again. Not the fragment's `clip.w`:
+// that is 1 / w on Vulkan, Metal and GL, but w on Direct3D 12 (naga 30).
 @fragment
 fn fs_wide(in: WideOut) -> @location(0) vec4<f32> {
     let hw = u.vp.z;
-    let side = clamp(hw + 0.5 - abs(in.dist), 0.0, 1.0);
-    let beyond = max(-in.along, in.along - in.len);
+    let dist = in.dist_w / in.w;
+    let along = in.along_w / in.w;
+    let side = clamp(hw + 0.5 - abs(dist), 0.0, 1.0);
+    let beyond = max(-along, along - in.len);
     let cap = clamp(hw + 0.5 - beyond, 0.0, 1.0);
     if (in.dash > 0.5) {
         // #8695: a dash is 4 line widths and a gap 3, in pixels from the start of the
@@ -137,7 +148,7 @@ fn fs_wide(in: WideOut) -> @location(0) vec4<f32> {
         // at least one dash and a segment seen end-on stays a dot.
         let lw = max(2.0 * hw, 2.0);
         let period = 7.0 * lw;
-        let t = max(in.along, 0.0);
+        let t = max(along, 0.0);
         let ph = t - period * floor(t / period);
         let on = clamp(4.0 * lw + 0.5 - ph, 0.0, 1.0);
         return vec4<f32>(in.rgb, side * cap * on);

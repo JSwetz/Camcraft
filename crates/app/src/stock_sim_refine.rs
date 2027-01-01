@@ -20,6 +20,8 @@
 //!   mark and a corner relief are credited on the coarse columns after
 //!   the verdict; a sub-cell conviction inside them is not one the credit
 //!   reads. A program that declares one keeps the column verdict.
+//! - **Never a paired tap drill (#9909).** Its ring past the drawn wall is
+//!   credited on the coarse columns, so its cut stays out of the patch.
 //! - **Only the one-frame grid.** The plain column grid holds the moves
 //!   in their own frame; a carried body or a block left behind does not.
 
@@ -51,7 +53,7 @@ pub(super) fn refine(
     // left out, they can only hide a cut from the patch, never invent one.
     let ops: Vec<SimOp> = planned
         .iter()
-        .filter(|p| p.electrode.is_none() && !p.drill)
+        .filter(|p| p.electrode.is_none() && !p.drill && p.tap_bores.is_empty())
         .map(|p| SimOp { moves: &p.moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner })
         .collect();
     // `refine_walls` refuses its budget before it touches the verdict.

@@ -8,10 +8,8 @@
 //! Provenance: our own fixtures (a faced block) over plain re-clamp
 //! practice; no vendor material consulted.
 //!
-//! Gate map (#320): covers app::setup_stock, app::commands
-//! (SetSetupStockSource), app::stock_sim, sim::stock_sim (simulate_document, carry,
-//! incoming_body), app::operation (stamp), app::project (stock_source),
-//! app::setup_sheet (STOCK source).
+//! Gate map (#320): app::setup_stock, SetSetupStockSource, app::stock_sim,
+//! simulate_document, carry, incoming_body, stamp, stock_source, setup sheet.
 //! Lane shape (M4.4): all tests here run in seconds.
 #[path = "setup_stock_source/carried_heights.rs"]
 mod carried_heights;
@@ -35,6 +33,8 @@ use camcraft_app::world::new_world;
 
 #[path = "setup_stock_source/stock_proposal.rs"]
 mod stock_proposal;
+#[path = "setup_stock_source/old_copy_8681.rs"]
+mod old_copy_8681;
 
 const TOOL: &str = "EM-0400-2FL";
 

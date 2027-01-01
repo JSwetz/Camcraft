@@ -5,7 +5,7 @@
 mod geometry_credit;
 
 use super::{
-    add, chord_band_centre, circle, coarse_plate, drill_op, hole_centre, holes_in, plate_with,
+    add, chord_band_centre, circle, coarse_plate, drill_op, hole_centre, holes_in, plate, plate_with,
     rect, world_with, World, CELL, SIDES,
 };
 use camcraft_app::commands::{
@@ -17,7 +17,7 @@ use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3};
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
-use camcraft_app::posting::{post_setup_unwritten, verification_report};
+use camcraft_app::posting::{post_setup_unwritten, sim_clause, verification_report};
 use camcraft_app::schema::Location;
 use camcraft_app::setup_align::parts_facets_in;
 use camcraft_app::setup_stock::{self, StockSource};
@@ -25,21 +25,21 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::stock_sim::simulate_document;
 use camcraft_app::tools::{catalog, Tool};
 
-const SIDE_ON: f64 = -90.0;
+pub(super) const SIDE_ON: f64 = -90.0;
 const FLIP: f64 = 180.0;
-const FACE_TOOL: &str = "EM-0600-4FL";
+pub(super) const FACE_TOOL: &str = "EM-0600-4FL";
 
-fn tool(name: &str) -> Tool {
+pub(super) fn tool(name: &str) -> Tool {
     catalog().into_iter().find(|(n, _)| *n == name).expect("catalog tool").1
 }
 
-fn first_setup(mesh: Mesh) -> (World, History) {
+pub(super) fn first_setup(mesh: Mesh) -> (World, History) {
     let (world, mut h) = world_with(mesh);
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     (world, h)
 }
 
-fn generate(world: &World, h: &mut History, name: &str, cutter: &str, params: OpParams) {
+pub(super) fn generate(world: &World, h: &mut History, name: &str, cutter: &str, params: OpParams) {
     let source = SrcRef::Entity("part".into());
     h.execute(world, CreateOperation::new(world, name, cutter, source, params).expect("create"));
     h.execute(world, GenerateOperation::new(world, name).expect("generate"));
@@ -47,7 +47,7 @@ fn generate(world: &World, h: &mut History, name: &str, cutter: &str, params: Op
     assert!(model::has_toolpath(world, &entity), "{name} has a generated path");
 }
 
-fn start_second(world: &World, h: &mut History, angles: [f64; 3], source: StockSource) {
+pub(super) fn start_second(world: &World, h: &mut History, angles: [f64; 3], source: StockSource) {
     h.execute(world, CreateSetup::new(world, None, Some("Setup1")).expect("Setup2"));
     h.execute(world, AlignPartToSetup::angles(world, "Setup2", angles).expect("turn the part"));
     h.execute(world, SetSetupWorkOffset::new(world, "Setup2", Some(1)).expect("G55"));
@@ -273,4 +273,83 @@ fn a_bore_with_chords_past_the_sagitta_limit_stays_a_gouge_across_the_turn() {
     let (world, mut h) = first_setup(plate_with(&circle(centre, 2.75, sides), false));
     add(&world, &mut h, "DrillFaceted", drill_op(centre, true, None));
     compare_fault(&world, &mut h, "DrillFaceted", Some(false));
+}
+
+/// #6545 SHOULD-FIX 3: the left-wins reach states a point measured on the
+/// departed lattice; the refusal says which setup that point belongs to.
+#[test]
+fn the_departed_blocks_gouge_names_the_setup_of_its_stated_point() {
+    let (world, mut h) = first_setup(plate(false));
+    add(&world, &mut h, "DrillFront", drill_op((10.0, -6.0), true, None));
+    finish_with_face(&world, &mut h, SIDE_ON, StockSource::Own);
+    let problem = sim_clause(&world).problem.expect("the departed block's gouge blocks the post");
+    println!("{problem}");
+    assert!(problem.contains("in setup Setup1"), "the stated point names its setup: {problem}");
+    assert!(problem.contains("reached by DrillFront (setup Setup1)"), "{problem}");
+}
+
+/// #6545 SHOULD-FIX 1-2: the side-on carry keeps only the judged range, so
+/// the refusal names the op that cut before the turn and nothing after it.
+/// A guard: FaceEnd may not reach the mapped point either way (the decision
+/// file records this).
+#[test]
+fn the_side_on_carry_names_nothing_cut_after_the_turn() {
+    let centre = chord_band_centre(2.8 * 0.125, SIDES);
+    let (world, mut h) = first_setup(coarse_plate(centre, false));
+    let mut drill = tool("DR-0550");
+    drill.diameter = 5.6;
+    drill.flute_len = 30.0;
+    h.execute(&world, AddTool::new(&world, "DR-0560", drill).expect("oversize drill"));
+    generate(&world, &mut h, "DrillOversize", "DR-0560", drill_op(centre, true, None));
+    finish_with_face(&world, &mut h, SIDE_ON, StockSource::FromPrevious);
+    let problem = sim_clause(&world).problem.expect("the oversize drill gouges across the turn");
+    println!("{problem}");
+    assert!(problem.contains("DrillOversize"), "{problem}");
+    assert!(!problem.contains("FaceEnd"), "the op cut after the turn is not named: {problem}");
+}
+
+/// The #6545 root case: an M8 hole as a 40-gon of the minor radius 3.4 -
+/// the chord Ø6.779 the issue names - with the Ø6.8 tap drill in it. The
+/// lattice the Ø6.8 drill sizes (r x 0.125 = 0.425, `auto_cell`); the hole
+/// is placed so a lattice column centre stands 0.001 mm inside the true
+/// circle, in the middle of the first side's chord band.
+fn m8_band_centre() -> (f64, f64) {
+    let pitch = 3.4 * 0.125;
+    let col = (-30.0 + 97.5 * pitch, -30.0 + 90.5 * pitch);
+    let a = std::f64::consts::PI / 40.0;
+    (col.0 - (3.4 - 0.001) * a.cos(), col.1 - (3.4 - 0.001) * a.sin())
+}
+
+/// The root case pins the issue's Done means: the Ø6.8 tap drill in the
+/// modelled M8 thread posts with no problem, the report is clean and the
+/// modelled through bore is found. The verdict charges no column in the
+/// chord band here (the diagnostic run measured gouge_cells 0, max_gouge
+/// 0), and `credit_through_bores` names only columns it cleared, so no
+/// credit note exists for this case and none is asserted.
+#[test]
+fn the_root_case_a_68_tap_drill_in_the_modelled_m8_thread_posts() {
+    let centre = m8_band_centre();
+    let (world, mut h) = first_setup(plate_with(&circle(centre, 3.4, 40), false));
+    let mut drill = tool("DR-0550");
+    drill.diameter = 6.8;
+    drill.flute_len = 30.0;
+    h.execute(&world, AddTool::new(&world, "DR-0680", drill).expect("tap drill"));
+    let mut params = drill_op(centre, true, None);
+    if let OpParams::Drill { holes, .. } = &mut params {
+        holes[0].radius = 3.4;
+    }
+    generate(&world, &mut h, "TapDrill", "DR-0680", params);
+    let clause = sim_clause(&world);
+    assert_eq!(clause.problem, None, "the tap drill in the modelled thread is no gouge: {clause:?}");
+    let report = verification_report(&world);
+    assert!(report.problems.is_empty(), "the report is clean: {:?}", report.problems);
+    let bores = holes_in(&world, None);
+    assert!(
+        bores.iter().any(|b| (b.0 - centre.0).abs() < 0.01 && (b.1 - centre.1).abs() < 0.01),
+        "the modelled through bore is found at the chord band: {bores:?}"
+    );
+    // The test is named "posts": the program it builds must post, and the
+    // post carries the report's note (8183189469).
+    let posted = post_setup_unwritten(&world).expect("the tap drill program posts");
+    assert_eq!(posted.not_judged.as_deref(), report.not_judged.as_deref(), "the post carries the report's note");
 }

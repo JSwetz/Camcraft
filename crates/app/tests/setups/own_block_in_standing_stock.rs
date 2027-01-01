@@ -83,7 +83,7 @@ impl Job {
     }
 }
 
-fn post(world: &World) -> Result<String, String> {
+pub(super) fn post(world: &World) -> Result<String, String> {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let file = std::env::temp_dir().join(format!("camcraft-9164-{}-{n}.nc", std::process::id()));

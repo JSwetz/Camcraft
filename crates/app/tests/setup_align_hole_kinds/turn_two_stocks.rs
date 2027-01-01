@@ -138,7 +138,7 @@ fn two_stocks_that_name_different_parts_ask() {
 
 /// Setup1 has a stock made from a casting, and the block of Setup2 is made from
 /// the part. The carried stock is what is cut, so the slot does not go along with
-/// the part, and the user is asked.
+/// the part, and the user is asked. It goes along with the casting, and that asks too.
 #[test]
 fn a_part_that_the_carried_stock_is_not_made_from_asks() {
     let (world, mut h) = two_stocks(Carry::Stored, Some("other"), inside(), a_slot());
@@ -149,7 +149,8 @@ fn a_part_that_the_carried_stock_is_not_made_from_asks() {
     assert!(h.undo(&world) && notes(&world, "Cut").is_empty());
     h.execute(&world, MoveModel::new(&world, "other", shift(4.0, 1.0)).expect("move the casting"));
     went(&before, &cut(&world), [4.0, 1.0], "the casting");
-    assert!(notes(&world, "Cut").is_empty(), "the casting is what is cut");
+    // #9722: the part stays in the casting, and the slot can be the slot of the part.
+    assert_eq!(notes(&world, "Cut"), [LOOSE], "the part in the casting did not move");
 
     let (world, mut h) = two_stocks(Carry::Stored, Some("other"), inside(), a_slot());
     turn_part(&world, &mut h);

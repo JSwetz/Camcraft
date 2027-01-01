@@ -166,6 +166,14 @@ fn band_tabs(pl: &Planned, p: &ContourParams) -> Vec<TabsBelow> {
     let mut out = Vec::new();
     for (li, ring) in rings.iter().enumerate() {
         let Some(fit) = fits.get(&li).filter(|_| levels.get(li).is_some_and(|v| !v.is_empty())) else { continue };
+        if fit.keeps.is_empty() {
+            // #9257: a ring held whole stands whole under the tab top, as BandAbove::of does.
+            // Its whole line is also a core, so a ring of the band above that lies near
+            // this one lines its keeps up away from the wall (#9944 review).
+            let line = ring.arc_between(0.0, ring.len);
+            out.push(TabsBelow { line: line.clone(), cuts: Vec::new(), stands: vec![line.clone()], cores: vec![line] });
+            continue;
+        }
         let ws = windows(ring, &fit.keeps);
         let arcs = |ks: &[(f64, f64)], cut: f64| -> Vec<Vec<Point2>> {
             ks.iter().filter(|&&(a, b)| b - a > 2.0 * cut).map(|&(a, b)| ring.arc_between(a + cut, b - cut)).collect()

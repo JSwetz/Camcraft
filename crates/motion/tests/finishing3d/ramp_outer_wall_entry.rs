@@ -246,6 +246,115 @@ fn overhang_blocks_both_downward_contact_and_colliding_ring_ramp() {
     assert_no_gouge(&path, &facets, p.tool_diameter * 0.5, p.tolerance);
 }
 
+fn drafted_block(deg: f64, w: f64, h: f64) -> Vec<Triangle> {
+    let draft = h * deg.to_radians().tan();
+    let bot = w * 0.5;
+    let top = bot + draft;
+    let v = [
+        p3(-bot, -bot, 0.0), p3(bot, -bot, 0.0), p3(bot, bot, 0.0), p3(-bot, bot, 0.0),
+        p3(-top, -top, h), p3(top, -top, h), p3(top, top, h), p3(-top, top, h),
+    ];
+    let q = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v[a], v[b], v[c]), Triangle::new(v[a], v[c], v[d])];
+    let mut facets = Vec::new();
+    facets.extend(q(0, 3, 2, 1));
+    facets.extend(q(4, 5, 6, 7));
+    facets.extend(q(0, 1, 5, 4));
+    facets.extend(q(1, 2, 6, 5));
+    facets.extend(q(2, 3, 7, 6));
+    facets.extend(q(3, 0, 4, 7));
+    facets
+}
+
+fn waterline_params(top: f64, bottom: f64, ramp_angle: f64) -> Finish3DParams {
+    let mut p = ramp_params(top, bottom);
+    p.pattern = FinishPattern::Waterline;
+    p.tool_diameter = 4.0;
+    p.tolerance = 0.03;
+    p.clearance_z = 20.0;
+    p.retract_z = Some(15.0);
+    p.ramp_angle = ramp_angle;
+    p.stepover = Some(0.5);
+    p
+}
+
+#[test]
+fn drafted_block_short_open_run_does_not_abort_whole_waterline_finish() {
+    // #8584 (post-#8583): 20x20x10 mm block with 0.1 deg outward draft, 4 mm
+    // ball, tol 0.03, clearance 10 mm above top, ramp 1 deg still fails at
+    // z 5.5909 on main due to a short trimmed open run hitting the lap cap.
+    use camcraft_motion::finishing3d::waterline;
+    let facets = drafted_block(0.1, 20.0, 10.0);
+    let p = waterline_params(10.0, 0.0, 1.0);
+    let path = center_cut_guard_shaped(
+        "3D Finish",
+        true,
+        &Solid { top: f64::INFINITY, footprint: None },
+        true,
+        &p,
+        |cfg| waterline(&facets, cfg),
+    )
+    .expect("short open run must not refuse whole finish");
+    assert!(!path.moves.is_empty(), "finish must produce moves");
+    assert!(
+        path.lost.iter().any(|n| n.contains("short open ring runs skipped")
+            && n.contains("z 5.5909")
+            && n.contains("ramp angle 1.0 deg")
+            && n.contains("steeper ramp")),
+        "expected skipped-short note in path.lost naming level & ramp angle; got {:?}",
+        path.lost
+    );
+    // Skipped runs must never fall back to an unproved straight plunge:
+    // every plunge must end on an earlier cut or above the skipped level.
+    let plunges: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).collect();
+    let below_skipped = plunges.iter().filter(|m| (m.to.z - 5.5909).abs() < 1e-3).count();
+    assert_eq!(below_skipped, 0, "no plunge may land at skipped level z 5.5909: {plunges:?}");
+    assert_no_gouge(&path, &facets, 2.0, p.tolerance);
+}
+
+#[test]
+fn all_skipped_short_runs_refuse_with_lap_cap_reason() {
+    use camcraft_motion::finishing3d::waterline;
+    let facets = drafted_block(0.1, 20.0, 10.0);
+    let p = waterline_params(5.6, 5.5, 1.0);
+    let err = center_cut_guard_shaped(
+        "3D Finish",
+        true,
+        &Solid { top: f64::INFINITY, footprint: None },
+        true,
+        &p,
+        |cfg| waterline(&facets, cfg),
+    )
+    .expect_err("all-skipped range must still refuse");
+    let msg = err.to_string();
+    assert!(
+        msg.contains("lap cap") && msg.contains("ramp angle") && msg.contains("lower clearance plane"),
+        "expected lap-cap refusal naming remedies, got: {msg}"
+    );
+}
+
+#[test]
+fn small_closed_ring_exceeding_lap_cap_is_still_refused_by_name() {
+    use camcraft_motion::finishing3d::waterline;
+    let facets = drafted_block(0.0, 2.0, 10.0);
+    // Ramp 0.1 deg starting mid-wall (top_z 5.0, no cut above) on a closed
+    // 2x2 ring exceeds MAX_RAMP_LAPS (64) and must still refuse by name.
+    let p = waterline_params(5.0, 0.0, 0.1);
+    let err = center_cut_guard_shaped(
+        "3D Finish",
+        true,
+        &Solid { top: f64::INFINITY, footprint: None },
+        true,
+        &p,
+        |cfg| waterline(&facets, cfg),
+    )
+    .expect_err("closed ring exceeding lap cap must refuse by name");
+    let msg = err.to_string();
+    assert!(
+        msg.contains("ramp entry at z") && msg.contains("the ring ramp exceeds the lap cap"),
+        "expected closed-ring lap-cap refusal, got: {msg}"
+    );
+}
+
 #[test]
 fn zero_ramp_angle_vertical_wall_entry_is_still_refused_by_name() {
     // Safety guardrail: when the ring ramp cannot be built (zero ramp angle),

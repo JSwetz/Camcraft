@@ -104,7 +104,7 @@ fn rename(world: &World, old: &str, new: &str, operations: &[String]) {
     }
     for name in operations {
         let Some(e) = model::find_by_name(world, name) else { continue };
-        if let Some(mut op) = model::operation_of(world, &e).filter(|op| op.tool == old) {
+        if let Some(mut op) = model::stored_operation_of(world, &e).filter(|op| op.tool == old) {
             op.tool = new.to_string();
             e.entity_view(world).set(op);
         }
@@ -113,13 +113,12 @@ fn rename(world: &World, old: &str, new: &str, operations: &[String]) {
     // names a tool that the document does not have.
     crate::commands::part_in_spindle::rename_station_tool(world, old, new);
     for e in fresh {
-        let Some(mut op) = model::operation_of(world, &e) else { continue };
+        let Some(op) = model::operation_of(world, &e) else { continue };
         let name = model::name_of(world, &e).unwrap_or_default();
         if let Some(stamp) = op_stamp(world, &op, &name)
             && op.stamp != Some(stamp)
         {
-            op.stamp = Some(stamp);
-            e.entity_view(world).set(op);
+            crate::commands::operation::set_success_stamp(world, &e, Some(stamp));
         }
     }
     for e in failed {

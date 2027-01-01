@@ -182,3 +182,34 @@ fn a_record_free_cut_grid_is_never_read_as_uncut() {
     assert_eq!(bh.lo.x, -2.0, "Body::on_mesh did not intersect with a record-free prior");
     assert_eq!(bh.hi.x, 6.0, "Body::on_mesh did not intersect with a record-free prior");
 }
+
+/// #9266: `Body::on_mesh` on an already-cut live history preserves its cuts across
+/// non-quarter turns, and on a `!record` or turned history keeps `record = false`.
+#[test]
+fn on_mesh_preserves_recorded_cuts_and_respects_unrecorded_history() {
+    use super::super::carry::{Body, LatticeTurn};
+    use super::super::carry_tilt::TiltTurn;
+
+    let mesh = crate::geometry::cube(Point3::new(-2.0, -2.0, 0.0), Point3::new(6.0, 6.0, 1.0));
+    let mut body = Body::on_mesh(Dexel::from_facets(&mesh.facets, 0.25).expect("grid"), &mesh.facets);
+    let cut_pass = [Move::new(MoveKind::Feed, Point3::new(-2.0, 0.0, 0.5), Point3::new(6.0, 0.0, 0.5), Some(500.0))];
+    let cut_op = [SimOp { moves: &cut_pass, radius: 1.0, ball: false, cone: None, corner: None }];
+    simulate(&mut body.dex, &cut_op).expect("cut on mesh body");
+
+    let rebuilt = Body::on_mesh(body.dex, &mesh.facets);
+    let h = rebuilt.dex.history.as_ref().expect("history");
+    assert!(h.record && !h.cuts.is_empty(), "on_mesh dropped recorded cuts");
+
+    let (s, c) = 30.0_f64.to_radians().sin_cos();
+    let turn = TiltTurn::from_matrix([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]], [0.0; 3]).expect("30 deg");
+    let turned = rebuilt.carry_tilted(&turn).expect("30 deg carry");
+    let cut_k = turned.dex.col(Point2::new(0.0, 0.0)).expect("cut col");
+    assert!((turned.dex.top_at(cut_k) - 0.5).abs() < 1e-6, "cut top lost at 30 deg: {}", turned.dex.top_at(cut_k));
+    let uncut_k = turned.dex.col(Point2::new(-4.0 * s, 4.0 * c)).expect("uncut col");
+    assert!((turned.dex.top_at(uncut_k) - 1.0).abs() < 1e-6, "uncut top wrong at 30 deg: {}", turned.dex.top_at(uncut_k));
+
+    let q = LatticeTurn::from_matrix([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], [0.0; 3]).expect("quarter");
+    let quartered = rebuilt.carry(&q).expect("quarter carry");
+    let moved_rebuilt = Body::on_mesh(quartered.dex, &mesh.facets);
+    assert!(!moved_rebuilt.dex.history.as_ref().expect("history").record, "moved prior must stay record=false");
+}

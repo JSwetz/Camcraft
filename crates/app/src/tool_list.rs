@@ -114,6 +114,8 @@ pub struct ToolRow {
     pub minutes: f64,
     /// Times this tool enters the spindle in this slice.
     pub changes: usize,
+    /// True when any operation on this row turns a rotary with no stated rate (#9207).
+    pub rotary_rate_missing: bool,
 }
 
 /// The tool list for one setup's slice of the program. `None` (and a
@@ -192,6 +194,7 @@ where
             row.cut_min += t.cut_s / 60.0;
             row.rapid_min += t.rapid_s / 60.0;
             row.minutes += t.secs() / 60.0;
+            row.rotary_rate_missing |= t.rotary_rate_missing;
         }
     }
     // The change allowance last, so the travel sums above never pay

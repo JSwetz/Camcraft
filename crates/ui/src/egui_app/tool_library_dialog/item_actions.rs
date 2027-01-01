@@ -110,6 +110,11 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: 
             super::my_tools::copy(state, r, true);
         }
         remove |= entry(ui, REMOVE, blocked);
+        // The menu is open: the job is read once for each of its frames only.
+        let none = super::remove_unused::names(state).is_empty().then_some(super::remove_unused::NONE);
+        if entry(ui, super::remove_unused::OPEN, none) {
+            super::remove_unused::ask(state);
+        }
     });
     if remove {
         if let Some(why) = blocked {

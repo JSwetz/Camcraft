@@ -17,12 +17,13 @@ use flecs_ecs::prelude::World;
 /// One operation ahead of the consumer: name and the hash of its
 /// recorded path signature (both digest terms), its tool atom (the grid depends
 /// on it), and the cached moves themselves when it has cut anything.
+#[derive(Clone, PartialEq)]
 pub(super) struct Ahead {
     pub(super) name: String,
     /// The operation's kind: on a lathe only the Facing kind is read
     /// ([`super::prior_plan`], #89 review).
     pub(super) kind: crate::operation::OpType,
-    path: u64,
+    pub(super) path: u64,
     /// The surely removed radius ([`credit::of`]).
     pub(super) radius: f64,
     /// How far the surely removed column ends above the tool's tip (#7441);
@@ -84,19 +85,26 @@ pub(super) struct Ahead {
 pub(super) fn ahead_of(world: &World, name: &str, consumer_setup: Option<&str>, with_moves: bool) -> Vec<Ahead> {
     let consumer = crate::setup::effective(world, consumer_setup);
     // another setup's cut is not this block's rest
-    collect(world, name, with_moves, |s| *s == consumer)
+    collect(world, name, with_moves, false, |s| *s == consumer)
 }
 
 /// Every operation ahead of `name` in program order, whatever its setup
 /// (#318): the chain across setups (`super::across`) cuts it into
 /// per-setup segments.
 pub(super) fn all_ahead(world: &World, name: &str, with_moves: bool) -> Vec<Ahead> {
-    collect(world, name, with_moves, |_| true)
+    collect(world, name, with_moves, false, |_| true)
+}
+
+/// Like [`all_ahead`], keeping pattern-folder members whose copy 1 is off so
+/// callers that expand active pattern copies (`placed_sections`) include them
+/// (#9266).
+pub(super) fn all_ahead_placed(world: &World, name: &str, with_moves: bool) -> Vec<Ahead> {
+    collect(world, name, with_moves, true, |_| true)
 }
 
 /// The walk both readings share: the program in order up to `name`,
 /// keeping the operations whose effective setup `keep` accepts.
-fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<String>) -> bool) -> Vec<Ahead> {
+fn collect(world: &World, name: &str, with_moves: bool, include_off: bool, keep: impl Fn(&Option<String>) -> bool) -> Vec<Ahead> {
     let ops = crate::setup::operation_order(world);
     let Some(self_ix) = ops
         .iter()
@@ -106,7 +114,7 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
     };
     // #9101: a member of a pattern folder with copy 1 off is posted at the
     // other copies only. Its cached moves are at copy 1, so they prove no air.
-    let off = crate::pattern_folder::off_their_place(world, Some(name));
+    let off = if include_off { std::collections::HashSet::new() } else { crate::pattern_folder::off_their_place(world, Some(name)) };
     let mut out = Vec::with_capacity(self_ix);
     for (n, e) in &ops[..self_ix] {
         let Some(op) = model::operation_of(world, e) else {
@@ -131,7 +139,7 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             None => Some(credit::Credit { radius: 0.0, lift: 0.0, flat_bottom: false, corner: None }),
         };
         let lift = credit.map_or(0.0, |c| c.lift);
-        let (cut, sig, moves) = if credit.is_none() || off.contains(n) {
+        let (cut, sig, moves) = if credit.is_none() || (!include_off && off.contains(n)) {
             (false, 0, Vec::new())
         } else {
             e.entity_view(world)
@@ -289,7 +297,11 @@ pub(crate) use prior_cuts::posted;
 /// cuts are not read.
 #[must_use]
 pub fn wall_passes(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Vec<WallPass> {
-    let ahead = ahead_of(world, name, setup, true);
+    let mut ahead = ahead_of(world, name, setup, true);
+    // #9212: a pass that not each copy of a pattern folder has clears no wall.
+    if let Some(p) = super::copies::Placing::of(world, name) {
+        ahead.retain(|a| p.covers(a));
+    }
     let flat = |op_name: &str| {
         crate::model::find_by_name(world, op_name)
             .and_then(|e| crate::model::operation_of(world, &e))

@@ -14,6 +14,7 @@ use camcraft_pathkernel::fit::{FitArc, fit_round};
 use camcraft_pathkernel::plan::{FinishRun, FinishStep};
 use camcraft_pathkernel::{PlanePoint, Verdict};
 
+use super::Way;
 use crate::cl::{PathBuilder, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
@@ -25,7 +26,9 @@ pub(super) const WALL_ALLOWANCE: f64 = crate::machining2d::V2_FINISH_ALLOWANCE;
 /// A tool centre with less room than this (mm) has no path: the hole is the tool.
 pub(super) const MIN_ROOM: f64 = 0.05;
 /// The room (mm) up to which the level has no spiral and no ring.
-const SHORT_ROOM: f64 = 0.3;
+pub(super) const SHORT_ROOM: f64 = 0.3;
+/// A helix nearer to the ring than this (mm) is on it.
+const NEAR_RING: f64 = 0.05;
 /// The most a sampled half circle stands off its chords (mm): under the fit tolerance of the kernel.
 const SAG: f64 = 0.001;
 /// The most that the last half circle rises off the floor (mm). It goes over the tracks of the spiral: at their depth it
@@ -71,6 +74,28 @@ pub(super) struct Sizes {
     pub turns: f64,
 }
 
+/// The largest helix that fits in the room `rc` at the stepover `step`: on the ring, and never on the wall, because the
+/// helix starts with a way straight down.
+pub(super) fn largest_helix(rc: f64, step: f64) -> f64 {
+    let clear = rc - wall_margin(rc);
+    if rc <= SHORT_ROOM { clear } else { clear.min(rc - WALL_ALLOWANCE.min(step)) }
+}
+
+impl Sizes {
+    /// The level as Bore enters it (#4889): from the centre itself, or by a helix whose closing circle is the ring.
+    pub(super) fn entered(self, way: Way, rc: f64, step: f64) -> Self {
+        match way {
+            Way::Axis if self.ring.is_none() && rc <= step => Self { r0: 0.0, ..self },
+            Way::Axis => {
+                let ring = rc - WALL_ALLOWANCE.min(step);
+                Self { r0: 0.0, ring: Some(ring), turns: (ring / step - 1e-9).ceil().max(1.0) }
+            }
+            Way::Helix(_) if self.ring.is_some_and(|ring| (ring - self.r0).abs() < 1e-9) => Self { ring: None, turns: 0.0, ..self },
+            _ => self,
+        }
+    }
+}
+
 /// The start, the ring and the turns in the room `rc` of a tool of radius `r` at the stepover `step`.
 pub(super) fn sizes(lead: &str, rc: f64, r: f64, step: f64, start: Start) -> Result<Sizes, GenError> {
     let ring = rc - WALL_ALLOWANCE.min(step);
@@ -81,10 +106,12 @@ pub(super) fn sizes(lead: &str, rc: f64, r: f64, step: f64, start: Start) -> Res
     match start {
         Start::Plunge if rc <= SHORT_ROOM && 0.5 * rc <= step => Ok(short),
         Start::Plunge => Ok(spiral((step / 3.0).min(r / 3.0).min(0.5 * ring))),
+        // A helix that ends just inside the ring would need a turn next to it: the ring is then the circle of the helix.
+        Start::Helix(h) if h <= ring.min(clear) + 1e-9 && ring - h < NEAR_RING && rc - h <= step + 1e-9 => Ok(Sizes { r0: h.min(ring), ring: Some(h.min(ring)), turns: 0.0 }),
         Start::Helix(h) if h <= ring.min(clear) + 1e-9 => Ok(spiral(h.min(ring))),
         Start::Helix(h) if rc <= SHORT_ROOM && h <= clear => Ok(Sizes { r0: h, ..short }),
         Start::Helix(h) => {
-            let largest = if rc <= SHORT_ROOM { clear } else { ring.min(clear) }.min(r);
+            let largest = largest_helix(rc, step).min(r);
             Err(refused(lead, &format!("has no room for a helix of radius {h:.3} mm: the largest that fits this hole is {largest:.3} mm")))
         }
     }

@@ -366,8 +366,9 @@ ENDSECTION
 
 /// Doosan's indexing path (a 4th axis with no TCP): the height and the
 /// traverse are made with the table still clamped, in the frame of the
-/// record's own words; the index turns on the record (M11, the move,
-/// M10), as before.
+/// record's own words; the table turns to its A0 on the record (M11, the
+/// move, M10), as before. #9870: A0 is the one angle that this path writes;
+/// an A that turns is refused by name.
 #[test]
 fn on_the_doosan_index_path_the_height_is_stated_with_the_table_clamped() {
     let fourth = json!({ "name": "TEST 4TH", "kinematics": { "static": { "rotaries": [ { "letter": "A", "type": "rotary" } ] } } });
@@ -375,8 +376,8 @@ fn on_the_doosan_index_path_the_height_is_stated_with_the_table_clamped() {
 PARAM ClearancePlane 25
 TOOL 1 6MM END MILL
 SECTION
-Rapid X 10000 Y 0 Z 5000 A 90000
-Feed X 30000 Y 0 Z -1000 F 300000 A 90000
+Rapid X 10000 Y 0 Z 5000 A 0
+Feed X 30000 Y 0 Z -1000 F 300000 A 0
 ENDSECTION
 ";
     let out = engine::run_with(&cps("doosan-dnm"), &fourth, stream, &json!({ "rotaryBrake": true }))
@@ -386,5 +387,5 @@ ENDSECTION
     let seq: Vec<&str> =
         ls.iter().filter(|l| is_motion(l) || *l == "M10" || *l == "M11").take(5).map(String::as_str).collect();
     // #7647: the G43 block states the height; the traverse does not repeat it.
-    assert_eq!(seq, ["G00 G43 H01 Z25", "G00 X10 Y0", "M11", "G00 X10 Y0 Z5 A90", "M10"], "{}", out.program);
+    assert_eq!(seq, ["G00 G43 H01 Z25", "G00 X10 Y0", "M11", "G00 X10 Y0 Z5 A0", "M10"], "{}", out.program);
 }

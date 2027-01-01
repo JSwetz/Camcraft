@@ -21,6 +21,8 @@ use crate::operation_state::{OperationState, Word};
 mod generation_lifecycle;
 #[path = "contour_geo_summary.rs"]
 mod geo_summary;
+#[path = "look_changes_nothing.rs"]
+mod look_changes_nothing;
 #[path = "contour_page_table.rs"]
 mod table;
 
@@ -91,7 +93,7 @@ fn the_six_groups_have_titles_and_summaries() {
         assert!(!want.is_empty(), "{title} has a summary");
         let desc = node.accesskit_node().description().map(|d| d.to_string()).unwrap_or_default();
         assert_eq!(desc, want, "{title}'s summary rides its node");
-        assert!(painted.iter().any(|p| p == &title.to_uppercase()), "{title} is painted in capitals: {painted:?}");
+        assert!(painted.iter().any(|p| p == title), "{title} is painted as it is written: {painted:?}");
         assert!(painted.iter().any(|p| want.starts_with(p.trim_end_matches('\u{2026}')) && !p.is_empty()), "{title}'s summary is painted: {painted:?}");
     }
 }

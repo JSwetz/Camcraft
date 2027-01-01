@@ -311,6 +311,13 @@ fn link_names(ui: &Ui, start: usize, label: &str, control: Rect) {
     }
 }
 
+/// The rows drawn so far this frame take no more help: a note that follows
+/// stands on the page ([`super::hint`] draws it) and not in the hover of a
+/// row that it does not speak of.
+pub fn end_rows(ui: &Ui) {
+    ui.ctx().data_mut(|d| d.remove::<(u64, Id)>(last_row_id()));
+}
+
 /// Give `help` to the row drawn last this frame, as its label's hover
 /// text from the next frame on (a tooltip shows on hover, which draws a
 /// frame). False when no row was drawn yet this frame.

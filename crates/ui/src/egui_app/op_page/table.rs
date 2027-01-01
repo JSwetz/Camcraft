@@ -42,7 +42,9 @@ impl GroupId {
             GroupId::Geometry => "Geometry",
             GroupId::Heights => "Heights",
             GroupId::Passes => "Passes",
-            GroupId::Leads => "Lead in / Lead out",
+            // O8 (provisional): the group holds the entry, the leads, the start
+            // and the exit; fallback "Lead in / Lead out".
+            GroupId::Leads => "Entry and exit",
             GroupId::Accuracy => "Accuracy and output",
         }
     }
@@ -134,7 +136,37 @@ pub(crate) struct Page {
 
 /// The kinds that are on the new page. A kind that is not here keeps its tab
 /// page until its slice (13 to 18).
-pub(crate) static PAGES: &[Page] = &[Page { kind: OpType::Contour, set: MILLING, groups: CONTOUR }];
+pub(crate) static PAGES: &[Page] = &[
+    Page { kind: OpType::Contour, set: MILLING, groups: CONTOUR },
+    Page { kind: OpType::Face, set: MILLING, groups: kinds::FACE },
+    Page { kind: OpType::Pocket, set: MILLING, groups: kinds::POCKET },
+    Page { kind: OpType::Drill, set: MILLING, groups: kinds::DRILL },
+    Page { kind: OpType::Adaptive2D, set: MILLING, groups: kinds::ADAPTIVE },
+    Page { kind: OpType::Finish3D, set: MILLING, groups: kinds3d::FINISH3D },
+    Page { kind: OpType::Slot, set: MILLING, groups: features::SLOT },
+    Page { kind: OpType::Circular, set: MILLING, groups: features::CIRCULAR },
+    Page { kind: OpType::Bore, set: MILLING, groups: features::BORE },
+    Page { kind: OpType::Thread, set: MILLING, groups: features::THREAD },
+    Page { kind: OpType::Pocket3D, set: MILLING, groups: kinds3d::POCKET3D },
+    Page { kind: OpType::Chamfer2D, set: MILLING, groups: marks::CHAMFER },
+    Page { kind: OpType::Deburr, set: MILLING, groups: marks::DEBURR },
+    Page { kind: OpType::Trace, set: MILLING, groups: marks::TRACE },
+    Page { kind: OpType::Engrave, set: MILLING, groups: marks::ENGRAVE },
+    Page { kind: OpType::VCarve, set: MILLING, groups: marks::VCARVE },
+    Page { kind: OpType::Offset2D, set: MILLING, groups: features::OFFSET },
+    Page { kind: OpType::TrochoidalSlot, set: MILLING, groups: features::TROCHOID },
+    Page { kind: OpType::SlotUndercut, set: MILLING, groups: features::UNDERCUT },
+];
+
+// The groups of the kinds after the Contour (the 400-line law).
+#[path = "table_kinds.rs"]
+mod kinds;
+#[path = "table_kinds_3d.rs"]
+mod kinds3d;
+#[path = "table_kinds_features.rs"]
+mod features;
+#[path = "table_kinds_marks.rs"]
+mod marks;
 
 static CONTOUR: &[Group] = &[
     Group {

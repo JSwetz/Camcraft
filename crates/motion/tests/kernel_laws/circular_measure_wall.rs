@@ -35,7 +35,7 @@ pub(super) fn wall_error(level: &[&Piece], j: &Job) -> (f64, f64) {
     far.iter().fold((f64::MIN, f64::MIN), |(o, s), f| (o.max(f - j.wall()), s.max(j.wall() - f)))
 }
 
-/// The longest part of a ray from the centre to the wall that no capsule of `level` covers.
+/// The longest part of a ray from the centre (or from the hole that is open there) to the wall that no capsule of `level` covers.
 pub(super) fn floor_gap(level: &[Seg], j: &Job) -> f64 {
     let mut worst = 0.0f64;
     for k in 0..720 {
@@ -73,7 +73,7 @@ pub(super) fn floor_gap(level: &[Seg], j: &Job) -> f64 {
             }
         }
         iv.sort_by(|p, q| p.0.total_cmp(&q.0));
-        let mut end = 0.0f64;
+        let mut end = j.opened();
         for (lo, hi) in iv {
             worst = worst.max(lo - end);
             end = end.max(hi);

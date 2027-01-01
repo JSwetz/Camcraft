@@ -84,13 +84,12 @@ pub(crate) enum Fix {
     OpenSettings,
     /// Remove one reason's row from Issues.
     Dismiss(crate::status_reasons::ReasonId),
-    /// #6387: the geometry that the operation machines is gone. Open the
-    /// operation, where the geometry is chosen again.
+    /// #6387: the geometry of the operation is gone: open it, to choose it again.
     Reselect(String),
-    /// #6300: open the setup's Settings page, where its stock source is set.
-    ShowStockSource(String),
+    ShowStockSource(String), // #6300: open the setup's stock, where its source is set
     /// #8305: seat the fixture at the stock again; or the part hangs in it at this height. #8329: the gap under a fixture is right.
     SeatFixture(String), ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String), ConfirmGap(String), CheckStock(String), // CheckStock: open the stock that is only proposed
+    SetWorkZero(String), KeepModelOrigin(String), OnePiece(Box<super::one_piece_rows::Ask>), // open the work zero that nobody placed; place it at the model origin; #9632: an answer to a piece with two materials
 }
 
 impl Fix {
@@ -118,6 +117,7 @@ impl Fix {
             Fix::ShowStockSource(_) => "Show stock source",
             Fix::SeatFixture(_) => "Seat on the stock", Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmHeld(_) => "Held by something else", Fix::ConfirmSeat(_) => "I checked the seat", Fix::ConfirmGap(_) => "Gap is right",
             Fix::CheckStock(_) => "Check stock",
+            Fix::SetWorkZero(_) => "Set work zero", Fix::KeepModelOrigin(_) => super::setup_refusals::MODEL_ORIGIN_RIGHT, Fix::OnePiece(_) => "One material",
         }
     }
 }
@@ -223,7 +223,7 @@ impl IssueRow {
             | Fix::OpenSettings
             | Fix::Dismiss(_)
             | Fix::ToolLibrary(_)
-            | Fix::ShowStockSource(_) | Fix::CheckStock(_)
+            | Fix::ShowStockSource(_) | Fix::CheckStock(_) | Fix::SetWorkZero(_) | Fix::KeepModelOrigin(_) | Fix::OnePiece(_)
             // #6387: the row of a lost selection names its operation in `op`.
             | Fix::Reselect(_) => None,
         })
@@ -233,8 +233,8 @@ impl IssueRow {
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
         self.operation().or(match &self.fix {
-            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
-            Fix::ShowRefusal => Some("Post"),
+            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::OnePiece(ask) => Some(ask.setup()), Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::ConfirmGap(n) | Fix::SeatFixture(n) | Fix::ConfirmHang(n) | Fix::ConfirmHeld(n) | Fix::ConfirmSeat(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
@@ -252,7 +252,7 @@ impl IssueRow {
         // Dismissible events can share the same cause, so hash the event ID as well.
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        self.cause.hash(&mut h);
+        if !matches!(self.fix, Fix::OnePiece(_)) { self.cause.hash(&mut h); } // #9632: its buttons stay when the words change under the pointer
         if let Fix::Dismiss(id) = &self.fix {
             id.hash(&mut h);
         }
@@ -336,7 +336,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
             out.extend(operation_row(state, &name, &e));
         }
     }
-    out.extend(no_program_row(w));
+    out.extend(no_program_row(w).into_iter().chain(super::op_rows::no_values_rows(state)));
     out.extend(super::suppressed_rows::rows(state));
     // #6185: the cached lines of an operation that is no longer Stale go.
     let live: Vec<String> = out.iter().filter(|r| r.level == Level::Stale).filter_map(|r| r.subject().map(str::to_owned)).collect();
@@ -344,7 +344,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     state.checks_cache.causes.retain(|name| out.iter().any(|r| r.op.as_deref() == Some(name) && !r.say.groups.is_empty()));
     setup_rows(state, &mut out);
     super::fixture_box_rows::collect(state, &mut out);
-    out.extend(super::seat_rows::rows(state)); // #8305
+    out.extend(super::seat_rows::rows(state).into_iter().chain(super::block_rows::rows(state))); // #8305, #9357
     out.extend(super::gap_rows::rows(state)); // #8329
     super::setup_refusals::collect(state, &mut out);
     super::thread_fit_rows::collect(state, &mut out);
@@ -371,9 +371,7 @@ fn rest_pocket_draft_rows(state: &State, out: &mut Vec<IssueRow>) {
         return;
     }
     // A draft that mirrors an operation that has changed since is old: it is not what the page would apply.
-    let still = camcraft_app::model::find_by_name(&state.world, &state.op_ui.name)
-        .and_then(|e| camcraft_app::model::operation_of(&state.world, &e))
-        .is_some_and(|op| state.op_ui.over(&op));
+    let still = state.stored_fields(&state.op_ui.name).is_some_and(|now| state.op_ui.base.as_deref() == Some(&now));
     if !still {
         return;
     }

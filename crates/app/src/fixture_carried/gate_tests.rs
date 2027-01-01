@@ -3,6 +3,9 @@ use crate::geometry::{Triangle, cube};
 use camcraft_sim::cl::{Move, MoveKind};
 use camcraft_sim::stock_sim::{CarriedStock, CarryTurn, SimOp};
 
+#[path = "near_tests.rs"]
+mod near;
+
 /// A prism that is not read counts as near (#8503). Budget 0 spends
 /// the first visit, so the reading is unread, not clear.
 #[test]

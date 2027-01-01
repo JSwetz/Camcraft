@@ -53,7 +53,7 @@ pub fn side_names() -> &'static [&'static str] {
 #[path = "operations_cycle.rs"]
 mod cycle_combo;
 pub use cycle_combo::cycle_names;
-pub(crate) use cycle_combo::{cycle_from_index, cycle_index};
+pub(crate) use cycle_combo::{cycle_from_index, cycle_index, cycle_kind_name};
 
 /// The row-2 caption: under `Fixed` the number *is* the world z, so do
 /// not call it an offset from something (and under the other references
@@ -282,7 +282,7 @@ mod height_row_tests {
         let world = new_world();
         assert_eq!(
             height_echo(&world, None, None, None, &Height::of(HeightReference::TopOfStock, 25.0)),
-            "(unresolved: no stock yet - set it up in Setup > Stock)"
+            "(unresolved: no stock yet - set it up in the Stock row of the setup (Browser))"
         );
         assert_eq!(
             height_echo(&world, None, None, None, &Height::of(HeightReference::BottomOfModel, 0.0)),

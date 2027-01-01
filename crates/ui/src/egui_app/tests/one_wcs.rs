@@ -1,20 +1,14 @@
-//! #342 in the browser: a setup shows ONE work coordinate system - a
-//! single row labelled plain "WCS" (the word its post writes beside it),
-//! never G54..G59 slot rows. Clicking it targets the WCS page, which
-//! edits that setup's one origin through the undoable `SetWcs`; the
-//! Setups page's word only relabels it.
+//! #342: a setup has ONE work coordinate system, by the word that its post
+//! writes, never G54..G59 slot rows. The Browser says it in the tooltip of the
+//! setup; the Work zero group of its page edits that one origin through the
+//! undoable `SetWcs`.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
 use super::*;
 
-fn wcs_rows(state: &State) -> Vec<(String, String)> {
-    let (rows, leaves) = panes::browser_rows(state);
-    leaves
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| matches!(l, panes::Leaf::Wcs(_)))
-        .map(|(i, _)| (rows[i].label.clone(), rows[i].suffix.clone()))
-        .collect()
+fn wcs_words(state: &State) -> Vec<String> {
+    let (rows, _) = panes::browser_rows(state);
+    rows.iter().flat_map(|r| r.suffix.lines()).filter_map(|l| l.strip_prefix("Work zero: ").map(str::to_owned)).collect()
 }
 
 fn run(state: &mut State, k: CommandKind) {
@@ -25,20 +19,20 @@ fn run(state: &mut State, k: CommandKind) {
 #[test]
 fn the_browser_shows_one_wcs_per_setup_and_no_slot_rows() {
     let mut state = State::new();
-    assert_eq!(wcs_rows(&state), [("WCS".to_owned(), "G54".to_owned())], "a document without setups");
+    assert_eq!(wcs_words(&state), ["G54"], "a document without setups");
     run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
     run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
     run(&mut state, CommandKind::SetSetupWorkOffset { setup: "Setup2".into(), slot: Some(1) });
     // #343: every setup node shows its own one WCS.
-    let both = [("WCS".to_owned(), "G54".to_owned()), ("WCS".to_owned(), "G55".to_owned())];
-    assert_eq!(wcs_rows(&state), both, "Setup1's and Setup2's one WCS each");
+    let both = ["G54", "G55"];
+    assert_eq!(wcs_words(&state), both, "Setup1's and Setup2's one WCS each");
     let (rows, _) = panes::browser_rows(&state);
     for slot in ["G54", "G55", "G56", "G57", "G58", "G59"] {
         assert!(!rows.iter().any(|r| r.label == slot), "no {slot} slot row");
     }
-    assert!(!rows.iter().any(|r| r.suffix == "not placed"), "no unplaced slot rows");
+    assert!(rows.iter().filter(|r| r.suffix == "not placed").all(|r| r.label == "Work zero"), "no unplaced slot rows");
     run(&mut state, CommandKind::ActivateSetup(Some("Setup1".into())));
-    assert_eq!(wcs_rows(&state), both, "activation moves no row");
+    assert_eq!(wcs_words(&state), both, "activation moves no row");
 }
 
 #[test]
@@ -109,17 +103,14 @@ fn the_wcs_page_shows_the_work_offset_dropdown_and_no_setups_page_pointer() {
     // The dropdown itself: an unset setup reads offset 1 in the combo,
     // named by its post (#931).
     h.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Work offset 1 (G54)"));
-    // #1648: it sits in its own titled group on the WCS page, under the origin fields.
+    // Flow slice 7: the offset comes first, then the point and the numbers.
     let top = |t: &str| h.get_by_label(t).rect().top();
-    assert!(
-        top("Origin and orientation") < top(crate::egui_app::wcs_page::OFFSET_GROUP),
-        "the work offset group follows the origin group"
-    );
+    assert!(top("Work offset") < top("Anchor on") && top("Anchor on") < top("Origin and orientation"));
 }
 
-/// #1648: the Setup page carries no work offset control; the WCS page does.
+/// #1648: there is one work offset control, in the Work zero group.
 #[test]
-fn the_work_offset_control_is_on_the_wcs_page_and_not_the_setup_page() {
+fn the_work_offset_control_is_once_in_the_work_zero_group() {
     let _g = snapshot_guard();
     let combos = |h: &Harness<'_, ShellUi>| {
         h.query_all_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Work offset 1 (G54)")).count()
@@ -131,10 +122,10 @@ fn the_work_offset_control_is_on_the_wcs_page_and_not_the_setup_page() {
         let st = &mut h.state_mut().state;
         st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
         st.drain_actions();
-        crate::actions::target(st, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Settings));
+        crate::actions::target(st, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Fixtures));
     }
     h.run_steps(3);
-    assert_eq!(combos(&h), 0, "the Setup page has no work offset combo");
+    assert_eq!(combos(&h), 0, "a folded Work zero group draws no combo");
     crate::actions::target(&mut h.state_mut().state, UiTarget::Wcs);
     h.run_steps(3);
     assert_eq!(combos(&h), 1, "the WCS page has the work offset combo");
@@ -143,11 +134,10 @@ fn the_work_offset_control_is_on_the_wcs_page_and_not_the_setup_page() {
     assert!(h.query_all_by_label("    Work offset").next().is_none(), "no indented row label");
 }
 
-/// #6132: on a Heidenhain post (whose work offsets are presets), the WCS
-/// page's work-offset group title uses the post's word ("preset"), not
-/// "G54-G59", and the picker is available even without a declared setup.
+/// #6132: on a Heidenhain post (whose work offsets are presets) the picker uses
+/// the post's word ("preset"), not "G54", also without a declared setup.
 #[test]
-fn the_wcs_page_work_offset_group_title_uses_the_posts_word_without_a_setup() {
+fn the_work_offset_picker_uses_the_posts_word_without_a_setup() {
     let _g = snapshot_guard();
     let mut h = Harness::builder()
         .with_size(Vec2::new(1280.0, 1000.0))
@@ -159,25 +149,6 @@ fn the_wcs_page_work_offset_group_title_uses_the_posts_word_without_a_setup() {
         crate::actions::target(st, UiTarget::Wcs);
     }
     h.run_steps(3);
-    for _ in 0..6 {
-        if super::structural::painted(&h)
-            .iter()
-            .any(|(t, _)| t.starts_with("WORK OFFSET ("))
-        {
-            break;
-        }
-        let pane = super::anchors::pane_center(&h, &Tab::Properties);
-        wheel(&mut h, pane, -220.0);
-    }
-    let texts = super::structural::painted(&h);
-    assert!(
-        texts.iter().any(|(t, _)| t.starts_with("WORK OFFSET (") && t.contains("PRESET")),
-        "the WCS page work-offset group title must use the post's word ('preset'): {texts:?}"
-    );
-    assert!(
-        !texts.iter().any(|(t, _)| t == "WORK OFFSET (G54-G59)"),
-        "a Heidenhain post must not show the G54-G59 group title: {texts:?}"
-    );
     h.get_by(|n| {
         n.role() == egui::accesskit::Role::ComboBox
             && n.value().as_deref() == Some("Work offset 1 (preset 1)")

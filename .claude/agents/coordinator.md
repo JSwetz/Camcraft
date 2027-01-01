@@ -109,7 +109,7 @@ that rule is the one place that says who is a member). The
   continue with other work (AGENTS.md **Council never blocks**).
 - A council decision replaces no review, audit, gate or test, and it
   removes no `BLOCKER`. No vote permits a case of AGENTS.md **Council
-  cannot permit**. A row with 24 hours has no effect before its waiting
+  cannot permit**. A row with 20 minutes has no effect before its waiting
   time ends (AGENTS.md **Council waiting time**).
 - An act that needs the login of a person waits for that person, and you
   never handle the secret (AGENTS.md **A person carries it out**).

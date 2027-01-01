@@ -70,14 +70,16 @@ pub(super) const CX: f64 = 5.0;
 pub(super) const CY: f64 = -3.0;
 pub(super) const R: f64 = 4.0;
 
-/// A counter-clockwise outline, a bore, a clockwise square, an open run.
-fn dxf() -> &'static str {
-    "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
+/// An outline, a bore, a clockwise square; an open run only when it is picked (#9675: Auto asks beside it).
+fn dxf(layers: &[&str]) -> String {
+    let run = "0\nLWPOLYLINE\n8\nrun\n90\n3\n70\n0\n10\n200\n20\n20\n10\n230\n20\n20\n10\n230\n20\n50\n";
+    let run = if layers.contains(&"run") { run } else { "" };
+    let rings = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
      0\nLWPOLYLINE\n8\nouter\n90\n4\n70\n1\n10\n0\n20\n0\n10\n120\n20\n0\n10\n120\n20\n80\n10\n0\n20\n80\n\
      0\nCIRCLE\n8\nbore\n10\n60\n20\n40\n40\n10\n\
      0\nLWPOLYLINE\n8\ncwbox\n90\n4\n70\n1\n10\n150\n20\n100\n10\n150\n20\n130\n10\n180\n20\n130\n10\n180\n20\n100\n\
-     0\nLWPOLYLINE\n8\nrun\n90\n3\n70\n0\n10\n200\n20\n20\n10\n230\n20\n20\n10\n230\n20\n50\n\
-     0\nENDSEC\n0\nEOF\n"
+     ";
+    format!("{rings}{run}0\nENDSEC\n0\nEOF\n")
 }
 
 fn state_with(layers: &[&str]) -> State {
@@ -90,7 +92,7 @@ fn state_with(layers: &[&str]) -> State {
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     st.pending.push_back(CommandKind::AddTool { name: TOOL.into(), tool });
     st.drain_actions();
-    let cmd = ImportDxf::from_bytes(&st.world, None, "plate.dxf", dxf().as_bytes(), &DxfOptions::default()).expect("dxf");
+    let cmd = ImportDxf::from_bytes(&st.world, None, "plate.dxf", dxf(layers).as_bytes(), &DxfOptions::default()).expect("dxf");
     st.history.execute(&st.world, cmd);
     let mut params = operation::seed_params(OpType::Chamfer2D.ordinal());
     if let OpParams::Chamfer2D { top_z, clearance_z, .. } = &mut params {

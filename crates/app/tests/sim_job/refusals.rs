@@ -256,6 +256,7 @@ fn an_operation_the_job_cannot_state_is_refused() {
         let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 5.0 };
         let members = ["Again".to_owned()];
         h.execute(w, CreatePatternFolder::new(w, &row, PatternOrder::ByTool, &members).expect("pattern"));
+        generate(w, h, "Again"); // #9212: Outline is cut at its own place only.
     });
     refused("control", "More: control cutter compensation is not read back", None, |w, h| {
         let mut params = contour(40.0);

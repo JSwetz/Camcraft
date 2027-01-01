@@ -18,7 +18,7 @@ use super::fillet_tally::corner_arc_radius;
 use super::level_rings::ring_plan;
 use super::pass_start::{PassStart, StartSide};
 use super::pocket_emit::{PocketWalks, emit_pocket_passes};
-use super::pocket_zigzag::rest_passes;
+use super::pocket_zigzag::closed_zigzag_passes;
 pub(crate) use super::pocket_plan::plan_passes;
 pub(super) use super::pocket_plan::non_sliver_center;
 use super::predrilled::PreHole;
@@ -341,7 +341,7 @@ pub(super) fn pocket_over_with_relief(
     // crossing law as the rest pocket's do.
     let zigzag = strategy == PocketStrategy::Zigzag;
     if zigzag {
-        passes = rest_passes(center, p.tiling_step(), p.climb)?;
+        passes = closed_zigzag_passes(center, p.tiling_step(), p.climb)?;
         // #3354: rows have no inside or outside; say so by name.
         if side.start != PassStart::Auto {
             b.note(super::pass_start::PASS_START_ZIGZAG_NOTE.to_owned());

@@ -283,3 +283,115 @@ fn a_protected_part_away_from_the_ring_changes_nothing() {
         }
     }
 }
+
+/// #8648: 2D Contour Outside on a stadium slot with tabs and carried stock
+/// above the retract plane. Where #8409 drops a tabbed level's lead-out (or
+/// lead-in), the traverse that follows must not rapid under the carried stock
+/// top.
+#[test]
+fn dropped_tabbed_lead_never_rapids_into_carried_stock_at_retract() {
+    let h = 15.647862890739875_f64;
+    let w = 4.337422534822493_f64;
+    let r_slot = w * 0.5;
+    let half_l = (h - w) * 0.5;
+    let n = 32usize;
+    let mut pts = Vec::with_capacity(2 * (n + 1));
+    for i in 0..=n {
+        let a = -std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * (i as f64 / n as f64);
+        pts.push(Point2::new(half_l + r_slot * a.cos(), r_slot * a.sin()));
+    }
+    for i in 0..=n {
+        let a = std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * (i as f64 / n as f64);
+        pts.push(Point2::new(-half_l + r_slot * a.cos(), r_slot * a.sin()));
+    }
+    let reg = Region::new(vec![Loop::new(pts).unwrap()]).unwrap();
+    let mat_top = 8.985895792563028_f64;
+    let retract = 3.1799746193459626_f64;
+    let p = ContourParams {
+        tool_diameter: 6.0,
+        stock_to_leave: 0.3,
+        clearance_z: 18.216483309914285,
+        retract_z: retract,
+        top_z: 2.0265307935023875,
+        bottom_z: -2.762832848378175,
+        stepdown: 3.5477649539354483,
+        feed: 500.0,
+        plunge_feed: 100.0,
+        climb: false,
+        side: Side::Outside,
+        lead: Lead::Linear { length: 1.4691890338832125 },
+        tolerance: 0.01,
+        tab_count: 2,
+        tab_width: 5.404291288496619,
+        tab_height: 1.8644787887712728,
+        entry: Entry3D::Plunge,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
+        links: Links {
+            level: Link::Retract,
+            pass: Link::KeepDown,
+            transition: None,
+            ramp_angle: 60.0,
+            approach: Approach {
+                material_top: Some(mat_top),
+                plunge_height: 1.0,
+                ramp_max_len: 11.234666590862211,
+                overlap: 0.0,
+                center_cutting: true,
+                tool_flute: 25.0,
+                ..Approach::DEFAULT
+            },
+            ..Links::PLANAR
+        },
+        picks: PathPicks::default(),
+        stock_footprint: None,
+        stock_solid: None,
+    };
+    let t = contour(&reg, &p).expect("stadium slot with tabs");
+    let tool = ToolGeom {
+        radius: 3.0,
+        nose_radius: 0.0,
+        flute_len: 25.0,
+        shank_radius: 3.0,
+        shank_len: 30.0,
+        holder_radius: 14.0,
+        holder_len: 20.0,
+    };
+    let cx = camcraft_motion::verify::VerifyContext {
+        region: &reg,
+        stock: None,
+        model: None,
+        tool: &tool,
+        cutter: None,
+        mode: camcraft_motion::verify::Mode::Boundary,
+        stock_top_z: mat_top,
+        clearance_z: p.clearance_z,
+        stock_to_leave: p.stock_to_leave,
+        gouge_tol: 0.01,
+        z_tol: 1e-6,
+        finish_tol: None,
+        fixtures: &[],
+        spindle: None,
+        ..Default::default()
+    };
+    let warns = camcraft_motion::verify::verify(&t, &cx);
+    let rapids: Vec<_> = warns
+        .iter()
+        .filter(|w| matches!(w, camcraft_motion::verify::Warning::RapidInStock { .. }))
+        .collect();
+    assert!(rapids.is_empty(), "rapid into carried stock after dropped tabbed lead: {rapids:?}");
+    // Also pin that move 24 (the diagonal rapid after level 1's dropped lead-out) clears mat_top.
+    let diag_low: Vec<_> = t
+        .moves
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| {
+            m.kind == MoveKind::Rapid
+                && (m.to.y - m.from.y).abs() > 1.0
+                && (m.to.x - m.from.x).abs() > 1.0
+                && m.from.z.min(m.to.z) < mat_top - 1e-6
+        })
+        .collect();
+    assert!(diag_low.is_empty(), "diagonal rapid under carried stock top {mat_top}: {diag_low:?}");
+}

@@ -18,7 +18,7 @@ use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::machine::Kind;
 use camcraft_app::{part_in_spindle, setup, setup_mount, stock_fit, stock_proposal};
 
-use super::rows::{Fix, IssueRow, Level};
+use super::rows::{Fix, IssueRow, Level, Say};
 use crate::state::{SetupPage, State, UiTarget};
 
 /// A setup whose carry the stock simulation refuses.
@@ -29,6 +29,13 @@ pub(crate) struct Refusal {
     why: String,
     /// The setup takes the carried stock (so the program fails), not its own.
     taking: bool,
+}
+
+impl Refusal {
+    /// The refusal stops the setup `name`, which takes the carried stock.
+    pub(crate) fn stops(&self, name: &str) -> bool {
+        self.taking && self.setup == name
+    }
 }
 
 /// What a setup's carry reads of its record: pick, alignment, relative-to.
@@ -165,24 +172,53 @@ pub(crate) fn taken_reasons(state: &State) -> Vec<String> {
     refusals(state).iter().filter(|r| r.taking).map(|r| r.why.clone()).collect()
 }
 
+/// Does the program have an operation of `setup`? No path is made there while
+/// the stock is refused, so the post refuses the program for it.
+fn posts_from(state: &State, name: &str) -> bool {
+    let w = &state.world;
+    setup::operation_order(w)
+        .into_iter()
+        .filter_map(|(_, e)| camcraft_app::model::operation_of(w, &e))
+        .any(|op| !op.suppressed && setup::belongs(w, op.setup.as_deref(), name))
+}
+
+/// Does the program need the stock that `name` takes: an operation of it, or
+/// one of a later setup that takes its stock through it?
+fn posts_through(state: &State, name: &str) -> bool {
+    let w = &state.world;
+    setup::names(w)
+        .iter()
+        .skip_while(|n| *n != name)
+        .enumerate()
+        .take_while(|(i, n)| *i == 0 || setup_stock::effective(w, n) == Some(StockSource::FromPrevious))
+        .any(|(_, n)| posts_from(state, n))
+}
+
 /// A setup that takes the carried stock and cannot get it blocks the stock
-/// simulation (Failed). A setup with its own stock gets a Note, but only
-/// while its own Settings page is open.
+/// simulation (Failed), and the post too while an operation of it is active.
+/// A setup with its own stock gets a Note, but only while its own page is open.
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     let list = refusals(state);
+    // The settings of the setup have the reason, as before. The other groups of the page add
+    // no second row for one that the stock simulation says.
+    let chosen = matches!(state.pane_target(), UiTarget::SetupNode(_, SetupPage::Settings));
     let mut out = proposals(state);
+    out.extend(super::one_piece_rows::rows(state)); // #9632
     out.extend(misfits(state));
     for r in list.iter() {
         let (name, prev, why) = (&r.setup, &r.prev, r.why.trim_end_matches('.'));
         let fix = Fix::ShowStockSource(name.clone());
         if r.taking {
+            let stops = posts_through(state, name);
+            let tail = if stops { "" } else { " No active operation is in this setup or takes its stock through it, so this does not stop the post." };
             let cause = format!(
                 "{name} takes what {prev} leaves behind, and the stock simulation cannot use it. {why}. \
                  To go on, choose \"Its own stock\" for this setup. \
-                 You can also hold the part here the way {prev} holds it. A hold flipped over X or Y, or turned about Z, also works."
+                 You can also hold the part here the way {prev} holds it. A hold flipped over X or Y, or turned about Z, also works.{tail}"
             );
-            out.push(IssueRow { level: Level::Failed, cause, fix, op: None, say: Default::default() });
-        } else if matches!(state.pane_target(), UiTarget::SetupNode(n, SetupPage::Settings) if n == *name) {
+            let say = if stops { Say::stops() } else { Say::default() };
+            out.push(IssueRow { level: Level::Failed, cause, fix, op: None, say });
+        } else if crate::setup_groups::page_setup(state).flatten().as_deref() == Some(name.as_str()) && (chosen || !super::sim_rows::says(state, why)) {
             let cause = format!("{name} cannot take what {prev} leaves behind. {why}.");
             out.push(IssueRow { level: Level::Note, cause, fix, op: None, say: Default::default() });
         }

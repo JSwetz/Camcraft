@@ -22,8 +22,8 @@ macro_rules! fields {
 }
 
 /// The kinds whose table has one row for each field.
-fn field_kinds() -> [(OpType, &'static [&'static str]); 7] {
-    [(OpType::Circular, fields!(Circular { center, radius, vault, pass_start, stepover, stock_to_leave, clearance_z, retract_z, top_z, bottom_z, stepdown, feed, plunge_feed, climb, entry, helix_radius, links, tilt, picks })), (OpType::Face, fields!(Face { floor_stock, stepover, clearance_z, cut_z, top_z, stepdown, feed, plunge_feed, climb, blend_turns, blend_radius, holes, tilt, picks })),
+fn field_kinds() -> [(OpType, &'static [&'static str]); 8] {
+    [(OpType::Bore, fields!(Bore { clearance_z, retract_z, top_z, bottom_z, stock_to_leave, stepdown, feed, plunge_feed, climb, tolerance, holes, links, break_through, strategy, pass_start, entry, picks })), (OpType::Circular, fields!(Circular { center, radius, vault, pass_start, stepover, stock_to_leave, clearance_z, retract_z, top_z, bottom_z, stepdown, feed, plunge_feed, climb, entry, helix_radius, links, tilt, picks })), (OpType::Face, fields!(Face { floor_stock, stepover, clearance_z, cut_z, top_z, stepdown, feed, plunge_feed, climb, blend_turns, blend_radius, holes, tilt, picks })),
         (
             OpType::Contour,
             fields!(Contour {
@@ -190,7 +190,7 @@ fn v2_module_kind(stem: &str) -> Option<OpType> {
         "contour" => Some(OpType::Contour),
         "pocket" => Some(OpType::Pocket),
         "adaptive" | "adaptive2d" => Some(OpType::Adaptive2D),
-        "trochoid" => Some(OpType::TrochoidalSlot), "face" => Some(OpType::Face), "circular" => Some(OpType::Circular),
+        "trochoid" => Some(OpType::TrochoidalSlot), "face" => Some(OpType::Face), "circular" => Some(OpType::Circular), "bore" => Some(OpType::Bore),
         _ => None,
     }
 }

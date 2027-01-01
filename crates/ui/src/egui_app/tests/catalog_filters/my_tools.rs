@@ -23,6 +23,7 @@ use crate::egui_app::tool_library_dialog::{item_actions, list};
 use crate::state::{CommandKind, ToolSource};
 
 mod add;
+mod lands;
 
 fn folder(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("camcraft-ui-my-tools-{tag}-{}", std::process::id()));

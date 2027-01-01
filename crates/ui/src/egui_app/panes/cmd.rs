@@ -22,10 +22,11 @@ pub(in crate::egui_app) enum Cmd {
     Save,
     SaveAs,
     Post,
-    /// Selects the row of the active setup: the Setup home (#322).
+    /// The Setup button (#7698): adds the next setup and opens its page.
     Setups,
-    /// Setup number `n` in document order: make it the active setup. A row
-    /// of the Setup group's menu when the document has more than one.
+    /// Setup number `n` in document order: make it the active setup. No menu has the row
+    /// since #7698 (the Browser has it); tests and the command path keep it.
+    #[cfg_attr(not(test), allow(dead_code))]
     Activate(usize),
     Stock,
     Origin,
@@ -276,7 +277,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::Save => with_key("Save the project", c),
         Cmd::SaveAs => with_key("Save the project under a new name", c),
         Cmd::Post => with_key("Post NC program (validation gate), then review it", c),
-        Cmd::Setups => "The page of the active setup: machine, stock, work zero, tools and workholding".into(),
+        Cmd::Setups => "Add the next setup and open its page: machine, stock, work zero, tools and workholding".into(),
         Cmd::Activate(n) => setup_named(state, n)
             .map_or_else(String::new, |name| format!("Make {name} the active setup: the ribbon shows the operations of its machine")),
         Cmd::Stock => "Stock definition".into(),
@@ -307,7 +308,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
                     // #670: plasma work has no mill-turn to fall back on.
                     let or_mt = if matches!(f, camcraft_app::operation::Family::Plasma | camcraft_app::operation::Family::WireEdm | camcraft_app::operation::Family::Sinker | camcraft_app::operation::Family::Waterjet | camcraft_app::operation::Family::Laser) { "" } else { " or a mill-turn" };
                     format!(
-                        "The document's machine is a {} - {fword} operations do not drive it; mount a {mword}{or_mt} (Setup > Machine)",
+                        "The document's machine is a {} - {fword} operations do not drive it; mount a {mword}{or_mt} (Library > Machines…)",
                         machine.word()
                     )
                 } else if !has_stock(state) {
@@ -329,15 +330,15 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::Delete => with_key("Delete the selection", c),
         Cmd::Frame => with_key("Frame all", c),
         Cmd::Paths => if state.show_all_paths {
-            "Hide every toolpath".into()
+            "Hide the path of every operation".into()
         } else {
-            "Show every cached toolpath".into()
+            "Show the path of every operation".into()
         },
         Cmd::Simulate => with_key("Simulate tool moves (transport bar)", c),
         Cmd::Deviate => {
             "Judge the program's stock against the model (deviation map)".into()
         }
-        Cmd::View => "Show or hide the panels, or reset the layout".into(),
+        Cmd::View => "Open the View menu: the panels, the panel setups, reset the layout".into(),
         Cmd::Theme => "Pick the theme and the colour-vision mode".into(),
         Cmd::Copy => with_key("Copy the selected operation", c),
         Cmd::Paste => with_key("Paste the copied operation", c),

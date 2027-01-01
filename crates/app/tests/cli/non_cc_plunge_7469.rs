@@ -11,6 +11,10 @@
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
+// The stock under that plunge, read a second way, without the law.
+#[path = "plunge_contact_7469.rs"]
+mod plunge_contact;
+
 fn tmp(tag: &str, ext: &str) -> PathBuf {
     let mut p = std::env::temp_dir();
     p.push(format!("camcraft-7469-{tag}-{}.{}", std::process::id(), ext));
@@ -52,7 +56,7 @@ fn the_job_of_7469_is_refused_before_it_posts() {
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(err.contains("not centre-cutting"), "the refusal names the fault: {err}");
     assert!(err.contains("EM-0800-4FL"), "the refusal names the tool: {err}");
-    assert!(err.contains("plunge at X32.885"), "the refusal names the place: {err}");
+    assert!(err.contains("plunge at X32.885 Y8.540 Z6.500"), "the refusal names the place in X, Y and Z: {err}");
     assert!(err.contains("P:"), "the refusal names the operation: {err}");
     // The job enters by a Helix: the refusal says the entry does not
     // remove this plunge, and names what does (#7469 review).

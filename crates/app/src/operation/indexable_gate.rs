@@ -109,7 +109,10 @@ fn axial_cut_depth(params: &OpParams, hs: &ResolvedHeights) -> Option<f64> {
     }
 }
 
-fn entry_of(params: &OpParams) -> Option<Entry3D> {
+/// The entry of the params, for the ops that state one. `pub(super)` since
+/// #9114 review round 4: the tilted arm of `generate` reads it to name the
+/// Plunge way round when a Ramp or Helix entry is refused.
+pub(super) fn entry_of(params: &OpParams) -> Option<Entry3D> {
     match params {
         OpParams::Contour { entry, .. }
         | OpParams::Pocket { entry, .. }

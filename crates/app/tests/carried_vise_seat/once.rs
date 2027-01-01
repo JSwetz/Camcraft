@@ -39,7 +39,8 @@ fn one_post_judges_the_document_once() {
 
 /// #9101: the face of Setup1 is in a pattern folder, and Setup2 has a fixture and
 /// no operation yet. An edit of the folder changes the stock round the fixture,
-/// and no path and no stamp, so the kept answer must not be used. Each row: the
+/// and no move, so the kept answer must not be used. The face is made again after
+/// each edit: it is judged at each copy (#9281). Each row: the
 /// fixture, and how many findings hold the post while the face is cut and while
 /// it is not.
 #[test]
@@ -59,7 +60,8 @@ fn an_edit_of_the_folder_ahead_is_judged_again() {
         let key = folder.name().to_owned();
         h.execute(&world, folder);
         put(&world, &mut h);
-        let judge = |step: &str, holds: usize| {
+        let judge = |h: &mut History, step: &str, holds: usize| {
+            h.execute(&world, GenerateOperation::new(&world, "Top").expect("again"));
             let kept = seat_check::findings(&world);
             seat_check::forget();
             assert_eq!(format!("{kept:?}"), format!("{:?}", seat_check::findings(&world)), "{what}, {step}: kept and fresh");
@@ -70,14 +72,14 @@ fn an_edit_of_the_folder_ahead_is_judged_again() {
             let edit = PatternEdit { suppressed: Some(yes), ..Default::default() };
             h.execute(&world, EditPatternFolder::new(&world, &key, &edit).expect("suppress"));
         };
-        judge("each copy on", cut);
+        judge(&mut h, "each copy on", cut);
         switch(&mut h, false);
-        judge("copy 1 off", uncut);
+        judge(&mut h, "copy 1 off", uncut);
         suppress(&mut h, true);
-        judge("the folder suppressed", cut);
+        judge(&mut h, "the folder suppressed", cut);
         suppress(&mut h, false);
-        judge("copy 1 off again", uncut);
+        judge(&mut h, "copy 1 off again", uncut);
         switch(&mut h, true);
-        judge("copy 1 on again", cut);
+        judge(&mut h, "copy 1 on again", cut);
     }
 }

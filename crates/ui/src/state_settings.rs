@@ -45,7 +45,6 @@ pub struct SettingValues {
     reopen_last_project: bool,
     regenerate_linked: bool,
     debug_v2_paths: bool,
-    debug_op_graph: bool,
     viewport_toolbar: Option<Vec<String>>,
     mouse_mapping: Option<String>,
     /// #7558: the wheel and zoom settings.
@@ -232,7 +231,6 @@ impl State {
             reopen_last_project: self.reopen_last_project,
             regenerate_linked: self.regenerate_linked,
             debug_v2_paths: self.debug_v2_paths,
-            debug_op_graph: self.debug_op_graph,
             language: self.language,
             language_pinned: self.language_pinned,
             viewport_toolbar: self.viewport_toolbar.clone(),
@@ -281,7 +279,6 @@ impl State {
                 v.reopen_last_project,
                 v.regenerate_linked,
                 v.debug_v2_paths,
-                v.debug_op_graph,
             );
             (flags, v.viewport_toolbar.clone(), v.mouse_mapping.clone(), v.wheel.clone(), v.language, v.language_pinned)
         };
@@ -298,7 +295,6 @@ impl State {
         self.reopen_last_project = s.reopen_last_project;
         self.regenerate_linked = s.regenerate_linked;
         self.debug_v2_paths = s.debug_v2_paths;
-        self.debug_op_graph = s.debug_op_graph;
         self.sync_planner_choice();
         if self.update_available.is_none() {
             self.update_available.clone_from(&snapshot.update_notice);

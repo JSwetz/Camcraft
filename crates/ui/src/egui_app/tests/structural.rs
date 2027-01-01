@@ -101,7 +101,7 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     let texts = painted(h);
     let shows = |want: &str| texts.iter().any(|(t, _)| t == want);
     let shows_prefix = |want: &str, has: &str| texts.iter().any(|(t, _)| t.starts_with(want) && t.contains(has));
-    for t in ["Setup", "Tools", "Face", "Drill", "3D Pocket", "Probe", panes::GENERATE_NAME, "Simulate", "Post"] {
+    for t in ["Setup", "Face", "Drill", "3D Pocket", "Probe", panes::GENERATE_NAME, "Simulate", "Post"] {
         assert!(h.query_by_role_and_label(egui::accesskit::Role::Button, t).is_some(), "the ribbon has {t:?}");
     }
     for t in ["Browser", "Properties"] {
@@ -109,24 +109,21 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     }
     // #5229 (revD): the view is no card and has no tab title.
     assert!(!shows("Viewport"), "no \"Viewport\" tab title over the view");
-    // #343: each setup owns its WCS, Stock, Machine, Post, Fixtures and Tool list rows; the kit row (#5952) paints its name, then its value.
+    // Flow slice 9: a setup's row has its machine and post under its name and
+    // its operations under it; the rest of the setup is its page.
     // #7697: no "Project tools" row - the Browser lists no tool; the tool
     // library window does.
-    for row in ["Setups", "SETUP", "Stock", "Fixtures", "MODELS", "Block"] {
+    for row in ["Setup", "MODELS", "Block"] {
         assert!(shows(row), "the browser paints the {row:?} row");
     }
-    assert!(shows_prefix("Operations", ""), "the setup's Operations row must show in the browser");
-    for (name, value) in [("WCS", "G54"), ("Machine", ""), ("Post", ""), ("Tools in this setup", "")] {
-        let value_shows = value.is_empty() || texts.iter().any(|(t, _)| t.contains(value));
-        assert!(shows_prefix(name, "") && value_shows, "the setup's {name} row ({value:?}) must show in the browser");
-    }
+    assert!(shows_prefix("no machine", ""), "the setup's machine stands under its name");
     assert!(shows_prefix("Contour1", ""), "the seed's operation row must show in the browser");
     assert!(shows("G54 \u{b7} Top front right"), "the view compass's caption names the WCS and the view");
-    // View switches live behind the browser's View door now.
-    assert!(h.query_by_label("View").is_some(), "browser View door");
+    // The view switches are in the bottom bar's Display menu (#9962): the Browser has no View door.
+    assert!(h.query_by_label("View").is_none(), "no View drop-down in the Browser");
     // Properties: the seed's page, its sections, and the draft law's
     // disabled Apply (nothing staged on a fresh frame).
-    for label in ["Operation: Contour1", "Type: 2D Contour", "Tool group", "Geometry", "Heights", "Passes", "Lead in / Lead out", "Accuracy and output"] {
+    for label in ["Operation: Contour1", "Type: 2D Contour", "Tool group", "Geometry", "Heights", "Passes", "Entry and exit", "Accuracy and output"] {
         assert!(h.query_by_label(label).is_some(), "property page must show {label:?}");
     }
     assert!(!disabled(h, "Generate"), "Generate is live on a valid op");
@@ -352,7 +349,7 @@ fn setup_page_alignment_rows_structure() {
         let st = &mut h.state_mut().state;
         st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
         st.drain_actions();
-        crate::actions::target(st, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Settings));
+        crate::actions::target(st, UiTarget::Wcs);
     }
     h.run_steps(3);
     // #771: the two dropdowns head the section, the plane one on
@@ -379,11 +376,7 @@ fn setup_page_alignment_rows_structure() {
     // (#326/#606) are not drawn while Axes is selected.
     assert!(h.query_by_label_contains("Lay on a plane - pick a face").is_none(), "the face row waits behind the dropdown");
     assert!(h.query_by_label_contains("Lay on a plane - pick three points").is_none(), "the points row waits behind the dropdown");
-    assert!(
-        h.query_all_by_label_contains("Turn")
-            .all(|n| n.accesskit_node().role() == egui::accesskit::Role::Tab),
-        "the manual picker waits behind the dropdown"
-    );
+    assert!(h.query_by_label("    Part alignment").is_none(), "the manual picker waits behind the dropdown");
     // The origin side shows the model box reading: the box point combo
     // and Place origin, with the box readout beside it.
     assert!(point_combo.max.y < h.get_by_label("Place origin").rect().min.y, "the origin controls expand under the dropdown");
@@ -409,11 +402,6 @@ fn setup_page_alignment_rows_structure() {
     assert!(pane.contains_rect(corner), "the box point combo lies inside the pane: {corner:?}");
     assert!(h.state().state.points_pick.is_none(), "nothing is armed by drawing the page");
     assert!(h.state().state.cylinder_pick.is_none() && h.state().state.origin_pick.is_none(), "no #771 draft is armed by drawing the page");
-    // #1648: the work-offset combo moved to the WCS page (one_wcs.rs pins
-    // it, worded "Work offset n (NAME)", #931); the Setup page has none.
-    let wcs = |v: &str| h.query_all_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some(v)).count();
-    assert_eq!(wcs("Work offset 1 (G54)"), 0, "the Settings page has no work-offset combo (#1648)");
-    assert_eq!(wcs("G54"), 0, "no bare word in the combo");
 }
 
 /// #535: the machine editor of a wire EDM stands the wire section in
@@ -428,7 +416,7 @@ fn wire_machine_editor_structure() {
     m.edm = None;
     m.edm_codes.clear();
     harness.state_mut().state.machine_editor =
-        Some(crate::egui_app::machine_editor::MachineEditor { path: "wire.mch".to_owned(), machine: m });
+        Some(crate::egui_app::machine_editor::MachineEditor { path: "wire.mch".to_owned(), machine: m, setup: None });
     harness.run_steps(3);
     let mut last_y = f32::MIN;
     for label in ["Wire keys", "EDM codes (the control's words)", "Conditions"] {
@@ -458,7 +446,7 @@ fn setup_page_workholding_rpm_row_structure() {
         let st = &mut h.state_mut().state;
         st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
         st.drain_actions();
-        crate::actions::target(st, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Settings));
+        crate::actions::target(st, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Fixtures));
     }
     h.run_steps(3);
     let row = crate::egui_app::setup_workholding_row::ROW_LABEL.trim();
@@ -508,7 +496,7 @@ fn ribbon_labels_whole_and_captions_painted() {
         for s in &h.output().shapes {
             walk(&s.shape, &mut all);
         }
-        let top = h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").rect().top();
+        let top = h.get_by_role_and_label(egui::accesskit::Role::Button, "Setup").rect().top();
         let dock_y = at(&painted(&h), "Browser").y;
         let ribbon: Vec<_> = all.iter().filter(|(_, p, _)| p.y > top && p.y < dock_y).cloned().collect();
         assert!(!ribbon.is_empty(), "the ribbon paints text");
@@ -516,12 +504,12 @@ fn ribbon_labels_whole_and_captions_painted() {
             assert!(!elided && !t.contains('\u{2026}'), "{size:?}: ribbon text {t:?} is cut");
         }
         let times = |w: &str| ribbon.iter().filter(|(t, _, _)| t.replace('\n', " ") == w).count();
-        for w in ["Tools", "Face", "Contour", "Pocket", "Adaptive", "Slot", "Chamfer", "Bore", "Thread", "3D Pocket", "3D Finish", "Generate", "Simulate", "Post"] {
+        for w in ["Face", "Contour", "Pocket", "Adaptive", "Slot", "Chamfer", "Bore", "Thread", "3D Pocket", "3D Finish", "Generate", "Simulate", "Post"] {
             assert_eq!(times(w), 1, "{size:?}: ribbon button {w:?} must be painted exactly once");
         }
         assert_eq!(times("More"), more, "{size:?}: the More buttons");
         // The group names stand under the buttons, left to right.
-        let first_y = ribbon.iter().find(|(t, _, _)| t == "Tools").map(|(_, p, _)| p.y).unwrap_or(0.0);
+        let first_y = ribbon.iter().find(|(t, _, _)| t == "Face").map(|(_, p, _)| p.y).unwrap_or(0.0);
         let mut last = f32::NEG_INFINITY;
         for c in ["Setup", "2D", "Drill", "3D", "Probe", "Run"] {
             let x = ribbon.iter().filter(|(t, p, _)| t == c && p.y > first_y + 4.0).map(|(_, p, _)| p.x).next();

@@ -41,6 +41,7 @@ impl State {
     /// the document refused the edits (the page says why), or the mode waits
     /// for the new paths of the operations whose path is out of date.
     pub(crate) fn page_before_mode(&mut self, mode: Mode) -> bool {
+        self.op_page.from = None;
         let name = self.op_ui.name.clone();
         let edits = self.has_page_edits();
         if !self.apply_open_page(mode.not_started()) {
@@ -119,7 +120,9 @@ impl State {
         if !left.is_empty() {
             *self.status = format!("{} - partly checked: {}", mode.name(), left.join("; "));
         }
+        let from = self.op_page.from.take();
         match mode {
+            Mode::Simulate if from.is_some() => crate::egui_app::play_from(self, &from.unwrap_or_default()),
             Mode::Simulate if self.sim.is_none() => self.sim = Some(Sim::new()),
             Mode::Deviate if self.program_sim.is_none() => crate::actions::toggle_deviate(self),
             _ => {}

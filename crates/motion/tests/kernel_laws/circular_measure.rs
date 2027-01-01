@@ -50,10 +50,10 @@ impl Piece {
         (self.b[2] - self.a[2]).abs() < 1e-9 && self.xy_len() > 1e-9
     }
     /// An arc of the circle of the tool centre on the wall.
-    fn on_wall(&self, j: &Job) -> bool {
+    pub fn on_wall(&self, j: &Job) -> bool {
         self.arc.is_some_and(|(c, rad, _)| c[0].hypot(c[1]) < 1e-3 && (rad - j.rc()).abs() < 0.01)
     }
-    fn at(&self, t: f64) -> P3 {
+    pub fn at(&self, t: f64) -> P3 {
         let z = self.a[2] + t * (self.b[2] - self.a[2]);
         match self.arc {
             Some((c, r, s)) => {
@@ -64,7 +64,7 @@ impl Piece {
         }
     }
     /// The angle (rad) of the motion at the start (`t` 0) or the end (`t` 1).
-    fn heading(&self, t: f64) -> f64 {
+    pub fn heading(&self, t: f64) -> f64 {
         match self.arc {
             Some((c, _, s)) => (self.a[1] - c[1]).atan2(self.a[0] - c[0]) + s * t + 0.5 * PI * s.signum(),
             None => (self.b[1] - self.a[1]).atan2(self.b[0] - self.a[0]),
@@ -156,6 +156,14 @@ impl Job {
         }
         Some(h)
     }
+    /// The radius about the axis that is open down to the floor before the operation: a hole that was drilled there.
+    pub fn opened(&self) -> f64 {
+        let about = |p: &Patch| match *p {
+            Patch::Disc([x, y, r], z) if z <= self.floor.max(self.bottom) + 1e-9 => r - (x - self.c[0]).hypot(y - self.c[1]),
+            _ => 0.0,
+        };
+        self.patches.iter().map(about).fold(0.0, f64::max)
+    }
     pub fn wall(&self) -> f64 {
         self.bore - self.leave
     }
@@ -220,10 +228,15 @@ pub fn seg_dist(q: [f64; 2], a: P3, b: P3) -> f64 {
 }
 
 pub fn measure(moves: &[Move], j: &Job) -> Report {
+    measure_under(moves, j, f64::INFINITY)
+}
+
+/// [`measure`] where a flat cut at or over `air` is no level: the way in of a helix, over the stock.
+pub fn measure_under(moves: &[Move], j: &Job, air: f64) -> Report {
     let all = pieces(moves, j.c);
     let segs = chords(&all);
     let mut r = Report { blocks: all.len(), order_ok: true, min_tip: f64::INFINITY, wall_over: f64::MIN, wall_short: f64::MIN, ..Report::default() };
-    for p in all.iter().filter(|p| !p.rapid && p.flat()) {
+    for p in all.iter().filter(|p| !p.rapid && p.flat() && p.a[2] < air) {
         if r.levels.last().is_none_or(|z| (z - p.a[2]).abs() > SAME_Z) {
             r.order_ok &= r.levels.last().is_none_or(|z| p.a[2] < *z);
             r.levels.push(p.a[2]);

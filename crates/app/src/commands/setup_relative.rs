@@ -41,6 +41,9 @@ pub struct SetSetupRelative {
     /// The alignment change the turn needs (`None`: the part already sits
     /// that way).
     align: Option<AlignPartToSetup>,
+    /// #8281: with no turn, the origins that go with the stock the setup
+    /// reads by the link, or by its end (a turn holds its own).
+    follow: super::wcs_follow_stock::WcsFollow,
     /// The operations that ask where no alignment changes (`align` has its
     /// own).
     places: Option<Changes>,
@@ -74,8 +77,12 @@ impl SetSetupRelative {
         if align.is_none() && prev_link.as_deref() == Some(parent) {
             return Err(CommandError::Invalid(format!("setup '{name}' already sits that way relative to '{parent}'")));
         }
-        let places = if align.is_none() { Some(Changes::link(world, name, Some(parent))?) } else { None };
-        Ok(SetSetupRelative { setup: name.to_string(), prev_link, next_link: Some(parent.to_string()), align, places })
+        let (places, follow) = if align.is_none() {
+            (Some(Changes::link(world, name, Some(parent))?), follow_link(world, name, Some(parent))?)
+        } else {
+            Default::default()
+        };
+        Ok(SetSetupRelative { setup: name.to_string(), prev_link, next_link: Some(parent.to_string()), align, places, follow })
     }
 
     /// Unlink `name`: the part stays where it is.
@@ -85,7 +92,9 @@ impl SetSetupRelative {
             return Err(CommandError::Invalid(format!("setup '{name}' is not placed relative to another setup")));
         }
         let places = Some(Changes::link(world, name, None)?);
-        Ok(SetSetupRelative { setup: name.to_string(), prev_link, next_link: None, align: None, places })
+        // Without the link the setup can read its own stock again (#317).
+        let follow = follow_link(world, name, None)?;
+        Ok(SetSetupRelative { setup: name.to_string(), prev_link, next_link: None, align: None, places, follow })
     }
 
     fn write(&self, world: &World, link: Option<String>) {
@@ -97,6 +106,13 @@ impl SetSetupRelative {
             }
         }
     }
+}
+
+/// #8281: the origins that go with the stock `name` reads once its link is
+/// `parent` and nothing turns.
+fn follow_link(world: &World, name: &str, parent: Option<&str>) -> Result<super::wcs_follow_stock::WcsFollow, CommandError> {
+    let rehold = crate::setup_rehold::Rehold { linked: Some((name, parent)), ..Default::default() };
+    super::wcs_follow_stock::WcsFollow::after(world, &rehold)
 }
 
 /// The link a live setup holds now.
@@ -117,9 +133,11 @@ impl Command for SetSetupRelative {
         if let Some(places) = &self.places {
             places.write(world, true);
         }
+        self.follow.apply(world);
     }
 
     fn invert(&self, world: &World) {
+        self.follow.invert(world);
         if let Some(places) = &self.places {
             places.write(world, false);
         }

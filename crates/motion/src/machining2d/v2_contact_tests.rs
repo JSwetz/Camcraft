@@ -11,6 +11,10 @@ use crate::geo2d::Loop;
 
 const R: f64 = 3.0;
 
+fn read(walls: &Region, path: &Toolpath, r: f64) -> (f64, Point2) {
+    largest(walls, path, r).expect("no cancel")
+}
+
 fn block(x: f64, y: f64) -> Region {
     let pts = vec![Point2::new(0.0, 0.0), Point2::new(x, 0.0), Point2::new(x, y), Point2::new(0.0, y)];
     Region::new(vec![Loop::new(pts).expect("loop")]).expect("region")
@@ -40,13 +44,13 @@ fn a_step_along_a_wall_reads_its_angle_and_a_second_pass_reads_none() {
         let y = step - R;
         let path = feeds(&[&[(-10.0, y), (70.0, y)]]);
         let want = (1.0 - step / R).acos().to_degrees();
-        let (deg, _) = largest(&walls, &path, R);
+        let (deg, _) = read(&walls, &path, R);
         assert!((deg - want).abs() < 1.5, "step {step}: {deg}, expected {want}");
         let again = feeds(&[&[(-10.0, y), (70.0, y)], &[(-10.0, y), (70.0, y)]]);
         let mut second = again.clone();
         second.moves = again.moves[2..].to_vec();
-        assert!(largest(&walls, &second, R).0 > 0.0, "alone it cuts");
-        assert_eq!(largest(&walls, &again, R).0, deg, "the second pass adds nothing");
+        assert!(read(&walls, &second, R).0 > 0.0, "alone it cuts");
+        assert_eq!(read(&walls, &again, R).0, deg, "the second pass adds nothing");
     }
 }
 
@@ -54,7 +58,7 @@ fn a_step_along_a_wall_reads_its_angle_and_a_second_pass_reads_none() {
 fn a_slot_reads_a_half_turn_and_a_lifted_return_over_it_reads_none() {
     let walls = block(60.0, 40.0);
     let slot = feeds(&[&[(-10.0, 20.0), (50.0, 20.0)]]);
-    let (deg, _) = largest(&walls, &slot, R);
+    let (deg, _) = read(&walls, &slot, R);
     assert!(deg > 177.0, "{deg}");
     let back = |z: f64| {
         let mut path = slot.clone();
@@ -133,7 +137,7 @@ fn a_helix_clears_the_floor_by_its_flat_circle_only() {
     let walls = block(60.0, 40.0);
     let c = Point2::new(30.0, 20.0);
     let at = |x: f64, z: f64| Point3::new(c.x + x, c.y, z);
-    let read = |flat: bool| {
+    let angle = |flat: bool| {
         let mut b = PathBuilder::new(at(2.9, 0.0));
         b.push_arc(MoveKind::Feed, at(-2.9, -1.0), Some(200.0), c, true);
         b.push_arc(MoveKind::Feed, at(2.9, -2.0), Some(200.0), c, true);
@@ -142,12 +146,12 @@ fn a_helix_clears_the_floor_by_its_flat_circle_only() {
             b.push_arc(MoveKind::Feed, at(2.9, -2.0), Some(600.0), c, true);
         }
         b.push(MoveKind::Feed, at(-2.9, -2.0), Some(600.0));
-        largest(&walls, &b.finish(), R).0
+        read(&walls, &b.finish(), R).0
     };
-    assert!(read(false) > 170.0, "{}", read(false));
+    assert!(angle(false) > 170.0, "{}", angle(false));
     // At its end the tool rubs the wall of the hole: 2 * 4.7 degrees, by the
     // law of cosines for circles of 2.9 + 3.005 and 3.01 mm.
-    assert!(read(true) < 10.0, "{}", read(true));
+    assert!(angle(true) < 10.0, "{}", angle(true));
 }
 
 /// The bound from the coarse points hides no arc: with it and without it the
@@ -158,7 +162,7 @@ fn the_coarse_bound_changes_no_reading() {
     let path = feeds(&[&[(-10.0, -1.8), (70.0, -1.8)], &[(-10.0, 0.7), (40.0, 0.7), (40.0, 30.0)], &[(20.0, 45.0), (37.0, 12.0)]]);
     let tracks: Vec<Track> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(Track::of).collect();
     let alone = (0..tracks.len()).map(|i| one(&walls, &tracks[..i], &tracks[i], R, 0.0).0).fold(0.0_f64, f64::max);
-    let (deg, _) = largest(&walls, &path, R);
+    let (deg, _) = read(&walls, &path, R);
     assert_eq!(deg, alone);
     // Each run of hits is within its bound, for each length and place.
     for n in 0..60 {
@@ -167,5 +171,42 @@ fn the_coarse_bound_changes_no_reading() {
             let coarse = longest((0..RIM).step_by(COARSE).map(hit));
             assert!(longest((0..RIM).map(hit)) <= COARSE * (coarse + 1), "{n} at {at}");
         }
+    }
+}
+
+/// Review of #8936: a small tool is read finer. A tool of 1 mm goes across a
+/// rib of 0.05 mm that two cuts left; its contact is the whole width of the
+/// rib for a hundredth of a millimetre only: 46 degrees, from
+/// `2 * acos((0.005 + 0.465) / 0.51)`. A reading each 0.1 mm, as for a large
+/// tool, gives 9 to 38 degrees here, by where the move starts.
+#[test]
+fn a_small_tool_is_read_finer() {
+    let walls = block(10.0, 10.0);
+    // The rib stands from X 5 to X 5.05.
+    let cleared: [&[(f64, f64)]; 3] = [&[(4.1, 2.0), (4.1, 8.0)], &[(4.5, 2.0), (4.5, 8.0)], &[(5.55, 2.0), (5.55, 8.0)]];
+    for k in 0..12 {
+        let across = [(4.1 + 0.013 * f64::from(k), 5.0), (5.55, 5.0)];
+        let path = feeds(&[cleared[0], cleared[1], cleared[2], &across]);
+        // The angle of the last move only: the three cuts are slots.
+        let tracks: Vec<Track> = path.moves[..6].iter().filter(|m| m.kind == MoveKind::Feed).map(Track::of).collect();
+        let last = path.moves.last().expect("the move across");
+        let (deg, _) = one(&walls, &tracks, &Track::of(last), 0.5, 0.0);
+        assert!((35.0..=46.5).contains(&deg), "start {k}: {deg}");
+    }
+}
+
+/// #8936: a tight arc is read by its turn, not by its length only. The tool
+/// turns on an arc of 0.41 mm, the lead-in of a return, and its nose breaks
+/// through a web of 0.1 mm between two slots (a third one clears its back). Just before that the web is one
+/// run of nearly `2 * acos(1 - 0.1 / 3)`, 29.6 degrees. A reading each 0.1 mm
+/// gives 11 to 28 degrees here, by where the arc stands.
+#[test]
+fn a_tight_arc_is_read_by_its_turn() {
+    let walls = block(60.0, 40.0);
+    let slot = |x: f64| Track::Line(Point2::new(x, -10.0), Point2::new(x, 50.0));
+    for k in 0..9 {
+        let arc = Track::Arc(Point2::new(19.7 + 0.02 * f64::from(k), 20.0), 0.41, -FRAC_PI_2, PI);
+        let (deg, _) = one(&walls, &[slot(15.0), slot(20.0), slot(26.1)], &arc, R, 0.0);
+        assert!((26.5..=29.6).contains(&deg), "place {k}: {deg}");
     }
 }

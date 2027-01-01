@@ -13,13 +13,25 @@ pub(super) struct Profile {
     pub(super) radius: f64,
     pub(super) cone: Option<f64>,
     pub(super) ball: bool,
-    corner: Option<f64>,
+    pub(super) corner: Option<f64>,
     pub(super) chord_tol: f64,
 }
 
 impl Profile {
     pub(super) fn flat_endmill(&self) -> bool {
         !self.ball && self.cone.is_none() && self.corner.is_none()
+    }
+
+    /// The radius of the level part of the tip: none for a ball or a cone.
+    pub(super) fn core(&self) -> f64 {
+        if self.ball || self.cone.is_some() { 0.0 } else { self.radius - self.corner.unwrap_or(0.0) }
+    }
+
+    /// The corner radius of a bull or ball mill; `None` for each other cutter, and for a
+    /// corner larger than the cutter.
+    pub(super) fn round_corner(&self) -> Option<f64> {
+        let corner = self.corner.or(self.ball.then_some(self.radius))?;
+        (self.cone.is_none() && corner > 0.0 && corner <= self.radius).then_some(corner)
     }
 
     pub(super) fn straight_flat(&self) -> bool {

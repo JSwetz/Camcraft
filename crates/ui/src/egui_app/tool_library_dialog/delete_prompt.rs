@@ -75,7 +75,7 @@ pub(super) fn show_tool(ctx: &egui::Context, state: &mut State) {
     match answer {
         Some(Action::Ok) => {
             drop_tool_question(state);
-            state.pending.push_back(CommandKind::DeleteTool(name));
+            state.queue(CommandKind::DeleteTool(name));
         }
         Some(_) => drop_tool_question(state),
         None => {}

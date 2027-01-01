@@ -21,17 +21,17 @@ const IN_IT: &str = "a pick is on the stock, and the part 'part' stands in it (r
 
 const FLOOR: &str = "the picked area has a finished floor at Z 9.800, and Bottom of Part Z is under it";
 
-fn stock_name(world: &World) -> String {
+pub(super) fn stock_name(world: &World) -> String {
     setup::stock_entity_name(world, None)
 }
 
 /// The flat face of the stock at the height `rank`: 0 is the highest.
-fn stock_face(world: &World, rank: usize) -> GeoSel {
+pub(super) fn stock_face(world: &World, rank: usize) -> GeoSel {
     flat_face(world, stock_name(world), rank)
 }
 
 /// The same for the model or the stock `entity`.
-fn flat_face(world: &World, entity: String, rank: usize) -> GeoSel {
+pub(super) fn flat_face(world: &World, entity: String, rank: usize) -> GeoSel {
     let e = model::find_by_name(world, &entity).expect("the entity");
     let f = model::features_of(world, &e).expect("features");
     let mut flat: Vec<(f64, _)> =
@@ -40,12 +40,12 @@ fn flat_face(world: &World, entity: String, rank: usize) -> GeoSel {
     GeoSel { entity, feature: FeatureSel::Face(flat.get(rank).expect("a flat face").1) }
 }
 
-fn top_face(world: &World) -> SrcRef {
+pub(super) fn top_face(world: &World) -> SrcRef {
     SrcRef::Selection(vec![stock_face(world, 0)])
 }
 
 /// `part` in a stock that is a copy of it.
-fn copy_job(part: Vec<Triangle>) -> (World, History) {
+pub(super) fn copy_job(part: Vec<Triangle>) -> (World, History) {
     let (world, mut h) = job(part);
     let shape = StockShape::FromModel { source: "part".into() };
     h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
@@ -58,7 +58,7 @@ fn ground() -> Vec<(usize, usize)> {
 }
 
 /// The V-Carve of `source` generates, and it posts.
-fn posts(world: &World, h: &mut History, source: SrcRef, params: OpParams, tag: &str) {
+pub(super) fn posts(world: &World, h: &mut History, source: SrcRef, params: OpParams, tag: &str) {
     h.execute(world, CreateOperation::new(world, "V", VBIT, source, params).expect("create"));
     h.execute(world, GenerateOperation::new(world, "V").unwrap_or_else(|e| panic!("{tag}: {e}")));
     let out = std::env::temp_dir().join(format!("camcraft-9193-{tag}-{}.nc", std::process::id()));
@@ -152,7 +152,7 @@ fn a_picked_pocket_floor_round_an_engraving_carves_only_down_to_that_floor() {
 
 /// `f` with walls that lean at the cell (2, 2): its corners at `z` go `d` to
 /// the middle of the cell.
-fn with_draft(f: Vec<Triangle>, z: f64, d: f64) -> Vec<Triangle> {
+pub(super) fn with_draft(f: Vec<Triangle>, z: f64, d: f64) -> Vec<Triangle> {
     let t = |p: Point3| {
         if (p.z - z).abs() > 1e-9 {
             return p;
@@ -167,8 +167,8 @@ fn with_draft(f: Vec<Triangle>, z: f64, d: f64) -> Vec<Triangle> {
 #[test]
 fn walls_with_draft_do_not_refuse_the_engraving_or_the_ground() {
     let cell = &[(2, 2)];
-    // The flank of a V-bit of 90 degrees, and of one of 120 degrees.
-    for d in [0.2, 0.2 * 3.0_f64.sqrt()] {
+    // Walls of 60 degrees from flat, and of 45: the flank of the V-bit.
+    for d in [0.2 / 3.0_f64.sqrt(), 0.2] {
         let (world, mut h) = copy_job(with_draft(grid(cell, 9.8, 10.0), 9.8, d));
         let rim = SrcRef::Selection(letter_rim(&world, &stock_name(&world), 10.0));
         carves_in(&world, &mut h, rim, cell);
@@ -177,6 +177,59 @@ fn walls_with_draft_do_not_refuse_the_engraving_or_the_ground() {
     let low = SrcRef::Selection(vec![stock_face(&world, 1)]);
     let beside: Vec<_> = (0..5).flat_map(|i| (0..5).map(move |j| (i, j))).filter(|c| *c != (2, 2)).collect();
     carves_in(&world, &mut h, low, &beside);
+}
+
+/// #9229: the flank of the V-bit is 45 degrees from flat. A steeper wall of the
+/// picked letter carves, and the V-bit cuts into a flatter one.
+#[test]
+fn a_picked_letter_with_walls_flatter_than_the_flank_of_the_v_bit_is_refused() {
+    let letter = |deg: f64| copy_job(with_draft(grid(&[(2, 2)], 9.0, 10.0), 9.0, 1.0 / deg.to_radians().tan()));
+    let rim = |world: &World| SrcRef::Selection(letter_rim(world, &stock_name(world), 10.0));
+    for (deg, tag) in [(60.0, "wall-60"), (45.0, "wall-45")] {
+        let (world, mut h) = letter(deg);
+        let rim = rim(&world);
+        posts(&world, &mut h, rim, carve_from(10.0, 9.0), tag);
+    }
+    for (deg, deep, tag) in [(40.0, "0.16 mm", "wall-40"), (35.0, "0.30 mm", "wall-35"), (31.0, "0.40 mm", "wall-31")] {
+        let (world, h) = letter(deg);
+        let rim = rim(&world);
+        refused_in(&world, h, rim, carve_from(10.0, 9.0), &format!("would cut up to {deep} into it"), tag);
+    }
+}
+
+/// #9229: the faces of a point that stands in a picked pocket are as steep as
+/// the flank, but they do not start at the picked edge.
+#[test]
+fn a_ridge_in_a_picked_recess_is_refused() {
+    let pocket = terrain(|i, j| if (1..=3).contains(&i) && (1..=3).contains(&j) { 7.9 } else { 10.0 });
+    // The floor of the cell (2, 2) goes up to a point at Z 9.9.
+    let near = |p: &Point3| (p.z - 7.9).abs() < 1e-9 && (p.x - 20.0).abs() < 2.1 && p.y.abs() < 2.1;
+    let mut part: Vec<Triangle> = pocket.into_iter().filter(|t| ![t.a, t.b, t.c].iter().all(near)).collect();
+    let c = [(18.0, -2.0), (22.0, -2.0), (22.0, 2.0), (18.0, 2.0)].map(|(x, y)| Point3::new(x, y, 7.9));
+    part.extend((0..4).map(|k| Triangle::new(c[k], c[(k + 1) % 4], Point3::new(20.0, 0.0, 9.9))));
+    let (world, h) = copy_job(part);
+    let mouth = SrcRef::Selection(letter_rim(&world, &stock_name(&world), 10.0));
+    refused_in(&world, h, mouth, carve_from(10.0, 7.9), "a steep finished face that the V-bit cannot follow", "ridge");
+}
+
+/// #9229: the pick is the floor of a letter, and Top is in a low cell on one
+/// side of it. The land on the other sides is 0.2 mm over Top, and the flank of
+/// the V-bit cuts it. With Top at the land the same pick carves.
+#[test]
+fn land_over_top_beside_the_picked_area_is_refused() {
+    let part = || {
+        terrain(|i, j| match (i, j) {
+            (2, 2) => 9.5,
+            (1, 2) => 9.8,
+            _ => 10.0,
+        })
+    };
+    let floor = |world: &World| SrcRef::Selection(vec![stock_face(world, 2)]);
+    let (world, h) = copy_job(part());
+    let words = "the flank of the V-bit would cut up to 0.20 mm into it";
+    refused_in(&world, h, floor(&world), carve_from(9.8, 9.5), words, "land-over-top");
+    let (world, mut h) = copy_job(part());
+    posts(&world, &mut h, floor(&world), carve_from(10.0, 9.5), "land-at-top");
 }
 
 /// The pick is the mouth of a pocket whose floor holds an engraving, flat or
@@ -198,7 +251,7 @@ fn a_picked_pocket_mouth_with_a_flat_or_a_sloped_finished_floor_is_refused() {
 }
 
 /// `part` as the model 'second', 60 mm along X: beside the stock of [`job`].
-fn second(world: &World, h: &mut History, part: Vec<Triangle>) {
+pub(super) fn second(world: &World, h: &mut History, part: Vec<Triangle>) {
     h.execute(world, ImportModel::from_mesh("second", Mesh::from_facets(part)));
     let to = Location { pos: Point3::new(60.0, 0.0, 0.0), ..Location::default() };
     h.execute(world, MoveModel::new(world, "second", to).expect("move"));

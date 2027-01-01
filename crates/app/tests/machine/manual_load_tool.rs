@@ -11,6 +11,8 @@ use camcraft_app::operation::{Height, HeightReference, OpParams, SrcRef};
 use camcraft_app::posting;
 use camcraft_app::probing::{ProbeDir, ProbeMode};
 use camcraft_app::project;
+use camcraft_app::schema::PostRef;
+use camcraft_post::post::options::OptionValue;
 use serde_json::json;
 
 use super::{catalog_tool, faced_doc, reference};
@@ -84,6 +86,35 @@ fn the_tormach_post_writes_stops_and_no_tool_change_for_a_manual_probe() {
     let (world, _h) = doc(false);
     let program = posting::post_script(&world, &dir.join("prog.nc"), cps).expect("posts").program;
     assert!(program.lines().any(|l| l == change), "{program}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// #9867: LinuxCNC with Retract None states no height for the two stops of a
+/// hand-loaded tool: no program is written, and the refusal names the tool.
+#[test]
+fn linuxcnc_with_retract_none_refuses_a_hand_loaded_tool_by_name() {
+    let post = PostRef::Named("LinuxCNC".into());
+    let cps = posting::builtin_post_text("LinuxCNC").expect("built-in post");
+    let dir = std::env::temp_dir().join(format!("camcraft-9867-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let file = dir.join("prog.nc");
+    let try_post = |manual: bool, mode: &str| {
+        let (world, _h) = doc(manual);
+        let options = [("retractMode".to_owned(), OptionValue::Str(mode.to_owned()))].into();
+        let out = posting::post_script_for_post_with_options(&world, &file, &post, cps, Some(&options));
+        assert_eq!(out.is_ok(), file.exists(), "a refused program is not written");
+        let _ = std::fs::remove_file(&file);
+        (camcraft_app::tool_numbers::number_of(&world, PROBE).expect("probe number"), out.map(|p| p.program))
+    };
+    let (number, out) = try_post(true, "none");
+    let why = out.expect_err("no lift is written");
+    assert!(why.contains(&format!("T{number} {PROBE}")) && why.contains("Retract option None"), "{why}");
+    let program = try_post(true, "g28").1.expect("G28 lifts Z");
+    let stop = format!("G91 G28 Z0\nG90\nM5\n(MSG, LOAD T{number} {PROBE} BY HAND - NO TOOL CHANGE)\nM0");
+    assert!(program.contains(&stop), "{program}");
+    // Without the mark the changer moves Z at its M6: None posts.
+    let program = try_post(false, "none").1.expect("no hand-loaded tool");
+    assert!(program.contains(&format!("T{number} M6")) && !program.contains("BY HAND"), "{program}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

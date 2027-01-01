@@ -95,7 +95,7 @@ pub struct PathDto {
     /// none - every cutting path. A touch lost on load would post as a
     /// plain feed through the part, so a touch that does not sit on
     /// its move is dropped AND the path's probe op re-generates (its
-    /// cache no longer matches: see `to_cache`).
+    /// cache no longer matches: see `cache_load::load`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub probes: Vec<super::touch_dto::ProbeTouchDto>,
     /// The declared edge breaks (#303, `crate::cl::EdgeBreak`): the
@@ -385,7 +385,7 @@ pub struct FixtureDto {
     pub gap_word: Option<serde_json::Value>,
     /// #8305: the word that the part hangs in the jaws; an older build ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hangs: Option<serde_json::Value>,
+    pub hangs: Option<serde_json::Value>, #[serde(default, skip_serializing_if = "Option::is_none")] pub fitted: Option<serde_json::Value>, // `FixtureDef::fitted`; absent: it stays where it is
 }
 
 /// An operation as files hold it: definition, the stamp the last generate
@@ -452,10 +452,10 @@ pub struct OperationDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<super::FailureDto>,
     /// #7729: the probe measurement results imported from a controller
-    /// log; absent - no import, so no version bump (the `area` and
-    /// `failure` precedent).
+    /// log; absent - no import, so no version bump (as `area`, `failure`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probe_results: Option<super::ProbeResultsDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub open_feeds: Option<crate::open_feeds::OpenFeeds>, // #9636, as `failure`
 }
 
 impl MoveDto {
@@ -543,28 +543,6 @@ impl PathDto {
             skipped: t.path.skipped,
             lost: t.path.lost.clone(),
         }
-    }
-
-    pub(super) fn to_cache(&self) -> ToolpathCache {
-        let mut path = Toolpath::new(self.moves.iter().map(|m| m.to_move()).collect());
-        path.cycles = self.cycles.iter().copied().map(CycleDto::to_cycle).collect();
-        path.notes = self.notes.clone();
-        // A span that does not chain onto the loaded moves is not
-        // trusted (the dump refuses it by name too): the file's bytes
-        // are the law, the sanity door is the reader's.
-        path.comps = self
-            .comps
-            .iter()
-            .map(CompSpanDto::to_span)
-            .filter(|c| c.is_sane(&path.moves))
-            .collect();
-        path.probes = super::touch_dto::load(&self.probes, &path.moves);
-        path.threads = self.threads.iter().filter_map(|t| t.to_cycle(&path.moves)).collect();
-        path.breaks = super::break_dto::load(&self.breaks);
-        path.plasma = self.plasma.as_ref().and_then(|p| p.load(&path.moves));
-        path.skipped = self.skipped;
-        path.lost = self.lost.clone();
-        ToolpathCache::new(path, self.warnings.clone())
     }
 }
 
@@ -719,4 +697,7 @@ pub struct EntityDto {
     /// file. The post mirrors a flipped X or Y (#1649).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flip: Option<WcsFlipDto>,
+    /// #8281: a WCS row's stock anchor (its origin's stock point); absent is a fixed origin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock_anchor: Option<super::WcsStockAnchorDto>,
 }

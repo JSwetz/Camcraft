@@ -25,7 +25,7 @@ pub(in crate::machining2d) fn ladder_picked(
     r: f64,
     leave: f64,
     notes: &mut Vec<String>,
-) -> Ladder {
+) -> Result<Ladder, super::GenError> {
     let hull = bound(facets);
     super::ladder_in(rings, facets, bodies, zs, top, r, leave, notes, hull, false)
 }
@@ -200,7 +200,7 @@ mod tests {
         let ring = rect_ring(-20.0, -20.0, 120.0, 20.0);
         let zs = [8.0, 5.0, 2.0];
         let mut notes = Vec::new();
-        let lad = ladder_picked(&[ring], &thin, &[], &zs, 10.0, 3.0, 0.0, &mut notes);
+        let lad = ladder_picked(&[ring], &thin, &[], &zs, 10.0, 3.0, 0.0, &mut notes).expect("not cancelled");
         assert!(
             lad.unread.first().and_then(|u| u.as_ref()).is_some(),
             "section check must run and catch the open thin triangle: {lad:?}, {notes:?}"

@@ -1,4 +1,4 @@
-//! The Stock page (the active setup's stock), split out of `pages.rs` and
+//! The Stock group of the Setup home (the active setup's stock), split out of `pages.rs` and
 //! laid out like the WCS page (#1440, after #739): the size first (shape,
 //! size, material), the rest in named groups under it. Flow slice 6: the
 //! size is the room around the model ("Around the model": Add sides, Add
@@ -20,8 +20,12 @@ use camcraft_app::{model, setup, stock_fit, stock_proposal};
 use crate::state::{CommandKind, ErrorScope, State, StockEdit};
 
 use super::fields::{combo, combo_owned, num, numeric};
-use super::layout::{Look, Seg, choice_line, grid_row, group, group_open, kit_segments, prop_grid};
+use super::setup_home::says;
+use super::layout::{Look, Seg, choice_line, group, kit_segments, prop_row};
 
+/// The titles of the folds with a line of their own (`setup_home::says`).
+pub(super) const POSITION: &str = "Position and rotation";
+pub(super) const PROFILES: &str = "Profiles";
 /// The two ways to size a box or a cylinder, in the order of the choice.
 pub(super) const SIZES: [&str; 2] = ["Around the model", "Fixed size"];
 /// What the page says while nobody confirmed the proposed stock, and the
@@ -34,11 +38,6 @@ pub(super) const NO_STOCK: &str = "No stock yet. Import a model and a block is p
 pub(super) const CLAMP: &str = "Add to clamp";
 /// The sides of a box fitted by a room on each side, in `fit_sides` order.
 const SIDES: [&str; 6] = ["Add -X", "Add +X", "Add -Y", "Add +Y", "Add bottom", "Add top"];
-
-pub(super) fn stock_page(ui: &mut Ui, state: &mut State) {
-    stock_body(ui, state);
-    stock_more(ui, state);
-}
 
 /// The stock in one screen: the shape, the size and the material.
 pub(super) fn stock_body(ui: &mut Ui, state: &mut State) {
@@ -82,11 +81,11 @@ pub(super) fn stock_body(ui: &mut Ui, state: &mut State) {
 /// preference of new projects (D38), not a field of the stock.
 pub(super) fn stock_more(ui: &mut Ui, state: &mut State) {
     let u = state.units();
-    group_open(ui, "Position and rotation", None, false, |ui| position_fields(ui, state, u));
+    let _ = says::fold(ui, state, POSITION, false, |ui, state| position_fields(ui, state, u));
     delete_row(ui, state);
     // #1863 / #2679: profiles placed on this stock's top.
-    let profiles = group(ui, "Profiles", None, |ui| super::stock_profiles::profiles_group(ui, state));
-    if profiles.inner.is_none() && let Some(draft) = &mut state.sketch_ui.text {
+    let profiles = says::fold(ui, state, PROFILES, true, super::stock_profiles::profiles_group);
+    if !profiles && let Some(draft) = &mut state.sketch_ui.text {
         draft.picking = false;
     }
     group(ui, super::stock_quick_op::GROUP, None, |ui| super::stock_quick_op::group_body(ui, state));
@@ -137,6 +136,17 @@ fn shape_row(ui: &mut Ui, state: &mut State) {
     }
 }
 
+fn sides_differ(sides: &[f64; 6]) -> bool {
+    sides[..4].iter().any(|s| s != &sides[0])
+}
+
+/// The four sides of a box that shows one field for them: that field is not
+/// the room of each side.
+pub(super) fn sides_line([x0, x1, y0, y1, ..]: &[f64; 6], u: Unit) -> String {
+    let [a, b, c, d] = [x0, x1, y0, y1].map(|v| super::stock_info::shown_len(*v, u));
+    format!("The four sides differ: -X {a}, +X {b}, -Y {c}, +Y {d} {}. A number in \"Add sides\" makes them equal.", u.suffix())
+}
+
 /// The size of the chosen shape, or the source picker.
 fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
     if state.stock_ui.shape == 2 {
@@ -146,9 +156,9 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
     let proposed = stock_proposal::of_setup(&state.world, setup::active(&state.world).as_deref());
     let mut mode = usize::from(state.stock_ui.fixed || !around);
     let lathe = camcraft_app::part_in_spindle::work_kind(&state.world, setup::active(&state.world).as_deref()) == camcraft_app::machine::Kind::Lathe;
-    prop_grid(ui, "stock_size_grid", |ui| {
+    ui.push_id("stock_size_grid", |ui| {
         if around {
-            grid_row(ui, "Size", |ui| combo(ui, "stock_size_mode", &mut mode, &SIZES));
+            prop_row(ui, "Size", |ui| combo(ui, "stock_size_mode", &mut mode, &SIZES));
         }
         let s = &mut state.stock_ui;
         let mut fields: Vec<(&str, &mut f64)> = match (mode, s.shape) {
@@ -163,8 +173,12 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
             }
         };
         let was: Vec<u64> = fields.iter().map(|(_, v)| v.to_bits()).collect();
-        for (label, v) in &mut fields {
-            grid_row(ui, *label, |ui| num(ui, u, v));
+        let mut first_typed = false;
+        for (k, (label, v)) in fields.iter_mut().enumerate() {
+            prop_row(ui, label, |ui| num(ui, u, v));
+            if k == 0 {
+                first_typed = numeric::take_text_commit(ui);
+            }
         }
         let changed: Vec<bool> = fields.iter().zip(was).map(|((_, v), was)| v.to_bits() != was).collect();
         let edited = changed.iter().any(|c| *c);
@@ -175,12 +189,16 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
         // A number typed and entered is the user's word, also when it is the
         // number that stood there: it states a proposal, and it makes the
         // stock of a page that has none.
-        let typed = numeric::take_text_commit(ui);
-        if edited {
-            if mode == 0 && s.shape == 0 && !s.fit_per_side && sides_edited {
-                let side = s.fit_sides[0];
-                s.fit_sides[..4].fill(side);
-            }
+        let typed = numeric::take_text_commit(ui) || first_typed;
+        // Of four different sides the field shows the first: the same number,
+        // typed, is an edit of the others.
+        let folded = mode == 0 && s.shape == 0 && !s.fit_per_side;
+        let evened = folded && first_typed && sides_differ(&s.fit_sides);
+        if folded && (sides_edited || evened) {
+            let side = s.fit_sides[0];
+            s.fit_sides[..4].fill(side);
+        }
+        if edited || evened {
             s.edit = Some(if mode == 0 { StockEdit::Fit } else { StockEdit::Pose });
         } else if typed && s.edit.is_none() {
             s.edit = Some(if proposed { StockEdit::Confirm } else if mode == 0 { StockEdit::Fit } else { StockEdit::Pose });
@@ -198,6 +216,10 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
         }
     }
     if mode == 0 && state.stock_ui.shape == 0 {
+        let s = &state.stock_ui;
+        if !s.fit_per_side && sides_differ(&s.fit_sides) {
+            ui.label(sides_line(&s.fit_sides, u));
+        }
         ui.checkbox(&mut state.stock_ui.fit_per_side, "Each side on its own")
             .on_hover_text("A room of its own on each side of the box"); // #198
     }
@@ -235,8 +257,8 @@ fn source_rows(ui: &mut Ui, state: &mut State) {
         super::raw_stock_row::raw_stock_row(ui, state);
         return;
     }
-    prop_grid(ui, "stock_source_grid", |ui| {
-        grid_row(ui, "Source", |ui| {
+    ui.push_id("stock_source_grid", |ui| {
+        prop_row(ui, "Source", |ui| {
             let mut idx = models.iter().position(|m| *m == state.stock_ui.source).unwrap_or(models.len() - 1);
             let before = idx;
             combo_owned(ui, "stk_src", &mut idx, &models);
@@ -258,14 +280,14 @@ fn source_rows(ui: &mut Ui, state: &mut State) {
     super::raw_stock_row::raw_stock_row(ui, state);
 }
 
-/// The result line: "= 89.000 x 200.000 x 24.000 mm", read off the document.
+/// The result line: "= 89.000 × 200.000 × 24.000 mm", read off the document.
 fn size_line(state: &State, u: Unit) -> Option<String> {
     let active = setup::active(&state.world);
     let e = setup::stock_entity(&state.world, active.as_deref())?;
     let len = |v: f64| super::stock_info::shown_len(v, u);
     Some(match model::stock_def_of(&state.world, &e)? {
-        StockShape::Box { dx, dy, dz } => format!("= {} x {} x {} {}", len(dx), len(dy), len(dz), u.suffix()),
-        StockShape::Cylinder { diameter, height } => format!("= \u{d8} {} x {} {}", len(diameter), len(height), u.suffix()),
+        StockShape::Box { dx, dy, dz } => format!("= {} \u{d7} {} \u{d7} {} {}", len(dx), len(dy), len(dz), u.suffix()),
+        StockShape::Cylinder { diameter, height } => format!("= \u{d8} {} \u{d7} {} {}", len(diameter), len(height), u.suffix()),
         StockShape::FromModel { source } => format!("= the shape of {source}"),
     })
 }
@@ -276,11 +298,11 @@ fn position_fields(ui: &mut Ui, state: &mut State, u: Unit) {
     numeric::take_text_commit(ui);
     if edit == StockEdit::Pose {
         let proposed = stock_proposal::of_setup(&state.world, setup::active(&state.world).as_deref());
-        prop_grid(ui, "stock_position_grid", |ui| {
+        ui.push_id("stock_position_grid", |ui| {
             let s = &mut state.stock_ui;
             let was = [s.x, s.y, s.z].map(f64::to_bits);
             for (label, v) in [("X center", &mut s.x), ("Y center", &mut s.y), ("Z bottom", &mut s.z)] {
-                grid_row(ui, label, |ui| num(ui, u, v));
+                prop_row(ui, label, |ui| num(ui, u, v));
             }
             let typed = numeric::take_text_commit(ui);
             if [s.x, s.y, s.z].map(f64::to_bits) != was {
@@ -305,6 +327,6 @@ fn delete_row(ui: &mut Ui, state: &mut State) {
     let active = setup::active(&state.world);
     if setup::stock_entity(&state.world, active.as_deref()).is_some() && super::layout::button(ui, "Delete stock").clicked() {
         let name = setup::stock_entity_name(&state.world, active.as_deref());
-        state.pending.push_back(CommandKind::DeleteByName(name));
+        state.queue(CommandKind::DeleteByName(name));
     }
 }

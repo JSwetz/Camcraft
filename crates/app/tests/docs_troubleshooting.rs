@@ -253,5 +253,6 @@ fn model_to_machine_claims_no_moving_machine_in_simulation() {
     let page = read(PAGE).replace('\n', " ").to_lowercase();
     assert!(!page.contains("moving machine in the simulation"), "no machine simulation ships");
     assert!(!page.contains("simulates the machine"), "no machine simulation ships");
-    assert!(page.contains("**show work envelope**"), "the page must name Show work envelope");
+    assert!(page.contains("**work envelope**"), "the page must name the Work envelope switch");
+    assert!(read("crates/ui/src/egui_app/display_menu.rs").contains("ENVELOPE: &str = \"Work envelope\""), "the switch has a new name: change the page and this test");
 }

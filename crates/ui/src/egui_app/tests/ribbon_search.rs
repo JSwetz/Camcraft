@@ -26,11 +26,11 @@ fn search_for(h: &mut Harness<'static, ShellUi>, text: &str) {
 #[test]
 fn search_finds_a_command_that_is_not_in_the_row_and_runs_it() {
     let mut h = shell();
-    assert!(h.query_by_role_and_label(Role::Button, "Paths").is_none(), "Paths is not in the row");
+    assert!(h.query_by_role_and_label(Role::Button, "Toolpaths").is_none(), "Toolpaths is not in the ribbon row");
     let found = panes::search_hits(&h.state().state, "paths");
     assert_eq!(found.first().map(|x| x.cmd), Some(Cmd::Paths), "{found:?}");
     assert!(found[0].live);
-    assert!(found[0].path.starts_with("Operations"), "the row names its place: {}", found[0].path);
+    assert_eq!(found[0].path, "Display › Show › All toolpaths", "the row names its place");
     let pocket = panes::search_hits(&h.state().state, "pocket").into_iter().find(|x| x.name == "Pocket").expect("Pocket");
     assert_eq!(pocket.path, "Ribbon › 2D", "a kind names its group");
     // By keyword (the group's word) and by name, the type-ahead list.
@@ -40,7 +40,7 @@ fn search_finds_a_command_that_is_not_in_the_row_and_runs_it() {
     // A click on the row runs the command of the button.
     assert!(!h.state().state.show_all_paths);
     search_for(&mut h, "paths");
-    h.get_by_role_and_label(Role::Button, "Paths").click();
+    h.get_by_role_and_label(Role::Button, "Toolpaths").click();
     h.run_steps(3);
     assert!(h.state().state.show_all_paths, "the click ran Paths");
     assert!(h.state().state.ribbon_view.search.is_empty(), "the field is cleared after a run");

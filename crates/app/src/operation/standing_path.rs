@@ -20,6 +20,8 @@
 //! - **The shank and the holder** may touch no column that stands.
 //! - **A setup that takes what a clipped setup leaves** is judged too, against
 //!   the block that its stock begins on ([`super::standing_way`]).
+//! - **A block that the program only probes** stands uncut (#9220). A path is
+//!   judged against it and against the stock of the program sim, each by itself.
 //! - **Each copy of a pattern folder** is judged and cut at its place, in the
 //!   order that the post writes, with the rapids that link the copies of one
 //!   section. A copy that is switched off is neither (#9210).
@@ -40,8 +42,8 @@ use crate::cl::transform::copies;
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::model;
 use crate::posting::pattern::{copy_name, placed_sections};
-use super::standing_way::{own_block, uncut_where_unread};
-use crate::stock_sim::{Backend, Cut, Planned, Rim, RimPass, RimTool, cut_of, plan_ops};
+use super::standing_way::{own_block, stocks};
+use crate::stock_sim::{Backend, Cut, Dexel, Planned, Rim, RimPass, RimTool, cut_of, plan_ops};
 use camcraft_tools::holder_profile::HolderBand;
 
 /// Two heights nearer than this are one height.
@@ -54,11 +56,26 @@ const WAY_OUT: &str = "raise the clearance above that stock, let the setup take 
 /// copy of it in a pattern folder.
 #[must_use]
 pub fn problems(world: &World) -> Vec<String> {
+    let mut out = Vec::new();
+    by_setup(world, |before, ops, setup| of_setup(world, before, ops, setup, &mut out));
+    out.into_iter().map(|met| format!("operation {}: {} - {WAY_OUT}", met.label, met.why)).collect()
+}
+
+/// What an operation meets.
+pub(super) struct Met {
+    pub(super) op: String,
+    /// The operation, and its copy in a pattern folder.
+    pub(super) label: String,
+    pub(super) why: String,
+}
+
+/// Reads the operations of the program that follow each other in one setup, with
+/// those before them.
+pub(super) fn by_setup(world: &World, mut read: impl FnMut(&[(String, Entity)], &[(String, Entity)], Option<&str>)) {
     let Ok(ops) = crate::posting::program_ops(world) else {
-        return Vec::new(); // program_ops' own refusal holds the post
+        return; // program_ops' own refusal holds the post
     };
     let setup_of = |e: &Entity| crate::program_entry::effective_setup(world, e);
-    let mut out = Vec::new();
     let mut start = 0;
     while start < ops.len() {
         let setup = setup_of(&ops[start].1);
@@ -66,52 +83,72 @@ pub fn problems(world: &World) -> Vec<String> {
         if start > 0 || setup.is_some() {
             // The columns of the program sim, whichever engine the thread runs.
             crate::stock_sim::with_carry_engine(Backend::Column, || {
-                of_setup(world, &ops[..start], &ops[start..end], setup.as_deref(), &mut out);
+                read(&ops[..start], &ops[start..end], setup.as_deref());
             });
         }
         start = end;
     }
+}
+
+/// The rapids and the probe moves that go into `stock`, the block of a setup with no
+/// operation (#9357). No other move, and nothing that cannot be judged.
+pub(super) fn into_block(world: &World, before: &[(String, Entity)], ops: &[(String, Entity)], setup: &str, stock: &Dexel) -> Vec<Met> {
+    let mut out = Vec::new();
+    if is_mill(world, Some(setup)) {
+        against(world, before, ops, Some(setup), std::slice::from_ref(stock), Voice::Note, &mut out);
+    }
     out
 }
 
-fn of_setup(world: &World, before: &[(String, Entity)], ops: &[(String, Entity)], setup: Option<&str>, out: &mut Vec<String>) {
+fn is_mill(world: &World, setup: Option<&str>) -> bool {
     use crate::machine::Kind;
-    if !matches!(crate::part_in_spindle::work_kind(world, setup), Kind::Mill | Kind::MillTurn) {
+    matches!(crate::part_in_spindle::work_kind(world, setup), Kind::Mill | Kind::MillTurn)
+}
+
+fn of_setup(world: &World, before: &[(String, Entity)], ops: &[(String, Entity)], setup: Option<&str>, out: &mut Vec<Met>) {
+    if !is_mill(world, setup) {
         return;
     }
     let Some((first, _)) = ops.first() else { return };
-    let standing = match crate::rest::standing_stock(world, first, setup) {
-        Ok(None) => return,
-        Ok(Some(grid)) => grid,
-        // The sim refuses the clip (a block from a model) or a cut before it.
-        // What it cannot cut stands: more stock, never less.
-        Err(why) => match uncut_where_unread(world, before, setup) {
-            Ok(None) => return,
-            Ok(Some(grid)) => grid,
-            Err(also) => {
-                out.push(format!("operation {first}: the stock that the setup before leaves beside this setup's own stock cannot be read ({why}; {also}) - {WAY_OUT}"));
-                return;
-            }
-        },
-    };
-    let radius = ops.iter().filter_map(|(_, e)| tool_radius(world, e)).fold(f64::INFINITY, f64::min);
-    let rim = own_block(world, before, setup, &standing, radius).and_then(|(own, top)| Rim::new(&standing, own, top, radius).map_err(|e| e.to_string()));
-    let mut rim = match rim {
-        Ok(Some(rim)) => rim,
-        Ok(None) => return,
+    let standing = match stocks(world, first, before, setup) {
+        Ok(standing) => standing,
         Err(why) => {
-            out.push(format!("operation {first}: the stock beside this setup's own stock cannot be judged ({why}) - {WAY_OUT}"));
+            out.push(met(first, first.clone(), format!("the stock that the setup before leaves beside this setup's own stock cannot be read ({why})")));
             return;
         }
     };
+    against(world, before, ops, setup, &standing, Voice::Hold, out);
+}
+
+fn met(op: &str, label: String, why: String) -> Met {
+    Met { op: op.to_owned(), label, why }
+}
+
+/// The paths of `ops` against each stock of `standing`.
+fn against(world: &World, before: &[(String, Entity)], ops: &[(String, Entity)], setup: Option<&str>, standing: &[Dexel], voice: Voice, out: &mut Vec<Met>) {
+    let Some((first, _)) = ops.first() else { return };
+    let radius = ops.iter().filter_map(|(_, e)| tool_radius(world, e)).fold(f64::INFINITY, f64::min);
+    let rim = |stock| own_block(world, before, setup, stock, radius).and_then(|(own, top)| Rim::new(stock, own, top, radius).map_err(|e| e.to_string()));
+    let mut rims: Vec<Rim> = match standing.iter().filter_map(|stock| rim(stock).transpose()).collect() {
+        Ok(rims) => rims,
+        Err(why) => {
+            if voice == Voice::Hold {
+                out.push(met(first, first.clone(), format!("the stock beside this setup's own stock cannot be judged ({why})")));
+            }
+            return;
+        }
+    };
+    if rims.is_empty() {
+        return;
+    }
     for (name, e, shifts) in placed_sections(world, ops) {
-        of_section(world, (&name, &e), &shifts, setup, &mut rim, out);
+        of_section(world, (&name, &e), &shifts, setup, &mut rims, voice, out);
     }
 }
 
 /// One posted section: the operation at each of its places, and the rapids from
 /// one place to the next.
-fn of_section(world: &World, (name, e): (&str, &Entity), shifts: &[[f64; 3]], setup: Option<&str>, rim: &mut Rim, out: &mut Vec<String>) {
+fn of_section(world: &World, (name, e): (&str, &Entity), shifts: &[[f64; 3]], setup: Option<&str>, rims: &mut [Rim], voice: Voice, out: &mut Vec<Met>) {
     let (Some(op), Some(cache)) = (model::operation_of(world, e), model::toolpath_of(world, e)) else { return };
     // The plane of the post's own links. Where it cannot be read the post is refused.
     let plane = super::resolve_params(world, setup, Some(&op.src), &op.params).map_or(0.0, |hs| hs.clearance);
@@ -124,7 +161,9 @@ fn of_section(world: &World, (name, e): (&str, &Entity), shifts: &[[f64; 3]], se
             None => &cache.path,
             Some(Ok(path)) => path,
             Some(Err(why)) => {
-                out.push(format!("operation {}: it cannot be judged against the stock beside this setup's own stock ({why}) - {WAY_OUT}", at()));
+                if voice == Voice::Hold {
+                    out.push(met(name, at(), format!("it cannot be judged against the stock beside this setup's own stock ({why})")));
+                }
                 continue;
             }
         };
@@ -132,8 +171,10 @@ fn of_section(world: &World, (name, e): (&str, &Entity), shifts: &[[f64; 3]], se
         let joined = before.and_then(|b| copies(&cache.path, &[b, *shift], plane).ok()).map_or_else(Vec::new, |p| p.moves);
         let n = path.moves.len();
         let links = joined.get(n..joined.len().saturating_sub(n)).unwrap_or_default();
-        if let Some(why) = of_operation(world, (name, e), (links, path), setup, rim) {
-            out.push(format!("operation {}: {why} - {WAY_OUT}", at()));
+        // Each stock loses the cut of the operation, also after a refusal.
+        let found: Vec<String> = rims.iter_mut().filter_map(|rim| of_operation(world, (name, e), (links, path), setup, rim, voice)).collect();
+        if let Some(why) = found.first() {
+            out.push(met(name, at(), why.clone()));
         }
         before = Some(*shift);
     }
@@ -158,7 +199,7 @@ fn tool_radius(world: &World, e: &Entity) -> Option<f64> {
 
 /// The first move that the standing stock refuses, of the operation on `path` and
 /// of the `links` to it. The cuts of both are in `rim` when this returns.
-fn of_operation(world: &World, (name, e): (&str, &Entity), (links, path): (&[Move], &Toolpath), setup: Option<&str>, rim: &mut Rim) -> Option<String> {
+fn of_operation(world: &World, (name, e): (&str, &Entity), (links, path): (&[Move], &Toolpath), setup: Option<&str>, rim: &mut Rim, voice: Voice) -> Option<String> {
     let op = model::operation_of(world, e)?;
     let probe = match cut_of(world, &op) {
         Cut::NotCounted => return None,
@@ -167,6 +208,7 @@ fn of_operation(world: &World, (name, e): (&str, &Entity), (links, path): (&[Mov
     };
     let (tool, body, _, neck) = match super::tool_gate::job_tool(world, &op) {
         Ok(t) => t,
+        Err(_) if voice == Voice::Note => return None,
         Err(why) => return Some(format!("its tool cannot be judged against the stock beside this setup's own stock ({why})")),
     };
     let geom = tool.geom();
@@ -176,12 +218,16 @@ fn of_operation(world: &World, (name, e): (&str, &Entity), (links, path): (&[Mov
     bands.retain(|b| b.len > 0.0 && b.r > 0.0);
     let planned = match plan_ops(world, &[(name.to_owned(), *e)]) {
         Ok(p) => p,
+        Err(_) if voice == Voice::Note => return None,
         Err(why) => return Some(format!("its cut cannot be judged against the stock beside this setup's own stock ({why})")),
     };
     if planned.iter().any(|p| p.lathe.is_some() || p.electrode.is_some()) {
         return None;
     }
     let moves = &path.moves;
+    if voice == Voice::Note && (!path.is_prismatic() || planned.iter().any(|p| p.rotary.is_some()) || moves.iter().any(|m| m.rotary.is_some())) {
+        return None;
+    }
     if planned.iter().any(|p| p.rotary.is_some()) || moves.iter().any(|m| m.rotary.is_some()) {
         // The part turns, and the standing stock with it.
         let low = moves.iter().map(|m| lowest(m, &bands)).fold(f64::INFINITY, f64::min);
@@ -210,6 +256,7 @@ fn of_operation(world: &World, (name, e): (&str, &Entity), (links, path): (&[Mov
     for (i, m) in links.chain(moves.iter().enumerate().map(|(i, m)| (Some(i), m))) {
         let hit = match rim.take(m, &tool) {
             Ok(hit) => hit,
+            Err(_) if voice == Voice::Note => return found,
             Err(why) => return found.or(Some(format!("{} cannot be judged against the stock beside this setup's own stock ({why})", step(i)))),
         };
         if found.is_some() {
@@ -222,7 +269,11 @@ fn of_operation(world: &World, (name, e): (&str, &Entity), (links, path): (&[Mov
             _ if probe => How::Probe,
             _ => How::Cut(plan_top),
         };
-        found = said(i, m, hit.cut.filter(|_| !touch), hit.body, how);
+        let cut = hit.cut.filter(|_| !touch);
+        found = match voice {
+            Voice::Hold => said(i, m, cut, hit.body, how),
+            Voice::Note => noted(i, m, cut, hit.body, how),
+        };
     }
     found
 }
@@ -234,6 +285,24 @@ fn lowest(m: &Move, bands: &[HolderBand]) -> f64 {
     let side = (1.0 - up * up).max(0.0).sqrt();
     let under = |b: &HolderBand| (b.above * up).min((b.above + b.len) * up) - b.r * side;
     m.from.z.min(m.to.z) + bands.iter().map(under).fold(0.0, f64::min)
+}
+
+/// Who asks: the clause of the post gate, or the note of [`super::empty_block`].
+#[derive(Clone, Copy, PartialEq)]
+enum Voice {
+    Hold,
+    Note,
+}
+
+/// The words of the note for one move; `None` for a cut.
+fn noted(i: Option<usize>, m: &Move, cut: Option<f64>, body: Option<f64>, how: How) -> Option<String> {
+    let low = z(m.from.z.min(m.to.z));
+    match (cut, body, how) {
+        (_, _, How::Cut(_)) | (None, None, _) => None,
+        (Some(_), _, How::Rapid) => Some(format!("{} rapids at {low} into it", step(i))),
+        (Some(_), _, How::Probe) => Some(format!("{} takes the probe at {low} into it", step(i))),
+        (None, Some(_), _) => Some(format!("the shank or holder meets it in {} at {low}", step(i))),
+    }
 }
 
 /// What a move may take from the standing stock.

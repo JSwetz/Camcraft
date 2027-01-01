@@ -136,7 +136,7 @@ fn assert_same(name: &str, moves: Vec<Move>, mode: Mode) -> (Vec<Warning>, Reach
 }
 
 /// #3615: every verdict, its order and the slice (reach) count must equal the
-/// all-plane reference, and the sample grid may only cut the tested pairs.
+/// all-plane reference, and the sample grid may not multiply the tested pairs.
 fn assert_same_on(
     name: &str,
     model: Vec<Triangle>,
@@ -146,7 +146,10 @@ fn assert_same_on(
     let ((new, s_new), (old, s_old)) = both_on(model, moves, mode);
     assert_eq!(new, old, "{name}: the findings and their order must not move");
     assert_eq!(s_new.slices, s_old.slices, "{name}: one slice per plane, as before");
-    assert!(s_new.sample_tests <= s_old.sample_tests, "{name}: {s_new:?} vs {s_old:?}");
+    // #9327: a bucket tests each of its discs on compact data, those too whose
+    // box does not hold the sample, so a tiny job can count a few more tests.
+    // The large jobs below keep their own, strict bounds.
+    assert!(s_new.sample_tests <= 2 * s_old.sample_tests, "{name}: {s_new:?} vs {s_old:?}");
     (new, s_new, s_old)
 }
 
@@ -255,6 +258,25 @@ fn a_many_plane_ramp_reads_only_the_samples_near_its_discs() {
         "the shank meets the stepped wall: {stepped_hits:?}"
     );
     assert!(st_new.sample_tests > 0, "{st_new:?}");
+}
+
+/// #9327: a part larger than the stock. The samples of its outer walls lie
+/// under the shank at each plane and in no stock: none of them reads a disc,
+/// so a move costs the same in this job as beside a part that ends in the stock.
+#[test]
+fn a_sample_outside_the_stock_reads_no_disc() {
+    let far = |x: f64| {
+        let mut f = model();
+        f.extend(cube(Point3::new(x, 101.0, -2.0), Point3::new(x + 80.0, 103.0, 10.0)).facets.iter().cloned());
+        f
+    };
+    // The shank (radius 5) reaches the wall at Y 101, the cutter (3) does not.
+    let path = || ramp_at(500, 97.0);
+    let (under, s_under, old) = assert_same_on("wall outside the stock", far(10.0), path(), Mode::Area);
+    let (away, s_away, _) = assert_same_on("wall out of reach", far(500.0), path(), Mode::Area);
+    assert_eq!(under, away, "a wall outside the stock is not judged here");
+    assert!(old.sample_tests > 0, "{old:?}");
+    assert_eq!(s_under.sample_tests, s_away.sample_tests, "{s_under:?} vs {s_away:?}");
 }
 
 /// #5625: each grid is one plane (or the region and the stock). The sum

@@ -8,7 +8,8 @@
 //! J): feed in, dwell, oriented spindle stop, shift, rapid out.
 
 use super::cnc::{CycleRec, MoveRec, Record};
-use crate::cl::MoveKind;
+use crate::cl::{opening_rapid, MoveKind};
+use crate::geo2d::Point2;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -29,7 +30,14 @@ pub(super) fn shift_of(c: &CycleRec, rest: &[Record]) -> Option<(f64, f64)> {
             _ => None,
         })
         .collect();
-    let [cut, shift, out, ..] = group.as_slice() else { return None };
+    // #9651: a cycle whose clearance sits at or below its R plane opens
+    // with the zero-length approach rapid at the anchor; the cut is the
+    // first move past it. A move record carries the move's end only.
+    let skip = group
+        .iter()
+        .take_while(|m| opening_rapid(m.kind, m.x, m.y, m.z, Point2::new(c.x, c.y), c.r_z))
+        .count();
+    let [cut, shift, out, ..] = &group[skip..] else { return None };
     let on_axis = (cut.x - c.x).abs() < SAME && (cut.y - c.y).abs() < SAME;
     let at_bottom = |m: &MoveRec| (m.z - c.bottom_z).abs() < SAME;
     if cut.kind == MoveKind::Rapid || !on_axis || !at_bottom(cut) {

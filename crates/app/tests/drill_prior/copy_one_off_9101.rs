@@ -16,7 +16,7 @@
 
 use camcraft_app::commands::{
     ActivateSetup, AddTool, CreateOperation, CreatePatternFolder, CreateSetup, EditPatternFolder, GenerateOperation, History,
-    ImportModel, PatternEdit, SetPatternInstanceEnabled, SetSetupStockSource, SetStock, TagFixture,
+    ImportModel, MarkOperationReviewed, PatternEdit, SetPatternInstanceEnabled, SetSetupStockSource, SetStock, TagFixture,
 };
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::fixture_carried::carried_fixture_problems;
@@ -155,12 +155,16 @@ impl Job {
         self.add("Drill1", "Drill", SrcRef::Entity("part".into()), drill(r));
     }
 
-    /// A folder of `members` with a second copy 200 mm along X.
+    /// A folder of `members` with a second copy 200 mm along X. It shows a block more, so the operations ahead are out of date one time
+    /// (#9299) and are made again.
     fn folder(&mut self, kind: &PatternKind, members: &[&str]) -> String {
         let members: Vec<String> = members.iter().map(|m| (*m).to_owned()).collect();
         let folder = CreatePatternFolder::new(&self.world, kind, PatternOrder::ByTool, &members).expect("folder");
         let key = folder.name().to_owned();
         self.history.execute(&self.world, folder);
+        let ahead = camcraft_app::setup::operation_order(&self.world).into_iter().map(|(n, _)| n).take_while(|n| !members.contains(n));
+        let stale: Vec<String> = ahead.filter(|n| self.status(n).0 == OpStatus::Stale).collect();
+        stale.iter().for_each(|n| self.generate(n));
         key
     }
 
@@ -218,6 +222,7 @@ fn a_rapid_through_a_wall_that_only_the_other_copies_cut_holds_the_post() {
     for kind in [ROW, GRID] {
         let mut on = Job::wells(true);
         on.folder(&kind, &["Slot3"]);
+        on.generate("Slot3"); // #9212: the two wells are cut at their own place only.
         on.drill();
         on.posts("each copy on");
 
@@ -237,6 +242,7 @@ fn a_rapid_through_a_wall_that_only_the_other_copies_cut_holds_the_post() {
 fn a_path_made_before_copy_1_was_switched_off_is_stale() {
     let mut job = Job::wells(true);
     let folder = job.folder(&ROW, &["Slot3"]);
+    job.generate("Slot3");
     job.drill();
     job.posts("before");
     job.copy_one(&folder, false);
@@ -258,6 +264,10 @@ fn a_member_of_a_suppressed_folder_cuts_at_its_own_place() {
     job.copy_one(&folder, false);
     let edit = PatternEdit { suppressed: Some(true), ..Default::default() };
     job.history.execute(&job.world, EditPatternFolder::new(&job.world, &folder, &edit).expect("suppress"));
+    // #9299: the block of copy 2 is gone for the operations ahead too.
+    for name in ["Slot1", "Slot2"] {
+        job.generate(name);
+    }
     job.drill();
     job.posts("suppressed folder");
 }
@@ -270,8 +280,11 @@ fn a_reader_in_the_same_folder_still_meets_the_cut() {
     job.drill();
     let folder = job.folder(&ROW, &["Slot1", "Slot2", "Slot3", "Drill1"]);
     job.copy_one(&folder, false);
-    assert_eq!(job.status("Drill1").0, OpStatus::Ok);
-    job.generate("Drill1");
+    // #9281: each member is judged at each copy that is on, so all of them are out of date.
+    for name in ["Slot1", "Slot2", "Slot3", "Drill1"] {
+        assert_eq!(job.status(name).0, OpStatus::Stale, "{name}");
+        job.generate(name);
+    }
     job.posts("one folder");
 }
 
@@ -296,9 +309,12 @@ fn a_later_setup_takes_over_the_stock_that_copy_1_did_not_cut() {
     let mut job = Job::new();
     job.add("Face1", "Mill", SrcRef::Stock, face());
     let folder = job.folder(&ROW, &["Face1"]);
+    job.generate("Face1"); // #9281: a member is judged at each copy that is on.
     job.setup2();
     job.history.execute(&job.world, ImportModel::from_mesh("Jaw", cube(Point3::new(-5.0, -5.0, 26.0), Point3::new(5.0, 5.0, 29.0))));
     job.history.execute(&job.world, TagFixture::new(&job.world, "Jaw", Some("Setup2")).expect("jaw"));
+    // #10060: the jaw stands in the top that Face1 cuts, so its tag asks one time.
+    job.history.execute(&job.world, MarkOperationReviewed::new(&job.world, "Face1").expect("review of the tag"));
     job.drill_from(40.0);
     let top = |job: &Job| held_stock::box_to_hold(&job.world, Some("Setup2"), "the vise to").expect("held").max.z;
     let incoming = |job: &Job| setup_stock::incoming(&job.world, "Setup2").expect("incoming").max[2];
@@ -309,6 +325,7 @@ fn a_later_setup_takes_over_the_stock_that_copy_1_did_not_cut() {
     assert!((top(&job) - 26.0).abs() < 1e-6, "{}", top(&job));
 
     job.copy_one(&folder, false);
+    job.generate("Face1");
     assert_eq!(job.status("Drill1").0, OpStatus::Stale);
     assert!((top(&job) - 30.0).abs() < 1e-6, "{}", top(&job));
     job.generate("Drill1");
@@ -331,11 +348,13 @@ fn the_sheet_names_a_cut_of_copy_2_in_the_same_block() {
     job.add("Slot1", "Mill", SrcRef::Stock, slot(-30.0, 10.0));
     let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 60.0 };
     let folder = job.folder(&row, &["Slot1"]);
+    job.generate("Slot1");
     job.setup2();
     let sheet = |job: &Job| setup_sheet::render(&job.world, Some("Setup2")).expect("sheet");
     let said = "not in these numbers: what 'Slot1' cuts at the other copies of a pattern folder";
     assert!(!sheet(&job).contains("not in these numbers"), "each copy on: {}", sheet(&job));
     job.copy_one(&folder, false);
+    job.generate("Slot1");
     assert!(sheet(&job).contains(said) && sheet(&job).contains("  uncut    min"), "copy 1 off: {}", sheet(&job));
 
     job.history.execute(&job.world, ActivateSetup::new(&job.world, Some("Setup1")).expect("activate"));
@@ -353,6 +372,7 @@ fn a_sheet_with_no_size_names_the_cut_of_the_other_copies() {
     job.add("Slot1", "Mill", SrcRef::Stock, slot(-30.0, 10.0));
     let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 60.0 };
     let folder = job.folder(&row, &["Slot1"]);
+    job.generate("Slot1");
     job.history.execute(&job.world, CreateSetup::new(&job.world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
     job.history.execute(&job.world, ActivateSetup::new(&job.world, Some("Setup2")).expect("activate"));
     let high = StockShape::Box { dx: 100.0, dy: 40.0, dz: 35.0 };
@@ -362,6 +382,7 @@ fn a_sheet_with_no_size_names_the_cut_of_the_other_copies() {
     let sheet = |job: &Job| setup_sheet::render(&job.world, Some("Setup3")).expect("sheet");
     assert!(!sheet(&job).contains("other copies"), "each copy on: {}", sheet(&job));
     job.copy_one(&folder, false);
+    job.generate("Slot1");
     let text = sheet(&job);
     assert!(text.contains("incoming not known: no cut is counted, and the simulation starts on the block of 'Setup1'"), "{text}");
     assert!(text.contains("  not counted: what 'Slot1' cuts at the other copies of a pattern folder"), "{text}");

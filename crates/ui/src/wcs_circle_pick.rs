@@ -73,7 +73,8 @@ impl State {
     /// those of the click.
     pub(crate) fn place_picked_zero(&mut self, on: &ZeroOf, place: CommandKind) {
         if *on == zero_of(self) {
-            self.run(place);
+            // #8281: the drain watches its whole batch; `run` would watch again.
+            self.run_queued(place);
         } else {
             *self.status = "The work zero did not move: another setup or project is active now. Pick it again.".into();
         }

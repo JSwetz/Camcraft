@@ -9,7 +9,8 @@
 //! in one revolution; the tool enters and leaves on a tangential arc;
 //! the depth may be taken in several radial passes; the feed is stated
 //! at the cutting edge and programmed at the tool centre, scaled by
-//! centre-circle over edge-circle. Thread depths are those of the mill's
+//! centre-circle over edge-circle, on the arcs in and out as on the helix
+//! (#9391). Thread depths are those of the mill's
 //! form (#987, `camcraft_tools::thread_form`): the ISO metric profile's
 //! (ISO 724: internal 0.5413 x pitch; ISO 965-1 / DIN 13: external
 //! 0.6134 x pitch), or the Whitworth profile's (BS 84 / ISO 228-1:
@@ -287,12 +288,14 @@ impl ThreadParams {
 }
 
 /// One radial pass: its centre-circle radius, the axial travel of its
-/// lead arcs and the feed programmed at the tool centre.
+/// lead arcs and the feeds programmed at the tool centre, on the helix and
+/// on the lead arcs (#9391).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Pass {
     pub rho: f64,
     pub lead_z: f64,
     pub feed: f64,
+    pub lead_feed: f64,
 }
 
 /// What one feature's ride is made of: the passes, the low tip height
@@ -325,14 +328,21 @@ impl HolePlan {
             .depths(h, p.infeed)
             .into_iter()
             .map(|d| {
-                let (rho, scale) = if p.external {
+                // The stated feed is the tooth's. The centre's share of it
+                // is its distance from the middle of the circle it rides
+                // over the tooth's: the axis on the helix, the middle of
+                // the lead arc on that arc (#9391). A hole's lead arc has
+                // the radius rho / 2; a boss's has the radius r and bends
+                // the other way, so its tooth stands 2 r out.
+                let (rho, scale, lead) = if p.external {
                     let rho = x.radius + r - d;
-                    (rho, rho / (rho - r))
+                    (rho, rho / (rho - r), 0.5)
                 } else {
                     let rho = x.radius - r + d;
-                    (rho, rho / (rho + r))
+                    (rho, rho / (rho + r), rho / (rho + 2.0 * r))
                 };
-                Pass { rho, lead_z: lead_z(p, rho), feed: (p.feed * scale * 1000.0).round() / 1000.0 }
+                let feed = |share: f64| (p.feed * share * 1000.0).round() / 1000.0;
+                Pass { rho, lead_z: lead_z(p, rho), feed: feed(scale), lead_feed: feed(lead) }
             })
             .collect();
         let lead_max = passes.iter().map(|q| q.lead_z).fold(0.0, f64::max);
@@ -347,7 +357,7 @@ impl HolePlan {
         let lows: Vec<f64> = (0..levels).map(|k| floor + f64::from(k) * per_level).collect();
         let last = lows.last().copied().unwrap_or(floor);
         let run_out = last + 2.0 * lead_max + f64::from(turns) * lead;
-        if !(run_out.is_finite() && passes.iter().all(|q| q.rho.is_finite() && q.rho > 0.0 && q.feed > 0.0)) {
+        if !(run_out.is_finite() && passes.iter().all(|q| q.rho.is_finite() && q.rho > 0.0 && q.feed > 0.0 && q.lead_feed > 0.0)) {
             return Err(GenError::Invalid("thread ride left the finite horizon".into()));
         }
         if run_out > p.link_z() + 1e-9 {

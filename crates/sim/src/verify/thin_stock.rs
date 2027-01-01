@@ -49,7 +49,7 @@ pub struct ThinStock<'a> {
 }
 
 /// The stock depth (mm) a descent may graze before it is convicted.
-const GRAZE: f64 = 0.01;
+pub(super) const GRAZE: f64 = 0.01;
 /// The rim margin (mm) a feed descent's prism read keeps clear of the
 /// stock, wider than the planner's own wall margin: a Zigzag Pocket's
 /// rows end 0.01 mm short of the wall in X and in Y (0.0142 mm across),
@@ -60,7 +60,7 @@ const GRAZE: f64 = 0.01;
 /// dive of #7469 still stands 3.60 mm2 of metal at this margin. The
 /// margin is the prism footprint's alone (#7469 review): the missed
 /// zone is read with the rapid's disc, no margin (main's verdict).
-const FEED_RIM_MARGIN: f64 = 0.02;
+pub(super) const FEED_RIM_MARGIN: f64 = 0.02;
 /// A tiny fixed offset of each vertical line, off the mesh's edges and
 /// vertices, so the crossing count is read off faces only.
 const JITTER: (f64, f64) = (1.3e-7, 2.9e-7);
@@ -93,7 +93,8 @@ pub(super) fn thin_stock(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutte
         }
         let (a, b) = (xy(&m.from), xy(&m.to));
         let axial = m.arc.is_none() && (b.x - a.x).hypot(b.y - a.y) <= cx.z_tol;
-        if !axial || m.to.z >= m.from.z - cx.z_tol {
+        // #9360: law (d) can have named the rapid already.
+        if !axial || m.to.z >= m.from.z - cx.z_tol || (rapid && warns.contains(&Warning::RapidInStock { at: i })) {
             continue;
         }
         // The read is split by zone (#7469 review): the missed zone is
@@ -108,7 +109,7 @@ pub(super) fn thin_stock(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutte
                 }
                 let tip = m.to.z + cutter.lift_at(rho);
                 let top = m.from.z.min(rest.surface_before(q, i));
-                metal_between(ts.facets, q, tip, top)
+                metal_between(ts.facets.iter(), q, tip, top)
             })
         };
         let hit = read(d, true) || (!rapid && read(d_feed, false));
@@ -129,12 +130,12 @@ pub(super) fn thin_stock(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutte
 /// a mesh turned inside out (every facet reversed, count 0, -1, 0) reads
 /// its metal all the same. A line whose count does not close (an open
 /// mesh) reads metal over its whole crossed span - it fails closed.
-fn metal_between(facets: &[Triangle], q: Point2, lo: f64, hi: f64) -> bool {
+pub(super) fn metal_between<'a>(facets: impl Iterator<Item = &'a Triangle>, q: Point2, lo: f64, hi: f64) -> bool {
     if !(lo.is_finite() && hi.is_finite()) || hi - lo <= GRAZE {
         return false;
     }
     let (x, y) = (q.x + JITTER.0, q.y + JITTER.1);
-    let mut zs: Vec<(f64, i32)> = facets.iter().filter_map(|t| crossing(t, x, y)).collect();
+    let mut zs: Vec<(f64, i32)> = facets.filter_map(|t| crossing(t, x, y)).collect();
     zs.sort_by(|a, b| a.0.total_cmp(&b.0));
     let (mut count, mut from, mut spans) = (0i32, f64::NAN, Vec::new());
     for &(z, s) in &zs {

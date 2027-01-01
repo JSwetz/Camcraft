@@ -7,7 +7,7 @@ use serde_json::{json, Map, Value};
 
 use super::setup_tools::{cmd_err, obj};
 use super::tools::{opt_str, req_str, Tool};
-use crate::commands::{AddProgramEntry, Command, CreateOperation, EditOperationParams, EditProgramEntry};
+use crate::commands::{AddProgramEntry, Command, EditOperationParams, EditProgramEntry};
 use crate::operation::{AfterOperation, OpParams};
 use crate::program_entry;
 use crate::project;
@@ -188,7 +188,7 @@ fn edit_program_entry(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
 /// same undo step (#5802).
 pub(super) fn apply_add(
     env: &mut Env,
-    cmd: CreateOperation,
+    cmd: impl Command + 'static,
     name: &str,
     after: Option<AfterOperation>,
 ) -> Result<(), String> {

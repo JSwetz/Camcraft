@@ -6,7 +6,7 @@
 use crate::cl::{ThreadHand, Toolpath};
 use crate::units::Unit;
 
-use super::thread_exit_law::thread_exit_note;
+use super::thread_exit_law::{thread_bottom_exit_note, thread_exit_note};
 use super::thread_mill::{thread_mill, ThreadParams};
 use super::thread_passes::MAX_THREAD_STARTS;
 use super::thread_tests::params;
@@ -137,4 +137,41 @@ fn a_blind_hole_and_a_boss_have_no_exit_to_name() {
     let mut boss = through(1, ThreadHand::Right, 5, Some(0.0));
     boss.external = true;
     assert_eq!(thread_exit_note(&boss, Unit::Millimeters), None);
+}
+
+#[test]
+fn a_stated_bottom_above_a_through_exit_names_the_unthreaded_length() {
+    // 1 start of 1.5 mm: climb is 0.375 mm. Bottom at exit (Z0) leaves 0.375 mm bare.
+    let mut one = through(1, ThreadHand::Right, 1, None);
+    one.holes[0].through = false;
+    let note = thread_bottom_exit_note(&one, [0.0], 0.0, Unit::Millimeters).expect("named");
+    for words in ["last 0.375 mm", "1.500 mm lead", "climbs 0.375 mm", "stops at Z0.000", "to Z-0.375 or below", "read at the tool tip"] {
+        assert!(note.contains(words), "{words}: {note}");
+    }
+    let inch = thread_bottom_exit_note(&one, [0.0], 0.0, Unit::Inches).expect("named");
+    assert!(inch.contains("0.01476 in"), "{inch}");
+    // 3 starts of 1.5 mm: climb is 1.125 mm.
+    let mut three = through(1, ThreadHand::Right, 3, None);
+    three.holes[0].through = false;
+    let note = thread_bottom_exit_note(&three, [0.0], 0.0, Unit::Millimeters).expect("named");
+    assert!(note.contains("last 1.125 mm") && note.contains("to Z-1.125 or below"), "{note}");
+    // Multiple exits at different heights: uses the lowest exit and qualifies the scope.
+    let multi = thread_bottom_exit_note(&one, [1.0, -2.0], -2.0, Unit::Millimeters).expect("named");
+    assert!(multi.contains("up to the last 0.375 mm of a through hole") && multi.contains("to Z-2.375 or below"), "{multi}");
+    // Short Break-through alongside a stated Bottom: clearing Bottom also names Break-through.
+    let mut short_bt = through(1, ThreadHand::Right, 1, Some(0.0));
+    short_bt.holes[0].through = false;
+    let both = thread_bottom_exit_note(&short_bt, [0.0], 0.0, Unit::Millimeters).expect("named");
+    assert!(both.contains("clear Bottom and set Break-through to at least 0.375 mm"), "{both}");
+    // At or below exit - climb: no note. Just above: named.
+    assert_eq!(thread_bottom_exit_note(&one, [0.0], -0.375, Unit::Millimeters), None);
+    assert_eq!(thread_bottom_exit_note(&one, [0.0], -1.0, Unit::Millimeters), None);
+    assert!(thread_bottom_exit_note(&one, [0.0], -0.374, Unit::Millimeters).is_some());
+    // Blind holes (no exits), bosses, and non-finite inputs give no note.
+    assert_eq!(thread_bottom_exit_note(&one, [], 0.0, Unit::Millimeters), None);
+    let mut boss = one.clone();
+    boss.external = true;
+    assert_eq!(thread_bottom_exit_note(&boss, [0.0], 0.0, Unit::Millimeters), None);
+    assert_eq!(thread_bottom_exit_note(&one, [0.0], f64::NAN, Unit::Millimeters), None);
+    assert_eq!(thread_bottom_exit_note(&one, [f64::NAN], 0.0, Unit::Millimeters), None);
 }

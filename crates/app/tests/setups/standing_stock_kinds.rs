@@ -53,6 +53,10 @@ fn a_rotary_kind_reads_the_standing_stock_swept_about_its_axis() {
         let tops = rotary_tops(true, clearance);
         assert!(!tops.is_empty() && tops.iter().all(|t| (28.28..29.5).contains(t)), "clearance {clearance}: {tops:?}");
     }
+    // #9272: on the swept corner, and a step over it.
+    let top = rotary_tops(true, 12.0)[0];
+    assert_eq!(rotary_tops(true, top).len(), 1, "on the swept corner of {top}");
+    assert_eq!(rotary_tops(true, top + 0.01), Vec::<f64>::new(), "a step over it");
     assert_eq!(rotary_tops(true, 30.0), Vec::<f64>::new(), "over the swept corner");
     assert_eq!(rotary_tops(false, 12.0), Vec::<f64>::new(), "the bar alone");
 }

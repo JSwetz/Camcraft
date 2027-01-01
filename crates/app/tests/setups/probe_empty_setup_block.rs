@@ -45,7 +45,10 @@ impl Job {
             h.execute(&world, CreateOperation::new(&world, "Drill3", "DR-0400", SrcRef::Stock, one_hole()).expect("drill"));
         }
         if let Some(source) = self.source4 {
-            next(&world, &mut h, "Setup3", "Setup4", Some(source));
+            // The own stock is in force there without a pick. A pick says that another part lies there (#9854), and
+            // then the lower height of the block of Setup2 holds the post.
+            next(&world, &mut h, "Setup3", "Setup4", Some(source).filter(|source| *source != StockSource::Own));
+            assert_eq!(camcraft_app::setup_stock::effective(&world, "Setup4"), Some(source));
         }
         h.execute(&world, SetSetupWorkOffset::new(&world, self.last(), Some(2)).expect("G56"));
         h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some(self.last()), true).expect("the probe"));
@@ -256,13 +259,14 @@ fn a_height_that_a_model_before_the_clip_can_change_is_not_posted() {
 
 /// The probe against `setup_stock::incoming` for blocks of different heights and
 /// widths in the two setups. A row is right, or the post is held: in 16 rows the
-/// drill is too short for the block, in 11 the wide block stands in the way (in
-/// 10 of them of the first rapid of the probe, #9164).
+/// drill is too short for the block, in 13 the wide block stands in the way (in
+/// 10 of them of the first rapid of the probe, #9164). In the
+/// other 3 the probe comes in at 25 over its block of 25: on the wide block (#9272).
 #[test]
 fn the_probe_and_the_simulation_agree_on_each_pair_of_blocks() {
     let sizes = [high(15.0), B20, [80.0, 80.0, 50.0], [40.0, 40.0, 25.0]];
     let sources = [None, Some(StockSource::Own), Some(StockSource::FromPrevious)];
-    let (mut bad, mut rows, mut right, mut short, mut under) = (Vec::new(), 0, 0, 0, 0);
+    let (mut bad, mut rows, mut right, mut short, mut under, mut on) = (Vec::new(), 0, 0, 0, 0, 0);
     for (block2, block3) in sizes.into_iter().flat_map(|a| sizes.map(|b| (a, b))) {
         for (drill3, source4) in [true, false].into_iter().flat_map(|d| sources.map(|s| (d, s))) {
             if drill3 && source4.is_none() {
@@ -276,8 +280,9 @@ fn the_probe_and_the_simulation_agree_on_each_pair_of_blocks() {
                 Err(why) => {
                     short += usize::from(why.contains("flute reaches"));
                     // #9164: the probe comes in under the wide block round its own.
-                    let first = why.split("; ").any(|w| w.contains("ProbeWCS1: the first rapid") && w.contains("under the stock top at Z50.000"));
-                    under += usize::from(first && block2[2] == 50.0 && block3[0] < block2[0]);
+                    let first = |place: &str| why.split("; ").any(|w| w.contains("ProbeWCS1: the first rapid") && w.contains(&format!("{place} the stock top at Z50.000")));
+                    under += usize::from(first("under") && block2[2] == 50.0 && block3[0] < block2[0]);
+                    on += usize::from(first("on") && block2[2] == 50.0 && block3 == [40.0, 40.0, 25.0]);
                     continue;
                 }
             };
@@ -293,5 +298,5 @@ fn the_probe_and_the_simulation_agree_on_each_pair_of_blocks() {
         }
     }
     assert!(bad.is_empty(), "{} of {rows} rows\n{}", bad.len(), bad.join("\n"));
-    assert_eq!((rows, right, short, under), (80, 53, 16, 10), "the rows, those that post, those with a short drill, and those with the probe under the wide block");
+    assert_eq!((rows, right, short, under, on), (80, 51, 16, 10, 3), "the rows, those that post, those with a short drill, and those with the probe under the wide block and on it");
 }

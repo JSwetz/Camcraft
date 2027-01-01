@@ -82,6 +82,12 @@ fn content(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
     }
 }
 
+/// The quiet line for a cut that is deeper than the flutes (flow v2 2.6, D33).
+#[must_use]
+pub(crate) fn flute_line(flutes: f64, depth: f64, u: Unit) -> String {
+    format!("flutes {}, the cut is {} deep: the shank goes into the cut", size(flutes, u), size(depth, u))
+}
+
 /// The verdict and the sizes, without the name and the drawing.
 pub(super) fn facts(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
     verdict(ui, state, r);
@@ -92,11 +98,17 @@ fn sizes(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
     let u = state.units();
     geometry(ui, r, u);
     holder(ui, source, r, u);
+    // A fact, not a mark (D33): such a tool can be used.
+    if let Some(depth) = state.tool_use_depth().filter(|d| *d > r.tool.flute_len + 1e-6) {
+        text(ui, &flute_line(r.tool.flute_len, depth, u), Text::Note("tool-flutes"));
+    }
     cutting(ui, r, u);
-    in_document(ui, state, r);
+    if source == ToolSource::Catalog && r.name_taken() {
+        text(ui, "A different tool has this name in the document. Compare the two before choosing.", Text::Note("tool-clash"));
+    } else {
+        in_document(ui, state, r);
+    }
 }
-
-
 /// "source · kind · unit · vendor".
 pub(super) fn about(source: ToolSource, r: &ToolRow, u: Unit) -> String {
     let from = match (source, r.mine) {
@@ -111,10 +123,13 @@ pub(super) fn about(source: ToolSource, r: &ToolRow, u: Unit) -> String {
 /// What was compared, and the answer: the kind of the machine and the kind of
 /// the tool, nothing else.
 fn verdict(ui: &mut Ui, state: &State, r: &ToolRow) {
-    let (kind, setup) = rows::target(state);
+    let to = rows::target(state);
+    let (kind, setup) = (to.machine, &to.words);
     let machine = machine::of(&state.world).1.map(|m| m.model).filter(|m| !m.trim().is_empty());
     let on = machine.unwrap_or_else(|| format!("a {} machine", kind.label()));
-    let (words, status) = if rows::fits(r, kind) {
+    let (words, status) = if let Some(info) = to.operation {
+        if rows::fits(r, &to) { (format!("Fits {setup}: a tool for {}", info.label), CheckStatus::Ok) } else { (format!("Not a tool for {}", info.label), CheckStatus::Warning) }
+    } else if rows::fits(r, &to) {
         (format!("Fits {setup}: a tool for {on}"), CheckStatus::Ok)
     } else {
         (format!("Not a tool for {on}"), CheckStatus::Warning)

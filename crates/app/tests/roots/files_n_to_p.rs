@@ -28,6 +28,14 @@ mod f0_opframe_picks;
 mod f0_opframe_seam;
 #[path = "../orient_dropdowns.rs"]
 mod f0_orient_dropdowns;
+#[path = "../packing_beside_the_opening.rs"]
+mod f0_packing_beside_the_opening;
+#[path = "../parallels_in_an_empty_vise.rs"]
+mod f0_parallels_in_an_empty_vise;
+#[path = "../parallels_in_soft_jaw.rs"]
+mod f0_parallels_in_soft_jaw;
+#[path = "../parallels_in_vise.rs"]
+mod f0_parallels_in_vise;
 #[path = "../part_off_saved_before_3452.rs"]
 mod f0_part_off_saved_before_3452;
 #[path = "../per_op_files.rs"]
@@ -90,6 +98,8 @@ mod f0_points_align;
 mod f0_posed_contact;
 #[path = "../post_cycle_feed_spindle.rs"]
 mod f0_post_cycle_feed_spindle;
+#[path = "../post_feed_fraction.rs"]
+mod f0_post_feed_fraction;
 #[path = "../post_not_judged.rs"]
 mod f0_post_not_judged;
 #[path = "../post_script_options.rs"]
@@ -102,6 +112,8 @@ mod f0_post_serves_plasma;
 mod f0_post_source;
 #[path = "../post_spindle_rule_all.rs"]
 mod f0_post_spindle_rule_all;
+#[path = "../pattern_ahead.rs"]
+mod f0_pattern_ahead;
 #[path = "../post_unit_word.rs"]
 mod f0_post_unit_word;
 #[path = "../posting.rs"]

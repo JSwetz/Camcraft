@@ -61,16 +61,30 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
         out.push(IssueRow { level, cause: format!("{}.", f.text()), fix, op: None, say });
         if f.hang.is_some() {
             let (cause, fix) = if f.by_eye() {
-                (format!("setup '{}': did you check at the machine how the part lies on '{name}'?", f.setup), Fix::ConfirmSeat(name))
+                (format!("{}did you check at the machine how the part lies on '{name}'?", f.place()), Fix::ConfirmSeat(name))
             } else if f.held_unseen() {
-                (format!("setup '{}': does something that is not in the model hold the part over '{name}'?", f.setup), Fix::ConfirmHeld(name))
+                (format!("{}does something that is not in the model hold the part over '{name}'?", f.place()), Fix::ConfirmHeld(name))
             } else {
-                (format!("setup '{}': does the part hang in the jaws of '{name}', with nothing under it?", f.setup), Fix::ConfirmHang(name))
+                (format!("{}does the part hang in the jaws of '{name}', with nothing under it?", f.place()), Fix::ConfirmHang(name))
             };
             out.push(IssueRow { level: Level::Note, cause, fix, op: None, say: Default::default() });
         }
     }
     out
+}
+
+/// The button that seats a built-in vise at the stock (`SeatFixture`).
+pub(crate) const PUT_IN_VISE: &str = "Put the part in the vise";
+
+/// The words of the button of `fix`: a vise is named by what the user does with it.
+pub(crate) fn label(state: &State, fix: &Fix) -> &'static str {
+    use camcraft_app::{fixture, model};
+    let w = &state.world;
+    let vise = |n: &str| model::find_by_name(w, n).and_then(|e| fixture::def_of(w, &e)).is_some_and(|d| d.vise.is_some());
+    match fix {
+        Fix::SeatFixture(n) if vise(n) => PUT_IN_VISE,
+        _ => fix.label(),
+    }
 }
 
 /// The Fixture row of the Checks tab: a pass was judged against steel that

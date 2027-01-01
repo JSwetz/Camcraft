@@ -12,12 +12,12 @@ use super::*;
 #[test]
 fn a_group_label_opens_its_menu_and_escape_closes_it() {
     let mut h = shell_on(1366.0, 768.0, Kind::Mill);
-    h.get_by_role_and_label(Role::Button, &panes::group_name("Setup")).click();
+    h.get_by_role_and_label(Role::Button, &panes::group_name("Run")).click();
     h.run_steps(2);
     let rows = drop_rows(&h);
-    let setup: Vec<Cmd> = rows.iter().map(|(c, _)| *c).collect();
-    assert_eq!(setup, vec![Cmd::Setups, Cmd::Stock, Cmd::Origin, Cmd::Tools], "the Setup menu lists its group");
-    let label = drawn(&h).groups.iter().find(|g| g.title == "Setup").and_then(|g| g.label).expect("the Setup label is drawn");
+    let run: Vec<Cmd> = rows.iter().map(|(c, _)| *c).collect();
+    assert_eq!(run, vec![Cmd::Run, Cmd::RegenerateStale, Cmd::RegenerateAll, Cmd::Simulate, Cmd::Deviate, Cmd::Post], "the Run menu lists its group");
+    let label = drawn(&h).groups.iter().find(|g| g.title == "Run").and_then(|g| g.label).expect("the Run label is drawn");
     assert!(rows.iter().all(|(_, r)| r.top() >= label.bottom()), "the menu opens under its label");
     assert!(h.query_all_by_role(Role::MenuItem).count() >= 4, "its rows are menu items");
     let (first, name) = (rows[0].1, label.center().x);
@@ -68,11 +68,11 @@ fn more_opens_the_rest_of_the_family_under_the_button() {
 #[test]
 fn a_fixed_menu_row_runs_its_command_and_closes() {
     let mut h = shell_on(1366.0, 768.0, Kind::Mill);
-    h.get_by_role_and_label(Role::Button, &panes::group_name("Setup")).click();
+    h.get_by_role_and_label(Role::Button, &panes::group_name("Run")).click();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::MenuItem, "Tools").click();
+    h.get_by_role_and_label(Role::MenuItem, "Deviate").click();
     h.run_steps(2);
-    assert!(h.state().state.tool_library.is_some(), "the row opened the Tool library");
+    assert!(h.state().state.sim.is_some() || !h.state().state.status.is_empty(), "the row ran its command");
     assert_eq!(h.query_all_by_role(Role::MenuItem).count(), 0, "the menu closed");
 }
 
@@ -128,7 +128,8 @@ fn a_theme_with_a_narrow_cell_width_draws_the_row() {
 #[test]
 fn every_group_menu_lists_its_group() {
     let mut h = shell_on(1366.0, 768.0, Kind::Mill);
-    for g in drawn(&h).groups {
+    // A group with no menu (Setup) has no button: `view_menu::ribbon_no_menu` pins it (#9760).
+    for g in drawn(&h).groups.into_iter().filter(|g| !g.cmds.is_empty()) {
         h.get_by_role_and_label(Role::Button, &panes::group_name(g.title)).click();
         h.run_steps(2);
         let rows: Vec<Cmd> = drop_rows(&h).iter().map(|(c, _)| *c).collect();

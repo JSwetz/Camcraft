@@ -62,6 +62,8 @@ impl State {
                     self.fixture_ui.roll_deg = r;
                     self.fixture_ui.pitch_deg = p;
                     self.fixture_ui.yaw_deg = y;
+                    // The place that is typed and not applied stays.
+                    self.fixture_ui.of = Some(loc);
                 }
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("fixture not turned: {err}")),

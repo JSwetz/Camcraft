@@ -31,6 +31,15 @@ const ENVELOPE: &str = "envelope";
 pub(super) fn encode_setup(ws: &Workspace) -> Result<Value, String> {
     let layout = ws.layout().ok_or("no panel engine")?;
     let layout = fold::saved_copy(layout, &ws.folds)?;
+    // A card that the window made smaller is saved at the size and place that the user gave it.
+    let layout = match ws.wish.saved(&layout) {
+        steps if steps.is_empty() => layout,
+        steps => {
+            let mut engine = Engine::new(layout)?;
+            engine.apply(steps)?;
+            engine.layout().clone()
+        }
+    };
     let registry = engine::registry().map_err(|e| engine::err(&e))?;
     let bytes = encode(&LayoutEnvelope::new(layout), &registry).map_err(|e| format!("the panel arrangement is not writable ({})", engine::err(&e)))?;
     let envelope: Value = serde_json::from_slice(&bytes).map_err(|e| format!("the panel arrangement is not writable ({e})"))?;
@@ -145,15 +154,20 @@ pub(crate) fn keep_at_close(state: &mut State, ws: &Workspace) {
 pub(super) fn apply_ask(state: &mut State, ws: &mut Workspace, ask: PanelSetupAsk) {
     match ask {
         PanelSetupAsk::Save(raw) => {
-            *state.status = match camcraft_app::prefs::setup_name(&raw) {
-                Err(why) => format!("panel setup not saved: {why}"),
-                Ok(name) => match encode_setup(ws) {
-                    Err(why) => format!("panel setup not saved: {why}"),
-                    Ok(json) => match state.save_panel_setup(name, json) {
-                        Ok(()) => format!("panel setup '{name}' saved"),
-                        Err(why) => format!("panel setup not saved: {why}"),
-                    },
-                },
+            let saved = camcraft_app::prefs::setup_name(&raw).and_then(|name| {
+                let json = encode_setup(ws)?;
+                state.save_panel_setup(name, json).map(|()| name)
+            });
+            // The name dialog reads the Issues row to know whether it may close.
+            *state.status = match saved {
+                Ok(name) => {
+                    state.clear_reason(crate::egui_app::panel_setups::SAVE_AREA);
+                    format!("panel setup '{name}' saved")
+                }
+                Err(why) => {
+                    state.fail(crate::egui_app::panel_setups::SAVE_AREA, "panel setup not saved", why.clone());
+                    format!("panel setup not saved: {why}")
+                }
             };
         }
         PanelSetupAsk::Load(name) => {

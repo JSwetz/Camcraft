@@ -14,7 +14,7 @@ use super::{at, check, program, text, tmp, tree_mch, STOCK, TOOLS};
 fn run(name: &str, extra: &str, stock: &str) -> (Option<i32>, String) {
     let nc = tmp(name, &program(extra));
     let (post, mch) = (at("assets/posts/fanuc.cps"), tree_mch());
-    let o = check(&[&nc, "--post", &post, "--machine", &mch, "--stock", stock, "--tools", TOOLS, "--wcs", "G54=0,0,50"]);
+    let o = check(&[&nc, "--post", &post, "--machine", &mch, "--stock", stock, "--tools", TOOLS, "--wcs", "G54=0,0,-20"]);
     (o.status.code(), text(&o))
 }
 
@@ -56,8 +56,8 @@ fn check_fails_a_program_that_spans_more_than_the_slide() {
 
 #[test]
 fn check_names_the_line_of_a_machine_part_collision() {
-    // Line 12 feeds down to work Z-60: machine Z-10 with G54 at Z50, so
-    // the spindle body (nose at machine Z0 is the table top) enters
+    // Line 12 feeds down to work Z-60: the nose of the 70 mm tool is at
+    // machine Z-10 with G54 at Z-20 (#9060), so the spindle body (nose at machine Z0 is the table top) enters
     // the Y slide.
     let (code, out) = run("crash.nc", "G1 Z-60. F300.\n", "-40,-20,-80,40,20,0");
     assert_eq!(code, Some(2), "{out}");
@@ -251,7 +251,7 @@ fn judged(name: &str, extra: &str, stock: &str) -> (camcraft_simview::check::rep
     use camcraft_simview::check::{args, judge};
     let nc = tmp(name, &program(extra));
     let (post, mch) = (at("assets/posts/fanuc.cps"), tree_mch());
-    let raw: Vec<String> = [&nc, "--post", &post, "--machine", &mch, "--stock", stock, "--tools", TOOLS, "--wcs", "G54=0,0,50"]
+    let raw: Vec<String> = [&nc, "--post", &post, "--machine", &mch, "--stock", stock, "--tools", TOOLS, "--wcs", "G54=0,0,-20"]
         .iter()
         .map(|s| (*s).to_owned())
         .collect();

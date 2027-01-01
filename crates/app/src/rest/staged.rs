@@ -10,7 +10,8 @@ use super::ahead::{Ahead, digest_of};
 use super::declared_over::DeclaredOver;
 use super::declared_past::DeclaredPast;
 use super::stock_state::{self, Kind, Source};
-use super::{PriorState, carried_grid, chain_of, prior_digest, simulate_ahead};
+use super::copies::{Credited, credited, shifts};
+use super::{PriorPlan, PriorState, carried_grid, prior_digest, simulate_ahead};
 use crate::machining2d::GenError;
 use crate::stock_sim::carry::{self, Held};
 use crate::stock_sim::{Dexel, SimOp, Stock};
@@ -32,12 +33,13 @@ pub fn prior_simulations() -> u64 {
 pub struct StagedPrior {
     ready: Option<PriorState>,
     ahead: Option<(Source, Vec<Ahead>, u64)>,
+    copies: Option<(PriorPlan, u64)>,
     keep_grid: bool,
 }
 
 impl StagedPrior {
     fn ready(p: PriorState) -> Self {
-        Self { ready: Some(p), ahead: None, keep_grid: true }
+        Self { ready: Some(p), ahead: None, copies: None, keep_grid: true }
     }
 
     /// #319: declared material past a carried grid - no mask. The
@@ -49,6 +51,11 @@ impl StagedPrior {
 
     /// Cut the moves ahead into the stock; no world is read here.
     pub fn simulate(self) -> Result<PriorState, GenError> {
+        if let Some((plan, digest)) = self.copies {
+            SIMULATIONS.with(|n| n.set(n.get().saturating_add(1)));
+            let grid = plan.simulate().map_err(|e| GenError::Invalid(format!("rest from previous operations: {e}")))?;
+            return Ok(PriorState { grid: self.keep_grid.then_some(grid), digest: Some(digest) });
+        }
         let mut state = match (self.ready, self.ahead) {
             (Some(p), _) => p,
             (None, Some((source, ahead, digest))) => {
@@ -99,18 +106,30 @@ pub(super) fn same_setup_held(world: &World, setup: Option<&str>, min_r: f64) ->
 /// refusals; the same-setup simulation is left to [`StagedPrior::simulate`].
 /// A carried chain (#318) stays whole here: its body is cached per thread.
 pub fn stage(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Result<StagedPrior, GenError> {
-    let chain = chain_of(world, name, setup, false).map_err(GenError::Invalid)?;
+    let tool_r = super::alone::least_radius(world, name, setup, tool_r);
+    let chain = match credited(world, name, setup, false).map_err(GenError::Invalid)? {
+        Credited::Whole(chain) => chain,
+        // #9212: the stock as each copy of a pattern folder has it.
+        Credited::Copies(..) => {
+            let plan = super::prior_plan(world, name, setup, tool_r).map_err(|e| GenError::Invalid(format!("rest from previous operations: {e}")))?;
+            return Ok(StagedPrior { ready: None, ahead: None, copies: plan.zip(prior_digest(world, name, setup)), keep_grid: true });
+        }
+    };
     if chain.crosses() {
         // The stock this setup starts from is what the earlier setups
         // left, carried (#318) - a mask even when nothing ahead cut.
-        let chain = chain_of(world, name, setup, true).map_err(GenError::Invalid)?;
+        let chain = match credited(world, name, setup, true).map_err(GenError::Invalid)? {
+            Credited::Whole(chain) => chain,
+            Credited::Copies(..) => return Err(GenError::Invalid("internal: the program ahead changed while it was read".into())),
+        };
         let digest = prior_digest(world, name, setup);
         let min_r = chain.ops().filter(|a| a.cut && a.radius > 0.0).map(|a| a.radius).fold(tool_r, f64::min);
         // #9073: a taller declared block is present; the carried body is no mask of it.
-        let grid = match DeclaredOver::of(world, &chain, setup) {
+        let copies = shifts(world, name);
+        let grid = match DeclaredOver::of(world, &chain, setup, &copies) {
             Ok(Some(over)) => declared_grid(world, &chain, &over, min_r),
             // #9139: and so is a block over an empty part of the carried stock.
-            Ok(None) => carried_grid(world, &chain, min_r, true).and_then(|left| match DeclaredPast::of(world, &chain, setup)? {
+            Ok(None) => carried_grid(world, &chain, min_r, true).and_then(|left| match DeclaredPast::of(world, &chain, setup, &copies)? {
                 Some(past) => past.grid(left, chain.segments.last().map_or(&[][..], |s| &s.ops[..])),
                 None => Ok(left),
             }),
@@ -129,15 +148,15 @@ pub fn stage(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Res
         // no digest either, as `prior_digest` says for the stamp).
         return Ok(StagedPrior::ready(PriorState { grid: None, digest: None }));
     }
-    let digest = digest_of(&ahead);
+    let digest = prior_digest(world, name, setup).unwrap_or_else(|| digest_of(&ahead));
     let min_r = ahead.iter().filter(|a| a.cut && a.radius > 0.0).map(|a| a.radius).fold(tool_r, f64::min);
     let refused = |e: String| GenError::Invalid(format!("rest from previous operations: {e}"));
     // #637: the stock on this thread's engine (the column grid by default).
-    let source = if let Some(plan) = stock_state::stage_rest(world, setup, min_r, &ahead).map_err(refused)? {
+    let source = if let Some(plan) = stock_state::stage_rest(world, setup, min_r, &ahead.iter().collect::<Vec<_>>()).map_err(refused)? {
         Source::Chain(Box::new(plan))
     } else {
         stock_state::load_moves(world, &mut ahead);
         Source::Batch(Box::new(same_setup_held(world, setup, min_r).map_err(refused)?))
     };
-    Ok(StagedPrior { ready: None, ahead: Some((source, ahead, digest)), keep_grid: true })
+    Ok(StagedPrior { ready: None, ahead: Some((source, ahead, digest)), copies: None, keep_grid: true })
 }

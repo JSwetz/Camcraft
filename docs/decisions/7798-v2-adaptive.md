@@ -35,7 +35,8 @@
   Dropped: a test
   of the radial step only, which would hide the overload; a step that changes
   with the radius, which is a change of a shared stage.
-- **The stock is never assumed cleared.** Stock above Top of Part is refused.
+- **The stock is never assumed cleared.** Stock above Top of Part was refused
+  here; since #7801 the levels start at the stock top.
 - One pocket outline with no island: the recipe has one seed.
 - **Posting is held** (**Path kernel on main**), with the note and the gate
   of #7774.
@@ -74,7 +75,7 @@
 | `climb` | true supported; false refused |
 | `entry` | Helix only; else refused |
 | `helix_radius`, `links.ramp_angle` | supported |
-| `stock_to_leave` | 0 only; else refused |
+| `stock_to_leave` | planned since #7801: left on the walls (`7801-v2-adaptive-stock.md`) |
 | `blend_turns` | false only; else refused |
 | `blend_radius` | irrelevant without blends |
 | `corner_relief` | off only; else refused |
@@ -85,8 +86,9 @@
 | `links.*` | as the table of #7786 (`supported_links`) |
 | Boundary settings, open boundary, 'Do not touch', DXF sketch | refused, read at the source (review 6433332861; `7786-v2-pocket.md`, "Refusals read at the source"): pins `v2_adaptive_refuses_boundary_settings_by_name`, `v2_adaptive_refuses_a_dxf_sketch_source_by_name` |
 | tool | flat end mill only |
-| stock above Top of Part | refused |
-| two or more pocket outlines, islands | refused |
+| stock above Top of Part | planned since #7801: the levels start at the stock top |
+| two or more pocket outlines | planned since #7800, one after the other |
+| islands | refused |
 
 **Refused by the kernel stages**, by their own names: an outline with
 straight walls (the finish fit), an outline that the spiral cannot cover from
@@ -101,9 +103,9 @@ costs about twice the turns of a step at load times diameter.
 
 **Merge with #7797 and the stamp of #8181.** 2D Adaptive is in `V2_PLANNED`,
 so under V2 the stamp waits for its V2 path. An Adaptive that V2 refuses by a
-setting (Trochoidal, conventional, stock to leave) can have no V2 path, so
-`settings_planned` keeps its v1 path current, as for 2D Pocket. The two kinds
-now share one reader of the parameters (`of_params`) and one list of refusals
+setting (Trochoidal, conventional; since #7801 not stock to leave) can have
+no V2 path, so `settings_planned` keeps its v1 path current, as for 2D
+Pocket. The two kinds now share one reader of the parameters (`of_params`) and one list of refusals
 (`check`). `Solid` moved to `v2_shared` and answers `StockRead::boundary`
 (#4555) for both.
 

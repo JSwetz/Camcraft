@@ -46,7 +46,8 @@ fn part_off_with_jaws(gap: f64) -> Result<(), String> {
 }
 
 /// A 3-jaw chuck gripping the groove-part-off job's 30 mm bar, its jaws
-/// ending `gap` mm below the part's end face z 15.
+/// ending `gap` mm below the part's end face z 15. The bar's end, z 0,
+/// stands on the chuck's seat (#8378), so the jaws reach up from there.
 fn insert_part_off_jaws(world: &World, gap: f64) {
     let part = model::find_by_name(world, "groove-part-off").expect("part");
     let face = model::entity_world_aabb(world, &part).expect("box").min.z;
@@ -60,12 +61,12 @@ fn insert_part_off_jaws(world: &World, gap: f64) {
         grip_diameter: 30.0,
         jaw_length: 12.0,
         jaw_width: 10.0,
-        jaw_height: 6.0,
+        jaw_height: face - gap,
         grip: Grip::Outside,
         step_height: 0.0,
         step_depth: 0.0,
     });
-    let at = Location { pos: Point3::new(0.0, 0.0, face - gap - 6.0), rot: IDENTITY_Q };
+    let at = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: IDENTITY_Q };
     history.execute(world, InsertAccessory::new(world, &chuck, None, AccessoryPlacement::At(at)).expect("a sane chuck"));
 }
 

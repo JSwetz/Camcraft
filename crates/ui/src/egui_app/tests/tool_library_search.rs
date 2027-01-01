@@ -24,7 +24,7 @@ mod holder_cells;
 fn open_on(source: ToolSource) -> H {
     let mut h = shell_harness();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(2);
     h.state_mut().state.close_tool_in_library();
     if let Some(v) = h.state_mut().state.tool_library.as_mut() {
@@ -165,7 +165,7 @@ fn a_new_visit_has_no_old_search() {
     assert!(has(&h, NO_MATCH));
     h.state_mut().state.close_tool_library();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(3);
     assert!(h.state().state.tool_search.is_empty() && !has(&h, NO_MATCH));
 }

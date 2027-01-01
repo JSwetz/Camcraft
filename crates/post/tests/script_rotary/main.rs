@@ -23,6 +23,7 @@ mod cold_start; // a machinist's tool change and restart rules for a trunnion mi
 mod doosan_lone_x_sign;
 mod g93_feed;
 mod fluidnc_a; // #8076: the FluidNC post writes the same A, line for line
+mod head_a_refused; // #9864: an A in the head is no table: a tilted move is refused by name
 mod horizontal_ab_kit; // #7522: the horizontal A-swivel / B-rotary air-cut kit (MMS2 five-axis mill)
 mod horizontal_ab_limits; // #7522: its A travel and its endless B
 mod grbl_indexed_a; // #8076: the Grbl 1.1 post's indexed A about X
@@ -35,6 +36,7 @@ mod rotary_sign;
 mod setup_trunnion_mount;
 mod tilt_chain_held;
 mod tilt_chain_joints;
+mod tilt_chain_unread;
 mod tool_angle_exact;
 mod tormach_no_a_word;
 mod tormach_rotary_travel;

@@ -26,6 +26,9 @@ use camcraft_app::tools::catalog;
 use flecs_ecs::prelude::IdOperations;
 use std::f64::consts::PI;
 
+#[path = "rotary_time_9099/pins.rs"]
+mod pins;
+
 fn ok<T, E: std::fmt::Display>(r: Result<T, E>, why: &str) -> T {
     r.unwrap_or_else(|e| panic!("{why}: {e}"))
 }

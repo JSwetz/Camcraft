@@ -11,6 +11,7 @@
 //! (`project::collect`, `project::apply_noted`); no outside source.
 
 pub mod census;
+pub mod twin;
 
 use std::hash::Hasher;
 

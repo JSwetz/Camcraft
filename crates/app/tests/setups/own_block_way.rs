@@ -21,7 +21,7 @@ const FULL: StockShape = StockShape::Box { dx: 60.0, dy: 60.0, dz: 60.0 };
 /// One setup of a job: the turn of the part, its own stock (`from_previous`: it
 /// is there and not used), and its operations.
 pub(super) struct Hold {
-    turn: [f64; 3],
+    pub(super) turn: [f64; 3],
     stock: StockShape,
     from_previous: bool,
     ops: Vec<(&'static str, OpParams)>,
@@ -31,7 +31,7 @@ pub(super) fn hold(stock: StockShape, ops: Vec<(&'static str, OpParams)>) -> Hol
     Hold { turn: [0.0; 3], stock, from_previous: false, ops }
 }
 
-fn carried(turn: [f64; 3], unused: StockShape, ops: Vec<(&'static str, OpParams)>) -> Hold {
+pub(super) fn carried(turn: [f64; 3], unused: StockShape, ops: Vec<(&'static str, OpParams)>) -> Hold {
     Hold { turn, stock: unused, from_previous: true, ops }
 }
 

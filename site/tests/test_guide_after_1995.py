@@ -53,7 +53,7 @@ class GuideAfter1995(unittest.TestCase):
     def test_set_up_pages_follow_the_docs_check_of_5659(self):
         setups = read_page("set-up/setups.md")
         workholding = read_page("set-up/workholding.md")
-        self.assertIn("**tool list:**", setups)
+        self.assertIn("**tools:** the tools this setup's operations use", setups)
         self.assertIn("lathe holder body is also judged", workholding)
         self.assertIn("[sheet job](", workholding)
         self.assertNotIn("not on main yet", workholding)

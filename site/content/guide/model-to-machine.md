@@ -139,7 +139,7 @@ Both files describe the machine side, but for different readers. The
 - Which post CamCraft offers for it, when the file states one.
 
 CamCraft uses it to plan and to check. It refuses a path that the
-machine cannot reach. **Show work envelope** draws the machine travel as an
+machine cannot reach. **Work envelope** (Display menu, flyout **Show**) draws the machine travel as an
 outline in the view. An example is `assets/machines/tormach-770mx-microarc4.mch`. See
 [Machine types](@/guide/check-and-post/machines.md).
 
@@ -223,7 +223,7 @@ starting point: check its travel, tools and clearance against your machine.
    have their own posts.
 4. **Air cut first.** The first time you try a post, cut air (spindle off,
    Z raised). Note every line that the control rejects or warns about.
-5. **Still no fit?** Ask on the [CamCraft Discord](https://discord.gg/bBWjkAgX5)
+5. **Still no fit?** Ask on the [CamCraft Discord](https://discord.gg/XFPrDqday4)
    or open an issue. Give the control model and its messages. Describe what
    the control wants. Do not send programs made by other CAM software.
 
@@ -278,7 +278,7 @@ CamCraft is built clean-room. It can learn from the machine maker's
 documents and from how your machine behaves. It never learns from another
 CAM product's code or output.
 
-Send it to the [CamCraft Discord](https://discord.gg/bBWjkAgX5), or open an
+Send it to the [CamCraft Discord](https://discord.gg/XFPrDqday4), or open an
 issue on [NeoTech/Camcraft](https://github.com/NeoTech/Camcraft/issues).
 
 ## Words you will hear

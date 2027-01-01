@@ -9,7 +9,7 @@
 //! off the 1e-6 mm lattice, and the next helix read as one that crosses it.
 //!
 //! Gate map (#9163, #9213): covers app::operation (generate),
-//! motion::machining2d (contour_bore_helix).
+//! motion::machining2d (contour_bore_helix), motion::entry (helix_closed).
 //!
 //! Provenance: the inputs of issues #9163 and #9213, our own plate
 //! (`common::solid_part`) and our own height map; no vendor material.

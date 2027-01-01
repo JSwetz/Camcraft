@@ -12,6 +12,18 @@ fn temp_project(tag: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!("camcraft-unsaved-{tag}-{}.camproj", std::process::id()))
 }
 
+/// Whether a rectangle filled with `fill` lies under the centre of `r` in the last frame.
+fn filled_under<S>(h: &Harness<'_, S>, r: egui::Rect, fill: egui::Color32) -> bool {
+    fn walk(s: &egui::Shape, r: egui::Rect, fill: egui::Color32) -> bool {
+        match s {
+            egui::Shape::Vec(v) => v.iter().any(|s| walk(s, r, fill)),
+            egui::Shape::Rect(x) => x.fill == fill && x.rect.contains(r.center()),
+            _ => false,
+        }
+    }
+    h.output().shapes.iter().any(|c| walk(&c.shape, r, fill))
+}
+
 fn quit(h: &mut Harness<'static, ShellUi>) {
     h.state_mut().state.pending.push_back(CommandKind::Quit);
     h.run();
@@ -165,7 +177,7 @@ fn unsaved_prompt_save_is_primary_enter_answers_nothing_and_escape_cancels() {
         .rect();
     let t = crate::egui_app::theme::current();
     assert!(
-        super::guided_setup::filled_under(&harness, save_rect, t.accent),
+        filled_under(&harness, save_rect, t.accent),
         "Save wears the accent fill"
     );
 

@@ -44,7 +44,7 @@ const RESEAT_CANDIDATES: usize = 24;
 /// (mm): half the verifier's 10 um gouge budget, leaving the other half
 /// to the offsetter's own round-join flattening (5 um). A user chord
 /// tolerance tighter than this tightens it further.
-const LEAD_SLACK: f64 = 0.005;
+pub(super) const LEAD_SLACK: f64 = 0.005;
 
 pub(super) fn slack(p: &ContourParams) -> f64 {
     p.tolerance.min(LEAD_SLACK)

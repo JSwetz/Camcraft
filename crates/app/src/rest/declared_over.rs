@@ -18,6 +18,7 @@ use flecs_ecs::prelude::World;
 
 use super::across::{self, Bounds, Chain};
 use super::ahead::Ahead;
+use super::copies::V;
 use super::{Held, atoms, nose_tips, setup_sure, simulate_ahead};
 use crate::stock_sim::{CarryTurn, Dexel, Stock};
 
@@ -29,6 +30,8 @@ pub(super) struct DeclaredOver {
     declared: Bounds,
     /// The uncut carried block, in the consumer's frame.
     block: Bounds,
+    /// The other places of the path (#9212).
+    copies: Vec<V>,
 }
 
 impl DeclaredOver {
@@ -38,7 +41,7 @@ impl DeclaredOver {
     ///
     /// # Errors
     /// An origin setup with no stock to carry.
-    pub(super) fn of(world: &World, chain: &Chain, setup: Option<&str>) -> Result<Option<Self>, String> {
+    pub(super) fn of(world: &World, chain: &Chain, setup: Option<&str>, copies: &[V]) -> Result<Option<Self>, String> {
         if !chain.crosses() || !crate::setup_stock::has_declared_stock(world, setup) {
             return Ok(None);
         }
@@ -46,7 +49,7 @@ impl DeclaredOver {
             return Ok(None);
         };
         let block = across::carried_block(world, chain)?;
-        Ok(block.filter(|b| declared.1.z > b.1.z + TOL).map(|block| Self { declared, block }))
+        Ok(block.filter(|b| declared.1.z > b.1.z + TOL).map(|block| Self { declared, block, copies: copies.to_vec() }))
     }
 
     /// The top of the declared block.
@@ -66,9 +69,11 @@ impl DeclaredOver {
         for iy in 0..dex.ny {
             for ix in 0..dex.nx {
                 let c = dex.center(ix, iy);
-                let meets = |(lo, hi): Bounds| {
-                    c.x + half > lo.x + TOL && c.x - half < hi.x - TOL && c.y + half > lo.y + TOL && c.y - half < hi.y - TOL
+                let at = |(lo, hi): Bounds, s: V| {
+                    let (x, y) = (c.x + s[0], c.y + s[1]);
+                    x + half > lo.x + TOL && x - half < hi.x - TOL && y + half > lo.y + TOL && y - half < hi.y - TOL
                 };
+                let meets = |b: Bounds| at(b, [0.0; 3]) || self.copies.iter().any(|s| at(b, *s));
                 if !meets(self.declared) {
                     let top = if meets(self.block) { self.block.1.z } else { f64::NEG_INFINITY };
                     dex.set(ix + iy * dex.nx, top);
@@ -113,7 +118,7 @@ pub fn declared_reach(world: &World, name: &str, setup: Option<&str>) -> Option<
         return None;
     }
     let chain = across::chain_of(world, name, setup, false).ok()?;
-    match DeclaredOver::of(world, &chain, setup) {
+    match DeclaredOver::of(world, &chain, setup, &[]) {
         Ok(Some(_)) => Some(DeclaredReach::Over),
         Ok(None) => super::declared_past::can_leave_gaps(world, &chain, setup).then_some(DeclaredReach::Gaps),
         Err(_) => None,

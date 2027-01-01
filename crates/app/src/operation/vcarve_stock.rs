@@ -8,6 +8,11 @@
 //! that slopes or is round. A part with such a face above Bottom is refused
 //! too: only a part with a flat top is carved.
 //!
+//! The rule of #9097 reads which side of a facet is outside, so a body over
+//! Bottom that does not tell it is refused last (#9200, `vcarve_winding`). The
+//! source itself, a whole model or a stock with the shape of a model, is
+//! judged in the same way.
+//!
 //! A part that the carve cannot touch is not read: it is under Bottom, or
 //! beside the stock (with picks: beside the area that they enclose). A part that lies under Top, and above Bottom, is read at
 //! its own top.
@@ -18,21 +23,32 @@
 //! finished face that the carve goes through, so it is refused: Bottom at that
 //! floor carves. When the area covers no land of the part, a steep face in a
 //! recess of that part (the edges of the engraving) is a wall of the
-//! engraving, and it is carved. A flatter one is a finished floor.
+//! engraving, and it is carved. A flatter one is a finished floor. A steep
+//! face that stands over the cut of the V-bit at its place is refused (#9229):
+//! a wall that is flatter than the flank, or a ridge in the recess. So is a
+//! part that stands over Top beside the area, where the flank cuts it. No rule
+//! for such an area reads which side is outside, so #9200 does not judge it.
 //!
 //! Provenance: our own glue over `machining2d::carving_shape` (its head names
 //! its sources). No vendor material consulted.
 
-use std::hash::{Hash, Hasher};
+use std::ops::Range;
 
 use flecs_ecs::prelude::{Entity, World};
 
 use super::super::material::{material_of, section};
 use super::super::{GenError, GeoSel, OpParams, SrcRef, fold_height};
+use super::winding;
 use crate::cl::TiltedFrame;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Triangle;
+use crate::machining2d::CarveCone;
+use crate::tools::ToolKind;
 use crate::{machining2d, model, setup_align, stock_source};
+
+#[path = "vcarve_stock_stamp.rs"]
+mod parts_stamp;
+pub(in crate::operation) use parts_stamp::stamp;
 
 /// A part whose top is over Bottom by no more than this is not cut, mm: the
 /// float noise of an import.
@@ -45,7 +61,7 @@ const EDGE: f64 = 0.005;
 const UNDER: f64 = 1e-3;
 /// The share of a facet's normal along Z, up or down, between a wall and a
 /// flat face (0.1 degree from each, as `machining2d::carving_shape` reads a flat floor).
-const LEANS: std::ops::Range<f64> = 0.001_745..0.999_998_5;
+const LEANS: Range<f64> = 0.001_745..0.999_998_5;
 /// The same share for the flattest wall that counts as a wall of an engraving:
 /// 30 degrees from flat, the flank of a V-bit of 120 degrees. A flatter face
 /// is a floor.
@@ -55,6 +71,16 @@ const LEANING: &str = "V-Carve of the stock reaches a sloped or a round face of 
 /// The same in a recess, where the edges are picked already.
 const LEANING_FLOOR: &str = "the picked recess has a sloped or a round floor over Bottom of Part Z, and the V-Carve would cut that finished face - set Bottom of Part Z above that floor, or use a model of only the letters as the source";
 
+/// What the picks of a V-Carve enclose, and the V-bit that carves it.
+struct Picked<'a> {
+    /// The picked area.
+    whole: &'a Region,
+    /// The same, read [`EDGE`] inside its edge.
+    inner: Region,
+    /// `None` when the generator refuses the tool or the heights.
+    cone: Option<CarveCone>,
+}
+
 /// The parts that stand in the setup, by name: the set of
 /// `setup_align::parts_facets_in`, one at a time.
 fn parts(world: &World) -> Vec<(String, Entity)> {
@@ -63,8 +89,9 @@ fn parts(world: &World) -> Vec<(String, Entity)> {
 }
 
 /// Refuses by name a V-Carve of the stock over an engraved or a stepped part,
-/// or over one whose top is not flat.
-/// `top` is the resolved Top of Part Z. Each other kind and source passes.
+/// or over one whose top is not flat or whose winding tells no outside.
+/// `top` is the resolved Top of Part Z. The source itself, a stock or a whole
+/// model, must tell its outside too (#9200). Each other kind and source passes.
 ///
 /// # Errors
 /// The refusal of `machining2d::carving_shape`, and the errors of a mesh that
@@ -77,20 +104,24 @@ pub(in crate::operation) fn check(
     frame: Option<&TiltedFrame>,
     top: f64,
 ) -> Result<(), GenError> {
-    let (OpParams::VCarve { .. }, Some(source @ SrcRef::Stock)) = (params, src) else {
-        return Ok(());
-    };
-    judge(world, setup, source, params, frame, top, None)
+    let (OpParams::VCarve { .. }, Some(source)) = (params, src) else { return Ok(()) };
+    match source {
+        SrcRef::Stock => judge(world, setup, source, params, frame, top, None)?,
+        SrcRef::Entity(_) => {}
+        SrcRef::Selection(_) => return Ok(()),
+    }
+    winding::source_tells_outside(world, setup, source, params, frame, top)
 }
 
 /// Whether one of `items` is a pick on the stock of the setup.
-fn on_stock(world: &World, setup: Option<&str>, items: &[GeoSel]) -> bool {
+pub(in crate::operation) fn on_stock(world: &World, setup: Option<&str>, items: &[GeoSel]) -> bool {
     let stock = crate::setup::stock_entity_name(world, setup);
     items.iter().any(|g| g.entity == stock)
 }
 
 /// [`check`] for a V-Carve with a pick on the stock (#9193): `area` is what
-/// the picks enclose. Each other kind, and picks on other entities only, pass.
+/// the picks enclose, and `tool` is the name of the V-bit. Each other kind, and
+/// picks on other entities only, pass.
 /// No tilted plane comes here: it takes no picks.
 ///
 /// # Errors
@@ -101,20 +132,24 @@ pub(in crate::operation) fn check_picks(
     items: &[GeoSel],
     params: &OpParams,
     area: &Region,
+    tool: &str,
 ) -> Result<(), GenError> {
-    let OpParams::VCarve { top_z, .. } = params else { return Ok(()) };
+    let OpParams::VCarve { top_z, bottom_z, .. } = params else { return Ok(()) };
     if !on_stock(world, setup, items) {
         return Ok(());
     }
     let src = SrcRef::Selection(items.to_vec());
     // The generator refuses a Top that does not resolve.
     let Some(top) = fold_height(world, setup, Some(&src), None, *top_z) else { return Ok(()) };
-    let inner = area.offset(-EDGE)?;
-    judge(world, setup, &src, params, None, top, Some(&inner))
+    let bottom = fold_height(world, setup, Some(&src), None, *bottom_z);
+    let tool = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)).filter(|t| t.kind == ToolKind::Taper);
+    let cone = tool.zip(bottom).and_then(|(t, b)| CarveCone::of(t.tip_angle, t.diameter, top, b));
+    let picked = Picked { whole: area, inner: area.offset(-EDGE)?, cone };
+    judge(world, setup, &src, params, None, top, Some(&picked))
 }
 
-/// Judges each part that the carve can reach. `picked` is the area of the
-/// picks, read [`EDGE`] inside its edge; without it the whole stock is carved.
+/// Judges each part that the carve can reach. `picked` is what the picks
+/// enclose; without it the whole stock is carved.
 fn judge(
     world: &World,
     setup: Option<&str>,
@@ -122,7 +157,7 @@ fn judge(
     params: &OpParams,
     frame: Option<&TiltedFrame>,
     top: f64,
-    picked: Option<&Region>,
+    picked: Option<&Picked<'_>>,
 ) -> Result<(), GenError> {
     let OpParams::VCarve { bottom_z, .. } = params else { return Ok(()) };
     let what = if picked.is_some() { "a pick is on the stock" } else { "the source is the stock" };
@@ -144,52 +179,68 @@ fn judge(
         let beside = stock.is_some_and(|s| apart([s.0[0], s.0[1]], [s.1[0], s.1[1]]));
         // Picks carve what they enclose, also beside the stock.
         let clear = match picked {
-            Some(area) => area.bounds().is_none_or(|(lo, hi)| apart([lo.x, lo.y], [hi.x, hi.y])),
+            Some(p) => p.inner.bounds().is_none_or(|(lo, hi)| apart([lo.x, lo.y], [hi.x, hi.y])),
             None => beside,
         };
-        if under || clear {
+        if under {
             continue;
         }
-        let z = (top - oz).min(own.1[2]);
-        let bodies = crate::mesh_solids::of(world, &e);
-        let judged = match picked {
-            Some(area) => under_picks(&facets, &bodies, area, bottom, z),
-            None => outline_at(&facets, &bodies, z)
-                .and_then(|outline| machining2d::carving_shape(&facets, &outline, z))
-                .and_then(|()| flat_top(&facets, bottom, None, LEANS.start, LEANING)),
-        };
-        judged.map_err(|e| {
+        let named = |e: GenError| {
             let place = if beside { "beside" } else { "in" };
-            let part = format!("{what}, and the part '{name}' stands {place} it (read with Top at Z {:.3})", z + oz);
+            let part = format!("{what}, and the part '{name}' stands {place} it (read with Top at Z {:.3})", (top - oz).min(own.1[2]) + oz);
             match e {
                 GenError::Invalid(why) => GenError::Invalid(format!("{part}: {why}")),
                 GenError::Model(why) => GenError::Model(format!("{part}: {why}")),
                 GenError::Geo(why) => GenError::Invalid(format!("{part}: {why}")),
                 other => other,
             }
-        })?;
+        };
+        if let Some(p) = picked {
+            clear_of_land(&facets, p, own.1[2]).map_err(named)?;
+        }
+        if clear {
+            continue;
+        }
+        let z = (top - oz).min(own.1[2]);
+        let bodies = crate::mesh_solids::of(world, &e);
+        let judged = match picked {
+            Some(p) => under_picks(&facets, &bodies, p, bottom, z),
+            None => outline_at(&facets, &bodies, z).and_then(|outline| {
+                machining2d::carving_shape(&facets, &outline, z)?;
+                flat_top(&facets, bottom, None, LEANS.start, LEANING)?;
+                winding::part_tells_outside(&facets, &bodies, bottom, &outline, z)
+            }),
+        };
+        judged.map_err(named)?;
     }
     Ok(())
 }
 
+/// Whether the carve down to `bottom` reaches `t`. Each facet counts where
+/// Bottom does not resolve.
+pub(super) fn over(t: &Triangle, bottom: Option<f64>) -> bool {
+    bottom.is_none_or(|b| t.a.z.max(t.b.z).max(t.c.z) > b + TOUCH)
+}
+
 /// The section of a part at `z`. None there (a pointed top): each flat floor
 /// under it counts.
-fn outline_at(facets: &[Triangle], bodies: &[std::ops::Range<usize>], z: f64) -> Result<Region, GenError> {
+fn outline_at(facets: &[Triangle], bodies: &[Range<usize>], z: f64) -> Result<Region, GenError> {
     match section(facets, bodies, z) {
         Err(GenError::Empty(_)) => Ok(Region::default()),
         other => other,
     }
 }
 
-/// Judges one part under the picked `area`, with Top at `z`. No tilted plane
+/// Judges one part under the `picked` area, with Top at `z`. No tilted plane
 /// comes here, so the heights are those of the setup.
 fn under_picks(
     facets: &[Triangle],
-    bodies: &[std::ops::Range<usize>],
-    area: &Region,
+    bodies: &[Range<usize>],
+    picked: &Picked<'_>,
     bottom: Option<f64>,
     z: f64,
 ) -> Result<(), GenError> {
+    let area = &picked.inner;
     let land = outline_at(facets, bodies, z - UNDER)?;
     let on_land = !area.intersect(&land)?.is_empty();
     if on_land {
@@ -201,14 +252,84 @@ fn under_picks(
         )));
     }
     if on_land {
-        return flat_top(facets, bottom, Some(area), LEANS.start, LEANING);
+        flat_top(facets, bottom, Some(area), LEANS.start, LEANING)?;
+        // Only the rule for the land reads which side is outside: a pick beside
+        // the land (the edges of the engraving) carves with any winding.
+        return winding::part_tells_outside(facets, bodies, bottom, &land, z);
     }
     // The picks can enclose more than the holes of this part: a letter of a
     // different part, or the ground beside this one. Only a hole has walls of
     // an engraving.
     let filled = filled(&land)?;
-    flat_top(facets, bottom, Some(&area.intersect(&filled)?), WALL, LEANING_FLOOR)?;
-    flat_top(facets, bottom, Some(&area.difference(&filled)?), LEANS.start, LEANING)
+    let recess = area.intersect(&filled)?;
+    flat_top(facets, bottom, Some(&recess), WALL, LEANING_FLOOR)?;
+    flat_top(facets, bottom, Some(&area.difference(&filled)?), LEANS.start, LEANING)?;
+    match &picked.cone {
+        Some(cone) => clear_of_walls(facets, bottom, &recess, picked.whole, cone),
+        None => Ok(()),
+    }
+}
+
+/// Refuses a steep face in `recess` that the cone cuts (#9229). `whole` is the
+/// carved region: its edges say how deep the cone goes.
+fn clear_of_walls(facets: &[Triangle], bottom: Option<f64>, recess: &Region, whole: &Region, cone: &CarveCone) -> Result<(), GenError> {
+    let steep = facets.iter().filter(|t| leans(t, bottom, LEANS.start));
+    match deepest(steep, recess, |f| machining2d::cut_into(f, whole, cone))? {
+        Some(deep) => Err(GenError::Invalid(format!(
+            "the picked recess has a steep finished face that the V-bit cannot follow, and the V-Carve would cut up to {deep:.2} mm into it - use a V-bit with a wider angle, set Bottom of Part Z above that face, or use a model of only the letters as the source"
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// Refuses a part that stands over Top beside the picked area, where the flank
+/// of the V-bit cuts it (#9229): the flank goes on over Top. `high` is the
+/// highest point of the part. A part that is only in the area is not read here.
+fn clear_of_land(facets: &[Triangle], picked: &Picked<'_>, high: f64) -> Result<(), GenError> {
+    let Some(cone) = &picked.cone else { return Ok(()) };
+    let reach = cone.reach(high);
+    if reach <= EDGE {
+        return Ok(());
+    }
+    let ring = picked.whole.offset(reach)?.difference(&picked.whole.offset(EDGE)?)?;
+    let over = facets.iter().filter(|t| cone.reach(t.a.z.max(t.b.z).max(t.c.z)) > EDGE);
+    match deepest(over, &ring, |f| machining2d::cut_beside(f, picked.whole, cone))? {
+        Some(deep) => Err(GenError::Invalid(format!(
+            "this part stands over Top of Part Z beside the picked area, and the flank of the V-bit would cut up to {deep:.2} mm into it - set Top of Part Z to the height of the part there, or use a model of only the letters as the source"
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// The deepest `cut` into the `faces` that meet `area`. The faces in the box of
+/// the area are read first: with no cut there, no face has one, and the slow
+/// [`meets`] is not needed.
+fn deepest<'a>(
+    faces: impl Iterator<Item = &'a Triangle>,
+    area: &Region,
+    cut: impl Fn(&[Triangle]) -> Result<Option<f64>, GenError>,
+) -> Result<Option<f64>, GenError> {
+    let Some(bounds) = area.bounds() else { return Ok(None) };
+    let near: Vec<Triangle> = faces.filter(|t| in_box(t, bounds)).copied().collect();
+    if let Ok(None) = cut(&near) {
+        return Ok(None);
+    }
+    let mut met = Vec::new();
+    for t in near {
+        if meets(&t, area)? {
+            met.push(t);
+        }
+    }
+    cut(&met)
+}
+
+/// Whether `t` leans and reaches over `bottom`. `from` is the least share of
+/// the normal along Z that counts. Which side of the face is outside is not
+/// read: a mesh can be wound the wrong way.
+fn leans(t: &Triangle, bottom: Option<f64>, from: f64) -> bool {
+    let n = (t.b - t.a).cross(t.c - t.a);
+    let len = (n.x * n.x + n.y * n.y + n.z * n.z).sqrt();
+    len > 0.0 && (from..LEANS.end).contains(&(n.z.abs() / len)) && over(t, bottom)
 }
 
 /// The height of the highest flat face in `area` that is over `bottom` and
@@ -234,17 +355,9 @@ fn filled(r: &Region) -> Result<Region, GenError> {
 }
 
 /// Refuses with `why` a part with a face that leans over `bottom`, inside
-/// `picked` where there are picks. `from` is the least share of the normal
-/// along Z that counts. Which side of the face is outside is not read: a mesh
-/// can be wound the wrong way.
+/// `picked` where there are picks. `from` is that of [`leans`].
 fn flat_top(facets: &[Triangle], bottom: Option<f64>, picked: Option<&Region>, from: f64, why: &str) -> Result<(), GenError> {
-    let leans = |t: &&Triangle| {
-        let n = (t.b - t.a).cross(t.c - t.a);
-        let len = (n.x * n.x + n.y * n.y + n.z * n.z).sqrt();
-        let reached = bottom.is_none_or(|b| t.a.z.max(t.b.z).max(t.c.z) > b + TOUCH);
-        len > 0.0 && (from..LEANS.end).contains(&(n.z.abs() / len)) && reached
-    };
-    for t in facets.iter().filter(leans) {
+    for t in facets.iter().filter(|t| leans(t, bottom, from)) {
         if picked.map_or(Ok(true), |area| meets(t, area))? {
             return Err(GenError::Invalid(why.into()));
         }
@@ -252,12 +365,16 @@ fn flat_top(facets: &[Triangle], bottom: Option<f64>, picked: Option<&Region>, f
     Ok(())
 }
 
-/// Whether the XY shadow of `t` meets `area`.
-fn meets(t: &Triangle, area: &Region) -> Result<bool, GenError> {
-    let Some((lo, hi)) = area.bounds() else { return Ok(false) };
+/// Whether the XY shadow of `t` is not wholly beside the box `lo` to `hi`.
+fn in_box(t: &Triangle, (lo, hi): (Point2, Point2)) -> bool {
     let (xs, ys) = ([t.a.x, t.b.x, t.c.x], [t.a.y, t.b.y, t.c.y]);
     let apart = |v: [f64; 3], lo: f64, hi: f64| v.iter().all(|x| *x < lo) || v.iter().all(|x| *x > hi);
-    if apart(xs, lo.x, hi.x) || apart(ys, lo.y, hi.y) {
+    !apart(xs, lo.x, hi.x) && !apart(ys, lo.y, hi.y)
+}
+
+/// Whether the XY shadow of `t` meets `area`.
+fn meets(t: &Triangle, area: &Region) -> Result<bool, GenError> {
+    if !area.bounds().is_some_and(|b| in_box(t, b)) {
         return Ok(false);
     }
     // A shadow with no width on the grid covers nothing.
@@ -269,35 +386,4 @@ fn meets(t: &Triangle, area: &Region) -> Result<bool, GenError> {
 fn span(facets: &[Triangle]) -> Option<([f64; 3], [f64; 3])> {
     let b = setup_align::bounds(facets.iter().flat_map(|t| [t.a, t.b, t.c]))?;
     Some(([b.min.x, b.min.y, b.min.z], [b.max.x, b.max.y, b.max.z]))
-}
-
-/// The stamp term of [`check`] and [`check_picks`]: a V-Carve of the stock, or
-/// of a pick on it, reads the parts, so their poses and shapes are its inputs. Each other operation writes nothing.
-/// The parts are digested in the order of their hashes: neither the order of
-/// the rows nor a new name makes the path stale.
-pub(in crate::operation) fn stamp(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams, h: &mut impl Hasher) {
-    let reads = match src {
-        SrcRef::Stock => true,
-        SrcRef::Selection(items) => on_stock(world, setup, items),
-        SrcRef::Entity(_) => false,
-    };
-    if !reads || !matches!(params, OpParams::VCarve { .. }) {
-        return;
-    }
-    let mut digests: Vec<u64> = parts(world)
-        .iter()
-        .filter_map(|(_, e)| {
-            let shape = model::geometry_signature(world, e)?;
-            let at = setup_align::pose_in(world, e, setup).unwrap_or_default();
-            let mut one = std::hash::DefaultHasher::new();
-            shape.hash(&mut one);
-            for v in [at.pos.x, at.pos.y, at.pos.z, at.rot[0], at.rot[1], at.rot[2], at.rot[3]] {
-                one.write(&v.to_bits().to_le_bytes());
-            }
-            Some(one.finish())
-        })
-        .collect();
-    digests.sort_unstable();
-    h.write(b"v-carve-stock-parts-9170");
-    digests.hash(h);
 }

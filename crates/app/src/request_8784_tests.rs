@@ -50,8 +50,8 @@ fn setup_scoped_requests(setup: Option<&str>) -> Vec<Request> {
             stepdown: 1.0,
             stepover: 8.0,
             climb: true,
-            feed: 500.0,
-            plunge_feed: 100.0,
+            feed: Some(500.0),
+            plunge_feed: Some(100.0),
         },
     ]
 }
@@ -173,8 +173,8 @@ fn requests_remain_in_mm_and_mm_per_min_after_set_units_inches() {
         stepdown: 1.0,
         stepover: 8.0,
         climb: true,
-        feed: 500.0,
-        plunge_feed: 100.0,
+        feed: Some(500.0),
+        plunge_feed: Some(100.0),
     })
     .expect("face_to_size");
     let stock_e = crate::setup::stock_entity(s.world(), None).expect("stock");

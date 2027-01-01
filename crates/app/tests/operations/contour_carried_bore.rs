@@ -42,23 +42,28 @@ struct Job {
     /// Levels under Top Z.
     levels: f64,
     center_cutting: bool,
+    ramp_to_depth: bool,
 }
 
 /// The issue's helix: the link from its orbit to the lead-in crosses the core.
 const HELIX: Job =
-    Job { entry: Entry3D::Arc, transition: Entry3D::Helix, lead: Lead::Perpendicular { length: 3.0 }, stepdown: 4.0, plunge_height: 5.0, levels: 1.0, center_cutting: true };
+    Job { entry: Entry3D::Arc, transition: Entry3D::Helix, lead: Lead::Perpendicular { length: 3.0 }, stepdown: 4.0, plunge_height: 5.0, levels: 1.0, center_cutting: true, ramp_to_depth: false };
 
 /// The Arc transition in the column that the first entry did not open.
 const fn arc(entry: Entry3D) -> Job {
-    Job { entry, transition: Entry3D::Arc, lead: Lead::Arc { radius: 1.5 }, stepdown: 3.0, plunge_height: 2.0, levels: 1.0, center_cutting: true }
+    Job { entry, transition: Entry3D::Arc, lead: Lead::Arc { radius: 1.5 }, stepdown: 3.0, plunge_height: 2.0, levels: 1.0, center_cutting: true, ramp_to_depth: false }
 }
 
 /// #9183: the arcs of a tool that does not cut on center.
 const NOT_CENTRE: Job = Job { levels: 2.0, center_cutting: false, stepdown: 4.0, plunge_height: 5.0, ..arc(Entry3D::Arc) };
 
-/// The path of `job` with stock `carried` mm over Top Z. The
-/// job posts, and its verdict has no warning.
+/// The path of `job` with stock `carried` mm over Top Z. The job posts.
 fn path(job: &Job, carried: f64) -> Toolpath {
+    planned(job, carried).0
+}
+
+/// The path, the count of its Verify findings, and the posted program.
+fn planned(job: &Job, carried: f64) -> (Toolpath, usize, String) {
     let world = new_world();
     let mut h = History::default();
     let (o, i) = (rect(-HALF, -HALF, HALF, HALF), rect(-HOLE, -HOLE, HOLE, HOLE));
@@ -88,6 +93,7 @@ fn path(job: &Job, carried: f64) -> Toolpath {
     let mut links = Links { transition: Some(job.transition), level: Link::Clearance, ..Links::PLANAR };
     links.approach.plunge_height = job.plunge_height;
     links.approach.helix_min_radius = 2.0;
+    links.approach.ramp_to_depth = job.ramp_to_depth;
     let op = OpParams::Contour {
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(35.0),
@@ -118,9 +124,10 @@ fn path(job: &Job, carried: f64) -> Toolpath {
     };
     h.execute(&world, CreateOperation::new(&world, "C1", TOOL, src, op).expect("create"));
     h.execute(&world, GenerateOperation::new(&world, "C1").expect("generate"));
-    posting::post_setup_unwritten(&world).expect("the job posts");
+    let program = posting::post_setup_unwritten(&world).expect("the job posts").program;
     let e = model::find_by_name(&world, "C1").expect("op");
-    model::toolpath_of(&world, &e).expect("cached path").path.clone()
+    let tp = model::toolpath_of(&world, &e).expect("cached path");
+    (tp.path.clone(), tp.warnings.len(), program)
 }
 
 /// The deepest bite of a feed and of a rapid in the plain box stock, 0.05 mm
@@ -191,5 +198,27 @@ fn the_arc_transition_in_a_hole_cuts_one_stepdown_under_stock_that_no_entry_dive
 fn the_arc_descents_of_a_tool_that_does_not_cut_on_center_cut_one_stepdown() {
     for carried in [0.0, 0.4, 2.0, 4.0] {
         assert_one_stepdown(&NOT_CENTRE, carried, 1e-3);
+    }
+}
+
+/// #9374: a Ramp transition with ramp to depth after an entry of another
+/// kind. The second level went by rapid to the floor of the first one (Z 16),
+/// and the program had that rapid. Verify has no finding before or after: the
+/// rapid ended on the cut floor.
+#[test]
+fn a_ramp_to_depth_after_another_entry_posts_no_rapid_to_the_floor_above() {
+    for entry in [Entry3D::Helix, Entry3D::Plunge, Entry3D::Arc] {
+        let lead = Lead::Perpendicular { length: 3.0 };
+        let job = Job { transition: Entry3D::Ramp, lead, stepdown: 4.0, levels: 3.0, ramp_to_depth: true, ..arc(entry) };
+        for carried in [0.0, 1.0] {
+            let what = format!("{entry:?}, stock +{carried}");
+            let (t, findings, program) = planned(&job, carried);
+            assert_eq!(findings, 0, "{what}: Verify findings");
+            // Each posted rapid with a Z word: over Top Z by the plunge height.
+            let z = |l: &str| l.split_whitespace().find_map(|w| w.strip_prefix('Z')?.parse::<f64>().ok());
+            let rapids: Vec<f64> = program.lines().filter(|l| l.contains("G00 ") && !l.contains("G53")).filter_map(z).collect();
+            assert!(rapids.len() >= 3 && rapids.iter().all(|&z| z >= TOP + 2.0 - 1e-3), "{what}: {rapids:?}; notes {:?}", t.notes);
+            assert_one_stepdown(&job, carried, 0.05);
+        }
     }
 }

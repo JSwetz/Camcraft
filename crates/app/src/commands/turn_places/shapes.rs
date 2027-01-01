@@ -7,7 +7,7 @@ use std::hash::Hasher;
 
 use flecs_ecs::prelude::{Entity, World};
 
-use super::bodies::{Part, can_cut};
+use super::bodies::{Part, Stocks, can_cut};
 use crate::schema::Operation;
 use crate::{model, sketch};
 
@@ -26,7 +26,7 @@ impl Shapes {
             let shape = shape_of(world, &body);
             (body, shape)
         };
-        Self(can_cut(world, op).into_iter().map(shaped).collect())
+        Self(can_cut(world, op, Stocks::All).into_iter().map(shaped).collect())
     }
 
     /// Ask for a review when a body of the copy has another shape here, or is
@@ -38,14 +38,14 @@ impl Shapes {
             (Part::One(old), Part::One(new)) if body == old => shape_of(world, new),
             _ => shape_of(world, body),
         };
-        let first_body = self.0.is_empty() && !can_cut(world, op).is_empty();
+        let first_body = self.0.is_empty() && !can_cut(world, op, Stocks::All).is_empty();
         if (first_body || self.0.iter().any(|(body, shape)| here(body) != *shape)) && !notes.iter().any(|n| n == SHAPE) {
             notes.push(SHAPE.to_owned());
         }
     }
 }
 
-fn shape_of(world: &World, body: &str) -> Option<u64> {
+pub(super) fn shape_of(world: &World, body: &str) -> Option<u64> {
     shape(world, &model::find_by_name(world, body)?)
 }
 

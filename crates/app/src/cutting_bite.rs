@@ -11,7 +11,7 @@
 //!
 //! - the floor: the op's own width (`crate::cutting::engagement`) times
 //!   the deepest column that the op's own moves lower in the grid that the
-//!   operations ahead leave (`rest::prior_plan`, the grid rest machining
+//!   operations ahead leave (`rest::posted_plan`, the grid rest machining
 //!   and verify read), never more than the nominal depth;
 //! - the wall skin that the grid cannot resolve: the thickest stock to
 //!   leave ahead over this op's own, plus one cell, at most the op's own
@@ -22,8 +22,9 @@
 //! the sum stays a ceiling of what the pass removes.
 //!
 //! Every read that fails - nothing cut ahead (the raw stock is the
-//! prior), a grid that cannot be built, a path the column grid refuses -
-//! keeps the nominal ceiling. A refusal never acquits.
+//! prior), a grid that cannot be built, a path the column grid refuses, a
+//! cut ahead that is suppressed and so not in the program (#9847) - keeps
+//! the nominal ceiling. A refusal never acquits.
 
 use flecs_ecs::prelude::World;
 
@@ -134,8 +135,11 @@ pub fn bitten(world: &World, name: &str, op: &crate::schema::Operation, tool: &T
     if !(tool.diameter.is_finite() && tool.diameter > 0.0) || moves.is_empty() {
         return None;
     }
+    if crate::operation::distrusts_carried_prior(world, name, op.setup.as_deref()).unwrap_or(true) {
+        return None;
+    }
     let r = tool.diameter * 0.5;
-    let plan = crate::rest::prior_plan(world, name, op.setup.as_deref(), r).ok()??;
+    let plan = crate::rest::posted_plan(world, name, op.setup.as_deref(), r).ok()??;
     let before = plan.simulate().ok()?;
     let corner = stock_sim::bull_corner(tool).ok()?;
     let atom = SimOp { moves, radius: r, ball: tool.kind == ToolKind::BallNose, cone: None, corner };

@@ -314,3 +314,29 @@ fn post_refusal_summarizes_live_first_traverse_fixture_warning() {
         summary.findings
     );
 }
+
+/// #9729: a holder in stock on a rapid that turns by 180 degrees or more has its own row,
+/// and the row keeps the way out when it holds more than one move.
+#[test]
+fn post_refusal_names_the_clearance_for_a_half_turn() {
+    use camcraft_app::cl::{Move, MoveKind, Toolpath as Path};
+    use camcraft_app::geometry::Point3;
+    let shank = |at| Warning::ShankHit { at, part: false, point: None, short_mm: 0.0 };
+    let warnings = [shank(1), shank(2), shank(3), shank(4)];
+    let state = with_warnings(&[("Contour1", &warnings)]);
+    let at = Point3::new(0.0, 0.0, 50.0);
+    let turn = |x: f64, z: f64| Move { axis: Some([x, 0.0, z]), ..Move::new(MoveKind::Rapid, at, at, None) };
+    let moves = vec![turn(1.0, 0.0), turn(-1.0, 0.0), turn(1.0, 0.0), turn(0.0, 1.0), turn(1.0, 0.0)];
+    model::find_by_name(&state.world, "Contour1")
+        .expect("operation")
+        .entity_view(&state.world)
+        .set(Toolpath::new(Path::new(moves), warnings.to_vec()));
+    let summary = from_refusal(&state.world, &mounted(found("Contour1", &warnings))).expect("findings");
+    assert_eq!(
+        summary.findings,
+        [
+            format!("Contour1: shank/holder collides with uncut stock on moves 1-2 (2 moves) - {}", operation::TWO_WAY_TURN),
+            "Contour1: shank/holder collides with uncut stock on moves 3-4 (2 moves)".to_owned(),
+        ]
+    );
+}

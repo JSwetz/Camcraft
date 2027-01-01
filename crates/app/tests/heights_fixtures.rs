@@ -16,7 +16,7 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::accessory::Accessory;
 use camcraft_app::commands::{
-    AccessoryPlacement, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
+    AccessoryPlacement, AddTool, AlignPartToSetup, ConfirmHang, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
     InsertAccessory, InsertPlate, InsertVise, PlatePlacement, SetStock, TagFixture, VisePlacement,
 };
 use camcraft_app::geometry::{IDENTITY_Q, Point3, cube};
@@ -198,10 +198,17 @@ fn the_collision_check_passes_the_bare_contour_with_the_vise_under_the_part() {
     // The no-vise control of the pin above: at Bottom of Model the
     // contour stops at Z 4, clear of the jaw tops at Z 2, so generate and
     // post agree - the verification gate holds nothing.
+    // The stock stands between the jaws (X and Y 0..55), held by its lowest
+    // 2 mm with nothing under it: the user says so, or the seat holds (#8378).
     let (world, mut h) = default_document();
-    vise_below(&world, &mut h, None);
+    let between = SetStock::new(&world, StockShape::Box { dx: 55.0, dy: 55.0, dz: 11.0 }, at(27.5, 27.5, 0.0));
+    h.execute(&world, between.expect("stock"));
+    let vise = vise_below(&world, &mut h, None);
     let (_, low) = generated(&world, &mut h);
     assert!((low - PART_BOTTOM).abs() < 1e-6, "{low}");
+    let problems = posting::verification_gate(&world);
+    assert!(problems.len() == 1 && problems[0].contains("over its floor"), "only the seat: {problems:?}");
+    h.execute(&world, ConfirmHang::new(&world, &vise).expect("the jaws touch it"));
     let problems = posting::verification_gate(&world);
     assert!(problems.is_empty(), "{problems:?}");
 }

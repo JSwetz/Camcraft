@@ -138,6 +138,11 @@ fields of each rotary: **pivot** and **offset** (three numbers, for example
 that a rotary carries has it. A machine with a rotary also has **Tool-tip
 control (RTCP)**: true when the control keeps the tool tip in place as the
 rotaries turn. An empty field means not stated.
+On a machine with a rotary table under a tilting head, **rollover** of the
+table also sets how the post checks a fixture that stands still. When a move
+turns the table by 180 degrees or more, true checks both ways round, and false
+checks only the posted way. If it is not stated, both ways are checked, unless
+the travel of the table is shorter than a full turn.
 
 The post reads these control and tooling settings from the machine file.
 
@@ -193,7 +198,7 @@ axis is refused at post, and the message names the move and the axis. The
 library also has the
 **Haas VF-2SS YT** (`haas-vf2ssyt.mch`), with -508 to 508 mm of Y travel.
 
-In the browser's View controls, select **Show work envelope** to draw the
+In the bottom bar, open the **Display** menu and its **Show** flyout, and select **Work envelope** to draw the
 active setup's machine travel as an outline. Mount a machine first. The
 outline uses its stated travel and the work origin. A mill's outline
 stands on the table plane (Z = 0) and keeps its full Z travel height,
@@ -203,7 +208,7 @@ these references. Missing travel data
 produces a reason instead of a guessed volume. This is a display aid;
 posting still checks the path against the machine limits.
 
-Below it, select **Show machine** to draw a generated model of the machine
+In the same flyout, select **Machine** to draw a generated model of the machine
 around the part: a block for the table and for each slide, and a cylinder
 for the spindle. The model is made from the travels and the spindle body
 size that the machine file states. Its sizes are loose, and its place
@@ -213,14 +218,16 @@ the Z travel. During a simulation the nose follows the tool, and each
 slide moves by the axis values of the frame. The part stands still in the
 viewport, so the machine moves about it. This version draws 3-axis mills
 only. A machine with a rotary axis, a lathe, or a machine file with no
-part tree or no spindle body size keeps the checkbox disabled, and the
+part tree or no spindle body size keeps the row off, and the
 tooltip names the reason. This is a display aid too; it changes no check
 and no posted program.
 
 Common refusals: `a <kind> operation cannot run on its setup's milling
 machine` (a turning or plasma operation on a mill), `move <i> tilts the
-tool; <machine> states no tilting rotary`, and `move <i> commands <axis>
-<angle> deg, the travel is <lo>..<hi>`.
+tool; <machine> states no tilting rotary`, `move <i>: tilted move turns
+rotary <letter> - the machine file states no axis for it` (a machine with an
+A and a B: state the `axis` of each of the two in the machine file), and
+`move <i> commands <axis> <angle> deg, the travel is <lo>..<hi>`.
 
 ## LinuxCNC 3-axis
 
@@ -271,7 +278,7 @@ without a software version, and the file names no post: choose the post in
 the setup.
 
 Router options stay in the **Milling** workspace; there is no separate
-Router tab. On the Setups page, **Sheet job** groups the sheet size, thickness,
+Router tab. In the Stock group of a setup, under Advanced, **Sheet job** groups the sheet size, thickness,
 Z zero, spoilboard allowance and clamp clearance. The 2D clearing pages
 offer **Corner relief** for dogbone and T-bone reliefs. These controls are
 also offered when no machine is mounted. A plain mill does not offer a

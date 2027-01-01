@@ -1,6 +1,6 @@
 //! #645: the "Show origin names" switch the review asked for on top of
 //! #727. #4494: the switch is in the Settings window's Graphics section;
-//! the browser's View door links there. The checkbox flips the flag through the State
+//! the Browser has no link to it (#9962). The checkbox flips the flag through the State
 //! method that takes the user's choice out to the per-user view file at
 //! once; the flip is view state like the camera - no command on the
 //! queue, nothing on the undo history. The choice survives a restart;
@@ -33,11 +33,16 @@ fn the_names_checkbox_flips_view_state_not_a_command_and_persists() {
     let mut h = shell_harness();
     h.state_mut().state.view_store = Some(file.clone());
     assert!(h.state().state.show_gizmo_names, "on by default, the #727 decision");
-    open_view_menu(&mut h);
-    assert!(h.query_by_label(moved::SHOW_ORIGIN_NAMES).is_none(), "the switch left the View door");
-    h.get_by_label(moved::LINK_ORIGIN_NAMES).click();
+    // The switch is in the Settings window's Graphics section only (no link from the Browser, #9962).
+    let mut rows = Vec::new();
+    for row in crate::egui_app::display_menu::rows_for_tests(&h.state().state, false) {
+        rows.push(row.label.clone());
+        rows.extend(row.children.iter().map(|c| c.label.clone()));
+    }
+    assert!(!rows.iter().any(|l| l == moved::SHOW_ORIGIN_NAMES), "the Display menu has no origin names row: a lasting preference stands in Settings");
+    crate::egui_app::settings_window::open_at(&mut h.state_mut().state, Section::Graphics);
     h.run_steps(4);
-    assert!(h.state().state.settings.open, "the link opens the Settings window");
+    assert!(h.state().state.settings.open, "the Settings window is open");
     assert_eq!(h.state().state.settings.section, Section::Graphics as usize, "on the Graphics section");
     h.get_by_label(moved::SHOW_ORIGIN_NAMES).click();
     h.run();
@@ -54,24 +59,26 @@ fn the_names_checkbox_flips_view_state_not_a_command_and_persists() {
     assert!(view::load(&file).0.show_gizmo_names, "and the file follows");
 }
 
-/// #3377: the Browser axes box must not hide the ground grid (#3322).
+/// #3377: the Display menu's axes row must not hide the ground grid (#3322).
 #[test]
-fn the_browser_axes_checkbox_leaves_the_ground_grid_visible() {
+fn the_axes_row_leaves_the_ground_grid_visible() {
     let mut h = shell_harness();
     h.run();
     assert!(h.state().state.show_world_axes && h.state().state.show_grid);
     assert!(!crate::interact::ground_grid_lines(&h.state().state).is_empty());
 
     open_view_menu(&mut h);
-    h.get_by_label("Show world origin axes").click();
+    h.get_by_label(crate::egui_app::display_menu::SHOW_AXES).scroll_to_me();
+    h.run_steps(8);
+    h.get_by_label(crate::egui_app::display_menu::SHOW_AXES).click();
     h.run_steps(2);
 
     let st = &h.state().state;
-    assert!(!st.show_world_axes, "the Browser checkbox hides the axes");
-    assert!(st.show_grid, "the Browser checkbox leaves Grid on");
+    assert!(!st.show_world_axes, "the Display menu row hides the axes");
+    assert!(st.show_grid, "the Display menu row leaves Grid on");
     assert!(
         !crate::interact::ground_grid_lines(st).is_empty(),
-        "the grid still draws with the Browser axes off"
+        "the grid still draws with the axes off"
     );
 }
 

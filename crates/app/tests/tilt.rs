@@ -667,7 +667,7 @@ fn a_tilted_program_posts_under_a_tilthead_and_refuses_under_a_vmc() {
     let (world, mut history) = build(new_world());
     history.execute(
         &world,
-        LoadMachine::from_file(&world, &asset("3axis-vmc.mch")).expect("mount"),
+        LoadMachine::from_file(&world, &asset("vmc.mch")).expect("mount"),
     );
     let out = tmp("vmc.nc");
     let err = posting::post_setup(&world, &out).expect_err("a 3-axis machine tilts nothing");

@@ -16,14 +16,17 @@ use crate::geo2d::{Loop, Point2, Region};
 
 use super::contour::{ContourParams, Side, contour};
 use super::contour_avoid::contour_avoid;
+use super::contour_keep::{KeepClear, closed_contour_clear};
 use super::face::GenError;
 
-/// The points of one closed chain, with its resolved side and climb.
+/// The points of one closed chain, with its resolved side and climb, and the
+/// other contours that its cut stays clear of (#10214).
 #[derive(Clone, Copy, Debug)]
 pub struct ClosedChain<'a> {
     pub pts: &'a [Point2],
     pub side: Side,
     pub climb: bool,
+    pub keep: KeepClear<'a>,
 }
 
 /// The inputs and the first contour of one closed chain, before its carried top.
@@ -90,6 +93,6 @@ where
     let mut params = cp.clone();
     params.side = chain.side;
     params.climb = chain.climb;
-    let first = closed_contour(&region, &params, avoid);
+    let first = closed_contour_clear(&region, &params, avoid, chain.keep);
     Ok(FirstPass { region, params, first })
 }

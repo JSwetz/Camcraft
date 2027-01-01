@@ -21,7 +21,7 @@ impl State {
         camcraft_app::mcp::SelectionContext {
             pick_mode: Some(pick_mode),
             geometry_picks: self.op_ui.geo.clone(),
-            active_operation: (!self.op_ui.name.is_empty()).then(|| self.op_ui.name.clone()),
+            active_operation: self.open_operation().map(str::to_owned),
             selected_entities: self.selected_names(),
         }
     }

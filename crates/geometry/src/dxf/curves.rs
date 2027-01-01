@@ -82,7 +82,7 @@ impl Curve for Ellipse {
         let dx = -self.major.0 * sin + self.minor.0 * cos;
         let dy = -self.major.1 * sin + self.minor.1 * cos;
         let len = dx.hypot(dy);
-        (len > 0.0 && len.is_finite()).then(|| (dx / len, dy / len))
+        (len > 0.0 && len.is_finite()).then_some((dx / len, dy / len))
     }
 
     fn speed(&self, _: f64, _: f64) -> f64 {

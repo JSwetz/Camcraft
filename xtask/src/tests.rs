@@ -92,9 +92,9 @@ fn slow_list_is_pinned() {
 }
 
 #[test]
-fn manifest_or_shared_crate_falls_back_to_batch() {
+fn a_manifest_falls_back_to_batch() {
     let fx = fixture();
-    for f in ["Cargo.toml", "Cargo.lock", ".cargo/config.toml", "crates/geometry/src/a.rs", "crates/cl/x"] {
+    for f in ["Cargo.toml", "Cargo.lock", ".cargo/config.toml", "rust-toolchain.toml", "crates/geometry/Cargo.toml", "crates/cl/build.rs", "crates/cl/x"] {
         assert_eq!(quick_plan(&fx.0, &[f], &[], &[], false), Quick::Batch(f.into()), "{f}");
     }
 }

@@ -5,7 +5,8 @@
 //! band can go under the top of its stock is salted: its lowest level plus
 //! the height of that band over the tip is under the top. A tool with an
 //! imported body is read from its flutes up. An op with no known bottom or
-//! top is salted, and so is each tilted or multi-axis op with a wide band. A Drill (its cycle law reads the depth), and each kind
+//! top is salted, and so is each tilted or multi-axis op with a wide band, and
+//! each op with one on a round bar that its setup takes (#9920). A Drill (its cycle law reads the depth), and each kind
 //! that the law does not judge, keep their stamp.
 //! Provenance: our own staleness design (`stamp`, the #3704 law, the #8959
 //! pattern); no vendor material.
@@ -18,17 +19,23 @@ use super::{OpParams, SrcRef};
 use crate::model;
 use crate::verify::{Cutter, Mode};
 
-/// The height over the tip where the lowest band wider than the cutter of
-/// `tool_name` starts. `None`: no such band, or no such tool.
-fn lowest_wide_band(world: &World, tool_name: &str) -> Option<f64> {
+/// The height over the tip where the lowest band of `tool_name` starts whose
+/// radius `which` takes against that of the cutter. The bands are those that
+/// the laws read: the stated ones, and the drawn neck of the tool (#852) that
+/// stands in for its shank. The cutter is the stated one, and the one that the
+/// op plans with (a Face takes its widest sweep, #8826). In doubt a band
+/// counts. `None`: no such band, or no such tool.
+fn lowest_band(world: &World, tool_name: &str, params: &OpParams, which: fn(f64, f64) -> bool) -> Option<f64> {
     let entity = model::find_by_name(world, tool_name)?;
     let tool = model::tool_of(world, &entity)?;
     if crate::tool_body::body_of(world, &entity).is_some() {
         return Some(tool.flute_len);
     }
     let cutter = Cutter::of(&tool);
-    let bands = cutter.shank_bands().into_iter().chain(cutter.holder_bands());
-    bands.filter(|b| b.2 > 0.0 && b.1 > cutter.radius).map(|b| b.0).reduce(f64::min)
+    let neck = crate::tool_cutter::neck_of(world, &entity, &tool);
+    let planned = super::planned_tool(tool, params).geom().radius;
+    let bands = cutter.shank_bands().into_iter().chain(cutter.holder_bands()).chain(neck.iter().map(|b| (b.above, b.r, b.len)));
+    bands.filter(|b| b.2 > 0.0 && b.1 > 0.0 && (which(b.1, cutter.radius) || which(b.1, planned))).map(|b| b.0).reduce(f64::min)
 }
 
 /// How far under the stated bottom the tip goes: the run past a through
@@ -44,19 +51,31 @@ fn run_past_bottom(params: &OpParams) -> Option<f64> {
     }
 }
 
-/// Whether this op can hold a feed that #9000 judges again.
-fn applies(world: &World, tool_name: &str, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> bool {
-    let judged = !matches!(
+/// Whether the laws judge the shank and the holder of this kind on a feed. A
+/// Trace and an Engrave have their own condition ([`super::stamp_9814`]).
+pub(in crate::operation) fn judged(params: &OpParams) -> bool {
+    !matches!(
         params.kind().info().mode,
         Mode::Undercut | Mode::Engrave | Mode::Carve | Mode::Radial | Mode::Rotary | Mode::Revolve
-    );
-    if !judged || matches!(params, OpParams::Drill { .. }) {
-        return false;
-    }
-    let Some(above) = lowest_wide_band(world, tool_name) else { return false };
+    ) && !matches!(params, OpParams::Drill { .. })
+}
+
+/// Whether a feed of this op can take a band that `which` picks ([`lowest_band`])
+/// under the top of its stock.
+pub(in crate::operation) fn enters(world: &World, tool_name: &str, setup: Option<&str>, src: &SrcRef, params: &OpParams, which: fn(f64, f64) -> bool) -> bool {
+    judged(params) && under_the_top(world, tool_name, setup, src, params, which)
+}
+
+/// [`enters`] for a kind that the caller knows the laws judge (#9814).
+pub(in crate::operation) fn under_the_top(world: &World, tool_name: &str, setup: Option<&str>, src: &SrcRef, params: &OpParams, which: fn(f64, f64) -> bool) -> bool {
+    let Some(above) = lowest_band(world, tool_name, params, which) else { return false };
     // A tilted op's heights are in a different frame, and a multi-axis op
     // leans: the rim of its band dips under the height it has upright.
     if params.tilt().is_some() || params.kind().info().section == super::Section::MultiAxis {
+        return true;
+    }
+    // `judged_top` reads the mesh of a round, and the laws its true top (#9920).
+    if super::stamp_9814::on_a_carried_round(world, setup) {
         return true;
     }
     let bottom = super::resolve_params(world, setup, Some(src), params).ok().and_then(|h| h.bottom);
@@ -66,9 +85,14 @@ fn applies(world: &World, tool_name: &str, setup: Option<&str>, src: &SrcRef, pa
     }
 }
 
-/// Write the salt into `h` where [`applies`] holds.
+/// Whether the tool has a shank, a neck or a holder that a law can read (#9822).
+pub(in crate::operation) fn has_band(world: &World, tool_name: &str, params: &OpParams) -> bool {
+    lowest_band(world, tool_name, params, |_, _| true).is_some()
+}
+
+/// Write the salt into `h` where a band wider than the cutter [`enters`] the stock.
 pub(in crate::operation) fn write(world: &World, tool_name: &str, setup: Option<&str>, src: &SrcRef, params: &OpParams, h: &mut std::hash::DefaultHasher) {
-    if !skip_salt() && applies(world, tool_name, setup, src, params) {
+    if !skip_salt() && enters(world, tool_name, setup, src, params, |band, cutter| band > cutter) {
         h.write(b"wide-band-open-stock-9000");
     }
 }
@@ -197,3 +221,7 @@ mod tests {
         assert!(src.contains("stamp_9000::write(world, tool_name, setup, src, params, &mut h)"));
     }
 }
+
+#[cfg(test)]
+#[path = "stamp_9920_tests.rs"]
+mod carried_round_tests;

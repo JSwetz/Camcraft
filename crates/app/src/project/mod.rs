@@ -125,6 +125,10 @@ pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
 mod ramp_limit_version;
 pub use ramp_limit_version::RAMP_LIMIT_PROJECT_VERSION;
 mod max_chip_load_version;
+mod open_feeds_version;
+pub use open_feeds_version::OPEN_FEEDS_PROJECT_VERSION;
+mod skipped_hatch_version;
+pub use skipped_hatch_version::SKIPPED_HATCH_PROJECT_VERSION;
 mod proposed_stock_version;
 pub use proposed_stock_version::PROPOSED_STOCK_PROJECT_VERSION;
 pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
@@ -139,6 +143,9 @@ pub use deep_peck_version::DEEP_PECK_PROJECT_VERSION;
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;
+// #8281: a WCS origin anchored on a stock point.
+mod wcs_stock_anchor_dto;
+pub use wcs_stock_anchor_dto::WcsStockAnchorDto;
 pub use wcs_flip_dto::WcsFlipDto;
 pub use post_source_dto::PostDto;
 pub use pick_dto::*;
@@ -258,6 +265,7 @@ pub use wire::*;
 mod save;
 pub use save::{save, save_text};
 mod cache_codec;
+mod cache_load;
 // #3609: a project open read-only refuses a save over its own file.
 mod read_only;
 pub use read_only::refuse_read_only_save;
@@ -287,7 +295,8 @@ mod feed_start_settle;
 mod fidelity_migrate;
 mod pocket_adaptive_migrate;
 use apply::*;
-// #813: the load note for a machine embedded before #804.
+// The load notes for an embedded machine: before #804 (#813), and with no highest spindle speed (#9770).
+mod spindle_limit_note;
 mod swing_note;
 // #902: the v59 -> v60 rung - the document's unit is the program's.
 mod units_migrate;
@@ -315,6 +324,7 @@ pub use setup_options_dto::SetupPostOptionsDto;
 // #316: setup links (v56), checked before any world write.
 mod setup_links;
 mod part_in_spindle_wire;
+pub(crate) use part_in_spindle_wire::PARAMS_STEPS;
 // #368: a tool's modelled body on file (v57).
 mod tool_body_wire;
 pub use tool_body_wire::{body_to_dto, stated_body, HolderRefDto, ToolBodyDto};

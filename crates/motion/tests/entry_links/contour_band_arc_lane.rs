@@ -295,3 +295,58 @@ fn the_entry_arc_of_a_later_band_steps_down_with_another_transition() {
         }
     }
 }
+
+/// #9114: the first entry rapid of a tilted frame reads the stock's own top.
+/// It stopped at Top + the plunge height before, inside a stock that stands
+/// higher, and the post was refused. The row that posts today (stock Z 27,
+/// the plunge height over Top) moves its stop up: the one law stops it at the
+/// stock cap plus the plunge height, Z 29, where the old law stopped at Top
+/// plus the plunge height, Z 27.
+#[test]
+fn the_first_entry_rapid_of_a_tilted_frame_ends_over_the_stock() {
+    for stock in [27.0, 30.0, 35.0] {
+        let mut p = params(Entry3D::Plunge, None);
+        (p.clearance_z, p.retract_z) = (stock + 10.0, stock + 5.0);
+        p.links.approach.stock_top = Some(stock);
+        p.links.approach.plunge_height = 2.0;
+        p.links.approach.rapid_at_stock_cap = true;
+        for (word, t) in paths(10.0, 22.0, &p) {
+            let label = format!("{word} tilted stock Z{stock}");
+            let plunge = t.moves.iter().position(|m| m.kind == MoveKind::Plunge);
+            let stop = plunge.and_then(|i| t.moves[..i].iter().rev().find(|m| m.kind == MoveKind::Rapid)).map(|m| m.to.z);
+            let Some(stop) = stop else {
+                panic!("{label}: no entry rapid before the first plunge; notes {:?}", t.notes);
+            };
+            assert!(stop >= stock - 1e-6, "{label}: the rapid ends at Z{stop:.3}, under the stock at Z{stock:.3}; notes {:?}", t.notes);
+        }
+    }
+}
+
+/// #9114 review: the ring-to-ring dive of a tilted frame goes through
+/// `plunge_contour_auto`, and its rapid stops over the stock cap plus the
+/// plunge height - the one law of the entry rapid (#9114). The stock stands
+/// over Top by more than the plunge height, so the old reading (Top + the
+/// plunge height, Z 27) ends inside the stock: without the law in the dive
+/// this row is red.
+#[test]
+fn the_ring_to_ring_dive_of_a_tilted_frame_ends_over_the_stock() {
+    for stock in [30.0, 35.0] {
+        let mut p = params(Entry3D::Plunge, None);
+        (p.clearance_z, p.retract_z) = (stock + 10.0, stock + 5.0);
+        p.links.approach.stock_top = Some(stock);
+        p.links.approach.plunge_height = 2.0;
+        p.links.approach.rapid_at_stock_cap = true;
+        for (word, t) in paths(10.0, 22.0, &p) {
+            let label = format!("{word} tilted stock Z{stock}, ring-to-ring");
+            let plunges: Vec<usize> = t.moves.iter().enumerate().filter(|(_, m)| m.kind == MoveKind::Plunge).map(|(i, _)| i).collect();
+            assert!(plunges.len() >= 2, "{label}: no ring-to-ring dive; notes {:?}", t.notes);
+            for &i in &plunges[1..] {
+                let stop = t.moves[..i].iter().rev().find(|m| m.kind == MoveKind::Rapid).map(|m| m.to.z);
+                let Some(stop) = stop else {
+                    panic!("{label}: no rapid before the ring dive; notes {:?}", t.notes);
+                };
+                assert!(stop >= stock - 1e-6, "{label}: the ring dive's rapid ends at Z{stop:.3}, under the stock at Z{stock:.3}; notes {:?}", t.notes);
+            }
+        }
+    }
+}

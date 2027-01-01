@@ -138,7 +138,7 @@ fn the_docked_lists_keep_their_last_columns_in_the_window() {
     let _g = snapshot_guard();
     let mut h = Harness::builder().with_size(egui::Vec2::new(1440.0, 900.0)).build_ui_state(frame, ShellUi::seeded());
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(3);
     let win = library_window(&h).rect();
     let state = library_window(&h).get_by_role_and_label(Role::Button, "State").rect();

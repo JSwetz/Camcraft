@@ -236,7 +236,6 @@ const PAGES: &[Page<State>] = &[
         s.set_import_tool_holders(true);
         super::settings_moved::set_regenerate_linked(s, false);
         super::settings_planner::set_debug_v2_paths(s, false);
-        super::settings_planner::set_debug_op_graph(s, false);
     }),
     page(Section::Ai, "prefs_ai", |ui, s| settings_page(ui, |ui| super::settings_moved::ai(ui, s)), |s| {
         super::settings_moved::set_offline_only(s, false);
@@ -296,7 +295,7 @@ fn appearance(ui: &mut Ui, state: &mut State) {
     });
     language_row(ui, state);
     ui_scale_row(ui, state);
-    reopen_last_project_row(ui, state); super::panes::machine_type_row(ui, state); // D32, slice 43c
+    reopen_last_project_row(ui, state);
     if let Some((_, cmd)) = chose_theme.and_then(|k| options.into_iter().nth(k)) {
         state.settings_pick(cmd);
     }

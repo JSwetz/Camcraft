@@ -121,10 +121,10 @@ fn the_lead_edits_the_stamp_and_off_adds_nothing() {
     let (off, on) = (stamp(&world_with(RotaryLead::None)), stamp(&world_with(RotaryLead::Tangential { radius: 0.5 })));
     assert!(off.is_some() && on.is_some(), "both ops stamp");
     // The lead off adds no byte: the stamp is main's own for this op
-    // (retaken on main c25314ad66 for #7207's `lost_salt`), so no saved Rotary
+    // (retaken for the salt of #9852: this bar is a declared round), so no saved Rotary
     // Flow op reads as stale once this lands. A toolchain bump that
     // moves `DefaultHasher` moves this literal too: retake it on main.
-    assert_eq!(off, Some(GenStamp(0x13dd_ab9a_ed71_b608)), "the lead-off stamp moved: {off:x?}");
+    assert_eq!(off, Some(GenStamp(0xdde6_9fb5_1305_a253)), "the lead-off stamp moved: {off:x?}");
     assert_ne!(off, on, "a lead edit regenerates");
     assert_ne!(stamp(&world_with(RotaryLead::Tangential { radius: 0.75 })), on, "the radius is in the stamp");
 }

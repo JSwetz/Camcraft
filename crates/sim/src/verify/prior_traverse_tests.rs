@@ -135,7 +135,7 @@ fn off_grid_part_keeps_conviction_in_every_prior_traverse_mode() {
     }
     let dex = faced(10.0, 100.0);
     let modes =
-        [Mode::Area, Mode::Boundary, Mode::Engrave, Mode::Carve, Mode::Cone, Mode::Envelope, Mode::Undercut];
+        [Mode::Area, Mode::Boundary, Mode::Engrave, Mode::Mark, Mode::Carve, Mode::Cone, Mode::Envelope, Mode::Undercut];
     for mode in modes {
         let mut w = vec![Warning::RapidInStock { at: 0 }];
         acquit_traverses_by_prior(&path, mode, &Columns::of_grid(&dex), &cx(&part, 8.0), &mut w);

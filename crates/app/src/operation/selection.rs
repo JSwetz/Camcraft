@@ -354,6 +354,7 @@ pub(super) fn selection_region(
     items: &[GeoSel],
     params: &OpParams,
     area: &AreaControls,
+    tool: &str,
 ) -> Result<Region, GenError> {
     let (loops, _) = selection_geometry(world, setup, items, params)?;
     if loops.is_empty() {
@@ -372,7 +373,7 @@ pub(super) fn selection_region(
         _ => Region::new(loops)?,
     };
     // #9193: a V-Carve pick on the stock reads the parts that stand in it.
-    super::vcarve_op::stock::check_picks(world, setup, items, params, &region)?;
+    super::vcarve_op::stock::check_picks(world, setup, items, params, &region, tool)?;
     // The area controls run after this, at the seam's call sites (the
     // job collector, the preview) - they need the tool and the stock.
     Ok(region)

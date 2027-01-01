@@ -95,6 +95,12 @@ fn an_overload_is_refused_with_its_load_and_place() {
     assert!(e.contains(" Z-2.000,"), "the place: {e}");
 }
 
+/// [`params`] with a wide helix and a large load: the spiral has few turns, so
+/// that the load of the path is read in a short time (#9506).
+fn few_turns() -> PocketParams {
+    PocketParams { helix_radius: 2.5, optimal_load: 0.45, ..params() }
+}
+
 /// A stadium: straight walls at Y +-`r` from X -`half` to `half`, joined by
 /// half circles of radius `r` about (+-`half`, 0), counter-clockwise.
 pub(super) fn stadium(half: f64, r: f64) -> Ring {
@@ -116,9 +122,9 @@ pub(super) fn stadium(half: f64, r: f64) -> Ring {
 /// move leaves the reach of a tool inside the walls.
 #[test]
 fn a_pocket_with_straight_walls_is_planned_with_line_moves_on_its_walls() {
-    let (half, rad, r) = (8.0, 10.0, 3.0);
+    let (half, rad, r) = (5.5, 8.0, 3.0);
     let walls = Region::new(vec![stadium(half, rad)]).expect("region");
-    let path = adaptive_v2(&params(), AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("planned");
+    let path = adaptive_v2(&few_turns(), AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("planned");
     let feeds = || path.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Feed);
     // The wall line at Y +-(rad - r), within the fit tolerance of the lap
     // polyline: one G1 move along it, longer than 10 mm.
@@ -145,11 +151,11 @@ fn circle(x: f64, r: f64) -> Ring {
 #[test]
 fn two_outlines_are_planned_one_after_the_other() {
     // Two levels, so that the order of the outlines and the levels shows.
-    let p = PocketParams { stepdown: 1.0, ..params() };
-    let walls = Region::new(vec![circle(-12.0, 8.0), circle(12.0, 8.0)]).expect("region");
+    let p = PocketParams { stepdown: 1.0, optimal_load: 0.4, ..few_turns() };
+    let walls = Region::new(vec![circle(-12.0, 7.0), circle(12.0, 7.0)]).expect("region");
     let path = adaptive_v2(&p, AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("planned");
     let one = |x: f64| {
-        let walls = Region::new(vec![circle(x, 8.0)]).expect("region");
+        let walls = Region::new(vec![circle(x, 7.0)]).expect("region");
         adaptive_v2(&p, AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("one outline")
     };
     let (left, right) = (one(-12.0), one(12.0));
@@ -165,7 +171,7 @@ fn two_outlines_are_planned_one_after_the_other() {
     }
     // An outline that the recipe refuses names its place in the job: its
     // level and its outline, not its index among the levels of all outlines.
-    let walls = Region::new(vec![circle(-12.0, 8.0), circle(12.0, 2.0)]).expect("region");
+    let walls = Region::new(vec![circle(-12.0, 7.0), circle(12.0, 2.0)]).expect("region");
     let e = adaptive_v2(&p, AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect_err("too small for the tool").to_string();
     assert!(e.contains("is refused: at Z-1.000, in outline 2 of 2, "), "{e}");
     let walls = Region::new(vec![circle(20.0, 2.0)]).expect("region");
@@ -229,7 +235,7 @@ fn a_faceted_ellipse_is_planned_with_one_line_move_per_chord_and_no_gouge() {
             Point2::new(x * rot.cos() - y * rot.sin(), x * rot.sin() + y * rot.cos())
         })
         .collect();
-    let p = PocketParams { tool_diameter: 8.73, stepover: 2.13, bottom_z: -3.72, stepdown: 1.92, helix_radius: 1.30, optimal_load: 0.21, ..params() };
+    let p = PocketParams { tool_diameter: 8.73, stepover: 2.13, bottom_z: -3.72, stepdown: 1.92, helix_radius: 4.0, ..params() };
     let walls = Region::new(vec![Ring::new(pts.clone()).expect("ellipse")]).expect("region");
     let path = adaptive_v2(&p, AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("planned");
     let feeds = || path.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Feed);
@@ -272,11 +278,11 @@ fn a_faceted_ellipse_is_planned_with_one_line_move_per_chord_and_no_gouge() {
 #[test]
 fn two_stadium_outlines_are_planned_each_with_line_moves_on_its_walls() {
     let moved = |dy: f64| {
-        let s = stadium(8.0, 10.0);
+        let s = stadium(5.5, 8.0);
         Ring::new(s.points().iter().map(|q| Point2::new(q.x, q.y + dy)).collect()).expect("stadium")
     };
-    let walls = Region::new(vec![moved(-14.0), moved(14.0)]).expect("region");
-    let path = adaptive_v2(&params(), AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("planned");
+    let walls = Region::new(vec![moved(-12.0), moved(12.0)]).expect("region");
+    let path = adaptive_v2(&few_turns(), AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("planned");
     let long_lines = |low: bool| {
         path.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Feed && m.arc.is_none() && (m.to.x - m.from.x).abs() > 10.0 && (m.to.y < 0.0) == low).count()
     };

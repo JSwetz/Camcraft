@@ -22,31 +22,49 @@ const PIECE: usize = 40;
 /// The largest contact angle (deg) of the cuts of `path` after its entries,
 /// and its place.
 pub(super) fn load(areas: &Areas, walls: &Region, path: &Toolpath) -> Result<(f64, Point2), GenError> {
-    let (deg, at) = largest(walls, path, areas.r);
+    let (deg, at) = largest(walls, path, areas.r)?;
     if !deg.is_finite() {
         return Err(refuse("is refused: the contact angle of its moves cannot be read"));
     }
     Ok((deg, at))
 }
 
-/// [`covers`] at each floor of `zs`: the last gate before a path is given out.
-pub(super) fn proved(areas: &Areas, path: &Toolpath, zs: &[f64]) -> Result<(), GenError> {
+/// [`within`] below `top` and [`covers`] at each floor of `zs`: the last gate
+/// before a path is given out.
+pub(super) fn proved(areas: &Areas, path: &Toolpath, zs: &[f64], top: f64) -> Result<(), GenError> {
+    within(areas, path, top)?;
     zs.iter().try_for_each(|&z| {
         crate::cancel::check_inner()?;
         covers(areas, path, z)
     })
 }
 
-/// Refuses a level at `z` with a move that cuts a wall or an island, with a
-/// plunge into material that still stands, or that leaves material where the
-/// tool can reach. Only a feed on the floor cuts.
+/// Refuses a path with a move below `top` that goes into a wall or an island,
+/// at each height and for a rapid too. Each piece is read along its whole
+/// length: its two ends say nothing about an island between them (#8874).
+pub(super) fn within(areas: &Areas, path: &Toolpath, top: f64) -> Result<(), GenError> {
+    let may = geometry(areas.finish.offset_fine(CUT_TOLERANCE, CHORD))?;
+    for m in path.moves.iter().filter(|m| m.from.z.min(m.to.z) < top - 1e-6) {
+        crate::cancel::check_inner()?;
+        for (a, b) in m.segments3(CHORD) {
+            let (pa, pb) = (Point2::new(a.x, a.y), Point2::new(b.x, b.y));
+            let clear = may.contains(pa) && may.contains(pb) && (pa == pb || geometry(may.clip_polyline(&[pa, pb], false))?.is_empty());
+            if !clear {
+                return Err(refuse(&format!("is refused: a move at X{:.3} Y{:.3} would cut into a wall or an island", pb.x, pb.y)));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Refuses a level at `z` with a plunge into material that still stands, or
+/// that leaves material where the tool can reach. Only a feed on the floor
+/// cuts.
 pub(super) fn covers(areas: &Areas, path: &Toolpath, z: f64) -> Result<(), GenError> {
     let r = areas.r;
-    let may = geometry(areas.finish.offset_fine(CUT_TOLERANCE, CHORD))?;
     let mut rest = geometry(areas.finish.offset_fine(r - CUT_TOLERANCE, CHORD))?;
     let mut walk: Vec<Point2> = Vec::new();
     let on = |q: f64| (q - z).abs() < 1e-6;
-    let low = |q: f64| q < z + 1e-6;
     for m in &path.moves {
         let feed = m.kind != MoveKind::Rapid;
         if feed && on(m.to.z) && !on(m.from.z) && m.arc.is_none() {
@@ -59,9 +77,6 @@ pub(super) fn covers(areas: &Areas, path: &Toolpath, z: f64) -> Result<(), GenEr
         }
         for (a, b) in m.segments3(CHORD) {
             let (pa, pb) = (Point2::new(a.x, a.y), Point2::new(b.x, b.y));
-            if (low(a.z) || low(b.z)) && !(may.contains(pa) && may.contains(pb)) {
-                return Err(refuse(&format!("is refused: a move at X{:.3} Y{:.3} would cut into a wall or an island", pb.x, pb.y)));
-            }
             if !(feed && on(a.z) && on(b.z)) {
                 cut(&mut rest, &mut walk, r)?;
                 continue;

@@ -29,6 +29,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::geometry::{Aabb, Point3, Triangle, quat_conjugate, quat_rotate_point};
 use crate::schema::Location;
+use crate::vise::ViseParams;
+use crate::vise_grip;
 
 pub use camcraft_sim::chuck::{ColletChuck, JawChuck};
 
@@ -181,7 +183,7 @@ impl Accessory {
                 d("height", "Height", height),
                 d("thickness", "Thickness", thickness),
                 d("length", "Length", length),
-                d("spacing", "Spacing (gap between them)", spacing),
+                d("spacing", "Gap (spacing)", spacing),
             ],
             Self::Block { length, width, height } => {
                 vec![d("length", "Length", length), d("width", "Width", width), d("height", "Height", height)]
@@ -344,22 +346,15 @@ pub struct ParallelsFit {
     pub parallels: Location,
 }
 
-/// Fit parallels `thickness` thick under stock box `stock` inside the
-/// vise standing at `pose`, `jaw_height` tall and `opening` open, so the
-/// stock's top stands `above` over the jaws: the parallels' height is the
-/// jaw height plus `above` less the stock's height (all along the vise's
-/// own z), the vise drops so its floor is that far under the stock, and
-/// the pair stands on the floor against both jaws. Refused by name when
-/// the stock already stands that high, or two parallels do not fit in
-/// the opening.
-pub fn fit_parallels(
-    pose: &Location,
-    jaw_height: f64,
-    opening: f64,
-    stock: &Aabb,
-    thickness: f64,
-    above: f64,
-) -> Result<ParallelsFit, String> {
+/// Fit parallels `thickness` thick under stock box `stock` inside `vise`
+/// standing at `pose`, so the stock's top stands `above` over the jaws: the
+/// parallels' height is the jaw height plus `above` less the stock's height
+/// (all along the vise's own z), the vise drops so its floor is that far
+/// under the stock, and the pair stands on the floor against both jaws, where
+/// `vise_grip::jaws` has them. Refused by name when the stock already stands
+/// that high, or two parallels do not fit in the opening.
+pub fn fit_parallels(pose: &Location, vise: &ViseParams, stock: &Aabb, thickness: f64, above: f64) -> Result<ParallelsFit, String> {
+    let (jaw_height, opening, jaws) = (vise.jaw_height, vise.opening, vise_grip::jaws(vise));
     if !above.is_finite() || above < 0.0 {
         return Err(format!("the stock's height over the jaws must be zero or more (got {above} mm)"));
     }
@@ -394,7 +389,7 @@ pub fn fit_parallels(
     }
     let drop = quat_rotate_point(pose.rot, Point3::new(0.0, 0.0, lo - height));
     let vise = Location { pos: Point3::new(pose.pos.x + drop.x, pose.pos.y + drop.y, pose.pos.z + drop.z), rot: pose.rot };
-    let mid = quat_rotate_point(pose.rot, Point3::new(0.0, -0.5 * opening, 0.0));
+    let mid = quat_rotate_point(pose.rot, Point3::new(0.0, 0.5 * (jaws.0 + jaws.1), 0.0));
     let parallels = Location { pos: Point3::new(vise.pos.x + mid.x, vise.pos.y + mid.y, vise.pos.z + mid.z), rot: pose.rot };
     Ok(ParallelsFit { height, spacing, vise, parallels })
 }

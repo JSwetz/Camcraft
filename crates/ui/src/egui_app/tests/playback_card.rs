@@ -185,7 +185,7 @@ fn the_issues_card_is_a_pill_while_a_simulation_runs() {
 #[test]
 fn the_lines_about_the_run_stay_over_the_view() {
     let mut h = armed(Vec2::new(1280.0, 720.0));
-    h.get_by_label("Hide Stock").click();
+    operation_context_menu::from_setup_menu(&mut h, "Stock and work zero", "Hide stock");
     h.run_steps(2);
     let note = h.get_by_label(crate::play_precalc::STOCK_HIDDEN_NOTE).rect();
     let view = view_of(&h);

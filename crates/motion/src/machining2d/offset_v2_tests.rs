@@ -69,3 +69,28 @@ fn each_refusal_names_2d_offset_and_never_the_pocket() {
     assert!(offset_v2_settings(&params(), &relief));
     assert!(!offset_v2_settings(&PocketParams { climb: false, ..params() }, &relief));
 }
+
+/// Review of #8793: a 2D Offset has no strategy to choose and is no pocket, so
+/// a hint of the shared rings must be one that its user can follow.
+#[test]
+fn no_text_of_a_2d_offset_speaks_of_a_pocket_or_a_strategy() {
+    let relief = CornerRelief::default();
+    let box_of = |x: f64, y: f64, s: f64| Loop::new([(0.0, 0.0), (s, 0.0), (s, s), (0.0, s)].iter().map(|(a, b)| Point2::new(x + a, y + b)).collect()).expect("loop");
+    let square = Region::new(vec![box_of(0.0, 0.0, 40.0)]).expect("region");
+    let two = Region::new(vec![box_of(0.0, 0.0, 40.0), box_of(60.0, 0.0, 40.0)]).expect("region");
+    let clean = |t: &str| !t.to_lowercase().contains("pocket") && !t.contains("strategy");
+    for (walls, p, want) in [
+        (&square, params(), V2_OFFSET),
+        (&two, params(), "use the old planner"),
+        (&round(), PocketParams { stock_to_leave: 15.5, ..params() }, "fills the area"),
+    ] {
+        let text = offset_v2(&p, walls, &relief).expect_err(want).to_string();
+        assert!(text.contains(want) && clean(&text), "{text}");
+    }
+    for hint in ["use a smaller step, or let the planner take the next strategy", "open the pocket with a helix, or let the planner take the next strategy (zigzag rows)"] {
+        let text = in_words(hint);
+        assert!(clean(&text) && text.ends_with("or use the old planner"), "{text}");
+    }
+    let path = offset_v2(&params(), &round(), &relief).expect("plans");
+    assert!(path.notes.iter().all(|n| clean(n)), "{:?}", path.notes);
+}

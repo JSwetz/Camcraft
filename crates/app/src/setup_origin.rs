@@ -49,7 +49,7 @@ pub fn origin_words_with(world: &World, ctx: Option<&str>, found: &crate::stock_
                 w
             }
         }
-        crate::stock_corner::Read::NoStock => match setup_align::solid_aabb_in(world, ctx) {
+        crate::stock_corner::Read::NoStock => match setup_align::part_aabb_in(world, ctx) {
             Some(b) => words_on(pos, &b, "model", len),
             None => "no stock or model to place it against".to_owned(),
         },

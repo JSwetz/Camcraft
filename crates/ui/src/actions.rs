@@ -9,9 +9,11 @@
 //! these. Enabling/disabling stays with the surface (it knows what the
 //! user can act on), but the effect lives here exactly once.
 
-use crate::operations::quick_params;
-use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
+use crate::state::{CommandKind, State, UiTarget};
 use crate::viewport::ProjectionMode;
+
+mod new_operation;
+pub(crate) use new_operation::add_operation_with;
 
 /// File menu: ask for a mesh to import (the dialog itself runs in
 /// `State::run`, never mid-frame).
@@ -47,7 +49,9 @@ pub(crate) fn save_project_as(state: &mut State) {
 /// the path; the gate itself - generated, fresh, warning-free or refused
 /// by name - lives once in the app layer (camcraft_app::posting).
 pub(crate) fn post_program(state: &mut State) {
-    state.pending.push_back(CommandKind::PostProgramDialog);
+    if state.apply_open_page("not posted") {
+        state.pending.push_back(CommandKind::PostProgramDialog);
+    }
 }
 
 /// Close the app through the same queue as everything else (the window
@@ -75,7 +79,7 @@ pub(crate) fn redo(state: &mut State) {
 }
 
 pub(crate) fn delete_selected(state: &mut State) {
-    state.pending.push_back(CommandKind::DeleteSelected);
+    state.queue_delete_of_picks();
 }
 
 pub(crate) fn copy_operation(state: &mut State, name: &str) {
@@ -285,44 +289,10 @@ pub(crate) fn toggle_projection(state: &mut State) {
     };
 }
 
-/// Point the context panes at `t`. Pure view state: the panes read it through
-/// `State::pane_target`, which validates it each frame. A surface that also changes
-/// what the world highlights (tree nodes, viewport picks) pushes a `Select`.
+/// The user goes to `t`: its page, its mark in the Browser and what Delete acts on, in
+/// one step (`State::show`).
 pub(crate) fn target(state: &mut State, t: UiTarget) {
-    // Leaving the page by a click, a key or a screen reader while a number is
-    // typed: the field ends first, so that the page applies it as it leaves.
-    if state.pane_target() != t {
-        let again = t.clone();
-        if state.hold_for_typing(move |s| target(s, again)) {
-            return;
-        }
-    }
-    // A browser retarget changes the geometric subject. A held preview
-    // belongs to its press-time target, so it never follows the new row.
-    crate::move_drag::cancel(state);
-    crate::turn_drag::cancel(state);
-    // #6571: the Post node opens the Post process window.
-    if state.post_node_opens_window(&t) {
-        return;
-    }
-    if state.machine_node_opens_window(&t) {
-        return;
-    }
-    if let UiTarget::Tool(name) = &t {
-        // #3892: the empty name is the tool library: every door opens its window.
-        if name.is_empty() {
-            state.open_tool_library();
-            return;
-        }
-        if state.tool_shape_editor.is_some() {
-            state.close_tool_shape_editor();
-        }
-        state.layout_request = Some(LayoutRequest::Show(Panel::Properties));
-    }
-    if matches!(&t, UiTarget::ModelGroup(_)) {
-        state.layout_request = Some(LayoutRequest::Show(Panel::Properties));
-    }
-    state.ui_target = t;
+    state.show(t);
 }
 
 /// #2397, flow v2 slice 36b: start a numbered draft of a new tool in the tool
@@ -374,38 +344,7 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
         *state.status = String::from("cannot add an operation: no tool in the document");
         return;
     };
-    let label = camcraft_app::operation::KindInfo::ALL
-        .get(kind)
-        .map_or("Operation", |k| k.label);
-    let Some(name) = state.next_operation_name(label) else {
-        *state.status = format!("cannot add an operation: no free name for {label}");
-        return;
-    };
-    let mut params = quick_params(kind);
-    // #6882: the one seed chain and the one wire condition seed, through
-    // the app's doors - MCP `add_operation` applies the same two, so both
-    // doors give the same operation for the same request. (#535 / #2011:
-    // a quick-add wire contour picks the first condition compatible with
-    // its mounted wire tool, falling back to the first stated condition so
-    // the command refuses with a helpful message if none match; M11.3,
-    // #3475, #1531 and #890: each seed acts only on the kinds it speaks
-    // to.)
-    if let Some(t) = camcraft_app::model::find_by_name(&state.world, &tool)
-        .and_then(|e| camcraft_app::model::tool_of(&state.world, &e))
-    {
-        camcraft_app::operation::seed_for_tool(&state.world, &mut params, &t);
-    }
-    camcraft_app::operation::seed_condition(&state.world, &tool, &mut params);
-    // #8332: a turning kind takes the one part as its source, as MCP's does.
-    let src = camcraft_app::operation::seed_source(&state.world, kind);
-    state.pending.push_back(CommandKind::CreateOperation {
-        name: name.clone(),
-        tool,
-        src,
-        params,
-    });
-    state.pending.push_back(CommandKind::Select(Some(name.clone())));
-    state.ui_target = UiTarget::Operation(name);
+    add_operation_with(state, kind, &tool);
 }
 
 /// Generate the selected operation, if any - surfaces gate the menu item

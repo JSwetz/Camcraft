@@ -5,6 +5,7 @@ use std::f64::consts::{PI, TAU};
 
 use super::carry_exact::Frame;
 use super::carry_history::{Clip, Cut, History, Shape};
+use super::carry_round_cut::round_effect;
 use super::carry_side_section::side_uniform_remove;
 use super::dexel_arc::ArcSweep;
 use crate::geometry::Point3;
@@ -100,6 +101,8 @@ pub(super) fn cut_current_bounds(cut: &Cut) -> (Point3, Point3) {
 pub(super) enum CutRegion {
     RemovesAll,
     UniformRemove(f64, f64),
+    /// These heights are gone, and an unknown part of the metal beside them.
+    RemovesOver(f64, f64),
     Straddles,
 }
 
@@ -145,7 +148,7 @@ pub(super) fn cut_effect(
     offsets: &[(f64, f64)],
 ) -> CutRegion {
     if !cut.profile.flat_endmill() {
-        return CutRegion::Straddles;
+        return round_effect(cut, x, y, xy_tol, offsets);
     }
     let m = &cut.profile.motion;
     let r = cut.profile.radius;

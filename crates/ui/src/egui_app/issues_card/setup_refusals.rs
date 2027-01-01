@@ -10,7 +10,8 @@
 
 use std::sync::{Arc, Mutex};
 
-use camcraft_app::{machine, rotary_stack, setup, setup_trunnion};
+use camcraft_app::{machine, model, rotary_stack, setup, setup_trunnion};
+use flecs_ecs::prelude::World;
 
 use super::rows::{Fix, IssueRow, Level};
 use crate::state::State;
@@ -33,6 +34,38 @@ fn failed(cause: String, setup: &str) -> IssueRow {
     IssueRow { level: Level::Failed, cause, fix: Fix::ChooseMachine(setup.to_owned()), op: None, say: super::rows::Say::stops() }
 }
 
+/// The button that confirms the model origin, in the row and on the page.
+pub(crate) const MODEL_ORIGIN_RIGHT: &str = "Model origin is right";
+
+impl Fix {
+    /// The second answer of a row that asks a question, beside its fix.
+    pub(crate) fn or_else(&self) -> Option<Fix> {
+        match self {
+            Fix::SetWorkZero(setup) => Some(Fix::KeepModelOrigin(setup.clone())),
+            _ => None,
+        }
+    }
+}
+
+/// A work zero that nobody placed is the model origin. The row asks for a look,
+/// once the setup has an operation; it holds no post.
+fn model_origin_row(w: &World, ctx: Option<&str>) -> Option<IssueRow> {
+    let programmed = || {
+        setup::operation_order(w).into_iter().any(|(_, e)| {
+            model::operation_of(w, &e).is_some_and(|op| !op.suppressed && ctx.is_none_or(|s| setup::belongs(w, op.setup.as_deref(), s)))
+        })
+    };
+    if setup::wcs_entity(w, ctx).is_some() || !programmed() {
+        return None;
+    }
+    let cause = match ctx {
+        Some(name) => format!("{name}: the work zero is still the model origin."),
+        None => "The work zero is still the model origin.".to_owned(),
+    };
+    let say = super::rows::Say { facts: "nobody placed it; the program counts from there".to_owned(), ..Default::default() };
+    Some(IssueRow { level: Level::Review, cause, fix: Fix::SetWorkZero(ctx.unwrap_or_default().to_owned()), op: None, say })
+}
+
 /// The rows of every setup: the trunnion mount and the rotary figures.
 fn build(state: &State) -> Vec<IssueRow> {
     let w = &state.world;
@@ -42,6 +75,7 @@ fn build(state: &State) -> Vec<IssueRow> {
     let mut out = super::same_offset::rows(w);
     for ctx in ctxs {
         let which = ctx.unwrap_or_default();
+        out.extend(model_origin_row(w, ctx));
         if let Err(why) = setup_trunnion::effective(w, ctx) {
             out.push(failed(format!("The post refuses the trunnion mount: {why}."), which));
         }

@@ -87,3 +87,50 @@ fn die_group(
         .map(|(name, op)| operation::agie_job(world, op, name, plate, operations.len()))
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::operation::types::{AfterOperation, AreaControls, CoolantMode, Height};
+    use crate::operation::{WireContourOp, WireSide};
+
+    #[test]
+    fn a_punch_group_sharing_a_modeled_punch_is_refused() {
+        let world = crate::world::new_world();
+        let make = || Operation {
+            tool: "EDM-W025".into(),
+            src: SrcRef::Entity("Retained1".into()),
+            params: OpParams::WireContour(WireContourOp {
+                top_z: Height::fixed(20.0),
+                bottom_z: Height::fixed(0.0),
+                condition: String::new(),
+                side: WireSide::Punch,
+                picks: crate::path_picks::PathPicks::default(),
+                tabs: None,
+                capture: true,
+                both_pieces_restrained: false,
+                stock_centered_in_xy_travel: false,
+                taper_deg: 0.0,
+                four_axis: None,
+                burnout: None,
+                clearance: 10.0,
+                skims: Vec::new(),
+                sharp_corners: false,
+                overlap: 0.0,
+                lead_arc_radius: None,
+                compensation: Default::default(),
+            }),
+            stamp: None,
+            setup: None,
+            area: AreaControls::default(),
+            coolant: CoolantMode::default(),
+            after: AfterOperation::default(),
+            suppressed: false,
+            spindle_rpm: None,
+        };
+        let err = jobs(&world, &[("Punch1", make()), ("Punch2", make())])
+            .err()
+            .expect("shared modeled punch must be refused");
+        assert!(err.contains("different modeled punches"), "{err}");
+    }
+}

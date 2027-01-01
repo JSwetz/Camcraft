@@ -66,7 +66,9 @@ The tabs are:
   their own.
 
 Edits on a page are pending until you click **Apply** or {{ <icon name="act-generate" /> }} **Generate**.
-Both are undoable with Ctrl+Z (Cmd+Z on macOS).
+**Close** and a change to another page apply them too; **Discard edits** in
+the page's more menu drops them. Applied edits are undoable with Ctrl+Z
+(Cmd+Z on macOS).
 
 Each turning kind has its own section, with its settings, defaults and
 common refusals, in [Turning operations](@/guide/operations/operations-turning.md).
@@ -200,7 +202,7 @@ also show on [The Issues card](@/guide/getting-started/first-run.md).
 
 ## Checking
 
-- {{ <icon name="act-show-paths" /> }} **Paths** ({{ <icon name="act-hide-paths" /> }} when hidden) shows every cached toolpath at once.
+- {{ <icon name="act-show-paths" /> }} **All toolpaths** ({{ <icon name="act-hide-paths" /> }} when hidden) shows or hides the path of every operation at once.
 - {{ <icon name="act-simulate" /> }} **Simulate** plays the program against the stock. The playback card at
   the bottom of the view has back, play or pause and forward, a timeline
   with one named segment for each operation, the time, the speed, and

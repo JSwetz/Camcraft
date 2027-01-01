@@ -106,6 +106,7 @@ mod path_mods;
 mod plan;
 mod process_bump;
 mod queue;
+mod review_brief;
 mod reviewed_heads;
 mod reviewed_heads_graphql;
 #[cfg(test)]
@@ -162,6 +163,8 @@ mod watchdog_tests;
 #[cfg(test)]
 mod verdict_tests;
 #[cfg(test)]
+mod two_programs_tests;
+#[cfg(test)]
 mod package_paths_tests;
 #[cfg(all(test, unix))]
 mod cut_scripts_tests;
@@ -174,6 +177,7 @@ pub use gate_args::{parse_gate, GateArgs};
 pub(crate) const USAGE: &str = "\
 usage:
   cargo xtask gate quick [--base main] [--heavy]   tests the diff touches (test fns where it can), then clippy -D warnings for the crates it touches; the site tests when a site_step::INPUTS path changed
+      gate quick: --wide                           also each suite of a match that the PR plan leaves to the train (#3557)
   cargo xtask gate batch                           per-crate debug prebuilds, then parallel lanes for each test target minus SLOW_BINARIES, ui, clippy, site tests (#1941, #2727, #4133)
   cargo xtask gate light                           the light twins of the heavy tests, in release (#2569): a tool, no condition (#6194)
   cargo xtask gate heavy [--base main]             the release --ignored heavy lanes the diff reaches, also through crate dependencies (#2568)
@@ -209,6 +213,8 @@ usage:
                                                     the time of each cut step: record start and end,
                                                     print the table for the release PR body, name the
                                                     slow steps when the cut passes the threshold (#5347)
+  cargo xtask review-brief <PR> [--head <sha>] [--graph <graph.json>] [--repo owner/name]
+                                                   one page of facts about a PR for its reviewer: no model, no build (#9750)
   cargo xtask process-bump                         PROCESS_VERSION + 1, the one writer of that file (#1153)
   cargo xtask boundary [--list] [--lower]          the front-end bypass counts against xtask/boundary-baseline.txt: fail on a rise (#6886)
   cargo xtask package [--version X.Y.Z] [--out dist] [--bin-dir target/release] [--dry-run]
@@ -254,6 +260,7 @@ fn run(args: &[String]) -> Result<i32, String> {
         Some("gate-verdict") => verdict::run(&args[1..]),
         Some("cut-runners") => cut_runners::run(&args[1..]),
         Some("merge-plan") => merge_plan_git::run(&root(), &args[1..]),
+        Some("review-brief") => review_brief::run(&root(), &args[1..]),
         Some("process-bump") => process_bump::run(&root(), &args[1..]),
         Some("package") => {
             let a = package::parse(&args[1..]).map_err(|e| format!("{e}\n{USAGE}"))?;
@@ -332,10 +339,10 @@ fn gate(root: &Path, g: &GateArgs) -> Result<i32, String> {
                 hunks: &hunks,
                 before: &before,
             };
-            match quick::plan(root, &diff, g.heavy)? {
+            match quick::plan_with(root, &diff, g.heavy, g.wide)? {
                 quick::Quick::Plan(p) => p,
                 quick::Quick::Batch(f) => {
-                    println!("shared crate / workspace touched ({f}): quick falls back to batch");
+                    println!("a workspace manifest, or a file of a shared crate that selects no suite by Gate map, changed ({f}): quick falls back to batch");
                     run.lanes = true;
                     boundary::with(plan::batch(root))
                 }

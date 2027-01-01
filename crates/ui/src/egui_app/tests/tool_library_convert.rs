@@ -69,7 +69,7 @@ fn the_preview_converts_the_ticked_rows_in_one_undo_step() {
     let dir = lib_dir("convert");
     let mut h = shell(&dir);
     shop(&mut h);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(2);
     assert!(shows(&h, item_actions::NEW), "the tool list first");
     click_window_button(&mut h, convert::OPEN);
@@ -112,7 +112,7 @@ fn a_pointer_click_flips_the_tick_of_a_kit_table_row() {
     let dir = lib_dir("convert-g4");
     let mut h = shell(&dir);
     shop(&mut h);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(2);
     click_window_button(&mut h, convert::OPEN);
     assert_eq!(picked(&h), vec![SIX.to_owned()]);

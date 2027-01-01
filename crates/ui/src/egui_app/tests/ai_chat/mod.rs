@@ -10,6 +10,8 @@ mod key_window;
 #[cfg(not(target_arch = "wasm32"))]
 mod live_ai;
 mod model_defaults;
+// #8281: an AI turn and its Undo Turn name the anchored origin they carried.
+mod origin_watch;
 mod provider_list;
 mod regressions;
 mod replay;

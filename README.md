@@ -53,7 +53,7 @@ named **Source code**.
 
 Step-by-step instructions, other formats (Snap, Flatpak, Arch, RPM, ZIP) and
 building from source: [the install page](https://neotech.github.io/Camcraft/guide/getting-started/install/).
-Intel Macs have no ready-made download yet; ask on [Discord](https://discord.gg/bBWjkAgX5).
+Intel Macs have no ready-made download yet; ask on [Discord](https://discord.gg/XFPrDqday4).
 
 ## What it does
 
@@ -180,7 +180,7 @@ most.
 ## Community
 
 Questions and discussion: join the CamCraft Discord server at
-<https://discord.gg/bBWjkAgX5>. Bug reports and feature requests still go to
+<https://discord.gg/XFPrDqday4>. Bug reports and feature requests still go to
 the GitHub issues, so the work stays tracked.
 
 ## Contributing
@@ -410,5 +410,7 @@ rights to their own contributions, and not to any one person. By opening a
 pull request you license your contribution under Apache-2.0 (section 5 of
 the license). Code contributed while CamCraft was MIT-licensed is
 redistributed under Apache-2.0, which MIT permits.
+
+Multi-axis machining can be under export control: see [`EXPORT.md`](EXPORT.md).
 
 Third-party notices are in `assets/ui/LICENSES.md`.

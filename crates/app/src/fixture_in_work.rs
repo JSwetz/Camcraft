@@ -18,7 +18,9 @@
 //!   first operation of the hold that can cut. After it, a clamp on a cut
 //!   face stands inside the declared block and clear of the real material,
 //!   so steel in the block of a later setup of that hold is named as not
-//!   judged: never refused, never silent. A stock that is taken over is
+//!   judged: never refused, never silent. "Its own stock" that somebody picked
+//!   there, or in an empty setup before it, says that another part lies in the
+//!   hold (#9854): its block is whole, and steel in it holds the post. A stock that is taken over is
 //!   `fixture_carried`'s and `seat_check`'s.
 //! - **The part always.** The finished part is material in every setup.
 //!   Only a part that shares space with the setup's stock box, or that an
@@ -31,7 +33,9 @@
 //!   chord error of a fixture that we draw from a profile. A built-in chuck
 //!   gets no allowance: it is read with its round faces clear of the work
 //!   and closed on the true bar (`accessory::chuck::open_shells`), because
-//!   the flats that we draw are not steel in the work.
+//!   the flats that we draw are not steel in the work. This holds only while
+//!   the drawn mesh is the one of its sizes: a shape that took its place is
+//!   read as it is drawn (#9682).
 //!   An overlap that only the allowance excuses is named as not judged.
 //! - **An open mesh cannot say,** and neither can a surface that is drawn in
 //!   the two windings. Where its box overlaps the other box, the gate names
@@ -40,13 +44,13 @@
 
 use flecs_ecs::prelude::{Entity, World};
 
-use crate::accessory::chuck;
+use crate::accessory::{Accessory, chuck};
 use crate::fixture_clash::{PENETRATION_MM, Solid, place};
 use crate::geometry::Triangle;
-use crate::operation::SrcRef;
+use crate::operation::{OpParams, SrcRef};
 use crate::schema::Operation;
 use crate::stock::StockShape;
-use crate::stock_sim::{carry, route::route};
+use crate::stock_sim::{carry, route::{can_take_over, picked_on_the_way, route}};
 use crate::tools::ToolKind;
 use crate::{active_program, fixture, model, model_fidelity, setup, setup_align, setup_stock, stock_source};
 
@@ -68,6 +72,8 @@ struct Work {
     tris: Vec<Triangle>,
     /// Its known import error, mm.
     chord: f64,
+    /// The stock, not the finished part.
+    stock: bool,
     /// A block that the program can have cut before this setup.
     cut: bool,
 }
@@ -78,10 +84,19 @@ fn chord(world: &World, e: &Entity) -> f64 {
     model_fidelity::chord_of(world, e).filter(|c| *c < model_fidelity::UNKNOWN_MM).unwrap_or(0.0)
 }
 
+/// Does fixture `e` show a mesh that the sizes of `a` do not make? A project
+/// that was saved after an import over a built-in chuck keeps the sizes of the
+/// chuck beside the shape that took its place (#9682).
+fn replaced(world: &World, e: &Entity, a: &Accessory) -> bool {
+    model::facets_of(world, e).is_some_and(|drawn| !drawn.is_empty() && !a.is_drawn_as(&drawn))
+}
+
 /// The steel of fixture `e` in the frame of its setup. A built-in chuck is
-/// read with its round faces clear of the work that it closes on.
+/// read with its round faces clear of the work that it closes on. Where
+/// another shape is in the place of the chuck, that shape is the steel.
 fn steel_of(world: &World, e: &Entity, bar: Option<f64>) -> Option<Vec<Triangle>> {
-    let open = fixture::def_of(world, e).and_then(|d| d.accessory).and_then(|a| chuck::open_shells(&a, bar));
+    let chuck = fixture::def_of(world, e).and_then(|d| d.accessory).filter(|a| !replaced(world, e, a));
+    let open = chuck.and_then(|a| chuck::open_shells(&a, bar));
     match open.zip(model::transform_of(world, e)) {
         Some((tris, at)) => Some(tris.into_iter().map(|t| place(t, at)).collect()),
         None => model::world_facets(world, e).map(|t| t.to_vec()),
@@ -89,7 +104,7 @@ fn steel_of(world: &World, e: &Entity, bar: Option<f64>) -> Option<Vec<Triangle>
 }
 
 /// The diameter of the bar that setup `here` stands on, when it is one.
-fn bar_of(world: &World, here: Option<&str>) -> Option<f64> {
+pub(crate) fn bar_of(world: &World, here: Option<&str>) -> Option<f64> {
     match model::stock_def_of(world, &setup_stock::effective_stock_entity(world, here)?)? {
         StockShape::Cylinder { diameter, .. } => Some(diameter),
         _ => None,
@@ -136,19 +151,37 @@ fn setups_of(world: &World) -> Vec<Held> {
 
 /// Can the stock be cut when the program comes into `to` from `from`, where
 /// it was `cut` or not? A clip in the same hold keeps the cuts (#320) and a
-/// new block has none. A body that is carried need not be the block that a
+/// new block has none. The own stock that somebody picked is another part, also
+/// in the same hold (#9854). A body that is carried need not be the block that a
 /// later setup declares, so it counts as cut.
 fn cut_on_entry(world: &World, from: Option<&str>, to: Option<&str>, mut cut: bool) -> bool {
     let mut frame = from.map(str::to_owned);
     for next in route(world, from, to) {
         cut = match carry::entry(world, frame.as_deref(), next.as_deref()) {
-            Ok(carry::Entry::Clip) => cut,
+            Ok(carry::Entry::Clip) => cut && next.as_deref().and_then(|name| picked_on_the_way(world, frame.as_deref(), name)).is_none(),
             Ok(carry::Entry::NewBlock) => false,
             Ok(carry::Entry::Carry(_)) | Err(_) => true,
         };
         frame = next;
     }
     cut
+}
+
+/// A probe in `setup` that needs its own block: the user typed its target, or set that block by hand. On the part of
+/// before the first one finds nothing, and the post refuses the second one.
+fn needs_its_block(world: &World, setup: &str) -> bool {
+    let by_hand = setup_stock::has_declared_stock(world, Some(setup));
+    let its = |op: Operation| matches!(op.params, OpParams::Probe { .. }) && setup::effective(world, op.setup.as_deref()).as_deref() == Some(setup);
+    active_program::active(world).iter().any(|(_, e)| model::operation_of(world, e).is_some_and(its) && (by_hand || !model::operation_meta_of(world, e).setup_work_offset_probe))
+}
+
+/// How to say that the block of `here` is the part that an earlier setup cut, where a pick in the same hold
+/// says that it is another one, and where that can be done. `pick`: the one that made the block whole. A later pick
+/// brings in a whole block too, so to take that one over ends nothing.
+fn same_part(world: &World, here: Option<&str>, pick: Option<(String, String)>) -> Option<String> {
+    let (before, other) = picked_on_the_way(world, None, here?).filter(|p| Some(p) == pick.as_ref())?;
+    let can = can_take_over(world, &before, &other, here?) && !needs_its_block(world, &other);
+    can.then(|| format!("; if it is the part of '{before}', let '{other}' take what '{before}' leaves behind"))
 }
 
 /// The parts that setup `here` holds and its own block, which the program
@@ -169,14 +202,14 @@ fn work_of(world: &World, cut: bool, held: &Held) -> Vec<Work> {
         .filter(|(_, e)| setup_align::is_part(world, e) && stock_source::judged(world, e, raw))
         .filter_map(|(name, e)| {
             let tris = setup_align::facets_in(world, &e, here)?;
-            (held.machined.contains(&name) || in_block(&tris)).then(|| Work { what: format!("the part '{name}'"), tris, chord: chord(world, &e), cut: false })
+            (held.machined.contains(&name) || in_block(&tris)).then(|| Work { what: format!("the part '{name}'"), tris, chord: chord(world, &e), stock: false, cut: false })
         })
         .collect();
     if !setup_stock::uses_carried_stock(world, here)
         && let Some((e, tris)) = setup::stock_entity(world, here).and_then(|e| model::world_facets(world, &e).map(|t| (e, t)))
     {
         let name = setup::stock_entity_name(world, here);
-        out.push(Work { what: format!("the stock '{name}'"), tris, chord: chord(world, &e), cut });
+        out.push(Work { what: format!("the stock '{name}'"), tris, chord: chord(world, &e), stock: true, cut });
     }
     out
 }
@@ -196,13 +229,16 @@ pub struct InWork {
 pub fn judge(world: &World) -> InWork {
     let mut out = Vec::new();
     let (mut open, mut in_cut, mut coarse) = (Vec::new(), Vec::new(), Vec::new());
-    let mut cut = false;
+    // `whole_again`: the pick that made a cut block whole, up to the next cut.
+    let (mut cut, mut whole_again) = (false, None);
     let mut before: Option<Option<String>> = None;
     for held in setups_of(world) {
         let here = held.setup.clone();
+        let was_cut = cut;
         if let Some(from) = &before {
             cut = cut_on_entry(world, from.as_deref(), here.as_deref(), cut);
         }
+        whole_again = if was_cut && !cut { here.as_deref().and_then(|here| picked_on_the_way(world, None, here)) } else { whole_again.filter(|_| !cut) };
         let cut_before = cut;
         cut |= held.cuts;
         before = Some(here.clone());
@@ -219,13 +255,13 @@ pub fn judge(world: &World) -> InWork {
             let own = chord(world, &fe) + fixture::profile_collision_chord_error(world, &fe);
             let solid = Solid::new(&tris);
             let setup = here.as_deref().map(|s| format!("setup '{s}': ")).unwrap_or_default();
-            let mut hits: Vec<(&str, [f64; 3])> = Vec::new();
+            let mut hits: Vec<(&Work, [f64; 3])> = Vec::new();
             for (w, body) in &work {
                 let depth = PENETRATION_MM + w.chord + own;
                 let pair = || format!("{setup}fixture '{fname}' against {}", w.what);
                 match body.clash(&solid, depth) {
                     Some(_) if w.cut => in_cut.push(pair()),
-                    Some(at) => hits.push((&w.what, at)),
+                    Some(at) => hits.push((w, at)),
                     // The known error excuses no open mesh: nobody can read one.
                     None if body.unread(&solid, PENETRATION_MM) => open.push(pair()),
                     None if depth > PENETRATION_MM && body.clash(&solid, PENETRATION_MM).is_some() => coarse.push(pair()),
@@ -233,14 +269,17 @@ pub fn judge(world: &World) -> InWork {
                 }
             }
             let Some((_, at)) = hits.first() else { continue };
-            let what: Vec<&str> = hits.iter().map(|h| h.0).collect();
+            let what: Vec<&str> = hits.iter().map(|(w, _)| w.what.as_str()).collect();
+            // Another stock does not move the finished part.
+            let only_stock = hits.iter().all(|(w, _)| w.stock);
             out.push(format!(
                 "{setup}fixture '{fname}' {FIXTURE_IN_WORK} {} (near {:.2}, {:.2}, {:.2}) - on the machine it stands clear of the \
-                 material, so the checks read it in the wrong place; move the fixture, or correct its size, the model or the stock",
+                 material, so the checks read it in the wrong place; move the fixture, or correct its size, the model or the stock{}",
                 what.join(" and "),
                 at[0],
                 at[1],
-                at[2]
+                at[2],
+                same_part(world, here.as_deref(), whole_again.clone()).filter(|_| only_stock).unwrap_or_default()
             ));
         }
     }

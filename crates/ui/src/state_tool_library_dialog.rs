@@ -120,6 +120,10 @@ pub struct ToolLibraryView {
     /// #3893: the tool open in the editor, which takes the whole window: the
     /// list comes back with "‹ List".
     pub editor: Option<ToolEditorView>,
+    /// Flow v2 slice 38: the operation that the window was opened for.
+    pub target: Option<super::ToolUse>,
+    /// Two different cutters share a name. Keep the comparison until answered.
+    pub(crate) choice: Option<Box<crate::egui_app::tool_library_dialog::pick::Choice>>,
     /// Flow v2 slice 36: where the user goes when the draft has landed, and
     /// the `doc_version` at which it was asked (`tool_library_dialog::leave`).
     pub leave: Option<(ToolLeave, u64)>,

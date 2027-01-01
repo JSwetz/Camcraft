@@ -8,7 +8,7 @@
 
 use flecs_ecs::prelude::World;
 
-use super::bodies::{naming_sources, stock_at};
+use super::bodies::{Stocks, naming_sources, stock_at};
 use super::tag::turn_with_setup;
 use super::{Changes, CommandError, Frame};
 use crate::schema::{Location, Operation};
@@ -35,7 +35,7 @@ pub(in crate::commands) struct Next {
 }
 
 impl Next {
-    fn held(&self, world: &World, name: &str) -> Option<Location> {
+    pub(super) fn held(&self, world: &World, name: &str) -> Option<Location> {
         self.turned.iter().find(|(n, _)| n == name).map_or_else(|| stored(world, name), |(_, a)| *a)
     }
 
@@ -79,7 +79,7 @@ pub(super) fn turn_in(world: &World, declared: Option<&str>, next: &Next) -> Loc
 }
 
 /// The setup that has the block, with the turn of [`turn_in`].
-fn origin_in(world: &World, declared: Option<&str>, next: &Next) -> Option<(String, Location)> {
+pub(super) fn origin_in(world: &World, declared: Option<&str>, next: &Next) -> Option<(String, Location)> {
     let target = setup::effective(world, declared)?;
     let mut origin = target.clone();
     for _ in setup::names(world) {
@@ -101,10 +101,15 @@ fn origin_in(world: &World, declared: Option<&str>, next: &Next) -> Option<(Stri
 /// the setup `name`. The step of the first one answers also for each setup that
 /// stands still: it can take its block from one that turns.
 pub(super) fn asks(world: &World, op: &Operation, name: &str, next: &Next) -> bool {
+    answers(world, op, name, next) && block_changes(world, op, next)
+}
+
+/// Whether the step of the setup `name` answers for the operation ([`asks`]).
+pub(super) fn answers(world: &World, op: &Operation, name: &str, next: &Next) -> bool {
     let declared = op.setup.as_deref();
     let first = next.turned.first().is_some_and(|(n, _)| n == name);
     let still = || !next.turned.iter().any(|(n, _)| setup::belongs(world, declared, n));
-    (setup::belongs(world, declared, name) || first && still()) && block_changes(world, op, next)
+    setup::belongs(world, declared, name) || first && still()
 }
 
 /// Whether the change turns the block under the operation, or puts another one
@@ -112,7 +117,7 @@ pub(super) fn asks(world: &World, op: &Operation, name: &str, next: &Next) -> bo
 fn block_changes(world: &World, op: &Operation, next: &Next) -> bool {
     let declared = op.setup.as_deref();
     let (Some((from, before)), Some((to, after))) = (origin_in(world, declared, &Next::default()), origin_in(world, declared, next)) else { return false };
-    turns_under(world, op, before, after) || another(world, &from, &to, next) && on_block_of_fixture(world, op)
+    turns_under(world, op, before, after, false) || another(world, &from, &to, next) && on_block_of_fixture(world, op, false)
 }
 
 /// Whether the setup `to` has another block than the setup `from`. An equal
@@ -127,15 +132,16 @@ fn another(world: &World, from: &str, to: &str, next: &Next) -> bool {
 
 /// Whether the block under the operation stood `before` in a different way than
 /// `after`, while a fixture that the operation can cut stands still. With a part
-/// in one of its two stocks too, the places can stay as well.
-pub(super) fn turns_under(world: &World, op: &Operation, before: Location, after: Location) -> bool {
-    !setup_relative::same(Some(before), Some(after)) && on_block_of_fixture(world, op)
+/// in one of its two stocks too, the places can stay as well. The turn can take the
+/// block off the fixture: then only the copy of the operation knows that it `had` one.
+pub(super) fn turns_under(world: &World, op: &Operation, before: Location, after: Location, had: bool) -> bool {
+    !setup_relative::same(Some(before), Some(after)) && on_block_of_fixture(world, op, had)
 }
 
-/// Whether the operation is on a block in the frame of its setup, and a fixture
-/// that it can cut stands still.
-fn on_block_of_fixture(world: &World, op: &Operation) -> bool {
-    Frame::of(world, op) == Frame::Setup
-        && turn_with_setup(world, op).1
-        && naming_sources(world, op).iter().any(|n| stock_at(world, n).is_some())
+/// Whether the operation is on a block, and a fixture that it can cut stands still. A
+/// DXF profile lies on the stock of its setup, over the block (#9767).
+fn on_block_of_fixture(world: &World, op: &Operation, had: bool) -> bool {
+    Frame::of(world, op) != Frame::Document
+        && (had || turn_with_setup(world, op).1)
+        && naming_sources(world, op, Stocks::All).iter().any(|n| stock_at(world, n).is_some())
 }

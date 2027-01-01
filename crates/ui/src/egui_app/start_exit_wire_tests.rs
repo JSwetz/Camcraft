@@ -1,6 +1,6 @@
-//! The Wire Contour's Start point / Exit point groups, driven through the
-//! real page code: the threading hole and an editable exit on Geometry;
-//! Apply, Clear, undo and redo go through the command history.
+//! The Wire Contour's Start and Exit rows (O12), driven through the real
+//! page code: the threading hole and an editable exit on Geometry; Apply,
+//! Automatic, undo and redo go through the command history.
 //! Provenance: our own page law; no vendor material consulted.
 
 use super::*;
@@ -27,7 +27,7 @@ fn the_wire_geometry_tab_shows_the_start_hole_and_an_editable_exit() {
     state.op_tab = crate::egui_app::op_tabs::SEC_GEO;
     let mut harness = page(state);
     harness.run();
-    for label in [START_GROUP, EXIT_GROUP, "Start hole stated", "Start hole X", "Start hole Y", "Exit point stated", "Exit X", "Exit Y", "Clear exit"] {
+    for label in [START_GROUP, EXIT_GROUP, "Start hole X", "Start hole Y", "Exit X", "Exit Y"] {
         assert!(harness.query_by_label(label).is_some(), "Wire Contour has {label} on Geometry");
     }
     assert_eq!(harness.query_all_by_label_contains(crate::egui_app::start_exit_rows::NOT_TAKEN).count(), 0, "the wire takes both picks");
@@ -42,21 +42,16 @@ fn the_wire_geometry_tab_shows_the_start_hole_and_an_editable_exit() {
         points(&op.params).1
     };
     assert!(same(committed_exit(harness.state()), 7.0, 8.0), "Apply stores the exit");
-    harness.get_by_label(START_GROUP).click();
+    assert_eq!(harness.query_all_by_label(AUTOMATIC).count(), 2, "each saved point can go back to automatic");
+    button_on(&harness, EXIT_GROUP, AUTOMATIC).click();
     harness.run();
-    for label in ["Start hole stated", "Start hole X", "Start hole Y"] {
-        assert!(harness.query_by_label(label).is_none(), "{label} folds with the Start point group");
-    }
-    assert!(harness.query_by_label(EXIT_GROUP).is_some(), "folding the start leaves the exit group visible");
     let OpParams::WireContour(wire) = &harness.state().op_ui.params else { panic!("wire draft") };
     assert_eq!(
         wire.picks.first(PickRole::Start).map(|p| [p.xy.x, p.xy.y]),
         Some([2.0, 3.0]),
-        "folding the group preserves the threading point"
+        "clearing the exit keeps the threading point"
     );
-    harness.get_by_label("Clear exit").click();
-    harness.run();
-    assert_eq!(draft(&harness).1, None, "Clear exit restores the automatic exit");
+    assert_eq!(draft(&harness).1, None, "Automatic restores the automatic exit");
     assert!(harness.query_by_label("Exit X").is_none(), "the cleared exit rows leave the tree");
     assert!(same(committed_exit(harness.state()), 7.0, 8.0), "clearing waits for Apply");
     harness.get_by_label("Apply").click();
@@ -69,8 +64,8 @@ fn the_wire_geometry_tab_shows_the_start_hole_and_an_editable_exit() {
     let st = harness.state_mut();
     assert!(st.history.redo(&st.world));
     assert_eq!(committed_exit(harness.state()), None, "redo clears the stated exit again");
-    harness.get_by_label("Exit point stated").click();
+    button_on(&harness, EXIT_GROUP, TYPE).click();
     harness.run();
-    assert!(same(draft(&harness).1, 0.0, 0.0), "the switch seeds an exit for typing");
+    assert!(same(draft(&harness).1, 0.0, 0.0), "Type X Y seeds an exit for typing");
 }
 

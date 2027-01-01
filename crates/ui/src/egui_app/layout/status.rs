@@ -1,15 +1,14 @@
-//! The page status and actions of the property-page form law (#1122,
-//! split from `form.rs` for the 400-line law and as the home of the
-//! page frame that the UI plan #4245 adds): the one-line coloured
-//! status banner that expands on click ([`status_banner`]) and the
-//! bottom action bar ([`action_bar`]). Immediate-mode layout only: a
+//! The page status of the property-page form law (#1122, split from
+//! `form.rs` for the 400-line law): the one-line coloured status banner
+//! that expands on click ([`status_banner`]) and `pane_row`, which draws a
+//! row in the visible width of the pane. Immediate-mode layout only: a
 //! click is returned to the page, which queues its command.
 //!
 //! Provenance: our own layout code over egui's layouts (the vendored
 //! egui 0.36 docs) and SolidCraft's public kit (MIT OR Apache-2.0 at the
 //! pinned rev; decision 655). No vendor material, strings or layouts copied.
 
-use egui::{Align, Label, Layout, RichText, Sense, Ui, Vec2};
+use egui::{Label, RichText, Sense, Ui};
 
 /// How a status banner reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,81 +90,9 @@ pub fn banner_details(ui: &mut Ui, key: egui::Id, details: &[String], links: &[b
     hit
 }
 
-/// An action bar button's role.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ActionKind {
-    Primary,
-    Secondary,
-    Destructive,
-}
-
-/// One action bar button.
-pub struct Action<'a> {
-    pub label: &'a str,
-    pub kind: ActionKind,
-    pub enabled: bool,
-    /// Hover text while enabled.
-    pub hint: Option<&'a str>,
-    /// Why it is disabled (hover text while disabled).
-    pub why_not: Option<&'a str>,
-}
-
-/// The bottom action bar: the primary action filled with the accent,
-/// the secondaries plain, the destructive ones pushed to the far right
-/// in the danger ink. Returns the index of the clicked action.
-pub fn action_bar(ui: &mut Ui, actions: &[Action<'_>]) -> Option<usize> {
-    // The destructive verb at the far right stays on screen.
-    pane_row(ui, |ui| bar(ui, actions))
-}
-
 /// Draw `add` in the visible width of the pane, also when a wider row of the
 /// page widened its content (#5962).
 pub fn pane_row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let room = super::pane_cut(ui);
     ui.scope_builder(egui::UiBuilder::new().max_rect(room), add).inner
-}
-
-fn bar(ui: &mut Ui, actions: &[Action<'_>]) -> Option<usize> {
-    let mut clicked = None;
-    ui.separator();
-    let draw = |ui: &mut Ui, i: usize, a: &Action<'_>, clicked: &mut Option<usize>| {
-        // #5962: each verb is a kit button: the primary fill, the normal
-        // button, the kit's outlined danger button for a destructive one.
-        let mut r = match a.kind {
-            ActionKind::Primary => super::kit_primary(ui, a.enabled, a.label),
-            ActionKind::Secondary => super::kit_button(ui, a.enabled, false, a.label),
-            ActionKind::Destructive => super::kit_danger(ui, a.enabled, a.label),
-        };
-        if let Some(h) = a.hint {
-            r = r.on_hover_text(h);
-        }
-        if let Some(w) = a.why_not {
-            r = r.on_disabled_hover_text(w);
-        }
-        if r.clicked() {
-            *clicked = Some(i);
-        }
-    };
-    // The working verbs wrap on a narrow pane; the destructive ones sit
-    // apart on their own row, at the right.
-    ui.horizontal_wrapped(|ui| {
-        for (i, a) in actions.iter().enumerate().filter(|(_, a)| a.kind != ActionKind::Destructive) {
-            draw(ui, i, a, &mut clicked);
-        }
-    });
-    // #4835: with no destructive action there is no right-hand row. An
-    // empty right-to-left row still takes space, and in an auto-sized
-    // window (the guides) it moved the content between frames.
-    // The row is one button high: a right-to-left layout over the whole
-    // remaining height centred the button in it, so the bar took all of
-    // the room under it and could not be measured (UX review 4 Dec).
-    if actions.iter().any(|a| a.kind == ActionKind::Destructive) {
-        let row = Vec2::new(ui.available_width(), ui.spacing().interact_size.y.max(24.0));
-        ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
-            for (i, a) in actions.iter().enumerate().filter(|(_, a)| a.kind == ActionKind::Destructive) {
-                draw(ui, i, a, &mut clicked);
-            }
-        });
-    }
-    clicked
 }

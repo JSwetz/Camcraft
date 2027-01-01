@@ -3,7 +3,7 @@
 //! Each one keeps what it saw last and does nothing while that stands.
 //! Provenance: our own document law; no vendor material.
 
-use crate::state::{CommandKind, State};
+use crate::state::{CommandKind, State, UiTarget};
 
 #[path = "state_heights_follow.rs"]
 mod heights;
@@ -35,10 +35,20 @@ struct Caret {
 
 impl State {
     pub(crate) fn follow_the_document(&mut self) {
+        // First (#8281): it can move a block with its work zero, and then it
+        // counts the document on. The lines below read both.
+        self.follow_with_proposed_stock_and_tell();
+        // In any order: the subject is the target and the picks, and the places are
+        // in the draft of the page. Neither step reads what the other one writes.
+        self.follow_subject();
+        self.page_to_the_part();
+        // No operation page draws now that would bring its draft up to date.
+        if !matches!(self.pane_target(), UiTarget::Operation(_)) {
+            self.sync_ops_ui();
+        }
         self.note_moved_zero();
         self.say_applied_edits();
         self.start_waiting_mode();
-        self.follow_with_proposed_stock();
     }
 }
 
@@ -60,7 +70,7 @@ impl State {
             }
             let Some(action) = self.hold_for_caret(action) else { continue };
             let _span = crate::frame_cost::span("commands/run");
-            self.run(action);
+            self.run_queued(action);
         }
         false
     }

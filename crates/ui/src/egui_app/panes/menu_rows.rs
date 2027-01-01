@@ -25,11 +25,19 @@ use super::view_menus;
 pub(in crate::egui_app) enum Act {
     /// A table command, through `run_cmd`.
     Run(Cmd),
-    /// A View > Panels row: its layout request.
+    /// A View row: its layout request.
     Layout(LayoutRequest),
-    /// View > Panels > Panel setups….
+    /// View > Save current setup…: the Panel setups window, where the name is typed.
     PanelSetups,
-    /// View > Panels > Ribbon: fold the ribbon or open it.
+    /// View > a saved setup: load it by its name.
+    LoadSetup(String),
+    /// Library > a library: open its window (#9761).
+    Library(super::library_menu::Library),
+    /// View > Delete setup > a name.
+    DeleteSetup(String),
+    /// View > Open as at the last close: switch the automatic load.
+    AutoLoad,
+    /// View > Ribbon: fold the ribbon or open it.
     FoldRibbon,
     /// File > Open recent or Import recent: a recent file, or Clear recent.
     Recent(camcraft_app::recent::RecentKind, RecentRow),
@@ -94,6 +102,12 @@ impl Rows {
             Some(Act::Run(c)) => run_cmd(c, state),
             Some(Act::Layout(r)) => state.layout_request = Some(r),
             Some(Act::PanelSetups) => state.panel_setups_open = true,
+            Some(Act::Library(l)) => {
+                super::library_menu::open(ui.ctx(), state, l);
+            }
+            Some(Act::DeleteSetup(name)) => state.panel_setup_ask = Some(crate::state::PanelSetupAsk::Delete(name)),
+            Some(Act::AutoLoad) => state.set_setup_auto_load(!state.panel_setups.auto_load),
+            Some(Act::LoadSetup(name)) => state.panel_setup_ask = Some(crate::state::PanelSetupAsk::Load(name)),
             Some(Act::FoldRibbon) => state.set_ribbon_folded(!state.ribbon_view.folded),
             Some(Act::Recent(kind, row)) => recent_drop::pick(state, kind, row),
             Some(Act::Example(path)) => recent_drop::open_example(state, path),
@@ -132,6 +146,7 @@ pub(super) fn menu_items(rows: &mut Rows, state: &State, m: Menu, machine: Kind)
         last = Some(r.group);
         let item = match r.cmd {
             Cmd::View => {
+                // The table's View menu is not in the bar; the bar's View menu is flat (#9758).
                 let children = view_menus::panels(rows, state);
                 rows.submenu(r.label, children)
             }
@@ -153,6 +168,11 @@ pub(super) fn menu_items(rows: &mut Rows, state: &State, m: Menu, machine: Kind)
         out.extend(help_items(rows));
     }
     out
+}
+
+/// The rows of the bar's View menu (#9758).
+pub(super) fn menu_items_of_view(rows: &mut Rows, state: &State) -> Vec<Item> {
+    view_menus::panels(rows, state)
 }
 
 /// #4498: the Operation menu's section submenus, one for each catalog

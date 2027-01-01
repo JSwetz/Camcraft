@@ -287,6 +287,14 @@ fn a_picked_boss_top_is_convicted_by_the_part_law_on_both_planners() {
     }
 }
 
+/// A Circular never goes under the stock: only a through hole of Bore has a Break-through.
+#[test]
+fn a_bottom_under_the_stock_is_refused() {
+    let edit = |p: &mut OpParams| if let OpParams::Circular { bottom_z, .. } = p { *bottom_z = Height::fixed(-0.5) };
+    let why = refusal(under(&Fix { edit, ..Fix::seeded(EM10, 20.0, 20.0) }, true), "0.5 under the stock");
+    assert!(why.contains("under the bottom of the stock (Z0.000)"), "{why}");
+}
+
 /// Job 25: an inch document gives the same moves in mm.
 #[test]
 fn an_inch_document_gets_the_same_v2_circular() {

@@ -203,6 +203,43 @@ pub fn insert_bores(tool: &crate::tools::Tool, params: &OpParams) -> Vec<camcraf
 #[path = "thread_walls_tests.rs"]
 mod wall_tests;
 
+/// #10101: an internal through-hole Thread whose solid-law gouge happens
+/// below that move's nearest through hole's floor (when Bottom is not stated)
+/// cuts into a second feature below the exit. Rewrite `Warning::Gouge` into
+/// `Warning::ThreadBreakThroughGouge` so every channel names Break-through.
+pub(super) fn note_thread_break_through_gouges(
+    params: &crate::operation::OpParams,
+    bottom_stated: bool,
+    path: &crate::cl::Toolpath,
+    warns: &mut [crate::verify::Warning],
+) {
+    use crate::verify::Warning;
+    let crate::operation::OpParams::Thread { external: false, holes, .. } = params else { return };
+    if bottom_stated || !holes.iter().any(|h| h.through) {
+        return;
+    }
+    let seg_d2 = |c: Point2, a: Point2, b: Point2| -> f64 {
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let dd = dx * dx + dy * dy;
+        let t = if dd > f64::EPSILON { (((c.x - a.x) * dx + (c.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+        (a.x + t * dx - c.x).powi(2) + (a.y + t * dy - c.y).powi(2)
+    };
+    for w in warns {
+        if let Warning::Gouge { at } = *w
+            && let Some(m) = path.moves.get(at)
+            && let Some((h, d2)) = holes
+                .iter()
+                .map(|h| (h, seg_d2(h.xy, Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y))))
+                .min_by(|(_, da), (_, db)| da.total_cmp(db))
+            && h.through
+            && d2 <= (h.radius + 5.0).powi(2)
+            && m.from.z.min(m.to.z) < h.floor_z - 1e-6
+        {
+            *w = Warning::ThreadBreakThroughGouge { at };
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "thread_walls_pick_tests.rs"]
 mod pick_tests;

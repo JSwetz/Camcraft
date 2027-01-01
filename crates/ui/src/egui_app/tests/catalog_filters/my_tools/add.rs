@@ -17,29 +17,29 @@ use camcraft_app::{testkit, tool_assembly as ta};
 use super::super::super::tool_library_components::{A, B, shop};
 use super::*;
 
-const FAST: &str = "EM-0300-2FL";
-const DEFAULT_HOLDER: &str = "BT30 ER20";
+pub(super) const FAST: &str = "EM-0300-2FL";
+pub(super) const DEFAULT_HOLDER: &str = "BT30 ER20";
 
 /// The definition and the holder body of a document tool.
-fn landed(h: &H, name: &str) -> (Tool, Option<ToolBody>) {
+pub(super) fn landed(h: &H, name: &str) -> (Tool, Option<ToolBody>) {
     let w = &h.state().state.world;
     let e = model::find_by_name(w, name).unwrap_or_else(|| panic!("the document has {name}: {}", h.state().state.status));
     (model::tool_of(w, &e).expect("a tool"), tool_body::body_of(w, &e))
 }
 
 /// A mill with a top speed of 6000 and a default holder.
-fn slow_mill(h: &mut H) {
+pub(super) fn slow_mill(h: &mut H) {
     let m = Machine { model: "Slow mill".into(), vendor: "Test".into(), spindle_min: Some(100.0), spindle_max: Some(6000.0), default_holder: Some(DEFAULT_HOLDER.into()), ..Machine::default() };
     testkit::machine(&h.state().state.world, "slow.mch", Some(&m));
     h.state_mut().state.doc_version += 1;
     h.run_steps(2);
 }
 
-fn status(h: &H) -> String {
+pub(super) fn status(h: &H) -> String {
     h.state().state.status.to_string()
 }
 
-fn run(h: &mut H, kind: CommandKind) {
+pub(super) fn run(h: &mut H, kind: CommandKind) {
     h.state_mut().state.pending.push_back(kind);
     h.run_steps(4);
 }
@@ -51,6 +51,16 @@ fn add_own(h: &mut H, dir: &std::path::Path, name: &str) {
     select(h, &format!("mine:{name}"));
     click_window_button(h, list::ADD);
     h.run_steps(3);
+    take_copy(h);
+}
+
+/// A tool whose name the document has for another one is compared first: take
+/// the one of the library.
+fn take_copy(h: &mut H) {
+    if h.state().state.tool_library.as_ref().is_some_and(|v| v.choice.is_some()) {
+        h.get_by_role_and_label(Role::Button, "Add library tool").click();
+        h.run_steps(4);
+    }
 }
 
 fn shut(h: &H) -> bool {
@@ -124,21 +134,51 @@ fn an_own_tool_with_a_taken_name_goes_in_under_a_number_and_says_so() {
     let document = landed(&h, NAME);
     open(&mut h, &dir, ToolSource::Catalog);
     select(&mut h, NAME);
-    assert!(shut(&h), "a shipped tool goes by its name, as before");
+    assert!(!shut(&h), "the shipped tool is another one than that of the document: the two are compared");
     segment(&mut h, MY_TOOLS);
     select(&mut h, &format!("mine:{NAME}"));
     assert!(!shut(&h), "the document has another tool of this name");
     let done = h.state().state.history.done_len();
     click_window_button(&mut h, list::ADD);
     h.run_steps(3);
+    assert!(h.state().state.tool_library.as_ref().is_some_and(|v| v.choice.is_some()), "both are shown first");
+    take_copy(&mut h);
     let second = format!("{NAME} (2)");
     assert_eq!(landed(&h, &second).0.flute_len, tool.flute_len);
     assert_eq!(landed(&h, NAME), document, "the tool of the document stays");
-    assert!(status(&h).contains(&format!("{NAME} -> {second}")), "the new name is said: {}", status(&h));
+    assert!(status(&h).contains("imported 1 tool"), "{}", status(&h));
     assert_eq!(h.state().state.history.done_len(), done + 1, "one undo step");
     // Now the document's own tool of that name becomes the same one.
     run(&mut h, CommandKind::ChangeTool { name: NAME.into(), tool });
     assert!(shut(&h), "the document has this very tool");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The comparison shows the tool as it would land: a saved speed over the limit
+/// of the machine reads as the speed that the document gets.
+#[test]
+fn the_comparison_shows_the_speed_that_the_machine_gives() {
+    let dir = folder("held");
+    let mut h = shell_harness();
+    h.run_steps(2);
+    slow_mill(&mut h);
+    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == FAST).expect("shipped").1;
+    store::add_tool(FAST, tool.clone(), &store::library_path(&dir)).expect("saved");
+    run(&mut h, CommandKind::AddTool { name: FAST.into(), tool: Tool { rpm: 5000.0, flute_len: tool.flute_len + 3.0, ..tool.clone() } });
+    open(&mut h, &dir, ToolSource::Catalog);
+    segment(&mut h, MY_TOOLS);
+    select(&mut h, &format!("mine:{FAST}"));
+    click_window_button(&mut h, list::ADD);
+    h.run_steps(3);
+    let says = |h: &H, part: &str| h.query_all_by_label_contains(part).next().is_some();
+    assert!(says(&h, "saved speed 15000 rpm held to the Slow mill's 6000"), "the note says what the machine changed");
+    let cells: Vec<String> = h.query_all_by_label_contains(" mm/min").filter_map(|n| n.accesskit_node().value()).filter(|l| l.starts_with("S ")).collect();
+    take_copy(&mut h);
+    let own = landed(&h, &format!("{FAST} (2)")).0;
+    assert_eq!(own.rpm, 6000.0, "{}", status(&h));
+    let landed = format!("S {} \u{b7} F {} mm/min", own.rpm, own.feed);
+    assert!(cells.contains(&landed), "the table has the speed that landed, {landed}: {cells:?}");
+    assert!(!cells.iter().any(|c| c.starts_with("S 15000 ")), "the stored speed does not land: {cells:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

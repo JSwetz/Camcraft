@@ -54,6 +54,7 @@ use crate::model;
 use crate::schema::{Location, SetupDef, StockDef, Wcs, STOCK_NAME, LEGACY_WCS_NAMES};
 use crate::setup;
 use crate::stock::StockShape;
+use crate::wcs_stock_anchor::WcsStockAnchor;
 
 /// A setup's stock as the transfer copies it: entity name, parameters,
 /// placement, and the local facets a `FromModel` stock mirrors.
@@ -86,9 +87,11 @@ pub struct CreateSetup {
     /// Furniture the datum transfer clones in (owned names only - the
     /// materialization case clones nothing; it points at what exists).
     stock: Option<StockSnap>,
-    /// The cloned WCS: name, placement and (#1720) flipped axes - the
-    /// datum transfer keeps the frame as it is, a flip included.
-    wcs: Option<(String, Location, [bool; 3])>,
+    /// The cloned WCS: name, placement, (#1720) flipped axes and (#8281)
+    /// stock anchor - the datum transfer keeps the frame as it is, a flip
+    /// included, and an origin on a stock point stays on that point of
+    /// the copied stock.
+    wcs: Option<(String, Location, [bool; 3], Option<WcsStockAnchor>)>,
     /// The active setup before this command, restored by its inverse.
     prev_active: Option<String>,
     /// #6132: document-level work offset adopted when materializing the first setup.
@@ -252,10 +255,12 @@ impl CreateSetup {
                     proposed: crate::stock_proposal::is_proposed(world, &entity),
                 });
             }
-            if let Some((loc, flip)) = setup::wcs_entity(world, Some(from)).and_then(|entity| {
-                model::transform_of(world, &entity).map(|l| (l, crate::setup_wcs_flip::of_entity(world, &entity)))
+            if let Some((loc, flip, anchor)) = setup::wcs_entity(world, Some(from)).and_then(|entity| {
+                let anchor = crate::wcs_stock_anchor::of_entity(world, &entity);
+                model::transform_of(world, &entity).map(|l| (l, crate::setup_wcs_flip::of_entity(world, &entity), anchor))
             }) {
-                wcs = Some((def.wcs.clone(), loc, flip));
+                let anchor = copied_anchor(world, from, anchor, stock.as_ref(), loc);
+                wcs = Some((def.wcs.clone(), loc, flip, anchor));
             }
         }
         Ok(CreateSetup {
@@ -324,7 +329,7 @@ impl Command for CreateSetup {
             crate::stock_material::land_entity(world, &e, s.material);
             crate::stock_proposal::land_entity(world, &e, s.proposed);
         }
-        if let Some((wname, loc, flip)) = &self.wcs {
+        if let Some((wname, loc, flip, anchor)) = &self.wcs {
             let e = match model::find_by_name(world, wname) {
                 Some(e) => e,
                 None => model::spawn(world, wname),
@@ -332,6 +337,7 @@ impl Command for CreateSetup {
             e.entity_view(world).add(Wcs);
             model::set_transform(world, &e, *loc);
             crate::setup_wcs_flip::set(world, &e, *flip);
+            crate::wcs_stock_anchor::set(world, &e, anchor.as_ref());
         }
         // The new setup is the one you work in (module header: creation
         // activates; undo restores what was active).
@@ -357,7 +363,7 @@ impl Command for CreateSetup {
         {
             model::remove(world, &e);
         }
-        if let Some((wname, _, _)) = &self.wcs
+        if let Some((wname, ..)) = &self.wcs
             && let Some(e) = model::find_by_name(world, wname)
         {
             model::remove(world, &e);
@@ -366,6 +372,24 @@ impl Command for CreateSetup {
             model::remove(world, &e);
         }
     }
+}
+
+/// #8281: the anchor a datum transfer gives the copied WCS - the source's
+/// cell on the COPIED stock (`snap`), so the copy follows its own stock and
+/// the source's stock moves only the source. Only an anchor on the source
+/// setup's own stock, with the origin on that point, is carried; any other
+/// origin is copied as a fixed point.
+fn copied_anchor(
+    world: &World,
+    from: &str,
+    anchor: Option<WcsStockAnchor>,
+    snap: Option<&StockSnap>,
+    loc: Location,
+) -> Option<WcsStockAnchor> {
+    let (anchor, snap) = (anchor?, snap?);
+    let wcs = setup::wcs_entity_name(world, Some(from));
+    let on = crate::wcs_stock_anchor::holds(world, &wcs, &anchor, [loc.pos.x, loc.pos.y, loc.pos.z]);
+    on.then(|| WcsStockAnchor { stock: snap.name.clone(), ..anchor })
 }
 
 #[path = "setup_activate.rs"]

@@ -122,6 +122,8 @@ fn apply_suggestion_is_off_when_an_overridden_turning_op_already_matches() {
     assert!((feed_of(&op) - s.feed).abs() < 1e-9, "the feed is the suggested feed");
     assert_eq!(op.params, st.op_ui.params, "the draft matches, so the button is not off for a dirty page");
     assert_eq!(op.area, st.op_ui.area, "the boundary draft matches too");
+    // The tool library has no field for the tool material of an insert.
+    assert!(harness.query_by_role_and_label(egui::accesskit::Role::ComboBox, "Tool material").is_some());
     let button = harness.get_by_label("Apply suggestion");
     assert!(
         button.accesskit_node().is_disabled(),
@@ -132,19 +134,23 @@ fn apply_suggestion_is_off_when_an_overridden_turning_op_already_matches() {
 
 /// #8143: the page reads the material in force and offers no pick of its own.
 #[test]
-fn the_page_shows_the_material_in_force_read_only_and_names_its_source() {
+fn the_page_has_one_line_on_the_material_and_a_click_shows_the_stock() {
     let mut state = prepared();
     mirror(&mut state);
     let mut harness = show(state);
     assert!(harness.query_by_label("Workpiece material").is_none(), "no material pick on the operation page");
-    assert!(harness.query_by_label_contains("Mild steel (document)").is_some(), "the document's material, named as such");
-    assert!(harness.query_by_label("Open Stock page").is_some(), "the way to the Stock page");
+    assert!(harness.query_by_label("Mild steel").is_some(), "the material in force, by its name");
+    for gone in ["Material", "Open Stock page"] {
+        assert!(harness.query_by_label(gone).is_none(), "{gone}");
+    }
 
     let st = harness.state_mut();
     st.pending.push_back(CommandKind::SetStockMaterial(Some(WorkMaterial::Brass)));
     st.drain_actions();
     harness.run();
-    assert!(harness.query_by_label_contains("Brass (stock").is_some(), "the stock's material outranks the document's");
+    harness.get_by_label("Brass").click();
+    harness.run();
+    assert_eq!(harness.state().ui_target, UiTarget::Stock, "the stock states it");
 }
 
 /// #8143: a drill posts its plunge feed, so the suggestion is compared with that number: with

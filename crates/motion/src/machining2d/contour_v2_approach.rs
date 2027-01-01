@@ -28,6 +28,7 @@ pub(super) fn setting(a: &Approach) -> Option<&'static str> {
         approach_distance,
         stock_top: _,
         rapid_at_stock_cap,
+        tab_lift_held: _, // V2 cuts no tabs
         equal_steps: _,
         typed_hole,
         ramp_feed,
@@ -49,6 +50,7 @@ pub(super) fn setting(a: &Approach) -> Option<&'static str> {
         tool_flute: _,
         material_top: _,
         stay_down_closed: _,
+        stay_down_top: _,
     } = *a;
     let set = [
         (lead_out != d.lead_out, "lead-out shape"),

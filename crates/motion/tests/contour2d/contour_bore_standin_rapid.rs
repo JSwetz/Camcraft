@@ -59,7 +59,7 @@ impl Grid {
     }
 }
 
-fn deepest_rapid(tp: &Toolpath, tool_r: f64, lo: Point2, hi: Point2, stock_top: f64) -> (usize, f64, usize) {
+pub(super) fn deepest_rapid(tp: &Toolpath, tool_r: f64, lo: Point2, hi: Point2, stock_top: f64) -> (usize, f64, usize) {
     let mut g = Grid::new(lo, hi, stock_top);
     let mut worst = (usize::MAX, 0.0_f64);
     let mut count = 0usize;
@@ -88,7 +88,7 @@ fn deepest_rapid(tp: &Toolpath, tool_r: f64, lo: Point2, hi: Point2, stock_top: 
     (worst.0, worst.1, count)
 }
 
-fn rect_ccw(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
+pub(super) fn rect_ccw(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
     Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]).unwrap()
 }
 
@@ -96,7 +96,7 @@ fn rect_cw(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
     Loop::new(vec![Point2::new(x0, y0), Point2::new(x0, y1), Point2::new(x1, y1), Point2::new(x1, y0)]).unwrap()
 }
 
-fn common_params(tool_diameter: f64, entry: Entry3D, lead: Lead) -> ContourParams {
+pub(super) fn common_params(tool_diameter: f64, entry: Entry3D, lead: Lead) -> ContourParams {
     let mut links = Links {
         level: Link::Retract,
         pass: Link::Retract,

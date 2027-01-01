@@ -49,7 +49,7 @@ pub(super) fn judge(
     stock: Option<&[Triangle]>,
     prior: &mut PriorCell,
     revolved: bool,
-    drills: &[crate::rest::DrillAhead],
+    drills: &crate::rest::DrillsAhead,
 ) -> Result<(), GenError> {
     let (diameter, pitch) = (tool.diameter, tool.pitch);
     let core = super::tool_law::cutting_radius(tool).ok().filter(|c| *c > RIM && pitch.is_finite() && pitch > 0.0);

@@ -6,15 +6,16 @@ use super::types::{Mode, VerifyContext, Warning};
 use crate::cl::{CycleKind, Toolpath};
 
 /// What one law (c) run cost (#3588): the island slices it asked
-/// for the sample set, and the (band, point, sample) pairs it tested.
+/// for the sample set, and the (band, point, sample) pairs it tested: each
+/// disc that a bucket read tests against the sample counts (#9327).
 /// Counted always - two integer adds - and read only by the tests.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(super) struct ReachStats {
     pub(super) slices: usize,
     pub(super) sample_tests: usize,
-    /// Samples whose disc cover read the index buckets, and those of them
+    /// Samples in the stock that read the index buckets, and those of them
     /// some disc box held (#7104): equal when no sample far from every
-    /// box pays a bucket read.
+    /// box pays a bucket read. The second is counted in the tests only.
     pub(super) bucket_reads: usize,
     pub(super) boxed_samples: usize,
     /// Discs dropped once their band read the part (#7104).
@@ -87,7 +88,7 @@ fn band_reach_with(
     }
     if !matches!(
         cx.mode,
-        Mode::Engrave | Mode::Carve | Mode::Radial | Mode::Rotary
+        Mode::Mark | Mode::Carve | Mode::Radial | Mode::Rotary
     ) {
         super::sample_batch::judge(path, cx, rest, chord_tol, acquit_ceiling, warns, &mut stats);
     }
@@ -99,7 +100,8 @@ fn band_reach_with(
 /// the cycle can establish. A wider band must stay at or above the
 /// mouth, even when law (c) has no boundary samples in its annulus.
 /// Keep the full assembly limit when all bands fit. Report the part
-/// collision at the cycle's first move, without repeating the same hit.
+/// collision at the cycle's cut (#9651: past an opening rapid of no
+/// length), without repeating the same hit.
 ///
 /// The band limit applies only to a cycle whose cutter makes its own
 /// bore (`cuts_its_own_bore`). A tap, bore or ream runs in a hole that
@@ -137,7 +139,8 @@ pub(super) fn cycle_reach(path: &Toolpath, cx: &VerifyContext, warns: &mut Vec<W
         let limit = if cuts_its_own_bore(c.kind) { reach } else { full };
         if !dimensions_valid || !depth.is_finite() || depth > limit {
             let hit = Warning::ShankHit {
-                at: c.first_move,
+                // #9651: the cut, past an opening rapid of no length.
+                at: c.cut(&path.moves).unwrap_or(c.first_move),
                 part: true,
                 // #6716: an axial depth reading; no radial spot to name.
                 point: None,

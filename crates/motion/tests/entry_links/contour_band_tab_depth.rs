@@ -164,6 +164,59 @@ fn no_cut_of_the_sweep_without_a_lead_is_deeper_than_one_stepdown() {
     sweep(Lead::None);
 }
 
+/// #9257: the lower ring that the second band holds whole stands whole
+/// under the tab top: the band above cuts nothing on the same wall, and the
+/// note names it. The input is the pre-read of #9007: tower X-45, 4 tabs of
+/// 5 mm, tab height 12, no lead. The baseline cut the wall 48.846 mm at
+/// Z10 (the band boundary) and named no note that the wall stands there.
+#[test]
+fn a_lower_ring_held_whole_stands_whole_under_the_tab_top() {
+    let p = ContourParams { tab_count: 4, ..tabbed(Lead::None, 12.0) };
+    for (word, t) in paths(-45.0, 0.0, &p) {
+        let label = format!("{word} X-45 4 tabs");
+        assert_safe(&label, &t);
+        for z in [10.0, 5.0, 0.0] {
+            let cut = cut_at(&t, -45.0, z);
+            assert!(cut < 1e-6, "{label}: the tower is cut {cut:.3} mm at Z{z}; notes {:?}", t.notes);
+        }
+        assert!(t.notes.iter().any(|n| n.contains("leave no cut between them")), "{label}: {:?}", t.notes);
+    }
+}
+
+/// #9944 review, the near ring: the same tower with a step at Z10, the lower
+/// part wider by `s` on each side, so the ring that the band holds whole lies
+/// near the upper ring's line but not on it. The held ring went off without a
+/// core, `keep_off` never ran, and the upper ring cut the wall down to the
+/// band boundary (48.8 mm at Z10 for s = 0.2, 2 and 6). The held ring now
+/// gives its whole line as a core; the review measured 0 mm at s = 0.2 and
+/// 2 mm, and 6.2 mm at s = 6 mm.
+#[test]
+fn an_upper_ring_near_a_held_ring_does_not_cut_the_wall_to_the_band_boundary() {
+    let p = ContourParams { tab_count: 4, ..tabbed(Lead::None, 12.0) };
+    for s in [0.2_f64, 2.0, 6.0] {
+        let mut f = stepped(-45.0, 0.0, &[(10.0 + s, 10.0), (10.0, 25.0)]);
+        let n = f.len();
+        f.extend(stepped(0.0, 0.0, &[(20.0, 10.0), (10.0, 25.0)]));
+        let b = [0..n, n..f.len()];
+        let top = slice::slice(&f, 25.0 - 1e-3).unwrap();
+        let rows = [
+            ("plain", contour_whole_bodies(&top, &f, &b, &p).unwrap()),
+            ("avoid", contour_whole_bodies_with_avoid(&top, &f, &b, &p, &far_item(), &mut Ok).unwrap().0),
+        ];
+        for (word, t) in rows {
+            let label = format!("{word} step {s} X-45 4 tabs");
+            assert_safe(&label, &t);
+            let cut = cut_at(&t, -45.0, 10.0);
+            if s < 6.0 {
+                assert!(cut < 1e-6, "{label}: the wall is cut {cut:.3} mm at Z10; notes {:?}", t.notes);
+            } else {
+                // The review measured 6.2 mm here with the fix; the defect cut 48.8 mm.
+                assert!((4.0..8.0).contains(&cut), "{label}: the wall is cut {cut:.3} mm at Z10; notes {:?}", t.notes);
+            }
+        }
+    }
+}
+
 /// Tab tops on, over and under the levels around the boundary, more tabs,
 /// wider tabs, and the other direction.
 #[test]

@@ -414,7 +414,17 @@ fn preset_rows_transitions_and_missing_work_offset_keep_the_active_preset() {
         rs.push(Record::Section { begin: false });
     }
     let out = post(&stream(&rs));
-    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    // #10000: Heidenhain DIN/ISO has no machine safe-Z lift at a preset change,
+    // so each transition emits the refusal naming "One file per setup" only.
+    assert_eq!(out.warnings.len(), 5, "{:?}", out.warnings);
+    for (idx, w) in out.warnings.iter().enumerate() {
+        assert!(
+            w.contains(&format!("preset {} to preset {}", idx + 1, idx + 2))
+                && w.contains("One file per setup")
+                && !w.contains("safe_retract"),
+            "unexpected warning {idx}: {w}"
+        );
+    }
     let qs: Vec<_> = bodies(&out.program).iter().filter_map(|b| b.strip_prefix("G247 Q339=").map(str::to_string)).collect();
     assert_eq!(qs, ["1", "2", "3", "4", "5", "6"]);
 

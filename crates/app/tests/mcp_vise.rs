@@ -7,7 +7,8 @@
 //!
 //! Gate map (M4.4): covers app::mcp::vise_tools, app::operation::post_hold;
 //! #7025 app::mcp::fixture_tools and app::fixture_struck (the housing gaps
-//! of get_fixture_findings).
+//! of get_fixture_findings); #9363 app::mcp::align_tools
+//! (place_setup_origin beside a vise).
 
 use camcraft_app::mcp::Server;
 
@@ -200,4 +201,97 @@ fn a_long_stock_fits_when_the_vise_is_turned_90_degrees() {
 
     let no_fit = c.refused("add_builtin_vise", json!({ "size": "6 in", "turn_deg": 90.0 }));
     assert!(no_fit.contains("fit_to_stock"), "{no_fit}");
+}
+
+/// #9363: the steps of the issue. The corner of the model box is the
+/// part's, with the vise placed before the origin or after it.
+#[test]
+fn the_model_box_origin_stays_on_the_part_beside_a_vise() {
+    let dir = std::env::temp_dir().join(format!("camcraft-mcp-model-box-vise-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let stl = dir.join("block.stl");
+    write_block_stl(&stl);
+    let vise = json!({ "size": "6 in", "setup": "OP1", "position": [0.0, 20.0, -19.05], "opening": 40.0 });
+    let corner = json!({ "setup": "OP1", "source": "model_box", "point": "corner" });
+    for vise_first in [false, true] {
+        let mut c = Client::new();
+        c.ok("import_model", json!({ "path": stl }));
+        c.ok("add_setup", json!({ "name": "OP1" }));
+        if vise_first {
+            c.ok("add_builtin_vise", vise.clone());
+        }
+        c.ok("place_setup_origin", corner.clone());
+        if !vise_first {
+            c.ok("add_builtin_vise", vise.clone());
+            // The same corner again: the origin is there already.
+            let why = c.refused("place_setup_origin", corner.clone());
+            assert!(why.contains("already holds that origin"), "{why}");
+        }
+        let job = c.ok("get_job", json!({}));
+        assert_eq!(job["setups"][0]["wcs"]["origin"], json!([-20.0, -20.0, 0.0]), "vise first: {vise_first}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The moves of the setup page by MCP: the part turned in the vise, the stock raised
+/// on parallels, and a vise that holds the stock only turned. Each is one undo step.
+/// The stock is 120 x 40 x 15 about the block; turned it is 40 x 120.
+#[test]
+fn the_part_turns_in_the_vise_and_the_stock_goes_up_over_mcp() {
+    let dir = std::env::temp_dir().join(format!("camcraft-mcp-turn-in-vise-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let stl = dir.join("block.stl");
+    write_block_stl(&stl);
+    let mut c = Client::new();
+    c.ok("import_model", json!({ "path": stl }));
+    c.ok("add_setup", json!({}));
+    c.ok("set_stock", json!({ "box": { "dx": 120.0, "dy": 40.0, "dz": 15.0 } }));
+    let placed = c.ok("add_builtin_vise", json!({ "size": "6 in", "fit_to_stock": true }));
+    let vise = placed["fixture"].as_str().expect("a name").to_owned();
+    let jaw = placed["vise"]["jaw_height"].as_f64().expect("a height");
+    assert_eq!((placed["vise"]["opening"].as_f64(), &placed["origin"]), (Some(40.0), &json!([0.0, 20.0, 0.0])));
+
+    let quarter = json!({ "deg": [0.0, 0.0, 90.0], "pivot": "part_centre", "in_vise": true });
+    let why = c.refused("turn_part", quarter.clone());
+    assert!(why.contains("\"by\": true"), "{why}");
+    let mut by = quarter;
+    by["by"] = json!(true);
+    // At another angle the jaws would close on two edges of the block, and the answer said "closed".
+    for deg in [37.0, 0.5] {
+        let mut skew = by.clone();
+        skew["deg"] = json!([0.0, 0.0, deg]);
+        let why = c.refused("turn_part", skew);
+        assert!(why.contains(&vise) && why.contains("no flat face: turn the part by 90 degrees, or without the vise"), "{why}");
+    }
+    let turned = c.ok("turn_part", by);
+    assert_eq!((&turned["closed"][0]["fixture"], &turned["closed"][0]["opening"], &turned["not_moved"]), (&json!(vise), &json!([40.0, 120.0]), &json!([])), "{turned}");
+    let now = c.ok("set_vise", json!({ "name": vise, "from_stock": true }));
+    assert_eq!(now["vise"]["opening"], json!(120.0), "it was closed on the stock already: {now}");
+    c.ok("undo", json!({}));
+    c.ok("undo", json!({}));
+
+    let raised = c.ok("set_vise", json!({ "name": vise, "above": 5.0 }));
+    let high = raised["parallels"].as_f64().expect("a pair");
+    assert!((high - (jaw + 5.0 - 15.0)).abs() < 1e-6, "{raised}");
+    let why = c.refused("set_vise", json!({ "name": vise, "above": 5.0, "opening": 40.0 }));
+    assert!(why.contains("stands alone"), "{why}");
+    let why = c.refused("set_vise", json!({ "name": vise, "above": -80.0 }));
+    assert!(why.contains("zero or more"), "{why}");
+    c.ok("undo", json!({}));
+    c.ok("undo", json!({}));
+
+    c.ok("set_stock", json!({ "box": { "dx": 40.0, "dy": 300.0, "dz": 15.0 } }));
+    let why = c.refused("add_builtin_vise", json!({ "size": "6 in", "fit_to_stock": true }));
+    assert!(why.contains("turn to 90"), "{why}");
+    let why = c.refused("add_builtin_vise", json!({ "size": "6 in", "turn_part": true }));
+    assert!(why.contains("fit_to_stock"), "{why}");
+    let both = c.ok("add_builtin_vise", json!({ "size": "6 in", "fit_to_stock": true, "turn_part": true }));
+    let name = both["fixture"].as_str().expect("the new vise").to_owned();
+    let now = c.ok("set_vise", json!({ "name": name, "from_stock": true }));
+    assert_eq!(now["vise"]["opening"], json!(40.0), "{now}");
+    c.ok("undo", json!({}));
+    c.ok("undo", json!({}));
+    let why = c.refused("add_builtin_vise", json!({ "size": "6 in", "fit_to_stock": true }));
+    assert!(why.contains("turn to 90"), "one undo step takes the vise and the turn: {why}");
+    let _ = std::fs::remove_dir_all(&dir);
 }

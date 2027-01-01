@@ -114,7 +114,7 @@ fn die_on_two_islands(stock: &Region) -> WireVerdict {
     let (pts, m) = tabbed();
     let start = Point2::new(0.0, 0.0);
     let tp = walk(start, &pts);
-    let sections = [0.001, 6.0].iter().map(|&z| WireSection { z, part: square(5.0), stock: Some(stock.clone()) }).collect();
+    let sections = [0.001, 6.0].iter().map(|&z| WireSection { z, part: square(5.0), stock: Some(stock.clone()), material: None, removed: None }).collect();
     judge(&WireJob {
         path: &tp,
         kerf_offset: K,

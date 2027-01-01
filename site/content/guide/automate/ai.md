@@ -12,7 +12,7 @@ before you accept a program.
 
 ## Set up the in-app panel
 
-Use the native desktop app. Open **View > Panels > AI Chat**.
+Use the native desktop app. Open **View > AI Chat**.
 Choose **Provider**, pick a model from **Choose model** or type its name in
 **Model**, and type in **Prompt**. Select **Send** to start a turn.
 **Cancel** stops further work; inspect the completed tool cards afterward.

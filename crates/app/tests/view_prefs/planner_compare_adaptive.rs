@@ -30,6 +30,8 @@ use super::pocket::{R, TOP, block, check_cut, planned, wall_turn};
 
 #[path = "planner_compare_adaptive_outlines.rs"]
 mod outlines;
+#[path = "planner_compare_adaptive_stock.rs"]
+mod stock;
 
 /// The optimal load of the job, ae/D.
 const LOAD: f64 = 0.3;
@@ -125,12 +127,11 @@ fn v2_adaptive_refuses_each_feature_it_does_not_plan_by_name() {
             }
         };
     }
-    let cases: [(Edit, &str); 10] = [
+    let cases: [(Edit, &str); 9] = [
         (set!(method, AdaptiveMethod::Trochoidal), "does not plan the Trochoidal method"),
         (set!(entry, Entry3D::Plunge), "enters by a helix only"),
         (set!(entry, Entry3D::Ramp), "enters by a helix only"),
         (set!(climb, false), "conventional milling"),
-        (set!(stock_to_leave, 0.2), "stock to leave"),
         (set!(blend_turns, true), "turning-point blends"),
         (set!(pass_start, PassStart::Inside), "pass start"),
         (
@@ -170,10 +171,6 @@ fn v2_adaptive_refuses_each_feature_it_does_not_plan_by_name() {
     let (world, mut h) = job(4.0, TOP, |_| {});
     let e = v2(&world, &mut h).expect_err("an island");
     assert!(e.contains("does not plan islands yet"), "{e}");
-    // Stock above Top of Part is never assumed cleared.
-    let (world, mut h) = job(0.0, TOP + 2.0, |_| {});
-    let e = v2(&world, &mut h).expect_err("stock above the top");
-    assert!(e.contains("stock above Top of Part"), "{e}");
 }
 
 /// #7894 review: V2 2D Adaptive refuses Boundary settings by name.

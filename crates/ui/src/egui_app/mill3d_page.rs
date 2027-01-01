@@ -9,6 +9,9 @@
 
 use super::fields::*;
 
+#[path = "finish3d_pattern_row.rs"]
+pub(super) mod pattern_row;
+
 /// What the Trochoidal method does on a 3D Adaptive: the Passes hint.
 const TROCHOIDAL_HINT: &str = "trochoidal loops on every level, kept inside the level's own area; the optimal load is the most the loops advance a turn. A level the loops cannot cut is cut by the Spiral plan and says so; the offset shells and the rest pass keep Offset rings";
 
@@ -160,7 +163,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             fill_openings,
             gap_link,
             waterlines,
-            chord_tolerance, stock_to_leave: _, stepdown, pass_start, picks: _, boundary_pass, boundary_feed, holder_tilt,
+            chord_tolerance, stock_to_leave, stepdown, pass_start, picks: _, boundary_pass, boundary_feed, holder_tilt,
         } => {
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -186,68 +189,17 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 });
             }
             if tab == SEC_PASSES {
-                let mut pat_idx = match pattern {
-                    camcraft_app::finishing3d::FinishPattern::Waterline => 0,
-                    camcraft_app::finishing3d::FinishPattern::Parallel => 1,
-                    camcraft_app::finishing3d::FinishPattern::ParallelMulti => 2,
-                    camcraft_app::finishing3d::FinishPattern::Scallop => 3,
-                    camcraft_app::finishing3d::FinishPattern::Radial => 4,
-                    camcraft_app::finishing3d::FinishPattern::Spiral => 5,
-                    camcraft_app::finishing3d::FinishPattern::Contour => 6,
-                    camcraft_app::finishing3d::FinishPattern::Project => 7,
-                    camcraft_app::finishing3d::FinishPattern::SteepShallow => 8,
-                    camcraft_app::finishing3d::FinishPattern::Flat => 9,
-                    camcraft_app::finishing3d::FinishPattern::Pencil => 10,
-                    camcraft_app::finishing3d::FinishPattern::Corner => 11,
-                    camcraft_app::finishing3d::FinishPattern::Ramp => 12,
-                    camcraft_app::finishing3d::FinishPattern::MorphSpiral => 13,
-                    camcraft_app::finishing3d::FinishPattern::Geodesic => 14,
-                    camcraft_app::finishing3d::FinishPattern::Blend => 15,
-                    camcraft_app::finishing3d::FinishPattern::Morph => 16,
-                    camcraft_app::finishing3d::FinishPattern::Flow => 17,
-                };
-                let before = pat_idx;
-                prop_row(ui, "Pattern", |ui| combo(ui, "f3_pattern", &mut pat_idx, &FINISH_PATTERNS));
-                if pat_idx != before {
-                    *pattern = match pat_idx {
-                        1 => camcraft_app::finishing3d::FinishPattern::Parallel,
-                        2 => camcraft_app::finishing3d::FinishPattern::ParallelMulti,
-                        3 => camcraft_app::finishing3d::FinishPattern::Scallop,
-                        4 => camcraft_app::finishing3d::FinishPattern::Radial,
-                        5 => camcraft_app::finishing3d::FinishPattern::Spiral,
-                        6 => camcraft_app::finishing3d::FinishPattern::Contour,
-                        7 => camcraft_app::finishing3d::FinishPattern::Project,
-                        8 => camcraft_app::finishing3d::FinishPattern::SteepShallow,
-                        9 => camcraft_app::finishing3d::FinishPattern::Flat,
-                        10 => camcraft_app::finishing3d::FinishPattern::Pencil,
-                        11 => camcraft_app::finishing3d::FinishPattern::Corner,
-                        12 => camcraft_app::finishing3d::FinishPattern::Ramp,
-                        13 => camcraft_app::finishing3d::FinishPattern::MorphSpiral,
-                        14 => camcraft_app::finishing3d::FinishPattern::Geodesic,
-                        15 => camcraft_app::finishing3d::FinishPattern::Blend,
-                        16 => camcraft_app::finishing3d::FinishPattern::Morph,
-                        17 => camcraft_app::finishing3d::FinishPattern::Flow,
-                        _ => camcraft_app::finishing3d::FinishPattern::Waterline,
-                    };
-                    if matches!(
-                        *pattern,
-                        camcraft_app::finishing3d::FinishPattern::Waterline
-                            | camcraft_app::finishing3d::FinishPattern::Blend
-                            | camcraft_app::finishing3d::FinishPattern::Morph
-                    ) {
-                        *waterlines = true;
-                    }
-                }
-                hint(ui, "Waterline: tangent rings only. The others march the flat ground first - Parallel at the direction angle (Multi along both axes, Scallop along the diagonals), Radial as chords through the centre, Spiral as one in-winding curve, Contour as concentric loops of the model's shadow, Project as its lifted silhouette, and every closed edge the part itself carries - a trim's rim, a hole's edge - XY kept and Z grounded, cut exactly where the model's facets end rather than where their shadow falls (a closed solid has no open edge, so its path is what it always was). Then the rings take the flanks. Steep and shallow draws that split as a border: the rings keep their hands off shallow ground, and the flanks answer to their own spacing. Flat rides the floors only, one pass per shrink. Pencil and Corner read the bends instead of the slope: each rides the line of centres tangent to both faces of every concave corner, Corner with the op's own ball and Pencil with a fatter reference ball, cleaning only what that pen leaves standing. Ramp is Parallel with the sloped entries always on. The morphed spiral keeps one in-winding curve but spaces its turns by the ground's own cosine under them. Geodesic rings start at the model's open edge and march outward by distance ALONG the surface, so one loop can run floor, wall and rim together; a closed shell with no open edge is refused by name. Blend rides the slope from both directions: the parallel lines keep the flat ground, and the rings keep every run touching ground past thirty degrees, so the transition band is cut twice and the border's staircase is shaved away. Morph joins the ladder's levels: the rings ride as Waterline places them, and between each two successive rings that pair as one feature a middle guide is laid halfway between the loops and grounded on the surface - half the spacing along the wall, a quarter of the cusp. Flow traces the surface's own grain: each line starts where the ground is widest and runs along the direction that curves least under it, the field the Flow5D operation reads - so on a blade the passes lie WITH it; on ground that claims no direction the lines degrade to the straight raster and still cover, and the rings take the flanks as always.");
+                pattern_row::pattern_row(ui, pattern, waterlines, "Waterline: tangent rings only. The others march the flat ground first - Parallel at the direction angle (Multi along both axes, Scallop along the diagonals), Radial as chords through the centre, Spiral as one in-winding curve, Contour as concentric loops of the model's shadow, Project as its lifted silhouette, and every closed edge the part itself carries - a trim's rim, a hole's edge - XY kept and Z grounded, cut exactly where the model's facets end rather than where their shadow falls (a closed solid has no open edge, so its path is what it always was). Then the rings take the flanks. Steep and shallow draws that split as a border: the rings keep their hands off shallow ground, and the flanks answer to their own spacing. Flat rides the floors only, one pass per shrink. Pencil and Corner read the bends instead of the slope: each rides the line of centres tangent to both faces of every concave corner, Corner with the op's own ball and Pencil with a fatter reference ball, cleaning only what that pen leaves standing. Ramp is Parallel with the sloped entries always on. The morphed spiral keeps one in-winding curve but spaces its turns by the ground's own cosine under them. Geodesic rings start at the model's open edge and march outward by distance ALONG the surface, so one loop can run floor, wall and rim together; a closed shell with no open edge is refused by name. Blend rides the slope from both directions: the parallel lines keep the flat ground, and the rings keep every run touching ground past thirty degrees, so the transition band is cut twice and the border's staircase is shaved away. Morph joins the ladder's levels: the rings ride as Waterline places them, and between each two successive rings that pair as one feature a middle guide is laid halfway between the loops and grounded on the surface - half the spacing along the wall, a quarter of the cusp. Flow traces the surface's own grain: each line starts where the ground is widest and runs along the direction that curves least under it, the field the Flow5D operation reads - so on a blade the passes lie WITH it; on ground that claims no direction the lines degrade to the straight raster and still cover, and the rings take the flanks as always.");
                 if matches!(pattern, camcraft_app::finishing3d::FinishPattern::Parallel) {
                     prop_row(ui, "Direction angle", |ui| num_unit_row(ui, direction_angle, "°"));
                     hint(ui, "Counterclockwise from work coordinate +X. Enter 0 or more and less than 360 degrees.");
                 }
+                // #8072: a ball grown by it is a ball; another cutter refuses it.
+                prop_row(ui, "Stock to leave", |ui| num(ui, u, stock_to_leave));
                 // #3362: the shared row; only Contour and Flat read it.
                 super::pass_start_row::pass_start_row(ui, "finish3d", pass_start);
                 if !camcraft_app::finishing3d::reads_pass_start(*pattern) {
-                    let name = FINISH_PATTERNS.get(pat_idx).copied().unwrap_or("This pattern");
-                    consequence(ui, &super::pass_start_row::finish3d_no_ring_order(name));
+                    consequence(ui, &super::pass_start_row::finish3d_no_ring_order(pattern_row::name(*pattern)));
                 }
                 // #1531: under the pass-start note, so that note stays with its row.
                 super::finish3d_stepdown_row::stepdown_row(ui, u, kind, *pattern, stepdown);
@@ -368,6 +320,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
                 hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Levels drop by 2 x sqrt(tool radius x cusp height), so the cusp under the ball is about the cusp height (a little more at a coarse cusp height)");
                 hint(ui, "stepdown follows from cusp height and tool - it is not a second knob");
+            }
+            // Flow slice 17: the chord tolerance is in Accuracy and output;
+            // the cusp height stays in Passes.
+            if tab == SEC_ACCURACY {
                 // #4627/#5073: the field feeds `chord_budget`, which the
                 // ring fits, the shadow march, the raster, the polar
                 // family, morph and flow read. Pencil and Corner walk
@@ -375,26 +331,11 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // boundary's distance field - none of them fits lines
                 // or arcs against this budget, so the row stays off
                 // there: a value the op ignores is not a control.
-                if matches!(
-                    pattern,
-                    camcraft_app::finishing3d::FinishPattern::Waterline
-                        | camcraft_app::finishing3d::FinishPattern::Parallel
-                        | camcraft_app::finishing3d::FinishPattern::ParallelMulti
-                        | camcraft_app::finishing3d::FinishPattern::Scallop
-                        | camcraft_app::finishing3d::FinishPattern::SteepShallow
-                        | camcraft_app::finishing3d::FinishPattern::Ramp
-                        | camcraft_app::finishing3d::FinishPattern::Radial
-                        | camcraft_app::finishing3d::FinishPattern::Spiral
-                        | camcraft_app::finishing3d::FinishPattern::MorphSpiral
-                        | camcraft_app::finishing3d::FinishPattern::Contour
-                        | camcraft_app::finishing3d::FinishPattern::Project
-                        | camcraft_app::finishing3d::FinishPattern::Flat
-                        | camcraft_app::finishing3d::FinishPattern::Blend
-                        | camcraft_app::finishing3d::FinishPattern::Morph
-                        | camcraft_app::finishing3d::FinishPattern::Flow
-                ) {
+                if pattern_row::fits_chords(*pattern) {
                     auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", auto_seed(kind, AutoField::ChordTolerance, SeedInputs::new().tolerance(*tolerance)), |ui, c| num(ui, u, c));
                     hint(ui, "chord fit: the allowed chord error when fitted lines and arcs follow the model. Auto: a quarter of the cusp height, what every program posted before this field existed");
+                } else {
+                    consequence(ui, &format!("{} fits no lines or arcs: it has no tolerance to set", pattern_row::name(*pattern)));
                 }
             }
             if tab == SEC_FEEDS {

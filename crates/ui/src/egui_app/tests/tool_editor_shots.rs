@@ -30,7 +30,7 @@ fn render_tool_editor_evidence_5447() {
     // The ribbon's Tools cell opens the window, the seeded tool opens in
     // its editor, and the Details tab shows the catalog group (#898) with
     // the maximum ramp angle row (#5447) on this branch.
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(2);
     h.state_mut().state.open_tool_in_library(&name);
     h.run_steps(3);

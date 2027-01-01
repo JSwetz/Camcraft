@@ -285,11 +285,11 @@ fn closed_chamfer_fixture_stamps_separate_sketch_law_at_version_two() {
         let entity = crate::model::find_by_name(&world, "Break").expect("saved operation");
         let op = crate::model::operation_of(&world, &entity).expect("operation");
         let saved = op.stamp.expect("fixture retains its published stamp");
-        // The scoped salt of #9000 came later than these files, as a version bump does.
-        let skip = &crate::operation::stamp_9000::SKIP_WIDE_BAND_SALT;
-        skip.with(|c| c.set(true));
+        // The scoped salts of #9000, #9318 and #9716 came later than these files, as a version bump does.
+        let skip = [&crate::operation::stamp_9000::SKIP_WIDE_BAND_SALT, &crate::operation::stamp_9318::SKIP_THIN_CORE_SALT, &crate::operation::stamp_9716::SKIP_NECK_SALT];
+        skip.iter().for_each(|s| s.with(|c| c.set(true)));
         let at_two = stamp_at(&world, &op.tool, &op.src, &op.params, "Break", op.setup.as_deref(), 2);
-        skip.with(|c| c.set(false));
+        skip.iter().for_each(|s| s.with(|c| c.set(false)));
         let at_two = at_two.expect("fixture inputs digest at their saved generator version");
         if sketch {
             assert_ne!(at_two, saved, "{file}: the sketch law itself moves the saved stamp");

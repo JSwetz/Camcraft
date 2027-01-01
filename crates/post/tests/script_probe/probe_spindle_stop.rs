@@ -209,7 +209,7 @@ fn words(line: &str) -> Vec<String> {
 fn is_motion(ws: &[String]) -> bool {
     ws.iter().any(|w| {
         let mut c = w.chars();
-        matches!(c.next(), Some('X' | 'Y' | 'Z'))
+        matches!(c.next(), Some('X'..='Z'))
             && c.next().is_some_and(|d| d.is_ascii_digit() || matches!(d, '-' | '+' | '.'))
     })
 }

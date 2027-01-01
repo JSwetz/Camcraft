@@ -14,11 +14,12 @@
 use super::urdf_mill::{binary_stl, box_tris, mch, Mill, URDF, URDF_BLOCK};
 use super::{at, check, program, text, tmp, STOCK, TOOLS};
 
-/// Run the check of `extra` (see [`program`]) on the machine `m`.
+/// Run the check of `extra` (see [`program`]) on the machine `m`. The tool
+/// is 70 mm long (#9060): work Z0 has the spindle nose at machine Z50.
 fn run(m: &Mill, name: &str, extra: &str, stock: &str, more: &[&str]) -> (Option<i32>, String) {
     let nc = tmp(name, &program(extra));
     let (post, mch) = (at("assets/posts/fanuc.cps"), m.path("mill.mch"));
-    let mut args = vec![nc.as_str(), "--post", &post, "--machine", &mch, "--stock", stock, "--tools", TOOLS, "--wcs", "G54=0,0,50"];
+    let mut args = vec![nc.as_str(), "--post", &post, "--machine", &mch, "--stock", stock, "--tools", TOOLS, "--wcs", "G54=0,0,-20"];
     args.extend_from_slice(more);
     let o = check(&args);
     (o.status.code(), text(&o))
@@ -26,7 +27,7 @@ fn run(m: &Mill, name: &str, extra: &str, stock: &str, more: &[&str]) -> (Option
 
 #[test]
 fn check_fails_a_urdf_machine_collision_without_the_generated_tag() {
-    // Line 12 feeds to work Z-60: machine Z-10 with G54 at Z50. The
+    // Line 12 feeds to work Z-60: the nose at machine Z-10. The
     // spindle mesh (nose at machine Z) enters the bed, whose top is Z-5.
     let m = Mill::new("crash");
     let (code, out) = run(&m, "urdf-crash.nc", "G1 Z-60. F300.\n", "-40,-20,-80,40,20,0", &[]);
@@ -45,7 +46,7 @@ fn check_fails_a_urdf_machine_collision_without_the_generated_tag() {
 #[test]
 fn check_passes_a_urdf_machine_with_the_urdf_tag() {
     let m = Mill::new("pass");
-    let (code, out) = run(&m, "urdf-pass.nc", "", STOCK, &["--start", "-30,0,100"]);
+    let (code, out) = run(&m, "urdf-pass.nc", "", STOCK, &["--start", "-30,0,100", "--no-fixture"]);
     assert_eq!(code, Some(0), "{out}");
     assert!(out.contains("PASS        machine model: 5 moves: the spindle side clears the work side (judged on a URDF machine model)"), "{out}");
     assert!(out.contains("PASS        mechanical limits: 5 moves: "), "{out}");
@@ -213,7 +214,7 @@ fn check_does_not_fail_a_body_inside_the_clear_notch_of_a_concave_mesh() {
         "%\nO0100 (TEST)\nG21\nG90 G17 G94 G54 G40 G49 G80\nT1 M6\nG43 H1\nS8000 M3\nG0 X0. Y0. Z10.\nG1 X0.1 F300.\nM5\nM30\n%\n",
     );
     let (post, mch) = (at("assets/posts/fanuc.cps"), m.path("mill.mch"));
-    let o = check(&[&nc, "--post", &post, "--machine", &mch, "--stock", STOCK, "--tools", TOOLS, "--wcs", "G54=0,0,50", "--start", "0,0,10"]);
+    let o = check(&[&nc, "--post", &post, "--machine", &mch, "--stock", STOCK, "--tools", TOOLS, "--wcs", "G54=0,0,-20", "--start", "0,0,10"]);
     let out = text(&o);
     assert!(!out.lines().any(|l| l.starts_with("FAIL ") && l.contains("machine model")), "no material contact:\n{out}");
     assert!(

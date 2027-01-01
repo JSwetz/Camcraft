@@ -20,8 +20,7 @@ use crate::state::SetupPage;
 /// The page with the control of `pick`, and the thing that the pick is for.
 fn page_of(pick: Collector) -> (UiTarget, &'static str) {
     match pick {
-        Collector::Axis | Collector::Plane | Collector::Points | Collector::Cylinder | Collector::Origin => (UiTarget::SetupNode("Setup1".into(), SetupPage::Settings), "Setup1"),
-        Collector::Wcs | Collector::WcsAnchor | Collector::WcsCircle => (UiTarget::Wcs, "Setup1"),
+        Collector::Axis | Collector::Plane | Collector::Points | Collector::Cylinder | Collector::Origin | Collector::Wcs | Collector::WcsAnchor | Collector::WcsCircle => (UiTarget::Wcs, "Setup1"),
         Collector::Locate => (UiTarget::SetupNode("Setup1".into(), SetupPage::Fixtures), "boss"),
         Collector::ModelAlign => (UiTarget::Model("Block".into()), "Block"),
         Collector::Text => (UiTarget::Stock, "Stock"),
@@ -135,6 +134,7 @@ fn stage(pick: Collector) -> H {
 
 /// To the page of `pick`, with its group shown.
 fn back(h: &mut H, pick: Collector) {
+    st(h).setup_groups.all_more = true; // the axes and the features are behind "Advanced"
     st(h).wcs_ui.anchor_source = if pick == Collector::WcsCircle { 2 } else { 0 };
     open(h, page_of(pick).0);
     if let Some((kind, own, _)) = groups_of(pick) {
@@ -203,6 +203,12 @@ fn every_pick_ends_with_its_control() {
             let tab = h.state().state.document_id();
             door(&mut h);
             h.run_steps(3);
+            if pick == Collector::Locate && what == "Close" {
+                // Close goes to the page of the setup, and that one has the form too.
+                let form = h.query_by_label("Workholding group").is_some() && h.state().state.setup_groups.is_open(crate::setup_groups::HomeGroup::Workholding);
+                found.want(form && pick.armed(&h.state().state), &h, "Locate goes on: its form is still there");
+                continue;
+            }
             found.want(none_armed(&h), &h, &format!("{pick:?} after {what}"));
             if h.state().state.document_id() != tab {
                 st(&mut h).pending.push_back(CommandKind::ActivateDocument(tab));
@@ -233,11 +239,8 @@ fn a_pick_does_not_outlive_its_thing() {
         arm(&mut h, pick, &mut found);
         st(&mut h).pending.push_back(CommandKind::ActivateSetup(Some("Setup2".into())));
         h.run_steps(3);
-        if matches!(pick, Collector::WcsAnchor | Collector::WcsCircle | Collector::Wcs) {
+        if matches!(page_of(pick).0, UiTarget::Wcs | UiTarget::Stock) {
             found.want(none_armed(&h), &h, &format!("{pick:?}: the page is of the setup that is active"));
-        } else if pick != Collector::Locate && matches!(page_of(pick).0, UiTarget::SetupNode(..)) {
-            // Locate ends with its form, which is of the active setup.
-            found.want(pick.armed(&h.state().state), &h, &format!("{pick:?} names its own setup"));
         }
         if thing == "Stock" {
             continue;
@@ -299,6 +302,30 @@ fn a_pick_stays_while_its_control_is_drawn() {
     found.none();
 }
 
+/// The picks that write into the draft of an operation: they collect while their
+/// button is on its page, and leaving it for the stock or another operation ends
+/// them by the one rule, with its line and without their highlight.
+#[test]
+fn a_pick_of_a_left_operation_says_that_it_ended() {
+    let mut found = Found::default();
+    for pick in [Collector::TiltFace, Collector::WireSync] {
+        for target in [UiTarget::Stock, op("Contour2")] {
+            let mut h = stage(pick);
+            // An edit that waits would be applied on the way out, and its line stays.
+            let name = page_of(pick).1;
+            st(&mut h).apply_operation_params(name);
+            h.run_steps(4);
+            arm(&mut h, pick, &mut found);
+            st(&mut h).hover_mesh = Some(camcraft_app::geometry::Triangle::new(Point3::ZERO, Point3::ZERO, Point3::ZERO));
+            open(&mut h, target.clone());
+            let s = &h.state().state;
+            let want = format!("The pick of {} ended: its page does not draw its button now.", pick.noun());
+            found.want(none_armed(&h) && s.hover_mesh.is_none() && s.status == want, &h, &format!("{pick:?} left for {target:?}"));
+        }
+    }
+    found.none();
+}
+
 /// Without a window: another project in the same tab, before any frame.
 #[test]
 fn no_pick_goes_into_another_document() {
@@ -337,16 +364,22 @@ fn measure_goes_along_and_an_ended_pick_leaves_no_highlight() {
     assert!(!Collector::WcsCircle.armed(&s) && s.hover_mesh.is_none());
 }
 
-/// Three points of a setup that is not active, by clicks, with "Active setup" of
-/// its own page between the second and the third.
+/// The page of a setup that is not active draws no pick button. Its one button makes
+/// it active, and then three clicks in the view give its three points.
 #[test]
-fn three_points_of_an_inactive_setup_stay_over_its_active_setup_button() {
+fn three_points_of_an_inactive_setup_start_after_its_activate_button() {
     let mut h = job();
     open(&mut h, UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
     let s = st(&mut h);
     s.hidden_paths.push("Contour1".into());
     s.pending.push_back(CommandKind::FrameAll);
     h.run_steps(3);
+    assert_eq!(setup::active(&h.state().state.world).as_deref(), Some("Setup1"), "the input state");
+    assert!(h.query_by_label("Axes").is_none(), "no way to turn a setup that is not active");
+    press(&mut h, "Activate Setup2");
+    assert_eq!(setup::active(&h.state().state.world).as_deref(), Some("Setup2"));
+    open(&mut h, UiTarget::Wcs);
+    press(&mut h, "Advanced: Work zero");
     choose(&mut h, "Axes", "Points");
     crate::points_pick::arm(st(&mut h), "Setup2");
     h.run_steps(4);
@@ -356,12 +389,8 @@ fn three_points_of_an_inactive_setup_stay_over_its_active_setup_button() {
         interact::pick_at(st(h), at, Mods::default());
         h.run_steps(3);
     };
-    click(&mut h, [0.0, 0.0, 30.0]);
-    click(&mut h, [60.0, 0.0, 30.0]);
-    assert_eq!(count(&h), Some(2), "{}", h.state().state.status);
-    press(&mut h, crate::egui_app::setup_pages::ACTIVE_SETUP_LABEL);
-    assert_eq!(setup::active(&h.state().state.world).as_deref(), Some("Setup2"));
-    assert_eq!(count(&h), Some(2), "the two points stay: {}", h.state().state.status);
-    click(&mut h, [60.0, 60.0, 30.0]);
-    assert_eq!(count(&h), Some(3), "{}", h.state().state.status);
+    for (n, at) in [[0.0, 0.0, 30.0], [60.0, 0.0, 30.0], [60.0, 60.0, 30.0]].into_iter().enumerate() {
+        click(&mut h, at);
+        assert_eq!(count(&h), Some(n + 1), "{}", h.state().state.status);
+    }
 }

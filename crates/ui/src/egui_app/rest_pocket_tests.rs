@@ -159,7 +159,7 @@ fn rest_group_defaults_off_on_pocket_passes_only_and_hides_fields_when_off() {
     }
 
     for tab in ["Geometry", "Heights", "Lead in / Lead out", "Feeds"] {
-        h.state_mut().op_tab = sec_index(tab);
+        { let st = h.state_mut(); st.op_tab = sec_index(tab); st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab); } // slice 14: one group open
         h.run();
         assert!(h.query_by_label("Rest machining").is_none(), "Rest machining must not appear on {tab}");
     }
@@ -216,7 +216,7 @@ fn rest_group_toggles_edits_draft_commits_via_apply_and_undoes() {
     }
 
     for tab in ["Geometry", "Heights", "Lead in / Lead out", "Feeds"] {
-        h.state_mut().op_tab = sec_index(tab);
+        { let st = h.state_mut(); st.op_tab = sec_index(tab); st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab); } // slice 14: one group open
         h.run();
         assert!(h.query_by_label("Rest machining").is_none(), "Rest machining must not appear on {tab} even when active");
         for field in REST_FIELDS {

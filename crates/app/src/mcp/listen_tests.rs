@@ -8,6 +8,9 @@ use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Error, ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpStream};
 
+#[path = "listen_queue_tests.rs"]
+mod queue;
+
 /// On Windows a child process can inherit the accepted socket, and
 /// a second handle keeps the connection open after the listener drops
 /// its own. The session end must send the end of input explicitly.
@@ -98,21 +101,21 @@ fn a_tokenless_live_session_yields_to_a_waiting_client_after_max_session() {
             Err(e) => panic!("accept: {e}"),
         }
     };
+    // The second client must already be in the accept queue. A sender
+    // thread that connects at loop index 8 (about 160 ms) misses the
+    // 120 ms cap, and the session ends Idle (#8887). The limits stay.
+    let second = TcpStream::connect(addr).expect("second client connects");
     let (tx, _rx) = mpsc::channel();
     let stop = AtomicBool::new(false);
     let wake: Wake = Box::new(|| {});
     let sender = std::thread::spawn(move || {
-        let mut second = None;
-        for i in 0..20 {
-            if i == 8 {
-                second = Some(TcpStream::connect(addr).expect("second client connects"));
-            }
+        for _ in 0..20 {
             if writeln!(client, " ").is_err() || client.flush().is_err() {
                 break;
             }
             std::thread::sleep(Duration::from_millis(20));
         }
-        (client, second)
+        client
     });
     let args = SessionArgs {
         tx: &tx,
@@ -130,6 +133,7 @@ fn a_tokenless_live_session_yields_to_a_waiting_client_after_max_session() {
     assert!(matches!(end, End::Expired(_)), "expected Expired when second client waits, got {end:?}");
     assert!(waiting.is_some(), "the waiting client must be handed to accept_loop");
     let _ = sender.join();
+    drop(second);
 }
 
 #[test]

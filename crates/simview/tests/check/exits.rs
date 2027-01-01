@@ -1,6 +1,7 @@
 //! #2586: `camcraft-sim check` exits 0 when each check ran and passed
-//! (with `--start`), 1 for bad input (never a panic) and 3 when a check
-//! did not run, with each such check named. Exit 2 is pinned in `findings`.
+//! (with `--start`, and with a word on the fixtures: #9516), 1 for bad
+//! input (never a panic) and 3 when a check did not run, with each such
+//! check named. Exit 2 is pinned in `findings`.
 //!
 //! Gate map: covers camcraft-simview src/check.
 //!
@@ -11,11 +12,13 @@ use super::{at, check, program, text, tmp, tree_mch, STOCK, TOOLS};
 #[test]
 fn check_exits_0_when_each_check_ran_and_passed() {
     // --start gives the tip before line 8: the first rapid goes straight
-    // down to Z10 in air, so each check is judged and passes.
+    // down to Z10 in air, so each check is judged and passes. --no-fixture
+    // states that nothing stands in the work area (#9516).
     let nc = tmp("all-pass.nc", &program(""));
     let (post, mch) = (at("assets/posts/fanuc.cps"), tree_mch());
     let o = check(&[
         &nc, "--post", &post, "--machine", &mch, "--stock", STOCK, "--tools", TOOLS, "--wcs", "G54=0,0,50", "--start", "-30,0,100",
+        "--no-fixture",
     ]);
     let out = text(&o);
     assert_eq!(o.status.code(), Some(0), "{out}");
@@ -64,7 +67,7 @@ fn check_exits_3_for_the_first_rapid_sweep_with_an_unknown_start() {
         &program("").replace("G0 X-30. Y0. Z10.", "G0 X50. Y0. Z-5.\nG0 Z10.\nG0 X-30."),
     );
     let (post, mch) = (at("assets/posts/fanuc.cps"), tree_mch());
-    let o = check(&[&nc, "--post", &post, "--machine", &mch, "--stock", STOCK, "--tools", TOOLS, "--wcs", "G54=0,0,50"]);
+    let o = check(&[&nc, "--post", &post, "--machine", &mch, "--stock", STOCK, "--tools", TOOLS, "--wcs", "G54=0,0,50", "--no-fixture"]);
     let out = text(&o);
     assert_eq!(o.status.code(), Some(3), "{out}");
     for check in ["post", "stock", "holder law", "fixture law", "machine limits", "machine model"] {

@@ -31,6 +31,7 @@ mod generate;
 mod op_view;
 mod model_import;
 mod call;
+mod origin_log;
 // #1862: `cam.importDxf` and the profile view.
 pub(crate) mod dxf;
 // #2679, #2891: `cam.insertText`.
@@ -266,7 +267,11 @@ fn dispatch(raw: *const RefCell<Env>, args: &[JsValue]) -> String {
         env.errors.push(line.clone());
         return err_envelope(line);
     }
-    match window::verb(&mut env, verb, list) {
+    // #8281: the run's log names each anchored origin the verb carried.
+    let watch = origin_log::VerbWatch::take(&env, &name, &list);
+    let result = window::verb(&mut env, verb, list);
+    let result = watch.told(&mut env, result);
+    match result {
         Ok(v) => {
             env.last_value = v.clone();
             drop(env);

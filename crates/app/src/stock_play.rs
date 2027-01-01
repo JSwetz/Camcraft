@@ -33,7 +33,8 @@ impl PlaySeed {
         let (planned, rest) = crate::stock_sim::plan_program_until_ungenerated(world)?;
         let setup = rest.first().and_then(|(_, e)| crate::model::operation_of(world, e)).and_then(|op| op.setup);
         let (stock_facets, planned, cell) = display_inputs_of(world, texels, planned, setup)?;
-        let part = if judged { Some(crate::stock_sim::part_facets(world)?) } else { None };
+        // #9085: a plan that stops before its first cut draws the block of the setup it stops in.
+        let part = if judged { Some(crate::stock_sim::part_facets(world, !planned.is_empty())?) } else { None };
         let tol = crate::model_fidelity::program_tol(world);
         let rest = rest.into_iter().map(|(name, _)| name).collect();
         let ops = planned.into_iter().map(op_plan).collect();

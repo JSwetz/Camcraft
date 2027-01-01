@@ -67,9 +67,9 @@ fn cutting_data_is_stated_suggested_applied_and_undone_over_mcp() {
 
     // Refusals by name, nothing written.
     let why = c.refused("suggest_cutting_data", json!({ "operation": "Face1" }));
-    assert!(why.contains("no workpiece material is stated"), "{why}");
+    assert!(why.ends_with("no workpiece material is stated - state it on the Stock page or the document"), "{why}");
     let why = c.refused("apply_cutting_data", json!({ "operation": "Face1" }));
-    assert!(why.contains("no workpiece material is stated"), "{why}");
+    assert!(why.ends_with("no workpiece material is stated - state it on the Stock page or the document"), "{why}");
     let why = c.refused("set_work_material", json!({ "material": "unobtainium" }));
     assert!(why.contains("unknown workpiece material 'unobtainium'") && why.contains("brass"), "{why}");
     let why = c.refused("set_work_material", json!({ "material": null }));

@@ -31,7 +31,9 @@ use super::descent_pass_room::{along_pass, links_to};
 use super::slots::chord_clears;
 use super::start_plane::{lifted_from, lifted_or_fed, lifted_ramp_top};
 
-/// One bore-side descent's level facts.
+/// One bore-side descent's level facts. `Default` is for the unit tests only:
+/// each production caller names every field.
+#[cfg_attr(test, derive(Default))]
 pub(super) struct BoreStep {
     pub arm: Entry3D,
     /// A transition helix's Z per turn (0: the entry's law).
@@ -100,11 +102,9 @@ pub(super) fn bore_entry(
     } else {
         (mat_top + a.plunge_height).min(if fresh { tz } else { prev_z })
     };
-    let ramp_zf = match (a.ramp_to_depth, lower) {
-        (true, true) => lifted_ramp_top(p.entry_top(), a.plunge_height, prev_z, tz),
-        (true, false) => (p.entry_top() + a.plunge_height).min(prev_z),
-        (false, _) => from,
-    };
+    // #9374: elsewhere `from` is over the material's top already, also in a
+    // new column, so a ramp to depth starts there and not on the floor above.
+    let ramp_zf = if a.ramp_to_depth && lower { lifted_ramp_top(p.entry_top(), a.plunge_height, prev_z, tz) } else { from };
     // The level's first cut, as the pocket ladders read theirs: the
     // lead-in and the ring from the lead-in's start - where an entry that
     // cannot close on the start lands a little along it and links back

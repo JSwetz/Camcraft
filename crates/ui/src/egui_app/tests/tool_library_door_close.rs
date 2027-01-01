@@ -241,7 +241,7 @@ fn a_call_from_outside_waits_for_a_number_that_is_still_typed() {
     for (name, page) in [("activate_document", true), ("close_document", true), ("activate_document", false), ("close_document", false)] {
         let (mut h, first, second) = two_documents(Edit::Numbers);
         if !page {
-            crate::actions::target(&mut h.state_mut().state, UiTarget::Setups);
+            crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode(String::new(), crate::state::SetupPage::Settings));
             h.run_steps(3);
         }
         let field = {

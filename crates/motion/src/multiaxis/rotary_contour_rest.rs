@@ -84,10 +84,27 @@ impl<'a> Rest<'a> {
         self.bands[why as usize].count
     }
 
-    /// The note naming what is left, kind by kind, with its axial
-    /// stations and depth; None when the rings left nothing.
-    pub(super) fn note(&self) -> Option<String> {
-        let said: Vec<String> = ALL
+    /// The refusal of a ladder that kept no ring. A station is a body
+    /// stop only when the ball itself could finish it, so any such stop
+    /// means that the shank or the holder is a cause: it is then named
+    /// first, with the other kinds (#9098).
+    pub(super) fn refusal(&self) -> String {
+        let none = format!("{KIND} found no station the radial ball can finish on the part");
+        if self.count(Left::Body) == 0 {
+            return format!("{none} - every ring met air, a wall, or ground thinner than the ball");
+        }
+        format!("{none} - {}{}; check the shank, the holder and its projection", self.said().join("; "), self.met_air())
+    }
+
+    /// The ring stations that met air, as the last words of a list.
+    fn met_air(&self) -> String {
+        if self.air > 0 { format!("; {} ring station(s) met air (nothing to cut there)", self.air) } else { String::new() }
+    }
+
+    /// Each kind of stop that was counted, with its axial stations and
+    /// depth, the shank or holder first.
+    fn said(&self) -> Vec<String> {
+        ALL
             .iter()
             .filter(|&&w| self.count(w) > 0)
             .map(|&w| {
@@ -99,11 +116,17 @@ impl<'a> Rest<'a> {
                 };
                 format!("{} {}, at axial stations {:.3} to {:.3} mm, {deep}", b.count, words(w), b.lo, b.hi)
             })
-            .collect();
+            .collect()
+    }
+
+    /// The note naming what is left, kind by kind, with its axial
+    /// stations and depth; None when the rings left nothing.
+    pub(super) fn note(&self) -> Option<String> {
+        let said = self.said();
         if said.is_empty() {
             return None;
         }
-        let air = if self.air > 0 { format!("; {} ring station(s) met air (nothing to cut there)", self.air) } else { String::new() };
+        let air = self.met_air();
         Some(format!(
             "{KIND}: the rings stop where the radial ball cannot finish and leave stock there - {}{air}; \
              the verify does not report a missing pass, so finish what is left with another operation",

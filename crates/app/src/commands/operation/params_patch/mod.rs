@@ -9,6 +9,7 @@
 //! Provenance: our own patch reader over this project's params encoding
 //! (moved from the MCP edit tools); RFC 7386 for the merge rule.
 
+mod bore_defaults;
 mod ctor;
 mod fields;
 mod links_stated;
@@ -95,7 +96,9 @@ fn merged(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
     if let OpParams::Probe { size, .. } = &next {
         back.insert("size".into(), json!(size));
     }
+    bore_defaults::check(&next, patch)?; // #9466
     fields::restore_override_defaults(&next, &mut back);
+    bore_defaults::restore(&next, &mut back);
     // Opt-in fields (`blend_turns`, `minimum_cone_radius`) are omitted at their false/zero
     // default, but a literal patch of that default is still a known field: it is kept when a
     // true/positive probe would have come back.

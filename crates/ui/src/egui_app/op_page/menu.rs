@@ -73,7 +73,7 @@ fn pick(state: &mut State, target: &str, label: &str, id: &str) {
         RENAME => state.rename_draft = Some((target.to_owned(), label.to_owned())),
         DISCARD => state.discard_page_edits(),
         CLEAR => state.pending.push_back(CommandKind::ClearToolpath(target.to_owned())),
-        DELETE => state.pending.push_back(CommandKind::DeleteOperation(target.to_owned())),
+        DELETE => state.queue(CommandKind::DeleteOperation(target.to_owned())),
         _ => {}
     }
 }

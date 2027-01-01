@@ -49,6 +49,9 @@ fn asks_for_the_allowance(h: &H) -> bool {
 /// `Setup1`'s page asks for the allowance, and Apply refuses without one.
 #[track_caller]
 fn assert_unstated(h: &mut H, when: &str) {
+    // A document in a new tab has folds of its own: open each group.
+    let folds = &mut h.state_mut().state.setup_groups;
+    (folds.all, folds.all_more) = (true, true);
     open(h, "Setup1");
     assert!(sheet_job::of(&h.state().state.world, "Setup1").is_none(), "{when}: no job to start with");
     assert!(asks_for_the_allowance(h), "{when}: the allowance row is empty");
@@ -159,8 +162,11 @@ fn the_draft_stays_while_its_setup_and_document_do() {
     let mut h = setups(2, "Setup1");
     open(&mut h, "Setup1");
     state_allowance(&mut h, "2");
+    // A page edits the active setup only.
+    run(&mut h, CommandKind::ActivateSetup(Some("Setup2".into())));
     open(&mut h, "Setup2");
     assert!(asks_for_the_allowance(&h), "the other setup has its own draft");
+    run(&mut h, CommandKind::ActivateSetup(Some("Setup1".into())));
     open(&mut h, "Setup1");
     apply(&mut h);
     let job = sheet_job::of(&h.state().state.world, "Setup1");

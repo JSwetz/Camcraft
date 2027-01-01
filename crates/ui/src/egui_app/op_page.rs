@@ -26,10 +26,13 @@ mod actions;
 pub(super) mod advanced; // ops proposal 3.1
 mod band;
 mod bodies;
-mod groups;
+pub(super) mod groups;
 mod header;
+#[cfg(test)]
+pub(crate) use header::CHOOSE;
 pub(super) mod keys;
 mod menu;
+mod page_fit;
 mod plan_b;
 mod summary;
 pub(crate) mod table;
@@ -59,23 +62,6 @@ const APPLY_NAME: &str = "Apply name";
 const BAR_RESERVE: f32 = 112.0;
 /// The key of the action bar's measured height.
 const BAND: &str = "op_page";
-
-/// The empty state of the properties pane when nothing is targeted and
-/// nothing is selected (M9.1): the kind comes from the button you
-/// pressed, so this page points at the doors that press it.
-pub(super) fn no_operation_page(ui: &mut Ui, state: &mut State) {
-    ui.add_space(8.0);
-    ui.heading("No operation selected");
-    ui.add_space(4.0);
-    list_row(ui, "Select an operation in the browser to edit its parameters, or create a new one.");
-    ui.add_space(10.0);
-    super::first_steps::guide(ui, state);
-    ui.add_space(4.0);
-    list_row(ui, "Create an operation from the ribbon (2D, 3D, Drill, or Multi-axis).");
-    list_row(ui, "Pick geometry, adjust parameters, then Generate and Simulate.");
-    ui.add_space(8.0);
-    ui.small("Tip: keep the Browser and Properties panes open while you work.");
-}
 
 pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
     let pane = ui.available_rect_before_wrap();
@@ -182,18 +168,7 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
         // by name, on the tab where the contour's rows sit (else Geometry).
         let picks_tab = if super::op_tabs::has_section(kind, SEC_LEADS) { SEC_LEADS } else { SEC_GEO };
         if tab == picks_tab {
-            let u = state.units();
-            // #3333: the sinker kinds type their start and exit points here.
-            super::sinker_pick_rows::sinker_pick_groups(ui, u, &mut state.op_ui.params);
-            // #3328: the hole kinds type their first and last hole here.
-            super::start_exit_rows::hole_order_groups(ui, u, &mut state.op_ui.params);
-            // #3325: the closed-loop kinds type the loop cut first and last.
-            super::start_exit_rows::closed_loop_groups(ui, u, &mut state.op_ui.params);
-            super::offset_pick_rows::offset_groups(ui, u, &mut state.op_ui.params);
-            super::offset_pick_rows::circular_groups(ui, u, &mut state.op_ui.params);
-            super::start_exit_rows::not_taken_groups(ui, kind);
-            // #3331: a turning kind's picks, typed in the lathe (Z, X) plane.
-            super::turning_start_exit_rows::meridian_groups(ui, state.units(), &mut state.op_ui.params);
+            bodies::pick_groups(ui, state);
         }
         // #4674: the Pick buttons of the Face and the hole groups sit in
         // the groups above, so the act is read after them.

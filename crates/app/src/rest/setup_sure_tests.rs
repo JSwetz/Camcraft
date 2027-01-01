@@ -67,8 +67,14 @@ fn no_cut_ahead_in_the_setup_reads_no_grid() {
         box_xy: None,
         entry_top: Some(20.0),
         carried_grid: None,
+        upright: None,
         over: None,
         past: None,
+        copies: Vec::new(),
+        kept: Vec::new(),
+        plate: None,
+        top: None,
+        in_folder: false,
     };
     assert!(plan.simulate_setup_sure().is_err());
 }

@@ -62,8 +62,10 @@ pub(super) fn find(state: &State, query: &str) -> (Option<OpType>, Vec<FieldRef>
 
 /// Open the section that holds the field. View state only: no command,
 /// no value. The caller also files the focus request (`request`).
-pub(super) fn open_section(state: &mut State, f: FieldRef) {
+pub(in crate::egui_app) fn open_section(state: &mut State, f: FieldRef) {
     state.op_tab = f.section;
+    // Also when the user folded the group that was revealed last.
+    state.op_groups.reveal(state.op_ui.params.kind(), f.section);
 }
 
 /// Ask the property page to focus the row; it does so when it draws it.

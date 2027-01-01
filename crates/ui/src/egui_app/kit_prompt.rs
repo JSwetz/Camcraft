@@ -76,7 +76,7 @@ fn active(state: &State, p: Prompt) -> bool {
         Prompt::CutRecipe => false,
         Prompt::LiveApproval => state.live_approval.pending().is_some(),
         Prompt::ToolLibraryDelete => state.tool_library.as_ref().is_some_and(|v| v.components.delete_ask.is_some()),
-        Prompt::ToolLibraryToolDelete => state.tool_library.as_ref().is_some_and(|v| v.tool_delete_ask.is_some()),
+        Prompt::ToolLibraryToolDelete => state.tool_library.as_ref().is_some_and(|v| v.tool_delete_ask.is_some() || v.shelf.unused.is_some()),
         Prompt::FixtureLibrary => matches!(
             state.fixture_lib.as_ref(),
             Some(crate::state::FixtureLibDialog::Save(d)) if d.confirm_replace.is_some()

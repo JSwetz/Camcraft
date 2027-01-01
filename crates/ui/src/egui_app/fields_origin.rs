@@ -1,7 +1,8 @@
 //! The number that a field showed first. A field shows fewer digits than the
 //! document stores (four decimals of an inch), so a number typed back after
 //! another edit would store the short text. It gives the stored number of the
-//! first look again, to the last bit.
+//! first look again, to the last bit. A typed number that reads the same but
+//! is not the shown number is the user's: it is stored, and is the first look.
 //! Provenance: our own commit policy over egui's documented temp data.
 
 use egui::Ui;
@@ -49,9 +50,16 @@ pub(in crate::egui_app) fn kept<R>(
         .filter(|f| f.frame == frame && f.owner == owner && (*v == f.stored || *v == f.written))
         .unwrap_or(First { stored: *v, written: *v, frame, owner });
     let before = *v;
+    super::numeric::forget_typed_number(ui);
     let out = draw(ui, v);
-    if *v != before && *v != first.stored && shown(*v) == shown(first.stored) {
-        *v = first.stored;
+    if *v != first.stored && shown(*v) == shown(first.stored) {
+        // Compared as numbers: "1.0" typed over "1.00" is the shown number.
+        let shown_number = solidcraft_ui_kit::parse_number(&shown(first.stored));
+        if super::numeric::typed_number(ui).zip(shown_number).is_some_and(|(typed, shown)| typed != shown) {
+            first.stored = *v;
+        } else if *v != before {
+            *v = first.stored;
+        }
     }
     first.written = *v;
     if was != Some(first) {

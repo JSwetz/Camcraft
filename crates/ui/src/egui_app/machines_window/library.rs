@@ -16,7 +16,7 @@ use egui::{Rect, ScrollArea, Ui};
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::{Column, StatusTone, Text, catalog_footer, icon_label_button, scope, status_line, text};
 
-use camcraft_app::machine::library::{self, MachineEntry, MachineSource};
+use camcraft_app::machine::library::{MachineEntry, MachineSource};
 use camcraft_app::setup;
 
 use super::detail;
@@ -293,7 +293,7 @@ fn editor(ui: &mut Ui, state: &mut State, host: &str) {
             super::super::machines_pane::star_added(state, &saved.display().to_string());
         }
         // Re-read the catalogue, then select and show the file just written.
-        let list = Arc::new(library::enumerate_with(&state.world, dir.as_deref()));
+        let list = Arc::new(super::super::machines_pane::catalogue(state, dir.as_deref()));
         let at = list.iter().position(|e| matches!(&e.source, MachineSource::File(f) if *f == saved));
         let p = &mut state.machines_pane;
         p.set_list(list);

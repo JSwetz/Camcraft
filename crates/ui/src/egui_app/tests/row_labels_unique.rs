@@ -16,7 +16,7 @@
 //! plain text label (`list_row`, `list_row_wrapped`, `readout`) that carries
 //! its value as its name, so `link_names` finds no control named by the
 //! row's text and writes no `labelled_by` back to the row's caption. Both
-//! rows that #7529 renamed - "Suggested feed" and "Suggested spindle speed" -
+//! rows that #7529 renamed - "Suggested feed" and "Suggested speed" -
 //! are read-out rows, so a name-based read would not see the very rows
 //! this pin exists for. Nor has the drawn tree a node for a group of its
 //! own: the header is a button and its body is drawn in a sibling ui, so no
@@ -39,7 +39,7 @@ const KIND: OpType = OpType::Contour;
 
 /// The rows of the group that #7529 names: the two fields whose labels the
 /// suggestion's read-outs once repeated, and the two read-outs themselves.
-const WANTED: [&str; 4] = ["Feed", "Spindle speed", "Suggested feed", "Suggested spindle speed"];
+const WANTED: [&str; 4] = ["Feed", "Spindle speed", "Suggested feed", "Suggested speed"];
 
 /// The labels of the rows of the group "Tool and cutting data", with the
 /// top of the row each one labels.
@@ -63,7 +63,8 @@ fn row_labels(h: &super::pane_fold::H) -> Vec<(String, f32)> {
     let left = rows.iter().map(|(_, x, _)| *x).fold(f32::INFINITY, f32::min);
     assert!(left.is_finite(), "the group draws no text at all: {:?}", rows.iter().map(|(t, ..)| t).collect::<Vec<_>>());
     rows.into_iter()
-        .filter(|(_, x, _)| (*x - left).abs() < 1.0)
+        // A row whose control has its own words has an empty label.
+        .filter(|(text, x, _)| (*x - left).abs() < 1.0 && !text.is_empty())
         .map(|(text, _, top)| (text, top))
         .collect()
 }
@@ -144,3 +145,7 @@ fn render_row_labels_evidence_7529() {
         h.run_steps(1);
     }
 }
+
+/// Where the rows start, and what is cut off.
+#[path = "row_edges.rs"]
+mod row_edges;

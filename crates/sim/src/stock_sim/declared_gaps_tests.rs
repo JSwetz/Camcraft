@@ -23,8 +23,10 @@ fn top(g: &Dexel, x: f64, y: f64) -> f64 {
     g.top_at(g.col(Point2::new(x, y)).expect("on the grid"))
 }
 
+/// `declared` is of boxes, each with 12 facets.
 fn gaps(declared: &[Triangle], carried: &[Triangle]) -> Option<DeclaredGaps> {
-    DeclaredGaps::of(&grid(), declared, carried).expect("readable")
+    let bodies: Vec<Vec<Triangle>> = declared.chunks(12).map(<[Triangle]>::to_vec).collect();
+    DeclaredGaps::of(&grid(), declared, Some(&bodies), carried).expect("readable")
 }
 
 /// Equal blocks, a lower one, a narrower one, and the same stepped model on the
@@ -54,6 +56,26 @@ fn the_empty_part_of_the_bounds_is_a_gap() {
     // The turned square holds |x| + |y| up to 14.14.
     let filled = filled.fill(&left, Ok).expect("filled");
     assert_eq!([top(&filled, 9.0, 9.0), top(&filled, 5.0, 5.0)], [30.0, 5.0]);
+}
+
+/// #9245, #9293: a declared block that is not closed is its solid outer box, beside
+/// the carried stock too. The same mesh on the two sides has no gap.
+#[test]
+fn a_declared_stock_that_is_not_closed_is_its_outer_box() {
+    let full = block(-10.0, -10.0, 10.0, 10.0, 30.0);
+    let mut open = full.clone();
+    open.retain(|f| [f.a, f.b, f.c].iter().any(|p| p.z < 29.0));
+    assert_eq!(open.len(), 10);
+    let left = grid().with_tops(&vec![5.0; 1600]);
+    let filled = DeclaredGaps::of(&grid(), &open, None, &turned(&full)).expect("readable").expect("a gap").fill(&left, Ok).expect("filled");
+    assert_eq!([top(&filled, 9.0, 9.0), top(&filled, 5.0, 5.0)], [30.0, 5.0]);
+    // The corners of the box where the mesh itself has nothing.
+    let mut round = turned(&block(-7.0, -7.0, 7.0, 7.0, 30.0));
+    round.remove(0);
+    let low = block(-10.0, -10.0, 10.0, 10.0, 10.0);
+    let filled = DeclaredGaps::of(&grid(), &round, None, &low).expect("readable").expect("a gap").fill(&left, Ok).expect("filled");
+    assert_eq!(top(&filled, 9.0, 9.0), 30.0);
+    assert!(DeclaredGaps::of(&grid(), &round, None, &round).expect("readable").is_none(), "the same mesh");
 }
 
 /// The proof of the module law: no point of the declared block without carried
@@ -140,6 +162,6 @@ fn a_point_that_is_not_a_number_is_refused() {
     let full = block(-10.0, -10.0, 10.0, 10.0, 30.0);
     let mut bad = full.clone();
     bad[0].a.x = f64::NAN;
-    assert!(DeclaredGaps::of(&grid(), &bad, &full).is_err());
-    assert!(DeclaredGaps::of(&grid(), &full, &bad).is_err());
+    assert!(DeclaredGaps::of(&grid(), &bad, None, &full).is_err());
+    assert!(DeclaredGaps::of(&grid(), &full, None, &bad).is_err());
 }

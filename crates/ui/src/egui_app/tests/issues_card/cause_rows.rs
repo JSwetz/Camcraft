@@ -16,6 +16,9 @@ use camcraft_app::cl::MoveKind;
 use camcraft_app::schema::Toolpath;
 use camcraft_app::verify::Warning;
 
+#[path = "post_agrees.rs"]
+mod post_agrees;
+
 fn contour_row(h: &H) -> IssueRow {
     rows_of(h).into_iter().find(|r| r.operation() == Some("Contour1")).expect("the operation's row")
 }

@@ -112,6 +112,8 @@ pub struct ShelfView {
     pub whole: Option<EditorFace>,
     /// The outcome of the last file action, in words.
     pub note: Option<String>,
+    /// The document's unused tools that "Remove unused…" asks about.
+    pub unused: Option<Vec<String>>,
     /// Flow v2 slice 35: the user's tool that the Remove question asks about.
     pub remove: Option<String>,
 }
@@ -138,6 +140,8 @@ pub enum ToolLeave {
     Page(super::LibraryPage),
     /// The window closes.
     Window,
+    /// The library opens for an operation that needs a tool.
+    Choose(crate::state::ToolUse),
 }
 
 /// #3897, flow v2 slice 34b: the Holders page's view: the search, what the

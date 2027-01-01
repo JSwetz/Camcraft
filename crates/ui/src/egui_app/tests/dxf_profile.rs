@@ -181,7 +181,7 @@ fn a_dropped_dxf_lands_on_the_stock_or_asks_for_one() {
 }
 
 #[test]
-fn the_browser_lists_the_profile_under_its_stock_with_an_eye() {
+fn the_browser_lists_the_profile_under_models_with_an_eye() {
     let mut h = stock_only();
     place(&mut h, bytes("plate.dxf", Some(4)), None);
     let (rows, leaves) = super::super::browser_tree::browser_rows(&h.state().state);
@@ -189,8 +189,8 @@ fn the_browser_lists_the_profile_under_its_stock_with_an_eye() {
         .iter()
         .position(|l| matches!(l, panes::Leaf::Sketch(_, n) if n == "plate"))
         .expect("a profile row");
-    let stock = leaves.iter().position(|l| matches!(l, panes::Leaf::Stock(_))).expect("stock row");
-    assert!(ix > stock && rows[ix].depth == rows[stock].depth + 1, "the profile sits under its stock");
+    let models = rows.iter().position(|r| r.label == "MODELS").expect("the models");
+    assert!(ix > models && rows[ix].depth == 1, "the profile sits under Models");
     assert_eq!(rows[ix].suffix, "Profile");
     assert!(tree_rows::has_eye(rows[ix].kind), "the row can hide");
     super::super::browser_pane::eye(&mut h.state_mut().state, &leaves[ix]);

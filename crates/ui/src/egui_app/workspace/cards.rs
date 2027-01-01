@@ -11,6 +11,7 @@ use solidcraft_panel_layout::Zone;
 use solidcraft_ui_kit::panel_runtime::{HostFrame, egui_rect};
 
 use super::below_view::{self, BelowView};
+use super::float_room;
 use super::engine::Engine;
 use super::{view_min, PaneBody};
 use crate::egui_app::shell::Tab;
@@ -65,6 +66,7 @@ pub(super) fn show<B: PaneBody + ?Sized>(
     pal: &Tokens,
     body: &mut B,
     zone: &mut BelowView,
+    wish: &mut float_room::Wish,
 ) -> (Rect, Result<(), String>) {
     // The ground fills the whole central panel, its margin included: the
     // viewport colour, then the 3D view over it (#5354). Painted only, so
@@ -75,7 +77,18 @@ pub(super) fn show<B: PaneBody + ?Sized>(
         egui::Image::from_texture(egui::load::SizedTexture::new(tex, ground.size())).paint_at(ui, ground);
     }
     let area = ui.max_rect();
-    let prepared = engine.prepare(ui.ctx(), area, CARD_GAP).and_then(|()| settle(ui.ctx(), engine, area, zone));
+    let prepared = engine
+        .prepare(ui.ctx(), area, CARD_GAP)
+        .and_then(|()| {
+            // #9759: a float is stored where it is drawn, once the pointer is up. This comes
+            // BEFORE `settle`: after it, a clamp of a float on a window resize looked like a
+            // move by the user, and the card was swallowed into the zone below the view.
+            if !ui.input(|i| i.pointer.any_down()) && float_room::keep_drawn(engine, wish, ui.ctx(), area, CARD_GAP)? {
+                engine.prepare(ui.ctx(), area, CARD_GAP)?;
+            }
+            Ok(())
+        })
+        .and_then(|()| settle(ui.ctx(), engine, area, zone));
     let room = view_room(area, engine.frame().filter(|_| prepared.is_ok()), true);
     // The view first, so each card sits over it (a floating one too).
     let mut view = ui.new_child(egui::UiBuilder::new().max_rect(room).id_salt("workspace.view"));

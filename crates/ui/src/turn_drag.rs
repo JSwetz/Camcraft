@@ -143,7 +143,7 @@ fn ring_hit(rings: &[(usize, Vec<[f32; 2]>)], p: [f32; 2]) -> Option<(usize, f64
                 .enumerate()
                 .map(|(k, w)| (k, seg_dist(p, w[0], w[1])))
                 .min_by(|a, b| a.1.total_cmp(&b.1))?;
-            (d <= RING_HIT_PX).then(|| (*axis, std::f64::consts::TAU * (k as f64 + 0.5) / RING_SEGS as f64, d))
+            (d <= RING_HIT_PX).then_some((*axis, std::f64::consts::TAU * (k as f64 + 0.5) / RING_SEGS as f64, d))
         })
         .min_by(|a, b| a.2.total_cmp(&b.2))
         .map(|(axis, phi, _)| (axis, phi))

@@ -18,7 +18,9 @@
 //!   other. Two bars that cross have no such sample, so the places where
 //!   the two surfaces cross are read too (#9034).
 //! - **Touching is not interpenetrating.** An overlap counts only from
-//!   [`PENETRATION_MM`] on, so mated faces stay quiet.
+//!   [`PENETRATION_MM`] on, so mated faces stay quiet. A facet sample
+//!   stands [`TIE_MM`] short of the depth, so a shim exactly the depth thick
+//!   that only touches is quiet too (#9137).
 //! - **The winding is not trusted.** A closed mesh can hold bodies that
 //!   wind in different ways. A sample counts when it is proven to stand in
 //!   the two bodies, or when the two sides of its facet are in the other one.
@@ -42,6 +44,21 @@ use crate::setup_align;
 /// How deep (mm) a sample must sit inside the other body to count: the
 /// mated faces touch by design, and touching is not interpenetrating.
 pub const PENETRATION_MM: f64 = 0.05;
+/// How far short of the depth (mm) a facet sample stands (#9137, #9324).
+/// A body exactly the depth thick that only touches the other puts a sample
+/// at the full depth on the face that the two share, and a point on a
+/// surface reads as inside (`FixtureMesh::contains`). Standing short breaks
+/// that tie. It must also cover an imported mesh: an STL keeps `f32`
+/// corners, so each face of a shim is off by up to 3.1e-5 mm below 1024 mm
+/// (two faces 6.1e-5), and the float pad of a mesh (1e-9 of its largest
+/// coordinate) stays under it to 100 m. The margin is proven to those
+/// bounds; past them the reading errs to refusing. The price: a body of
+/// exactly the depth thickness sunk by less than this reads as touching,
+/// and a thicker body counts from an overlap of the depth less this.
+pub const TIE_MM: f64 = 1e-4;
+// Far under 0.001 mm, so a shim of the depth 0.001 mm in is always seen:
+// checked when the crate builds.
+const _: () = assert!(TIE_MM > 0.0 && TIE_MM < 1e-3);
 /// At most this many facet samples per body (a stride beyond).
 const MAX_SAMPLES: usize = 20_000;
 
@@ -65,6 +82,11 @@ pub fn place(t: Triangle, d: Location) -> Triangle {
 #[must_use]
 pub fn clash(body: &[Triangle], steel: &[Triangle]) -> Option<[f64; 3]> {
     Solid::new(body).clash(&Solid::new(steel), PENETRATION_MM)
+}
+
+/// Do two solids share a space? One that has no inside is judged by its box.
+pub(crate) fn meet(a: &Solid, b: &Solid) -> bool {
+    a.unread(b, PENETRATION_MM) || a.clash(b, PENETRATION_MM).is_some()
 }
 
 /// One body under judgement. Its mesh is indexed on first use, and once,
@@ -284,10 +306,12 @@ fn bounds(tris: &[Triangle]) -> Option<([f64; 3], [f64; 3])> {
 }
 
 /// A sample of `body` inside the closed `mesh`, if any: a point `depth` off
-/// a facet centre that stands in the mesh and in the body itself (`own`, its
-/// closed solid, if it has one), or a facet with its two sides in the mesh.
+/// a facet centre (less [`TIE_MM`]) that stands in the mesh and in the body
+/// itself (`own`, its closed solid, if it has one), or a facet with its two
+/// sides in the mesh.
 fn sunk(body: &[Triangle], own: Option<&FixtureMesh>, mesh: &FixtureMesh, depth: f64) -> Option<[f64; 3]> {
     let stride = body.len().div_ceil(MAX_SAMPLES).max(1);
+    let reach = depth - TIE_MM;
     body.iter().step_by(stride).find_map(|t| {
         let n = (t.b - t.a).cross(t.c - t.a);
         let l = n.dot(n).sqrt();
@@ -295,7 +319,7 @@ fn sunk(body: &[Triangle], own: Option<&FixtureMesh>, mesh: &FixtureMesh, depth:
             return None;
         }
         // The two sides of the facet: against its winding, and along it.
-        let [back, front] = [-depth, depth].map(|d| {
+        let [back, front] = [-reach, reach].map(|d| {
             let s = d / l;
             Point3::new(
                 (t.a.x + t.b.x + t.c.x) / 3.0 + n.x * s,

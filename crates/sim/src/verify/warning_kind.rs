@@ -12,7 +12,10 @@ use super::Warning;
 pub fn kind_and_move(w: &Warning) -> (&'static str, usize) {
     match w {
         Warning::Crossing { moves } => ("crossing", moves[0]),
-        Warning::Gouge { at } | Warning::StockChamferGouge { at } | Warning::StockDeburrGouge { at } => ("gouge", *at),
+        Warning::Gouge { at }
+        | Warning::StockChamferGouge { at }
+        | Warning::StockDeburrGouge { at }
+        | Warning::ThreadBreakThroughGouge { at } => ("gouge", *at),
         Warning::ShankHit { at, .. } => ("shank_hit", *at),
         Warning::ShankEnclosure { at, .. } => ("shank_enclosure", *at),
         Warning::HolderHit { at, .. } => ("holder_hit", *at),
@@ -24,6 +27,7 @@ pub fn kind_and_move(w: &Warning) -> (&'static str, usize) {
         Warning::RapidInPart { at } => ("rapid_in_part", *at),
         Warning::FirstTraverseLow { at, .. } => ("first_traverse_low", *at),
         Warning::FirstTraverseUnderTable { at, .. } => ("first_traverse_under_table", *at),
+        Warning::HeadTurnHit { at, .. } => ("head_turn_hit", *at),
         Warning::FixtureHit { at, .. } => ("fixture_hit", *at),
         Warning::AvoidHit { at, .. } => ("avoid_hit", *at),
         Warning::NonFinite { at } => ("non_finite", *at),
@@ -50,5 +54,7 @@ pub fn kind_and_move(w: &Warning) -> (&'static str, usize) {
         Warning::EngagementExceeded { at, .. } => ("engagement_exceeded", *at),
         Warning::GrooveThreadPattern { at } => ("groove_thread_pattern", *at),
         Warning::RestMaterialLeft { at, .. } => ("rest_material_left", *at),
+        Warning::CarvesRoundRecess { at } => ("carves_round_recess", *at),
+        Warning::TiltedRetract { at, .. } => ("tilted_retract", *at),
     }
 }

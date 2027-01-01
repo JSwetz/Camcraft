@@ -12,6 +12,7 @@ use flecs_ecs::prelude::{Entity, World};
 use crate::geometry::{
     IDENTITY_Q, Point3, Triangle, is_unit_quat, normalize_quat,
 };
+use crate::open_feeds::OpenFeeds;
 use crate::schema::{
     Facets, Location, Name, Operation, OperationMeta, StockDef, ToolDef, Toolpath, Wcs,
 };
@@ -35,8 +36,8 @@ pub(crate) use facet_key::facet_key;
 pub use patch_memo::{patch_builds, patch_rings, patches};
 pub use world_rev::{geometry_revision, model_revision};
 pub use spatial::{
-    anchor_point, entity_world_aabb, solid_world_aabb, solid_world_radius_about, stock_world_aabb,
-    stock_world_aabb_for, world_facets,
+    anchor_point, entity_world_aabb, placed_facets_aabb, solid_world_aabb, solid_world_radius_about,
+    stock_world_aabb, stock_world_aabb_for, stock_world_aabb_named, world_facets,
 };
 pub use toolpath::toolpath_nonempty;
 pub use tool_attachment::{ToolAttachment, tool_attachment_of};
@@ -333,9 +334,21 @@ pub fn tool_number_of(world: &World, entity: &Entity) -> Option<u32> {
         .flatten()
 }
 
-/// The operation definition, if this entity is an operation.
+/// The operation as it runs, if this entity is an operation: a feed that nobody gave
+/// is at most that of its tool (`open_feeds`). For each reader; a command that writes
+/// the operation back starts from [`stored_operation_of`].
 #[must_use]
 pub fn operation_of(world: &World, entity: &Entity) -> Option<Operation> {
+    let (op, open) = entity.entity_view(world).try_get::<(&Operation, Option<&OpenFeeds>)>(|(o, open)| (o.clone(), open.copied()))?;
+    Some(match open {
+        Some(open) => crate::open_feeds::running(world, op, open),
+        None => op,
+    })
+}
+
+/// The operation as the document stores it (`open_feeds`).
+#[must_use]
+pub fn stored_operation_of(world: &World, entity: &Entity) -> Option<Operation> {
     entity.entity_view(world).try_get::<&Operation>(|o| o.clone())
 }
 

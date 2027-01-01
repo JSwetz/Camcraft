@@ -73,7 +73,7 @@ pub fn field_view_with(world: &flecs_ecs::prelude::World, texels: f64) -> Result
         };
         cut.map_err(|e| format!("the field view could not cut the program: {e}"))?;
     }
-    let (target, target_note, tol) = judged_target(world, cell);
+    let (target, target_note, tol) = judged_target(world, cell, !planned.is_empty());
     Ok(FieldView { stock, target: target.map(Arc::new), target_note, cell, tol, packed: None })
 }
 
@@ -163,8 +163,9 @@ fn multi_setup_refusal<'a>(world: &flecs_ecs::prelude::World, declared: impl Ite
 }
 
 /// The model as a field at `cell`, or why it cannot be one.
-pub(crate) fn display_target(world: &flecs_ecs::prelude::World, cell: f64) -> (Option<Stock>, Option<String>) {
-    match part_facets(world) {
+/// `plan_has_cuts`: the plan the picture is drawn from holds a cut (#9085).
+pub(crate) fn display_target(world: &flecs_ecs::prelude::World, cell: f64, plan_has_cuts: bool) -> (Option<Stock>, Option<String>) {
+    match part_facets(world, plan_has_cuts) {
         Ok(part) => build_target(&part, cell),
         Err(why) => (None, Some(why)),
     }
@@ -174,10 +175,14 @@ pub(crate) fn display_target(world: &flecs_ecs::prelude::World, cell: f64) -> (O
 /// (#1056). When the gate refuses to judge the program on a model too
 /// coarse for it, the picture is unjudged too, and says why - never
 /// coloured off the mesh the refusal names.
-pub(crate) fn judged_target(world: &flecs_ecs::prelude::World, cell: f64) -> (Option<Stock>, Option<String>, f64) {
+pub(crate) fn judged_target(
+    world: &flecs_ecs::prelude::World,
+    cell: f64,
+    plan_has_cuts: bool,
+) -> (Option<Stock>, Option<String>, f64) {
     match crate::model_fidelity::program_tol(world) {
         Ok(tol) => {
-            let (target, note) = display_target(world, cell);
+            let (target, note) = display_target(world, cell, plan_has_cuts);
             (target, note, tol)
         }
         Err(why) => (None, Some(why), crate::stock_sim::DEV_TOL),

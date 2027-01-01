@@ -9,7 +9,7 @@
 //! geometry uses `entry_arc` and `links::push_zig` and crossing checks use
 //! `machining2d::moves_cross_prior`. No vendor material consulted.
 
-use super::descent::{Ask, arc_from, zig};
+use super::descent::{Ask, STANDS, arc_from, zig};
 use super::level_ctx::{LevelCtx, dive_link, feed_leg, traverse};
 use super::rest_standing::standing;
 
@@ -34,8 +34,21 @@ pub(super) fn prior_plane(lvl: &LevelCtx, a: &Ask, ramp: bool, z0: f64) -> Optio
 /// Rapid to `(z0 + plunge_height).min(lvl.tz)` when `add_margin` is set
 /// (else `z0`), then feed vertically to `z0` when stopped above it (#3671),
 /// at the plunge feed (#7498: at the cutting feed a slow Z refused it).
-pub(super) fn rapid_to_descent(b: &mut PathBuilder, lvl: &LevelCtx, xy: Point2, z0: f64, add_margin: bool) {
+/// When `hopped` is set, [`traverse`] already hopped via `hop_z` and stopped
+/// its rapid at `plunge_height` over the floor there, so never rapid below
+/// that height; feed vertically down to `z0` instead (#9407).
+pub(super) fn rapid_to_descent(b: &mut PathBuilder, lvl: &LevelCtx, xy: Point2, z0: f64, add_margin: bool, hopped: bool) {
     let ap = &lvl.p.links.approach;
+    if hopped {
+        let rapid_z = (z0 + ap.plunge_height).min(lvl.hop_z.max(z0)).max(b.at().z);
+        if rapid_z > b.at().z {
+            b.push(MoveKind::Rapid, Point3::new(xy.x, xy.y, rapid_z), None);
+        }
+        if b.at().z > z0 {
+            b.push(MoveKind::Plunge, Point3::new(xy.x, xy.y, z0), Some(ap.plunge(lvl.p.plunge_feed)));
+        }
+        return;
+    }
     let rapid_z = if add_margin { (z0 + ap.plunge_height).min(lvl.tz.max(z0)) } else { z0 };
     b.push(MoveKind::Rapid, Point3::new(xy.x, xy.y, rapid_z), None);
     if rapid_z > z0 {
@@ -74,14 +87,16 @@ pub(super) fn push_zig_at(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, plan: (&
             _ => return false,
         }
     }
-    traverse(b, lvl, a.entry);
-    rapid_to_descent(b, lvl, a.entry, z, add_margin || lifts > 0);
+    let hopped = traverse(b, lvl, a.entry);
+    rapid_to_descent(b, lvl, a.entry, z, add_margin || lifts > 0, hopped);
     push_zig(b, &pre, n, z, lvl.z, lvl.p.links.approach.descent_feed(lvl.p.feed));
     true
 }
 
 /// Try a zig-zag ramp from `zf`, then retry from `prior_plane` at the same
-/// caller-chosen `angle` if the elevated zig crosses prior moves.
+/// caller-chosen `angle` if the elevated zig crosses prior moves. A zig that
+/// starts on the floor of the level above (a Ramp transition) gets the rapid
+/// margin over it, as a pass restart does (#9382).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn try_push_zig(
     b: &mut PathBuilder,
@@ -92,7 +107,8 @@ pub(super) fn try_push_zig(
     zf: f64,
     angle: f64,
 ) -> bool {
-    commit_clear(b, |t| push_zig_at(t, lvl, a, (pre, n, zf), angle, a.restart))
+    let on_floor = a.prev_cut.is_some_and(|pz| zf <= pz + 1e-6);
+    commit_clear(b, |t| push_zig_at(t, lvl, a, (pre, n, zf), angle, a.restart || on_floor))
         || prior_plane(lvl, a, true, zf).is_some_and(|pz| {
             zig(lvl, a, angle, pz).is_ok_and(|(pre2, n2)| commit_clear(b, |t| push_zig_at(t, lvl, a, (&pre2, n2, pz), angle, true)))
         })
@@ -107,10 +123,12 @@ fn push_diag_ramp_at(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, leg: Point2, 
     if standing(b, lvl, &[s, entry], 0.0, z0) > z0 {
         return false;
     }
-    if s.x != leg.x || s.y != leg.y {
-        b.push(MoveKind::Rapid, Point3::new(s.x, s.y, b.at().z), None);
-    }
-    rapid_to_descent(b, lvl, s, z0, add_margin);
+    let hopped = if s.x != leg.x || s.y != leg.y {
+        traverse(b, lvl, s)
+    } else {
+        false
+    };
+    rapid_to_descent(b, lvl, s, z0, add_margin, hopped);
     let fd = ap.descent_feed(p.feed);
     if lvl.field.is_none() {
         b.push(MoveKind::Feed, Point3::new(entry.x, entry.y, z), Some(fd));
@@ -147,46 +165,66 @@ pub(super) fn try_push_diag_ramp(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, l
 
 /// Try a vertical-plane arc entry from `z0`, then retry from `prior_plane`
 /// (with rapid margin to `pz + plunge_height` and vertical feed to `pz`) if
-/// the elevated arc crosses prior moves. Returns `false` if both cross so the
-/// caller stands down to `fallback`. An arc whose start plane is under the
-/// stock that stands along it now, or whose capped sweep leaves more than
-/// one stepdown of that stock to the axial drop, stands down too (#8610).
-pub(super) fn try_push_arc(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, l: &ArcLead, leg: Point2, z0: f64) -> bool {
+/// the elevated arc crosses prior moves. Returns `Err(why)` if both fail so
+/// the caller stands down to `fallback` with the true cause. An arc whose
+/// start plane is under the stock that stands along it now, or whose capped
+/// sweep leaves standing stock over the arc top (more than one stepdown, or
+/// any stock for a tool that is not centre-cutting), stands down too (#8610,
+/// #9253).
+pub(super) fn try_push_arc(
+    b: &mut PathBuilder,
+    lvl: &LevelCtx,
+    a: &Ask,
+    l: &ArcLead,
+    leg: Point2,
+    z0: f64,
+) -> Result<(), &'static str> {
     let (p, ap) = (lvl.p, &lvl.p.links.approach);
     let (fd, pf) = (ap.descent_feed(p.feed), ap.plunge(p.plunge_feed));
-    let clear = |b: &PathBuilder, l: &ArcLead, z: f64| {
+    let clear = |b: &PathBuilder, l: &ArcLead, z: f64| -> Result<f64, &'static str> {
         let top = standing(b, lvl, &[l.start, a.entry], 0.0, lvl.z);
-        (top <= z && top - l.top <= p.stepdown + 1e-6 && (ap.center_cutting || top <= l.top + 1e-6)).then_some(top)
+        if top <= z && top - l.top <= p.stepdown + 1e-6 && (ap.center_cutting || top <= l.top + 1e-6) {
+            Ok(top)
+        } else if top > z {
+            Err(STANDS)
+        } else {
+            Err("stock stands over the top of the arc")
+        }
     };
-    if let Some(top) = clear(b, l, z0)
-        && commit_clear(b, |t| {
-            if a.restart || top > z0 - 1e-6 {
-                traverse(t, lvl, l.start);
-                rapid_to_descent(t, lvl, l.start, z0, true);
-                push_vertical_arc(t, l, fd, pf);
-            } else {
-                if lvl.kept && (leg.x != l.start.x || leg.y != l.start.y) {
-                    traverse(t, lvl, l.start);
+    let why = match clear(b, l, z0) {
+        Ok(top) => {
+            if commit_clear(b, |t| {
+                if a.restart || top > z0 - 1e-6 || (lvl.kept && (leg.x != l.start.x || leg.y != l.start.y)) {
+                    let hopped = traverse(t, lvl, l.start);
+                    rapid_to_descent(t, lvl, l.start, z0, true, hopped);
+                    push_vertical_arc(t, l, fd, pf);
+                } else {
+                    push_arc_lead(t, l, lvl.tz, z0, fd, pf);
                 }
-                push_arc_lead(t, l, lvl.tz, z0, fd, pf);
+                true
+            }) {
+                return Ok(());
             }
-            true
-        })
-    {
-        return true;
-    }
-    prior_plane(lvl, a, false, z0).is_some_and(|pz| {
+            "the arc entry would cross an earlier cut"
+        }
+        Err(why) => why,
+    };
+    if prior_plane(lvl, a, false, z0).is_some_and(|pz| {
         arc_from(lvl, a, pz).is_ok_and(|l2| {
             (ap.center_cutting || l2.top >= pz - 1e-6)
-                && clear(b, &l2, pz).is_some()
+                && clear(b, &l2, pz).is_ok()
                 && commit_clear(b, |t| {
-                    traverse(t, lvl, l2.start);
-                    rapid_to_descent(t, lvl, l2.start, pz, true);
+                    let hopped = traverse(t, lvl, l2.start);
+                    rapid_to_descent(t, lvl, l2.start, pz, true, hopped);
                     push_vertical_arc(t, &l2, fd, pf);
                     true
                 })
         })
-    })
+    }) {
+        Ok(())
+    } else {
+        Err(why)
+    }
 }
 
 #[cfg(test)]

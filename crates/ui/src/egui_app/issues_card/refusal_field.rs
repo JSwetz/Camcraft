@@ -22,7 +22,7 @@ use super::causes::{CLEARANCE_FIELD, STEPDOWN_FIELD, TOOL_FIELD};
 use crate::actions;
 use crate::egui_app::layout::{field_find, field_mark};
 use crate::egui_app::op_tabs::{SEC_GEO, SEC_HEIGHTS};
-use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
+use crate::state::{LayoutRequest, Panel, State, UiTarget};
 
 /// One field that a refusal can name: the key the generator stores, the
 /// kind whose page draws it, and the section that holds the row. The key
@@ -33,7 +33,7 @@ const FIELDS: &[(&str, OpType, usize)] = &[("Side", OpType::Chamfer2D, SEC_GEO),
 /// section has its row. A new pair needs a row in `every_named_height_has_its_row`.
 const HEIGHT_FIELDS: &[(&str, &[OpType])] = &[
     (GenError::CLEARANCE_FIELD, &[OpType::Face, OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Slot, OpType::Trace, OpType::Chamfer2D, OpType::Circular, OpType::Bore]),
-    (GenError::RETRACT_FIELD, &[OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Trace, OpType::Chamfer2D, OpType::Circular, OpType::Bore]),
+    (GenError::RETRACT_FIELD, &[OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Slot, OpType::Trace, OpType::Chamfer2D, OpType::Circular, OpType::Bore]),
     (GenError::BOTTOM_FIELD, &[OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Slot, OpType::Trace, OpType::Circular]),
     (GenError::STEPDOWN_FIELD, &[OpType::Face]),
     (field_mark::TOP, &[OpType::Face]),
@@ -114,7 +114,6 @@ fn key() -> Id {
 /// stored failure, if it has one.
 pub(crate) fn open(state: &mut State, ctx: &Context, name: &str, key_name: &str) {
     actions::target(state, UiTarget::Operation(name.to_owned()));
-    state.pending.push_back(CommandKind::Select(Some(name.to_owned())));
     // A folded, closed or hidden Properties pane opens: the field is there.
     state.layout_request = Some(LayoutRequest::Show(Panel::Properties));
     ctx.data_mut(|d| d.remove::<Want>(key()));
@@ -144,11 +143,9 @@ pub(crate) fn pump(ctx: &Context, state: &mut State, page_op: &str) {
         return;
     }
     ctx.data_mut(|d| d.remove::<Want>(key()));
-    state.op_tab = want.section;
     // The group opens also when `op_tab` already names it but the user
     // folded it.
-    let kind = state.op_ui.params.kind();
-    state.op_groups.show_only(kind, want.section);
+    state.show_refused(want.section);
     field_find::request_row(ctx, want.label, page_op);
     field_mark::set(ctx, page_op, want.label, want.section, state.doc_version);
 }
@@ -179,7 +176,7 @@ mod tests {
         assert_eq!(find(OpType::Contour, "Side"), Some(("Side", SEC_GEO)));
         assert_eq!(find(OpType::Pocket, "Side"), None, "another kind");
         assert_eq!(find(OpType::Chamfer2D, "Stepdown"), None, "another key");
-        assert_eq!(find(OpType::Slot, "Retract Z"), None, "a Slot has no retract row");
+        assert_eq!(find(OpType::Face, "Retract Z"), None, "a Face has no retract row");
     }
 
     fn pass(ctx: &Context) {

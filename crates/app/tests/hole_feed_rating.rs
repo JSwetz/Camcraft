@@ -6,9 +6,10 @@
 //!
 //! Gate map: covers app::operation::feed_rating (the seed and the post
 //! clause), app::cutting_rows (seed_feed_for_tool, retargeted_params),
-//! app::commands::operation (EditOperationLinks), app::posting
-//! (verification_report), app::mcp::edit (add_operation, set_tool) and the
-//! project file round trip of a hand-set feed.
+//! app::commands::tool (ChangeTool), app::commands::operation
+//! (EditOperationLinks), app::posting (verification_report), app::mcp::edit
+//! (add_operation, set_tool, edit_tool) and the project file round trip of
+//! a hand-set feed.
 //!
 //! Provenance: the issue's own MCP reproduction on a synthetic plate (the
 //! catalog drill and thread mill); no vendor material consulted.
@@ -23,6 +24,8 @@ use serde_json::{json, Value};
 
 #[path = "hole_feed_rating/not_judged.rs"]
 mod not_judged;
+#[path = "hole_feed_rating/row_feed.rs"]
+mod row_feed;
 
 struct Client {
     server: Server,

@@ -10,8 +10,8 @@ use camcraft_app::schema::{Operation, OperationMeta};
 /// The jaw has a tag and lies in the block beside one part or two, so the block
 /// names the one part or none. The untag turns the jaw away from the Slot. It
 /// asks, also after the user confirmed the tag, and in a setup that takes the
-/// block of the setup before it. A clamp beside the block, and a block made from
-/// the part, ask nothing.
+/// block of the setup before it. A block made from the part asks too (#9722): it can
+/// be a casting, and the jaw what is cut out of it. A clamp beside the block asks nothing.
 #[test]
 fn an_untag_asks_where_the_body_has_a_share_of_the_block() {
     for case in ["one part", "two parts", "confirmed", "carried", "made from the part"] {
@@ -51,12 +51,11 @@ fn an_untag_asks_where_the_body_has_a_share_of_the_block() {
         assert!(notes(&world, "Cut").is_empty(), "{case}: the clamp, {:?}", notes(&world, "Cut"));
         let before = ends(&op_of(&world, "Cut"));
         toggle(&world, &mut h);
-        let want: &[&str] = if case == "made from the part" { &[] } else { &[LOOSE] };
-        assert_eq!(notes(&world, "Cut"), want, "{case}");
+        assert_eq!(notes(&world, "Cut"), [LOOSE], "{case}");
         assert_eq!(ends(&op_of(&world, "Cut")), before, "{case}: no one move");
         assert!(h.undo(&world) && notes(&world, "Cut").is_empty(), "{case}: undo");
-        assert!(h.redo(&world) && notes(&world, "Cut") == want, "{case}: redo");
-        assert!(want.is_empty() || posts(&world, &mut h).is_err(), "{case}: held");
+        assert!(h.redo(&world) && notes(&world, "Cut") == [LOOSE], "{case}: redo");
+        assert!(posts(&world, &mut h).is_err(), "{case}: held");
     }
 }
 

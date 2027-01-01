@@ -15,6 +15,7 @@ type H = Harness<'static, ShellUi>;
 fn page_of(shell: ShellUi) -> H {
     let mut h = Harness::builder().with_size(Vec2::new(1366.0, 1000.0)).build_ui_state(frame, shell);
     h.state_mut().state.ui_target = UiTarget::Stock;
+    h.state_mut().state.setup_groups.all_more = true; // the place and the turn are behind "Advanced"
     h.run_steps(3);
     h
 }

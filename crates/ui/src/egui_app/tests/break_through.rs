@@ -12,7 +12,10 @@ fn heights(ty: OpType) -> Harness<'static, ShellUi> {
     crate::actions::add_operation(&mut h.state_mut().state, ty.ordinal());
     h.run_steps(2);
     assert_eq!(h.state().state.op_ui.params.kind(), ty);
-    h.get_by_label("Heights").click();
+    // Flow slice 15: the hole kinds are on the group page; Heights alone.
+    let st = &mut h.state_mut().state;
+    st.op_tab = crate::egui_app::op_tabs::SEC_HEIGHTS;
+    st.op_groups.show_only(ty, st.op_tab);
     h.run_steps(2);
     h
 }
@@ -46,11 +49,10 @@ fn assert_default(h: &Harness<'static, ShellUi>, text: &str) {
         (toggle.rect().center().y - row.rect().center().y).abs() < 3.0,
         "the checkbox belongs to this row"
     );
-    assert!(
-        h.query_all_by_label(text)
-            .any(|n| n.accesskit_node().is_disabled()),
-        "the derived default is visible: {text}"
-    );
+    let said = toggle.accesskit_node().description().unwrap_or_default().to_string();
+    assert_eq!(said, text, "the derived default is on the row");
+    let painted = super::painted(h);
+    assert!(painted.iter().any(|(t, _)| t.contains(text)), "the derived default is painted: {text}");
     assert_eq!(run(&h.state().state.op_ui.params), None);
 }
 

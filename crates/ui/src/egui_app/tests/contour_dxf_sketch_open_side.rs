@@ -88,6 +88,11 @@ fn open_chain_side_preview_reuses_the_frame_memo_and_tracks_tool_and_side() {
             entity: "plate".into(), chain,
             side: Some(camcraft_app::operation::ChainSide::Left), reverse: false,
         }];
+        // #9675: beside the open line Auto asks, so the closed chains state their sides.
+        let data = camcraft_app::sketch::find(&state.world, "plate").expect("plate").1.data.clone();
+        chain_overrides.extend([("cut", operation::ChainSide::Outside), ("holes", operation::ChainSide::Inside)].map(|(layer, side)| {
+            operation::ChainOverride { entity: "plate".into(), chain: data.chains().by_layer(layer)[0].id(), side: Some(side), reverse: false }
+        }));
     }
     state.pending.push_back(CommandKind::EditOperationParams { name: "Contour1".into(), params });
     state.drain_actions();

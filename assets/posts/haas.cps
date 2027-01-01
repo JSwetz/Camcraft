@@ -600,7 +600,9 @@ function toolAngle(a0, b0, c0) {
 function indexFor(p, what) {
   aNext = null;
   if (trunnion()) return trunFor(p, what);  // an A carrying a B: the setup's part turn indexes it
-  var tilted = has(p.A);
+  var head = headTilt(p, "Haas", inOp());  // #9864: tip() turns the positions with the part
+  if (head) return aRefuse(head);
+  var tilted = has(p.A) || has(p.B) || has(p.C);
   var ax = aRotary();
   if (!ax) {
     if (!tilted) return true;
@@ -608,7 +610,7 @@ function indexFor(p, what) {
   }
   var a = 0;
   if (tilted) {
-    var a0 = Number(p.A), b0 = has(p.B) ? Number(p.B) : 0, c0 = has(p.C) ? Number(p.C) : 0;
+    var a0 = has(p.A) ? Number(p.A) : 0, b0 = has(p.B) ? Number(p.B) : 0, c0 = has(p.C) ? Number(p.C) : 0;
     var t = toolAngle(a0, b0, c0);
     if (t === null) {
       return aRefuse("tilt A" + fa(a0) + " B" + fa(b0) + " C" + fa(c0) + inOp() + " - the A axis about X cannot reach it; " + mName() + " indexes A only");
@@ -1008,6 +1010,8 @@ function trunFor(p, what) {
   }
   if (mode === "index") {
     if (turned) {
+      var unstated = turnUnstated("A") || turnUnstated("B");  // #9864
+      if (unstated) return aRefuse("the part turn" + inOp() + " - " + unstated);
       var sol = trunWords(R);
       if (typeof sol === "string") return aRefuse("part turn" + inOp() + " - " + sol);
       words = sol;
@@ -1113,6 +1117,8 @@ function solvedMove(p) {
   // lift, the turn and the approach, never a check of the setup the section is solved in.
   if (!tSection) {
     if (tTurn === "bad") throw new Error(who + "the part turn is unreadable (PartTurn / PartShift) - refused rather than solved unturned");
+    var unstated = turnUnstated("A") || turnUnstated("B");  // #9864
+    if (unstated) throw new Error(who + unstated);
     var I = [1, 0, 0, 0, 1, 0, 0, 0, 1], R = tTurn || I, turned = false;
     for (var i = 0; i < 9; i++) if (Math.abs(R[i] - I[i]) > 1e-9) turned = true;
     if (turned && optStr("trunnionSetups", "refuse") !== "index") {
@@ -1584,7 +1590,13 @@ function toolChangePlace() {
 // started at this operation's N has not made the lift of the Go home or the setup change before it. The lift takes the N.
 // G90 is on the block: G53 is a word of absolute mode, and a run started at this N has not read the safe start yet.
 function liftBeforeG49(cold) {
-  if (!cold && secStarted > 0 && !zUp) retractHome(false);
+  // #9963: a machine that states no safe Z makes the first traverse in a new work offset at this lift, so it is written
+  // also after a setup change: the operator may have moved Z at its stop. With a stated one xyFirst writes its own lift.
+  offsetSeen();
+  var again = wcsNew && (typeof machine === "undefined" || !has(machine.safeRetractZ));
+  if (!cold && secStarted > 0 && (!zUp || again)) { zUp = false; retractHome(false); }
+  wcsLifted = zUp;
+  if (wcsNew) xyUnknown = true;  // also with no TOOL record
   zUp = false;
   if (!cold) return;
   if (typeof machine === "undefined" || !has(machine.safeRetractZ)) throw new Error("coldStart - " + mName() + " states no safe Z retract; every operation lifts Z to it before its safe start cancels the tool length offset; state the Z axis's safe_retract in the machine file");
@@ -1665,6 +1677,9 @@ function startPreamble() {
       toolChangePlace();
       block(["T" + ni(tNo), "M6"]);
     }
+    // #9963: with no stated safe Z the first traverse in a new offset is at the preamble's lift. Z can have moved at M1 or
+    // in the change, so the lift is written again, before the G43.
+    if (wcsNew && wcsLifted && (typeof machine === "undefined" || !has(machine.safeRetractZ))) { retractHome(false); zUp = false; }
     block(["G43", "H" + ni(tNo)]);
     xyUnknown = true;          // #1633: the first traverse states its height again
     toolWait = false;
@@ -1823,6 +1838,18 @@ function probeSeat() {
 var clearZ = null;            // #1633: the section's ClearancePlane, null when unstated
 var xyUnknown = true;         // #1633: at the program's start and after each tool change
 var traverseRefused = false;  // #1633: once per program
+// #9963: the work offset changed since the last traverse. The clearance
+// height is a height of the new datum, and the tool still stands over the
+// part of the old one: down first can drive it into that part. So the first
+// traverse goes across at the lift height and only then comes down: at the
+// stated safe Z (#5201), else at the preamble's own retract height.
+var wcsLast = "";             // the offset word of the section before
+var wcsNew = false;           // true until the first traverse in the new offset
+var wcsLifted = false;        // this section's preamble stands at its retract height
+function offsetSeen() {
+  wcsNew = (wcsNew && xyUnknown) || (wcsLast !== "" && wcsLast !== wcsWord);
+  wcsLast = wcsWord;
+}
 function traverseZ(z) {
   var c = has(clearZ) ? clearZ : (has(hopZ) ? hopZ : null);
   if (c === null) return null;
@@ -1842,6 +1869,7 @@ function xyFirst(x, y, z, descend) {
   // A clearance Z first would drop the tool at an unknown X Y, which on
   // a 4th-axis machine can be over the rotary's body or the tailstock.
   if (indexed() || aLifted) {
+    wcsNew = false;
     xyUnknown = false;
     aLifted = false;
     if (!has(z)) return true;  // the move itself states X Y at the safe Z
@@ -1870,12 +1898,16 @@ function xyFirst(x, y, z, descend) {
     moveBlock(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
     // A rapid (or a cycle's R) at the clearance is the Z move itself.
     if (descend || !has(z) || Math.abs(Number(z) - tz) > 1e-9) moveBlock(["G0", wo("Z", tz, orgZ)]);
+  } else if (wcsNew && wcsLifted) {  // #9963: the same order from the preamble's retract height
+    moveBlock(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+    if (descend || !has(z) || Math.abs(Number(z) - tz) > 1e-9) moveBlock(["G0", wo("Z", tz, orgZ)]);
   } else {
     moveBlock(["G0", wo("Z", tz, orgZ)]);
     // A rapid already at the clearance is the traverse itself.
     if (descend || !has(z) || Math.abs(Number(z) - tz) > 1e-9) moveBlock(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
   }
   if (descend && has(z) && Number(z) < tz - 1e-9) moveBlock(["G0", wo("Z", z, orgZ)]);
+  wcsNew = false;
   xyUnknown = false;
   return true;
 }

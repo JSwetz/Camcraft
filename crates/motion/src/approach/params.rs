@@ -28,6 +28,7 @@ impl Approach {
         approach_distance: DEFAULT_APPROACH_DISTANCE,
         stock_top: None,
         rapid_at_stock_cap: false,
+        tab_lift_held: None,
         equal_steps: false,
         typed_hole: None,
         ramp_feed: 0.0,
@@ -49,6 +50,7 @@ impl Approach {
         tool_flute: f64::INFINITY,
         material_top: None,
         stay_down_closed: false,
+        stay_down_top: None,
     };
 
     /// The material's top over the first level (#1559): the top of the

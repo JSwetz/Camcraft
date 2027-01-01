@@ -28,13 +28,15 @@ pub fn plan_b(kind: OpType) -> bool {
 pub struct OpGroups {
     open: Vec<(OpType, usize)>,
     seen: Option<(OpType, usize)>,
+    /// The group that stays open after a fold to fit: the page scrolls to it once.
+    reveal: Option<(OpType, usize)>,
 }
 
 impl Default for OpGroups {
     /// Geometry is open on first show: viewport picking is locked while it is
     /// folded, and picking is the first step.
     fn default() -> Self {
-        Self { open: crate::egui_app::op_page::table::PAGES.iter().map(|p| (p.kind, GEO)).collect(), seen: None }
+        Self { open: crate::egui_app::op_page::table::PAGES.iter().map(|p| (p.kind, GEO)).collect(), seen: None, reveal: None }
     }
 }
 
@@ -67,6 +69,12 @@ impl OpGroups {
         Some(tab)
     }
 
+    /// Open the group `sec` of `kind`, and scroll the page to it once.
+    pub fn reveal(&mut self, kind: OpType, sec: usize) {
+        self.set_open(kind, sec, true);
+        self.reveal = Some((kind, sec));
+    }
+
     /// Remember `tab` as synced for `kind` without a scroll (a header click
     /// opened it).
     pub fn mark_seen(&mut self, kind: OpType, tab: usize) {
@@ -79,6 +87,33 @@ impl OpGroups {
         self.open.retain(|(k, _)| *k != kind);
         self.open.push((kind, sec));
         self.seen = Some((kind, sec));
+    }
+
+    /// Open the group `sec` of `kind` and fold the others, but not one of `keep`.
+    pub fn show_and_keep(&mut self, kind: OpType, sec: usize, keep: &[usize]) {
+        self.open.retain(|(k, s)| *k != kind || keep.contains(s));
+        self.set_open(kind, sec, true);
+        self.seen = Some((kind, sec));
+    }
+
+    /// A page that does not fit: fold each group of `kind` that was opened
+    /// before the last one. `keep` holds the focus and stays, and so does
+    /// Geometry: while it is folded a click in the view picks nothing. Gives
+    /// whether a group folded.
+    pub fn fold_to_last(&mut self, kind: OpType, keep: Option<usize>) -> bool {
+        let Some(last) = self.open.iter().rev().find(|(k, _)| *k == kind).map(|(_, s)| *s) else { return false };
+        let before = self.open.len();
+        self.open.retain(|(k, s)| *k != kind || *s == last || *s == GEO || Some(*s) == keep);
+        let folded = self.open.len() < before;
+        if folded {
+            self.reveal = Some((kind, last));
+        }
+        folded
+    }
+
+    /// Whether the page has to scroll to the group `sec` of `kind`, once.
+    pub fn take_reveal(&mut self, kind: OpType, sec: usize) -> bool {
+        self.reveal.take_if(|r| *r == (kind, sec)).is_some()
     }
 
     /// Fold every group of `kind`, and mark `tab` synced so that the next
@@ -96,6 +131,14 @@ impl State {
     pub fn section_shown(&self, sec: usize) -> bool {
         let kind = self.op_ui.params.kind();
         if plan_b(kind) { self.op_groups.is_open(kind, sec) } else { self.op_tab == sec }
+    }
+
+    /// Open the group with the field that a refusal names. A group with an edit
+    /// that is not applied stays open.
+    pub(crate) fn show_refused(&mut self, sec: usize) {
+        let edited: Vec<usize> = self.page_edits().iter().filter_map(|m| m.section).collect();
+        self.op_tab = sec;
+        self.op_groups.show_and_keep(self.op_ui.params.kind(), sec, &edited);
     }
 }
 

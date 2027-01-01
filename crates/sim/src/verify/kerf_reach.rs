@@ -5,11 +5,12 @@
 //! cut only up to their own length above the tip. Where they first meet
 //! a column whose top stands more than that length above them, the top
 //! stays: nothing in the move reaches it, and a band whose bottom stands
-//! under it meets it. The rest model reads a cut column as cleared whole,
-//! whatever the flute length, so the column's top is read BEFORE the
-//! move, and the flutes' reach from the height at which the tip first
-//! came within a radius of it. A level pass deeper below uncut stock than
-//! the flutes reach is convicted. A plunge - upright, no travel in XY -
+//! under it meets it. The column is read BEFORE the move, each earlier
+//! cut of it cleared up to the flutes' length only ([`left`], #9716: the
+//! rest model reads it as cleared whole), and the flutes' reach from the
+//! height at which the tip first came within a radius of it. A level
+//! pass deeper below uncut stock than the flutes reach is convicted. A
+//! plunge - upright, no travel in XY -
 //! never is: its flutes meet every column of their disc at the move's
 //! start and clear it on the way down, so a hole cut all the way down is
 //! clear. Where the start itself stands under a column's top, the fault
@@ -38,10 +39,14 @@
 //! the cutter's own disc is the gouge laws' to name first, so the word is
 //! stock.
 
+#[path = "kerf_left.rs"]
+pub(super) mod left;
+
 use super::reach_points::{reach_points, reach_step};
 use super::rest::Rest;
 use super::types::{Mode, VerifyContext, Warning};
 use super::upright::is_upright;
+use left::Left;
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
@@ -74,6 +79,7 @@ pub(super) fn kerf_reach(
         return;
     }
     let bands = kerf_bands(cx);
+    let cutter = super::Cutter::judged(cx.tool, cx.cutter);
     let step = reach_step(cx.tool.radius, &bands, chord_tol);
     let named: std::collections::HashSet<usize> = others
         .iter()
@@ -87,7 +93,8 @@ pub(super) fn kerf_reach(
         if named.contains(&i) {
             continue; // law (c) or (c3) named it: one word per move
         }
-        if buried(m, cx, &bands, (chord_tol, step), &|q| rest.surface_before(q, i), &|q| rest.in_stock(q)) {
+        let left = Left { rest, path, cutter: &cutter, at: i, tol: cx.tightened(cx.gouge_tol) };
+        if buried(m, cx, &bands, (chord_tol, step), &|q, limit| left.stands(q, cx.stock_top_z, limit), &|q| rest.in_stock(q)) {
             warns.push(Warning::ShankHit { at: i, part: false, point: None, short_mm: 0.0 });
         }
         if rest.law_failed() {
@@ -99,22 +106,23 @@ pub(super) fn kerf_reach(
 /// Law (c)'s own domain, less the lathe's meridian: the modes (c4) is
 /// silent in, here and in the re-read against the program ahead.
 pub(super) fn stands_down(cx: &VerifyContext) -> bool {
-    matches!(cx.mode, Mode::Undercut | Mode::Engrave | Mode::Carve | Mode::Radial | Mode::Rotary | Mode::Revolve)
+    matches!(cx.mode, Mode::Undercut | Mode::Mark | Mode::Carve | Mode::Radial | Mode::Rotary | Mode::Revolve)
         // A stated nose radius marks a turning nose-centre path (M5.2 A:
         // 0.0 for every mill kind), whatever its mode.
         || (cx.tool.nose_radius.is_finite() && cx.tool.nose_radius > 0.0)
 }
 
 /// Whether one move's kerf `bands` meet a column top above the flutes:
-/// `top(q)` is q's top before the move, `in_stock(q)` whether q holds
-/// material at all. Shared with the re-read against the program ahead,
-/// which passes the lower of this path's rest and that program's.
+/// `stands(q, h)` is whether q's column holds material over `h` before
+/// the move ([`Left::stands`]), `in_stock(q)` whether q holds material at
+/// all. Shared with the re-read against the program ahead, which starts
+/// the column at the lower of the stock's top and that program's.
 pub(super) fn buried(
     m: &Move,
     cx: &VerifyContext,
     bands: &[(f64, f64, f64)],
     (chord_tol, step): (f64, f64),
-    top: &dyn Fn(Point2) -> f64,
+    stands: &dyn Fn(Point2, f64) -> bool,
     in_stock: &dyn Fn(Point2) -> bool,
 ) -> bool {
     let (r, flute) = (cx.tool.radius, cx.tool.flute_len);
@@ -152,12 +160,7 @@ pub(super) fn buried(
             // Law (c)'s Z-window skip: no column stands above the stock top. A column that
             // ends under the band is not asked where it was first met.
             h0 < cx.stock_top_z
-                && disc(p, band_r.min(r - tol)).any(|q| {
-                    in_stock(q) && {
-                        let t = top(q);
-                        t > h0 + tol && t > (entry(q) + flute).max(h0) + tol
-                    }
-                })
+                && disc(p, band_r.min(r - tol)).any(|q| in_stock(q) && stands(q, h0) && stands(q, (entry(q) + flute).max(h0)))
         })
     })
 }

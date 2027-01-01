@@ -18,7 +18,7 @@ use crate::state::Panel;
 
 /// A new card's height before the column fills it (the side columns fill
 /// their height; the number only seeds the section).
-const SEED_HEIGHT: f32 = 600.0;
+const SEED_HEIGHT: f32 = 240.0;
 
 /// The permanence law: the viewport never closes, never floats and never
 /// folds - it is no panel at all, but the ground the cards leave free.

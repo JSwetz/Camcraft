@@ -76,9 +76,10 @@ pub(crate) fn helix_about(
     helix_through(b, xy, near, center, z0, z1, turns, feed, ccw);
 }
 
-/// [`helix_about`] with each near point on `xy` as it is (#9213): the 2D
-/// Contour's bore side. Its start can be off the lattice (a lead-in's start,
-/// the centroid of the widest room). A snapped near point then makes a second
+/// [`helix_about`] with each near point on `xy` as it is: the 2D Contour's
+/// bore side (#9213) and the rings of a Circular vault (#9231, #9237).
+/// Their start can be off the lattice (a lead-in's start, the centroid of the
+/// widest room, a point of the ring). A snapped near point then makes a second
 /// polygon of the same circle, and the helix of the next level reads as one
 /// that crosses the helix above it.
 #[allow(clippy::too_many_arguments)]

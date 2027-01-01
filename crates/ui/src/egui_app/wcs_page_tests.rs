@@ -21,7 +21,9 @@ use crate::state::{CommandKind, State};
 fn frame(ui: &mut egui::Ui, st: &mut State) {
     st.drain_actions();
     st.sync_setup_ui();
-    super::wcs_page::wcs_page(ui, st);
+    super::setup_home::said(ui, st, crate::setup_groups::HomeGroup::WorkZero);
+    super::wcs_page::zero_body(ui, st);
+    super::wcs_page::zero_more(ui, st);
 }
 
 /// A state with a stock box, so the anchor compass has points.
@@ -68,7 +70,7 @@ fn the_page_has_three_sections_and_one_row_fields_in_one_column() {
     let h = page(with_stock());
     assert!(h.query_by_label("Origin and orientation").is_some());
     assert!(h.query_by_label("Quarter turns").is_some());
-    assert!(h.query_all_by_label("Anchor on").count() >= 2, "the section and its choice row");
+    assert!(h.query_by_label("Anchor on").is_some(), "the choice of the point comes first");
     let sections = [rect(&h, "Origin and orientation"), rect(&h, "Quarter turns"), rect(&h, "Turn X+")];
     assert!(sections[0].max.y < sections[1].min.y && sections[1].max.y < sections[2].min.y, "{sections:?}");
 
@@ -119,7 +121,7 @@ fn quarter_turns_are_equal_buttons_filling_the_pane() {
 #[test]
 fn the_anchor_points_are_a_centred_compass_of_equal_cells() {
     let h = page(with_stock());
-    let names = ["NW", "N", "NE", "W", "[C]", "E", "SW", "S", "SE"];
+    let names = ["NW", "N", "NE", "W", "C", "E", "SW", "S", "SE"]; // #8281: no cell placed it, no bracket
     let r: Vec<Rect> = names.iter().map(|l| rect(&h, l)).collect();
     for (i, l) in names.iter().enumerate() {
         assert!(live(&h, l), "{l} is live");
@@ -388,3 +390,6 @@ fn the_z_level_moves_an_origin_that_a_cell_placed() {
 // so this one stays under the 400-line law.
 #[path = "wcs_turn_refusal_tests.rs"]
 mod turn_refusal;
+// #8281 done means 4: the bracket is the live cell's.
+#[path = "wcs_bracket_tests.rs"]
+mod bracket;

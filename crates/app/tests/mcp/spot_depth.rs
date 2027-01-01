@@ -145,3 +145,80 @@ fn a_hole_pattern_spot_deeper_than_two_mm_cuts_its_stated_depth() {
     let first = program.lines().find(|l| l.split_whitespace().any(|w| w == "G81")).unwrap_or_default();
     assert!(first.split_whitespace().any(|w| w == "Z-3."), "the spot posts its 3 mm under the G54 top: {first}\n{program}");
 }
+
+/// #9467: a 6 mm 90-degree spot drill for comparing `spot` and `spot_to` on the same hole.
+fn spot_drill_90() -> Value {
+    json!({
+        "kind": "spot_drill", "diameter": 6.0, "corner_r": 0.0, "tip_angle": 90.0, "tip_diameter": 0.0,
+        "pitch": 0.0, "nose_radius": 0.0, "width": 0.0, "flute_len": 12.0,
+        "shank_d": 6.0, "shank_len": 40.0, "holder_d": 44.0, "holder_len": 35.0,
+        "material_group": "aluminum", "rpm": 6000.0, "feed": 300.0, "tool_material": "carbide", "flutes": 2
+    })
+}
+
+fn post_spot_drill(tag: &str, cycle: Value, floor_z: f64) -> (String, Vec<String>, Vec<String>) {
+    let dir = tmp_dir(&format!("spot-to-note-{tag}"));
+    let stl = dir.join("block.stl");
+    write_four_hole_block_stl(&stl);
+    let mut c = Client::new();
+    c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
+    c.ok("import_model", json!({ "path": stl.display().to_string() }));
+    c.ok("set_stock", json!({ "box": { "dx": 100.0, "dy": 60.0, "dz": 20.0 } }));
+    c.ok("set_wcs", json!({ "origin": [-50.0, -30.0, 20.0] }));
+    c.ok("add_tool", json!({ "name": "SPOT90", "definition": spot_drill_90() }));
+    let one_hole = json!([{ "xy": [-30.0, -15.0], "radius": 2.5, "entry_z": 20.0, "floor_z": floor_z, "through": false, "stepped": false }]);
+    let params = json!({ "cycle": cycle, "holes": one_hole, "top_z": { "reference": "fixed", "offset": 22.0 } });
+    c.ok("add_operation", json!({ "kind": "drill", "tool": "SPOT90", "source": "block", "name": "S", "params": params }));
+    let generated = c.ok("generate", json!({}));
+    let gen_notes: Vec<String> = generated["generated"]
+        .as_array()
+        .and_then(|ops| ops.iter().find(|o| o["name"] == "S"))
+        .and_then(|o| o["notes"].as_array())
+        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+        .unwrap_or_default();
+    let v = c.ok("verify", json!({}));
+    assert_eq!(v["ok"], json!(true), "{tag}: {v}");
+    let ver_notes: Vec<String> = v["operations"]
+        .as_array()
+        .and_then(|ops| ops.iter().find(|o| o["name"] == "S"))
+        .and_then(|o| o["notes"].as_array())
+        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+        .unwrap_or_default();
+    let nc = dir.join("out.nc");
+    c.ok("post", json!({ "output": nc.display().to_string(), "post": "Tormach PathPilot" }));
+    let program = std::fs::read_to_string(&nc).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    let z = program
+        .lines()
+        .find(|l| l.split_whitespace().any(|w| w == "G81"))
+        .and_then(|l| l.split_whitespace().find(|w| w.starts_with('Z')).map(str::to_owned))
+        .unwrap_or_else(|| panic!("{tag}: no G81 Z word in:\n{program}"));
+    (z, gen_notes, ver_notes)
+}
+
+#[test]
+fn spot_and_spot_to_on_the_same_hole_report_their_own_depths_and_keep_posted_code() {
+    // Plain spot on a 6 mm deep hole (entry Z 20, floor Z 14): 2 mm deep, keeps its note.
+    let (plain_z, plain_notes, _) = post_spot_drill("plain", json!("spot"), 14.0);
+    assert_eq!(plain_z, "Z-2", "plain spot posts 2 mm deep");
+    let plain_n = spot_note(&plain_notes).unwrap_or_else(|| panic!("plain spot note missing: {plain_notes:?}"));
+    for w in ["2.000 mm below each hole mouth", "Z 18.000 mm", "floor is Z 14.000 mm", "bottom_z"] {
+        assert!(plain_n.contains(w), "plain spot '{w}' in: {plain_n}");
+    }
+
+    // spot_to with mouth 3.0 mm and 90-degree point: 1.5 mm deep (Z 18.5), posted as Z-1.5.
+    let (to_z, gen_notes, ver_notes) = post_spot_drill("mouth3", json!({ "spot_to": { "mouth": 3.0 } }), 14.0);
+    assert_eq!(to_z, "Z-1.5", "spot_to posts 1.5 mm deep");
+    let to_n = spot_note(&gen_notes).unwrap_or_else(|| panic!("spot_to note missing: {gen_notes:?}"));
+    for w in ["mouth of 3.000 mm", "1.500 mm below each hole mouth", "Z 18.500 mm", "floor is Z 14.000 mm"] {
+        assert!(to_n.contains(w), "spot_to '{w}' in: {to_n}");
+    }
+    assert!(!to_n.contains("2.000 mm"), "must not claim 2.000 mm: {to_n}");
+    assert!(!to_n.contains("bottom_z"), "must not advise bottom_z for spot_to: {to_n}");
+    assert_eq!(spot_note(&ver_notes), Some(to_n), "verify carries the same note");
+
+    // When the spot_to depth reaches the hole floor (1.5 mm deep hole), no Spot depth note is emitted.
+    let (floor_z, floor_notes, _) = post_spot_drill("at-floor", json!({ "spot_to": { "mouth": 3.0 } }), 18.5);
+    assert_eq!(floor_z, "Z-1.5", "spot_to at floor still posts 1.5 mm deep");
+    assert!(spot_note(&floor_notes).is_none(), "spot_to at floor emits no note: {floor_notes:?}");
+}

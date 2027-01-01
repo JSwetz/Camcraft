@@ -60,6 +60,12 @@ pub(crate) fn verb(env: &mut Env, verb: &Verb, args: Vec<Value>) -> Result<Value
             }
         }
     }
+    // #8281: the window moved the origin and names its from and to there;
+    // this run's log names the origin too.
+    let moved: Vec<String> = answers.iter().filter_map(|a| a["origins_moved"].as_array()).flatten().filter_map(|w| w.as_str().map(str::to_owned)).collect();
+    if !moved.is_empty() {
+        env.logs.push(format!("cam.{}: {} moved with the stock in the window (the window names from and to)", verb.name, moved.join(", ")));
+    }
     Ok(join(verb.name, answers))
 }
 

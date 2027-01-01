@@ -188,6 +188,20 @@ pub(super) fn judge_bosses(bosses: &[Hole], path: &Toolpath, tool_r: f64, prior:
     )))
 }
 
+/// #8954: the R-plane law and the way-in law, on one grid. The caller
+/// picks the frame. A turned WCS passes the setup-frame path, the
+/// setup-frame holes and the grid that is not turned.
+pub(super) fn judge_stock(
+    external: bool,
+    holes: &[Hole],
+    path: &Toolpath,
+    tool_r: f64,
+    prior: Option<&Dexel>,
+) -> Result<(), GenError> {
+    super::thread_r_plane::judge(path, tool_r, prior)?;
+    if external { judge_bosses(holes, path, tool_r, prior) } else { judge(holes, path, tool_r, prior) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

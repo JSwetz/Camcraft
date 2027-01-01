@@ -22,10 +22,11 @@
 //! kinematics of one pose is Craig ch. 3-4: the two solutions of a
 //! wrist, and the singular pose where the outer joint is free.
 
+use super::tilt_unread::{NOT_FINITE, Unread, along, line_of, named, reversed};
 use serde_json::Value;
 
 /// Below this, an angle (degrees) or a component is zero.
-const DUST: f64 = 1e-9;
+pub(super) const DUST: f64 = 1e-9;
 
 /// The largest turn (deg) of either tilt rotary between two poses of one
 /// cut, beyond the angle between their tool axes. The two joint
@@ -69,33 +70,20 @@ pub struct Rotary {
 /// Y. None when the machine does not state both.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Chain {
-    pair: Option<(Rotary, Rotary)>,
+    pub pair: Option<(Rotary, Rotary)>,
+    /// The machine has an A and a B, and they are no pair (#10196).
+    pub unread: Option<Unread>,
 }
 
 /// A finite number out of a JSON value, or nothing.
-fn num(v: Option<&Value>) -> Option<f64> {
+pub(super) fn num(v: Option<&Value>) -> Option<f64> {
     v.and_then(Value::as_f64).filter(|x| x.is_finite())
 }
 
-/// The first rotary named `letter` in the `rotaries` array, when its
-/// direction lies along component `k` (0 X, 1 Y) within 0.998 of its
-/// length squared - the posts' own test. The array carries the rotaries
-/// under `name` (the script's `machine.rotaries`) or under `letter`
-/// (the machine mirror's `kinematics.static.rotaries`): the same
-/// rotaries, in the two shapes the post grammar states them.
+/// The rotary named `letter`, when its line lies [`along`] component `k`.
 fn tilting(rotaries: &[Value], letter: &str, k: usize) -> Option<Rotary> {
-    let r = rotaries.iter().find(|r| {
-        r.get("name")
-            .or_else(|| r.get("letter"))
-            .and_then(Value::as_str)
-            .is_some_and(|n| n.eq_ignore_ascii_case(letter))
-    })?;
-    let d = r.get("direction").and_then(Value::as_array).filter(|d| d.len() == 3)?;
-    let direction = [num(d.first())?, num(d.get(1))?, num(d.get(2))?];
-    let n2 = direction.iter().map(|v| v * v).sum::<f64>();
-    if !(n2 > 0.0 && direction[k] * direction[k] >= 0.998 * n2) {
-        return None;
-    }
+    let r = named(rotaries, letter).filter(|r| along(r, k))?;
+    let direction = line_of(r)?;
     let travel = r
         .get("travel")
         .and_then(Value::as_array)
@@ -197,7 +185,7 @@ fn principal(a: f64, b: f64) -> [f64; 2] {
 }
 
 /// The tool axis of the joints [A, B] on the chain Rx(A)·Ry(B)·Z.
-fn chain_axis(j: [f64; 2]) -> [f64; 3] {
+pub fn chain_axis(j: [f64; 2]) -> [f64; 3] {
     let (sa, ca) = j[0].to_radians().sin_cos();
     let (sb, cb) = j[1].to_radians().sin_cos();
     [sb, -sa * cb, ca * cb]
@@ -235,7 +223,7 @@ pub fn posts_a_turn_short(rotaries: &Value) -> bool {
 }
 
 /// The tool axis of the pose-law letters [A, B]: Ry(B)·Rx(A)·Z.
-fn letters_axis(j: [f64; 2]) -> [f64; 3] {
+pub fn letters_axis(j: [f64; 2]) -> [f64; 3] {
     let (sa, ca) = j[0].to_radians().sin_cos();
     let (sb, cb) = j[1].to_radians().sin_cos();
     [sb * ca, -sa, cb * ca]
@@ -283,7 +271,15 @@ impl Chain {
     pub fn from_rotaries(rotaries: &Value) -> Self {
         let rs = rotaries.as_array().map(Vec::as_slice).unwrap_or(&[]);
         let pair = tilting(rs, "A", 0).zip(tilting(rs, "B", 1));
-        Self { pair }
+        let unread = if pair.is_none() { Unread::of(rs) } else { None };
+        Self { pair, unread }
+    }
+
+    /// A trunnion with a platter about Z (#10196): the post that serves it
+    /// solves its angles by itself, and [`Chain::solve`] has no answer.
+    #[must_use]
+    pub fn is_platter(&self) -> bool {
+        self.unread.as_ref().is_some_and(Unread::is_platter)
     }
 
     /// True when the machine states the A-about-X and B-about-Y pair.
@@ -291,6 +287,20 @@ impl Chain {
     pub fn has_pair(&self) -> bool {
         self.pair.is_some()
     }
+
+    /// The tool axis that the joints [A, B] hold on this chain: the inverse of
+    /// [`Chain::solve`] (#9727). A machine without the pair, and a pair that
+    /// does not say which rotary carries the other, read the pose law.
+    #[must_use]
+    pub fn axis_of(&self, joints: [f64; 2]) -> [f64; 3] {
+        match &self.pair {
+            Some((a, b)) if tilt_nest(a, b) == TiltNest::AOuter => chain_axis(joints),
+            _ => letters_axis(joints),
+        }
+    }
+
+    /// A is the outer factor of the pair (#9876): its joints turn on [`chain_axis`].
+    pub fn a_outer(&self) -> bool { self.pair.as_ref().is_some_and(|(a, b)| tilt_nest(a, b) == TiltNest::AOuter) }
 
     /// The refusal of joints that leave a tilt rotary's travel, in the
     /// post's words. None on a machine without the pair.
@@ -327,18 +337,19 @@ impl Chain {
     /// A chain whose joints cannot be solved, in the post's words.
     pub fn solve(&self, letters: [f64; 3], held: Option<[f64; 2]>, cut: bool) -> Result<Step, String> {
         let same = |joints| Step { joints, letters: true, held, broken: None };
-        let Some((ra, rb)) = &self.pair else { return Ok(same(letters)) };
+        let Some((ra, rb)) = &self.pair else {
+            // #10196: an A and a B that are no pair do not hold the letters.
+            self.unread.as_ref().map_or(Ok(()), |u| u.judge(letters))?;
+            return Ok(same(letters));
+        };
         if !letters.iter().all(|angle| angle.is_finite()) {
-            return Err("tilted move has a non-finite pose angle".into());
+            return Err(NOT_FINITE.into());
         }
         // Use the same input that the post reads after serialization.
         let [a, b, c] = letters.map(lattice_angle);
         for (r, v, k, axis) in [(ra, a, 0, "X"), (rb, b, 1, "Y")] {
             if v.abs() > DUST && r.direction[k] < 0.0 {
-                return Err(format!(
-                    "tilted move turns rotary {}, stated along -{axis} in a two-rotary tilt chain - the post writes the pose angle unnegated, so the machine would turn the other way",
-                    r.name
-                ));
+                return Err(reversed(&r.name, axis));
             }
         }
         if rb.multi_turn && c.abs() <= DUST && tilt_nest(ra, rb) == TiltNest::Letters {

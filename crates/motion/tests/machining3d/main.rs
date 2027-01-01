@@ -28,6 +28,7 @@ mod pocket3d_troch;
 mod pocket_refusal;
 mod posed_subtract;
 mod predrilled;
+mod ramp_transition_margin;
 mod rest_ball_tip;
 mod ring_feed_optimized;
 mod rest_narrow_band;

@@ -5,6 +5,8 @@
 
 use super::path::{Sizes, Start, Track, sizes, track};
 use super::*;
+use crate::machining2d::PassStart;
+use crate::links::Link;
 use crate::cl::Move;
 use crate::links::Links;
 
@@ -39,7 +41,7 @@ pub(super) fn params() -> CircularParams {
 }
 
 pub(super) fn job(bands: &[Band]) -> CircularV2Job<'_> {
-    CircularV2Job { raw_top: 20.0, hole_top: 20.0, beside: &[], stock_bottom: 0.0, flute: Some(band("flute", 0.0, 22.0, 5.0)), bands, obstacles: &[] }
+    CircularV2Job { raw_top: 20.0, hole_top: 20.0, beside: &[], stock_bottom: 0.0, below: 0.0, way: Default::default(), max_ramp: None, flute: Some(band("flute", 0.0, 22.0, 5.0)), bands, obstacles: &[], meshes: &[] }
 }
 
 pub(super) fn plan(p: &CircularParams) -> Result<Toolpath, String> {
@@ -148,7 +150,7 @@ fn each_setting_that_is_not_planned_is_refused_by_name() {
         ("Ramp entry", |p| p.entry = Entry3D::Ramp),
         ("Arc entry", |p| p.entry = Entry3D::Arc),
         ("level transition", |p| p.links.transition = Some(Entry3D::Helix)),
-        ("helix pitch", |p| p.links.helix_pitch = 0.5),
+        ("helix pitch", |p| (p.entry, p.links.transition, p.links.helix_pitch) = (Entry3D::Helix, Some(Entry3D::Helix), 0.5)),
         ("keep-down link", |p| p.links.level = Link::KeepDown),
         ("retract-plane", |p| p.links.level = Link::Retract),
         ("cutter compensation", |p| p.links.approach.compensation = crate::approach::Compensation::Control),
@@ -250,8 +252,10 @@ fn judged(moves: Vec<Move>, edit: impl Fn(&mut check::Facts<'_>)) -> Result<(), 
         clearance: 30.0,
         feed: 800.0,
         plunge_feed: 200.0,
+        helix_feed: 200.0,
         climb: true,
         plunge: true,
+        centre: true,
         angle: 3.0,
         bands: &bands,
     };
@@ -288,6 +292,22 @@ fn the_proofs_read_the_moves_and_name_what_is_wrong() {
         let k = m.iter().position(|m| m.to.z > 15.0 && m.from.z == 15.0 && m.arc.is_some()).expect("the way off");
         (m[k].to.z, m[k + 1].from.z) = (20.0, 20.0);
     });
+    red("a lift over the clearance plane", "over the clearance plane", &|m| {
+        let k = m.iter().rposition(|m| m.from.z == 30.0 && m.to.z < 30.0).expect("a way down");
+        let (at, up) = (m[k].from, crate::geometry::Point3::new(m[k].from.x, m[k].from.y, 31.7));
+        m.splice(k..k, [Move::new(MoveKind::Rapid, at, up, None), Move::new(MoveKind::Rapid, up, at, None)]);
+    });
+    red("an arc that bulges over the wall between two places inside it", "over the wall", &|m| {
+        // A half turn inside the hole, with its centre moved to its own side: the same ends, a longer way round.
+        let inside = |m: &Move| m.from.z == 15.0 && m.to.z == 15.0 && (m.from.x - 4.0).hypot(m.from.y + 7.0) < 15.0 && (m.to.x - 4.0).hypot(m.to.y + 7.0) < 15.0;
+        let k = m.iter().position(|m| inside(m) && m.arc.is_some_and(|a| a.radius_sweep(m.from, m.to).0 > 5.0)).expect("a turn inside");
+        let mut arc = m[k].arc.expect("an arc");
+        arc.center.y += 12.0;
+        if arc.radius_sweep(m[k].from, m[k].to).1 < std::f64::consts::PI {
+            arc.center.y -= 24.0;
+        }
+        m[k].arc = Some(arc);
+    });
     red("only two levels", "each level", &|m| m.truncate(half));
     let e = judged(good.clone(), |f| f.hole_top = 20.1).expect_err("a rib over the hole");
     assert!(e.contains("too near the material at Z20.100"), "{e}");
@@ -299,6 +319,11 @@ fn the_proofs_read_the_moves_and_name_what_is_wrong() {
     assert!(e.contains("leave material on the floor"), "{e}");
     let e = judged(good.clone(), |f| f.plunge = false).expect_err("no plunge");
     assert!(e.contains("no helix"), "{e}");
+    // #8986: stock can stand 2 mm over the ladder. The feed straight down from there is only for a tool that cuts at its centre.
+    let helix = circular_v2(&CircularParams { entry: Entry3D::Helix, ..params() }, &CircularV2Job { raw_top: 22.0, hole_top: 22.0, ..job(&[]) }).expect("planned").moves;
+    let over = |centre: bool| judged(helix.clone(), |f| (f.plunge, f.raw_top, f.hole_top, f.centre) = (false, 22.0, 22.0, centre));
+    assert_eq!(over(true), Ok(()));
+    assert!(over(false).expect_err("a dead centre").contains("no helix"));
     let e = judged(good.clone(), |f| f.at.x += 0.01).expect_err("off the centre");
     assert!(e.contains("over the wall"), "{e}");
 }
@@ -327,3 +352,6 @@ fn no_feed_crosses_an_earlier_one_at_its_depth() {
         }
     }
 }
+
+#[path = "circular_v2_vise_tests.rs"]
+mod vise;

@@ -257,7 +257,7 @@ fn turning_cone_thread_case_posts_the_taper_and_the_thread() {
         .filter(|&(x, z)| x < 20.0 && (20.0..=58.5).contains(&z))
         .collect();
     assert!(cone.len() >= 2, "the finish ride has no blocks on the cone: {finish:?}");
-    let span = cone[cone.len() - 1].1 - cone[0].1;
+    let span = (cone[cone.len() - 1].1 - cone[0].1).abs(); // either way along the cone (#8351)
     assert!(span > 30.0, "the cone blocks span {span} mm of the 40 mm taper: {cone:?}");
     for w in cone.windows(2) {
         let ((x0, z0), (x1, z1)) = (w[0], w[1]);

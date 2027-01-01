@@ -93,7 +93,7 @@ fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
 
 /// A 4 x 4 mm box at `(x, y)` (its low corner) from Z-30 up to `top`,
 /// clearance 0.5 mm.
-fn item(x: f64, y: f64, top: f64) -> AvoidSpec {
+pub(super) fn item(x: f64, y: f64, top: f64) -> AvoidSpec {
     let cutter = Cutter::flat(&ToolGeom {
         radius: R,
         nose_radius: 0.0,

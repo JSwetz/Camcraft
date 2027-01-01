@@ -385,7 +385,7 @@ fn the_tool_outline_has_its_radius_and_a_round_end_for_a_ball() {
     let camera = Camera::fit(Point3::new(-10.0, -10.0, -10.0), Point3::new(10.0, 10.0, 0.0), 1.0);
     let tip = Point3::new(1.0, 2.0, 3.0);
     for ball in [false, true] {
-        let lines = Tool { tip, radius: 4.0, ball }.outline(&camera);
+        let lines = Tool { tip, radius: 4.0, ball, length: None }.outline(&camera);
         let all: Vec<&Point3> = lines.iter().flatten().collect();
         let low = all.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
         assert!((low - tip.z).abs() < 1e-9, "ball {ball}: the lowest point is the tip, got {low}");

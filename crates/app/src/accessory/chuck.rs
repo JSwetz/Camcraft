@@ -145,15 +145,27 @@ pub fn open_shells(a: &Accessory, bar: Option<f64>) -> Option<Vec<crate::geometr
 /// section over the length that the jaws or the collet hold, standing on the
 /// lowest face.
 pub fn box_in(a: &Accessory, h: &crate::held_stock::Held) -> Result<Aabb, String> {
+    box_at(a, h, h.whole()?.min.z)
+}
+
+/// The length that the jaws or the collet hold, over the end of the work;
+/// `None`: not a chuck.
+pub(crate) fn hold_length(a: &Accessory) -> Option<f64> {
+    match a {
+        Accessory::ThreeJawChuck(c) | Accessory::FourJawChuck(c) => Some(c.jaw_height - seat(c)),
+        Accessory::ColletChuck(c) => Some(c.nose_length),
+        _ => None,
+    }
+}
+
+/// [`box_in`] with the seat of the chuck at the height `low`: a bar can run on
+/// through the bore, and then its end is not in the jaws (#8378).
+pub(crate) fn box_at(a: &Accessory, h: &crate::held_stock::Held, low: f64) -> Result<Aabb, String> {
     use crate::held_stock::boxed;
-    let deep = match a {
-        Accessory::ThreeJawChuck(c) | Accessory::FourJawChuck(c) => c.jaw_height - seat(c),
-        Accessory::ColletChuck(c) => c.nose_length,
-        other => return Err(format!("only a lathe chuck fits to the stock, not a {}", other.label())),
-    };
+    let deep = hold_length(a).ok_or_else(|| format!("only a lathe chuck fits to the stock, not a {}", a.label()))?;
     let all = h.whole()?;
-    let z = (all.min.z, all.min.z + deep);
-    let (x, y) = h.section(z)?.ok_or_else(|| format!("nothing of what '{}' leaves stands in the chuck", h.from))?;
+    let z = (low, low + deep);
+    let (x, y) = h.section(z)?.ok_or_else(|| format!("nothing of {} stands in the chuck", h.words()))?;
     Ok(boxed(x, y, (all.min.z, all.max.z)))
 }
 

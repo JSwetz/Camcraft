@@ -41,8 +41,7 @@ mod menu_bar;
 pub(in crate::egui_app) mod menu_rows;
 mod mode_button;
 mod mode_pref;
-pub(crate) use mode_pref::row as machine_type_row;
-mod op_field_search;
+pub(super) mod op_field_search;
 mod ribbon_fit;
 mod ribbon_fold;
 mod ribbon_ids;
@@ -58,6 +57,8 @@ mod section_drop;
 mod status_bar;
 pub(crate) mod status_chips;
 pub(super) mod table;
+mod app_bar_view;
+pub(in crate::egui_app) mod library_menu;
 mod view_menus;
 
 pub use app_bar::app_bar;
@@ -70,7 +71,7 @@ pub(super) use cmd::Cmd;
 #[cfg(test)]
 pub(super) use op_field_search::FIELDS as OP_FIELDS;
 #[cfg(test)]
-pub(super) use ribbon_search::{hits as search_hits, run as search_run};
+pub(super) use ribbon_search::{hits as search_hits, run as search_run, run_in as search_run_in};
 #[cfg(test)]
 pub(super) use ribbon_fold::OPEN_NAME;
 #[cfg(test)]
@@ -80,10 +81,19 @@ pub(super) use cmd::{GENERATE_NAME, label_of, ribbon_plan, text_of, tip_of};
 #[cfg(test)]
 pub(super) use app_bar::{FEEDBACK, FILE_MENU, HELP, HELP_URL, HIDE_DONATE, NAME};
 #[cfg(test)]
+pub(super) use app_bar_view::{VIEW_MENU, menu_keys};
+/// The rows of the View menu of the bar (a guard reads what it draws).
+#[cfg(test)]
+pub(super) fn view_menu_rows_for_tests(state: &crate::state::State) -> Vec<solidcraft_ui_kit::Item> {
+    menu_rows::menu_items_of_view(&mut menu_rows::Rows::default(), state)
+}
+
+#[cfg(test)]
 pub(super) use app_bar_doc::{CLOSE_TAB, MORE_TABS, NEW_TAB, QUICK, document_name, tab_fill};
 #[cfg(test)]
 pub(super) use menu_bar::{menu_cmds, ribbon_cmds};
-pub(super) use view_menus::RIBBON;
+#[cfg(test)]
+pub(super) use view_menus::{AUTO_LOAD, DELETE_SETUP, RESET, RIBBON, SAVE_SETUP};
 #[cfg(test)]
 pub(super) use view_menus::dots;
 pub(super) use table::TABLE;
@@ -154,7 +164,6 @@ pub fn shortcuts(ui: &mut Ui, state: &mut State) {
 // #343: the browser tree moved to its own modules (the 400-line law) -
 // rows in `browser_tree`, the pane and its click law in `browser_pane`,
 // the operation menu in `tree_menu`. Re-exported so callers keep the path.
-pub(crate) use super::browser_tree::kind_name;
 #[cfg(test)]
 pub(crate) use super::browser_tree::{Leaf, browser_rows, model_row_marks};
 pub use super::browser_pane::browser;

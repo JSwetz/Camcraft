@@ -25,6 +25,8 @@ pub(super) struct Cx<'a> {
     pub side_note: &'a Option<String>,
     pub auto_note: &'a Option<String>,
     pub cycle_note: &'a Option<String>,
+    /// The feed of a drill cycle that taps.
+    pub tap: Option<super::holes_page::says::TapFeed>,
     pub engrave: bool,
     pub detect_holes: bool,
     /// #6099: one hole row's Remove button was clicked (0-based index).
@@ -88,48 +90,18 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
         d.insert_temp(egui::Id::unique(super::off_tip::OP_KEY), nm.clone()); // #8249: its memory is per operation
     });
     super::tilt_pick_row::hand_in(ui, state); // #6918
-    if let OpParams::Drill {
-        cycle: camcraft_app::drilling::CycleChoice::Auto,
-        holes,
-        cross,
-        ..
-    } = &state.op_ui.params
+    if tab == SEC_PASSES
+        && matches!(state.op_ui.params, OpParams::Drill { cycle: camcraft_app::drilling::CycleChoice::Auto, .. })
     {
-        // What Auto answers for, in the tool's and first hole's own
-        // numbers - the same call generation makes (`auto_kind`), never
-        // a panel-side guess that could drift from it. A radial list
-        // keeps its note to generation (M5.2 F2): the kernel's depth
-        // starts at the R standoff, which the panel would only guess.
-        let radial = !cross.is_empty();
-        cycle_note = match (
-            model::find_by_name(&state.world, &state.op_ui.tool)
-                .as_ref()
-                .and_then(|t| model::tool_of(&state.world, t)),
-            if radial { None } else { holes.first() },
-        ) {
-            (Some(t), Some(h)) => {
-                let depth = h.entry_z - h.floor_z;
-                let pick = camcraft_app::drilling::auto_kind(t.kind, depth, t.diameter);
-                let name = match pick {
-                    camcraft_app::cl::CycleKind::Spot => "Spot",
-                    camcraft_app::cl::CycleKind::Drill => "Drill",
-                    camcraft_app::cl::CycleKind::Peck => "Peck",
-                    camcraft_app::cl::CycleKind::Deep => "Deep (G83)",
-                    camcraft_app::cl::CycleKind::Tap => "Tap (rigid)",
-                    camcraft_app::cl::CycleKind::FloatingTap => "Tap (floating holder)",
-                    camcraft_app::cl::CycleKind::Bore => "Bore",
-                    camcraft_app::cl::CycleKind::BackBore => "Back bore",
-                    camcraft_app::cl::CycleKind::Ream => "Ream (feed in, feed out)",
-                    camcraft_app::cl::CycleKind::FineBore => "Fine bore (oriented stop, shift)",
-                };
-                Some(format!(
-                    "Auto -> {name} for this tool and a depth of {}",
-                    units::len(depth, units::of(&state.world), 3)
-                ))
-            }
-            _ => Some("Auto picks the cycle from the tool and each hole's depth.".into()),
-        };
+        // What Generate picks, by its own rule: the header asks the same.
+        use super::holes_page::says::{AutoCycle, auto_cycle};
+        cycle_note = Some(match auto_cycle(state) {
+            AutoCycle::One { name, depth: Some(depth) } => format!("Auto -> {name} for this tool and a depth of {}", units::len(depth, u, 3)),
+            AutoCycle::One { name, depth: None } => format!("Auto -> {name} for this tool"),
+            AutoCycle::EachHole => "Auto picks the cycle from the tool and each hole's depth.".into(),
+        });
     }
+    let tap = if tab == SEC_FEEDS { super::holes_page::says::tap_feed(state) } else { None };
     let op = model::find_by_name(&state.world, &nm)
         .as_ref()
         .and_then(|e| model::operation_of(&state.world, e));
@@ -252,6 +224,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
         side_note: &side_note,
         auto_note: &auto_note,
         cycle_note: &cycle_note,
+        tap,
         engrave,
         detect_holes: false,
         remove_hole: None,

@@ -12,6 +12,10 @@ use camcraft_app::operation::Tilt;
 use camcraft_app::rest;
 use camcraft_app::stock_sim::CARRY_MACHINE_CHANGE_REFUSAL;
 
+// #9181: the other machine cuts nothing, or cuts with a tool that the sim leaves out.
+#[path = "left_out_machine.rs"]
+mod other_machine;
+
 /// Setup1 with a block of 20, a part, a face mill and a probe.
 fn start() -> (World, History) {
     let world = new_world();
@@ -122,15 +126,30 @@ fn machine_between(with_path: bool, hold: f64, last: f64, clearance: f64) -> (Wo
     (world, made)
 }
 
-/// The carry into the other machine is refused, with a path on record and
-/// without one, for the right program and for the one of the old copy.
+/// The setup that the block `Last` meets in `setup` comes from, and its top.
+fn block_of_last(world: &World, setup: &str) -> (String, f64) {
+    let (origin, block) = rest::carried_stock_block(world, "Last", Some(setup)).expect("a carry").expect("a block");
+    let (body, _) = rest::carried_stock_body(world, "Last", Some(setup), 25.0, block, camcraft_app::stock_sim::TiltRead::Covering).expect("a body").expect("material");
+    (origin, body.1.z)
+}
+
+/// #9181: a suppressed cut with a path on record still refuses the carry out of
+/// the other machine. Without a path the setup cuts nothing: `Last` is judged on
+/// the block of Setup1, and only the program that is right for it posts.
 #[test]
-fn a_left_out_setup_on_another_machine_still_refuses_the_carry() {
-    for with_path in [false, true] {
-        for (last, clearance) in [(38.5, 80.0), (19.0, 24.0)] {
-            let why = machine_between(with_path, 180.0, last, clearance).1.expect_err("the carry is refused");
-            let named = why.contains(rest::REST_CARRY_REFUSAL) && why.contains(CARRY_MACHINE_CHANGE_REFUSAL) && why.contains("'Setup2'");
-            assert!(named, "path {with_path}, Last to Z {last}: {why}");
+fn a_left_out_setup_on_another_machine_refuses_the_carry_only_with_a_path() {
+    for (last, clearance, posts) in [(38.5, 80.0, true), (19.0, 24.0, false)] {
+        let why = machine_between(true, 180.0, last, clearance).1.expect_err("the carry is refused");
+        let named = why.contains(rest::REST_CARRY_REFUSAL) && why.contains(CARRY_MACHINE_CHANGE_REFUSAL) && why.contains("'Setup2'");
+        assert!(named, "Last to Z {last}: {why}");
+
+        let (world, made) = machine_between(false, 180.0, last, clearance);
+        made.expect("Last is generated");
+        let (origin, top) = block_of_last(&world, "Setup4");
+        assert!(origin == "Setup1" && (top - 39.5).abs() < 1e-6, "the block that Last meets: {origin}, {top}");
+        match posting::post_setup_unwritten(&world) {
+            Ok(_) => assert!(posts, "Last to Z {last} posted"),
+            Err(why) => assert!(!posts && !why.contains(CARRY_MACHINE_CHANGE_REFUSAL), "Last to Z {last}: {why}"),
         }
     }
 }
@@ -147,7 +166,7 @@ fn an_old_copy_in_the_hold_of_a_left_out_setup_on_another_machine_is_held() {
             assert!(setup_stock::same_hold(&world, "Setup2", "Setup4"));
             let (origin, block) = rest::carried_stock_block(&world, "Last", Some("Setup4")).expect("a carry").expect("a block");
             assert_eq!(origin, "Setup1");
-            let (body, _) = rest::carried_stock_body(&world, "Last", Some("Setup4"), 25.0, block).expect("a body").expect("material");
+            let (body, _) = rest::carried_stock_body(&world, "Last", Some("Setup4"), 25.0, block, camcraft_app::stock_sim::TiltRead::Covering).expect("a body").expect("material");
             assert!((body.1.z - 39.5).abs() < 1e-6, "the block that Last meets: {}", body.1.z);
             posting::post_setup_unwritten(&world).expect_err("an old copy does not post");
         }

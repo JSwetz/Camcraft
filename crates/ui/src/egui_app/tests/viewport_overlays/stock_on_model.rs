@@ -126,7 +126,7 @@ fn a_stock_top_on_the_model_top_is_one_even_tint() {
 /// wrong near plane shows up as tinted points in the picture instead of enlarging `reach_mm`
 /// (#8851). The remaining rows use a multiple of `reach_mm` at each camera distance, never a
 /// number found by trying (#8751): 40 times in each of the three views, and 6 times in the steep
-/// view, where the slope term is small. With a bias of -16 the second row is red.
+/// view, where the slope term is small. With a bias of -16 the 6-times row is red.
 #[test]
 fn a_stock_top_below_the_model_top_leaves_the_top_bare() {
     for (size, zoom, gap) in [(600.0, 3.0, 30.0), (1800.0, 3.0, 90.0)] {

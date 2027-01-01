@@ -1,5 +1,5 @@
 //! The proofs of the V2 Trochoidal Slot (#4897), read off its moves: the
-//! contact angle on a stock (`crate::quality`), each move inside the walls,
+//! contact angle (`v2_contact`), each move inside the walls,
 //! and the floor and the walls inside the area that the moves sweep.
 //! Provenance: our own; plain geometry of a straight slot with round ends,
 //! and the swept area of a disc (`Region::sweep`).
@@ -8,8 +8,8 @@ use super::face::GenError;
 use super::trochoid_v2::{geometry, refuse};
 use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::{Loop, Point2, Region};
-use crate::geometry::Point3;
-use crate::quality::{QualitySpec, measure, stock_for};
+use crate::machining2d::v2_shared::contact::largest_until;
+use crate::quality::{QualitySpec, stock_for};
 use crate::stock_sim::Stock;
 
 /// How far (mm) a move may stand past the walls, and how thick the material
@@ -19,8 +19,9 @@ const CUT_TOLERANCE: f64 = 0.005;
 const CHORD: f64 = 0.001;
 /// The area (mm2) under a plunge that is rounding and no material.
 const PLUNGE_AREA: f64 = 1e-3;
-/// How near (mm) a move keeps to the circle of the helix to count as its end.
-const ON_CIRCLE: f64 = 0.01;
+/// The area (mm2) on the floor that is rounding of the swept area and no
+/// material: narrow slots left loops that print as 0.0000 (review of #8936).
+const REST_AREA: f64 = 1e-3;
 /// The chords of one piece of the path when its swept area is read.
 const PIECE: usize = 40;
 
@@ -82,46 +83,22 @@ pub(super) fn stock(s: &Slot, wall: &Region, top: f64, floor: f64) -> Result<Sto
     geometry(stock_for(wall, top, floor, 2.0 * s.r, &QualitySpec::new(2.0 * s.r)))
 }
 
-/// The largest contact angle (deg) of the cutting moves of `path` between
-/// the heights `span` (top, lowest floor), on one stock that each level cuts
-/// in turn; above `limit` it is a refusal with its place. The angle is that
-/// of the measured load, as in the V2 2D Adaptive.
-///
-/// The entry has its own rule: the helix, and the flat circle that closes it,
-/// cut into solid material, so no limit of the side contact holds there.
-/// Each other planar cut is read, also one that runs inside the circle of the
-/// helix: `measure` counts that one as entry, so its `max_load` is not enough.
-pub(super) fn load(s: &Slot, wall: &Region, path: &Toolpath, span: (f64, f64), limit: f64) -> Result<f64, GenError> {
-    let mut solid = stock(s, wall, span.0, span.1)?;
-    let q = geometry(measure(path, &mut solid, &QualitySpec::new(2.0 * s.r)))?;
-    let mut bore: Option<(Point2, f64)> = None;
-    let mut worst = (0.0_f64, s.a);
-    for (m, peak) in path.moves.iter().zip(&q.move_max) {
-        let planar = (m.to.z - m.from.z).abs() <= 1e-9;
-        if let Some(a) = m.arc.filter(|a| a.plane.is_xy() && !planar) {
-            bore = Some((a.center, (m.from.x - a.center.x).hypot(m.from.y - a.center.y)));
-            continue;
-        }
-        if let Some((c, rad)) = bore {
-            let on = |x: f64, y: f64| ((x - c.x).hypot(y - c.y) - rad).abs() <= ON_CIRCLE;
-            // The middle too: a chord across the circle has its two ends on it.
-            let round = |(a, b): &(Point3, Point3)| on(a.x, a.y) && on(0.5 * (a.x + b.x), 0.5 * (a.y + b.y)) && on(b.x, b.y);
-            if m.kind != MoveKind::Rapid && planar && m.segments3(CHORD).iter().all(round) {
-                continue;
-            }
-            bore = None;
-        }
-        if planar && m.kind != MoveKind::Rapid && peak.total_cmp(&worst.0).is_gt() {
-            worst = (*peak, Point2::new(m.to.x, m.to.y));
-        }
+/// The largest contact angle (deg) of the cuts of `path` after its entries,
+/// and its place, read by geometry (#8837): the meter on a grid read a stroke
+/// up to 13 degrees low. The reading ends where it gets to `enough`.
+pub(super) fn angle(s: &Slot, wall: &Region, path: &Toolpath, enough: f64) -> Result<(f64, Point2), GenError> {
+    let (deg, at) = largest_until(wall, path, s.r, enough)?;
+    if !deg.is_finite() {
+        return Err(refuse("is refused: the contact angle of its moves cannot be read"));
     }
-    let load = crate::load::load_at_rim(worst.0, q.diameter, q.rim);
-    let deg = (1.0 - 2.0 * load).clamp(-1.0, 1.0).acos().to_degrees();
-    if q.move_max.len() != path.moves.len() || !deg.is_finite() || deg > limit {
-        return Err(refuse(&format!(
-            "is refused: the tool is engaged {deg:.1} deg near X{:.3} Y{:.3}, above the limit {limit:.1} deg, at each forward step that was tried",
-            worst.1.x, worst.1.y
-        )));
+    Ok((deg, at))
+}
+
+/// [`angle`] of a finished path; above `limit` it is a refusal with its place.
+pub(super) fn load(s: &Slot, wall: &Region, path: &Toolpath, limit: f64) -> Result<f64, GenError> {
+    let (deg, at) = angle(s, wall, path, f64::INFINITY)?;
+    if deg > limit {
+        return Err(refuse(&format!("is refused: the tool is engaged {deg:.1} deg near X{:.3} Y{:.3}, above the limit {limit:.1} deg", at.x, at.y)));
     }
     Ok(deg)
 }
@@ -165,7 +142,8 @@ pub(super) fn covers(s: &Slot, path: &Toolpath, z: f64) -> Result<(), GenError> 
         }
     }
     cut(&mut rest, &mut walk, s.r)?;
-    if let Some(q) = rest.loops().iter().find(|l| l.area() > 0.0).and_then(|l| l.points().first()) {
+    let largest = rest.loops().iter().max_by(|a, b| a.area().total_cmp(&b.area()));
+    if let Some(q) = largest.filter(|_| rest.area() > REST_AREA).and_then(|l| l.points().first()) {
         return Err(refuse(&format!(
             "is refused: the moves leave {:.4} mm2 of material at Z{z:.3}, near X{:.3} Y{:.3}",
             rest.area(),

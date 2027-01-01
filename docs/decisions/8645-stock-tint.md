@@ -48,7 +48,10 @@ at least (was the same, but never over 0.1 mm).
   `near`, the distance and the bias (40 times in all views, 6 times in the steep one), and at least
   2 times it, never a number that was found by trying. With -16 the 6-times row is red (-16 leaves
   1,597 to 1,600 of 1,600 points tinted at 6 times on llvmpipe, 1,600 on the Apple GPU); with the near plane back at "never over
-  0.1 mm" the 40-times rows of the larger cases are red.
+  0.1 mm" the 40-times rows of the larger cases are red. The fixed-gap rows of #8851 (600 mm x3 at 30 mm,
+  1800 mm x3 at 90 mm, all three views) are the exception: they are fixed in mm, because a worse near plane
+  also makes `reach_mm` larger and would hide the fault; they sit at 44.1 to 45.2 times the reach now and at
+  0.26 to 0.79 times (less than 1 time) with the 0.1 mm cap.
 - **Dropped:** a bias that does not grow with the distance (reverse or logarithmic depth): it changes
   every pipeline for a drawing aid.
 

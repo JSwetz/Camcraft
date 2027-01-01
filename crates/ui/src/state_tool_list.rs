@@ -54,8 +54,8 @@ pub struct ToolRow {
     pub holder: Option<RowHolder>,
     /// The document has a tool of this name.
     pub in_document: bool,
-    /// #7637: the document has this very tool. A tool of the user is compared
-    /// whole; a document row and a shipped tool go by the name.
+    /// #7637: the document has this very tool, as it was saved or shipped, or as
+    /// it would land now. A tool of the document is its own.
     pub same: bool,
     /// Flow v2 slice 35: a tool of the user's own library file.
     pub mine: bool,
@@ -69,6 +69,13 @@ impl ToolRow {
     #[must_use]
     pub fn id(&self) -> String {
         if self.mine { format!("mine:{}", self.name) } else { self.name.clone() }
+    }
+
+    /// Another tool of the document has the name of this one: the two are
+    /// compared before one is used.
+    #[must_use]
+    pub fn name_taken(&self) -> bool {
+        self.in_document && !self.same
     }
 }
 

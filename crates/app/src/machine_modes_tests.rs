@@ -251,3 +251,29 @@ fn switch_findings_judges_the_post_of_the_setup_it_edits() {
     assert_eq!(post(Kind::Mill, None).as_deref(), Some("Fanuc Lathe"));
     assert_eq!(post_mismatch(&world), Some(("Fanuc Lathe".to_owned(), Kind::Mill)));
 }
+
+/// #9760: an operation with no setup name (a document from before setups, or one made while no
+/// setup was named) belongs to the first setup. When the Setup button names that setup and adds a
+/// second one, a switch of the first reads that operation, and a switch of the second does not.
+#[test]
+fn an_operation_with_no_setup_name_is_the_first_setups_when_the_switch_reads_it() {
+    let world = crate::world::new_world();
+    let mut history = History::default();
+    history.execute(&world, ImportModel::from_mesh("Block", cube(Point3::ZERO, Point3::new(60.0, 60.0, 30.0))));
+    history.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 30.0 }, Default::default()).expect("a box stock"));
+    let (tool_name, tool) = catalog().into_iter().find(|(_, t)| t.kind == ToolKind::EndMill).expect("an end mill");
+    history.execute(&world, AddTool::new(&world, tool_name, tool).expect("the tool"));
+    let params = (OpType::Face.info().seed)(&carried());
+    history.execute(&world, CreateOperation::new(&world, "Face1", tool_name, SrcRef::Stock, params).expect("an operation"));
+    history.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
+    history.execute(&world, CreateSetup::new(&world, Some("Setup2"), None).expect("Setup2"));
+    let declared = crate::model::operation_of(&world, &operation_entity(&world, "Face1")).and_then(|op| op.setup);
+    assert_eq!(declared, None, "the operation names no setup");
+    assert_eq!(crate::setup::effective(&world, None).as_deref(), Some("Setup1"), "it belongs to the first setup");
+
+    let first = switch_findings(&world, Kind::Lathe, Some("Setup1"));
+    assert_eq!(first.affected, 1, "the operation is the first setup's");
+    assert_eq!(first.unfit, vec!["Face1".to_owned()], "and a lathe does not run it");
+    let second = switch_findings(&world, Kind::Lathe, Some("Setup2"));
+    assert_eq!((second.affected, second.unfit.len()), (0, 0), "it is not the second setup's");
+}

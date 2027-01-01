@@ -8,14 +8,14 @@
 //! that states none. So the order of the two calls is shown by the code, in
 //! `advance`, and the equality with the synchronous rows is pinned here.
 //!
-//! Provenance: our own tests over our own server; the interface plate is the repo's own fixture.
+//! Provenance: our own tests over our own server; the small thread plate is the repo's own fixture (#9506).
 //!
 //! Gate map: covers app::mcp (background, op_thread_notes).
 
 use super::*;
 
 fn plate() -> String {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step").display().to_string()
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/thread_plate.step").display().to_string()
 }
 
 fn strip(v: &Value) -> Value {
@@ -43,7 +43,7 @@ fn plate_session() -> (Session, i64) {
     let s = Session::start();
     ok_slow(&s, 1, "import_model", json!({ "path": plate(), "name": "part" }));
     let d = ok_slow(&s, 2, "detect_holes", json!({ "model": "part" }));
-    let group = d["groups"].as_array().expect("groups").iter().position(|g| g["holes"].as_array().is_some_and(|h| h.iter().any(|x| x.get("modeled_thread").is_some()))).expect("a threaded group");
+    let group = d["groups"].as_array().expect("groups").iter().position(|g| g["holes"].as_array().is_some_and(|h| h.iter().any(|x| x["modeled_thread"]["label"] == json!("M8x1.25")))).expect("a threaded group");
     ok_slow(&s, 3, "set_stock", json!({ "from_model": "part" }));
     ok_slow(&s, 4, "add_tool", json!({ "catalog": "DR-0680" }));
     ok_slow(&s, 5, "add_tool", json!({ "catalog": "TM-0600-P125" }));
@@ -58,7 +58,7 @@ fn the_background_rows_equal_the_synchronous_rows_and_carry_the_same_notes() {
     s.call(10, "generate", json!({}));
     s.release();
     s.release();
-    // The plate generates slowly: wait longer than the shared 120 s of `next`.
+    // A loaded build host can be slow: wait longer than the shared 120 s of `next`.
     let line = s.output.recv_timeout(Duration::from_secs(900)).expect("an answer");
     let done: Value = serde_json::from_str(&line).expect("JSON");
     assert_eq!(done["id"], json!(10), "{done}");
@@ -73,6 +73,6 @@ fn the_background_rows_equal_the_synchronous_rows_and_carry_the_same_notes() {
     c.ok("detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Thread", "tool": "TM-0600-P125", "name": "Mill" }] }));
     let sync = c.ok("generate", json!({}))["generated"].clone();
     assert_eq!(rows, sync, "the background rows are the synchronous rows, notes included");
-    assert!(rows.to_string().matches("modeled_thread_notes").count() == 2, "both operations hold the threaded holes: {rows}");
+    assert!(rows.to_string().matches("modeled_thread_notes").count() == 2, "both operations hold the threaded hole: {rows}");
     assert_eq!(strip(&rows).to_string().matches("modeled_thread_notes").count(), 0);
 }

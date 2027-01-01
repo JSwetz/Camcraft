@@ -276,5 +276,5 @@ fn the_change_machine_row_shows_whole_at_768_px() {
         let r = rect(&h, label);
         assert!(r.bottom() <= bottom + 0.5, "{label} {r:?} whole above the footer at {bottom}");
     }
-    assert_eq!(NO_MACHINE, "No machine chosen: the travel and collision checks cannot run.");
+    assert_eq!(NO_MACHINE, "No machine chosen: the travel and fixture checks cannot run.");
 }

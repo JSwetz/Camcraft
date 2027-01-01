@@ -8,7 +8,7 @@ use crate::pick_collectors::{ALL, Collector};
 use crate::state::{State, UiTarget};
 
 /// What an armed pick was armed for: the document, the page with its thing (an
-/// operation, a setup, a model), and for the two work zero picks the setup that
+/// operation, a setup, a model), and for the picks of the setup page the setup that
 /// is active. Locate has its form on two pages and names its own thing.
 #[derive(Clone, Debug)]
 pub(crate) struct Home {
@@ -24,9 +24,11 @@ pub(crate) struct Home {
 impl Home {
     pub(crate) fn of(pick: Collector, state: &State) -> Self {
         let thing = match pick {
-            // A click places the work zero of the active setup.
-            Collector::WcsAnchor | Collector::WcsCircle => Some((state.pane_target(), camcraft_app::setup::active(&state.world))),
-            Collector::Axis | Collector::Plane | Collector::Wcs | Collector::Points | Collector::Cylinder | Collector::Origin | Collector::ModelAlign | Collector::Text => Some((state.pane_target(), None)),
+            // The page of a setup shows the active one, whatever group is open.
+            Collector::WcsAnchor | Collector::WcsCircle | Collector::Axis | Collector::Plane | Collector::Wcs | Collector::Points | Collector::Cylinder | Collector::Origin | Collector::Text => {
+                Some((state.pane_target(), camcraft_app::setup::active(&state.world)))
+            }
+            Collector::ModelAlign => Some((state.pane_target(), None)),
             Collector::TiltFace | Collector::StartExit | Collector::HolePick | Collector::SheetTabs | Collector::WireSync | Collector::Boundary => Some((state.pane_target(), None)),
             Collector::Locate | Collector::Measure => None,
         };
@@ -48,6 +50,38 @@ impl Home {
             "its page does not draw its button now"
         }
     }
+}
+
+/// Why a pick in the view cannot write to the open operation: the view, its stock and
+/// its places are those of the active setup, and the operation belongs to another one.
+/// Its point would be a place of the wrong setup. Measure writes nothing.
+pub(crate) fn other_setup(state: &State) -> Option<String> {
+    let w = &state.world;
+    let name = state.open_operation()?;
+    let own = camcraft_app::program_entry::effective_setup(w, &camcraft_app::model::find_by_name(w, name)?);
+    let active = camcraft_app::setup::active(w);
+    if own == active || crate::pick_collectors::current(state) == Some(Collector::Measure) {
+        return None;
+    }
+    let word = |s: Option<String>| s.unwrap_or_else(|| "no setup".to_owned());
+    let (own, label) = (word(own), state.op_label(name));
+    Some(format!("{label} is an operation of {own}, and {} is the active setup. Make {own} active, then pick.", word(active)))
+}
+
+/// The setup to make active, when [`other_setup`] refuses the picks of the open operation.
+pub(crate) fn setup_to_activate(state: &State) -> Option<String> {
+    let _ = other_setup(state)?;
+    let e = camcraft_app::model::find_by_name(&state.world, state.open_operation()?)?;
+    camcraft_app::program_entry::effective_setup(&state.world, &e)
+}
+
+/// [`other_setup`], said on the status line. Each writer of a pick asks it first.
+pub(crate) fn refused_here(state: &mut State) -> bool {
+    let why = other_setup(state);
+    if let Some(why) = &why {
+        *state.status = format!("Nothing picked: {why}");
+    }
+    why.is_some()
 }
 
 /// The frame in which an armed control was drawn last, and whose it was.

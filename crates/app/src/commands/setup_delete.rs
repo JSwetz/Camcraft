@@ -24,9 +24,13 @@ pub struct DeleteSetup {
     /// names. Shared legacy names (`Stock`, `G54`..) and anything
     /// another setup points at are NOT deleted.
     stock: Option<Box<DeleteEntity>>,
-    /// The owned WCS: its name, placement and (#1720) flipped axes.
+    /// The owned WCS: its name, placement, (#1720) flipped axes and
+    /// (#8281) stock anchor (`DeleteEntity` keeps them all).
     wcs: Option<Box<DeleteEntity>>,
     prev_active: Option<String>,
+    /// #8281: the origin of the setup after it, when that one takes a
+    /// carried stock from now on.
+    follow: super::wcs_follow_stock::WcsFollow,
     /// The operations of the setups that stay and that ask for a check.
     places: Changes,
 }
@@ -81,7 +85,9 @@ impl DeleteSetup {
         } else {
             None
         };
+        let rehold = crate::setup_rehold::Rehold { removed: Some(name), ..Default::default() };
         Ok(DeleteSetup {
+            follow: super::wcs_follow_stock::WcsFollow::after(world, &rehold)?,
             name: name.to_string(),
             def,
             stock,
@@ -142,6 +148,7 @@ impl Command for DeleteSetup {
         if let Some(e) = model::find_by_name(world, &self.name) {
             model::remove(world, &e);
         }
+        self.follow.apply(world);
         self.places.write(world, true);
         // The active-setup singleton is left pointing where it pointed:
         // `setup::active`'s existence fallback makes a deleted name read
@@ -149,6 +156,7 @@ impl Command for DeleteSetup {
     }
 
     fn invert(&self, world: &World) {
+        self.follow.invert(world);
         self.places.write(world, false);
         let entity = model::spawn(world, &self.name);
         entity.entity_view(world).set(self.def.clone());

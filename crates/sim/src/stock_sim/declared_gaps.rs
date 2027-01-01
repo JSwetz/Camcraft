@@ -25,12 +25,16 @@
 //! - **Between two layers of the carried stock is a gap too** (#9199,
 //!   `declared_layers`): an open channel is a hollow after a side-on turn. The
 //!   column then starts at the top of the highest such material.
+//! - **A declared stock that is not surely closed is its solid outer box** (#9293). A
+//!   mesh with a missing face, or with a face and its copy, does not tell where its
+//!   material is: each count of its surfaces or walls has a form that reads as air.
+//!   The caller tells if the stock is closed, and gives its bodies.
 //! - **Only a gap changes.** Each other column keeps the cuts of the earlier
 //!   setups, and a gap keeps the higher one of the two tops.
 
-use super::declared_layers::uncovered_tops;
+use super::declared_layers::{is_same, uncovered_tops};
 use super::dexel::Dexel;
-use crate::geometry::{Point3, Triangle};
+use crate::geometry::{Point3, Triangle, cube};
 
 /// The slack of a rim, mm: over the noise of a turned corner.
 const RIM: f64 = 2e-6;
@@ -50,13 +54,21 @@ pub struct DeclaredGaps {
 
 impl DeclaredGaps {
     /// The gaps of `declared` over and under the uncut `carried` stock on the
-    /// lattice of `dex`, all three in one frame. `None` without a gap.
+    /// lattice of `dex`, all three in one frame. `None` without a gap. `bodies` are
+    /// the closed bodies of `declared`, or `None` where it is not surely closed: it
+    /// then reads as its solid outer box. The same mesh as `carried` has no gap.
     ///
     /// # Errors
     /// A point that is not a finite number, or a lattice with no columns.
-    pub fn of(dex: &Dexel, declared: &[Triangle], carried: &[Triangle]) -> Result<Option<Self>, String> {
+    pub fn of(dex: &Dexel, declared: &[Triangle], bodies: Option<&[Vec<Triangle>]>, carried: &[Triangle]) -> Result<Option<Self>, String> {
         let Some((lo, hi)) = bounds(declared)? else { return Ok(None) };
         bounds(carried)?;
+        let outer = [cube(lo, hi).facets.to_vec()];
+        let (declared, bodies) = match bodies {
+            Some(bodies) => (declared, bodies),
+            None if is_same(declared, carried) => (declared, &[][..]),
+            None => (&outer[0][..], &outer[..]),
+        };
         let half = dex.cell * 0.5;
         if dex.nx == 0 || dex.ny == 0 || !(half.is_finite() && half > 0.0) {
             return Err("the stock grid has no columns".into());
@@ -70,7 +82,7 @@ impl DeclaredGaps {
         };
         let (want, have) = (tops_at(declared, &xs, &ys), tops_at(carried, &xs, &ys));
         let (deep, under) = (bottoms_at(declared, &xs, &ys), bottoms_at(carried, &xs, &ys));
-        let between = uncovered_tops(declared, carried, &xs, &ys);
+        let between = uncovered_tops(declared, bodies, carried, &xs, &ys);
         // The top of the declared material that the carried stock does not have.
         let gap = |k: usize| {
             let inner = between.as_ref().map_or(f64::NEG_INFINITY, |b| b[k]);
@@ -99,6 +111,24 @@ impl DeclaredGaps {
             }
         }
         Ok(any.then_some(Self { tops }))
+    }
+
+    /// The gaps with these tops, one for each column (`touched_gaps`).
+    pub(super) fn from_tops(tops: Vec<f64>) -> Self {
+        Self { tops }
+    }
+
+    /// These gaps and those of `other`, the higher top in each column (#9212: a
+    /// path that is cut at more than one place).
+    ///
+    /// # Errors
+    /// Gaps of a different grid.
+    pub fn and(mut self, other: &Self) -> Result<Self, String> {
+        if self.tops.len() != other.tops.len() {
+            return Err("the gaps are on different grids".into());
+        }
+        self.tops.iter_mut().zip(&other.tops).for_each(|(t, o)| *t = t.max(*o));
+        Ok(self)
     }
 
     /// `left` (what all the operations ahead leave of the carried stock) with
@@ -147,7 +177,7 @@ impl Dexel {
 }
 
 /// The bounds of `facets`; `None` for none.
-fn bounds(facets: &[Triangle]) -> Result<Option<(Point3, Point3)>, String> {
+pub(super) fn bounds(facets: &[Triangle]) -> Result<Option<(Point3, Point3)>, String> {
     let mut b: Option<(Point3, Point3)> = None;
     for p in facets.iter().flat_map(|f| [f.a, f.b, f.c]) {
         if !p.is_finite() {

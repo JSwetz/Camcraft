@@ -48,6 +48,12 @@ impl Leave {
         }
     }
 
+    /// The allowance, mm.
+    #[must_use]
+    pub fn mm(self) -> f64 {
+        self.0
+    }
+
     /// The params that plan the real ball of `fp` this far off the model.
     pub fn plan(self, fp: &Finish3DParams) -> Result<Finish3DParams, GenError> {
         let s = self.0;

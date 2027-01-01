@@ -44,11 +44,19 @@ pub struct Tool {
     pub tip: Point3,
     pub radius: f64,
     pub ball: bool,
+    /// The whole length, tip to gauge line, where it is stated (#9060).
+    pub length: Option<f64>,
 }
 
 impl Tool {
+    /// Where the spindle nose is: one length over the tip.
+    #[must_use]
+    pub fn nose(&self) -> Option<Point3> {
+        self.length.map(|l| Point3::new(self.tip.x, self.tip.y, self.tip.z + l))
+    }
+
     /// The lines that draw the tool from `camera`: its end, its two sides
-    /// and a ring `6 * radius` up. The tool's length is not known here.
+    /// and a ring `6 * radius` up. It does not show the tool's length.
     #[must_use]
     pub fn outline(&self, camera: &Camera) -> Vec<Vec<Point3>> {
         let Some(eye) = camera.preview() else { return Vec::new() };
@@ -81,6 +89,8 @@ pub struct Playback {
     /// Each move as the machine makes it (the work frame, the tool upright),
     /// with its tool's radius and whether it is a ball.
     moves: Vec<(Move, f64, bool)>,
+    /// The whole length of the tool of each move, where it is stated.
+    lengths: Vec<Option<f64>>,
     /// How the part stands at each move, and the A index that says so.
     turns: Vec<Turn>,
     index_a: Vec<f64>,
@@ -132,7 +142,7 @@ fn bounds(facets: &[Triangle]) -> (Point3, Point3) {
 impl Playback {
     #[must_use]
     pub fn new(seed: PlaySeed) -> Self {
-        let PlaySeed { mut inputs, lines, index_a, machine } = seed;
+        let PlaySeed { mut inputs, lines, lengths, index_a, machine } = seed;
         let moves: Vec<(Move, f64, bool)> =
             inputs.ops.iter().flat_map(|op| op.moves.iter().map(|mv| (unturned(mv), op.radius, op.ball))).collect();
         let turns: Vec<Turn> = inputs.ops.iter().flat_map(|op| op.moves.iter().map(Turn::of)).collect();
@@ -147,6 +157,7 @@ impl Playback {
             inputs,
             lines,
             moves,
+            lengths,
             turns,
             index_a,
             view,
@@ -228,7 +239,8 @@ impl Playback {
                 (mv, *radius, *ball, 1.0)
             }
         };
-        Some(Tool { tip: point(mv, f), radius, ball })
+        let length = self.lengths.get(at.min(self.moves.len().saturating_sub(1))).copied().flatten();
+        Some(Tool { tip: point(mv, f), radius, ball, length })
     }
 
     /// The machine, or why it is not drawn.
@@ -271,7 +283,8 @@ impl Playback {
             return Err(format!("the part is at A{a}, and the model's rotary axes stand at 0"));
         }
         let tool = self.tool_at(at, frac).ok_or("the program has no move")?;
-        rig.edges_at(tool.tip)
+        let nose = tool.nose().ok_or("the whole length of this tool is not stated (flute=, holder=): the spindle nose is not known")?;
+        rig.edges_at(nose)
     }
 
     /// What to say over a picture with `drawn` moves cut while the paused

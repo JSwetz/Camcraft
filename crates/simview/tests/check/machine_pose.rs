@@ -1,6 +1,6 @@
 //! #2587: the machine of the 3D playback, with no UI: the model that the
-//! check judges on, posed with the tool tip at the playhead, in the stock's
-//! frame, and why there is none.
+//! check judges on, posed with the spindle nose at a place of the stock's
+//! frame, and why there is none. The tool length is in `gauge` (#9060).
 //!
 //! Gate map: covers camcraft-simview src/playback/machine.rs,
 //! src/playback.rs, src/play_seed.rs and src/check/model.rs.
@@ -132,8 +132,9 @@ fn the_machine_at_the_playhead_is_posed_at_the_tool() {
     let playback = Playback::new(seed);
     let rig = playback.machine().expect("a machine");
     for (at, frac) in [(0, 0.0), (2, 0.5), (4, 1.0), (99, 0.0)] {
-        let tip = playback.tool_at(at, frac).expect("a tool").tip;
-        assert_eq!(playback.machine_at(at, frac).expect("poses"), rig.edges_at(tip).expect("poses"), "move {at} at {frac}");
+        // #9060: the nose stands one tool length over the tip.
+        let nose = playback.tool_at(at, frac).and_then(|t| t.nose()).expect("a tool with a length");
+        assert_eq!(playback.machine_at(at, frac).expect("poses"), rig.edges_at(nose).expect("poses"), "move {at} at {frac}");
     }
     // Along the slot (line 11, X-30 to X30) the table moves under the tool.
     assert_ne!(playback.machine_at(3, 0.0).expect("poses"), playback.machine_at(3, 1.0).expect("poses"));

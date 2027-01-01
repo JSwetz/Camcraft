@@ -223,7 +223,7 @@ impl PathLineCache {
 pub(crate) fn path_shown(state: &State, name: &str, entity: &Entity) -> bool {
     !camcraft_app::active_program::is_suppressed(&state.world, entity)
         && !(state.hidden_paths.iter().any(|h| h == name) || state.op_hidden_by_setup(name))
-        && (state.show_all_paths || state.selection.is_selected(&state.world, entity))
+        && (state.show_all_paths || state.selection().is_selected(&state.world, entity))
 }
 
 /// The move kinds of the paths the viewport draws now, in the key's order
@@ -303,7 +303,7 @@ pub fn toolpath_overlay(state: &State) -> PathOverlay {
     let view = crate::work_turn::play_view(state);
     let mut drawn = Vec::new();
     for &entity in shown_paths(state).iter() {
-        let selected = state.selection.is_selected(&state.world, &entity);
+        let selected = state.selection().is_selected(&state.world, &entity);
         let dim: f32 = if selected { 1.0 } else { OTHERS_DIM };
         let look = Look { pal: *pal, ground, dim: dim.to_bits(), arm: arm.to_bits() };
         let Some(built) = cache.lines_of(&state.world, entity, look, state.history.revision().get()) else {

@@ -49,10 +49,12 @@ pub(super) const MIN_HEIGHT: f32 = 120.0;
 pub(super) const MAX_HEIGHT: f32 = 4000.0;
 /// The default widths of the two side cards: the old split's share at the
 /// 1366 pt reference window (the old setups' own widths there), so each
-/// page keeps its width (#5228).
-pub(super) const BROWSER_WIDTH: f32 = 229.0;
+/// page keeps its width (#5228). Flow slice 10: the Browser is 17 pt wider, so
+/// a usual operation name stands whole beside its state glyph and its eye.
+pub(super) const BROWSER_WIDTH: f32 = 246.0;
 pub(super) const PROPERTIES_WIDTH: f32 = 296.0;
-const DEFAULT_HEIGHT: f32 = 600.0;
+/// A card's default height, for a float and the bottom row (#9759; 240 keeps a drop at the middle off the #7534 snap band).
+const DEFAULT_HEIGHT: f32 = 240.0;
 /// The Issues card (#5503): header, tab row and three rows high; the host's
 /// bottom row is full width, so its width bound is the window's.
 pub(super) const ISSUES_HEIGHT: f32 = 172.0;
@@ -122,6 +124,8 @@ pub(super) fn registry() -> PanelResult<PanelRegistry> {
         registry.register(spec(tab, kind.clone()))?;
         // #7534: a side column stays at most `MAX_WIDTH` wide, as before.
         registry.set_side_widths(&kind, vec![(MIN_WIDTH, MAX_WIDTH)])?;
+        // #9759: bottom heights that fit a window, as SolidCraft; the Issues card has its own.
+        if !matches!(tab, Tab::Issues) { registry.set_bottom_heights(&kind, vec![(MIN_HEIGHT, 480.0)])?; }
     }
     Ok(registry)
 }
@@ -352,6 +356,9 @@ impl Engine {
             host.note_egui_context(ctx, false);
             host.set_gap(gap)?;
             host.set_wide_grab(true);
+            // #9759: the drag shows where a card lands; a drop on the free view floats it.
+            host.set_live_drag(true);
+            host.set_float_on_empty_drop(true);
             host.capture_metrics(runtime, &*models)?;
             host.capture_reservations(runtime, &*store)?;
             host.prepare_in_domain(runtime, area, area, &[])

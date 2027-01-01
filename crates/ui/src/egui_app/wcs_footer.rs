@@ -17,6 +17,9 @@ pub(super) fn origin_line(ui: &mut Ui, state: &State) {
 pub(super) fn origin_text(state: &State) -> String {
     let active = setup::active(&state.world);
     let label = setup::wcs_label(&state.world, active.as_deref());
+    if setup::wcs_entity(&state.world, active.as_deref()).is_none() {
+        return format!("{} - the program's zero point", crate::gizmo_label::offset_words(&state.world, active.as_deref()));
+    }
     let u = state.units();
     let placed = crate::lathe_zero::placed_words(state, active.as_deref());
     let words = placed.map_or_else(|| crate::stock_corner_cache::origin_words(state, active.as_deref(), u, &|v| units::len(v, u, 2)), str::to_owned);
@@ -39,15 +42,4 @@ pub(super) fn pending(state: &State) -> bool {
     // 1e-14 is a turn of about 0.00002 degrees: a typed 0.005 degrees counts.
     let turned = dot.abs().partial_cmp(&(1.0 - 1e-14)).is_none_or(|o| o.is_lt());
     moved || turned
-}
-
-/// Non-blocking Bake-mode warning when the active setup's WCS is turned about Z (#6771).
-pub(super) fn bake_yaw_warning(ui: &mut Ui, state: &State, active: Option<&str>) {
-    let _span = crate::frame_cost::span("ui/properties.wcs.bake_warning");
-    if let Some(msg) =
-        camcraft_app::posting::bake_yaw_setup_warning(&state.world, active, None, None, None)
-    {
-        let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
-        ui.label(RichText::new(msg).small().color(warn));
-    }
 }

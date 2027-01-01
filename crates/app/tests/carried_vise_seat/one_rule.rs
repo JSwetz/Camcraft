@@ -184,7 +184,7 @@ fn a_tilted_vise_and_a_part_that_tips_are_not_passed_over() {
     let found = holds(&world);
     assert!(found.len() == 1 && found[0].what.contains("tilted") && !found[0].seats(), "{found:?}");
     // The flat test of the fit is the one of "seat again".
-    let (world, mut h) = on_a_strip(false);
+    let (world, mut h) = tips::on_a_strip(false);
     let all = held_stock::box_to_hold(&world, Some("Setup2"), "the vise to").expect("known");
     let name = insert_vise(&world, &mut h, &low_vise(12.0).with_opening(53.72), at(0.0, 26.86, all.min.z - 2.0));
     let why = refusal(SeatFixture::new(&world, &name));

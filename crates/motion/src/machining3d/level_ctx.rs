@@ -66,11 +66,12 @@ pub(super) struct LevelCtx<'a> {
 
 /// Traverse to `to` at the level's plane: a rapid at `tz` - or, after a
 /// keep-down link (the tool stands at depth), a hop over at the retract
-/// plane and back down, never a rapid across at depth.
-pub(super) fn traverse(b: &mut PathBuilder, lvl: &LevelCtx, to: Point2) {
+/// plane and back down, stopping at `plunge_height` over the floor there
+/// (or at the retract plane if lower). Returns `true` when it hopped.
+pub(super) fn traverse(b: &mut PathBuilder, lvl: &LevelCtx, to: Point2) -> bool {
     let at = b.at();
     if at.x == to.x && at.y == to.y {
-        return;
+        return false;
     }
     if lvl.kept {
         b.push(MoveKind::Rapid, Point3::new(at.x, at.y, lvl.hop_z), None);
@@ -78,7 +79,10 @@ pub(super) fn traverse(b: &mut PathBuilder, lvl: &LevelCtx, to: Point2) {
     }
     // #8610: over the stock that stands at `to` (the level above may not have cut there).
     let tz = standing(b, lvl, &[to], 0.0, lvl.tz);
-    b.push(MoveKind::Rapid, Point3::new(to.x, to.y, tz), None);
+    let h = lvl.p.links.approach.plunge_height;
+    let rapid_z = if lvl.kept && h > 0.0 && h.is_finite() { (tz + h).min(lvl.hop_z.max(tz)) } else { tz };
+    b.push(MoveKind::Rapid, Point3::new(to.x, to.y, rapid_z), None);
+    lvl.kept
 }
 
 impl LevelCtx<'_> {
@@ -283,8 +287,9 @@ pub(super) fn substituted_dive(b: &mut PathBuilder, lvl: &LevelCtx, e: Point2, a
             b.note(format!(
                 "entry: {why} - the floor has no dive room either; dived at the pass start"
             ));
-            traverse(b, lvl, e);
-            b.push(MoveKind::Rapid, Point3::new(e.x, e.y, lvl.tz), None);
+            if !traverse(b, lvl, e) {
+                b.push(MoveKind::Rapid, Point3::new(e.x, e.y, lvl.tz), None);
+            }
             plunge_from_top(b, lvl, e, pf);
             None
         }

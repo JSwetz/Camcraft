@@ -244,7 +244,11 @@ jobs that main posts. The repair, taken as measured:
   row that would hold the first (a Waterline Pocket with a
   centre-cutting tool ahead, then a Zigzag Pocket with Stock to leave
   0.5 and the other tool) is recorded here for a follow-up, not taken
-  before the push.
+  before the push. Since #9224 one of the two is held: the pin
+  `on_its_own_stock_the_narrowest_proved_hole_posts_by_the_staged_hole_alone`
+  (`predrilled_entry/carried_gate.rs`) is red when the acquittal in a
+  proved hole is lost. The first one, the acquittal by the program
+  ahead (`acquit_center_cut_by_prior`), still has no app-level pin.
 
 **Review repair (ORDER 189089, corrected by ORDER 189415).** The review
 of the draft head named four points; the fix set below was taken in the
@@ -320,9 +324,19 @@ in the catalog). Two measurements killed it:
 The world test cannot exercise the gate, so it was removed with its
 `files_c.rs` registration instead of pinning nothing. The review
 pre-read's measured rows (comment 8086185116) stay the carried-stock
-evidence, and
-the strict gate is held by the unit pins above plus the fail-closed
-reading itself. The deviation from that earlier pre-read's proposal (the
+evidence. No unit pin held the strict gate (#9224: with
+`prior.sure().is_some()` taken out of `proved_holes_stageable`, each
+test stayed green). The pins of #9224 hold it now, in
+`crates/app/tests/predrilled_entry/carried_gate.rs`, on the job of the
+review of #9154 (Setup1 drills, Setup2 takes the stock, drills the Ø6
+hole and cuts the pocket with the Ø4 end mill `EM-0400-NC`, which goes
+straight down the hole, so law (d4) reads it):
+`on_a_carried_stock_the_plunge_down_a_hole_of_the_same_setup_is_refused`
+(Zigzag and Waterline Pocket), `the_adaptive_arm_holds_the_same_gate`
+and `the_slot_arm_holds_the_same_gate` go red when the gate is open, and
+`on_its_own_stock_the_narrowest_proved_hole_posts_by_the_staged_hole_alone`
+goes red when it is shut. `docs/decisions/9224-carried-stock-gate-pins.md` has the
+arm that no pin reaches. The deviation from that earlier pre-read's proposal (the
 catalog has no EM-0400-4FL; the built fixture used DR-0900 + EM-0800-4FL)
 is recorded here so the removal reads as measured, not skipped.
 

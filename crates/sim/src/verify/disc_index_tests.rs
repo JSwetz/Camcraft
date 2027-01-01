@@ -125,6 +125,44 @@ fn every_sample_reads_the_discs_and_order_of_the_copy_per_cell_index() {
     }
 }
 
+/// #9327: [`DiscIndex::reach`] answers the discs of the cover whose ring holds
+/// the sample, in its order: also for a leaning band (its centre is not the
+/// tip), a sample on the rim, and what the grid cannot place.
+#[test]
+fn a_reach_is_the_cover_filtered_by_the_ring_of_each_disc() {
+    let mut rng = Lcg(9327);
+    let ring = |x: f64, y: f64, rad: f64, off: f64, kerf: f64| Disc {
+        tip: Point2::new(x + off, y),
+        kerf2: kerf * kerf,
+        ..disc(x, y, rad)
+    };
+    let mut layout: Vec<[f64; 5]> = (0..400)
+        .map(|_| [-60.0 + 120.0 * rng.unit(), -60.0 + 120.0 * rng.unit(), 0.5 + 15.0 * rng.unit(), 4.0 * rng.unit(), 5.0 * rng.unit()])
+        .collect();
+    layout.extend([[f64::NAN, 0.0, 3.0, 0.0, 1.0], [1.0e300, 0.0, 3.0, 0.0, 1.0], [0.0, 0.0, 1.0e6, 0.0, 3.0]]);
+    layout.extend((-8i32..=8).map(|k| [2.5 * f64::from(k), 0.0, 2.5, 0.0, 1.0]));
+    let mut samples: Vec<Point2> =
+        (0..3000).map(|_| Point2::new(-80.0 + 160.0 * rng.unit(), -80.0 + 160.0 * rng.unit())).collect();
+    samples.extend((-40..=40).map(|k| Point2::new(2.5 * f64::from(k), 0.0)));
+    samples.extend([Point2::new(f64::NAN, 1.0), Point2::new(1.0e300, 1.0)]);
+    for cell in [2.5, 0.7, 9.0, 0.0] {
+        let index = DiscIndex::new(layout.iter().map(|&[x, y, r, o, k]| ring(x, y, r, o, k)).collect(), cell);
+        let (mut cover, mut got, mut held) = (Vec::new(), Vec::new(), 0usize);
+        for q in &samples {
+            index.cover(*q, &mut cover);
+            cover.retain(|&k| {
+                let d = index.disc(k).expect("an id of the index");
+                let d2 = |p: Point2| (q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y);
+                !(d2(d.pc) > d.r2 || d2(d.tip) <= d.kerf2)
+            });
+            index.reach(*q, &mut got);
+            assert_eq!(got, cover, "cell {cell}, sample {q:?}");
+            held += got.len();
+        }
+        assert!(held > 1000, "the rings hold samples: {held}");
+    }
+}
+
 #[test]
 fn a_bad_cell_width_asks_every_disc_of_every_sample() {
     let discs = vec![disc(0.0, 0.0, 1.0), disc(5.0, 5.0, 2.0)];

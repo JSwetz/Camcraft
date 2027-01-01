@@ -90,7 +90,15 @@ pub fn drill_in(p: &CycleParams, unit: Unit) -> Result<Toolpath, GenError> {
     }
     let start_z = p.clearance_z.max(p.r_z);
     let hop = p.hop_z.unwrap_or(p.clearance_z).max(p.r_z);
-    let mut b = PathBuilder::new(Point3::new(hs[0].xy.x, hs[0].xy.y, start_z));
+    // #9651: the chain is seeded on the first hole at `clearance.max(r_z)`.
+    // With the clearance at or below R the seed already stands on the R
+    // plane, the generator's own rapid to the R plane is a zero-length move
+    // the builder drops, and the first recorded motion would be the hole's
+    // cut - a feed out of the tool-change position in the posted program.
+    // `approached` states a zero-length rapid at the seed ahead of the first
+    // non-rapid move (#690's posted-program law); with the clearance over R
+    // the generator's own rapid has real length and the chain is unchanged.
+    let mut b = PathBuilder::approached(Point3::new(hs[0].xy.x, hs[0].xy.y, start_z));
     for (i, h) in hs.iter().enumerate() {
         if i > 0 {
             // The previous hole's exit left the tool at (prev_xy, hop):

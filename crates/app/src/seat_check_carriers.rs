@@ -181,10 +181,12 @@ struct Carriers<'a> {
 
 /// The one answer to "who carries the piece". `holders`: the vises, chucks and
 /// mod vises that have it; each keeps its own rule.
-fn who_carries<'a>(s: &'a Scene, holders: &[&'a Steel]) -> Carriers<'a> {
+fn who_carries<'a>(s: &'a Scene, holders: &[&'a Steel], said: &[String]) -> Carriers<'a> {
     let mut c = Carriers { proven: holders.to_vec(), perhaps: Vec::new(), tops: Vec::new(), tilted: Vec::new(), past: Vec::new() };
     let held = |t: &Steel| holders.iter().any(|h| h.name == t.name || in_vise(t, h));
-    for t in s.tagged.iter().filter(|t| !held(t) && under_the_piece(s, t)) {
+    // Steel that its own rule already judged keeps that judgment: one holder judgment
+    // for each piece of steel (#8459 review).
+    for t in s.tagged.iter().filter(|t| !held(t) && !said.contains(&t.name) && under_the_piece(s, t)) {
         match carry(&t.def) {
             Carry::Never => continue,
             Carry::Unknown => {
@@ -217,13 +219,16 @@ fn who_carries<'a>(s: &'a Scene, holders: &[&'a Steel]) -> Carriers<'a> {
     c
 }
 
-/// The findings on the fixtures under the piece.
-pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
-    let c = who_carries(s, holders);
+/// The findings on the fixtures under the piece. `said`: the steel that its own rule
+/// already judged, which this question does not judge again.
+pub(super) fn judge(s: &Scene, holders: &[&Steel], said: &[String]) -> Vec<Finding> {
+    let c = who_carries(s, holders, said);
+    // At an own stock a plate far under the part has other steel between: no word.
+    let far = |gap: f64| s.held.is_own() && gap > LIFT;
     let low: Vec<String> = c
         .tops
         .iter()
-        .filter(|(t, gap)| *gap > s.held.tol && !c.proven.iter().any(|p| p.name == t.name))
+        .filter(|(t, gap)| *gap > s.held.tol && !far(*gap) && !c.proven.iter().any(|p| p.name == t.name))
         .map(|(t, gap)| format!("'{}' by {gap:.3} mm", t.name))
         .collect();
     if let Some(first) = c.proven.first() {
@@ -231,7 +236,7 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
         let sunk = c.tops.iter().filter(|(_, gap)| *gap < -s.held.tol).map(|(t, gap)| {
             let mut f = s.hold(&t.name);
             f.up = *gap;
-            f.what = format!("the stock that '{}' leaves reaches {:.3} mm under its top", s.held.from, -gap);
+            f.what = format!("{} reaches {:.3} mm under its top", s.held.words(), -gap);
             let mut to = t.at;
             to.pos.z += gap;
             f.steps.push(Step::Move(t.name.clone(), to));
@@ -254,7 +259,7 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
             let f = s.unchecked(&t.name, "its seat is not checked: the document does not know its top, and no other fixture touches the part".into());
             super::unless_seen(f, s.word.as_ref(), t)
         });
-        let below = c.tops.iter().filter(|(_, gap)| *gap > s.held.tol).filter_map(|(t, gap)| {
+        let below = c.tops.iter().filter(|(_, gap)| *gap > s.held.tol && !far(*gap)).filter_map(|(t, gap)| {
             let what = format!("it is {gap:.3} mm lower than the part. '{}' can carry the part, but the document does not know its top. Check both heights", first.name);
             let word = s.word.clone().map(|mut w| {
                 w.at.push(*gap);
@@ -266,7 +271,7 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
     }
     if let (true, true, Some(t)) = (c.tops.is_empty(), c.tilted.is_empty(), c.past.first()) {
         let mut f = s.hold(&t.name);
-        f.what = format!("the stock that '{}' leaves does not lie on it, and nothing else carries it", s.held.from);
+        f.what = format!("{} does not lie on it, and nothing else carries it", s.held.words());
         f.refusal = Some("it stands past the part: set it under the part".into());
         f.hang = Some(s.hang(Vec::new(), &c.past));
         return super::seen::unless_held(s, f, t, holders).into_iter().collect();
@@ -279,21 +284,25 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
                 let mut f = s.hold(&t.name);
                 f.what = "its seat cannot be judged: it is tilted, and no other fixture carries the part".into();
                 f.refusal = Some("stand it upright, or give the setup its own stock".into());
-                f
+                s.unjudged(f)
             })
             .collect();
     };
     let mut f = s.hold(&nearest.name);
     f.up = up;
     f.what = if up > 0.0 {
-        format!("the stock that '{}' leaves starts {up:.3} mm over its top, and nothing else carries it", s.held.from)
+        format!("{} starts {up:.3} mm over its top, and nothing else carries it", s.held.words())
     } else {
-        format!("the stock that '{}' leaves reaches {:.3} mm under its top", s.held.from, -up)
+        format!("{} reaches {:.3} mm under its top", s.held.words(), -up)
     };
     // More than the earlier setups cut off under the part: a fixture is missing
     // there, and no plate is lifted off its base into its place.
     if up > (s.all.min.z - s.held.raw_low).max(LIFT) + TOL {
-        f.refusal = Some(format!("it stands {up:.3} mm lower, more than was cut off under the part: place it by position"));
+        f.refusal = Some(if s.held.is_own() {
+            format!("it stands {up:.3} mm lower, so a fixture can be missing between them: place it by position")
+        } else {
+            format!("it stands {up:.3} mm lower, more than was cut off under the part: place it by position")
+        });
     }
     // The stack goes up as one; what is bolted to a plate goes with the plate.
     let names: Vec<&str> = c.tops.iter().map(|(t, _)| t.name.as_str()).collect();
@@ -336,7 +345,7 @@ fn lower(s: &Scene, t: &Steel, what: String) -> Finding {
 }
 
 /// Is `a` between the jaws of the vise `b`, inside its box?
-fn in_vise(a: &Steel, b: &Steel) -> bool {
+pub(super) fn in_vise(a: &Steel, b: &Steel) -> bool {
     let (Some(p), Some(q)) = (a.solid, b.solid) else { return false };
     b.def.vise.is_some() && over(a, b) && p.min.z >= q.min.z && p.min.z < q.max.z
 }

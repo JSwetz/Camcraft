@@ -112,7 +112,9 @@ pub(in crate::egui_app) fn group_name(title: &str) -> String {
 /// The natural width of a command's button: the kit's, with the room of the
 /// arrow where the button opens a menu.
 pub(super) fn width_of(painter: &egui::Painter, c: Cmd) -> f32 {
-    let w = kit::button_width(painter, &text_of(c));
+    // A whole point: the kit paints a label that is as wide as its cell, with no slack, and
+    // cuts it ("Chamf…") when the cell is a fraction narrow at its pixel (#9760).
+    let w = kit::button_width(painter, &text_of(c)).ceil();
     if matches!(c, Cmd::More(_) | Cmd::Run) { w + ARROW_W } else { w }
 }
 
@@ -223,7 +225,8 @@ pub(in crate::egui_app) fn row(ui: &mut Ui, state: &mut State, pal: &Tokens, ico
                 cells: Vec::new(),
                 commands: strings[gi].iter().map(|(id, ..)| id.as_ref()).collect(),
                 icon: None,
-                enabled: true,
+                // A group with no menu has nothing for its label to open.
+                enabled: !g.menu.is_empty(),
                 open,
                 running: None,
                 more: Vec::new(),
@@ -241,8 +244,17 @@ pub(in crate::egui_app) fn row(ui: &mut Ui, state: &mut State, pal: &Tokens, ico
         handles: KIT_HANDLES,
     };
     // The kit asks for a group's rows only when the overflow menu is open.
-    let out = kit::show(ui, &row, rect, &mut |gi| Some(plan.get(gi)?.menu.iter().map(|c| overflow_item(*c, state)).collect()));
+    let out = kit::show(ui, &row, rect, &mut |gi| {
+        // A group with no menu lists its action in the » menu.
+        let g = plan.get(gi)?;
+        Some(if g.menu.is_empty() { &g.cells } else { &g.menu }.iter().map(|c| overflow_item(*c, state)).collect())
+    });
     drop(row);
+    for (gi, _) in plan.iter().enumerate().filter(|(_, g)| g.menu.is_empty()) {
+        if let Some(o) = out.groups.iter().find(|o| o.group == gi) {
+            plain_label(ui, pal, o.label, &captions[gi]);
+        }
+    }
     let mut drawn = RowDrawn::default();
     let mut deferred = Vec::new();
     for b in out.buttons {
@@ -289,8 +301,11 @@ pub(in crate::egui_app) fn row(ui: &mut Ui, state: &mut State, pal: &Tokens, ico
     for (gi, g) in plan.iter().enumerate() {
         let placed = out.groups.iter().find(|o| o.group == gi);
         if let Some(o) = placed {
-            let name = group_name(g.title);
-            o.label_response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+            // The label of a group with no menu is a word, not a button.
+            if !g.menu.is_empty() {
+                let name = group_name(g.title);
+                o.label_response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+            }
         } else {
             drawn.more = true;
         }
@@ -308,6 +323,26 @@ pub(in crate::egui_app) fn row(ui: &mut Ui, state: &mut State, pal: &Tokens, ico
     }
     act(ui, state, base, plan, &drawn, out.actions);
     drawn
+}
+
+/// The colour that covers the arrow: the card's own colour over the ground behind the card, so
+/// that a theme whose card colour is not opaque covers it too.
+pub(in crate::egui_app) fn cover_fill(pal: &Tokens) -> egui::Color32 {
+    let (top, under) = (pal.ink, pal.viewport);
+    let keep = 255 - u16::from(top.a());
+    let mix = |t: u8, u: u8| u8::try_from((u16::from(t) + u16::from(u) * keep / 255).min(255)).unwrap_or(u8::MAX);
+    egui::Color32::from_rgba_premultiplied(mix(top.r(), under.r()), mix(top.g(), under.g()), mix(top.b(), under.b()), mix(top.a(), under.a()))
+}
+
+/// The label of a group with no menu (#9760). The kit draws each label with the arrow of a menu
+/// and a little left of the middle, and has no row without one (the pinned kit has no such
+/// switch): the card's own colour covers it, and the word is painted again in the middle.
+fn plain_label(ui: &Ui, pal: &Tokens, label: Rect, text: &str) {
+    let kt = solidcraft_theme::Tokens::get();
+    // The caption is cut at its own room: a long setup name does not paint over the next group.
+    let p = ui.painter().with_clip_rect(label);
+    p.rect_filled(label, 0.0, cover_fill(pal));
+    p.text(label.center(), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(kt.font_caption), kt.text_dim);
 }
 
 /// The bundled PNG glyph at the kit's icon place (#5889): 26 points, its

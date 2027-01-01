@@ -114,6 +114,9 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
             None => return,
         }
     };
+    // #8281: an agent's call (an in-window chat, an MCP client, the CLI's
+    // `--ui`) names on the status line each anchored origin it carried.
+    let watch = camcraft_app::wcs_origin_watch::OriginWatch::take(&state.world);
     let answer = camcraft_app::mcp::answer_live_with(
         &state.world,
         &mut state.history,
@@ -133,6 +136,7 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
     if let Some(tool) = &answer.tool {
         *state.status = format!("agent: {tool}");
     }
+    state.tell_moved_origins(&watch);
     if before_groups != camcraft_app::model_group::groups(&state.world) {
         state.note_external_model_group_change();
     }
@@ -146,13 +150,19 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
 
 #[path = "mcp_host_reads.rs"]
 mod reads;
-use reads::{LEAVES_THE_DOCUMENT, READS_THE_PAGE};
+use reads::{LEAVES_THE_DOCUMENT, ONLY_READS, READS_THE_PAGE};
 
 /// The edits of the open operation page go into the document before a tool that
 /// writes it out. A number that is still being typed ends first: the call
 /// waits one frame. Edits that the document refuses refuse the call by name.
 fn page_first(state: &mut State, request: camcraft_app::mcp::Request, track_ai_turn: bool) -> Option<camcraft_app::mcp::Request> {
-    let Some((id, name)) = called_tool(request.line()).filter(|(_, name)| READS_THE_PAGE.contains(&name.as_str())) else { return Some(request) };
+    let Some((id, name)) = called_tool(request.line()) else { return Some(request) };
+    let reads = READS_THE_PAGE.contains(&name.as_str());
+    // A number that is typed on the page belongs to the document as it is now:
+    // each tool that can change it waits, a new one too.
+    if !reads && (!state.op_page.typing_here || ONLY_READS.contains(&name.as_str())) {
+        return Some(request);
+    }
     if state.op_page.typing {
         state.op_page.end_typing = true;
         state.op_page.held_calls.push((request, track_ai_turn));
@@ -163,7 +173,7 @@ fn page_first(state: &mut State, request: camcraft_app::mcp::Request, track_ai_t
         state.op_page.held_calls.push((request, track_ai_turn));
         return None;
     }
-    if state.flush_open_page(&format!("{name} refused")) {
+    if !reads || state.flush_open_page(&format!("{name} refused")) {
         return Some(request);
     }
     request.answer(Some(tool_reply(id, Err(state.status.to_string()))));

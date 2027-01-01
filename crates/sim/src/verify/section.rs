@@ -48,12 +48,12 @@ const ARC_READ_SHARE: f64 = 0.25;
 /// loop it rules (d = 0 by construction) and a deburr's tip
 /// stands inside the corner material the ride exists to remove -
 /// both facts are the generatrix law, not near misses. The reach
-/// laws stay, unlike Engrave's: the cone's shank is wider than
+/// laws stay, unlike a mark's: the cone's shank is wider than
 /// the cone and the wall beside the edge is steel.
 pub(super) fn judged(mode: Mode) -> bool {
     !matches!(
         mode,
-        Mode::Engrave | Mode::Carve | Mode::Envelope | Mode::Revolve | Mode::Radial | Mode::Cone | Mode::Rotary | Mode::Undercut
+        Mode::Engrave | Mode::Mark | Mode::Carve | Mode::Envelope | Mode::Revolve | Mode::Radial | Mode::Cone | Mode::Rotary | Mode::Undercut
     )
 }
 

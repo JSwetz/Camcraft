@@ -123,9 +123,11 @@ fn tilted_draft_marks_shift_resolved_height_before_the_world_transform() {
 #[test]
 fn no_marks_with_a_selection_or_off_the_geometry_tab() {
     let mut state = opened();
-    state.op_tab = super::op_tabs::SEC_HEIGHTS;
-    assert!(slot_marks(&state, 1.5).is_empty(), "only the Geometry tab shows them");
-    state.op_tab = super::op_tabs::SEC_GEO;
+    // Flow slice 18a: the Slot is on the operation page; its groups fold.
+    let kind = state.op_ui.params.kind();
+    state.op_groups.show_only(kind, super::op_tabs::SEC_HEIGHTS);
+    assert!(slot_marks(&state, 1.5).is_empty(), "only the Geometry group shows them");
+    state.op_groups.show_only(kind, super::op_tabs::SEC_GEO);
     assert!(!slot_marks(&state, 1.5).is_empty());
     state.op_ui.geo.push(camcraft_app::operation::GeoSel {
         entity: "part".into(),
@@ -141,7 +143,7 @@ fn no_marks_after_switching_to_a_tool_or_setup_page() {
     let mut state = opened();
     for target in [
         UiTarget::Tool(String::new()),
-        UiTarget::Setups,
+        UiTarget::Wcs,
         UiTarget::SetupNode(String::new(), SetupPage::Settings),
     ] {
         state.ui_target = UiTarget::Operation("Op".into());

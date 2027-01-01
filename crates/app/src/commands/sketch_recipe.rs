@@ -26,8 +26,9 @@ use std::sync::Arc;
 
 use flecs_ecs::prelude::World;
 
-use crate::commands::{BatchCommand, Command, CommandError, CreateOperation};
+use crate::commands::{BatchCommand, Command, CommandError, CreateOperation, WithOpenFeeds};
 use crate::model;
+use crate::open_feeds::OpenFeeds;
 use crate::operation::{OpParams, SrcRef};
 use crate::schema::{LEGACY_WCS_NAMES, Location, STOCK_NAME, Sketch};
 use crate::sketch;
@@ -201,6 +202,7 @@ impl AddQuickOp {
         operation: &str,
         tool: &str,
         params: OpParams,
+        given: OpenFeeds,
     ) -> Result<Self, CommandError> {
         if !matches!(params, OpParams::Contour { .. }) {
             return Err(CommandError::Invalid("a quick op makes a 2D Contour; give 2D Contour parameters".to_owned()));
@@ -215,7 +217,7 @@ impl AddQuickOp {
         profile.invert(world);
         let op = op?;
         let label = format!("Quick op: {} {name}", recipe.shape());
-        let batch = BatchCommand::new(label, vec![Box::new(profile), Box::new(op)]);
+        let batch = BatchCommand::new(label, vec![Box::new(profile), Box::new(WithOpenFeeds::new(op, operation, OpenFeeds::BOTH.without(given)))]);
         Ok(AddQuickOp { profile: name, operation: operation.to_owned(), batch })
     }
 

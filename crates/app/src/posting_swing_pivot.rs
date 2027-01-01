@@ -60,7 +60,7 @@ pub fn invalid(v: Option<[f64; 3]>) -> Option<String> {
 /// The point the swing clauses measure from, and whether a setup stated
 /// it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct About {
+pub(crate) struct About {
     /// The pivot in document coordinates: the WCS origin less the stated
     /// figure, or the WCS origin itself.
     pub point: [f64; 3],
@@ -81,7 +81,7 @@ impl About {
 }
 
 /// The pivot of the setup `declared` resolves to.
-pub(super) fn about(world: &World, declared: Option<&str>) -> About {
+pub(crate) fn about(world: &World, declared: Option<&str>) -> About {
     let (_, origin) = super::wcs_context(world, declared);
     match stated(world, declared) {
         Some(v) => About { point: [origin[0] - v[0], origin[1] - v[1], origin[2] - v[2]], stated: true },

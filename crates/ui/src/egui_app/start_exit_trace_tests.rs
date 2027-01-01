@@ -1,7 +1,7 @@
-//! The Trace, Engrave and Chamfer Start point / Exit point groups (#3325), driven
-//! through the real page code: both groups sit on the tab where they said
-//! "Not taken" before, typed in model X and Y; a switch seeds a point,
-//! Clear puts the automatic choice back, and Apply commits through the
+//! The Trace, Engrave and Chamfer Start and Exit rows (#3325, O12), driven
+//! through the real page code: both rows sit on the tab where they said
+//! "Not taken" before, typed in model X and Y; Type X Y seeds a point,
+//! Automatic puts the automatic choice back, and Apply commits through the
 //! command history - undo included.
 //! Provenance: our own page law; no vendor material consulted.
 
@@ -20,32 +20,31 @@ fn check_chain_kind_states_and_clears_start_and_exit(label: &str, tool: &str) {
     for g in [START_GROUP, EXIT_GROUP] {
         assert_eq!(harness.query_all_by_label(g).count(), 1, "{label} has the {g} group one time");
     }
-    for row in ["Start point stated", "Exit point stated"] {
-        assert!(harness.query_by_label(row).is_some(), "{label} has {row}");
-    }
+    assert_eq!(automatic_rows(&harness), 2, "{label}: both rows start automatic");
     assert_eq!(harness.query_all_by_label_contains(NOT_TAKEN).count(), 0, "{label} takes both picks");
-    for r in ["Start X", "Start Y", "Exit X", "Exit Y", "Clear start", "Clear exit"] {
-        assert!(harness.query_by_label(r).is_none(), "{label}: {r} waits for its switch");
+    for r in ["Start X", "Start Y", "Exit X", "Exit Y", AUTOMATIC] {
+        assert!(harness.query_by_label(r).is_none(), "{label}: {r} waits for a point");
     }
     assert_eq!(draft(&harness), (None, None), "{label}: drawing the tab writes no point");
 
-    harness.get_by_label("Start point stated").click();
+    button_on(&harness, START_GROUP, TYPE).click();
     harness.run();
-    harness.get_by_label("Exit point stated").click();
+    button_on(&harness, EXIT_GROUP, TYPE).click();
     harness.run();
-    assert!(same(draft(&harness).0, 0.0, 0.0) && same(draft(&harness).1, 0.0, 0.0), "{label}: each switch seeds its point");
-    for r in ["Start X", "Start Y", "Exit X", "Exit Y", "Clear start", "Clear exit"] {
+    assert!(same(draft(&harness).0, 0.0, 0.0) && same(draft(&harness).1, 0.0, 0.0), "{label}: each Type X Y seeds its point");
+    for r in ["Start X", "Start Y", "Exit X", "Exit Y"] {
         assert!(harness.query_by_label(r).is_some(), "{label}: {r} is on the page");
     }
+    assert_eq!(harness.query_all_by_label(AUTOMATIC).count(), 2, "{label}: each point can go back");
     assert_eq!(live(harness.state()), (None, None), "{label}: the world waits for Apply");
 
     harness.get_by_label("Apply").click();
     harness.run();
     harness.state_mut().drain_actions();
     assert!(same(live(harness.state()).0, 0.0, 0.0) && same(live(harness.state()).1, 0.0, 0.0), "{label}: Apply stores both picks");
-    harness.get_by_label("Clear exit").click();
+    button_on(&harness, EXIT_GROUP, AUTOMATIC).click();
     harness.run();
-    assert_eq!(draft(&harness).1, None, "{label}: Clear exit restores the automatic exit");
+    assert_eq!(draft(&harness).1, None, "{label}: Automatic restores the automatic exit");
     assert!(same(draft(&harness).0, 0.0, 0.0), "{label}: the start stays");
     let st = harness.state_mut();
     assert!(st.history.undo(&st.world));

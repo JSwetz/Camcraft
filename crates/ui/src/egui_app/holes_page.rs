@@ -18,6 +18,7 @@ pub(crate) mod deep_peck; // #4095
 mod bore_strategy;
 mod spot_to; // #897
 pub(super) mod summary;
+pub(super) mod says;
 use axial::axial_hole_rows;
 pub(crate) use bore_strategy::HELICAL_ENTRY_REFUSED;
 use bore_strategy::{bore_strategy_rows, HELICAL_ENTRY_HINT};
@@ -109,15 +110,13 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 if let Some(note) = &cycle_note {
                     consequence(ui, note);
                 }
-                // #897: a spot cycle never pecks, so it shows no peck row.
-                if !matches!(cycle, camcraft_app::drilling::CycleChoice::Spot | camcraft_app::drilling::CycleChoice::SpotTo { .. }) { auto_value(ui, "Peck depth", "Auto", peck, "by the cycle", PECK_SEED, |ui, v| num(ui, u, v)); hint(ui, peck_hint(cycle)); }
+                says::peck_row(ui, u, cycle, peck);
                 prop_row(ui, "Dwell at bottom", |ui| num_unit(ui, dwell, "s"));
                 hint(ui, "seconds held at the bottom; honored on the cycles that dwell");
                 deep_peck::rows(ui, u, kind, cycle, deep_peck);
             }
             if tab == SEC_FEEDS {
-                prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
-                prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
+                says::feed_row(ui, u, cx.tap, feed, plunge_feed);
             }
         }
         // The standalone boring ride (M2.4 C): the drill's hole-list

@@ -41,7 +41,7 @@ pub(super) const GROUPS: [&str; 3] = ["Which machine", "Machine file", "Change m
 /// The one line under "Machine file" saying what the group does.
 pub(super) const FILE_HELP: &str = "Choose a library machine with Change..., or load a .mch file.";
 /// What the page says with no machine loaded.
-pub(super) const NO_MACHINE: &str = "No machine chosen: the travel and collision checks cannot run.";
+pub(super) const NO_MACHINE: &str = "No machine chosen: the travel and fixture checks cannot run.";
 
 /// The button that opens the Library page (#6570).
 pub(super) const CHANGE: &str = "Change...";

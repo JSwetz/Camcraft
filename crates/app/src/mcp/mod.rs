@@ -21,6 +21,7 @@ pub mod catalog;
 pub mod tips;
 mod provider_calls;
 mod fallback;
+mod origin_answer;
 // #3425: the system prompt of a Native chat turn.
 mod native_system;
 // #6883: the nested-key checks live with the operation commands' params patch.
@@ -337,6 +338,7 @@ impl Server {
         // Backstop only: no tool path panics by law, but a bug in a
         // generator must still come back as a refusal, not kill the
         // session the agent is driving.
+        // #8281: `tools::call` names the origins its call carried.
         let env = &mut self.env;
         env.refused.clear();
         let headless = self.headless;

@@ -195,7 +195,9 @@ fn max_lower_level_bite(t: &Toolpath, stock_top: f64, first_z: f64, tool_r: f64)
 }
 
 /// Worst axial bite (mm) of the cutting moves from index `from_move` on,
-/// over the material that every earlier move left.
+/// over the material that every earlier move left. A vertical move bites
+/// from the highest stock under the tool before it down to its end (#8800):
+/// sampled in steps, a plunge through 7 mm of stock would read as 0.25 mm.
 pub(super) fn max_bite_from(t: &Toolpath, stock_top: f64, from_move: usize, tool_r: f64) -> (f64, usize, f64, MoveKind) {
     let cell = 0.5;
     let mut min_x = f64::INFINITY;
@@ -224,8 +226,9 @@ pub(super) fn max_bite_from(t: &Toolpath, stock_top: f64, from_move: usize, tool
         }
         for (a, b) in m.segments3(0.01) {
             let len = (b.x - a.x).hypot(b.y - a.y).hypot(b.z - a.z);
-            let steps = (len / (cell * 0.5)).ceil().max(1.0) as usize;
-            for s in 0..=steps {
+            let vertical = a.x == b.x && a.y == b.y;
+            let steps = if vertical { 1 } else { (len / (cell * 0.5)).ceil().max(1.0) as usize };
+            for s in usize::from(vertical)..=steps {
                 let u = s as f64 / steps as f64;
                 let px = a.x + u * (b.x - a.x);
                 let py = a.y + u * (b.y - a.y);

@@ -10,11 +10,14 @@ mod round_profile;
 pub mod separation;
 mod spacing;
 mod tangent_profile;
+mod work;
 pub use crate::agie_setup::{MAX_PUNCH_WORKS, Quality};
 pub use crate::agie_setup::valid_stem as valid_name;
 pub use group::export_group_with_review;
 pub use opening::export_opening_with_review;
 pub use round_profile::export_round_with_review;
+pub use work::AgieWork;
+use work::JobFiles;
 
 /// The retained side of a closed contour, or the kerf side of a directed open
 /// cut. The control applies the wire offset toward the waste: outside a punch,
@@ -74,12 +77,11 @@ pub fn export_with_review(
     program: &str,
     separation_length_mm: f64,
 ) -> Result<ExportedJob, String> {
-    // An open cut has no separation section (#2962). A closed contour keeps
-    // the 1 mm separation rule of #2984 unchanged.
-    separation::check(job.side.is_open(), separation_length_mm)?;
-    if !valid_name(program) {
-        return Err("The job program name must be a non-reserved 1–8 character DOS name starting with a letter and using uppercase letters or digits".into());
-    }
+    AgieWork::Works(std::slice::from_ref(job)).export(destination, program, separation_length_mm)
+}
+
+/// The files of one work with straight walls, at CCB030.
+fn work_files(job: &AgieJob, program: &str) -> Result<JobFiles, String> {
     // A closed contour returns to its first point. An open cut ends in air.
     let (points, setup) = if job.side.is_open() {
         let (cut, setup) = cutoff::prepare(job, program)?;
@@ -96,15 +98,12 @@ pub fn export_with_review(
     };
     let setup = setup.map_err(|error| error.to_string())?;
     let iso_name = format!("{program}.ISO");
-    let files = [
+    let files = vec![
         (iso_name.clone(), iso(&iso_name, &points)),
         (format!("{program}.SBR"), setup.sbr),
         (format!("{program}.SBL"), setup.sbl),
     ];
-    Ok(ExportedJob {
-        files: publish(destination, &files)?,
-        controller_review: setup.controller_review,
-    })
+    Ok(JobFiles { files, controller_review: setup.controller_review })
 }
 
 /// Publish one closed punch with the requested work quality (#2966).
@@ -124,19 +123,26 @@ pub fn export_punch_with_review(
     program: &str,
     separation_length_mm: f64,
 ) -> Result<ExportedJob, String> {
-    if quality == Quality::Ccb030 {
-        return export_with_review(job, destination, program, separation_length_mm);
-    }
-    if job.side != AgieSide::Punch {
+    AgieWork::Punch(job, quality).export(destination, program, separation_length_mm)
+}
+
+/// Every quality but CCB030 is qualified for a punch alone.
+fn punch_only(job: &AgieJob, quality: Quality) -> Result<(), String> {
+    if quality != Quality::Ccb030 && job.side != AgieSide::Punch {
         return Err(format!(
             "Quality {} is qualified for one closed punch only. Select AGIE_QN2 for a die opening or an open cutoff",
             quality.name()
         ));
     }
-    separation::check(false, separation_length_mm)?;
-    if !valid_name(program) {
-        return Err("The job program name must be a non-reserved 1–8 character DOS name starting with a letter and using uppercase letters or digits".into());
+    Ok(())
+}
+
+/// The files of one closed punch with the requested work quality.
+fn punch_files(job: &AgieJob, quality: Quality, program: &str) -> Result<JobFiles, String> {
+    if quality == Quality::Ccb030 {
+        return work_files(job, program);
     }
+    punch_only(job, quality)?;
     let (mut points, setup, _) = contour::prepare_with_reach(job, program, quality)?;
     let seam = *points.first().ok_or("The job requires a closed contour")?;
     points.push(seam);
@@ -144,15 +150,12 @@ pub fn export_punch_with_review(
         .encode_quality(quality)
         .map_err(|error| error.to_string())?;
     let iso_name = format!("{program}.ISO");
-    let files = [
+    let files = vec![
         (iso_name.clone(), iso(&iso_name, &points)),
         (format!("{program}.SBR"), setup.sbr),
         (format!("{program}.SBL"), setup.sbl),
     ];
-    Ok(ExportedJob {
-        files: publish(destination, &files)?,
-        controller_review: setup.controller_review,
-    })
+    Ok(JobFiles { files, controller_review: setup.controller_review })
 }
 
 /// The nominal ISO geometry of one work, with CRLF line ends.

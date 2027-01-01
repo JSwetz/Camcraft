@@ -26,11 +26,16 @@ pub(super) fn part_size_lines(world: &World, u: Unit) -> Option<[String; 2]> {
     let b = camcraft_app::stock_fit::part_bounds(world, camcraft_app::setup::active(world).as_deref())?;
     let (lo, hi) = (b.min, b.max);
     let s = |v: f64| shown_len(v, u);
+    // Card grammar, section 4: a fact drops its trailing zeros, so the line fits.
+    let fact = |v: f64| match s(v) {
+        t if t.contains('.') => t.trim_end_matches('0').trim_end_matches('.').to_owned(),
+        t => t,
+    };
     let size = format!(
-        "Models: {} x {} x {} {}",
-        s(hi.x - lo.x),
-        s(hi.y - lo.y),
-        s(hi.z - lo.z),
+        "Models: {} \u{d7} {} \u{d7} {} {}",
+        fact(hi.x - lo.x),
+        fact(hi.y - lo.y),
+        fact(hi.z - lo.z),
         u.suffix().trim()
     );
     let extents = format!(
@@ -59,10 +64,10 @@ mod tests {
         let mut h = History::default();
         h.execute(&world, ImportModel::from_mesh("block", cube(Point3::new(-10.0, -5.0, 0.0), Point3::new(30.0, 15.0, 12.5))));
         let [size, extents] = part_size_lines(&world, Unit::Millimeters).expect("a model");
-        assert_eq!(size, "Models: 40.000 x 20.000 x 12.500 mm", "{size}");
+        assert_eq!(size, "Models: 40 × 20 × 12.5 mm", "{size}");
         assert_eq!(extents, "X -10.000 .. 30.000   Y -5.000 .. 15.000   Z 0.000 .. 12.500", "{extents}");
         let [inch, _] = part_size_lines(&world, Unit::Inches).expect("a model");
-        assert!(inch.starts_with("Models: 1.57480 x 0.78740 x 0.49213"), "{inch}");
+        assert!(inch.starts_with("Models: 1.5748 × 0.7874 × 0.49213"), "{inch}");
     }
 
     /// The walk of 22 Dec: tessellation noise does not reach the screen; a
@@ -91,7 +96,7 @@ mod tests {
         let p = camcraft_app::vise::size("5 in").expect("5 in").half_open();
         h.execute(&world, InsertVise::new(&world, &p, None, VisePlacement::FitStock).expect("vise"));
         let [size, extents] = part_size_lines(&world, Unit::Millimeters).expect("a part");
-        assert_eq!(size, "Models: 50.000 x 50.000 x 6.000 mm", "{size}");
+        assert_eq!(size, "Models: 50 × 50 × 6 mm", "{size}");
         assert_eq!(extents, "X 2.500 .. 52.500   Y 2.500 .. 52.500   Z 4.000 .. 10.000", "{extents}");
     }
 }

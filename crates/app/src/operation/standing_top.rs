@@ -6,7 +6,8 @@
 //! The stock is the one of the program sim ([`crate::rest::standing_stock`]).
 //! Where the sim refuses the program ahead, and for a setup before the first
 //! cut that only a probe or an undercut runs in, it is the uncut blocks that
-//! the stock comes from: no cut makes a block higher.
+//! the stock comes from: no cut makes a block higher. A declared round counts to its
+//! true round there, not to its mesh, which is inside it (#9404).
 //!
 //! Provenance: our own design over our own program sim.
 
@@ -17,7 +18,7 @@ use flecs_ecs::prelude::World;
 use crate::geometry::{Aabb, Point3, Triangle, transform_point};
 use crate::setup_stock::{self, StockSource};
 use crate::stock::StockShape;
-use crate::stock_sim::{Columns, Dexel};
+use crate::stock_sim::{Columns, Dexel, TiltRead};
 
 /// The corners of the stock that stands, by the digest of the program ahead
 /// that made it.
@@ -32,7 +33,7 @@ const KEPT: usize = 8;
 pub(super) fn corners(world: &World, op_name: &str, setup: Option<&str>) -> Vec<Point3> {
     let Some(into) = crate::setup::effective(world, setup).filter(|s| setup_stock::previous(world, s).is_some()) else { return Vec::new() };
     let blocks = blocks(world, op_name, &into);
-    let points = |keep: &dyn Fn(&Block) -> bool| blocks.iter().filter(|b| keep(b)).flat_map(|b| b.corners).collect::<Vec<_>>();
+    let points = |keep: &dyn Fn(&Block) -> bool| blocks.iter().filter(|b| b.read && keep(b)).flat_map(|b| b.corners).collect::<Vec<_>>();
     // The rest chain counts no cut behind a clip: what stands there is uncut.
     let Some(key) = crate::rest::clipped_digest(world, op_name, setup) else { return points(&|b| b.clipped) };
     let cache = super::first_traverse_live::cache_of(world).standing;
@@ -42,8 +43,8 @@ pub(super) fn corners(world: &World, op_name: &str, setup: Option<&str>) -> Vec<
         // A refusal is not kept: the digest does not say that a cut ahead was
         // generated since.
         None => {
-            let Ok(Some(grid)) = crate::rest::standing_stock(world, op_name, setup) else { return points(&|_| true) };
-            let floor = blocks.iter().flat_map(|b| b.corners).map(|p| p.z).fold(f64::INFINITY, f64::min);
+            let Ok(Some(grid)) = crate::rest::standing_stock(world, op_name, setup, f64::INFINITY, TiltRead::Covering) else { return points(&|_| true) };
+            let floor = blocks.iter().filter(|b| b.read).flat_map(|b| b.corners).map(|p| p.z).fold(f64::INFINITY, f64::min);
             let cut = Arc::new(hull(&grid, floor));
             let mut kept = cache.lock().unwrap_or_else(PoisonError::into_inner);
             if kept.len() >= KEPT {
@@ -63,6 +64,18 @@ pub(super) fn corners(world: &World, op_name: &str, setup: Option<&str>) -> Vec<
     let mut out = points(&|b| b.clipped && b.rank < first);
     out.extend(cut.iter().copied());
     out
+}
+
+/// #9330: the corners of the uncut blocks that `setup` takes from the setups
+/// before it, with no block of its own on the way. Empty when no operation ahead
+/// of `op_name` runs in an earlier setup: the program then starts in this one.
+pub(super) fn carried_uncut(world: &World, op_name: &str, setup: Option<&str>) -> Vec<Point3> {
+    let Some(into) = crate::setup::effective(world, setup) else { return Vec::new() };
+    let order = crate::setup::names(world);
+    if entered(world, op_name, &order).is_none_or(|first| first >= crate::setup::rank(&order, Some(&into))) {
+        return Vec::new();
+    }
+    blocks(world, op_name, &into).iter().filter(|b| !b.clipped).flat_map(|b| b.corners).collect()
 }
 
 /// The points of `grid` that can be the highest along an axis: in each row the
@@ -101,53 +114,85 @@ fn hull(grid: &Dexel, floor: f64) -> Vec<Point3> {
 }
 
 /// An uncut block that the stock of a setup comes from.
-struct Block {
+pub(super) struct Block {
     /// As it stands in the setup that is asked for.
-    corners: [Point3; 8],
+    pub(super) corners: [Point3; 8],
     /// A setup after it took a block of its own in the same hold.
-    clipped: bool,
+    pub(super) clipped: bool,
     /// The place of its setup in the setup order.
-    rank: usize,
+    pub(super) rank: usize,
+    /// The law reads it. Else it is behind an own stock, where the program ahead
+    /// runs in no setup, and [`super::empty_block`] gives a note (#9357).
+    pub(super) read: bool,
 }
 
-/// The blocks that the stock of `into` comes from, back to the last new block or
-/// to the first setup that the program ahead of `op_name` runs in. The cut of a
-/// refused carry is not known, but the part goes with it, so its block counts.
-fn blocks(world: &World, op_name: &str, into: &str) -> Vec<Block> {
-    let order = crate::setup::names(world);
-    let rank = |s: &str| crate::setup::rank(&order, Some(s));
-    let entered = crate::setup::operation_order(world)
+/// The place in `order` of the first setup that the program ahead of `op_name`
+/// runs in.
+fn entered(world: &World, op_name: &str, order: &[String]) -> Option<usize> {
+    crate::setup::operation_order(world)
         .iter()
         .take_while(|(n, _)| n != op_name)
         .filter(|(_, e)| !crate::active_program::is_suppressed(world, e))
         .filter_map(|(_, e)| crate::program_entry::effective_setup(world, e))
-        .map(|s| rank(&s))
-        .min();
-    let (mut out, mut clips, mut at) = (Vec::new(), Vec::<String>::new(), into.to_owned());
+        .map(|s| crate::setup::rank(order, Some(&s)))
+        .min()
+}
+
+/// The blocks that the stock of `into` comes from, back to the last new block. The
+/// law reads them to the own stock before which the program ahead of `op_name` runs
+/// in no setup. The cut of a refused carry is not known, but the part goes with it, so its
+/// block counts.
+pub(super) fn blocks(world: &World, op_name: &str, into: &str) -> Vec<Block> {
+    let order = crate::setup::names(world);
+    let rank = |s: &str| crate::setup::rank(&order, Some(s));
+    let entered = entered(world, op_name, &order);
+    // Where the law does not read, only a block that was set counts, as stock and
+    // as a clip.
+    let mut read = true;
+    let (mut out, mut clips, mut clipped, mut at) = (Vec::new(), Vec::<String>::new(), false, into.to_owned());
     while let Some(before) = setup_stock::previous(world, &at) {
         if setup_stock::between(world, &before, &at) == StockSource::Own {
             let stands = setup_stock::same_hold(world, &before, &at)
-                && crate::stock_sim::carry::one_machine(world, &before, &at).is_ok()
-                && entered.is_some_and(|first| first <= rank(&before));
+                && crate::stock_sim::carry::one_machine(world, &before, &at).is_ok();
             if !stands {
                 break;
             }
-            clips.push(at);
+            clipped = true;
+            if read || is_set(world, &at) {
+                clips.push(at);
+            }
+            read = read && entered.is_some_and(|first| first <= rank(&before));
         }
         // A setup that takes what the one before it leaves has no block: its
         // own is a copy.
-        if setup_stock::effective(world, &before) != Some(StockSource::FromPrevious)
-            && let Some(b) = crate::model::stock_world_aabb_for(world, Some(&before))
+        if (read || is_set(world, &before))
+            && setup_stock::effective(world, &before) != Some(StockSource::FromPrevious)
+            && let Some(b) = super::round_top::block_box(world, &before)
             && let Some(corners) = left_of(world, &before, into, corners_of(&b), &clips)
         {
-            out.push(Block { corners, clipped: !clips.is_empty(), rank: rank(&before) });
+            out.push(Block { corners, clipped, rank: rank(&before), read });
         }
         at = before;
     }
     out
 }
 
-fn corners_of(b: &Aabb) -> [Point3; 8] {
+/// [`entered`] in the setup order of the document.
+pub(crate) fn first_entered(world: &World, op_name: &str) -> Option<usize> {
+    entered(world, op_name, &crate::setup::names(world))
+}
+
+/// Whether `setup` has a block of its own when the program runs no operation in it
+/// (#9357): its own stock was set there, or it is the first setup. A copy
+/// that nobody edited is no block of its own: the block that it was made of
+/// counts, and the copy can be an old one.
+fn is_set(world: &World, setup: &str) -> bool {
+    setup_stock::effective(world, setup) != Some(StockSource::FromPrevious)
+        && crate::setup::stock_entity(world, Some(setup)).is_some()
+        && (setup_stock::previous(world, setup).is_none() || setup_stock::has_declared_stock(world, Some(setup)))
+}
+
+pub(crate) fn corners_of(b: &Aabb) -> [Point3; 8] {
     std::array::from_fn(|i| Point3::new([b.min.x, b.max.x][i & 1], [b.min.y, b.max.y][(i >> 1) & 1], [b.min.z, b.max.z][i >> 2]))
 }
 
@@ -175,7 +220,7 @@ fn left_of(world: &World, from: &str, into: &str, corners: [Point3; 8], clips: &
 
 /// The own block of `setup` when it fills the box round it: a box with its sides
 /// along the axes, or a model of one.
-fn upright_box(world: &World, setup: &str) -> Option<Aabb> {
+pub(crate) fn upright_box(world: &World, setup: &str) -> Option<Aabb> {
     let e = crate::setup::stock_entity(world, Some(setup))?;
     let volume = match crate::model::stock_def_of(world, &e)? {
         StockShape::Box { dx, dy, dz } => dx * dy * dz,

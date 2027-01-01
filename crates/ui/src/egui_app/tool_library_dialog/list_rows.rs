@@ -8,6 +8,7 @@
 use std::rc::Rc;
 
 use camcraft_app::component::{ComponentKind, CuttingItem};
+use camcraft_app::tool_library::LibraryTool;
 use camcraft_app::tools::{self, Tool};
 use camcraft_app::{model, tool_body, tool_numbers};
 
@@ -66,7 +67,8 @@ impl State {
                 });
                 let shipped = tools::catalog().into_iter().filter(|(_, t)| crate::machine_modes::tool_kind_offered(&self.world, t.kind)).map(|(n, t)| {
                     let (in_doc, number) = held(n);
-                    row(n.to_owned(), t, number, None, in_doc)
+                    let same = in_doc && camcraft_app::my_tools::is_in(&self.world, &LibraryTool::bare(n, t.clone()));
+                    ToolRow { same, ..row(n.to_owned(), t, number, None, in_doc) }
                 });
                 own.chain(shipped).collect()
             }

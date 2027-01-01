@@ -22,7 +22,7 @@ fn leaving_the_page_and_returning_reads_the_stock_that_landed() {
     h.run_steps(3);
     h.state_mut().state.ui_target = UiTarget::Stock;
     h.run_steps(3);
-    assert!(h.query_by_label("= 64.000 x 64.000 x 37.000 mm").is_some());
+    assert!(h.query_by_label("= 64.000 × 64.000 × 37.000 mm").is_some());
     assert!(h.state().state.stock_ui.edit.is_none());
 }
 

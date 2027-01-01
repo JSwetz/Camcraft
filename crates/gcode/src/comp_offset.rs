@@ -45,6 +45,8 @@ pub(crate) struct Element {
     pub to: Point3,
     pub feed: Option<f64>,
     pub arc: Option<(Point2, bool)>,
+    /// Whether the Z of the end is a machine place (#9060, `SectionBuilder::z_is_machine`).
+    pub machine_z: bool,
 }
 
 impl Element {

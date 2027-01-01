@@ -142,12 +142,12 @@ fn a_failed_settings_write_is_a_word_in_the_window_and_a_row_in_the_card() {
 #[test]
 fn a_new_document_keeps_the_reasons_of_the_windows_of_slice_d() {
     let mut state = State::new();
-    for area in ["Fixture library", "Post settings", "Settings write", "Guided setup", "Guided tool", "Tips", "AI provider"] {
+    for area in ["Fixture library", "Post settings", "Settings write", "Guided tool", "Tips", "AI provider"] {
         state.fail(area, "failed", "why");
     }
     state.pending.push_back(CommandKind::NewDocument);
     state.drain_actions();
-    for area in ["Fixture library", "Post settings", "Settings write", "Guided setup", "Guided tool", "Tips", "AI provider"] {
+    for area in ["Fixture library", "Post settings", "Settings write", "Guided tool", "Tips", "AI provider"] {
         assert!(row_of(&state, area).is_some(), "{area} belongs to a window: a new document keeps it");
     }
 }

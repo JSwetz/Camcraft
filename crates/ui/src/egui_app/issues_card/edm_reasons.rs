@@ -6,7 +6,7 @@
 //! so nothing grows and the rows go with the page.
 //! Provenance: our own code over our own refusal texts; no HSMWorks material.
 
-use super::rows::{Fix, IssueRow, Level};
+use super::rows::{Fix, IssueRow, Level, Say};
 use crate::state::{State, UiTarget};
 use camcraft_app::operation::{OpParams, SinkerBurnOp};
 
@@ -35,13 +35,17 @@ fn sinker_rows(state: &State, n: &str, p: &SinkerBurnOp) -> Vec<IssueRow> {
     if let Some(why) = p.wear_refusal() {
         out.push(failed(n, format!("{n}: {why}")));
     }
-    let setup = camcraft_app::model::find_by_name(&state.world, n)
-        .and_then(|e| camcraft_app::model::operation_of(&state.world, &e))
-        .and_then(|o| o.setup);
+    let live = camcraft_app::model::find_by_name(&state.world, n).and_then(|e| camcraft_app::model::operation_of(&state.world, &e));
+    let posts = live.as_ref().is_some_and(|o| !o.suppressed);
+    let setup = live.and_then(|o| o.setup);
     let m = camcraft_app::machine::of_setup(&state.world, setup.as_deref()).1;
     let stated = m.as_ref().and_then(|m| m.edm.as_ref()).is_some_and(|e| e.conditions.iter().any(|c| c.id == p.condition));
     if !stated {
-        out.push(failed(n, format!("{n}: the mounted machine states no condition with id \"{}\"; the burn is refused until it does.", p.condition)));
+        // Post takes the edits of the page first, and no path is made for a
+        // condition that the machine does not state: the post is refused.
+        let say = if posts { Say::stops() } else { Say::default() };
+        let row = failed(n, format!("{n}: the mounted machine states no condition with id \"{}\"; the burn is refused until it does.", p.condition));
+        out.push(IssueRow { say, ..row });
     }
     out
 }

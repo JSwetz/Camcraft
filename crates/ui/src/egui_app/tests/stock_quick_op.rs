@@ -38,6 +38,8 @@ fn choose(h: &mut H, option: &str) {
 }
 
 fn type_number(h: &mut H, label: &str, text: &str) {
+    h.get_by_role_and_label(Role::SpinButton, label).scroll_to_me();
+    h.run_steps(4);
     h.get_by_role_and_label(Role::SpinButton, label).click();
     h.run();
     h.get_by_role_and_label(Role::SpinButton, label).type_text(text);
@@ -185,6 +187,8 @@ fn stock_quick_op_reports_exact_refusals_without_adding_entities() {
     assert!(!model::named_entities(&st.world).iter().any(|(_, e)| model::is_operation(&st.world, e)));
 
     type_number(&mut h, "Depth", "bad");
+    h.get_by_role_and_label(Role::Button, ADD).scroll_to_me();
+    h.run_steps(4);
     h.get_by_role_and_label(Role::Button, ADD).click();
     h.run_steps(2);
     assert!(h.query_by_label("Enter a finite number; previous value kept.").is_some());

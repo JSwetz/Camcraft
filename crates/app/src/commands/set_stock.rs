@@ -40,6 +40,9 @@ pub struct SetStock {
     /// #1094: any new stock - another shape, or the same model again -
     /// drops the raw-stock-only mark; only undo brings it back.
     marks: super::stock_source_only::MarkDrops,
+    /// #8281: each WCS anchored on a point of this stock goes to the same
+    /// point of the new box, in this one undo step.
+    follow: super::wcs_follow_stock::WcsFollow,
 }
 
 /// The stock's prior state, including its saved geometry revision.
@@ -57,6 +60,20 @@ struct Prev {
 }
 
 impl SetStock {
+    /// #8281: the WCS origins this stock change moves with it, and the
+    /// anchored ones it leaves.
+    #[must_use]
+    pub fn origin_follow(&self) -> &super::wcs_follow_stock::WcsFollow {
+        &self.follow
+    }
+
+    /// #8281: the same change, but an origin it would move along Z stays
+    /// and drops its anchor (`face_to_size`: program Z keeps its meaning).
+    pub(super) fn holding_program_z(mut self, world: &World) -> Result<Self, CommandError> {
+        self.follow = self.follow.holding_program_z(world)?;
+        Ok(self)
+    }
+
     /// This stock as a proposal: no operation generates from it until a
     /// `SetStock` without the mark states the stock.
     #[must_use]
@@ -70,14 +87,17 @@ impl SetStock {
     pub fn new(world: &World, shape: StockShape, location: Location) -> Result<Self, CommandError> {
         let active = crate::setup::active(world);
         let stock_name = crate::setup::stock_entity_name(world, active.as_deref());
-        Self::prepare(world, stock_name, active.as_deref(), shape, location)
+        Self::prepare(world, stock_name, active.as_deref(), shape, location, false)
     }
 
-    /// The stock of the setup that `declared` names, not of the active one.
+    /// The stock of the setup that `declared` names, not of the active one,
+    /// for a proposal that follows the parts. #8281: a proposal always goes to
+    /// the parts, so where the WCS refuses to go along (a rotary pivot pushed
+    /// out of range) the origins stay, and the window says so.
     pub(crate) fn for_declared(world: &World, declared: Option<&str>, shape: StockShape, location: Location) -> Result<Self, CommandError> {
         let setup = crate::setup::effective(world, declared);
         let stock_name = crate::setup::stock_entity_name(world, declared);
-        Self::prepare(world, stock_name, setup.as_deref(), shape, location)
+        Self::prepare(world, stock_name, setup.as_deref(), shape, location, true)
     }
 
     /// Prepare block stock for a setup that has not been created yet.
@@ -93,6 +113,7 @@ impl SetStock {
             None,
             StockShape::Box { dx, dy, dz },
             location,
+            false,
         )
     }
 
@@ -102,6 +123,7 @@ impl SetStock {
         setup: Option<&str>,
         shape: StockShape,
         location: Location,
+        goes_to_parts: bool,
     ) -> Result<Self, CommandError> {
         if model::find_by_name(world, &stock_name).is_none()
             && !model::name_is_free(world, &stock_name)
@@ -199,7 +221,14 @@ impl SetStock {
             }
             None => None,
         };
+        let changed = [(stock_name.as_str(), &facets[..], location)];
+        let follow = if goes_to_parts {
+            super::wcs_follow_stock::WcsFollow::of(world, changed).unwrap_or_default()
+        } else {
+            super::wcs_follow_stock::WcsFollow::of(world, changed)?
+        };
         Ok(SetStock {
+            follow,
             marks: super::stock_source_only::MarkDrops::of_stock(world, &stock_name),
             stock_name,
             shape,
@@ -235,9 +264,11 @@ impl Command for SetStock {
             .entity_view(world)
             .remove(world.component::<crate::schema::CopiedStock>());
         self.marks.write(world, true);
+        self.follow.apply(world);
     }
 
     fn invert(&self, world: &World) {
+        self.follow.invert(world);
         let Some(entity) = model::find_by_name(world, &self.stock_name) else {
             return; // already undone (idempotent undo path)
         };

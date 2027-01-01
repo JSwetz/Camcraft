@@ -65,7 +65,7 @@ fn the_display_button_opens_and_closes_the_menu_and_the_labels_exist() {
     assert!(h.query_by_label(menu::GROUP_MODE).is_some(), "the Display mode row");
     // The five modes are radio rows of one flyout; the default carries the check.
     assert_eq!(checked_modes(&mut h), vec![DisplayMode::default()], "one mode is checked");
-    for label in [menu::LOOK_AT_FACE, menu::MEASURE, menu::SHOW_GRID, menu::SHOW_AXES, menu::GROUP_PROJECTION] {
+    for label in [menu::LOOK_AT_FACE, menu::MEASURE, menu::SHOW_GRID, menu::SHOW_AXES, menu::GROUP_SHOW, menu::GROUP_PROJECTION] {
         assert!(h.query_by_label(label).is_some(), "entry {label:?}");
     }
     // #4493: the line width and the anti-aliasing moved to the Settings window.

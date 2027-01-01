@@ -115,15 +115,7 @@ impl State {
         if d.tool != name || !d.mirrors(landed.as_ref().map(|b| &b.facets)) {
             return false;
         }
-        match landed.as_ref() {
-            None => !d.facets.is_empty(),
-            Some(b) => {
-                !std::sync::Arc::ptr_eq(&b.facets, &d.facets)
-                    || d.axis != [0.0, 0.0, 1.0]
-                    || d.offset.abs() > EPS
-                    || d.pieces != camcraft_app::tool_body_assembly::pieces_of(b)
-            }
-        }
+        !body_as_read(d, landed.as_ref())
     }
 
     /// The component stack draft differs from the stack the tool has. A
@@ -205,6 +197,9 @@ impl State {
             let mut gone = Vec::new();
             gone.extend(typed_over(&e.draft, was, was).then_some("the tool form"));
             gone.extend((e.holder.tool == name && !holder_as_read(&e.holder, was)).then_some("the holder"));
+            gone.extend((e.body.tool == name && body_edited(&e.body, was)).then_some("the body"));
+            let stack = self.tool_library.as_ref().and_then(|v| v.stack.as_ref()).filter(|d| d.tool == name);
+            gone.extend(stack.is_some_and(|d| d.links != links_of(was)).then_some("the component stack"));
             self.say_beside_status(&format!("{name} is gone, and its unapplied edits in {} went with it", gone.join(", ")), !gone.is_empty());
         }
         if let (Some(was), Some(now)) = (e.stored.as_ref(), now.as_ref())
@@ -218,10 +213,16 @@ impl State {
             let mut lost = Vec::new();
             lost.extend(form.then_some("the tool form"));
             lost.extend((e.holder.tool == name && self.pick_goes(&name, &e.holder, was, now)).then_some("the holder"));
+            lost.extend((e.body.tool == name && body_goes(&e.body, was, now)).then_some("the body"));
             if let Some(d) = self.tool_library.as_mut().and_then(|v| v.stack.as_mut()).filter(|d| d.tool == name && d.synced != self.doc_version) {
                 if was.stack == now.stack {
                     d.synced = self.doc_version;
-                } else if Some(&d.links) != was.stack.as_ref() && Some(&d.links) != now.stack.as_ref() && !d.links.is_empty() {
+                } else if d.links == links_of(was) {
+                    // #9230: nobody edited it: read it again, also when the
+                    // stack group is folded and does not draw.
+                    d.links = links_of(now).to_vec();
+                    d.synced = self.doc_version;
+                } else if d.links != links_of(now) {
                     lost.push("the component stack");
                 }
             }
@@ -248,6 +249,43 @@ impl State {
         let Some(pick) = d.library.as_deref() else { return false };
         !holder_as_read(d, was) && !self.holder_pick_landed(name, pick, now.body.as_ref())
     }
+}
+
+/// The links of the stack; none for a tool without a stack, as in an empty draft.
+fn links_of(s: &StoredTool) -> &[AssemblyLink] {
+    s.stack.as_deref().unwrap_or_default()
+}
+
+/// The body draft is the body `landed`, in its own frame.
+fn body_as_read(d: &super::ToolBodyUi, landed: Option<&ToolBody>) -> bool {
+    match landed {
+        None => d.facets.is_empty(),
+        Some(b) => {
+            std::sync::Arc::ptr_eq(&b.facets, &d.facets)
+                && d.axis == [0.0, 0.0, 1.0]
+                && d.offset.abs() <= EPS
+                && d.pieces == camcraft_app::tool_body_assembly::pieces_of(b)
+        }
+    }
+}
+
+/// The body draft holds an edit over the body that the document held.
+fn body_edited(d: &super::ToolBodyUi, was: &StoredTool) -> bool {
+    d.mirrors(was.body.as_ref().map(|b| &b.facets)) && !body_as_read(d, was.body.as_ref())
+}
+
+/// The body draft was not applied, and another body took its place
+/// (`sync_tool_body_ui`). The body that its own Apply placed is not another.
+fn body_goes(d: &super::ToolBodyUi, was: &StoredTool, now: &StoredTool) -> bool {
+    let landed = now.body.as_ref();
+    if d.mirrors(landed.map(|b| &b.facets)) || !body_edited(d, was) {
+        return false;
+    }
+    let placed = match d.lathe.as_ref() {
+        Some(l) => camcraft_app::tool_body_lathe_view::preview(&d.facets, &l.place, l.zone()),
+        None => camcraft_app::tool_body_view::preview(&d.facets, d.axis, d.offset),
+    };
+    !placed.is_ok_and(|p| landed.is_some_and(|b| b.facets == p.facets))
 }
 
 /// The holder draft is what the document held: the same reference, or the same

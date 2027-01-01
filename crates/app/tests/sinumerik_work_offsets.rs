@@ -56,7 +56,14 @@ fn opening_words(program: &str) -> Vec<String> {
 #[test]
 fn sinumerik_posts_offsets_one_to_six_as_their_settable_frames() {
     let out = engine::run(SINUMERIK, &Value::Null, &stream(&["G54", "G55", "G56", "G57", "G58", "G59"])).expect("posts");
-    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    // #10000: 840D has no machine safe-Z lift at a work-offset change, so each
+    // transition between offsets warns with "One file per setup" only.
+    assert_eq!(out.warnings.len(), 5, "{:?}", out.warnings);
+    assert!(
+        out.warnings.iter().all(|w| w.contains("work offset changed from") && w.contains("One file per setup") && !w.contains("safe_retract")),
+        "{:?}",
+        out.warnings
+    );
     assert_eq!(opening_words(&out.program), ["G54", "G55", "G56", "G57", "G505", "G506"], "{}", out.program);
     assert!(
         !out.program.lines().any(|l| l.split_whitespace().any(|w| w == "G58" || w == "G59")),

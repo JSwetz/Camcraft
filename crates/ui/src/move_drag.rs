@@ -88,7 +88,7 @@ fn draggable(state: &State) -> Option<TransformTarget> {
 pub(crate) fn aspect(state: &State) -> Option<f64> {
     let ([x0, y0], [x1, y1]) = state.viewport_rect;
     let (w, h) = (f64::from(x1 - x0), f64::from(y1 - y0));
-    (w > 1.0 && h > 1.0).then(|| w / h)
+    (w > 1.0 && h > 1.0).then_some(w / h)
 }
 
 /// Logical px of the viewport per mm at `at`, measured along the camera's

@@ -6,7 +6,7 @@
 //! until it is closed or replaced. The import's result comes through a
 //! channel the test holds, so no frame races a real importer.
 //!
-//! Gate map: covers ui::egui_app::view_notices, ui::egui_app::import_failure, ui::state.
+//! Gate map: covers ui::egui_app::view_notices, ui::egui_app::import_failure, ui::state, ui::origin_notice.
 //! Provenance: our own tests over our own UI; no HSMWorks material.
 
 use std::sync::mpsc;
@@ -15,11 +15,12 @@ use camcraft_app::commands::CommandError;
 
 use std::sync::atomic::Ordering;
 
-use super::super::view_notices::{CANCEL, CANCEL_IMPORT, STATUS_CHARS, STATUS_SECONDS};
+use super::super::view_notices::{CANCEL, CANCEL_IMPORT, ORIGIN_CLOSE, STATUS_CHARS, STATUS_SECONDS};
 use super::structural::painted;
 use super::*;
 use egui_kittest::kittest::NodeT;
 
+mod import_line;
 mod step_refusal;
 
 fn import_row(h: &Harness<'static, ShellUi>) -> Option<String> {
@@ -192,18 +193,27 @@ fn a_status_is_cut_at_its_limit_and_not_before() {
     assert!(shows(&h, &cut), "one more character is cut at the limit");
 }
 
+/// #10067: an import that runs for 2 seconds writes its elapsed text at each
+/// poll. It wrote it over a refusal too.
 #[test]
 fn an_ordinary_status_waits_behind_a_running_import_and_a_refusal_does_not() {
-    let mut h = shell_harness();
-    h.run();
-    let (_tx, rx) = mpsc::channel();
-    let _flags = h.state_mut().state.import_with_for_test(std::path::PathBuf::from("bracket.step"), rx);
-    *h.state_mut().state.status = "saved part.camproj".to_owned();
-    h.run_steps(2);
-    assert!(!shows(&h, "saved part.camproj"), "the progress row speaks while the import runs");
-    *h.state_mut().state.status = "cannot add an operation: no tool".to_owned();
-    h.run_steps(2);
-    assert!(shows(&h, "cannot add an operation: no tool"), "a refusal shows during an import");
+    for (at, aged) in [("at its start", false), ("after 2 seconds", true)] {
+        let mut h = shell_harness();
+        h.run();
+        let (_tx, rx) = mpsc::channel();
+        let _flags = h.state_mut().state.import_with_for_test(std::path::PathBuf::from("bracket.step"), rx);
+        if aged {
+            h.state_mut().state.age_import_for_test();
+        }
+        *h.state_mut().state.status = "saved part.camproj".to_owned();
+        h.run_steps(2);
+        assert!(!shows(&h, "saved part.camproj"), "{at}: the progress row speaks while the import runs");
+        let refusal = "cannot add an operation: no tool";
+        *h.state_mut().state.status = refusal.to_owned();
+        h.run_steps(2);
+        assert!(shows(&h, refusal), "{at}: a refusal shows during an import, not {:?}", *h.state().state.status);
+        assert_eq!(import_row(&h).as_deref(), Some("Importing bracket.step"), "{at}: the row still names the file");
+    }
 }
 
 #[test]
@@ -315,4 +325,60 @@ fn the_same_words_written_twice_with_a_drop_between_show_again() {
     *h.state_mut().state.status = said.to_owned();
     h.run_steps(2);
     assert!(shows(&h, said), "a second write of the same words is a new message");
+}
+
+/// #8281 r5: the origin notice is its own toast. It outlives the status
+/// toast's lifetime and later writes of the status (an agent's next call),
+/// goes only by its close, and a new move shows again after a close.
+#[test]
+fn the_origin_notice_stays_until_it_is_closed() {
+    let mut h = shell_harness();
+    h.run();
+    let told = "G54 moved with the stock from X-2.000 Y-2.000 Z32.000 to X-10.000 Y-10.000 Z38.000";
+    *h.state_mut().state.status = format!("agent: set_stock; {told}");
+    h.state_mut().state.origin_notice.tell(&[told.to_owned()]);
+    h.run_steps(2);
+    assert!(shows(&h, told), "the notice shows its words on their own");
+    *h.state_mut().state.status = "agent: get_job".to_owned();
+    h.run_steps(past());
+    assert!(!shows(&h, "agent: get_job"), "the status toast went by itself");
+    assert!(shows(&h, told), "the origin notice does not go by itself");
+    let (_, spot) = solidcraft_ui_registry::handles(ORIGIN_CLOSE).into_iter().next().expect("the notice's close");
+    let close = h.query_all_by_role(egui::accesskit::Role::Button).find(|n| n.rect().contains(spot)).expect("the close button");
+    close.click();
+    h.run_steps(2);
+    assert!(!shows(&h, told), "its close ends it");
+    h.state_mut().state.origin_notice.tell(&[told.to_owned()]);
+    h.run_steps(2);
+    assert!(shows(&h, told), "the same move told again shows again");
+}
+
+/// #8281 r6 (the pre-review's U14): the toast remembers a closed notice by
+/// its serial, under one id for the whole app, and each document (tab)
+/// has its own notice. Another document's first move (a fresh notice,
+/// told once) still shows after the first document's notice was closed,
+/// and switching back to the first does not show its closed notice again.
+#[test]
+fn a_closed_notice_does_not_hide_another_documents_notice() {
+    let mut h = shell_harness();
+    h.run();
+    let a = "G54 moved with the stock from X0.000 Y0.000 Z0.000 to X1.000 Y0.000 Z0.000";
+    h.state_mut().state.origin_notice.tell(&[a.to_owned()]);
+    h.run_steps(2);
+    assert!(shows(&h, a), "the first document's notice shows");
+    let (_, spot) = solidcraft_ui_registry::handles(ORIGIN_CLOSE).into_iter().next().expect("the notice's close");
+    let close = h.query_all_by_role(egui::accesskit::Role::Button).find(|n| n.rect().contains(spot)).expect("the close button");
+    close.click();
+    h.run_steps(2);
+    assert!(!shows(&h, a), "its close ends it");
+    // Another document's own notice (File > New installs a fresh State).
+    let b = "G55 moved with the stock from X5.000 Y0.000 Z0.000 to X9.000 Y0.000 Z0.000";
+    let first = std::mem::take(&mut h.state_mut().state.origin_notice);
+    h.state_mut().state.origin_notice.tell(&[b.to_owned()]);
+    h.run_steps(2);
+    assert!(shows(&h, b), "another document's first move shows after the first document's close");
+    // Back on the first document: its notice stays closed.
+    h.state_mut().state.origin_notice = first;
+    h.run_steps(2);
+    assert!(!shows(&h, a) && !shows(&h, b), "the closed notice stays closed on its own tab");
 }

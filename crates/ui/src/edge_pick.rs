@@ -20,7 +20,7 @@ use crate::state::{CommandKind, State};
 /// loop of a double-click takes the place of its first click's step, so
 /// one undo takes it back (#5890).
 pub fn queue_edge_pick(state: &mut State, pick: GeoSel, mods: Mods) {
-    if state.op_ui.name.is_empty() || state.boundary_pick.is_some() {
+    if state.open_operation().is_none() || state.boundary_pick.is_some() {
         queue_feature_pick(state, pick, mods.command || mods.shift);
         return;
     }

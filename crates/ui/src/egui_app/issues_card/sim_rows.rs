@@ -72,6 +72,11 @@ pub(crate) fn held_operation(state: &State) -> Option<String> {
     clause(state).filter(|sim| sim.problem.is_some()).and_then(|sim| sim.operation.clone())
 }
 
+/// Whether a row of the stock simulation says the reason `why`.
+pub(super) fn says(state: &State, why: &str) -> bool {
+    clause(state).is_some_and(|sim| [&sim.problem, &sim.not_judged].into_iter().flatten().any(|line| line.contains(why)))
+}
+
 /// The rows of one clause: the gate's refusal fails, a line the sim did
 /// not judge is a note (said once, where the refusal does not already say it).
 /// `taken` are the carry reasons that the stock row of a setup (#6300,
@@ -167,6 +172,7 @@ mod tests {
         assert_eq!(note.len(), 1, "{note:?}");
         assert_eq!(note[0].level, Level::Note);
         assert_eq!(note[0].cause, posting::NO_PART);
+        assert!(!note[0].say.stops, "a missing part is a note, it stops no post: {note:?}");
     }
 
     /// #8772: a refusal that already quotes the sim line names the missing

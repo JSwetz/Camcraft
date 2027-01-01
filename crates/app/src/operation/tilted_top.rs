@@ -57,7 +57,7 @@ pub(super) fn exact_stock<'a>(
     stock_facets.or_else(|| src_is_stock.then_some(material_facets))
 }
 
-fn facet_bounds(facets: &[Triangle]) -> Option<(Point3, Point3)> {
+pub(super) fn facet_bounds(facets: &[Triangle]) -> Option<(Point3, Point3)> {
     let first = facets.first()?.a;
     let (mut lo, mut hi) = (first, first);
     for t in facets {

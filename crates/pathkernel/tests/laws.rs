@@ -26,6 +26,8 @@ mod branch_order;
 mod common;
 #[path = "laws/contour_blend.rs"]
 mod contour_blend;
+#[path = "laws/contour_blend_walls.rs"]
+mod contour_blend_walls;
 #[path = "laws/contour_entry.rs"]
 mod contour_entry;
 #[path = "laws/contour_recipe.rs"]

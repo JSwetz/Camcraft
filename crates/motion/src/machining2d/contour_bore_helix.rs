@@ -339,7 +339,7 @@ fn ring_orbit(done: &[Move], ring_spans: &[(usize, std::ops::Range<usize>)], rin
 /// The drop of one turn of the last helix that landed over `z` on the orbit
 /// about `c` through `d` (#9163): the slope of the floor that the next helix
 /// on this orbit meets. `None` where no level above flew the orbit.
-fn floor_drop(done: &[Move], prior: &[Move], d: Point2, c: Point2, z: f64) -> Option<f64> {
+pub(super) fn floor_drop(done: &[Move], prior: &[Move], d: Point2, c: Point2, z: f64) -> Option<f64> {
     let lands = |m: &&Move| {
         m.kind == MoveKind::Feed
             && m.to.z < m.from.z

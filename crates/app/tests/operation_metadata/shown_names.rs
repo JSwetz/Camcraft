@@ -153,6 +153,22 @@ fn a_file_with_two_rows_of_one_name_opens_with_a_note() {
         }
         assert_one_name_each(&world, "after the repair");
     }
+
+    // A pause is a row too: a label equal to its key is dropped, with one note.
+    let (world, mut history) = seed();
+    add(&world, &mut history, "Face1");
+    let pause = AddProgramEntry::new(&world, AfterOperation::ProgramStop, None).expect("pause");
+    let key = pause.name().to_owned();
+    history.execute(&world, pause);
+    let mut file: serde_json::Value = serde_json::from_str(&project::save_text(&world).expect("save")).expect("JSON");
+    let row = file["entities"].as_array_mut().expect("rows").iter_mut().find(|e| e["name"] == "Face1").expect("row");
+    row["operation"]["label"] = serde_json::json!(key);
+    let world = new_world();
+    let notes = project::open_noted(&world, &file.to_string()).expect("the file opens");
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].contains(&format!("'Face1' had the name '{key}'")), "{notes:?}");
+    assert_eq!(label(&world, "Face1"), "Face1", "Face1 shows its key");
+    assert_one_name_each(&world, "after the pause repair");
 }
 
 #[test]

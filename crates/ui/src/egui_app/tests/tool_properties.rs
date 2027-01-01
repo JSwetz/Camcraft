@@ -36,9 +36,9 @@ fn props_spins(h: &Harness<'static, ShellUi>) -> usize {
 #[test]
 fn browser_library_door_opens_the_window_and_tool_selection_focuses_properties() {
     let mut h = shell_harness();
-    h.get_by_label("View").click();
+    h.get_by_label("Library menu").click();
     h.run_steps(2);
-    h.get_by_label("Tool library…").click();
+    h.get_by_label("Tools…").click();
     h.run_steps(3);
     assert!(h.query_by_label(crate::egui_app::tool_library_dialog::item_actions::IMPORT).is_some(), "the browser door opens the catalog");
     select_tool(&mut h);
@@ -129,7 +129,7 @@ fn tools_ribbon_opens_the_tool_library_window_without_retargeting_properties() {
     let mut h = shell_harness();
     h.run_steps(2);
     let before = h.state().state.ui_target.clone();
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(3);
     assert_eq!(h.state().state.ui_target, before, "opening the catalog preserves the Properties subject");
     assert!(painted(&h).iter().any(|(t, _)| t == "Tool library"), "the window's title is painted");
@@ -140,7 +140,7 @@ fn tools_ribbon_opens_the_tool_library_window_without_retargeting_properties() {
     // #3892: the library is its own window now, not a dock tab.
     assert!(h.query_all_by_role(egui::accesskit::Role::Window).any(|n| n.accesskit_node().label().as_deref() == Some("Tool library")), "the library opens its own window");
     assert!(!h.state().dock.is_open(&Tab::Tools), "the dock gets no Tool library tab");
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(3);
     assert!(h.state().state.tool_library.is_some(), "the second click does not close the window");
     assert_eq!(h.state().state.ui_target, before);

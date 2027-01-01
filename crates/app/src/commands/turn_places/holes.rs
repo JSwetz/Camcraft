@@ -4,14 +4,19 @@
 use flecs_ecs::prelude::World;
 
 use super::bodies;
+use super::lost::Lost;
 use super::{Location, OpParams, Operation, Point2, Point3, transform_point, vertical};
 use crate::drilling::{CrossHole, Hole};
+use crate::operation::SrcRef;
 use crate::{model, operation, setup, setup_align};
 
 /// Persist with the other operation review notes. A new turn with no
 /// provable match is a refusal, not an operator-confirmable migration.
 pub const REPICK: &str = "the places were given before the part was turned: pick them again";
 pub const CHECK: &str = "an older version saved this file, and it did not turn the saved places with the part: check the places or pick them again";
+
+/// An operation got another source, and its list is of the one before.
+pub const ELSEWHERE: &str = "the holes of this operation are not on its new Source: use \"Detect holes\" or pick them there, or check them and confirm the review";
 
 pub(crate) fn held(notes: &[String]) -> bool {
     notes.iter().any(|s| s == REPICK)
@@ -43,6 +48,22 @@ fn on_axis(a: &CrossHole, b: &CrossHole) -> bool {
 pub(super) struct Recognised(pub(super) Vec<Hole>, pub(super) Vec<CrossHole>);
 
 impl Recognised {
+    /// The holes as they lay before the part moved by `delta`, for the places of
+    /// a page: they are read where the part lies now, and only when it moved.
+    pub(super) fn before(world: &World, op: &Operation, page: &OpParams, delta: Location) -> Self {
+        let Self(mut holes, mut cross) = Self::of(world, &Operation { params: page.clone(), ..op.clone() });
+        let back = setup_align::inverse(delta);
+        for h in &mut holes {
+            let p = transform_point(Point3::new(h.xy.x, h.xy.y, 0.0), back.pos, back.rot);
+            h.xy = Point2::new(p.x, p.y);
+        }
+        for h in &mut cross {
+            h.origin = transform_point(h.origin, back.pos, back.rot);
+            h.dir = crate::geometry::quat_rotate_point(back.rot, h.dir);
+        }
+        Self(holes, cross)
+    }
+
     pub(super) fn of(world: &World, op: &Operation) -> Self {
         let setup = op.setup.as_deref();
         let cross = if directed(&op.params).is_empty() { Vec::new() } else {
@@ -70,6 +91,18 @@ impl Recognised {
             }
         }
         Self(places, cross)
+    }
+
+    /// The same for the bodies `names`, all together. An empty name: the source.
+    pub(super) fn on(world: &World, op: &Operation, names: &[String], page: &OpParams, delta: Location) -> Self {
+        let mut all = Self::default();
+        for name in names {
+            let src = if name.is_empty() { op.src.clone() } else { SrcRef::Entity(name.clone()) };
+            let one = Self::before(world, &Operation { src, ..op.clone() }, page, delta);
+            all.0.extend(one.0);
+            all.1.extend(one.1);
+        }
+        all
     }
 
     fn at(&self, h: &Hole) -> Option<&Hole> {
@@ -136,6 +169,17 @@ impl Recognised {
     }
 }
 
+/// A hole of a page that the stored operation has too gets the same numbers: a
+/// hair between two carries is no new pick for [`Review::edit`].
+pub(super) fn onto_stored(page: &mut OpParams, stored: &OpParams) {
+    let (OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. }) = page else { return };
+    for h in holes {
+        if let Some(s) = list(stored).iter().find(|s| (s.xy.x - h.xy.x).hypot(s.xy.y - h.xy.y) <= 1e-6) {
+            h.xy = s.xy;
+        }
+    }
+}
+
 pub(super) fn stated(params: &OpParams) -> bool {
     !list(params).is_empty() || !directed(params).is_empty()
 }
@@ -160,7 +204,7 @@ fn on_moved_part(world: &World, op: &Operation) -> Vec<String> {
     if !stated(&op.params) || !super::source_profiles(world, &op.src).is_empty() {
         return Vec::new();
     }
-    let names = bodies::can_cut(world, op);
+    let names = bodies::can_cut(world, op, bodies::Stocks::Own);
     let moved = |n: &String| {
         let e = model::find_by_name(world, n).filter(|e| model::is_model(world, e));
         e.and_then(|e| model::transform_of(world, &e)).is_some_and(|at| at != Location::default())
@@ -179,10 +223,66 @@ fn same_hole(a: &Hole, b: &Hole) -> bool {
 fn on_its_holes(world: &World, op: &Operation) -> bool {
     let parts = on_moved_part(world, op);
     parts.is_empty() || parts.into_iter().any(|part| {
-        let of_part = Operation { src: crate::operation::SrcRef::Entity(part), ..op.clone() };
+        let of_part = Operation { src: SrcRef::Entity(part), ..op.clone() };
         let found = Recognised::of(world, &of_part);
         found.matches(&op.params) && list(&op.params).iter().all(|h| found.at(h).is_some_and(|m| same_hole(m, h)))
     })
+}
+
+/// How exact the recognition of a hole is, mm (the fit of `drilling`): a mesh and
+/// a STEP model of one part differ by less.
+const FIT: f64 = 0.02;
+
+/// Whether each hole of the operation is on a body that its source names: there
+/// is a hole with its axis there, as near as the recognition is exact, and one
+/// step of it has the radius of the list. A thread states its own radius beside
+/// the bore. A list on a DXF profile, or on a stock without a body, is not judged.
+pub(super) fn on_its_source(world: &World, op: &Operation) -> bool {
+    let parts = bodies::can_cut(world, op, bodies::Stocks::Own);
+    if !stated(&op.params) || parts.is_empty() || !super::source_profiles(world, &op.src).is_empty() {
+        return true;
+    }
+    let play = if let OpParams::Thread { pitch, .. } = &op.params { pitch.unwrap_or(1.0) } else { FIT };
+    let (mut steps, mut radial) = (Vec::new(), Vec::new());
+    for part in parts {
+        let of = Operation { src: SrcRef::Entity(part), ..op.clone() };
+        let found = Recognised::of(world, &of);
+        let rings = operation::counterbores_of(world, op.setup.as_deref(), &of.src).unwrap_or_default();
+        steps.extend(found.0.iter().map(|h| (h.xy, h.radius)).chain(rings.iter().map(|c| (c.xy, c.radius))));
+        radial.extend(found.1);
+    }
+    let near = |a: f64, b: f64| (a - b).abs() <= FIT;
+    list(&op.params).iter().all(|h| steps.iter().any(|(xy, r)| (xy.x - h.xy.x).hypot(xy.y - h.xy.y) <= FIT && (r - h.radius).abs() <= play))
+        && directed(&op.params).iter().all(|h| radial.iter().any(|m| {
+            let (u, v) = (m.origin, h.origin);
+            near(u.x, v.x) && near(u.y, v.y) && near(u.z, v.z) && near(m.radius, h.radius) && near(m.floor_d, h.floor_d)
+                && (m.dir.x * h.dir.x + m.dir.y * h.dir.y + m.dir.z * h.dir.z) > 1.0 - 1e-6
+        }))
+}
+
+/// The bodies that have the holes of the list, each one read by its own move.
+/// `None`: a hole is on none of them.
+pub(super) fn owners(world: &World, op: &Operation, page: &OpParams, steps: &[(String, Location)]) -> Option<Vec<String>> {
+    if !stated(page) {
+        return Some(Vec::new());
+    }
+    let found: Vec<_> = steps.iter().map(|(n, d)| (n, Recognised::on(world, op, std::slice::from_ref(n), page, *d))).collect();
+    let mut all = Vec::new();
+    let mut add = |has: &dyn Fn(&Recognised) -> bool| {
+        let before = all.len();
+        all.extend(found.iter().filter(|(_, f)| has(f)).map(|(n, _)| (*n).clone()));
+        all.len() > before
+    };
+    let whole = list(page).iter().all(|h| add(&|f| f.at(h).is_some())) && directed(page).iter().all(|h| add(&|f| f.1.iter().any(|m| on_axis(m, h))));
+    whole.then_some(all)
+}
+
+/// Whether the lists have other hole axes: another depth or order is no new pick.
+pub(super) fn other_axes(a: &OpParams, b: &OpParams) -> bool {
+    let near = |a: &Hole, b: &Hole| (a.xy.x - b.xy.x).hypot(a.xy.y - b.xy.y) <= 1e-6;
+    let within = |a: &OpParams, b: &OpParams| list(a).iter().all(|h| list(b).iter().any(|m| near(h, m)))
+        && directed(a).iter().all(|h| directed(b).iter().any(|m| on_axis(h, m)));
+    !within(a, b) || !within(b, a)
 }
 
 /// No previous alignment survives in an older file, and a list can name a
@@ -209,44 +309,65 @@ pub(crate) fn check_loaded(world: &World, followed: &std::collections::HashSet<S
     super::pattern::check_loaded(world, followed, &left_behind);
 }
 
-/// Only a replacement list, including clearing the list, can repair a
-/// hard refusal. A feed edit or confirmation must never repair it.
+/// The review notes of an operation before and after an edit of its list or of
+/// its source; none when the edit changes no note.
 #[derive(Default)]
-pub(crate) struct Review(Option<Vec<String>>);
+pub(crate) struct Review(Option<(Vec<String>, Vec<String>)>);
 
 impl Review {
-    pub(crate) fn edit(world: &World, name: &str, prev: &Operation, next: &Operation) -> Self {
+    pub(crate) fn edit(world: &World, name: &str, prev: &Operation, next: &Operation, lost: Lost) -> Self {
+        let Some(e) = model::find_by_name(world, name) else { return Self::default() };
+        let before = model::operation_meta_of(world, &e).needs_review;
+        let mut after = before.clone();
+        if before.iter().any(|s| s == REPICK || s == CHECK) && Self::picked_again(world, &before, prev, next) {
+            after.retain(|s| s != CHECK && s != REPICK);
+        }
+        // Another source, also one that an agent gives: the list stays as it
+        // is on the page, and the post waits until it is on that source.
+        let waits = before.iter().any(|s| s == ELSEWHERE);
+        if prev.src != next.src || waits {
+            let on = on_its_source(world, next);
+            if on {
+                after.retain(|s| s != ELSEWHERE);
+            } else if !waits {
+                after.insert(0, ELSEWHERE.to_owned());
+            }
+        }
+        // Only the same thing answers a lost one.
+        let again: Vec<_> = Lost::again(&prev.params, &next.params).notes().collect();
+        after.retain(|s| !again.contains(&s.as_str()));
+        for note in lost.notes().filter(|n| !before.iter().any(|s| s == n)) {
+            after.insert(0, note.to_owned());
+        }
+        Self((after != before).then_some((before, after)))
+    }
+
+    /// Only a replacement list, including clearing the list, can repair a
+    /// hard refusal. A feed edit or confirmation must never repair it.
+    fn picked_again(world: &World, notes: &[String], prev: &Operation, next: &Operation) -> bool {
         let (old, new) = (list(&prev.params), list(&next.params));
         if old == new && directed(&prev.params) == directed(&next.params) {
-            return Self::default();
-        }
-        let Some(e) = model::find_by_name(world, name) else { return Self::default() };
-        let notes = model::operation_meta_of(world, &e).needs_review;
-        if !notes.iter().any(|s| s == REPICK || s == CHECK) {
-            return Self::default();
+            return false;
         }
         // Reordering a list or editing a depth does not pick places again.
         // This matters if a turn brought other holes under the old XY.
         let found = Recognised::of(world, next);
-        if !found.matches(&next.params) {
-            return Self::default();
-        }
-        if held(&notes) && found.matches(&prev.params)
-            && (new.iter().any(|n| old.iter().any(|o| o.xy == n.xy))
-                || directed(&next.params).iter().any(|n| directed(&prev.params).iter().any(|o| on_axis(n, o))))
-        {
-            return Self::default();
-        }
-        Self(Some(notes))
+        found.matches(&next.params)
+            && !(held(notes) && found.matches(&prev.params)
+                && (new.iter().any(|n| old.iter().any(|o| o.xy == n.xy))
+                    || directed(&next.params).iter().any(|n| directed(&prev.params).iter().any(|o| on_axis(n, o)))))
+    }
+
+    /// The note that the edit adds, if it adds one.
+    pub(crate) fn asks(&self) -> Option<&str> {
+        let (before, after) = self.0.as_ref()?;
+        after.iter().find(|s| !before.contains(s)).map(String::as_str)
     }
 
     pub(crate) fn write(&self, world: &World, e: &flecs_ecs::prelude::Entity, forward: bool) {
-        if let Some(notes) = &self.0 {
+        if let Some((before, after)) = &self.0 {
             let mut meta = model::operation_meta_of(world, e);
-            meta.needs_review.clone_from(notes);
-            if forward {
-                meta.needs_review.retain(|s| s != CHECK && s != REPICK);
-            }
+            meta.needs_review.clone_from(if forward { after } else { before });
             e.entity_view(world).set(meta);
         }
     }

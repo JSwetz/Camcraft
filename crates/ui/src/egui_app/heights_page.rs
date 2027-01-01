@@ -246,7 +246,7 @@ pub(super) fn set_reference(h: &mut Height, idx: usize, bottom: bool) {
 
 /// Where the read-only work-offset row points the user (#329).
 pub(crate) const SETUP_OFFSET_HINT: &str =
-    "program zero is the setup's WCS: its work offset (named by the setup's post) is set on the WCS page or the Setups page";
+    "program zero is the setup's WCS: its work offset (named by the setup's post) is set in the Work zero group of the setup's page";
 
 /// The read-only work-offset row's text: the setup's resolved word, and
 /// where it is set.
@@ -335,13 +335,12 @@ pub(super) use radial::{radial_row, radial_rows};
 mod offset_hint_tests {
     use super::SETUP_OFFSET_HINT;
 
-    /// #876: the hint names the two pages that really draw the work-offset
-    /// dropdown (the WCS page, #343, and the Setups page), and uses plain
+    /// #876: the hint names the place that really draws the work-offset
+    /// dropdown (the Work zero group of the Setup home), and uses plain
     /// words - no RS-274 "word" or "G-word" jargon.
     #[test]
     fn offset_hint_names_the_real_pages_in_plain_words() {
-        assert!(SETUP_OFFSET_HINT.contains("WCS page"), "{SETUP_OFFSET_HINT}");
-        assert!(SETUP_OFFSET_HINT.contains("Setups page"), "{SETUP_OFFSET_HINT}");
+        assert!(SETUP_OFFSET_HINT.contains("Work zero group"), "{SETUP_OFFSET_HINT}");
         assert!(SETUP_OFFSET_HINT.contains("work offset (named by the setup's post)"), "{SETUP_OFFSET_HINT}");
         // #931: the post names the offsets - no fixed G54-G59 range.
         assert!(!SETUP_OFFSET_HINT.contains("G54"), "{SETUP_OFFSET_HINT}");

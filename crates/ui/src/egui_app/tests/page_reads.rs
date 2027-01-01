@@ -35,7 +35,7 @@ fn no_suggestion_stands_beside_a_tool_that_is_not_applied() {
     h.run_steps(3);
     assert!(h.state().state.has_page_edits());
     assert!(h.query_by_label_contains("the page has edits that are not applied").is_some());
-    assert!(h.query_by_label("Suggested spindle speed").is_none() && h.query_by_label("Suggested feed").is_none());
+    assert!(h.query_by_label("Suggested speed").is_none() && h.query_by_label("Suggested feed").is_none());
 }
 
 /// The recipe has the numbers of the page.
@@ -86,7 +86,7 @@ fn every_named_height_has_its_row() {
             match &mut st.op_ui.params {
                 OpParams::Pocket { retract_z, .. } | OpParams::Adaptive2D { retract_z, .. } | OpParams::Offset2D { retract_z, .. }
                 | OpParams::Trace { retract_z, .. } | OpParams::Chamfer2D { retract_z, .. } | OpParams::Circular { retract_z, .. }
-                | OpParams::Bore { retract_z, .. } => *retract_z = hop,
+                | OpParams::Bore { retract_z, .. } | OpParams::Slot { retract_z, .. } => *retract_z = hop,
                 OpParams::Face { top_z, stepdown, .. } => (*top_z, *stepdown) = (hop, Some(1.0)),
                 _ => {}
             }
@@ -98,7 +98,7 @@ fn every_named_height_has_its_row() {
             found += 1;
         }
     }
-    assert_eq!(found, 75, "the pairs of a kind and a height that a refusal or a finding names");
+    assert_eq!(found, 76, "the pairs of a kind and a height that a refusal or a finding names");
 }
 
 /// The inch number that the field showed first is the stored number
@@ -128,7 +128,6 @@ fn escape_of_an_open_search_or_list_leaves_the_edits_of_the_page() {
         let mut h = shell_harness();
         show(&mut h, SEC_PASSES);
         type_and_enter(&mut h, "0.7");
-        h.state_mut().state.session_prefs.library.show_machine_type = true;
         h.run_steps(2);
         let view = &mut h.state_mut().state.ribbon_view;
         if search { view.open_search() } else { view.mode_open = true }

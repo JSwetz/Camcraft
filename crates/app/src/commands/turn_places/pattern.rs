@@ -56,6 +56,15 @@ pub(crate) fn folders(world: &World, setup: Option<&str>, delta: Location) -> Fo
     rows.filter_map(|(key, e)| pattern_of(world, &e).map(|def| (key, def))).map(turned).collect()
 }
 
+/// #8636: each folder of each setup, as after a turn of a part. A new
+/// version of a part can hold its shape turned, and a turn cannot be read
+/// safely from a new mesh, so each new shape asks. An operation can be out of
+/// the folder then, so the folder remembers it, whatever its members are.
+pub(crate) fn each(world: &World) -> Folders {
+    let rows = sequence(world).into_iter().filter_map(|(key, e)| pattern_of(world, &e).map(|def| (key, def)));
+    rows.map(turned).collect()
+}
+
 fn turned((key, before): (String, PatternDef)) -> (String, PatternDef, PatternDef) {
     let after = PatternDef { turn: Some(PatternTurn::default()), ..before.clone() };
     (key, before, after)
@@ -200,13 +209,15 @@ pub(crate) fn checked(world: &World, folder: &Entity) -> bool {
 /// or a plate that CamCraft made and that no operation cuts turns under no
 /// pattern folder, so it is no part of one. Each other body can be the part,
 /// with a tag or without one. A load has no stock in flight, so the cut reads
-/// the stocks the body can be the part of (`bodies::stocks_of`), as the live
-/// turn's own check of a fixture does.
-fn turned_exempt(world: &World, name: &str, e: &Entity) -> bool {
+/// the stocks the body can be the part of (`castings::stocks_of`), as the live
+/// turn's own check of a fixture does. A new version (#8636) asks here too: its
+/// stock copies are among those stocks, and a later setup can cut one of them.
+pub(crate) fn turned_exempt(world: &World, name: &str, e: &Entity) -> bool {
     if !(model::is_fixture(world, e) && bodies::is_workholding(world, name)) {
         return false;
     }
-    let stocks = bodies::stocks_of(world, name);
+    // Each stock is a solid against the body: only an operation asks for them.
+    let stocks = std::cell::LazyCell::new(|| super::castings::stocks_of(world, name, super::in_block::Moved::Nothing));
     !setup::operation_order(world)
         .iter()
         .filter_map(|(_, op)| model::operation_of(world, op))

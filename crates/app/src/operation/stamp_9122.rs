@@ -105,6 +105,13 @@ mod tests {
         }
         mill.stamp = old_stamp(&world, &mill, "Mill");
         e.entity_view(&world).set(mill);
+        // #10070: the drill of the pair reads the depth of the thread. Its own
+        // path is current here, so that only the thread holds the post.
+        let (drill, mut open) = (model::find_by_name(&world, "Open").expect("the op"), op(&world, "Open"));
+        assert_eq!(status_of(&world, &drill), OpStatus::Stale, "the thread of the pair got shorter");
+        open.stamp = op_stamp(&world, &open, "Open");
+        drill.entity_view(&world).set(open);
+        assert_eq!(status_of(&world, &drill), OpStatus::Ok);
         assert_eq!(status_of(&world, &e), OpStatus::Stale, "the old cache reads stale");
         let err = crate::posting::post_setup_unwritten(&world).map(|_| ()).expect_err("a stale cache never posts");
         assert!(err.contains("Mill: inputs moved since generation"), "{err}");

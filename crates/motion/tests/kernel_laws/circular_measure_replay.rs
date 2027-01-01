@@ -175,12 +175,14 @@ pub(super) fn replay(all: &[Piece], segs: &[Seg], j: &Job, r: &mut Report) {
             }
             let (top, mut short, mut took) = (a[2].max(b[2]).min(if l < 1e-9 { z } else { f64::INFINITY }), false, 0.0f64);
             let mut bite = 0.0f64;
+            // No stock stands under its bottom: a cut there takes nothing.
+            let low = top.max(j.bottom);
             g.near(a, b, j.r, |h, d| {
-                if *h > top {
+                if *h > low {
                     short |= *h > top + flute + 1e-6;
-                    bite = if d < j.r - 0.02 { bite.max(*h - top) } else { bite };
-                    took += *h - top;
-                    *h = top;
+                    bite = if d < j.r - 0.02 { bite.max(*h - low) } else { bite };
+                    took += *h - low;
+                    *h = if top <= j.bottom { f64::NEG_INFINITY } else { top };
                 }
             });
             r.flute_short += usize::from(short);

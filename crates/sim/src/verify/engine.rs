@@ -5,7 +5,7 @@ use super::laws::{bands_vs_fixtures, rapids_vs_fixtures_spindle};
 use super::axis_door::axis_door;
 use super::rest::Rest;
 use super::types::Mode;
-use super::{crossing, finish, rapids, reach, section};
+use super::{crossing, finish, rapids, reach, section, true_top};
 
 use crate::cl::Toolpath;
 use crate::stock_sim::Columns;
@@ -67,6 +67,10 @@ pub fn verify_bodies_with_prior<'a>(
     // The plane-section cache and rest-material surface shared by laws
     // (b), (c), (c3) and (d) - [`Rest`].
     let rest = Rest::new(path, cx, chord_tol, bodies);
+    // #9921: laws (c), (c4) and (c5) read a round bar that lies at its true top.
+    let raised = true_top::raised(cx);
+    let raised_rest = raised.as_ref().map(|high| Rest::new(path, high, chord_tol, bodies));
+    let (feed_cx, feed_rest) = raised.as_ref().zip(raised_rest.as_ref()).unwrap_or((cx, &rest));
 
     // (b) Gouge, then (b2) the solid law, with the op's real tip
     // (M13.7) - [`section`].
@@ -100,15 +104,21 @@ pub fn verify_bodies_with_prior<'a>(
     // Keep this law's warnings separate: a prior height field cannot
     // acquit the solid or undercut laws' shank collisions.
     // On an upright, non-turning, non-rotary, non-cycle path whose wider bands
-    // dip below `cx.stock_top_z`, pass `global_prior_top + z_tol` (read from
+    // dip below the stock top, pass `global_prior_top + z_tol` (read from
     // the exact same `prior` grid `acquit_reach_by_prior` uses) so `close_moves`
     // skips the stock-only `hidden_in_annulus` backstop on moves that
     // `acquit_reach_by_prior` unconditionally acquits anyway. `build_discs`
     // and `scan_plane` keep the untouched `cx`.
-    let mut prior_fn = Some(prior);
+    let over_mesh = std::cell::OnceCell::new();
+    let mut prior_fn = Some(|| {
+        let ahead = prior()?;
+        let Some(bar) = true_top::lying(cx) else { return Some(ahead) };
+        let raised = true_top::uncut_to_the_round(bar, &ahead)?;
+        Some(Columns::of_grid(over_mesh.get_or_init(|| raised)))
+    });
     let mut prior_cached: Option<Option<Columns<'_>>> = None;
     let mut acquit_ceiling = None;
-    if !matches!(cx.mode, Mode::Undercut | Mode::Engrave | Mode::Carve | Mode::Radial | Mode::Rotary)
+    if !matches!(cx.mode, Mode::Undercut | Mode::Mark | Mode::Carve | Mode::Radial | Mode::Rotary)
         && path.cycles.is_empty()
         && z_tol.is_finite()
         && z_tol >= 0.0
@@ -125,43 +135,44 @@ pub fn verify_bodies_with_prior<'a>(
         if min_above.is_finite()
             && path.moves.iter().any(|m| {
                 m.kind != crate::cl::MoveKind::Rapid
-                    && (m.arc.is_some() || m.from.z.min(m.to.z) + min_above < cx.stock_top_z)
+                    && (m.arc.is_some() || m.from.z.min(m.to.z) + min_above < feed_cx.stock_top_z)
             })
             && let Some(g) = prior_cached
                 .get_or_insert_with(|| prior_fn.take().and_then(|f| f()))
                 .as_ref()
                 .and_then(|p| p.grid())
                 .and_then(|d| crate::stock_sim::sure_top(d, None))
-            && g + z_tol < cx.stock_top_z
+            && g + z_tol < feed_cx.stock_top_z
         {
             acquit_ceiling = Some(g + z_tol);
         }
     }
     let mut reach_warns = Vec::new();
-    run_law(&rest, &mut reach_warns, |w| {
-        reach::band_reach(path, cx, &rest, chord_tol, acquit_ceiling, w);
+    run_law(feed_rest, &mut reach_warns, |w| {
+        reach::band_reach(path, feed_cx, feed_rest, chord_tol, acquit_ceiling, w);
     });
     // (c4) The bands (c) excuses in the kerf, above the flutes (#5448) -
     // [`super::kerf_reach`]. Its word joins law (c)'s list, so the prior
     // re-read below reads it too; a move another law already named is
     // left to that law.
-    run_law(&rest, &mut reach_warns, |w| {
-        super::kerf_reach::kerf_reach(path, cx, &rest, chord_tol, &warns, w);
+    let kerf_from = reach_warns.len();
+    run_law(feed_rest, &mut reach_warns, |w| {
+        super::kerf_reach::kerf_reach(path, feed_cx, feed_rest, chord_tol, &warns, w);
     });
     if reach_warns.iter().any(|w| matches!(w, Warning::ShankHit { .. }))
         && let Some(prior) = prior_cached.get_or_insert_with(|| prior_fn.take().and_then(|f| f())).as_ref()
     {
-        super::prior::acquit_reach_by_prior(path, cx, bodies, prior, z_tol, &mut reach_warns);
+        super::prior::acquit_reach_by_prior(path, feed_cx, bodies, prior, z_tol, kerf_from, &mut reach_warns);
     }
     // (c5) Open stock under a band wider than the cutter (#9000) -
     // [`super::wide_reach`]: law (c) samples walls only. It reads the
     // program ahead itself, column by column, so it runs after the re-read.
     let mut open_warns = Vec::new();
-    run_law(&rest, &mut open_warns, |w| {
+    run_law(feed_rest, &mut open_warns, |w| {
         super::wide_reach::wide_reach(
             path,
-            cx,
-            &rest,
+            feed_cx,
+            feed_rest,
             chord_tol,
             &[&warns, &reach_warns],
             || prior_cached.get_or_insert_with(|| prior_fn.take().and_then(|f| f())).as_ref(),
@@ -228,7 +239,7 @@ pub fn verify_bodies_with_prior<'a>(
     finish::finish_envelope(path, cx, chord_tol, &mut warns);
 
     // #7677: one refusal per path when any model plane failed to slice.
-    if let Some((at, z_mm)) = rest.failed_slice() {
+    if let Some((at, z_mm)) = rest.failed_slice().or_else(|| feed_rest.failed_slice()) {
         warns.push(Warning::SectionUnjudged { at, z_mm });
     }
 

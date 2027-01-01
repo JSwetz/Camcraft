@@ -31,6 +31,8 @@ const TABLE: &str = r#"[{ "id": "C110", "name": "rough", "gap": 0.04, "wire_diam
 mod prior_splits;
 #[path = "wire_verify/prior_setups.rs"]
 mod prior_setups;
+#[path = "wire_verify/captured_in_opening.rs"]
+mod captured_in_opening;
 
 /// A 40 x 20 outline with 2 mm corners in 3-degree facets, CCW.
 fn outline() -> Vec<(f64, f64)> {
@@ -89,28 +91,28 @@ fn cut(world: &World, h: &mut History, name: &str, side: WireSide, start: Option
     }
 }
 
-/// Done means: a clean die and a clean punch pass, and the slug is
-/// identified for each - the die frees its waste, the punch frees itself.
+/// Done means: a clean die and a clean punch pass, each in its own doc
+/// because both share the 40 x 20 opening (#8510).
 #[test]
 fn a_correct_die_and_a_correct_punch_pass_and_name_the_piece_they_free() {
-    let (world, mut h) = doc(12.0);
-    cut(&world, &mut h, "Die1", WireSide::Die, Some([0.0, 0.0]));
-    cut(&world, &mut h, "Punch1", WireSide::Punch, Some([-25.0, 0.0]));
-    let c = posting::wire_clause(&world);
-    assert!(c.problems.is_empty(), "{:?}", c.problems);
-    let line = c.line.expect("the judged line");
-    assert!(line.starts_with(posting::WIRE_VERDICT), "{line}");
-    let (die, punch) = line.split_once("; Punch1").expect("both judged");
-    assert!(die.contains("Die1 frees") && die.contains("(waste) into the stated capture"), "the die's slug is waste: {line}");
-    assert!(punch.contains("frees") && punch.contains("(the part) into the stated capture"), "the punch drops: {line}");
-    // #3215: the 2 mm fillets are cut as arcs read from the facets, judged
-    // under the model's chord, and the line says so.
-    for cut in [die, punch] {
-        assert!(cut.contains("kerf judged under the model's chord tolerance 0.0060 mm"), "{line}");
+    for (name, side, start, want) in [
+        ("Die1", WireSide::Die, [0.0, 0.0], "(waste) into the stated capture"),
+        ("Punch1", WireSide::Punch, [-25.0, 0.0], "(the part) into the stated capture"),
+    ] {
+        let (world, mut h) = doc(12.0);
+        cut(&world, &mut h, name, side, Some(start));
+        let c = posting::wire_clause(&world);
+        assert!(c.problems.is_empty(), "{name}: {:?}", c.problems);
+        let line = c.line.expect("the judged line");
+        assert!(line.starts_with(posting::WIRE_VERDICT), "{line}");
+        assert!(line.contains(&format!("{name} frees")) && line.contains(want), "{name}: {line}");
+        // #3215: the 2 mm fillets are cut as arcs read from the facets, judged
+        // under the model's chord, and the line says so.
+        assert!(line.contains("kerf judged under the model's chord tolerance 0.0060 mm"), "{line}");
+        let report = posting::verification_report(&world);
+        assert!(report.problems.iter().all(|p| !p.contains("wire")), "{:?}", report.problems);
+        assert!(report.not_judged.is_some_and(|n| n.contains(posting::WIRE_VERDICT)), "said, not silent");
     }
-    let report = posting::verification_report(&world);
-    assert!(report.problems.iter().all(|p| !p.contains("wire")), "{:?}", report.problems);
-    assert!(report.not_judged.is_some_and(|n| n.contains(posting::WIRE_VERDICT)), "said, not silent");
 }
 
 /// Done means: a cut that enters the part blocks the post by name. The

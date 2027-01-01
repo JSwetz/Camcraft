@@ -213,4 +213,7 @@ fn every_inch_width_is_planned_and_a_real_gap_is_still_refused() {
     let rows = [(0.0, -5.0, 85.0), (4.0, -5.0, 85.0)];
     assert!(stock::uncovered(&rows, [0.0, 0.0, 80.0, 4.0], 1.995).is_some_and(|w| w.contains("Y1.995 to Y2.005")));
     assert!(stock::uncovered(&rows, [0.0, 0.0, 80.0, 6.01], 2.0).is_some_and(|w| w.contains("Y6.000 to Y6.010")));
+    // The limit of the tolerance: half a nanometre at the far edge is rounding, two are a gap.
+    assert_eq!(stock::uncovered(&rows, [0.0, 0.0, 80.0, 6.0 + 0.5e-6], 2.0), None);
+    assert!(stock::uncovered(&rows, [0.0, 0.0, 80.0, 6.0 + 2e-6], 2.0).is_some_and(|w| w.contains("leaves the band")));
 }

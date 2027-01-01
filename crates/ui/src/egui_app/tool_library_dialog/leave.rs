@@ -21,6 +21,16 @@ pub(crate) fn open_tool(state: &mut State, name: &str) {
     }
 }
 
+/// The library is asked for a tool of an operation. A draft of a holder is
+/// neither lost nor written on the way there.
+pub(crate) fn choose(state: &mut State, to: crate::state::ToolUse) {
+    if state.tool_library.as_ref().is_some_and(|v| v.component_edit.is_some()) && super::component_edit::changed(state) {
+        state.refuse(ErrorScope::Tool, "the holder or component has changes that are not applied: Apply or drop them first".to_owned());
+        return;
+    }
+    ask(state, ToolLeave::Choose(to));
+}
+
 /// Leave the open editor for `to`, or stay and say why.
 pub(super) fn ask(state: &mut State, to: ToolLeave) {
     if state.tool_library.as_ref().and_then(|v| v.open_tool()).is_none() {
@@ -92,6 +102,7 @@ fn go(state: &mut State, to: ToolLeave) {
             }
         }
         ToolLeave::Window => state.close_tool_library(),
+        ToolLeave::Choose(to) => state.open_library_for(to),
     }
 }
 

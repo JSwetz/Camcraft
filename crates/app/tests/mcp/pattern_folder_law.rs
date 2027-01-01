@@ -9,7 +9,7 @@
 //! app::posting (posting_pattern: plan, pattern_problems), app::mcp::job.
 
 use super::pattern_folder::{face_params, linear, names, three_faces};
-use super::pattern_folder_post::{folder, has_word, post_fanuc, tool_changes};
+use super::pattern_folder_post::{regenerate, folder, has_word, post_fanuc, tool_changes};
 use super::Client;
 use camcraft_app::commands::{
     AddTool, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History, LoadMachine,
@@ -99,6 +99,7 @@ fn two_folders_that_name_one_operation_refuse_the_post_by_name() {
     let mut def = pattern_of(&world, &e).expect("def");
     def.members = names(&["Face2", "Face3"]);
     e.entity_view(&world).set(def);
+    regenerate(&world, &mut h);
     let err = posting::stream_records(&world).expect_err("Face2 has two shifts");
     assert!(err.contains("Pattern1") && err.contains("Pattern2") && err.contains("Face2"), "{err}");
     assert!(err.contains("one folder only"), "{err}");
@@ -203,6 +204,7 @@ fn a_copy_that_strikes_a_fixture_blocks_the_post_until_it_is_off() {
     let err = post_refusal(&world, "pattern-fixture");
     assert!(err.contains("Face1 copy 2 (Pattern1)") && err.contains("strikes a fixture (Block)"), "{err}");
     h.execute(&world, SetPatternInstanceEnabled::new(&world, "Pattern1", 2, false).expect("copy 2 off"));
+    regenerate(&world, &mut h); // #9281: a member is judged at each copy that is on.
     let gate = posting::verification_gate(&world);
     assert!(gate.is_empty(), "copy 2 is off: the block is not cut: {gate:?}");
 }
@@ -227,6 +229,7 @@ fn a_copy_outside_the_machine_travel_blocks_the_post_until_it_is_off() {
     let err = post_refusal(&world, "pattern-travel");
     assert!(err.contains("Face1 copy 3 (Pattern1)"), "{err}");
     h.execute(&world, SetPatternInstanceEnabled::new(&world, "Pattern1", 3, false).expect("copy 3 off"));
+    regenerate(&world, &mut h); // #9281: a member is judged at each copy that is on.
     let gate = posting::verification_gate(&world);
     assert!(gate.is_empty(), "copy 3 is off: the program is inside the travel: {gate:?}");
 }
@@ -268,10 +271,12 @@ fn copies_that_together_span_more_than_the_slide_block_the_post() {
     assert!(err.contains("with its pattern copies") && err.contains("spans"), "{err}");
     // Copy 3 off: the program and copy 2 reach 40 mm more, inside the slide.
     h.execute(&world, SetPatternInstanceEnabled::new(&world, "Pattern1", 3, false).expect("copy 3 off"));
+    regenerate(&world, &mut h); // #9281: a member is judged at each copy that is on.
     let gate = posting::verification_gate(&world);
     assert!(gate.is_empty(), "the program and copy 2 fit the slide: {gate:?}");
     // All three copies on a slide long enough for them.
     h.execute(&world, SetPatternInstanceEnabled::new(&world, "Pattern1", 3, true).expect("copy 3 on"));
+    regenerate(&world, &mut h); // #9281: a member is judged at each copy that is on.
     x_slide(&world, &mut h, own + 81.0);
     let gate = posting::verification_gate(&world);
     assert!(gate.is_empty(), "the slide holds the program and its copies: {gate:?}");

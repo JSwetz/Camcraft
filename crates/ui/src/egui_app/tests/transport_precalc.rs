@@ -117,20 +117,20 @@ fn a_hidden_stock_is_said_under_the_transport() {
     h.state_mut().state.sim = Some(Sim { t: 0.0, playing: false, speed: 1.0 });
     h.run_steps(2);
     assert!(h.query_by_label(STOCK_HIDDEN_NOTE).is_none(), "a shown stock needs no note");
-    h.get_by_label("Hide Stock").click();
+    operation_context_menu::from_setup_menu(&mut h, "Stock and work zero", "Hide stock");
     h.run_steps(2);
     assert!(h.state().state.active_stock_hidden());
     assert!(h.query_by_label(STOCK_HIDDEN_NOTE).is_some(), "the transport says the stock is hidden");
-    // Plain English: it names the Browser row and no G-code word.
+    // Plain English: it names the menu item and no G-code word.
     for word in ["G0", "G1", "M3", "voxel"] {
         assert!(!STOCK_HIDDEN_NOTE.contains(word), "{word} in {STOCK_HIDDEN_NOTE:?}");
     }
-    assert!(STOCK_HIDDEN_NOTE.contains("Stock row") && STOCK_HIDDEN_NOTE.contains("Browser"));
-    h.get_by_label("Show Stock").click();
+    assert!(STOCK_HIDDEN_NOTE.contains("Show stock") && STOCK_HIDDEN_NOTE.contains("Browser"));
+    operation_context_menu::from_setup_menu(&mut h, "Stock and work zero", "Show stock");
     h.run_steps(2);
     assert!(h.query_by_label(STOCK_HIDDEN_NOTE).is_none(), "the note goes with the hidden stock");
     // No transport, no note: the line belongs to the simulation.
-    h.get_by_label("Hide Stock").click();
+    operation_context_menu::from_setup_menu(&mut h, "Stock and work zero", "Hide stock");
     h.state_mut().state.sim = None;
     h.run_steps(2);
     assert!(h.query_by_label(STOCK_HIDDEN_NOTE).is_none(), "no note outside the simulation");

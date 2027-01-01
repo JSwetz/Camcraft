@@ -8,7 +8,7 @@ use std::borrow::Cow;
 
 use camcraft_app::model;
 use camcraft_app::units::{self, Unit};
-use camcraft_app::verify::{EnvelopeOver, FallbackCause, FixturePart, Warning};
+use camcraft_app::verify::{self, EnvelopeOver, FallbackCause, FixturePart, Warning};
 use camcraft_app::world::{Entity, World};
 
 use super::{CLEARANCE_FIELD, STEPDOWN_FIELD, TOOL_FIELD};
@@ -132,6 +132,8 @@ const WIDE_OUT: &str = "give the tool a neck, or clear the stock wider first";
 /// Beside the finished part no wider channel helps.
 const PART_OUT: &str = "give the tool a neck, or use longer flutes";
 const HOLDER_OUT: &str = "use a longer tool, or cut less deep";
+/// #9729: on a rapid that turns the axis by 180 degrees or more.
+const TURN_OUT: &str = "raise the clearance height: the check reads both ways round of the turn";
 /// The kind of the note that the cut is deeper than the flutes. It is a normal
 /// way to work (owner, 21 Dec): never a cause, never the lead of a row.
 pub(super) const FLUTES: &str = "flute short";
@@ -212,6 +214,13 @@ const fn into(part: bool) -> &'static str {
     if part { "the part" } else { "uncut stock" }
 }
 
+/// The words of a tool body in stock on a rapid that a machine can turn either way round
+/// (#9729): a cause of its own, because its way out is the clearance and not the tool.
+pub(super) fn said_on_a_turn(tool: &Named) -> Said {
+    let said = say("shank stock", format!("{} goes into uncut stock on a half turn or more", tool.body(None)), TURN_OUT, CLEARANCE);
+    Said { apart: "turn".to_owned(), ..said }
+}
+
 /// The words of one finding. `more`: other findings of the same cause have
 /// smaller numbers. Exhaustive on purpose: a new finding does not
 /// compile until it says its cause in shop words.
@@ -224,6 +233,12 @@ pub(super) fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more:
         Warning::Gouge { .. } => say("gouge", "the tool cuts into the finished part", "", None),
         Warning::StockChamferGouge { .. } => say("chamfer", "the chamfer cuts into the part", "take the part as the source, not the stock", None),
         Warning::StockDeburrGouge { .. } => say("deburr", "the deburr cut goes into the part", "take the part as the source, not the stock", None),
+        Warning::ThreadBreakThroughGouge { .. } => say(
+            "break-through",
+            "the through-hole break-through cuts into a feature below the exit",
+            "set Break-through to 0, or mark the hole blind",
+            None,
+        ),
         Warning::ShankHit { part, .. } => {
             let (remedy, field) = tool.ways_out(*part, depth, u);
             say(if *part { "shank part" } else { "shank stock" }, format!("{} goes into {}", tool.body(depth), into(*part)), remedy, Some(field))
@@ -249,15 +264,28 @@ pub(super) fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more:
         Warning::RapidInStock { .. } => say("rapid stock", "a rapid move goes through the stock", "raise the clearance or the retract height", CLEARANCE),
         Warning::RapidInPart { .. } => say("rapid part", "the tool meets the part on a rapid move", "raise the clearance or the retract height", CLEARANCE),
         Warning::RapidNotJudged { .. } => say("rapid unjudged", "a rapid move was not checked", "", None),
-        Warning::FirstTraverseLow { fixture, height_mm, top_mm, tilted, .. } => {
+        Warning::FirstTraverseLow { fixture, height_mm, top_mm, tilted, lathe, .. } => {
             let what = if *fixture { "fixture" } else { "stock" };
-            let along = if *tilted { " (along the tool axis)" } else { "" };
-            say(
-                if *fixture { "first fixture" } else { "first stock" },
-                format!("the first rapid comes in at {}, under the {what} top at {}{along}", length(*height_mm, u), length(*top_mm, u)),
-                format!("raise the clearance height to {} or over", at_least(*top_mm, u)),
-                CLEARANCE,
-            )
+            // #9272: on the top, the same height again is no remedy.
+            let on = verify::is_on_top(*height_mm, *top_mm);
+            let (place, clear) = if on { ("on", *top_mm + verify::STEP_OVER_TOP) } else { ("under", *top_mm) };
+            if *lathe {
+                // A cause of its own: its remedy is the R plane, not the clearance.
+                say(
+                    if *fixture { "first r fixture" } else { "first r stock" },
+                    format!("the first rapid goes straight to X0 with Z at {}, {place} the {what} top at {}", length(*height_mm, u), length(*top_mm, u)),
+                    format!("raise the R plane to {} or over", at_least(clear, u)),
+                    None,
+                )
+            } else {
+                let along = if *tilted { " (along the tool axis)" } else { "" };
+                say(
+                    if *fixture { "first fixture" } else { "first stock" },
+                    format!("the first rapid comes in at {}, {place} the {what} top at {}{along}", length(*height_mm, u), length(*top_mm, u)),
+                    format!("raise the clearance height to {} or over", at_least(clear, u)),
+                    CLEARANCE,
+                )
+            }
         }
         Warning::FirstTraverseUnderTable { height_mm, limit_mm, .. } => say(
             "first table",
@@ -265,6 +293,13 @@ pub(super) fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more:
             format!("lower the clearance plane to {} or under", at_most(*limit_mm, u)),
             CLEARANCE,
         ),
+        Warning::HeadTurnHit { fixture, clear_mm, .. } => say(
+            if *fixture { "head turn fixture" } else { "head turn stock" },
+            format!("the first rapid turns the head, and the tool can go through the {}", if *fixture { "fixture" } else { "stock" }),
+            clear_mm.map_or_else(|| "use a different setup or tool".into(), |z| format!("raise the clearance height to {}", at_least(z, u))),
+            CLEARANCE,
+        ),
+        Warning::TiltedRetract { what, tilt_deg, raise_clears, .. } => super::way_up::said(*what, *tilt_deg, *raise_clears),
         Warning::FixtureHit { fixture_part, .. } => say(
             match fixture_part {
                 FixturePart::Shank => "fixture shank",
@@ -364,6 +399,10 @@ pub(super) fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more:
         Warning::PlungeNotJudged { .. } => say("plunge unjudged", "a feed down into stock was not judged", "", None),
         Warning::PlungeIntoStock { .. } => say("plunge stock", "the tool plunges into uncut stock where a pass starts", "", None),
         Warning::EngagementExceeded { .. } => say("engagement", "a clean-up pass takes a wider cut than the limit", "reduce the optimal load", None),
+        // #9123: advisory, the picked face is the user's choice.
+        Warning::CarvesRoundRecess { .. } => {
+            say("carve round", "the V-Carve goes round a shape that is lower than the picked face", "pick the edges of the shape to carve it", None)
+        }
         Warning::RestMaterialLeft { .. } => say("rest left", "some rest material is left for a finishing pass", "", None),
     }
 }

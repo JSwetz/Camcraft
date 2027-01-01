@@ -52,18 +52,23 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
     use NcFindingKind as K;
     match w {
         Warning::Crossing { moves } => (K::Path, moves[0]),
-        Warning::Gouge { at } | Warning::StockChamferGouge { at } | Warning::StockDeburrGouge { at } => (K::Gouge, *at),
+        Warning::Gouge { at }
+        | Warning::StockChamferGouge { at }
+        | Warning::StockDeburrGouge { at }
+        | Warning::ThreadBreakThroughGouge { at } => (K::Gouge, *at),
         Warning::RapidInPart { at } => (K::RapidInPart, *at),
         Warning::ShankHit { at, .. }
         | Warning::ShankEnclosure { at, .. }
         | Warning::HolderHit { at, .. }
-        | Warning::SweepHit { at, .. } => (K::Body, *at),
+        | Warning::SweepHit { at, .. }
+        | Warning::TiltedRetract { at, .. } => (K::Body, *at),
         Warning::FixtureHit { at, .. } | Warning::FirstTraverseUnderTable { at, .. } => (K::Fixture, *at),
         Warning::RapidInStock { at } => (K::RapidInStock, *at),
         Warning::RapidNotJudged { at } => (K::RapidNotJudged, *at),
         Warning::PlungeNotJudged { at } => (K::PlungeNotJudged, *at),
         Warning::CenterCutPlunge { at } | Warning::PlungeTooDeep { at, .. } => (K::Plunge, *at),
         Warning::FirstTraverseLow { at, .. }
+        | Warning::HeadTurnHit { at, .. }
         | Warning::AvoidHit { at, .. }
         | Warning::NonFinite { at }
         | Warning::Envelope { at, .. }
@@ -86,6 +91,7 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         | Warning::PlungeIntoStock { at }
         | Warning::StandInDive { at, .. }
         | Warning::EngagementExceeded { at, .. }
+        | Warning::CarvesRoundRecess { at }
         | Warning::GrooveThreadPattern { at } => (K::Path, *at),
         | Warning::RestMaterialLeft { at, .. } => (K::Path, *at),
     }

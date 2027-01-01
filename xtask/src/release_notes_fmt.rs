@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::release_bump::check_notes;
+use crate::release_bump::{check_notes, one_version_on_top};
 use crate::scan::re;
 
 /// One merged PR commit found in `git log <from>..<to>`.
@@ -340,6 +340,7 @@ pub fn header_version(line: &str) -> Option<&str> {
 }
 
 /// Prepends (or replaces an existing top section for `version` in) `RELEASE_NOTES.md`, then validates with `check_notes`.
+/// Refuses to replace a top section that also holds an older version (#9491).
 pub fn update_release_notes(existing: &str, version: &str, section: &str) -> Result<String, String> {
     let trimmed = existing.trim_start_matches('\u{feff}');
     let updated = if trimmed.is_empty() {
@@ -350,6 +351,8 @@ pub fn update_release_notes(existing: &str, version: &str, section: &str) -> Res
         if let Some(dash) = lines.iter().position(|l| *l == "---")
             && header_version(first_head) == Some(version)
         {
+            // All text up to that `---` goes: an older version in it would be lost.
+            one_version_on_top(&lines)?;
             let rest = lines.get(dash + 1..).unwrap_or_default().join("\n");
             if rest.trim().is_empty() {
                 format!("{section}\n\n---\n")

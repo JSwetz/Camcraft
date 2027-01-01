@@ -17,7 +17,7 @@ mod browser_header_row;
 type H = Harness<'static, (BrowserState, Vec<Act>)>;
 
 fn row(label: &str, kind: tree_rows::Kind, depth: usize) -> tree_rows::Row {
-    tree_rows::Row { label: label.into(), suffix: String::new(), kind, icon: None, state: None, live: None, mark: None, selected: false, hidden: false, depth }
+    tree_rows::Row { label: label.into(), suffix: String::new(), subtitle: String::new(), kind, icon: None, state: None, live: None, mark: None, selected: false, hidden: false, depth }
 }
 
 /// The rows in the kit Browser, the acts of each pass kept.
@@ -39,8 +39,8 @@ fn take(h: &mut H) -> Vec<Act> {
 
 #[test]
 fn a_section_header_click_folds_it() {
-    let mut h = browser(vec![row("SETUP", tree_rows::Kind::Parent(true), 0)], vec![Leaf::Parent(BrowserSection::Setup)]);
-    h.get_by_label("Browser: SETUP").click();
+    let mut h = browser(vec![row("MODELS", tree_rows::Kind::Parent(true), 0)], vec![Leaf::Parent(BrowserSection::Models)]);
+    h.get_by_label("Browser: MODELS").click();
     h.run_steps(3);
     assert_eq!(take(&mut h), vec![Act::Click(0), Act::Fold(0, false)], "the header clicks and folds (click_folds)");
 }

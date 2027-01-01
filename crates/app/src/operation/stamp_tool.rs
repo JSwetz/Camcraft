@@ -204,6 +204,18 @@ pub(super) fn write(world: &World, tool_name: &str, setup: Option<&str>, params:
     if tool.cutter_hand == crate::tools::CutterHand::Left {
         h.write_u8(0xCB);
     }
+    // #8351: a nose ride cuts the way the insert's orientation leads. A
+    // byte only for a ride cut toward the chuck: each ride stored before
+    // #8351 was cut away from the chuck, so a stored ride of a tool that
+    // leads with -Z reads stale and regenerates, and one of a tool that
+    // leads with +Z keeps its stamp. An orientation edit that flips the
+    // way marks the ride stale through here.
+    if crate::posting::nose::nose_ride_inside(params).is_some()
+        && matches!(tool.kind, crate::tools::ToolKind::Turning | crate::tools::ToolKind::Bore)
+        && crate::posting::nose::cut_way(&tool) == crate::turning::CutWay::TowardChuck
+    {
+        h.write_u8(0xC8);
+    }
     // #6120: indexable cutter facts (APMX, lead angle, max ramp angle)
     // gate operations; bytes only when present so no solid tool digest moves.
     if let Some(idx) = &tool.indexable {

@@ -19,9 +19,17 @@ fn coolant(state: &State) -> CoolantMode {
         .expect("the op")
 }
 
+/// The Face fixture with its Tool group open (flow slice 13: the Face is on
+/// the group page; the coolant row is in Tool).
+fn tool_open() -> State {
+    let mut state = opened(face());
+    state.op_tab = super::op_tabs::SEC_FEEDS;
+    state
+}
+
 #[test]
 fn the_coolant_row_shows_the_ops_choice_and_its_edit_undoes() {
-    let mut harness = page(opened(face()));
+    let mut harness = page(tool_open());
     harness.run();
     assert!(harness.query_by_label("Coolant").is_some(), "the header grid carries the row");
     let row = harness.get_by_label("Coolant").rect();
@@ -47,7 +55,7 @@ fn the_coolant_row_shows_the_ops_choice_and_its_edit_undoes() {
 #[test]
 fn picking_mist_in_the_coolant_dropdown_queues_the_edit_command() {
     // The owed UI path (#150): the click, not a hand-pushed command.
-    let mut harness = page(opened(face()));
+    let mut harness = page(tool_open());
     harness.run();
     let row = harness.get_by_label("Coolant").rect();
     harness

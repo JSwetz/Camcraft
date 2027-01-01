@@ -101,7 +101,7 @@ fn an_armed_row_takes_viewport_picks_from_the_default_model_mode() {
     interact::pick_at(h.state_mut(), at, Mods::default());
     assert!(matches!(pick_of(h.state(), Role::Origin), Some(FeatureSel::Vertex(_))), "{}", h.state().status);
     assert!(
-        !h.state().pending.iter().any(|c| matches!(c, CommandKind::Select(_))),
+        !h.state().pending.iter().any(|c| matches!(c.act(), CommandKind::Select(_))),
         "role picks never select the whole model"
     );
     h.run();

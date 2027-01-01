@@ -16,13 +16,9 @@ use super::op_tabs::SEC_GEO;
 use super::pick_button::collect_button;
 
 /// Draw the row on the Geometry tab of a hole kind; other tabs and kinds
-/// draw nothing and disarm the pick.
+/// draw nothing.
 pub(super) fn row(ui: &mut Ui, state: &mut State, tab: usize) {
-    // Leaving the Geometry tab (or the kind) stops the pick, so it is never
-    // armed where its button is not drawn.
-    if state.op_ui.picks.holes && (!state.section_shown(SEC_GEO) || !crate::hole_pick::takes(&state.op_ui.params)) {
-        crate::hole_pick::disarm(state);
-    }
+    // A pick whose button is not drawn ends, with its line (`pick_home`).
     if tab != SEC_GEO || !crate::hole_pick::takes(&state.op_ui.params) {
         return;
     }

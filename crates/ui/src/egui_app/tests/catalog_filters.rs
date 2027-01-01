@@ -9,6 +9,9 @@ use super::*;
 
 mod my_tools;
 mod shelf;
+mod tool_use;
+mod tool_use_page;
+mod unused;
 use crate::egui_app::tool_library_dialog::list::{NO_MATCH, SEARCH};
 
 fn catalog() -> Harness<'static, ShellUi> {
@@ -16,9 +19,9 @@ fn catalog() -> Harness<'static, ShellUi> {
         .with_size(Vec2::new(1600.0, 1600.0))
         .build_ui_state(frame, ShellUi::blank());
     h.run_steps(2);
-    h.get_by_label("View").click();
+    h.get_by_label("Library menu").click();
     h.run_steps(2);
-    h.get_by_label("Tool library…").click();
+    h.get_by_label("Tools…").click();
     h.run_steps(3);
     h
 }

@@ -320,7 +320,9 @@ fn a_probe_ahead_does_not_refuse_the_rest_mask_of_the_declared_block() {
 
 /// The path says why a cut of an earlier setup is not air: with the block of
 /// Setup2 a hair taller than the carried one, the edge that Setup1 cut down
-/// holds the holder, and the note names the two setups and the height.
+/// holds the holder, and the note names the two setups and the height. The disc
+/// hops with its holder over each block: a hop under the top of a wall that an
+/// earlier setup cut down is refused by the rapid law of #9001 (its known limit).
 #[test]
 fn a_taller_declared_block_is_named_on_the_path() {
     let notes = |declared: Option<f64>| {
@@ -331,7 +333,11 @@ fn a_taller_declared_block_is_named_on_the_path() {
         if let Some(dz) = declared {
             d.declare(block(100.0, dz));
         }
-        d.add("Disc", "Short", SrcRef::Stock, disc(28.0));
+        let mut high = disc(28.0);
+        if let OpParams::Circular { retract_z, .. } = &mut high {
+            *retract_z = Some(Height::fixed(20.0));
+        }
+        d.add("Disc", "Short", SrcRef::Stock, high);
         let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Disc").expect("op")).expect("path");
         let said: Vec<String> = tp.path.notes.iter().filter(|n| n.starts_with(DECLARED_OVER_NOTED)).cloned().collect();
         (said, d)

@@ -17,7 +17,10 @@
 //! - **The carried body, not the declared block.** Only the body the
 //!   setup is ENTERED with is read (`rest::entered_body`, the carried-body
 //!   cache's entry): a clamp seated in a pocket setup 1 cut, inside the
-//!   declared block but clear of the real material, is no conflict.
+//!   declared block but clear of the real material, is no conflict. The rest
+//!   chain starts at an own stock in the same hold. Where a cut of a setup
+//!   before it is in that stock, the body of the program simulation is read
+//!   (`stock`, #10010), after the chain and never in its place.
 //! - **Penetration, not contact.** A column counts when its centre lies
 //!   strictly inside the fixture's footprint and its material
 //!   (`floor..top`) overlaps the fixture's steel by more than the
@@ -216,6 +219,9 @@ pub(crate) fn overlap(spans: &[(f64, f64)], lo: f64, hi: f64) -> f64 {
 }
 
 mod gate;
+mod stock;
+mod words;
+pub(crate) use gate::clear_of_the_real_stock;
 pub use gate::{
     CarriedVerdicts, MeshJudged, carried_fixture_problems, carried_fixture_problems_with,
     carried_fixture_verdicts, carried_fixture_verdicts_with,

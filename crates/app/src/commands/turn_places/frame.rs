@@ -11,7 +11,7 @@ use crate::{model, sketch};
 
 /// The frame in which the places of an operation are stated. The turn, the
 /// move of the part or of the operation, the paste and the load all ask here.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Frame {
     /// An indexed plane is defined only on the part as modelled
     /// (`setup_align::generation_problem` refuses it under any alignment).
@@ -38,14 +38,23 @@ impl Frame {
 
 /// Where the source of the operation lies in its [`Frame`].
 pub(super) fn pose(world: &World, op: &Operation, part: &Part) -> Option<Location> {
-    match Frame::of(world, op) {
-        Frame::Document => Some(part_pose(world, part, Location::default())),
-        Frame::Setup => Some(part_pose(world, part, tag::turn_of(world, op, part))),
-        Frame::Stock => {
-            let profiles = source_profiles(world, &op.src);
-            sketch::find(world, profiles.first()?).and_then(|(e, _)| sketch::world_pose(world, &e))
-        }
-    }
+    if op.params.tilt().is_some() { Some(plane_pose(world, part)) } else { upright_pose(world, op, part) }
+}
+
+/// The part as the document has it: the frame of a tilted plane.
+pub(super) fn plane_pose(world: &World, part: &Part) -> Location {
+    part_pose(world, part, Location::default())
+}
+
+/// Where the source lies for places that are in no tilted plane.
+pub(super) fn upright_pose(world: &World, op: &Operation, part: &Part) -> Option<Location> {
+    let profiles = source_profiles(world, &op.src);
+    let profile = match part {
+        Part::One(name) => profiles.iter().find(|p| *p == name),
+        Part::Unknown(_) => profiles.first(),
+    };
+    let Some(profile) = profile else { return Some(part_pose(world, part, tag::turn_of(world, op, part))) };
+    sketch::find(world, profile).and_then(|(e, _)| sketch::world_pose(world, &e))
 }
 
 fn part_pose(world: &World, part: &Part, a: Location) -> Location {

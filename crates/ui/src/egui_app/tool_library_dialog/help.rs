@@ -33,18 +33,22 @@ pub(crate) struct Users {
     pub stale: usize,
 }
 
+/// The tool, the document and its version, and the count.
+type Kept = (String, (u64, u64), Users);
+
 thread_local! {
-    static KEPT: RefCell<Option<(String, u64, Users)>> = const { RefCell::new(None) };
+    static KEPT: RefCell<Option<Kept>> = const { RefCell::new(None) };
 }
 
 /// The operations that use tool `name`, from the cache while the document
-/// version stays.
+/// version stays. The version alone is not the document: two can have the same.
 pub(crate) fn users(state: &State, name: &str) -> Users {
+    let at = (state.history.identity(), state.doc_version);
     KEPT.with(|k| {
         let mut k = k.borrow_mut();
         if let Some((n, v, u)) = k.as_ref()
             && n == name
-            && *v == state.doc_version
+            && *v == at
         {
             return *u;
         }
@@ -69,7 +73,7 @@ pub(crate) fn users(state: &State, name: &str) -> Users {
                 OpStatus::Failed => {}
             }
         }
-        *k = Some((name.to_owned(), state.doc_version, u));
+        *k = Some((name.to_owned(), at, u));
         u
     })
 }

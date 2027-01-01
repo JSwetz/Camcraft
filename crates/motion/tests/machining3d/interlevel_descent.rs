@@ -11,7 +11,7 @@ use camcraft_motion::approach::Approach;
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::links::Links;
+use camcraft_motion::links::{Link, Links};
 use camcraft_motion::machining2d::PocketStrategy;
 use camcraft_motion::machining3d::{Entry3D, Pocket3DParams, pocket3d};
 use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, crossed_pairs, verify};
@@ -275,4 +275,78 @@ fn ramp_arc_and_non_center_cutting_descents_avoid_interlevel_crossings() {
     assert!(blocking.is_empty(), "non-center-cutting blocking warnings: {blocking:?}");
     let solid = Solid { top: 12.0, footprint: Some(&fp) };
     assert_eq!(first_solid_plunge(&path_ncc, 3.175, &solid), None, "non-center-cutting must not plunge into solid");
+}
+
+#[test]
+fn keep_down_arc_transition_and_entry_keeps_rapid_margin() {
+    let (tris, fp) = stepped_pocket_part();
+    let tool = ToolGeom {
+        radius: 3.175,
+        nose_radius: 0.0,
+        flute_len: 19.05,
+        shank_radius: 3.175,
+        shank_len: 30.0,
+        holder_radius: 10.0,
+        holder_len: 40.0,
+    };
+    let cx = VerifyContext {
+        region: &fp,
+        tool: &tool,
+        stock_top_z: 12.0,
+        clearance_z: 22.0,
+        stock: Some(&fp),
+        model: Some(&tris),
+        plunge_stepdown: Some(0.7),
+        gouge_tol: 0.01,
+        z_tol: 1e-6,
+        mode: Mode::Area,
+        ..VerifyContext::default()
+    };
+    for (retract_z, check_verify) in [(17.0, true), (12.0, false)] {
+        for strategy in [PocketStrategy::OffsetRings, PocketStrategy::Adaptive] {
+            if !check_verify && strategy != PocketStrategy::OffsetRings {
+                continue;
+            }
+            for (label, entry, transition) in [
+                ("arc-transition", Entry3D::Helix, Some(Entry3D::Arc)),
+                ("arc-entry", Entry3D::Arc, None),
+            ] {
+                if !check_verify && label != "arc-transition" {
+                    continue;
+                }
+                let mut p = params(strategy, entry, false);
+                p.retract_z = Some(retract_z);
+                p.links.level = Link::KeepDown;
+                p.links.transition = transition;
+                let path = pocket3d(&tris, &fp, &p).unwrap_or_else(|e| panic!("{strategy:?} {label}: {e}"));
+                let crossed = crossed_pairs(&path, 0.01);
+                assert!(crossed.is_empty(), "{strategy:?} {label} retract={retract_z}: crossed={crossed:?}");
+                if check_verify && label == "arc-transition" {
+                    let blocking: Vec<_> = verify(&path, &cx).into_iter().filter(|w| w.blocks_post()).collect();
+                    assert!(blocking.is_empty(), "{strategy:?} {label} retract={retract_z}: {blocking:?}");
+                }
+                let mut lowest_cut_z = p.top_z;
+                for m in &path.moves {
+                    if m.kind == MoveKind::Rapid && m.to.z < m.from.z - 1e-6 {
+                        let min_rapid = (lowest_cut_z + p.links.approach.plunge_height)
+                            .min(p.retract_z.unwrap_or(p.clearance_z));
+                        assert!(
+                            m.to.z >= min_rapid - 1e-6,
+                            "{strategy:?} {label} retract={retract_z}: rapid from ({:.3}, {:.3}, {:.3}) to ({:.3}, {:.3}, {:.3}) below margin {:.3} over floor {:.3}",
+                            m.from.x,
+                            m.from.y,
+                            m.from.z,
+                            m.to.x,
+                            m.to.y,
+                            m.to.z,
+                            min_rapid,
+                            lowest_cut_z
+                        );
+                    } else if m.kind == MoveKind::Feed {
+                        lowest_cut_z = lowest_cut_z.min(m.to.z);
+                    }
+                }
+            }
+        }
+    }
 }

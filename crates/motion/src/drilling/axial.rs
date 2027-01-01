@@ -131,7 +131,7 @@ pub fn axial_doors(
 
 /// The meridian verdict of an axial-drilled chain: the part is
 /// re-read for its holes, and every cycle must name one on its own
-/// centre. Gouge (by name, at the cycle's first move) where the
+/// centre. Gouge (by name, at the cycle's cut, #9651) where the
 /// drill is wider than the modeled bore, deeper than its floor plus
 /// the through exit, or stands where the model has no hole at all;
 /// rest ([`Warning::Envelope`]) where the bottom is left above the
@@ -153,7 +153,9 @@ pub fn axial_warnings(facets: &[Triangle], path: &Toolpath, tool_d: f64, tol: f6
     let found = recognize(facets);
     let mut warns = Vec::new();
     for c in &path.cycles {
-        let at = c.first_move.min(path.moves.len().saturating_sub(1));
+        // #9651: the gouge and the envelope point at the cut, past an
+        // opening rapid of no length.
+        let at = c.cut(&path.moves).unwrap_or(c.first_move).min(path.moves.len().saturating_sub(1));
         let Some(h) = found
             .iter()
             .find(|h| ((h.xy.x - c.xy.x).powi(2) + (h.xy.y - c.xy.y).powi(2)).sqrt() <= AXIAL_TOL)

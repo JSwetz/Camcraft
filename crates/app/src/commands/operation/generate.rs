@@ -88,7 +88,7 @@ pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, Comm
     let Some(entity) = model::find_by_name(world, name) else {
         return Err(CommandError::NotFound(name.to_string()));
     };
-    let prev_operation = model::operation_of(world, &entity)
+    let prev_operation = model::stored_operation_of(world, &entity)
         .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
     // #8206: a setup reference that gives no frame to generate in.
     if let Some(why) = crate::posting::missing_setup_problem(world, name, &entity) {
@@ -110,8 +110,10 @@ pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, Comm
         return Err(CommandError::Machining(format!("{name}: {why}")));
     }
     let prev_cache = model::toolpath_of(world, &entity);
-    let job = operation::collect_job(world, &prev_operation, name).map_err(|e| machining(name, &e))?;
-    let stamp = operation::op_stamp(world, &prev_operation, name);
+    // The path and its stamp are those of the feeds that run (`open_feeds`).
+    let runs = crate::open_feeds::running(world, prev_operation.clone(), crate::open_feeds::of(world, &entity));
+    let job = operation::collect_generating(world, &runs, name).map_err(|e| machining(name, &e))?;
+    let stamp = operation::op_stamp(world, &runs, name);
     Ok(Staged {
         name: name.to_string(),
         entity,
@@ -204,7 +206,7 @@ impl GenerateOperation {
         model::find_by_name(world, &self.name).is_some_and(|e| {
             e == self.entity
                 && model::operation_of(world, &e).is_some_and(|op| {
-                    op == self.prev_operation
+                    model::stored_operation_of(world, &e).as_ref() == Some(&self.prev_operation)
                         && model::toolpath_of(world, &e) == self.prev_cache
                         && operation::failure_of(world, &e) == self.prev_failure
                         && operation::op_stamp(world, &op, &self.name) == self.next_operation.stamp

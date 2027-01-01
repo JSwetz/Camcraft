@@ -19,11 +19,12 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     let p = &state.machines_pane;
     let mut out = Vec::new();
     // Only the machine in use: a refused file that is merely selected and
-    // viewed raises no issue of the document (#6300).
+    // viewed raises no issue of the document (#6300). The job holds the
+    // machine as it was loaded and posts with it, so the row says that.
     let mounted = camcraft_app::machine::of(&state.world).0;
     let in_use = p.selected.and_then(|i| p.list.as_ref().and_then(|l| l.get(i))).filter(|e| e.source.mount_path() == mounted);
     if let Some(e) = in_use {
-        out.extend(e.refusals.iter().map(|r| failed(format!("Machine {} refused: {r}", e.name))));
+        out.extend(e.refusals.iter().map(|r| failed(format!("Machine {} refused: {r}. The job keeps the machine as it was loaded, so this does not stop the post.", e.name))));
     }
     if let Some((name, why)) = &p.open_error {
         out.push(failed(format!("Machine file {name} cannot be opened: {why}")));

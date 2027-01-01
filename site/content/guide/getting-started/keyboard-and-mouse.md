@@ -201,7 +201,7 @@ to select features inside or touching it. Hidden features are excluded unless
 |---|---|---|
 | Operation in the browser: its menu (verbs and the retype list) | Right-click the row | Control-click or two-finger click |
 | Model in the browser: use or stop using as a fixture | Right-click the row | Same |
-| A setup's Operations row: Paste | Right-click the row | Same |
+| A setup: Add to the program, Paste operation | Right-click the row of the setup | Same |
 | A ribbon operation button: pin or unpin it | Right-click the button | Same |
 | An error message line in a page or dialog: Copy message | Right-click the line | Same |
 
@@ -222,8 +222,8 @@ list stay in reach.
 These have no keyboard or mouse binding in the app today:
 
 - Ctrl with the arrow keys to pan.
-- A shortcut for Paths and Deviate, or for the commands of the Setup
-  group (Setup, Stock, Origin, Tools).
+- A shortcut for All toolpaths and Deviate, or for Setup and the rows of the
+  setup in the Browser (Stock, Work zero).
 - Select all (Cmd+A or Ctrl+A) outside a text field.
 - In the default mouse mapping: pan with Ctrl, Shift or Alt drag, or with
   the middle button alone. Other mappings have these.

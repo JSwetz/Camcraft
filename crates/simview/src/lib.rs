@@ -29,8 +29,8 @@ USAGE:
     camcraft-sim --bundle <dir>
     camcraft-sim cl [OPTIONS] <file.cl> <x0> <y0> <z0> <x1> <y1> <z1> <tool-diameter>
     camcraft-sim check <file.nc> --stock <box> --tools <T map> (--post <file.cps> | --dialect <name>)
-                       [--machine <file.mch>] [--wcs G54=x,y,z]... [--fixture <box>]... [--cell <mm>]
-                       [--start x,y,z]
+                       [--machine <file.mch>] [--wcs G54=x,y,z]... [--fixture <box>]... [--no-fixture]
+                       [--cell <mm>] [--start x,y,z]
     camcraft-sim check <file.nc> --job <directory|project> (--post <file.cps> | --dialect <name>)
                        [--setup <name>] [--machine <file.mch>] [--wcs G54=x,y,z]... [--start x,y,z]
 
@@ -38,7 +38,8 @@ USAGE:
     camcraft-sim check --help    the G-code check
 
 EXIT:
-    0  each check ran and passed (check: this needs --start)
+    0  each check ran and passed (check: this needs --start and, with no --job, --fixture or
+       --no-fixture)
     1  bad input
     2  a check failed
     3  one or more checks were not judged (each is named)

@@ -13,6 +13,7 @@ pub(super) use crate::commands::operation::params_patch::merge;
 use super::tools::{opt_str, req_str};
 use crate::commands::{AddTool, CommandError, CreateOperation, DeleteOperation, EditOperationLinks, HolderPick};
 use crate::model;
+use crate::open_feeds::{self, OpenFeeds};
 use crate::operation::{self, KindInfo, OpParams, SrcRef};
 use crate::commands::operation::params_patch;
 use crate::project;
@@ -138,6 +139,8 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     operation::seed_condition(env.session.world(), tool, &mut params);
     // #6883: the patch is read and checked by the command's own door.
     let cmd = CreateOperation::with_params_patch(env.session.world(), &name, tool, src, params, a.get("params")).map_err(cmd_err)?;
+    // A feed that the patch does not name is one that nobody gave.
+    let cmd = crate::commands::WithOpenFeeds::new(cmd, &name, OpenFeeds::BOTH.without(a.get("params").map(open_feeds::named).unwrap_or_default()));
     let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
     super::program_entry_tools::apply_add(env, cmd, &name, after)?;
     let mut out = json!({ "operation": name, "kind": label, "status": "never" });

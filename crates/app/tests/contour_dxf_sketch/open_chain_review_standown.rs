@@ -68,7 +68,7 @@ fn crossing_closed_rings_refuse_by_name() {
     // refused". The observed shape is the refusal: the region builder
     // cannot read inside vs outside of a crossing ring pair, so the
     // chaining law refuses the op by name, at the crossing point, and
-    // names the remedy (a per-chain side override). This test pins that
+    // names the remedy (the drawing: a stated side cuts one ring through the other). This test pins that
     // refusal, not the warning: the crossing is reported before verify
     // can raise it.
     let (dir, world, mut history, _) = placed_world("review-standown-rings", &[(0.0, 0.0), (40.0, 0.0)]);
@@ -91,7 +91,7 @@ fn crossing_closed_rings_refuse_by_name() {
         .to_string();
     // The refusal names the crossing and the remedy, by the chaining law.
     assert!(error.contains("crosses or touches"), "the refusal must name the crossing: {error}");
-    assert!(error.contains("side override"), "the refusal must name the remedy: {error}");
+    assert!(error.contains("Correct the drawing there"), "the refusal must name the remedy: {error}");
     std::fs::remove_dir_all(dir).expect("remove fixture");
 }
 

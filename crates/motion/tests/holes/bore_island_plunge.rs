@@ -4,11 +4,11 @@
 //! core that no earlier move cut. With entry `Plunge` and no transition
 //! (or transition `Plunge`) the dive in the room fed there at full depth.
 //!
-//! Gate map (#8444): covers camcraft_motion::machining2d (contour_bore,
+//! Gate map (#8444, #8800): covers camcraft_motion::machining2d (contour_bore,
 //! contour_step, contour_peck, contour_region).
 //! Provenance: deterministic synthetic boxes; no vendor material.
 
-use camcraft_motion::cl::{MoveKind, Toolpath};
+use camcraft_motion::cl::{MoveKind, PathBuilder, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::{Point3, Triangle, cube};
@@ -90,4 +90,33 @@ fn plunge_entry_never_feeds_to_the_island_ring_across_uncut_core() {
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Plunges from Z 5 down to each `(x, z)` at Y 0, one after the other.
+fn plunges(at: &[(f64, f64)]) -> Toolpath {
+    let mut b = PathBuilder::new(Point3::new(at[0].0, 0.0, 5.0));
+    for &(x, z) in at {
+        b.push(MoveKind::Rapid, Point3::new(x, 0.0, 5.0), None);
+        b.push(MoveKind::Feed, Point3::new(x, 0.0, z), Some(100.0));
+    }
+    b.finish()
+}
+
+/// #8800: the measure reads a vertical move from the highest stock under
+/// the tool down to its end. Sampled in 0.25 mm steps, each step lowering
+/// the stock, a plunge through 7 mm read as 0.25 mm. A second plunge in
+/// the same column bites what the first one left, and a plunge 1 mm beside
+/// it meets the rim that the first one left standing at the top.
+#[test]
+fn the_bite_measure_reads_a_plunge_from_the_stock_over_it() {
+    for (case, at, want) in [
+        ("one plunge", vec![(0.0, -7.0)], 7.0),
+        ("the same column", vec![(0.0, -7.0), (0.0, -9.0)], 2.0),
+        ("beside the column", vec![(0.0, -7.0), (1.0, -10.0)], 10.0),
+    ] {
+        let t = plunges(&at);
+        let last = t.moves.iter().rposition(|m| m.kind == MoveKind::Feed).expect("a plunge");
+        let (bite, idx, z, _) = max_bite_from(&t, 0.0, last, 3.0);
+        assert!((bite - want).abs() < 1e-9 && idx == last, "{case}: {bite:.3} mm at move {idx} (Z {z:.3}), not {want} at {last}");
+    }
 }

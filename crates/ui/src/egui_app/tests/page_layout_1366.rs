@@ -24,7 +24,7 @@ fn laptop() -> H {
 
 /// Each painted text of the last frame: its rect, its clip rect and
 /// whether egui elided it.
-fn texts(h: &H) -> Vec<(String, egui::Rect, egui::Rect, bool)> {
+pub(super) fn texts(h: &H) -> Vec<(String, egui::Rect, egui::Rect, bool)> {
     fn walk(
         shape: &egui::Shape,
         clip: egui::Rect,

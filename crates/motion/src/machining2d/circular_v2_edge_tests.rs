@@ -15,7 +15,7 @@ use crate::links::Links;
 fn the_load_stage_takes_each_stepover_and_refuses_one_that_is_a_fifth_over() {
     let p = params();
     let run = |t: &Track, step: f64, start: Start| {
-        let s = Shared::new(&p, start, t.clone(), 20.0, 22.0)?;
+        let s = Shared::new(&p, (start, Way::Page), 3.0, t.clone(), 20.0, 22.0)?;
         load::load(t, &s.area, 5.0, step, start)
     };
     for step in [0.05, 0.1, 0.2, 0.3, 0.5, 1.0, 2.0, 3.0, 5.0] {
@@ -104,6 +104,97 @@ fn each_height_of_the_stock_is_read_where_it_counts() {
     assert!(run(14.0, &[f64::NAN, 22.0]).expect_err("unknown").contains("Z22.000"));
 }
 
+/// #8986: a tool with a dead centre is fed straight down only over all that can stand over the hole: its first helix starts
+/// there. A tool that cuts at its centre keeps the start of the ladder.
+#[test]
+fn a_tool_with_a_dead_centre_starts_its_helix_over_all_that_can_stand() {
+    let mut p = CircularParams { radius: 20.0, top_z: 14.0, clearance_z: 60.0, entry: Entry3D::Helix, helix_radius: 3.0, ..params() };
+    p.links.approach.stock_top = Some(14.0);
+    let run = |hole_top: f64, centre: bool| {
+        let mut p = p;
+        p.links.approach.center_cutting = centre;
+        circular_v2(&p, &CircularV2Job { raw_top: 22.0, hole_top, flute: Some(band("flute", 0.0, 40.0, 5.0)), ..job(&[]) }).unwrap_or_else(|e| panic!("{hole_top}: {e}"))
+    };
+    // The lowest end of a straight feed, and the first helix arc, of the first level.
+    let first = |path: &Toolpath| {
+        let k = path.moves.iter().position(|m| m.arc.is_some()).expect("a helix");
+        let straight = path.moves[..k].iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+        (straight.min(path.moves[k].from.z), path.moves[k].from.z)
+    };
+    let ladder = first(&run(14.0, false)).1;
+    assert!(ladder < 15.0);
+    for hole_top in [22.0, 20.0, 17.0] {
+        let (straight, helix) = first(&run(hole_top, false));
+        assert!(straight >= hole_top + HELIX_AIR - 1e-9, "stock can stand up to Z{hole_top}, straight down to Z{straight}");
+        assert!(helix <= hole_top + HELIX_AIR + 0.5 && helix < 60.0, "{helix}");
+        assert_eq!(first(&run(hole_top, true)).1, ladder, "a tool that cuts at its centre");
+    }
+    // The turns of that longer helix count in the bound of the work.
+    let mut slow = CircularParams { helix_radius: 3.0, ..p };
+    (slow.links.approach.center_cutting, slow.links.approach.helix_angle, slow.clearance_z) = (false, 0.1, 1000.0);
+    let why = circular_v2(&slow, &CircularV2Job { raw_top: 900.0, hole_top: 900.0, flute: Some(band("flute", 0.0, 40.0, 5.0)), ..job(&[]) }).expect_err("turns").to_string();
+    assert!(why.contains("turns of the helix for one level"), "{why}");
+}
+
+/// The last level in the stock goes on to a floor under it: no level is cut in the air, no bite is over the stepdown, and
+/// a job that does not allow it is refused.
+#[test]
+fn a_floor_under_the_stock_costs_no_level() {
+    let through = CircularParams { radius: 8.0, stepover: 4.0, bottom_z: -1.0, ..params() };
+    let run = |p: &CircularParams, stock_bottom: f64, below: f64| circular_v2(p, &CircularV2Job { stock_bottom, below, ..job(&[]) }).map_err(|e| e.to_string());
+    let levels = |path: &Toolpath| {
+        let mut z: Vec<f64> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z).map(|m| m.to.z).collect();
+        z.dedup();
+        z
+    };
+    assert_eq!(levels(&run(&through, 0.0, 1.0).expect("planned")), vec![15.0, 10.0, 5.0, -1.0]);
+    // Stock that goes on under the part is cut in levels of its own.
+    assert_eq!(levels(&run(&through, -2.0, 1.0).expect("planned")), vec![15.0, 10.0, 5.0, 0.0, -1.0]);
+    for (bottom, below) in [(0.0, 0.0), (0.0, 0.99), (0.0, f64::NAN)] {
+        assert!(run(&through, bottom, below).expect_err("under the stock").contains("under the bottom of the stock"));
+    }
+    // The edge reaches from the tip under the stock up to the top of the bite: 21 mm for a block of 20.
+    let one = CircularParams { stepdown: 30.0, ..through };
+    let with = |flute: f64| circular_v2(&one, &CircularV2Job { below: 1.0, way: Default::default(), max_ramp: None, flute: Some(band("flute", 0.0, flute, 5.0)), ..job(&[]) }).map_err(|e| e.to_string());
+    assert!(with(21.0).is_ok());
+    assert!(with(20.9).expect_err("a ring stays at the top").contains("a level of 21.000 mm at Z-1.000: it is deeper than the flute (20.900 mm)"));
+}
+
+/// A helix that ends just inside the ring needs no turn of its own there, and one that would cross the way off the level
+/// above goes down a little flatter: the shared crossing law reports none of them.
+#[test]
+fn no_helix_crosses_an_earlier_move() {
+    use crate::verify::verify_crossed_pairs;
+    let mut flatter = 0;
+    for tenths in (62..=130).step_by(2) {
+        for h in [1.0, 1.7, 2.45, 3.3, 4.6] {
+            for near in [0.0, 0.012, 0.03, 0.049, 0.07] {
+                let radius = f64::from(tenths) * 0.1;
+                let ring = radius - 5.0 - 0.2;
+                let helix = if near > 0.0 { ring - near } else { h };
+                if !(0.2..=ring).contains(&helix) || helix > 5.0 {
+                    continue;
+                }
+                let p = CircularParams { radius, entry: Entry3D::Helix, helix_radius: helix, stepdown: 2.0 + 0.7 * h, ..params() };
+                let path = plan(&p).unwrap_or_else(|e| panic!("R{radius} helix {helix}: {e}"));
+                assert_eq!(verify_crossed_pairs(&path, 0.01), Vec::<[usize; 2]>::new(), "R{radius} helix {helix}");
+                flatter += usize::from(path.notes.iter().any(|n| n.contains("crosses no earlier move")));
+            }
+        }
+    }
+    assert!(flatter > 0, "some of them are made flatter");
+}
+
+/// Each place is rounded to the lattice of 1 nm: the centre of an arc and its ends. This inch hole has the largest sum of
+/// them: its way off the wall, which starts on the wall, was read as 2 nm over it.
+#[test]
+fn a_hole_whose_places_all_round_the_same_way_is_planned() {
+    let mut p = CircularParams { center: Point2::new(30.757_812_5, 7.540_625), radius: 25.598_437_5, bottom_z: -1.5875, top_z: 29.368_75, tool_diameter: 7.9375, stepover: 3.175, stepdown: 1.984_375, clearance_z: 33.384_398_321_789_17, climb: false, ..params() };
+    p.links.approach.stock_top = Some(33.3375);
+    let planned = circular_v2(&p, &CircularV2Job { raw_top: 33.3375, hole_top: 33.3375, below: 1.5875, flute: Some(band("flute", 0.0, 29.0, 3.96875)), ..job(&[]) });
+    assert!(planned.is_ok(), "{:?}", planned.err().map(|e| e.to_string()));
+}
+
 /// The way off the wall stays under the clearance plane, a helix next to the wall is refused with the largest radius, a
 /// helix with too many turns says what to change, and settings with no use are named on the path.
 #[test]
@@ -115,9 +206,9 @@ fn the_edges_of_the_recipe_say_what_they_do() {
     let why = sizes("test", 0.198, 1.5, 0.8, Start::Helix(0.191)).expect_err("on the wall").to_string();
     assert!(why.contains("the largest that fits this hole is 0.149 mm"), "{why}");
     let mut slow = CircularParams { entry: Entry3D::Helix, helix_radius: 0.01, ..params() };
-    slow.links.ramp_angle = 1.0;
+    slow.links.approach.helix_angle = 1.0;
     let why = plan(&slow).expect_err("turns");
-    assert!(why.contains("use a larger helix radius or ramp angle"), "{why}");
+    assert!(why.contains("use a larger helix radius or helix angle"), "{why}");
     let mut idle = params();
     (idle.retract_z, idle.links.max_stay_down) = (Some(25.0), 4.0);
     let path = plan(&idle).expect("planned");

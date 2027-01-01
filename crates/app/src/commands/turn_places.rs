@@ -14,29 +14,45 @@ use crate::sketch_model::source_profiles;
 use crate::{model, setup};
 
 mod bodies;
+mod castings;
 mod in_block;
 mod joint;
 pub(super) use joint::join;
 mod ride;
 pub(super) use ride::{Ride, ride};
+mod round;
+pub(super) use round::Left;
 use ride::{NO_FACE, ridden};
 pub use bodies::LOOSE;
 use bodies::Part;
 mod body_moves;
+mod draft;
+mod ground;
+pub use draft::PagePlaces;
 pub(crate) use body_moves::BodyMoves;
 mod block;
+mod block_side;
 pub(super) use block::{Link, Next};
 mod frame;
 use frame::{Frame, pose};
 mod holes;
-pub use holes::{CHECK, REPICK};
+mod landing;
+pub(crate) use landing::landed;
+mod lay;
+mod lays;
+mod lost;
+pub use lost::Lost;
+pub use holes::{CHECK, ELSEWHERE, REPICK};
 mod pattern;
 mod tag;
 pub use pattern::review_notes;
-pub(crate) use pattern::{Folders, checked, folders as turned_folders, reviewed, waits, write as write_folders};
+pub(crate) use pattern::{Folders, checked, each as each_folder, folders as turned_folders, reviewed, turned_exempt, waits, write as write_folders};
 pub(crate) use holes::{Review, check_loaded, follows, generation_refusal, held};
 mod shapes;
 pub use shapes::SHAPE;
+mod version;
+pub use version::VERSION;
+pub(crate) use version::{Placed, placed_at, placed_on, replaced_on, tagged_in, tagged_on, write_note, write_placed};
 #[cfg(test)]
 mod frame_table_tests;
 #[cfg(test)]
@@ -54,7 +70,7 @@ pub struct Places {
     /// stock shows.
     part: Part,
     /// Where each body lay that the operation can cut.
-    lay: bodies::Lay,
+    lay: [lay::Lay; 2],
     /// How the block of its setup stood there.
     block: Location,
     holes: holes::Recognised,
@@ -66,7 +82,7 @@ impl Places {
     pub fn copy(world: &World, op: &Operation) -> Self {
         let part = bodies::part_of(world, op, op.setup.as_deref());
         let pose = pose(world, op, &part);
-        Self { pose, part, lay: bodies::Lay::of(world, op), block: block::turn_in(world, op.setup.as_deref(), &Next::default()), holes: holes::Recognised::of(world, op), shapes: shapes::Shapes::of(world, op) }
+        Self { pose, part, lay: lay::Lay::each(world, op), block: block::turn_in(world, op.setup.as_deref(), &Next::default()), holes: holes::Recognised::of(world, op), shapes: shapes::Shapes::of(world, op) }
     }
 
     /// Re-express a copy before validating it in the target setup.
@@ -76,7 +92,7 @@ impl Places {
         self.shapes.check(world, op, (&self.part, &part), notes);
         // A body moved since the copy, or the operation goes to another one
         // that nothing names: no list of fields says what went along.
-        let mut asks = self.lay.moved(world, op) || self.lay.differs(world, op, &self.part, &part);
+        let mut asks = self.lay.iter().any(|lay| lay.moved(world, op) || lay.differs(world, op, &self.part, &part));
         // A profile rides its stock: that needs no part.
         if asks && matches!(part, Part::Unknown(_)) && Frame::of(world, op) != Frame::Stock {
             bodies::ask(notes);
@@ -94,7 +110,7 @@ impl Places {
             }
             asks |= tag::some_stay(world, op, &part);
         }
-        asks |= block::turns_under(world, op, self.block, block::turn_in(world, op.setup.as_deref(), &Next::default()));
+        asks |= block::turns_under(world, op, self.block, block::turn_in(world, op.setup.as_deref(), &Next::default()), self.lay.iter().any(lay::Lay::had_fixture));
         if asks {
             bodies::ask(notes);
         }
@@ -122,8 +138,8 @@ pub(super) struct Changes(Vec<(String, State, State)>, Folders);
 struct State(Operation, OperationMeta);
 
 impl Changes {
-    /// `name` is one of the setups that the command turns.
-    pub(super) fn setup(world: &World, name: &str, next: &Next, profile: Option<Ride>) -> Result<Self, CommandError> {
+    /// `name` is one of the setups that the command turns, and `left` has their stocks after that.
+    pub(super) fn setup(world: &World, name: &str, next: &Next, profile: Option<Ride>, left: &[Left]) -> Result<Self, CommandError> {
         let new = next.turned.iter().find(|(n, _)| n == name).and_then(|(_, a)| *a);
         let delta = compose(new.unwrap_or_default(), inverse(crate::setup_align::stored(world, name).unwrap_or_default()));
         let folders = pattern::folders(world, Some(name), delta);
@@ -139,16 +155,21 @@ impl Changes {
                 // A turn can put the stock at another place.
                 Frame::Stock => ridden(op, profile),
             }
-        }, |op| here(op) && Frame::of(world, op) == Frame::Setup && tag::turn_with_setup(world, op) == (true, true) || block::asks(world, op, name, next), false)
+        }, |op| here(op) && tag::leaves_a_fixture(world, op, new.unwrap_or_default(), profile) || block::asks(world, op, name, next) || round::turns_round(world, op, name, next, left), false)
     }
 
-    pub(super) fn model(world: &World, name: &str, old: Location, new: Location, ride: impl Fn(&str) -> Option<Ride>) -> Result<Self, CommandError> {
+    /// `left`: the stocks that go along, after the move.
+    pub(super) fn model(world: &World, name: &str, old: Location, new: Location, ride: impl Fn(&str) -> Option<Ride>, left: &[Left]) -> Result<Self, CommandError> {
         if new == old {
             return Ok(Self(Vec::new(), Vec::new()));
         }
         let delta = compose(new, inverse(old));
         let fixture = model::find_by_name(world, name).is_some_and(|e| model::is_fixture(world, &e));
-        let loose = if fixture { bodies::stocks_of(world, name) } else { bodies::unnamed_stocks(world, name) };
+        let to = in_block::Moved::Body(new);
+        // Only an operation asks for them, and each one is a solid against the stock.
+        let loose = std::cell::LazyCell::new(|| if fixture { castings::stocks_of(world, name, to) } else { castings::unnamed_stocks(world, name, to) });
+        // #10111: an operation on the part cuts the stock round it too.
+        let moves_in = version::moves_in(world, name, new);
         let stock_moves = |n: &str| ride(n).is_some();
         let follows = |op: &Operation| match &op.src {
             SrcRef::Entity(n) => n == name || stock_moves(n),
@@ -175,13 +196,13 @@ impl Changes {
             // alignment turns no fixture (`setup_align::pose_in`).
             let a = if fixture || frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
             Ok(follows(op).then(|| compose(a, compose(delta, inverse(a)))))
-        }, |op| if fixture { bodies::cuts(world, op, name, &loose) } else { disputed(op) || bodies::cuts_unnamed(world, op, &loose, follows(op)) || (follows(op) && in_block::leaves(world, op, name, new, stock_moves)) }, true)
+        }, |op| if fixture { bodies::cuts(world, op, name, &loose) || castings::in_carried_stock(world, op, name, to) || moves_in(op) } else { disputed(op) || castings::leaves_one_behind(world, op, name, delta) || bodies::cuts_unnamed(world, op, &loose, follows(op)) || (follows(op) && in_block::leaves(world, op, name, new, stock_moves)) || round::comes_round(world, op, left) }, true)
     }
 
     fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, asks: impl Fn(&Operation) -> bool, single_move: bool) -> Result<Self, CommandError> {
         let mut edits = Vec::new();
         for (name, e) in setup::operation_order(world) {
-            let Some(op) = model::operation_of(world, &e) else { continue };
+            let Some(op) = model::stored_operation_of(world, &e) else { continue };
             let delta = change(&op).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))?;
             let asks = asks(&op);
             if delta.is_none() && !asks {
@@ -232,9 +253,15 @@ impl Changes {
 /// not one here ([`Frame::Document`]). A place on a DXF profile is one: the
 /// turn can move the stock, and the profile rides it.
 fn stores_places(params: &OpParams) -> bool {
+    holes::stated(params) || (params.tilt().is_none() && holds_place(params))
+}
+
+/// Whether the operation holds a coordinate on the part, a tilted plane
+/// included: what a new version of the part can leave at a wrong place (#8811).
+fn holds_place(params: &OpParams) -> bool {
     let quarter = Location { pos: Point3::new(1.0, 2.0, 3.0), rot: [0.0, 0.0, 0.5_f64.sqrt(), 0.5_f64.sqrt()] };
     let mut moved = params.clone();
-    holes::stated(params) || (params.tilt().is_none() && (carry_points(&mut moved, quarter).is_err() || moved != *params))
+    holes::stated(params) || carry_points(&mut moved, quarter).is_err() || moved != *params
 }
 
 fn vertical(delta: Location) -> Option<bool> {
@@ -272,18 +299,7 @@ fn carry_points(params: &mut OpParams, delta: Location) -> Result<(), &'static s
         *tilt = moved;
         return Ok(());
     }
-    let at = |xy: Point2, z| transform_point(Point3::new(xy.x, xy.y, z), delta.pos, delta.rot);
-    let xy = |point: &mut Point2| {
-        if vertical(delta).is_none() {
-            return Err("a point without a height cannot follow this turn");
-        }
-        let p = at(*point, 0.0);
-        if !p.is_finite() {
-            return Err("the point would be outside the drawing");
-        }
-        *point = Point2::new(p.x, p.y);
-        Ok(())
-    };
+    let xy = |point: &mut Point2| carry_xy(point, delta);
     match params {
         OpParams::Circular { center, .. } => xy(center)?,
         OpParams::Slot { a, b, .. } | OpParams::TrochoidalSlot { a, b, .. } => {
@@ -349,19 +365,33 @@ fn carry_points(params: &mut OpParams, delta: Location) -> Result<(), &'static s
         xy(&mut a.at)?;
     }
     // The start of a wire cut too: its threading hole is in the workpiece.
-    if let Some(picks) = params.path_picks_mut() {
-        for pick in picks.start.iter_mut().chain(&mut picks.exit).chain(&mut picks.tabs) {
-            if let Some(z) = pick.z {
-                let p = at(pick.xy, z);
-                pick.xy = Point2::new(p.x, p.y);
-                pick.z = Some(p.z);
-            } else {
-                xy(&mut pick.xy)?;
-            }
+    params.path_picks_mut().map_or(Ok(()), |picks| carry_picks(picks, delta))
+}
+
+fn carry_xy(point: &mut Point2, delta: Location) -> Result<(), &'static str> {
+    if vertical(delta).is_none() {
+        return Err("a point without a height cannot follow this turn");
+    }
+    let p = transform_point(Point3::new(point.x, point.y, 0.0), delta.pos, delta.rot);
+    if !p.is_finite() {
+        return Err("the point would be outside the drawing");
+    }
+    *point = Point2::new(p.x, p.y);
+    Ok(())
+}
+
+fn carry_picks(picks: &mut crate::path_picks::PathPicks, delta: Location) -> Result<(), &'static str> {
+    for pick in picks.start.iter_mut().chain(&mut picks.exit).chain(&mut picks.tabs) {
+        if let Some(z) = pick.z {
+            let p = transform_point(Point3::new(pick.xy.x, pick.xy.y, z), delta.pos, delta.rot);
+            pick.xy = Point2::new(p.x, p.y);
+            pick.z = Some(p.z);
+        } else {
+            carry_xy(&mut pick.xy, delta)?;
         }
-        if picks.refusal().is_some() {
-            return Err("a start, exit or tab would be outside the drawing");
-        }
+    }
+    if picks.refusal().is_some() {
+        return Err("a start, exit or tab would be outside the drawing");
     }
     Ok(())
 }

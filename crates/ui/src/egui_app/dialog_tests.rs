@@ -8,7 +8,7 @@
 use egui::Vec2;
 use egui::accesskit::Role;
 use crate::egui_app::test_harness::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 use camcraft_app::commands::{AddTool, CreateOperation, ImportModel};
 use camcraft_app::geometry::{Point3, cube};
@@ -211,7 +211,8 @@ fn the_auto_toggle_writes_the_models_zero_and_back() {
     on_row(&harness, "Helix pitch", Role::CheckBox).click();
     harness.run();
     assert_eq!(pitch(&harness), 0.0, "Auto on writes 0");
-    assert!(harness.query_by_label("1 turn / helix Ø").is_some(), "and shows what it derives");
+    let said = on_row(&harness, "Helix pitch", Role::CheckBox).accesskit_node().description();
+    assert_eq!(said.as_deref(), Some("1 turn / helix Ø"), "and shows what it derives");
     on_row(&harness, "Helix pitch", Role::CheckBox).click();
     harness.run();
     assert_eq!(pitch(&harness), 1.0, "Auto off seeds a value to edit");
@@ -317,10 +318,10 @@ fn a_setting_the_kind_ignores_is_said_not_swallowed() {
     assert!(harness.query_by_label("The corner style has no effect while the offset is 0.").is_some());
     // A kind with no machining area says so instead of drawing controls.
     let cur = harness.state().op_ui.params.clone();
-    let drill = camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == "Drill").expect("drill kind");
-    harness.state_mut().op_ui.params = crate::operations::retype(&cur, drill);
+    let circ = camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == "Circular").expect("circular kind");
+    harness.state_mut().op_ui.params = crate::operations::retype(&cur, circ);
     harness.run();
-    assert!(crate::egui_app::issues_card::rows::collect(harness.state()).iter().any(|r| r.cause.contains("boundary settings do not apply to it: Drill rides its hole list")) && harness.query_by_label(crate::egui_app::boundary::NOT_USED).is_some());
+    assert!(crate::egui_app::issues_card::rows::collect(harness.state()).iter().any(|r| r.cause.contains("boundary settings do not apply to it: a Circular is authored")) && harness.query_by_label(crate::egui_app::boundary::NOT_USED).is_some());
 }
 
 #[test]
@@ -380,7 +381,8 @@ fn drill_peck_auto_writes_zero_and_off_seeds_a_bite() {
     harness.get_by_label("Auto").click();
     harness.run();
     assert_eq!(peck(&harness), 0.0, "Auto writes the model's 0");
-    assert!(harness.query_by_label("by the cycle").is_some(), "the derived figure shows in place of the number");
+    let said = harness.get_by_label("Auto").accesskit_node().description();
+    assert_eq!(said.as_deref(), Some("by the cycle"), "the derived figure stands in place of the number");
     harness.get_by_label("Auto").click();
     harness.run();
     assert_eq!(peck(&harness), 2.0, "Auto off seeds the starting bite");

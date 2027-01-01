@@ -20,6 +20,14 @@ pub(crate) struct ProposalsSeen {
 }
 
 impl State {
+    /// At the end of a frame: the same for a change that no command of the
+    /// window brought, with the origins that went along named (#8281).
+    pub(crate) fn follow_with_proposed_stock_and_tell(&mut self) {
+        if self.follow.proposals.version != Some(self.doc_version) || self.follow.proposals.document != self.history.identity() {
+            self.tell_moved_origins(&camcraft_app::wcs_origin_watch::OriginWatch::take(&self.world));
+        }
+    }
+
     /// After the commands of a frame: put each proposed stock around the
     /// parts again when they moved. Runs only when the document changed.
     pub(crate) fn follow_with_proposed_stock(&mut self) {

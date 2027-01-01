@@ -69,6 +69,18 @@ fn finite(facets: &[Triangle]) -> bool {
         .all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite())
 }
 
+/// The mesh of a round stock made wider until it holds the true round, in the
+/// stock's own frame: the regular polygon round the circle and not the one in
+/// it. The two flat ends stay where they are. `None` for each other shape,
+/// whose mesh has no such error, and for a round that has no mesh.
+/// Provenance: the apothem of a regular polygon, r*cos(pi/n).
+#[must_use]
+pub fn round_cover(shape: &StockShape) -> Option<Vec<Triangle>> {
+    let StockShape::Cylinder { diameter, height } = shape else { return None };
+    let apothem = (std::f64::consts::PI / f64::from(CYLINDER_SEGMENTS)).cos();
+    super::stock::stock_mesh(&StockShape::Cylinder { diameter: diameter / apothem, height: *height })
+}
+
 /// Maximum distance from analytic stock to its generated mesh, in mm.
 /// Provenance: the sagitta of a regular inscribed polygon, r*(1-cos(pi/n)).
 /// Model copies need their recorded import fidelity instead.

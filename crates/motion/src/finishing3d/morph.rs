@@ -182,7 +182,7 @@ pub fn morph(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenErr
     let ds = dirs(r, p.tolerance);
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     let mut last = Some(p.clearance_z);
-    let mut emitted = emit_rings(&mut b, p, r, facets, &zs, &ds, &mut last)?;
+    let (mut emitted, skipped_z) = emit_rings(&mut b, p, r, facets, &zs, &ds, &mut last)?;
     // The loft family. Grounded like every march: the XY is the
     // interpolation's, the Z is the column's, and a sample under a
     // canopy is a trimmed note, never a quiet chord through air.
@@ -244,6 +244,13 @@ pub fn morph(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenErr
         ));
     }
     if !runs.is_empty() {
+        // #8584: Morph's loft pass plunges vertically without ramp certification;
+        // refuse after any skipped short open ring run so it never plunges uncut stock.
+        if let Some(sz) = skipped_z {
+            return Err(GenError::Invalid(format!(
+                "ramp entry at z {sz:.4} refused: morph loft pass cannot plunge after a skipped short open ring run"
+            )));
+        }
         emit_runs(&mut b, p, r, &sups, &runs, true);
         emitted = true;
     }

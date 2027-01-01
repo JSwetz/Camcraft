@@ -35,6 +35,7 @@ pub mod blade;
 pub mod blade_law;
 pub mod bore;
 pub mod contour;
+pub mod cut_way;
 pub mod face;
 pub mod form;
 pub mod g76_clearance;
@@ -63,16 +64,18 @@ pub use blade::{
     groove_finish, groove_finish_in, groove_rough, groove_rough_in, part, part_in,
     GrooveFinishParams, GrooveRoughParams, PartParams,
 };
-pub use bore::{bar_spans, bore, centred_nose, BoreParams};
+pub use bore::{bar_spans, bore, bore_way, centred_nose, BoreParams};
 pub use contour::{
-    chamfer, chamfer_in, multi_pass, multi_pass_in, taper, taper_in, ChamferParams, MultiPassParams, TaperParams,
+    chamfer, chamfer_in, chamfer_way, multi_pass, multi_pass_in, multi_pass_way, taper, taper_in, taper_way,
+    ChamferParams, MultiPassParams, TaperParams,
 };
+pub use cut_way::CutWay;
 pub use face::{facing, FacingParams};
 pub use form::{form, form_in, form_warnings, form_warnings_excess, FormParams};
 pub use offset::profile_offset;
 pub use prof::{
-    profile_finish, profile_finish_in, profile_rough, profile_rough_in, ProfileFinishParams,
-    ProfileRoughParams,
+    profile_finish, profile_finish_in, profile_finish_way, profile_rough, profile_rough_in, profile_rough_way,
+    ProfileFinishParams, ProfileRoughParams,
 };
 pub use profile::{profile_of, silhouette, Profile};
 pub use blade_law::{blade_program_warnings, blade_program_warnings_excess, blade_warnings, blade_warnings_excess, BladeLeg};

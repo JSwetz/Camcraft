@@ -13,11 +13,15 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::commands::{BatchCommand, Command, CommandError, CreateOperation, SetStock};
+use crate::commands::{BatchCommand, Command, CommandError, CreateOperation, SetStock, WithOpenFeeds};
 use crate::model;
 use crate::operation::{Height, OpParams, SrcRef};
 use crate::schema::Location;
 use crate::stock::StockShape;
+
+#[path = "face_to_size_feeds.rs"]
+mod feeds;
+pub use feeds::face_to_size_feeds;
 
 /// How far the clearance plane stands over the top Z, mm (the seed's).
 const CLEARANCE_MM: f64 = 25.0;
@@ -46,10 +50,10 @@ pub struct FaceToSizeSpec {
     stepover: f64,
     /// Climb (true) or conventional cut.
     climb: bool,
-    /// Cutting feed.
-    feed: f64,
-    /// Plunge feed.
-    plunge_feed: f64,
+    /// Cutting feed; `None` takes that of the tool (#9636, `face_to_size_feeds`).
+    feed: Option<f64>,
+    /// Plunge feed; `None` as `feed`.
+    plunge_feed: Option<f64>,
 }
 
 impl FaceToSizeSpec {
@@ -70,9 +74,10 @@ impl FaceToSizeSpec {
         stepdown: f64,
         stepover: f64,
         climb: bool,
-        feed: f64,
-        plunge_feed: f64,
+        feed: impl Into<Option<f64>>,
+        plunge_feed: impl Into<Option<f64>>,
     ) -> Self {
+        let (feed, plunge_feed) = (feed.into(), plunge_feed.into());
         Self { name, tool, stock, top_z, final_z, stepdown, stepover, climb, feed, plunge_feed }
     }
 
@@ -124,15 +129,15 @@ impl FaceToSizeSpec {
         self.climb
     }
 
-    /// Cutting feed.
+    /// Cutting feed, when somebody gave one.
     #[must_use]
-    pub fn feed(&self) -> f64 {
+    pub fn feed(&self) -> Option<f64> {
         self.feed
     }
 
-    /// Plunge feed.
+    /// Plunge feed, when somebody gave one.
     #[must_use]
-    pub fn plunge_feed(&self) -> f64 {
+    pub fn plunge_feed(&self) -> Option<f64> {
         self.plunge_feed
     }
 
@@ -178,12 +183,12 @@ impl FaceToSizeSpec {
 
     /// State a new cutting feed.
     pub fn set_feed(&mut self, feed: f64) {
-        self.feed = feed;
+        self.feed = Some(feed);
     }
 
     /// State a new plunge feed.
     pub fn set_plunge_feed(&mut self, plunge_feed: f64) {
-        self.plunge_feed = plunge_feed;
+        self.plunge_feed = Some(plunge_feed);
     }
 }
 
@@ -191,6 +196,8 @@ impl FaceToSizeSpec {
 pub struct FaceToSize {
     operation: String,
     stock_set: bool,
+    /// #8281: the posted words of the origins its new box held fixed.
+    origins_fixed: Vec<String>,
     batch: BatchCommand,
 }
 
@@ -206,15 +213,9 @@ fn invalid(why: impl Into<String>) -> CommandError {
 
 /// The numbers alone, before the world is read.
 fn check_numbers(s: &FaceToSizeSpec) -> Result<(), CommandError> {
-    let named = [
-        ("top Z", s.top_z),
-        ("final Z", s.final_z),
-        ("depth per pass", s.stepdown),
-        ("stepover", s.stepover),
-        ("feed", s.feed),
-        ("plunge feed", s.plunge_feed),
-    ];
-    if let Some((what, v)) = named.iter().find(|(_, v)| !v.is_finite()) {
+    let named = [("top Z", s.top_z), ("final Z", s.final_z), ("depth per pass", s.stepdown), ("stepover", s.stepover)];
+    let feeds = [("feed", s.feed), ("plunge feed", s.plunge_feed)].into_iter().filter_map(|(what, v)| Some((what, v?)));
+    if let Some((what, v)) = named.into_iter().chain(feeds).find(|(_, v)| !v.is_finite()) {
         return Err(invalid(format!("the {what} {v} is not a number")));
     }
     if s.final_z >= s.top_z {
@@ -226,8 +227,8 @@ fn check_numbers(s: &FaceToSizeSpec) -> Result<(), CommandError> {
     if s.stepover <= 0.0 {
         return Err(invalid(format!("the stepover {} must be more than 0", s.stepover)));
     }
-    if s.feed <= 0.0 || s.plunge_feed <= 0.0 {
-        return Err(invalid(format!("the feed {} and the plunge feed {} must be more than 0", s.feed, s.plunge_feed)));
+    if let Some(v) = [s.feed, s.plunge_feed].into_iter().flatten().find(|v| *v <= 0.0) {
+        return Err(invalid(format!("the feed and the plunge feed must be more than 0, not {v}")));
     }
     if let Some(size) = s.stock
         && !size.iter().all(|v| v.is_finite() && *v > 0.0)
@@ -276,7 +277,7 @@ fn program_zero(world: &World, setup: Option<&str>) -> [f64; 3] {
 }
 
 /// The Face that steps from `top` down to `bottom` (world Z).
-fn face_params(s: &FaceToSizeSpec, top: f64, bottom: f64) -> OpParams {
+fn face_params(s: &FaceToSizeSpec, (feed, plunge_feed): (f64, f64), top: f64, bottom: f64) -> OpParams {
     OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
@@ -286,8 +287,8 @@ fn face_params(s: &FaceToSizeSpec, top: f64, bottom: f64) -> OpParams {
         cut_z: Height::fixed(bottom),
         top_z: Some(Height::fixed(top)),
         stepdown: Some(s.stepdown),
-        feed: s.feed,
-        plunge_feed: s.plunge_feed,
+        feed,
+        plunge_feed,
         climb: s.climb,
         blend_turns: false,
         blend_radius: None,
@@ -328,7 +329,6 @@ impl FaceToSize {
         let zero = program_zero(world, setup.as_deref());
         let (top, bottom) = (zero[2] + spec.top_z, zero[2] + spec.final_z);
         let name = op_name(world, spec.name.as_deref());
-        let params = face_params(spec, top, bottom);
         let stock = match spec.stock {
             Some([dx, dy, dz]) => {
                 check_against_stock(top, top - dz, top, bottom, spec)?;
@@ -336,7 +336,8 @@ impl FaceToSize {
                 let (cx, cy) = model::stock_world_aabb_for(world, setup.as_deref())
                     .map_or((zero[0], zero[1]), |b| ((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0));
                 let at = Location { pos: crate::geometry::Point3 { x: cx, y: cy, z: top - dz }, ..Location::default() };
-                Some(SetStock::new(world, StockShape::Box { dx, dy, dz }, at)?)
+                // #8281: an anchored origin keeps its Z, so program Z holds.
+                Some(SetStock::new(world, StockShape::Box { dx, dy, dz }, at)?.holding_program_z(world)?)
             }
             None => {
                 let b = model::stock_world_aabb_for(world, setup.as_deref()).ok_or_else(|| {
@@ -348,21 +349,25 @@ impl FaceToSize {
         };
         // The Face is checked against the stock it will cut: the new stock
         // stands in the world while the op is built, then is taken back.
+        // Its feeds are those for the material of that stock.
         if let Some(s) = &stock {
             s.apply(world);
         }
-        let op = CreateOperation::new(world, &name, &spec.tool, SrcRef::Stock, params);
+        let op = feeds::or_refuse(world, spec)
+            .and_then(|f| CreateOperation::new(world, &name, &spec.tool, SrcRef::Stock, face_params(spec, f, top, bottom)));
         if let Some(s) = &stock {
             s.invert(world);
         }
         let op = op?;
         let stock_set = stock.is_some();
+        let fixed = stock.iter().flat_map(|s| s.origin_follow().fixed().map(|w| crate::wcs_stock_anchor::posted_word(world, w)));
+        let origins_fixed = fixed.collect();
         let mut steps: Vec<Box<dyn Command>> = Vec::with_capacity(2);
         if let Some(s) = stock {
             steps.push(Box::new(s));
         }
-        steps.push(Box::new(op));
-        Ok(Self { operation: name, stock_set, batch: BatchCommand::new("Face to size", steps) })
+        steps.push(Box::new(WithOpenFeeds::new(op, &name, feeds::open_of(spec))));
+        Ok(Self { operation: name, stock_set, origins_fixed, batch: BatchCommand::new("Face to size", steps) })
     }
 
     /// The operation this step creates.
@@ -375,6 +380,12 @@ impl FaceToSize {
     #[must_use]
     pub fn stock_set(&self) -> bool {
         self.stock_set
+    }
+
+    /// The origins anchored on the stock that stay where they are (#8281).
+    #[must_use]
+    pub fn origins_fixed(&self) -> &[String] {
+        &self.origins_fixed
     }
 }
 

@@ -248,3 +248,111 @@ fn zig_fallback_keeps_approach_angle_on_transitions() {
     a_trans.transition = true;
     assert_eq!(zig_fallback(&lvl, &a_plain), zig_fallback(&lvl, &a_trans));
 }
+
+fn kept_ctx<'a>(cen: &'a Region, passes: &'a [Vec<Point2>], p: &'a Pocket3DParams, prev_z: f64) -> LevelCtx<'a> {
+    LevelCtx {
+        cen,
+        passes,
+        z: 9.3,
+        hop_z: p.retract_z.unwrap_or(p.clearance_z),
+        p,
+        field: None,
+        rest: None,
+        rest_whole: false,
+        now: None,
+        tz: prev_z,
+        kept: true,
+        settle: Cell::new(0.0),
+        arcs: None,
+        feed_scales: &[],
+        active_feed_scale: Cell::new(1.0),
+    }
+}
+
+fn assert_kept_hop_stops_at_margin(added: &[Move], hop_z: f64, min_rapid: f64, target_z: f64) {
+    assert!(
+        added.iter().any(|m| m.kind == MoveKind::Rapid && (m.to.z - hop_z).abs() < 1e-6),
+        "expected a hop up to {hop_z}: {added:?}"
+    );
+    for m in added {
+        if m.kind == MoveKind::Rapid && m.to.z < m.from.z - 1e-6 {
+            assert!(
+                m.to.z >= min_rapid - 1e-6,
+                "hop rapid down to {:.3} fell below margin {:.3}: {added:?}",
+                m.to.z,
+                min_rapid
+            );
+        }
+    }
+    assert!(
+        added.iter().any(|m| m.kind == MoveKind::Plunge && (m.from.z - min_rapid).abs() < 1e-6 && (m.to.z - target_z).abs() < 1e-6),
+        "expected vertical feed from {min_rapid:.3} to {target_z:.3}: {added:?}"
+    );
+}
+
+#[test]
+fn kept_hop_traverse_callers_stop_at_plunge_height_or_retract_plane() {
+    let cen = rect(0.0, 0.0, 20.0, 10.0);
+    let pass = vec![Point2::new(10.0, 5.0), Point2::new(16.0, 5.0)];
+    let passes = [pass];
+
+    // 1. Arc descent after a KeepDown link that landed off l.start: stops at prev_z + h = 12.0, feeds to 10.0.
+    let p_arc = base_params(Entry3D::Arc, 3.0);
+    let lvl = kept_ctx(&cen, &passes, &p_arc, 10.0);
+    let a = ask(Entry3D::Arc, Point2::new(10.0, 5.0), &passes[0]);
+    let mut b = PathBuilder::new(Point3::new(10.0, 5.0, 10.0));
+    descend(&mut b, &lvl, &a);
+    assert_kept_hop_stops_at_margin(b.moves(), 16.0, 12.0, 10.0);
+
+    // 2. Retract plane lower than prev_z + plunge_height (hop_z = 11.0 < 12.0): stops at 11.0, feeds to 10.0.
+    let mut p_low_hop = base_params(Entry3D::Arc, 3.0);
+    p_low_hop.retract_z = Some(11.0);
+    let lvl_low = kept_ctx(&cen, &passes, &p_low_hop, 10.0);
+    let mut b_low = PathBuilder::new(Point3::new(10.0, 5.0, 10.0));
+    descend(&mut b_low, &lvl_low, &a);
+    assert_kept_hop_stops_at_margin(b_low.moves(), 11.0, 11.0, 10.0);
+
+    // 3. push_helix after a KeepDown link where prior cut blocks the entry helix and find_clear_helix shifts XY.
+    let p_hel = base_params(Entry3D::Helix, 3.0);
+    let lvl_hel = kept_ctx(&cen, &passes, &p_hel, 10.0);
+    let a_hel = ask(Entry3D::Helix, Point2::new(10.0, 5.0), &passes[0]);
+    let mut b_hel = PathBuilder::new(Point3::new(8.0, 5.0, 10.0));
+    for y in [4.3, 4.7, 5.3, 5.7] {
+        b_hel.push(MoveKind::Rapid, Point3::new(8.0, y, 9.9), None);
+        b_hel.push(MoveKind::Feed, Point3::new(12.0, y, 9.4), Some(400.0));
+    }
+    b_hel.push(MoveKind::Feed, Point3::new(10.0, 5.0, 10.0), Some(400.0));
+    let n0 = b_hel.moves().len();
+    descend(&mut b_hel, &lvl_hel, &a_hel);
+    assert_kept_hop_stops_at_margin(&b_hel.moves()[n0..], 16.0, 12.0, 10.0);
+
+    // 4. push_zig_at after a KeepDown link when the tool stands away from a.entry.
+    let p_zig = base_params(Entry3D::Ramp, 3.0);
+    let lvl_zig = kept_ctx(&cen, &passes, &p_zig, 10.0);
+    let a_zig = ask(Entry3D::Ramp, Point2::new(10.0, 5.0), &passes[0]);
+    let mut b_zig = PathBuilder::new(Point3::new(4.0, 5.0, 10.0));
+    let pre = vec![Point2::new(10.0, 5.0), Point2::new(16.0, 5.0)];
+    assert!(super::push_zig_at(&mut b_zig, &lvl_zig, &a_zig, (&pre, 1, 10.0), 3.0, false));
+    assert_kept_hop_stops_at_margin(b_zig.moves(), 16.0, 12.0, 10.0);
+
+    // 5. substituted_dive (Some and None arms) after a KeepDown link when standing away from destination.
+    for spot in [Some(Point2::new(12.0, 5.0)), None] {
+        let mut b_sub = PathBuilder::new(Point3::new(4.0, 5.0, 10.0));
+        super::super::level_ctx::substituted_dive(&mut b_sub, &lvl, Point2::new(10.0, 5.0), spot, "test");
+        for m in b_sub.moves() {
+            if m.kind == MoveKind::Rapid && m.to.z < m.from.z - 1e-6 {
+                assert!(
+                    m.to.z >= 12.0 - 1e-6,
+                    "substituted_dive rapid to {:.3} fell below 12.0: {:?}",
+                    m.to.z,
+                    b_sub.moves()
+                );
+            }
+        }
+        assert!(
+            b_sub.moves().iter().any(|m| m.kind == MoveKind::Plunge && (m.to.z - 9.3).abs() < 1e-6),
+            "substituted_dive must feed down to 9.3: {:?}",
+            b_sub.moves()
+        );
+    }
+}

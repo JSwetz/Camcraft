@@ -69,6 +69,10 @@ fn mesh_repair_hole_size_left_untouched_keeps_its_value() {
     h.run_steps(2);
     crate::actions::target(&mut h.state_mut().state, UiTarget::Model("Block".into()));
     h.run_steps(3);
+    h.get_by_label("Mesh repair").scroll_to_me();
+    h.run_steps(3);
+    h.get_by_label("Mesh repair").click();
+    h.run_steps(3);
     let before = h.state().state.repair_ui.max_hole_edges;
     pin(&mut h, "Largest hole to fill (edges)");
     assert_eq!(h.state().state.repair_ui.max_hole_edges, before);

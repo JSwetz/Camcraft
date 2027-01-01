@@ -265,7 +265,7 @@ Your current system has its own names for these; CamCraft's are:
 | Idea | In CamCraft |
 |---|---|
 | A fixturing and orientation of the part | A **setup**, with its own machine and post if you want |
-| The work coordinate system | The setup's **work offset**, set from **Setup > Origin** |
+| The work coordinate system | The setup's **work offset**, set from the **Work zero** row of the setup in the Browser |
 | The raw material | **Stock**, which can carry on from an earlier setup |
 | A cutting step | An **operation**, in the setup's list |
 | A cutter | A **tool** in the tool library, with a controller number |

@@ -104,7 +104,7 @@ fn crosses(p0: Point3, p1: Point3, f: &Triangle) -> bool {
 }
 
 /// The distance between the segment `p0 p1` and a triangle.
-fn seg_tri(p0: Point3, p1: Point3, f: &Triangle) -> f64 {
+pub(super) fn seg_tri(p0: Point3, p1: Point3, f: &Triangle) -> f64 {
     if crosses(p0, p1, f) {
         return 0.0;
     }
@@ -116,13 +116,15 @@ fn seg_tri(p0: Point3, p1: Point3, f: &Triangle) -> f64 {
     d
 }
 
-/// Sweep the ball of every rapid and plunge in `moves` and refuse the
-/// first link whose ball comes nearer than `r - band` to any facet.
+/// Sweep the ball of every rapid and plunge in `moves`, and of each feed
+/// that leaves a cut (`fed`, their indices), and refuse the first link
+/// whose ball comes nearer than `r - band` to any facet.
 /// The ball travels from the centre under the pose held before the
 /// move to the centre under the move's own pose (a standstill swing is
 /// read as the chord of the centres). `boxes` are the facets' bounds.
 pub(super) fn audit_links(
     moves: &[Move],
+    fed: &[usize],
     facets: &[Triangle],
     boxes: &[[f64; 6]],
     r: f64,
@@ -132,7 +134,7 @@ pub(super) fn audit_links(
     let mut held: Option<[f64; 3]> = None;
     for (i, m) in moves.iter().enumerate() {
         let pose = m.axis.or(held);
-        if matches!(m.kind, MoveKind::Rapid | MoveKind::Plunge) {
+        if matches!(m.kind, MoveKind::Rapid | MoveKind::Plunge) || fed.contains(&i) {
             let (c0, c1) = (centre(m.from, held, r), centre(m.to, pose, r));
             let lo = [c0.x.min(c1.x) - reach, c0.y.min(c1.y) - reach, c0.z.min(c1.z) - reach];
             let hi = [c0.x.max(c1.x) + reach, c0.y.max(c1.y) + reach, c0.z.max(c1.z) + reach];
@@ -150,7 +152,11 @@ pub(super) fn audit_links(
                 }
                 let d = seg_tri(c0, c1, f);
                 if d.is_nan() || d < reach {
-                    let what = if m.kind == MoveKind::Plunge { "plunge" } else { "rapid" };
+                    let what = match m.kind {
+                        MoveKind::Plunge => "plunge",
+                        MoveKind::Rapid => "rapid",
+                        MoveKind::Feed => "leaving",
+                    };
                     let e = GenError::Invalid(format!(
                         "multi-axis contour: the {what} link from ({:.3}, {:.3}, {:.3}) to \
                          ({:.3}, {:.3}, {:.3}) passes through the part - the pass reaches its \

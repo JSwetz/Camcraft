@@ -145,7 +145,7 @@ fn real_block_passes(world: &World, stands: &str, user: &str, cut: &[String]) ->
 /// The setups before `name` that hold the same block, the nearest one first. A
 /// setup with its own stock in a different hold takes a new block (#320), so
 /// what stands before it is a different piece.
-fn same_block_before(world: &World, name: &str) -> Vec<String> {
+pub(crate) fn same_block_before(world: &World, name: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut at = name.to_owned();
     while let Some(before) = setup_stock::previous(world, &at) {
@@ -161,7 +161,7 @@ fn same_block_before(world: &World, name: &str) -> Vec<String> {
 /// The setup whose block `name` stands on: `name`, or the setup where its
 /// carry starts. A carry that the simulation refuses is walked too, so an old
 /// copy behind it is still named.
-fn stands_on(world: &World, name: &str) -> String {
+pub(crate) fn stands_on(world: &World, name: &str) -> String {
     let mut at = name.to_owned();
     // Each step goes one setup back, so the count of setups is the limit.
     for _ in 0..setup::names(world).len() {
@@ -175,7 +175,7 @@ fn stands_on(world: &World, name: &str) -> String {
 }
 
 /// Whether `name` starts from its own stock, still the unedited copy.
-fn is_copy(world: &World, name: &str) -> bool {
+pub(crate) fn is_copy(world: &World, name: &str) -> bool {
     setup_stock::effective(world, name) == Some(StockSource::Own) && !setup_stock::has_declared_stock(world, Some(name))
 }
 
@@ -213,7 +213,7 @@ fn lower_there(world: &World, real: &str, user: &str, touch: Point3) -> Option<S
 /// The work-offset probe of `user` and the point where its path expects the
 /// stock. `None` for a suppressed probe, and without a path: such a program
 /// does not post, the freshness law holds it.
-fn touch_of(world: &World, user: &str) -> Option<(String, Point3)> {
+pub(crate) fn touch_of(world: &World, user: &str) -> Option<(String, Point3)> {
     let probe = find_setup_probe(world, user)?;
     let e = model::find_by_name(world, &probe)?;
     if model::operation_of(world, &e)?.suppressed {
@@ -274,12 +274,18 @@ fn top_at(world: &World, of: &str, seen: &str, p: Point3) -> Result<Option<f64>,
     Ok(crate::pick::soup_hit(&facets, [p.x, p.y, above], [0.0, 0.0, -1.0]).map(|(_, hit)| hit[2]))
 }
 
+/// Whether a pick of the own stock in `name` gives an old copy, which holds the post (#9854).
+pub(crate) fn pick_is_old(world: &World, name: &str) -> bool {
+    !setup_stock::has_declared_stock(world, Some(name)) && old(world, name, name).is_some()
+}
+
+fn problem(world: &World, name: &str, user: &str) -> Option<String> {
+    is_copy(world, name).then(|| old(world, name, user))?
+}
+
 /// Why the own stock of `name` is a copy that is too small now, if it is.
 /// `user` is the setup of the program that stands on it.
-fn problem(world: &World, name: &str, user: &str) -> Option<String> {
-    if !is_copy(world, name) {
-        return None;
-    }
+fn old(world: &World, name: &str, user: &str) -> Option<String> {
     let from = source_setup(world, name)?;
     let own = setup::stock_entity(world, Some(name))?;
     let shape = model::stock_def_of(world, &own)?;
@@ -369,7 +375,7 @@ pub(crate) fn missing(points: &[Point3], shape: &StockShape, at: Location, copy:
     Ok(out)
 }
 
-fn length(v: f64) -> String {
+pub(crate) fn length(v: f64) -> String {
     let v = (v * 1e3).round() / 1e3;
     format!("{v} mm")
 }

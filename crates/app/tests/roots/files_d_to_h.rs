@@ -37,6 +37,8 @@ mod f0_docs_troubleshooting;
 mod f0_document_copy;
 #[path = "../doosan_dnm_a_state.rs"]
 mod f0_doosan_dnm_a_state;
+#[path = "../drill_opening_rapid.rs"]
+mod f0_drill_opening_rapid;
 #[path = "../drill_prior_kinds.rs"]
 mod f0_drill_prior_kinds;
 #[path = "../drill_reach.rs"]
@@ -45,6 +47,8 @@ mod f0_drill_reach;
 mod f0_drill_reach_fit;
 #[path = "../drill_rplane.rs"]
 mod f0_drill_rplane;
+#[path = "../drill_saved_before_9651.rs"]
+mod f0_drill_saved_before_9651;
 #[path = "../drill_undersize.rs"]
 mod f0_drill_undersize;
 #[path = "../drilling_axial.rs"]
@@ -125,6 +129,8 @@ mod f0_finish3d_holder_tilt;
 mod f0_finish3d_hop_height;
 #[path = "../finish3d_one_piece.rs"]
 mod f0_finish3d_one_piece;
+#[path = "../finish3d_narrow_note.rs"]
+mod f0_finish3d_narrow_note;
 #[path = "../finish3d_pass_start.rs"]
 mod f0_finish3d_pass_start;
 #[path = "../finish3d_roof_chords.rs"]
@@ -179,6 +185,8 @@ mod f0_fixture_mesh_posed;
 mod f0_fixture_plate;
 #[path = "../fixture_in_work.rs"]
 mod f0_fixture_in_work;
+#[path = "../fixture_in_work_shim.rs"]
+mod f0_fixture_in_work_shim;
 #[path = "../fixture_in_work_winding.rs"]
 mod f0_fixture_in_work_winding;
 #[path = "../fixture_plate_detect.rs"]
@@ -211,6 +219,8 @@ mod f0_float_roundtrip;
 mod f0_floor_stock_recipe_base;
 #[path = "../flute_reach.rs"]
 mod f0_flute_reach;
+#[path = "../flute_reach_ops.rs"]
+mod f0_flute_reach_ops;
 #[path = "../folder_lists.rs"]
 mod f0_folder_lists;
 #[path = "../fourth_axis_pose.rs"]

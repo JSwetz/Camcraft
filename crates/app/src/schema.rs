@@ -303,6 +303,7 @@ pub struct Wcs;
 /// X or Y into the program (#1649) and refuses a flipped Z by name.
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct WcsFlip(pub [bool; 3]);
+pub use crate::wcs_stock_anchor::WcsStockAnchor; // #8281: the stock point a WCS origin is on
 
 /// A cutting tool definition, on the entity named by the catalog or the
 /// user. Tools never have facets; operations and the verifier read their
@@ -637,7 +638,7 @@ pub struct FixtureDef {
     /// strap clamp, a soft jaw); `None` - not one.
     pub accessory: Option<crate::accessory::Accessory>,
     /// #744: the editable 2D profile. #8329: the user's word that the gap under this fixture is right. #8305: the user's word that the part hangs in the jaws.
-    pub profile: Option<crate::fixture_profile::FixtureProfile>, pub gap_word: Option<crate::fixture_stack::GapWord>, pub hangs: Option<crate::seat_check::Hang>,
+    pub profile: Option<crate::fixture_profile::FixtureProfile>, pub gap_word: Option<crate::fixture_stack::GapWord>, pub hangs: Option<crate::seat_check::Hang>, /** What CamCraft placed: a vise that still stands so goes with a changed stock (`vise_print`). The last field (`seat_check_seen`). */ pub fitted: Option<crate::vise_print::Fit>,
 }
 
 /// The document's active setup, stored as a flecs singleton like `Units`:
@@ -1137,6 +1138,7 @@ pub fn register_schema(world: &World) {
     world.component::<Wcs>();
     world.component::<Sketch>();
     world.component::<WcsFlip>();
+    world.component::<WcsStockAnchor>();
     world.component::<ToolDef>();
     world.component::<ToolPickerRevisions>();
     world.component::<FirstTraverseCache>();

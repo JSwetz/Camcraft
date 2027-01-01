@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use camcraft_simview::check::args::{self, Parsed};
 use camcraft_simview::viewer::{Job, load};
-use camcraft_simview::window::Window;
+use camcraft_simview::window::{Window, look};
 use camcraft_simview::{EXIT_BAD_INPUT, EXIT_NOT_JUDGED, EXIT_OK};
 
 struct App {
@@ -53,7 +53,8 @@ fn main() -> ExitCode {
     let ran = eframe::run_native(
         "camcraft-sim-window",
         options,
-        Box::new(move |_| {
+        Box::new(move |cc| {
+            look::install(&cc.egui_ctx);
             let path = a.program.clone();
             let window = Window::new(path, Job::spawn(move || load(&a)));
             Ok(Box::new(App { window, exit: shared }))

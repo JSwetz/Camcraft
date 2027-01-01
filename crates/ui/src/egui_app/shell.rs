@@ -52,8 +52,8 @@ pub(crate) enum Tab {
     /// #5503: the Issues card (revD slice 10), the bottom card under the
     /// view; folded, it is the Issues pill at the view's lower left.
     Issues,
-    /// #7534: the read-only Operation graph panel (View > Panels, listed
-    /// while the "DEBUG Operation graph" setting is on).
+    /// #7534: the read-only Operation graph panel (View > Debug; #9758: no
+    /// setting stands behind it).
     OperationGraph,
 }
 
@@ -191,7 +191,7 @@ pub(crate) fn shell_layout(
     crate::locate_pick::sweep(state);
     // #5958: an API key entry that no pane drew drops the typed key.
     state.ai_chat.settings.sweep_editor();
-    state.sweep_text_profile();
+    state.sweep_text_profile(); panes::library_menu::close_gone_owners(state); // #9962: a window of a setup that is gone closes
     crate::pick_home::end_undrawn(ui.ctx(), state); crate::axis_pick::disarm_hidden(state); // #664, #667, #9162
     // Last, so it floats over the dock: the #2397 tool shape editor - the
     // body, the profile and the holder in their own window, with the
@@ -232,7 +232,6 @@ pub(crate) fn shell_layout(
     // #3393: the cut recipe kit window, drawn here and not in the browser
     // pane, so the kit reads its words from the catalog.
     super::browser_pane::cut_recipe_dialog::window(ui.ctx(), state);
-    super::guided_setup::window(ui.ctx(), state);
     super::step_units_prompt::window(ui.ctx(), state); // #1874: the length unit of a STEP file that states none.
     super::dxf_units_dialog::window(ui.ctx(), state); // #1863: the DXF units prompt (None on a fresh State).
     super::fields::owner::say_left_behind(ui.ctx(), state); // #8935

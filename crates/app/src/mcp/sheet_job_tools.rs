@@ -15,7 +15,7 @@ use serde_json::{json, Map, Value};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "set_sheet_job",
-    description: "Set up the active setup as a flat-sheet router job, as one undo step: the stock becomes a box of the sheet's length (X), width (Y) and thickness; the WCS moves to Z zero at the sheet top or the spoilboard and XY zero on the stated corner (front_left by default). The through-cut allowance (how far a cut may go into the spoilboard, mm) is required and always stated; the post refuses by name a move below the sheet bottom less the allowance, or a rapid across below the sheet top plus the clamp clearance. {\"clear\": true} drops only the record. Sizes in mm.",
+    description: "Set up the active setup as a flat-sheet router job, as one undo step: the stock becomes a box of the sheet's length (X), width (Y) and thickness; the WCS moves to Z zero at the sheet top or the spoilboard and XY zero on the stated corner (front_left by default); that zero stays on its point of the stock when the stock changes (origins_moved names it). The through-cut allowance (how far a cut may go into the spoilboard, mm) is required and always stated; the post refuses by name a move below the sheet bottom less the allowance, or a rapid across below the sheet top plus the clamp clearance. {\"clear\": true} drops only the record. Sizes in mm.",
     schema: s_sheet_job,
     run: set_sheet_job,
 }];

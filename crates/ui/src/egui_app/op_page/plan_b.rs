@@ -32,6 +32,7 @@ pub(crate) const GONE: &str = "The operation is gone";
 
 /// Draw the plan-B page of operation `target`.
 pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, live: Option<&Operation>, live_setup: Option<&str>, pal: &Tokens) {
+    super::super::holes_page::says::settle_tap_feeds(state);
     let kind = state.op_ui.params.kind();
     let exists = live.is_some();
     // `op_tab` is "the section revealed last": a new value opens its group.
@@ -118,6 +119,8 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             d.insert_temp(act_id(), None::<StartExitAct>);
         });
         let marked = super::super::layout::field_mark::section(ui.ctx());
+        let edited = state.page_edits();
+        let mut spans: Vec<(usize, std::ops::Range<f32>)> = Vec::new();
         for group in table::page_of(kind).into_iter().flat_map(table::Page::in_order) {
             let (sec, title) = (group.id.section(), group.id.title());
             let open = state.op_groups.is_open(kind, sec);
@@ -126,13 +129,20 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
                 GroupId::Heights => unresolved.clone(),
                 _ => None,
             };
-            let text = (group.summary)(state);
-            let r = groups::header(ui, pal, inks.warn, title, &text, &groups::Marks { warn: warn.as_deref(), field: marked == Some(sec) }, open);
+            // An edit that a folded group hides is still what Apply lands.
+            let edits = if open { 0 } else { edited.iter().filter(|m| m.section == Some(sec)).count() };
+            let mut text = (group.summary)(state);
+            if edits > 0 {
+                text = format!("{edits} not applied \u{b7} {text}");
+            }
+            let r = groups::header(ui, pal, inks.warn, title, &text, &groups::Marks { warn: warn.as_deref(), field: marked == Some(sec), check: None }, open);
             ui.ctx().accesskit_node_builder(r.id, |b| b.set_label(group.id.name()));
             if scroll_to == Some(sec) {
                 // Only as far as it takes to show it: a header already in
                 // view does not move (the group above it stays reachable).
                 r.scroll_to_me(None);
+            } else if state.op_groups.take_reveal(kind, sec) {
+                r.scroll_to_me(Some(egui::Align::Min));
             }
             let open = if r.clicked() {
                 state.op_groups.set_open(kind, sec, !open);
@@ -146,10 +156,12 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             };
             if open {
                 let _span = crate::frame_cost::span("ui/properties.op.group");
-                (group.rows)(ui, state, &Rows { target, live, setup: live_setup, pal });
+                super::super::layout::card(ui, |ui| (group.rows)(ui, state, &Rows { target, live, setup: live_setup, pal }));
                 ui.add_space(4.0);
+                spans.push((sec, r.rect.top()..ui.cursor().top()));
             }
         }
+        super::page_fit::fold_to_fit(ui, state, kind, &spans);
         // #4674: the Pick buttons sit in the groups above, so the act is
         // read after them.
         if let Some(act) = ui.ctx().data(|d| d.get_temp::<Option<StartExitAct>>(act_id())).flatten() {

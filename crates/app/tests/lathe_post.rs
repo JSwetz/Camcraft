@@ -292,6 +292,9 @@ fn profile_rough_and_finish_post_to_the_lathe_golden() {
     common::write_golden("nc/fanuc-lathe/profile_rough_finish.nc", &text);
 }
 
+#[path = "lathe_post/ways.rs"]
+mod ways; // #8351: the same verdicts with an insert that cuts away from the chuck
+
 #[test]
 fn a_finish_posted_ahead_of_its_rough_is_convicted_by_name() {
     // #159: ops created without an order post by name - P1 ahead of R1.
@@ -315,7 +318,7 @@ fn a_finish_posted_ahead_of_its_rough_is_convicted_by_name() {
     let _ = std::fs::remove_file(&out);
     match posting::post_setup(&world, &out) {
         Ok(_) => panic!("a finish ahead of its rough posted"),
-        Err(e) => assert!(e.contains("post blocked") && e.contains("P1: rapid move"), "refused, but not by the rapid law on P1: {e}"),
+        Err(e) => assert!(e.contains("post blocked") && e.contains("P1: Held for safety: rapid move 1 holds") && e.contains("29 (Z 16.000 r 4.300 -> Z 16.000 r 6.850, mm)"), "refused, but not by main's rapid law on P1: {e}"),
     }
     assert!(!out.exists(), "a refused post writes nothing");
 }

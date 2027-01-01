@@ -163,24 +163,11 @@ fn stated_matches_automatic(stepover: f64, climb: bool) {
         harness.query_all_by_label_contains("Automatic").count() >= 2,
         "each group says Automatic while the switch is off"
     );
-    let start = if harness.query_by_label("Choose the start point").is_some() {
-        "Choose the start point"
-    } else {
-        "Start point stated"
-    };
-    let exit = if harness.query_by_label("Choose the exit point").is_some() {
-        "Choose the exit point"
-    } else {
-        "Exit point stated"
-    };
-    assert_eq!(
-        start, "Choose the start point",
-        "the start switch says what it does"
-    );
-    harness.get_by_label(start).click();
-    harness.run();
-    harness.get_by_label(exit).click();
-    harness.run();
+    // "Type X Y" seeds the automatic corner (#8123), one button for each end.
+    for _ in 0..2 {
+        harness.get_all_by_label(super::super::start_exit_rows::TYPE).next().expect("a Type X Y button").click();
+        harness.run();
+    }
     let (s, e) = draft_points(&harness);
     assert!(s.is_some() && e.is_some(), "both switches seed a point");
     let origin = Some(Point2::new(0.0, 0.0));

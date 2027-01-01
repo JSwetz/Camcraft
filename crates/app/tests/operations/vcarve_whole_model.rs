@@ -3,10 +3,9 @@
 //! the operation is refused by name and nothing posts. The picked letter,
 //! and a model of only the letters, still carve.
 //!
-//! Provenance: the issue's own block, built in code; no vendor material.
+//! #9170: the same for a V-Carve of the stock, when the block stands in it.
 //!
-//! #9170: the same for a V-Carve of the stock, when the engraved block
-//! stands in it.
+//! Provenance: the issue's own block, built in code; no vendor material.
 //!
 //! Gate map (#9097, #9170): covers app::operation::material_source,
 //! app::operation::vcarve_op, app::operation::vcarve_stock,
@@ -26,6 +25,8 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::{model, posting};
 use flecs_ecs::prelude::World;
+
+#[path = "vcarve_winding.rs"] mod winding; // #9200
 
 pub(super) const VBIT: &str = "CM-0600-90";
 const XS: [f64; 6] = [0.0, 14.0, 18.0, 22.0, 26.0, 40.0];
@@ -356,7 +357,7 @@ fn a_whole_block_with_a_sloped_top_carves_only_at_its_high_edge() {
     assert!((0.0..0.2).contains(&far), "a cut in the land, X {far}");
 }
 
-/// A part that has no section cannot be judged. The refusal says which one.
+/// A part with no section cannot be judged; the refusal names it.
 #[test]
 fn a_box_stock_over_a_part_with_an_open_mesh_names_the_part() {
     let mut open = grid(L, 9.8, 10.0);
@@ -375,7 +376,6 @@ fn a_box_stock_over_a_part_with_no_engraving_posts() {
     stock_carve_posts(&world, &mut h, carve(true, false), "plain");
 }
 
-/// The parts are inputs of a V-Carve of the stock, and of no other kind.
 #[test]
 fn a_part_that_changes_after_a_stock_v_carve_makes_it_stale() {
     let (world, mut h) = job(grid(&[], 10.0, 10.0));
