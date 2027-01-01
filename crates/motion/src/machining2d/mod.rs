@@ -358,7 +358,7 @@ pub use pass_start::{
     uncounted as uncounted_fallback,
 };
 pub use pocket::{
-    pocket, pocket_entered, pocket_entered_with_relief, pocket_started, pocket_started_on, pocket_started_picked_on, PocketParams, PocketStrategy,
+    pocket, pocket_entered, pocket_entered_with_relief, pocket_picked_on, pocket_started, pocket_started_on, pocket_started_picked_on, POCKET_PICK_Z_UNREAD, PocketParams, PocketStrategy,
 };
 pub use pocket_avoid::{
     pocket_avoid, pocket_avoid_entered_started, pocket_avoid_entered_started_on, pocket_avoid_entered_with_relief,

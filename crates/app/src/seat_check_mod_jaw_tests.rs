@@ -1,5 +1,5 @@
-//! Two boxes against each other, and the way out of steel in a jaw (#9966).
-//! Provenance: our own cases; the figures are worked by hand.
+//! Two boxes against each other, and the way out of steel in a jaw (#9966,
+//! #9984). Provenance: our own cases; the figures are worked by hand.
 
 use super::*;
 
@@ -35,7 +35,7 @@ fn a_box_all_inside_has_the_way_out() {
     let big = cube(Location::default());
     let small = plain([1.0, -1.0, -1.0], [3.0, 1.0, 1.0]);
     assert!((small.depth_in(&big) - 4.0).abs() < 1e-9, "{}", small.depth_in(&big));
-    assert!((way_out(&small, &[big], UP) - 4.0).abs() < 1e-9);
+    assert!((way_out(&[small], &[big], UP) - 4.0).abs() < 1e-9);
 }
 
 /// Half in the insert and half in the body behind it: one box alone would come
@@ -43,8 +43,20 @@ fn a_box_all_inside_has_the_way_out() {
 #[test]
 fn the_way_out_does_not_stop_in_the_next_box() {
     let jaw = [plain([-50.0, -60.0, 0.0], [50.0, -10.0, 40.0]), plain([-50.0, -10.0, 0.0], [50.0, 0.0, 40.0])];
-    let deep = |steel: Solid| way_out(&steel, &jaw, UP);
-    assert!((deep(plain([-5.0, -20.0, 0.0], [5.0, 0.0, 30.0])) - 20.0).abs() < 1e-9);
+    let deep = |steel: &[Solid]| way_out(steel, &jaw, UP);
+    assert!((deep(&[plain([-5.0, -20.0, 0.0], [5.0, 0.0, 30.0])]) - 20.0).abs() < 1e-9);
     // Low steel goes out over the face, not down through the base.
-    assert!((deep(plain([-5.0, -8.0, 0.0], [5.0, 2.0, 3.0])) - 8.0).abs() < 1e-9);
+    assert!((deep(&[plain([-5.0, -8.0, 0.0], [5.0, 2.0, 3.0])]) - 8.0).abs() < 1e-9);
+    // Two bars: the second one is still in the jaw when the first is out.
+    let bars = [plain([-5.0, -4.0, 0.0], [5.0, -2.0, 30.0]), plain([-5.0, -18.0, 0.0], [5.0, -16.0, 30.0])];
+    assert!((deep(&bars) - 18.0).abs() < 1e-9, "{}", deep(&bars));
+}
+
+/// The way out ends where the first bar is clear and the second one is not in.
+#[test]
+fn a_bar_that_comes_out_beside_the_jaw_is_clear() {
+    let jaw = [plain([-50.0, 0.0, 0.0], [50.0, 10.0, 100.0])];
+    // The near bar comes out after 3; the far one is 20 behind the jaw.
+    let bars = [plain([-5.0, 7.0, 0.0], [5.0, 9.0, 90.0]), plain([-5.0, -22.0, 0.0], [5.0, -20.0, 90.0])];
+    assert!((way_out(&bars, &jaw, UP) - 3.0).abs() < 1e-9, "{}", way_out(&bars, &jaw, UP));
 }

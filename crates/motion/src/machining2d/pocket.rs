@@ -258,7 +258,7 @@ pub fn pocket_started(
     pocket_started_on(region, p, holes, relief, &StartSide::from(start))
 }
 
-pub use super::pocket_seat::{pocket_started_on, pocket_started_picked_on};
+pub use super::pocket_seat::{pocket_picked_on, pocket_started_on, pocket_started_picked_on, POCKET_PICK_Z_UNREAD};
 pub(super) use super::pocket_seat::pocket_seated_on;
 
 /// The pocket passes over a given cutter-center area: [`pocket`]'s body

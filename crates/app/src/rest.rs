@@ -60,7 +60,7 @@ mod carried_cache;
 mod copies;
 pub(crate) use copies::{numbered_places, places};
 mod alone;
-pub(crate) use alone::{as_alone, as_posted, leave_ahead, same_as_alone};
+pub(crate) use alone::{as_alone, as_cut, as_posted, leave_ahead, same_as_alone};
 mod copy_gap;
 pub use copy_gap::{CopyGap, copy_gap};
 pub(crate) mod credit;
@@ -78,7 +78,7 @@ pub(crate) mod pilots; pub mod opened; // #4889: what a V2 hole may count on
 mod on_the_table;
 pub(crate) use on_the_table::{OnTheTable, cuts_behind};
 mod one_part; mod plan; mod plate; mod reach_box; mod cut_reading;
-pub(crate) use plan::{SharedCuts, cut_before};
+pub(crate) use plan::{SharedCuts, cut_before}; mod sure_cuts; pub(crate) use sure_cuts::less_the_sure_cuts; mod copies_ahead; pub(crate) use copies_ahead::CopiesAhead;
 pub(crate) use one_part::{OnePart, write_ahead}; pub(crate) use plate::{pitch_stretch, rounding_of};
 mod cuts_there;
 pub(crate) use cuts_there::CutsThere;

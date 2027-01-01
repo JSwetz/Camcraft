@@ -49,6 +49,9 @@ mod contour_finish;
 // #5447: a tool's maximum ramp angle names the steeper entries into stock.
 #[path = "operations/ramp_limit.rs"]
 mod ramp_limit;
+// #10184: a 3D Pocket's Ramp with no angle goes down at the default angle.
+#[path = "operations/ramp_default_3d.rs"]
+mod ramp_default_3d;
 // #5978: a 2D Contour tab taller than the cut depth is refused.
 #[path = "operations/contour_tab_depth.rs"]
 mod contour_tab_depth;

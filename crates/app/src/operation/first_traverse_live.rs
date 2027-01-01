@@ -176,6 +176,7 @@ fn live_over(
     let table_unjudged = judge(judged_path, &op.params, mill, frame.as_ref(), &over, &mut warns);
     if turning {
         super::first_traverse_turning::judge(judged_path, &over, &mut warns);
+        super::first_traverse_turning_stock::judge_live(world, op_name, setup, judged_path, (&material, stock_facets.as_deref()), &mut warns);
     }
     let posed = super::first_traverse_posed::Posed {
         turn: posed_turn,
@@ -291,7 +292,7 @@ pub fn post_warnings(
                     Some(n) => post_warning(op_name, format!("{op_name}: {n}"), w),
                     None => post_warning(op_name, format!("{op_name}: {w}"), w),
                 },
-                _ => post_warning(op_name, super::blocks_unread::text(world, op_name, op, w).map_or_else(|| format!("{op_name}: {w}{}", super::plunge_text::plunge_named(w, op, path)), |t| format!("{op_name}: {t}")), w), // #9377
+                _ => post_warning(op_name, super::blocks_unread::text(world, op_name, op, w).map_or_else(|| format!("{op_name}: {w}{}{}", super::plunge_text::plunge_named(w, op, path), super::tap_core::way_round(world, w, (op_name, op), path)), |t| format!("{op_name}: {t}")), w), // #9377
             },
         })
         .collect()

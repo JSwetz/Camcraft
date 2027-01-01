@@ -333,6 +333,8 @@ mod rotary_geom;
 mod rotary_turn; // #9876: a rapid's turn on the joints that the post writes.
 pub(crate) mod seat;
 mod shaped_rest;
+#[cfg(test)]
+mod shaped_rest_tests;
 mod section;
 mod same_metal;
 mod solid;
@@ -349,6 +351,8 @@ mod tilt_band;
 mod tilt_span;
 mod traverse_solids;
 mod swept;
+mod tap_ring;
+mod tap_wall;
 mod thread_bore;
 mod thread_opening;
 // #7461: the thread-wall grant is the cutting edge's on a cutting arc.
@@ -370,6 +374,7 @@ mod wall_sliver_tests;
 mod warning_text;
 mod way_out;
 pub use way_out::WayOut;
+mod in_the_way; pub use in_the_way::InTheWay; mod nose_cut; mod nose_far; mod nose_lean; pub use nose_cut::{Nose, NoseHit, NoseRead, OwnCut}; // #10179
 // #6716: the moves a warning names and the display fold of a list.
 mod warning_fold;
 pub use warning_fold::{first_move, fold_warnings_located, moves_named};
@@ -403,7 +408,7 @@ pub use live_traverse::{live_first_traverse, LiveHit, LiveSolids, LiveStart, Liv
 pub use nc_rapids::{PlungeChain, PlungeFault, PlungeTool, RapidStockOut, StockRapidSection, simulate_and_check_rapids, simulate_stock_and_spindle};
 pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
-pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy, InTheWay};
+pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy};
 #[doc(hidden)]
 pub use crossing::{crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};
 #[doc(hidden)]
@@ -413,6 +418,7 @@ pub use laws::CROSSING_TOUCH;
 pub use engine::{verify, verify_bodies, verify_bodies_with_prior};
 pub use finish::verify_finish_envelope;
 pub use flute_reach::{flute_note, flute_reach};
+pub use tap_wall::{TappedHole, inside_the_tapped_wall, narrowest_width};
 pub use thread_bore::{CHORD_CREDIT, ThreadBore};
 pub use air::cuts_no_material;
 pub use prior::{acquit_by_prior, acquit_plunge_by_prior, prior_ball_surface, prior_material_top, prior_surface};
@@ -441,7 +447,7 @@ pub use workholding::{
 pub use body_bands::{BodyBands, NeckBands, BODY_BANDS_CAP};
 pub use probe::Cutter;
 pub use rotary::{rotary_hits, rotary_hits_in, RotaryAxis, RotaryLaw};
-pub use rotary_first::{turn_ways, FirstTurn, FirstTurnLaw, TurnWay};
+pub use rotary_first::{turn_ways, FirstTurn, FirstTurnLaw, FirstTurnProof, TurnWay, Unread};
 pub use rotary_first_steel::{FirstTurnSteel, TurnTable};
 pub use rotary_turn::{rapid_turn_hit, turns_off_the_letters, RapidTurn};
 pub use table_turn::{HeadTilt, MachinePath, TablePose, machine_path, other_ways};

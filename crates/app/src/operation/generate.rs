@@ -1139,12 +1139,36 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             blend_turns,
             blend_radius,
             rest,
+            links,
             corner_relief,
+            tilt,
             pass_start,
+            picks,
             ..
         } => {
             if *strategy == PocketStrategy::Adaptive {
                 return Err(GenError::Invalid(super::POCKET_ADAPTIVE_RETIRED.into()));
+            }
+            // #3325: the start and exit picks seat each level's rings; an
+            // empty seam is the automatic path, byte for byte. The
+            // generator is the command door's second check, for a project
+            // file or a caller that skipped it: a pick seats the flat rings
+            // of a level, so a tilted (3+2) plane takes no pick, the
+            // rest pass cuts after the last level and ends where its last
+            // crumb ends, and with Pre-drilled entry on the entry dives the
+            // proved hole and reseats the plan before the picks seat - so a
+            // pick with Rest machining or with Pre-drilled entry is refused
+            // by name, all in the same words as the command door, the tilt
+            // first as the door names it.
+            let seam = machining3d::LevelSeam::of(picks).with_kind("2D Pocket");
+            if !seam.is_empty() && let Some(why) = super::pick_refusals::pocket_tilt_refusal(tilt.is_some()) {
+                return Err(GenError::Invalid(why));
+            }
+            if !seam.is_empty() && let Some(why) = super::pick_refusals::pocket_pick_refusal(rest.is_some()) {
+                return Err(GenError::Invalid(why));
+            }
+            if !seam.is_empty() && let Some(why) = super::pick_refusals::pocket_predrilled_refusal(links.approach.predrilled) {
+                return Err(GenError::Invalid(why));
             }
             let region = region_for_job(
                     &mut picked_region,
@@ -1263,20 +1287,21 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 ),
                 (Some(r), Some(spec)) => machining2d::rest_pocket_avoid_with_relief(&region, pp, r, spec, corner_relief),
                 (None, Some(spec)) => {
-                    machining2d::pocket_avoid_entered_started_on(
+                    machining2d::pocket_picked_on(
                         &region,
                         pp,
                         &holes,
-                        spec,
+                        Some(spec),
                         corner_relief,
                         &super::pass_start_stock::pocket(*pass_start, stock_region.as_ref(), frame.as_ref(), stock_facets.as_deref(), &src, &params, &material),
+                        &seam,
                     )
                 }
                 (Some(r), None) if from_ops => {
                     machining2d::rest_pocket_previous_with_relief(&region, pp, r, ahead_cols.as_ref(), corner_relief)
                 }
                 (Some(r), None) => machining2d::rest_pocket_with_relief(&region, pp, r, corner_relief),
-                (None, None) => machining2d::pocket_started_on(&region, pp, &holes, corner_relief, &super::pass_start_stock::pocket(*pass_start, stock_region.as_ref(), frame.as_ref(), stock_facets.as_deref(), &src, &params, &material)),
+                (None, None) => machining2d::pocket_picked_on(&region, pp, &holes, None, corner_relief, &super::pass_start_stock::pocket(*pass_start, stock_region.as_ref(), frame.as_ref(), stock_facets.as_deref(), &src, &params, &material), &seam),
             };
             if let Some(m) = ls.remaining(&relieved_region, &mut verify_prior) {
                 pp.links.approach.stock_top = Some(m);
@@ -1586,8 +1611,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 around_part: around_band,
             };
             // #3325: the start and exit picks seat each level's rings; an
-            // empty seam is the automatic path, byte for byte.
-            let seam = machining3d::LevelSeam::of(picks);
+            // empty seam is the automatic path, byte for byte. The seam
+            // names the kind in the seat's refusal texts.
+            let seam = machining3d::LevelSeam::of(picks).with_kind("2D Offset");
             let cut = |pp: &PocketParams| machining2d::offset_picked_on(&region, pp, avoid_spec.as_ref(), corner_relief, &side, &seam);
             let mut lv = Vec::new(); // #6555 (S2): the levels read the stock at the start where the plan goes.
             let mut path = cut(&pp)?;
@@ -5135,6 +5161,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #9950: a turning post goes straight to the R plane of an on-centre drill.
             if super::first_traverse_turning::answers(mounted_kind, lathe_tool, &params, &path, wcs_origin) {
                 super::first_traverse_turning::judge(&path, &over, &mut warns);
+                // #10155: and comes through whatever still stands over it.
+                let margin = super::fidelity_law::tightened_strict(GOUGE_TOL, material.excess);
+                super::first_traverse_turning_stock::judge(&path, &super::first_traverse_turning_stock::Standing { part: &material.facets, stock: stock_facets.as_deref(), drills: &drills_ahead, turned: &turned_ahead, margin }, &mut warns);
             }
             let posed = super::first_traverse_posed::Posed { turn: posed_turn, rides: &rides, fixtures: &fixture_boxes, names: &fixture_names, clearance: hl.clearance, rotaries: super::first_traverse::rotaries_of(machine_rotaries.as_ref()) };
             super::first_traverse_posed::judge(&path, &params, None, &posed, &mut warns);
@@ -5358,6 +5387,13 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 if !neighbour_parts.is_empty() {
                     contain_into(&mut w, &path, &neighbour_parts, &c, DepthLaw::Keep, stl.max(0.0), material.excess, material.file_tolerance, &params, &[]);
                 }
+                w
+            });
+            // #10189: the core excuses the wall of the tapped hole, not a smaller hole on its axis.
+            let judged: [&[Triangle]; 3] = [if depth_law == DepthLaw::Contain { &material.facets } else { &[] }, if parts_holed { &keep_parts } else { &[] }, &neighbour_parts];
+            super::tap_core::keep_past_own_wall(&mut warns, &tool, &params, &path, &[judged[0], &keep_parts, &neighbour_parts], &judged, |facets| {
+                let mut w = Vec::new();
+                contain_into(&mut w, &path, facets, &cutter, DepthLaw::Keep, stl.max(0.0), material.excess, material.file_tolerance, &params, &[]);
                 w
             });
             // #2496: a hole wider than its drill is drilled undersize - named,

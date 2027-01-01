@@ -13,6 +13,8 @@
 //!   vise has no finding.
 //! - **The depth is a height**: how much of the block stands between the floor and the
 //!   underside of the vise, where it is over the bed.
+//! - **The sizes, and not the drawn shape**: `seat_check_real_bed` comes after this one and adds
+//!   what stands in the bed by its shape only (#10164).
 //! - **The screw housing too** (#10034): its steel over the floor at the front of a plain
 //!   vise is read in the same hold, by `seat_check_housing`.
 //! - **Not read here**: the jaws, and the step of a grip jaw. `seat_check_in_a_jaw` asks them
@@ -56,8 +58,7 @@ pub(super) fn judge(world: &World, declared: Option<&str>, from: &str, out: &mut
     let setup = declared.unwrap_or_default();
     let (mut vises, mut pieces) = (Vec::new(), Vec::new());
     for (name, e) in fixture::tagged(world, declared) {
-        let Some(mut def) = fixture::def_of(world, &e) else { continue };
-        super::steel::strip_mismatched_sizes(world, &e, &mut def);
+        let Some(def) = fixture::def_of(world, &e) else { continue };
         let at = model::transform_of(world, &e).unwrap_or_default();
         if let Some(what @ (Accessory::Block { .. } | Accessory::Parallels { .. })) = def.accessory {
             pieces.push((name, what, at));
@@ -153,8 +154,14 @@ fn still_in(steps: &[Step], vise: (&String, &ViseParams, &Location), piece: (&St
     !places(p, at, piece.1, stands).is_empty()
 }
 
+/// Does the block or the pair `what` stand in the bed of the vise `p` at `at` by its sizes, so that
+/// [`judge`] names it there?
+pub(super) fn is_in_the_bed(p: &ViseParams, at: &Location, what: &Accessory, stands: &Location) -> bool {
+    blocks_of(what, stands).iter().any(|(sizes, stands)| depth(p, at, *sizes, stands).is_some())
+}
+
 /// The bed in the frame of its vise: along the jaws, across them, and up.
-fn bed(p: &ViseParams) -> [Range; 3] {
+pub(super) fn bed(p: &ViseParams) -> [Range; 3] {
     let across = match p.style {
         ViseStyle::Standard => (p.jaw_body_depth - p.length, p.jaw_body_depth),
         ViseStyle::SelfCentering(_) => (-0.5 * p.length, 0.5 * p.length),

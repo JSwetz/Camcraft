@@ -58,7 +58,7 @@ pub(super) struct Placing {
     /// Copy 1 is off.
     pub(super) first_off: bool,
     /// The members of the same folder.
-    same: HashSet<String>,
+    pub(super) same: HashSet<String>,
     /// The members of the other folders with the shifts of their copies.
     others: HashMap<String, Vec<V>>,
     /// What the pitches of all the folders can lose.

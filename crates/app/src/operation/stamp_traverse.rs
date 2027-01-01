@@ -48,6 +48,8 @@ pub(super) fn write(world: &World, setup: Option<&str>, params: &OpParams, h: &m
     // read Stale once.
     if super::super::first_traverse_turning::may_answer(crate::machine::kind_of_setup(world, setup), params) {
         h.write(b"first-traverse-lathe-drill-9950");
+        // #10155: and against the stock that still stands over `R`.
+        h.write(b"first-traverse-lathe-stock-10155");
     }
     // #3096: a rotary kind on a lathe or a mill-turn setup, likewise.
     if super::super::rotary_traverse::newly_judged_on(crate::machine::kind_of_setup(world, setup), params) {

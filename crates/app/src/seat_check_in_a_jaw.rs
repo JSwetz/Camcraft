@@ -51,8 +51,7 @@ pub(super) fn judge(world: &World, declared: Option<&str>, from: &str, out: &mut
     let setup = declared.unwrap_or_default();
     let mut drawn: Vec<Drawn> = Vec::new();
     for (name, e) in fixture::tagged(world, declared) {
-        let Some(mut def) = fixture::def_of(world, &e) else { continue };
-        super::steel::strip_mismatched_sizes(world, &e, &mut def);
+        let Some(def) = fixture::def_of(world, &e) else { continue };
         let at = model::transform_of(world, &e).unwrap_or_default();
         match def.accessory {
             Some(ref pair @ Accessory::Parallels { .. }) => {
@@ -87,7 +86,7 @@ pub(super) fn judge(world: &World, declared: Option<&str>, from: &str, out: &mut
 fn in_a_jaw(drawn: &[Drawn], v: &Drawn) -> Vec<InJaw> {
     let Some(p) = v.def.vise.as_ref() else { return Vec::new() };
     let steel: Vec<Steel> = drawn.iter().filter(|d| d.def.vise.is_none()).map(|d| seen_from(&v.at, d)).collect();
-    let own = Steel { name: v.name.clone(), def: v.def.clone(), at: Location::default(), solid: None, outline: None, mesh: None, is_vise: true, reshaped: false, reshaped_block: false };
+    let own = Steel { name: v.name.clone(), def: v.def.clone(), at: Location::default(), solid: None, outline: None, mesh: None, is_vise: true, reshaped: false, stripped_accessory: None };
     let plan = Plan::WORLD;
     let jaws = soft::in_the_jaws(&steel, &own, p, &plan);
     let mut found: Vec<InJaw> = Vec::new();
@@ -125,7 +124,7 @@ fn seen_from(vise: &Location, d: &Drawn) -> Steel {
         Some(Accessory::SoftJaw { width, height, thickness, .. }) => Some(box_of(&at, [width, thickness, height])),
         _ => None,
     };
-    Steel { name: d.name.clone(), def: d.def.clone(), at, solid, outline: None, mesh: None, is_vise: false, reshaped: false, reshaped_block: false }
+    Steel { name: d.name.clone(), def: d.def.clone(), at, solid, outline: None, mesh: None, is_vise: false, reshaped: false, stripped_accessory: None }
 }
 
 /// The box round a soft jaw of `width`, `thickness` and `height` that stands at `at`.

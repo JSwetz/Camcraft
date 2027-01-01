@@ -251,30 +251,54 @@ fn update_model_on_mod_vise_jaw_keeps_mod_jaw_and_undo_restores() {
 }
 
 #[test]
-fn replaced_vise_does_not_hold_block_in_old_bed_or_jaw() {
+fn saved_project_with_mismatched_mod_jaw_mesh_is_unchecked_in_seat_check() {
+    let row = modvise::preset("1 in grid 3/8-16").expect("preset");
+    let (fixed, adj) = (row.fixed(), row.adjustable());
+    let inch = 25.4;
+    let plate_params = plate::preset("12 x 12 in").expect("preset").params();
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
-    let cmd = fit(&world, 0.0).expect("fits");
-    let vise_name = cmd.name().to_owned();
-    h.execute(&world, cmd);
+    let corner = at(-3.5 * inch, -26.86 - fixed.face_offset - 2.5 * inch, 0.0);
+    let plate_cmd = InsertPlate::new(&world, &plate_params, Some("Setup2"), PlatePlacement::At(corner)).expect("plate");
+    let plate_name = plate_cmd.name().to_owned();
+    h.execute(&world, plate_cmd);
+    let pair = PlaceModVisePair::new(&world, &plate_name, &fixed, &adj, "C3", 0.0).expect("mod vise pair");
+    let jaw_name = pair.names().0.to_owned();
+    h.execute(&world, pair);
 
-    // Block standing where the vise's bed/jaw used to be, replaced vise moved away as tiny_block.
-    let blk = Accessory::Block { length: 40.0, width: 20.0, height: 10.0 };
-    let blk_cmd = InsertAccessory::new(&world, &blk, Some("Setup2"), AccessoryPlacement::At(at(0.0, -5.0, -10.0))).expect("block");
+    // Place a block inside the built-in mod jaw so the jaw check holds it before replacement.
+    let jaw_entity = model::find_by_name(&world, &jaw_name).expect("jaw");
+    let jb = model::entity_world_aabb(&world, &jaw_entity).expect("jaw box");
+    let mid_x = 0.5 * (jb.min.x + jb.max.x);
+    let mid_y = 0.5 * (jb.min.y + jb.max.y);
+    let blk = Accessory::Block { length: 20.0, width: 20.0, height: 10.0 };
+    let blk_cmd = InsertAccessory::new(&world, &blk, Some("Setup2"), AccessoryPlacement::At(at(mid_x, mid_y, jb.min.z))).expect("block");
     let blk_name = blk_cmd.name().to_owned();
     h.execute(&world, blk_cmd);
     assert!(
-        seat_check::findings(&world).iter().any(|f| f.fixture == vise_name && f.level == Level::Hold),
-        "built-in vise must hold block in its bed/jaw before replacement"
+        seat_check::findings(&world).iter().any(|f| f.fixture == blk_name && f.level == Level::Hold && f.kind == "fixture_in_a_jaw"),
+        "built-in mod jaw must hold overlapping block before replacement: {:?}",
+        seat_check::findings(&world)
     );
 
-    h.execute(&world, UpdateModel::new(&world, &vise_name, tiny_block()).expect("update"));
-    let findings = seat_check::findings(&world);
+    // Replace the mod jaw mesh with a box covering the same AABB, then save and reopen.
+    let jaw_at = model::transform_of(&world, &jaw_entity).expect("jaw transform").pos;
+    let replaced_mesh = cube(
+        Point3::new(jb.min.x - jaw_at.x, jb.min.y - jaw_at.y, jb.min.z - jaw_at.z),
+        Point3::new(jb.max.x - jaw_at.x, jb.max.y - jaw_at.y, jb.max.z - jaw_at.z),
+    );
+    model::set_facets(&world, &jaw_entity, replaced_mesh.facets);
+    let saved = project::save_text(&world).expect("save");
+    let loaded = new_world();
+    project::open(&loaded, &saved).expect("open");
+    assert!(def_of(&loaded, &jaw_name).mod_jaw.is_some(), "saved project keeps mod_jaw key");
+
+    let findings = seat_check::findings(&loaded);
     assert!(
-        !findings.iter().any(|f| f.fixture == vise_name && f.level == Level::Hold),
-        "replaced vise must not hold block using stale bed/jaw sizes: {findings:?}"
+        findings.iter().any(|f| f.fixture == blk_name && f.level == Level::Unchecked && f.kind == "fixture_seat_not_checked" && f.what.contains(&jaw_name)),
+        "mismatched mod jaw mesh must be reported as unchecked imported shape: {findings:?}"
     );
     assert!(
-        findings.iter().any(|f| f.fixture == blk_name || (f.fixture == vise_name && f.kind == "fixture_seat_not_checked")),
-        "replaced vise must be unchecked: {findings:?}"
+        !findings.iter().any(|f| f.fixture == blk_name && f.level == Level::Hold && f.kind == "fixture_in_a_jaw"),
+        "mismatched mod jaw mesh must not hold using stale built-in jaw sizes: {findings:?}"
     );
 }

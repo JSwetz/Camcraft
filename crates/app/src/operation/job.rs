@@ -559,7 +559,8 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
     let bore = matches!(op.params, OpParams::Drill { .. });
     let drills_ahead =
         if turned || predrilled || bore { crate::rest::DrillsAhead::of(world, op_name, setup) } else { crate::rest::DrillsAhead::none() };
-    let turned_ahead = if turned { crate::rest::turned_ahead(world, op_name, setup) } else { Vec::new() };
+    // #10155: the drill that a turning post writes reads what the turning ahead left over R.
+    let turned_ahead = if turned || super::first_traverse_turning::may_answer(crate::machine::kind_of_setup(world, setup), &op.params) { crate::rest::turned_ahead(world, op_name, setup) } else { Vec::new() };
     let area = area_ctx(world, op, tool.diameter * 0.5, &material, part_solid);
     // #5185: a picked 2D Pocket passes its open edges.
     let picked_region = super::open_edge::past_open_edges(world, op, tool.diameter * 0.5, picked_region);

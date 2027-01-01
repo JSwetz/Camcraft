@@ -5,6 +5,7 @@ use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 
 use super::carriers;
+use crate::accessory::Accessory;
 use crate::accessory::mesh::same_facets;
 use crate::geometry::Aabb;
 use crate::held_stock::{Foot, Plan};
@@ -27,8 +28,9 @@ pub(super) struct Steel {
     /// An accessory or a mod vise jaw whose mesh is not the one that its sizes
     /// make: a model was imported over it. Only `mod_jaw` reads it.
     pub(super) reshaped: bool,
-    /// True when an `Accessory::Block` had its mesh replaced (`#9983` warning).
-    pub(super) reshaped_block: bool,
+    /// Original `FixtureDef::accessory` when `strip_mismatched_sizes` cleared it,
+    /// so `mod_jaw` still distinguishes unreadable nests and reshaped accessories.
+    pub(super) stripped_accessory: Option<Accessory>,
 }
 
 impl Steel {
@@ -68,7 +70,7 @@ fn is_reshaped(world: &World, e: &flecs_ecs::prelude::Entity, def: &FixtureDef) 
 /// them (`!vise_print::built_in`), so an import over a built-in fixture or a
 /// legacy saved project reads as an imported fixture in `seat_check` (#9604).
 /// `mod_jaw` is kept for `seat_check_mod_jaw`, which reads `reshaped` directly.
-pub(super) fn strip_mismatched_sizes(world: &World, e: &flecs_ecs::prelude::Entity, def: &mut FixtureDef) {
+fn strip_mismatched_sizes(world: &World, e: &flecs_ecs::prelude::Entity, def: &mut FixtureDef) {
     if (def.vise.is_some() || def.accessory.is_some()) && !crate::vise_print::built_in(world, e) {
         def.vise = None;
         def.accessory = None;
@@ -83,14 +85,15 @@ pub(super) fn steel_of(world: &World, declared: Option<&str>) -> Vec<Steel> {
             let mut def = fixture::def_of(world, &e)?;
             let is_vise = def.vise.is_some();
             let reshaped = is_reshaped(world, &e, &def);
-            let reshaped_block = reshaped && matches!(def.accessory, Some(crate::accessory::Accessory::Block { .. }));
+            let orig_accessory = def.accessory.clone();
             strip_mismatched_sizes(world, &e, &mut def);
+            let stripped_accessory = def.accessory.is_none().then_some(orig_accessory).flatten();
             let mesh = (carriers::carry(&def) == carriers::Carry::Unknown)
                 .then(|| model::world_facets(world, &e).and_then(|f| FixtureMesh::build(&f).ok()))
                 .flatten();
             let at = model::transform_of(world, &e).unwrap_or_default();
             let (solid, outline) = (model::entity_world_aabb(world, &e), outline_of(world, &e));
-            Some(Steel { name: n, def, at, solid, outline, mesh, is_vise, reshaped, reshaped_block })
+            Some(Steel { name: n, def, at, solid, outline, mesh, is_vise, reshaped, stripped_accessory })
         })
         .collect()
 }

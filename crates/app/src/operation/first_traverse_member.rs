@@ -27,6 +27,8 @@ pub(super) fn merged(world: &World, op_name: &str, op: &Operation, path: &Toolpa
     // its own, so a live read that cannot complete does not hide it.
     let up = super::super::tilted_retract::judge(world, op_name, op, path, script, &first.warnings);
     first.warnings.extend(up);
+    // #10179: no read of the path knows the spindle nose.
+    first.warnings.extend(super::super::nose_in_stock::judge(world, op_name, op, path));
     first
 }
 

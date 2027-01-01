@@ -13,7 +13,7 @@
 //! camcraft-motion's drilling `axial`; this file is the document.
 //!
 //! Gate map (M4.4): covers camcraft_app::operation (the axial arm of
-//! generate, holes_of, first_traverse, first_traverse_live), camcraft_app::commands (family gate,
+//! generate, holes_of, first_traverse, first_traverse_turning, first_traverse_turning_stock, first_traverse_live), camcraft_app::commands (family gate,
 //! Create/GenerateOperation), camcraft_app::machine, post::machine (the lathe kind),
 //! camcraft_app::posting (the cycle words on a lathe document).
 //! Lane shape (M4.4): all tests here run in seconds.
@@ -37,6 +37,8 @@ use camcraft_app::world::new_world;
 
 #[path = "drilling_axial/first_traverse.rs"]
 mod first_traverse;
+#[path = "drilling_axial/first_traverse_stock.rs"]
+mod first_traverse_stock;
 
 const TAU: f64 = std::f64::consts::TAU;
 const BLANK: f64 = 10.0;

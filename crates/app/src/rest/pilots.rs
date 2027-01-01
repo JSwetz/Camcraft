@@ -36,6 +36,11 @@ pub struct TurnedAhead {
     pub nose: f64,
     /// Half-width of a grooving blade (#2878); 0 for non-blade tools.
     pub band: f64,
+    /// A Facing (#10155): what its cut to the axis leaves over it comes off.
+    pub faces: bool,
+    /// How far out of its nose the cutting edge of an outside profile ride
+    /// takes the stock with it (#10155): half the insert's size, 0 for others.
+    pub edge: f64,
     pub moves: Vec<Move>,
 }
 
@@ -53,8 +58,18 @@ pub fn turned_ahead_named(world: &World, name: &str, setup: Option<&str>) -> Vec
     ahead_of(world, name, setup, true)
         .into_iter()
         .filter(|a| a.cut && a.kind.info().family() == crate::operation::Family::Turn)
-        .map(|a| (a.name, TurnedAhead { nose: a.nose.unwrap_or(0.0), band: a.band, moves: a.moves }))
+        .map(|a| {
+            let edge = edge_of(&a);
+            (a.name, TurnedAhead { nose: a.nose.unwrap_or(0.0), band: a.band, faces: a.kind == crate::operation::OpType::Facing, edge, moves: a.moves })
+        })
         .collect()
+}
+
+/// [`TurnedAhead::edge`]: the two kinds that ride the outside of the part.
+fn edge_of(a: &Ahead) -> f64 {
+    use crate::operation::OpType::{ProfileFinish, ProfileRough};
+    let outside = matches!(a.kind, ProfileRough | ProfileFinish) && a.nose.is_some();
+    if outside && a.radius.is_finite() { a.radius.max(0.0) } else { 0.0 }
 }
 
 /// cot(59 deg): the 118-degree twist drill point (machine-tool handbooks).

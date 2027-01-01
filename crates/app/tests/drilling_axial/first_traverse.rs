@@ -35,7 +35,7 @@ fn box_mesh(min: Point3, max: Point3) -> Mesh {
     Mesh::from_facets(tris.into_iter().map(|[a, b, c]| Triangle::new(p[a], p[b], p[c])).collect())
 }
 
-fn select_post(world: &World, h: &mut History, post_name: &str) {
+pub(super) fn select_post(world: &World, h: &mut History, post_name: &str) {
     let want = PostRef::Named(post_name.into());
     // The post that the document has already is refused as a no-op.
     if posting::post_of(world) != want {
