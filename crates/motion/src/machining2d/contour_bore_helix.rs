@@ -6,49 +6,29 @@
 //! own (`entry::disc_clears`, `entry::dive_room`). No vendor material
 //! consulted.
 
-use crate::cl::{Move, MoveKind, PathBuilder, Toolpath, lattice};
-use crate::entry::{Entry3D, disc_clears, dive_room, helix_closed};
+use crate::cl::{Move, MoveKind, PathBuilder, lattice};
+use crate::entry::{disc_clears, dive_room, helix_closed};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::helix_turns;
 
 use super::arc_cross::{moves_cross_prior, seg_crosses_prior};
 use super::arcs::ARC_FIT_TOL;
-use super::contour::{ContourParams, Side};
+use super::contour::ContourParams;
 use super::contour_arc_lane::stock_ceiling;
-use super::contour_avoid_stock::{Opened, standing, stock_planes};
 use super::contour_bore::{BoreStep, dist};
 use super::contour_entry::Engage;
 use super::contour_new_column::{Orbit, helix_with_link, helix_with_link_over};
 use super::descent::Lvl;
 use super::descent_pass_room::links_to;
 
-/// Does this band have multiple inside rings and a helix entry or transition
-/// where two rings' helix orbits could cross (#9118)?
-pub(super) fn may_helix_cross(band_loops: usize, p: &ContourParams) -> bool {
-    p.side == Side::Inside
-        && band_loops > 1
-        && (p.entry == Entry3D::Helix || p.links.transition == Some(Entry3D::Helix))
-}
+#[path = "contour_helix_retry.rs"]
+mod retry;
 
-/// Does the band slice `moves` have at least one crossed feed pair?
-pub(super) fn band_has_crossing(moves: &[Move]) -> bool {
-    !crate::verify::crossed_pairs(&Toolpath::new(moves.to_vec()), ARC_FIT_TOL).is_empty()
-}
-
-/// Accept a retried band only when it has zero crossed pairs (within itself
-/// and against `prior`), introduces no extra plunges, and keeps downward
-/// rapids and flat feeds no worse in stock than `main_band`.
-pub(super) fn accept_band_retry(prior: &[Move], main_band: &[Move], retry_band: &[Move], p: &ContourParams) -> bool {
-    if band_has_crossing(retry_band) || (!prior.is_empty() && moves_cross_prior(retry_band, prior)) {
-        return false;
-    }
-    let plunges = |ms: &[Move]| ms.iter().filter(|m| m.kind == MoveKind::Plunge).count();
-    if plunges(retry_band) > plunges(main_band) {
-        return false;
-    }
-    cand_safe_in_stock(prior, retry_band, p) || !cand_safe_in_stock(prior, main_band, p)
-}
+#[cfg(test)]
+use retry::{accept_band_retry, may_helix_cross};
+pub(super) use retry::run_with_helix_retry;
+use retry::{cand_flat_feeds_within_step, cand_safe_in_stock};
 
 fn pick_main_site(sites: &[(Point2, Point2)], top: f64, bottom: f64, prior: &[Move]) -> Option<(Point2, Point2)> {
     let &first = sites.first()?;
@@ -277,49 +257,6 @@ fn emit_helix(
     (d, helix_with_link(b, eng, s, lvl, &Orbit { start: d, center: c, from, turns, pitch }))
 }
 
-/// Does every flat feed in `cand` cut at most one stepdown?
-fn cand_flat_feeds_within_step(prior_moves: &[Move], cand: &[Move], p: &ContourParams) -> bool {
-    cand_stock_ok(prior_moves, cand, p, false)
-}
-
-/// Are all candidate moves safe in stock: no downward rapid into uncut stock,
-/// and every flat feed cuts at most one stepdown?
-fn cand_safe_in_stock(prior_moves: &[Move], cand: &[Move], p: &ContourParams) -> bool {
-    cand_stock_ok(prior_moves, cand, p, true)
-}
-
-fn cand_stock_ok(prior_moves: &[Move], cand: &[Move], p: &ContourParams, check_rapids: bool) -> bool {
-    let top = stock_ceiling(p);
-    let tool_r = p.tool_diameter * 0.5;
-    let mut opened = Opened::default();
-    opened.read_slice(prior_moves);
-    for m in cand {
-        match m.kind {
-            MoveKind::Rapid => {
-                if check_rapids && m.to.z < m.from.z - 1e-9 && m.to.z < top - 1e-6 {
-                    let seg = [Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y)];
-                    if standing(&opened, top, m.to.z + 1e-6, tool_r, &[&seg]) > m.to.z + 1e-6 {
-                        return false;
-                    }
-                }
-            }
-            MoveKind::Feed => {
-                if (m.from.z - m.to.z).abs() <= 1e-9 && m.to.z < top - p.stepdown - 1e-6 {
-                    let seg = [Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y)];
-                    if stock_planes(&opened, top, p.stepdown, tool_r, &[&seg], m.to.z).len() > 1 {
-                        return false;
-                    }
-                }
-                opened.read_slice(std::slice::from_ref(m));
-            }
-            MoveKind::Plunge => {
-                opened.read_slice(std::slice::from_ref(m));
-            }
-        }
-    }
-    true
-}
-
 /// The `(start, center)` of the helix that `ring` itself landed at `prev_z`
 /// (#9118), so a lower level stays on the exact orbit that opened its column.
 fn ring_orbit(done: &[Move], ring_spans: &[(usize, std::ops::Range<usize>)], ring: usize, prev_z: f64) -> Option<(Point2, Point2)> {
@@ -382,3 +319,7 @@ fn earlier_orbits(prior: &[Move], r: f64) -> Vec<(Point2, Point2)> {
 #[cfg(test)]
 #[path = "contour_bore_helix_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "contour_bore_helix_guard_tests.rs"]
+mod guard_tests;

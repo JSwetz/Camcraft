@@ -220,6 +220,9 @@ fn falls_back_to_main_site_when_all_sites_cross_other_ring() {
     let center = square_region(20.0);
     let mut p = helix_params(true);
     p.links.approach.helix_min_radius = 3.0;
+    // Active lead prevents off-seam `dive_room` from qualifying as a replacement,
+    // forcing `helix_onto` to fall back to `main_site` when all 8 directions cross.
+    p.lead = Lead::Perpendicular { length: 3.0 };
     let m = Motion::new(p.clearance_z, Some(p.retract_z), p.feed, p.plunge_feed)
         .with_entry(p.entry, p.helix_radius)
         .with_links_and_feed_start(p.links, p.helix_radius);

@@ -25,10 +25,14 @@ emitted moves (`band_has_crossing`).
      closes on `e2` (or has `Lead::None` with a direct `links_to` path), clears
      `prior` and `other`, emits no `Plunge`, has no simulated crossing against
      `prior` or `b.moves()`, and passes `cand_safe_in_stock`.
-- `accept_band_retry` accepts the retried band only when it has zero crossed
-  pairs (within the band and against `prior`), adds no extra `Plunge` moves,
-  and keeps downward rapids and flat feeds no worse in stock than `main`'s
-  band. Otherwise the emitter keeps `main`'s original band.
+- `accept_band_retry` (`contour_helix_retry.rs`) accepts the retried band only
+  when it has zero crossed pairs (within the band and against `prior`), adds
+  no extra `Plunge` moves, has no rapid into uncut stock, and keeps every
+  cutting move (flat feeds, arcs, sloped feeds/helices/ramps/links, and
+  plunges) within one stepdown of standing stock. There is no fallback for
+  an unsafe `main` band: if `main` held the band and the retry cuts deeper
+  than one stepdown or rapids into stock, `accept_band_retry` rejects the
+  retry and `main`'s path (and refusal) stays.
 
 **Saved-path staleness stamp.** No `crates/app` path stamp bump is needed.
 Every band that had zero crossed pairs on `main` is preserved byte-for-byte, so

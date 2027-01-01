@@ -51,7 +51,7 @@ fn bore_plunge_pecks_over_uncut_stock() {
     let cert = Cert::Region(&center);
     let m = Motion::new(p.clearance_z, Some(p.retract_z), p.feed, p.plunge_feed);
     let legal = Legal { region: &center, inside: true, air_left: Some(true) };
-    let eng = Engage { p: &p, center: &center, cert: &cert, plan: &[], m: &m, legal: &legal, prior: &[] };
+    let eng = Engage { p: &p, center: &center, cert: &cert, plan: &[], m: &m, legal: &legal, prior: &[], ring_spans: &[], ring: 0 };
     for e2 in [Point2::new(0.0, 0.0), Point2::new(-9.9, 0.0)] {
         // `bore_plunge` does not read the fields that keep their default.
         let s = BoreStep { arm: Entry3D::Plunge, e2, z: 24.5, prev_z: 28.5, tz: p.retract_z, first: false, uncut: Some(p.top_z), rzi: 3, ..Default::default() };

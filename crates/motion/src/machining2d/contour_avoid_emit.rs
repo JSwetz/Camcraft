@@ -37,18 +37,9 @@ pub(super) fn emit_band_avoid(
     b: &mut PathBuilder, band: &PreparedBand, p: &ContourParams, lad: &Ladder,
     pick: Option<(usize, Point2)>, exit: Option<(usize, Point2)>, avoid: &AvoidSpec, sink: &mut AvoidSink,
 ) -> Result<(), GenError> {
-    let band_start = b.moves_len();
-    let snap = super::contour_bore_helix::may_helix_cross(band.loops.len(), p).then(|| (b.clone(), sink.clone()));
-    emit_band_avoid_inner(b, band, p, lad, pick, exit, avoid, sink, false)?;
-    if let Some((mut tb, mut tsink)) = snap
-        && super::contour_bore_helix::band_has_crossing(&b.moves()[band_start..])
-        && emit_band_avoid_inner(&mut tb, band, p, lad, pick, exit, avoid, &mut tsink, true).is_ok()
-        && super::contour_bore_helix::accept_band_retry(&band.prior, &b.moves()[band_start..], &tb.moves()[band_start..], p)
-    {
-        *b = tb;
-        *sink = tsink;
-    }
-    Ok(())
+    super::contour_bore_helix::run_with_helix_retry(b, band, p, sink, |b, s, avoid_other| {
+        emit_band_avoid_inner(b, band, p, lad, pick, exit, avoid, s, avoid_other)
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
