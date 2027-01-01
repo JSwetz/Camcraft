@@ -169,12 +169,8 @@ impl AddTool {
             }
             HolderPick::MachineDefault => {
                 if let Some(entry) = crate::machine::of(world).1.and_then(|m| m.default_holder) {
-                    match super::tool_body::library_body(&cmd.tool, name, &entry, None, None) {
-                        Ok(mut body) => {
-                            // Assumed, not picked: judged floored (#828).
-                            body.machine_default = true;
-                            cmd.holder = Some((entry, body));
-                        }
+                    match super::tool_body::default_holder_body(&cmd.tool, name, &entry) {
+                        Ok(body) => cmd.holder = Some((entry, body)),
                         Err(e) => cmd.skipped = Some(format!("the machine's default holder {entry} was not applied - {e}")),
                     }
                 }
@@ -259,8 +255,9 @@ impl ChangeTool {
         // maximum - and refuses a chip load over the table - before the
         // judge, so the gates, the rows in force and the digest all read
         // the speed that lands.
+        let typed = next.clone();
         let (next, hold) = Self::cap(world, name, next)?;
-        let mut cmd = Self::judged(world, name, next, true)?;
+        let mut cmd = Self::judged_with(world, name, next, true, true, None, Some(&typed))?;
         cmd.hold = hold; // the hold rides the command
         Ok(cmd)
     }
@@ -269,24 +266,26 @@ impl ChangeTool {
     /// agreement - only for `ReshapeTool` (#93 slice 3), which lands a
     /// cutter checked against `next` in the same undo step.
     pub(crate) fn judged(world: &World, name: &str, next: Tool, judge_cutter: bool) -> Result<Self, CommandError> {
-        Self::judged_with(world, name, next, judge_cutter, true, None)
+        Self::judged_with(world, name, next, judge_cutter, true, None, None)
     }
 
     /// #3644: every `new` law, the body law judged against `body` (the
     /// body an assembly lands in the same undo step), not the current one.
     pub(crate) fn assembled(world: &World, name: &str, next: Tool, body: Option<&ToolBody>) -> Result<Self, CommandError> {
-        Self::judged_with(world, name, next, true, true, Some(body))
+        Self::judged_with(world, name, next, true, true, Some(body), None)
     }
 
     /// #2015: a row's seed landing on the running numbers (`SetWorkMaterial`):
     /// every `new` law, but the numbers are the row's, not an edit, so the
     /// `Unknown` row does not follow them.
     pub(crate) fn seeding(world: &World, name: &str, next: Tool) -> Result<Self, CommandError> {
-        Self::judged_with(world, name, next, true, false, None)
+        Self::judged_with(world, name, next, true, false, None, None)
     }
 
+    /// `typed`: the tool as the edit states it, where a hold moved `next`.
     fn judged_with(
         world: &World, name: &str, mut next: Tool, judge_cutter: bool, follow: bool, body: Option<Option<&ToolBody>>,
+        typed: Option<&Tool>,
     ) -> Result<Self, CommandError> {
         catalog_gate(name, &mut next)?;
         cutting_gate(name, &next)?;
@@ -304,15 +303,17 @@ impl ChangeTool {
         if let Some(number) = crate::tool_numbers::number_of(world, name) {
             crate::tool_reservations::for_tool(world, name, next.kind, number).map_err(CommandError::Invalid)?;
         }
-        // #890: an edit of the per-material table that leaves the
-        // running numbers alone loads the document material's row into
-        // them; an edit that states rpm / feed itself keeps its own.
+        // #890: an edit of the row in force that leaves the running
+        // numbers alone loads that row into them. An edit that states
+        // rpm / feed itself keeps its own. #10046: only the number that
+        // the edit changed is loaded, so a lowered feed stays.
+        let material = crate::cutting::material_of(world);
         if next.cutting != prev.cutting
             && next.rpm == prev.rpm
             && next.feed == prev.feed
-            && let Some(seeded) = crate::cutting_rows::seeded_for(&next, crate::cutting::material_of(world))
+            && let Some(loaded) = crate::cutting_rows::loaded_by_edit(&prev, typed.unwrap_or(&next), &next, material)
         {
-            next = seeded;
+            next = loaded;
         }
         // #2015: running numbers edited while the Unknown row is in
         // force carry that row with them.
@@ -394,7 +395,7 @@ impl Command for ChangeTool {
 }
 
 #[path = "tool_clamp.rs"]
-mod clamp;
+pub(crate) mod clamp;
 
 #[path = "tool_delete.rs"]
 mod delete;

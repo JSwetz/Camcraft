@@ -39,7 +39,7 @@ fn deep_lead_out(params: &OpParams) -> bool {
 
 /// Write the #6548 salt into `h` where [`applies`] holds, and the #8250 salt
 /// where [`deep_lead_out`] holds.
-pub(super) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
+pub(in crate::operation) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if applies(params) {
         h.write(b"contour-stay-down-closed-6548-v2");
     }

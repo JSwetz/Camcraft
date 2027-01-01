@@ -94,6 +94,10 @@ fn a_counterbore_over_a_through_hole_is_pocketed_with_a_tool_that_fits_it() {
     assert_eq!(f["holes"], json!(1), "{f}");
     let made = c.ok("detect_pockets", json!({ "model": "part", "create": i, "tool": "EM-0600-4FL", "name": "P1" }));
     assert_eq!(made["created"]["kind"], json!("2D Pocket"), "{made}");
+    // #9884: nobody gave its feeds, so they follow the tool.
+    c.ok("edit_tool", json!({ "name": "EM-0600-4FL", "patch": { "feed": 500.0 } }));
+    let runs = c.ok("get_job", json!({}))["operations"][0]["params"]["pocket"].clone();
+    assert_eq!((runs["feed"].as_f64(), runs["plunge_feed"].as_f64()), (Some(500.0), Some(125.0)));
     let generated = c.ok("generate", json!({ "name": "P1" }));
     assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
     let ver = c.ok("verify", json!({}));

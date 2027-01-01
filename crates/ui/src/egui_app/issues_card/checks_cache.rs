@@ -92,8 +92,14 @@ pub(crate) struct ChecksCache {
     pub(crate) setup_refusals: super::setup_refusals::SetupRefusals,
     /// #6300: the stock-carry refusals of the setups, built once per input.
     pub(crate) stock: super::stock_reasons::StockReasons,
+    /// #8329: the gaps between fixtures, read once per change.
+    pub(crate) gaps: super::gap_rows::GapRows,
     /// #8305: the fixtures that do not stand at the machined stock, once per change.
     pub(crate) seats: super::seat_rows::SeatRows,
+    /// #9357: the paths at the block of a setup with no operation, once per change.
+    pub(crate) blocks: super::block_rows::BlockRows,
+    /// #9632: the pieces with two materials, once per change.
+    pub(crate) pieces: super::one_piece_rows::Pieces,
     /// The Classic Cut 2S separation gap (#6384): one slot, replaced when its inputs change.
     pub(crate) separation: super::separation_reason::SeparationReason,
     /// The Threading insert-wider-than-pitch rows (#6383): one entry for each
@@ -114,6 +120,8 @@ pub(crate) struct ChecksCache {
     /// How many times the rows were computed (the counter test reads it).
     #[cfg_attr(not(test), allow(dead_code))]
     computed: usize,
+    /// The causes of the refused and reviewed operations, once per change.
+    pub(crate) causes: super::causes::Causes,
     /// #6123: each operation's post hold, once per change (`OperationState::read`).
     pub(crate) holds: crate::operation_state::PostHoldCache,
 }

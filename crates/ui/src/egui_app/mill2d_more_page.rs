@@ -32,7 +32,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             width,
             stock_to_leave,
             clearance_z,
-            retract_z: _,
+            retract_z,
             top_z,
             bottom_z,
             stepdown,
@@ -86,7 +86,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 );
                 height_editor(ui, "Top Z", world, op_ctx.as_deref(), top_z, "slot.top");
                 height_editor(ui, "Bottom Z", world, op_ctx.as_deref(), bottom_z, "slot.bottom");
-                group(ui, LEVELS, None, |ui| prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown)));
+                group(ui, LEVELS, None, |ui| {
+                    retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "slot.retract");
+                    prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown));
+                });
             }
             if tab == SEC_PASSES {
                 prop_row(ui, "Stock to leave", |ui| num(ui, u, stock_to_leave));

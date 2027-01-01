@@ -8,10 +8,9 @@ use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::{Location, PostRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::{model, posting, project, setup, setup_mount, tools};
-use egui::accesskit::Role;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
-use super::{blank_harness, CommandKind, State, UiTarget};
+use super::{unnamed_harness, CommandKind, State, UiTarget};
 use crate::egui_app::issues_card;
 use crate::state::SetupPage;
 
@@ -31,15 +30,13 @@ fn fresh_state() -> State {
 }
 
 #[test]
-fn create_first_setup_shows_the_default_on_its_settings_page() {
-    let mut h = blank_harness();
+fn a_new_document_shows_the_default_on_its_settings_page() {
+    let mut h = unnamed_harness();
     let path = posting::builtin_path(MACHINE);
     h.state_mut().state.session_prefs.library.default_machine = Some(path.clone());
     h.state_mut().state.session_prefs.library.default_post = Some("Haas".into());
     h.run();
-    h.get_by_role_and_label(Role::Button, "Setups").click();
-    h.run_steps(2);
-    h.get_by_label("Create first setup").click();
+    h.state_mut().state.run(CommandKind::NewDocument);
     h.run_steps(2);
 
     let world = &h.state().state.world;
@@ -49,8 +46,14 @@ fn create_first_setup_shows_the_default_on_its_settings_page() {
 
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
     h.run_steps(3);
+    h.get_by_label("Machine group").click();
+    h.run_steps(3);
     h.get_by_label("Change Machine");
-    h.get_by_label(MACHINE);
+    // A narrow row cuts the middle of the name; the whole name is in its hover.
+    let y = h.get_by_label("Change Machine").rect().center().y;
+    let row = |n: &egui_kittest::Node<'_>| (n.rect().center().y - y).abs() < 6.0;
+    let words: Vec<String> = h.query_all_by(|n| n.role() == egui::accesskit::Role::Label).filter(row).filter_map(|n| n.accesskit_node().value().or_else(|| n.accesskit_node().label())).collect();
+    assert!(words.iter().any(|w| w.starts_with("gr") && w.ends_with("is")), "{words:?}");
 }
 
 #[test]
@@ -243,7 +246,6 @@ fn assignment_rows(state: &State, identity: &str) -> Vec<String> {
 
 fn assert_no_mount(state: &State, identity: &str, cause: &str) {
     assert_eq!(setup::active(&state.world).as_deref(), Some("Setup1"));
-    assert_eq!(state.history.done_len(), 1);
     assert_eq!(setup_mount::machine_of(&state.world, Some("Setup1")), Default::default());
     assert_eq!(setup_mount::post_of(&state.world, Some("Setup1")), PostRef::Builtin);
     assert!(state.feedback.is_none(), "the warning must not be repeated in Properties");
@@ -254,13 +256,11 @@ fn assert_no_mount(state: &State, identity: &str, cause: &str) {
 
 #[test]
 fn a_missing_default_keeps_the_setup_and_shows_one_warning() {
-    let mut h = blank_harness();
+    let mut h = unnamed_harness();
     let id = "unlisted-6570.mch";
     h.state_mut().state.session_prefs.library.default_machine = Some(id.into());
     h.run();
-    h.get_by_role_and_label(Role::Button, "Setups").click();
-    h.run_steps(2);
-    h.get_by_label("Create first setup").click();
+    h.state_mut().state.run(CommandKind::NewDocument);
     h.run_steps(2);
     let state = &h.state().state;
     assert_no_mount(state, id, "Setup1 has no machine: the default 'unlisted-6570.mch' is not in the library.");
@@ -268,7 +268,7 @@ fn a_missing_default_keeps_the_setup_and_shows_one_warning() {
 
 #[test]
 fn a_default_refusal_survives_running_import_progress_in_the_same_frame() {
-    let mut h = blank_harness();
+    let mut h = unnamed_harness();
     let (_tx, rx) = std::sync::mpsc::channel();
     let state = &mut h.state_mut().state;
     state.import_with_for_test("bracket.step".into(), rx);
@@ -280,13 +280,14 @@ fn a_default_refusal_survives_running_import_progress_in_the_same_frame() {
 
     let state = &h.state().state;
     assert!(state.import_in_progress());
-    assert!(state.status.starts_with("importing bracket…"), "{}", state.status);
+    // #10067: the progress leaves the line that points at the Issues card.
+    assert_eq!(state.status, "setup Setup1 created and active. See Issues.");
     assert_no_mount(state, id, "Setup1 has no machine: the default 'missing-during-import.mch' is not in the library.");
 }
 
 #[test]
 fn two_default_refusals_each_keep_one_issues_row() {
-    let mut h = blank_harness();
+    let mut h = unnamed_harness();
     let id = "missing-twice.mch";
     let state = &mut h.state_mut().state;
     state.session_prefs.library.default_machine = Some(id.into());

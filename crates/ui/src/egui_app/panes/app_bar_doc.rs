@@ -16,7 +16,7 @@ use crate::state::{DocumentId, DocumentSummary, State};
 
 use super::cmd::{Cmd, tip_of};
 use super::gates::{disabled_reason, enabled};
-use super::run::run_direct;
+use super::run::run_cmd;
 
 /// One quick action: its command, its AccessKit name, its glyph and its text when the glyph is not loaded.
 pub(in crate::egui_app) struct Quick {
@@ -42,7 +42,7 @@ const TAB_GAP: f32 = 4.0;
 const PLUS_WIDTH: f32 = 26.0;
 
 /// Draw each quick action at the centre that the kit gave it. A click runs
-/// `run_direct`, the path of the ribbon cell and the menu row.
+/// `run_cmd`, the path of the ribbon cell and the menu row.
 pub(super) fn quick_actions(ui: &mut Ui, state: &mut State, bar: Rect, slots: &[(usize, f32)], icons: Option<&IconSet>, ink: Color32) {
     for &(i, x) in slots {
         let Some(q) = QUICK.get(i) else { continue };
@@ -68,7 +68,7 @@ pub(super) fn quick_actions(ui: &mut Ui, state: &mut State, bar: Rect, slots: &[
         let resp = slot.put(rect, button).on_hover_text(&hover).on_disabled_hover_text(&hover);
         ui.ctx().accesskit_node_builder(resp.id, |b| b.set_label(q.name));
         if resp.clicked() {
-            run_direct(q.cmd, state);
+            run_cmd(q.cmd, state);
         }
     }
 }
@@ -135,10 +135,17 @@ fn tab_plan(widths: &[f32], active: usize, available: f32) -> (Vec<usize>, Vec<u
     if all <= available {
         return ((0..widths.len()).collect(), Vec::new());
     }
-    let mut shown = Vec::new();
-    let mut used = 0.0;
-    for distance in 0..widths.len() {
-        let before = active.checked_sub(distance).filter(|index| distance > 0 && *index < widths.len());
+    let Some(&active_width) = widths.get(active) else {
+        return (Vec::new(), (0..widths.len()).collect());
+    };
+    // The active document always keeps its tab (#8630): it is planned
+    // first, and when even its box does not fit the room the strip draws
+    // it shortened. A neighbour with a shorter name never takes its
+    // place in the strip.
+    let mut shown = vec![active];
+    let mut used = active_width.min(available);
+    for distance in 1..widths.len() {
+        let before = active.checked_sub(distance).filter(|index| *index < widths.len());
         let after = active
             .checked_add(distance)
             .filter(|index| *index < widths.len());
@@ -146,16 +153,13 @@ fn tab_plan(widths: &[f32], active: usize, available: f32) -> (Vec<usize>, Vec<u
             if shown.contains(&index) {
                 continue;
             }
-            let needed = widths[index] + if shown.is_empty() { 0.0 } else { TAB_GAP };
+            let needed = widths[index] + TAB_GAP;
             if used + needed > available {
                 continue;
             }
             shown.push(index);
             used += needed;
         }
-    }
-    if shown.is_empty() && widths.get(active).is_some() {
-        shown.push(active);
     }
     shown.sort_unstable();
     let hidden = (0..widths.len()).filter(|index| !shown.contains(index)).collect();

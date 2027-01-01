@@ -50,6 +50,15 @@ unstated capability into existence.
   lathe view shows the turning plane from there), `"-Y"` (the front) for
   each other kind. Any other word REFUSES the file by name. Display
   only: no check and no post reads it.
+- `general.pallet_changer` (#5556, optional boolean): true when the machine
+  has a two-pallet shuttle. Absent is false. A top-level `pallet_changer`,
+  or a value that is not true or false, refuses the file by name. The
+  mirror writes the same key, and the script reads `machine.palletChanger`.
+  The LinuxCNC post (it declares `palletChange`) writes M60 only after a
+  retract, and only for a change between the two named pallets. A third
+  name, or a program that names a pallet on only some sections, is refused
+  by name in the post. A script that does not declare `palletChange` gets
+  a named engine warning for a stated `PARAM Pallet`.
 - `wire_edm` / `sinker_edm` (#530, part of #290) are DECLARED only: no
   axis inventory infers an EDM. A wire machine needs X and Y (U and V,
   the upper guide, add taper); a sinker needs Z. Neither has a spindle

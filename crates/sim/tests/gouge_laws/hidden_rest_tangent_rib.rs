@@ -80,6 +80,7 @@ fn judge(t: &Toolpath, model: &[Triangle], stock: &[Triangle]) -> Vec<Warning> {
         lathe_axis: None,
         region: &region,
         stock: None,
+        stock_outline: None,
         model: Some(model),
         stock_model: Some(stock),
         finish_scope: None,
@@ -102,9 +103,14 @@ fn judge(t: &Toolpath, model: &[Triangle], stock: &[Triangle]) -> Vec<Warning> {
         cone_holes: &[],
         corner_reliefs: &[],
         plunge_stepdown: None,
+        // #5447: no ramp limit stated, so the ramp law stays silent.
+        max_ramp_deg: None,
         level_stepdown: None,
         thin_stock: None,
         cap_solids: &[],
+        analytic_stock: false,
+        round_bar: None,
+        stock_facets: None,
         open_centerline: false,
     };
     verify_finish_envelope(t, &cx)

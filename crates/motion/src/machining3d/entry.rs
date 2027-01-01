@@ -7,6 +7,7 @@ use super::rest::EPS;
 use super::thin_rest::THIN_REST;
 use super::feed::{guard_input, home, sim_of, subtract_upright};
 use super::floor_levels::{coarse_step, cut_levels};
+use super::held_refusal::held;
 use super::hsm::Seam;
 use super::ladder::ladder;
 use super::open_side::OpenStock;
@@ -123,7 +124,8 @@ pub(super) fn run_plain_with(
     // #2088's flat floors join it as before.
     let step = coarse_step(p);
     let zs = cut_levels(facets, p, step)?;
-    ladder(facets, footprint, p, (&zs, Some(step)), None, mask, home(p), shell, None, stock, avoid, method, p.stock_to_leave, None, &[])
+    let run = || ladder(facets, footprint, p, (&zs, Some(step)), None, mask, home(p), shell, None, stock, avoid, method, p.stock_to_leave, None, &[]);
+    held(p, shell, run, |t| t)
 }
 
 /// 3D Pocket with "Do not touch" protected items (#2055), covering plain,
@@ -337,6 +339,18 @@ pub(super) fn run_rest_with(
     avoid: Option<&AvoidSpec>,
     method: AdaptiveMethod,
 ) -> Result<(Toolpath, StockReport), GenError> {
+    held(p, shell, || run_rest_once(facets, footprint, p, shell, mask, avoid, method), |(t, _)| t)
+}
+
+fn run_rest_once(
+    facets: &[Triangle],
+    footprint: &Region,
+    p: &Pocket3DParams,
+    shell: bool,
+    mask: Option<&Columns<'_>>,
+    avoid: Option<&AvoidSpec>,
+    method: AdaptiveMethod,
+) -> Result<(Toolpath, StockReport), GenError> {
     guard_input(facets, footprint, p)?;
     let (r, c) = (p.tool_diameter * 0.5, p.links.approach.tool_corner); // #4967: the judged tip
     // #2012: the regular ladder walks the stepdown of the approach's mode;
@@ -373,7 +387,7 @@ pub(super) fn run_rest_with(
     // order (M8.1): the status line reads the substitutions as the
     // machine lived them.
     let mut notes = coarse.notes;
-    match ladder(facets, footprint, p, (&zs_r, Some(step * 0.5)), Some((&rest, &zs)), None, start, shell, None, None, avoid, method, p.stock_to_leave, None, &[]) {
+    match ladder(facets, footprint, p, (&zs_r, Some(step * 0.5)), Some((&rest, &zs, &moves)), None, start, shell, None, None, avoid, method, p.stock_to_leave, None, &[]) {
         Ok(rp) => {
             moves.extend(rp.moves);
             notes.extend(rp.notes);

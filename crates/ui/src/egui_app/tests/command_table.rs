@@ -220,6 +220,7 @@ fn file_and_edit_menus_list_their_groups_in_order() {
             vec!["inspect.frame", "view.projection", "view.measure"],
             vec!["view.front", "view.back", "view.left", "view.right", "view.top", "view.bottom", "view.iso"],
             vec!["view.orbit", "view.pan", "view.zoom", "view.wireframe"],
+            vec!["inspect.paths"],
         ]
     );
     // The section submenus sit between group 0 and Generate (menu_body).
@@ -228,7 +229,7 @@ fn file_and_edit_menus_list_their_groups_in_order() {
         vec![
             vec!["setup.setups", "setup.stock", "setup.origin"],
             vec!["operation.run", "operation.regenerate_stale", "operation.regenerate_all", "operation.apply_cut_recipe"],
-            vec!["inspect.simulate", "inspect.paths", "inspect.deviate"],
+            vec!["inspect.simulate", "inspect.deviate"],
         ]
     );
     assert_eq!(groups(panes::Menu::Window), vec![vec!["setup.tools"]]);
@@ -240,9 +241,6 @@ fn file_and_edit_menus_list_their_groups_in_order() {
 fn file_menu_text_and_generate_in_ribbon_and_menu() {
     let mut h = shell_harness();
     h.run();
-    // #5500: Generate stands on the operation tabs.
-    panes::select_tab(&mut h.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Mill2D));
-    h.run_steps(2);
     assert_eq!(panes::text_of(Cmd::Run), "Generate", "the ribbon's word");
     assert_eq!(h.query_all_by_role_and_label(Role::Button, panes::GENERATE_NAME).count(), 1, "the ribbon cell");
     assert!(h.query_by_role_and_label(Role::Button, "Run").is_none(), "no cell says Run");
@@ -275,17 +273,15 @@ fn layout_window_menu_bar() {
         r.intersect(bar).height() >= bar_h.min(18.0) - 0.5,
         "File is too short"
     );
-    for title in ["Edit", "View", "Operations", "Window"] {
+    for title in ["Edit", "Operations", "Window"] {
         assert!(
             h.query_by_role_and_label(Role::Button, &format!("{title} menu")).is_none(),
             "{title} is not a title-bar menu"
         );
     }
     let bottom = bar.bottom();
-    for cell in ["New", "Save", "Undo", "Tools"] {
+    for cell in ["Setup", "Face", "Post"] {
         let r = h.get_by_role_and_label(Role::Button, cell).rect();
         assert!(r.top() >= bottom, "ribbon cell {cell} {r:?} must sit under the menu bar");
     }
-    let tab = h.get_by_role_and_label(Role::Tab, "Setup").rect();
-    assert!(tab.top() >= bottom - 1.0, "the workspace tabs {tab:?} sit under the menu bar");
 }

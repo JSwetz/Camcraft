@@ -5,6 +5,7 @@
 //! height over the material); our own model.
 
 use super::face::{FaceParams, GenError, MAX_PASSES, pass_budget};
+#[path = "face_v2.rs"] pub(super) mod face_v2; // #4885: Face on the V2 path planner
 use super::levels::stock_over;
 use crate::cl::{MoveKind, PathBuilder};
 use crate::geometry::Point3;

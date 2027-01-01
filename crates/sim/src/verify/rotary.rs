@@ -17,9 +17,10 @@
 //! coming in (the post keeps the tilt modal; a move stating nothing
 //! keeps it), the end on the one it states, the letters between lerped
 //! as the controller lerps them ([`crate::cl::pose`]). A cutting
-//! sample first CARVES: on every ray its flute (the ball, the flute
-//! cylinder above it) enters below `M` and leaves at or beyond it,
-//! `M` drops to where the flute entered - never below `P`. A flute
+//! sample first CARVES: on every ray its flute (the part of the ball in
+//! it, the flute cylinder above it) enters below `M` and leaves at or
+//! beyond it, `M` drops to where the flute entered - never below `P`.
+//! A ball over the end of a short flute cuts nothing (#9852). A flute
 //! buried along its ray (cut deeper than its length) carves nothing,
 //! so the shank behind it meets what stands. Then the shank and
 //! holder bands are checked: a band entering below `M` (less `allow`)
@@ -41,6 +42,30 @@
 //! cylinder) and their enclosed ones when carving (a bull's flat
 //! core, a cone not at all) - both directions err toward a warning.
 //!
+//! The size of each reading's error (#9852):
+//! - A declared round stock is read at its true radius: 0. Its mesh of 32
+//!   sides is up to 0.0048 x R inside the bar (0.05 mm at R 10, 0.45 mm at
+//!   R 94), and a shank rubbed in that metal with no finding.
+//! - Each other stock is read as its mesh. A model that stands for a round
+//!   is as good as its own sides.
+//! - The end of the flute in the ball is a plane: 0.
+//! - The cells of width `c`: the ray nearest to the deepest metal of a round
+//!   bar is up to `c / 2` beside it, and reads the depth of a flat shank end
+//!   up to `c^2 / (8 R)` too small: 0.0008 mm for a 0.25 mm cell at R 10.
+//! - An edge of a mesh that is on top is read the same way, `c / 2` beside it:
+//!   up to `c / 2 x tan(e)` too small, where `e` is the angle of its side from
+//!   square to the ray. A declared round has no such edge.
+//! - The end of a round stock standing across the rotary axis is sampled at
+//!   cell centres and can read up to `c / 2` too small; the cell width `c`
+//!   also grows on a large stock (e.g. at R 150, 0.150 mm deep can read clear)
+//!   (#9989).
+//! - Each operation is judged from the whole setup stock; material removed by
+//!   an earlier operation (such as a rough ahead of a short-flute ball finish)
+//!   is not carried into the rotary field (#9989).
+//! - Enclosing-cylinder and cell-sampling bounds can hold rare clear slots on
+//!   the safe side (2 of 540 measured in #9989: e.g. R 10 shank r 2 flute 3.18,
+//!   R 30 shank r 2 flute 4).
+//!
 //! The field itself (cells, carve, conviction and the spot each
 //! conviction names) is [`super::rotary_field`].
 //!
@@ -55,6 +80,7 @@ use crate::geometry::{Point3, Triangle};
 use super::probe::Cutter;
 use super::rotary_field::{Field, Hit};
 use super::types::Warning;
+use super::RoundBar;
 use super::warning::{unjudged, EnvelopeUnjudgedWhy};
 
 /// The fitted axis of the work, in the path's own (part) frame.
@@ -82,14 +108,15 @@ pub struct RotaryLaw {
 const TURN_FRACS: [f64; 5] = [0.0, 0.25, 0.5, 0.75, 1.0];
 
 /// Path fractions the off-diagonal (turn) grid samples.
-const GRID_PATH: [f64; 5] = [0.2, 0.4, 0.6, 0.8, 1.0];
+pub(super) const GRID_PATH: [f64; 5] = [0.2, 0.4, 0.6, 0.8, 1.0];
 /// Samples per move cap (a move longer than this many steps is sampled
 /// coarser, never in an unbounded loop).
-const MAX_SAMPLES: usize = 2048;
+pub(super) const MAX_SAMPLES: usize = 2048;
 
 /// The radial field law over one path; ascending, one warning per move.
 /// A degenerate axis, field or tool fails closed (#7156): an
 /// [`Warning::EnvelopeUnjudged`] naming the refusal, never a pass.
+/// `stock` is read as the mesh that it is: [`rotary_hits_in`] reads a round.
 pub fn rotary_hits(
     path: &Toolpath,
     ax: &RotaryAxis,
@@ -98,15 +125,29 @@ pub fn rotary_hits(
     cutter: &Cutter,
     law: &RotaryLaw,
 ) -> Vec<Warning> {
+    rotary_hits_in(path, ax, (stock, None), part, cutter, law)
+}
+
+/// [`rotary_hits`] in a stock that can be declared as a round: `round` is the
+/// bar that `stock` is the mesh of, and it is read in place of the mesh (#9852).
+pub fn rotary_hits_in(
+    path: &Toolpath,
+    ax: &RotaryAxis,
+    (stock, round): (Option<&[Triangle]>, Option<RoundBar>),
+    part: &[Triangle],
+    cutter: &Cutter,
+    law: &RotaryLaw,
+) -> Vec<Warning> {
     let first_cut = path.moves.iter().position(|m| m.kind != MoveKind::Rapid);
     let atoms = cutter.atoms();
-    let Some(mut f) = Field::build(ax, stock, part, law.cell) else {
+    let Some(mut f) = Field::build(ax, stock, round, part, law.cell) else {
         return unjudged(first_cut, EnvelopeUnjudgedWhy::ScanRefused);
     };
     if atoms.is_empty() || !(law.step.is_finite() && law.step > 0.0) {
         return unjudged(first_cut, EnvelopeUnjudgedWhy::Unjudgeable);
     }
     let fl = cutter.flute_len;
+    let pilot = cutter.pilot_band();
     let mut out = Vec::new();
     let mut at = path.moves.first().map_or(Point3::ZERO, |m| m.from);
     // Letters; the first move starts on its own pose - the path holds
@@ -133,9 +174,9 @@ pub fn rotary_hits(
             let s = k as f64 / n as f64;
             let (tip, a) = (lerp(from, m.to, s), pose(from_pose, to_pose, s));
             if !air {
-                f.carve(&atoms, tip, a, fl);
+                f.carve(&atoms, tip, a, fl, pilot);
             }
-            if let Some(h) = f.check(&atoms, tip, a, if air { 0.0 } else { fl }, allow) {
+            if let Some(h) = f.check(&atoms, tip, a, if air { 0.0 } else { fl }, pilot, allow) {
                 hit = Some(hit.map_or(h, |prev| prev.join(h)));
             }
         }
@@ -144,7 +185,7 @@ pub fn rotary_hits(
             for &s in &GRID_PATH {
                 for &t in &TURN_FRACS {
                     let (tip, a) = (lerp(from, m.to, s), pose(from_pose, to_pose, t));
-                    if let Some(h) = f.check(&atoms, tip, a, if air { 0.0 } else { fl }, allow) {
+                    if let Some(h) = f.check(&atoms, tip, a, if air { 0.0 } else { fl }, pilot, allow) {
                         swept = Some(swept.unwrap_or(false) || h.part);
                     }
                 }
@@ -171,19 +212,22 @@ pub fn rotary_hits(
 /// The axis the letters `deg` hold, lerped `s` of the way from `a` to
 /// `b` - each letter on its own straight line, as the controller runs
 /// them. Upright when the letters say nothing a vector can hold.
-fn pose(a: [f64; 3], b: [f64; 3], s: f64) -> [f64; 3] {
+pub(super) fn pose(a: [f64; 3], b: [f64; 3], s: f64) -> [f64; 3] {
     let l = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s];
     angles_to_axis(l).unwrap_or([0.0, 0.0, 1.0])
 }
 
-fn lerp(a: Point3, b: Point3, s: f64) -> Point3 {
+pub(super) fn lerp(a: Point3, b: Point3, s: f64) -> Point3 {
     Point3::new(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s)
 }
 
-fn dist(a: Point3, b: Point3) -> f64 {
+pub(super) fn dist(a: Point3, b: Point3) -> f64 {
     ((b.x - a.x).powi(2) + (b.y - a.y).powi(2) + (b.z - a.z).powi(2)).sqrt()
 }
 
 #[cfg(test)]
 #[path = "rotary_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "rotary_round_tests.rs"]
+mod round_tests;

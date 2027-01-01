@@ -218,7 +218,12 @@ function feedWordPerRev(fMmMin) {
     return null;
   }
   ensureFeedMode("G99");
-  return "F" + ffpr(f / sRpm);
+  var w = ffpr(f / sRpm);
+  if (Number(w) === 0) {
+    refuse("feed per revolution under the program's least increment (F0)");
+    return null;
+  }
+  return "F" + w;
 }
 
 function checkSpindleRunning(what) {
@@ -311,12 +316,22 @@ function onParameter(name, value) {
   else if (name === "AfterOperation") { afterAsk = String(value || ""); }
   else if (name === "SurfaceSpeed") { cssSpeed = Number(value) || 0; }
   else if (name === "MaxSpindleSpeed") { maxRpmTool = Number(value) || 0; }
-  else if (name === "SpindleDirection") { spinRev = String(value || "").toLowerCase() === "reverse"; }
+  else if (name === "SpindleDirection") { setDirection(String(value || "").toLowerCase() === "reverse"); }
   else if (name === "TapHand") { tapLeft = String(value || "right").toLowerCase() !== "right"; }
   else if (name === "ToolOrientation") { toolOrient = Math.round(Number(value) || 0); }
   else if (name === "LiveTool") {
     refuse("live tooling on the lathe is not supported in Centroid CNC12 lathe v1");
   }
+}
+
+// #8549: M03 / M04 is written once, as the section opens. A change after
+// that would be lost, so it is refused and the running direction stands.
+function setDirection(rev) {
+  if (sectionOpen && rev !== spinRev) {
+    refuse("spindle direction change to " + (rev ? "M04" : "M03") + " inside an open section - the section's spindle runs " + (spinRev ? "M04" : "M03") + "; state the direction before the section");
+    return;
+  }
+  spinRev = rev;
 }
 
 function onSpindleSpeed() {

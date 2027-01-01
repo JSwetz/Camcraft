@@ -1,6 +1,7 @@
 //! #7511: the cuts of the setup's earlier operations that Rotary Flow's
 //! stepdown may read as air, and the digest of everything that reading
-//! depends on.
+//! depends on. #8152: a staged Face reads the same cuts for the floor they
+//! cleared, when the stock grid refuses it.
 //!
 //! One list serves both: [`prior_cuts`] hands the kernel the moves,
 //! [`stepdown_digest`] puts each of those operations into the reader's
@@ -63,6 +64,23 @@ fn reads(params: &OpParams) -> bool {
     matches!(params, OpParams::RotaryFlow { stepdown: Some(_), .. })
 }
 
+/// Whether an operation reads the floor that the cuts ahead cleared: an
+/// upright Face staged from a Top Z (#8152), and only when the stock grid
+/// refuses it. Its path then carries [`FACE_FLOOR_NOTE`].
+fn face_reads(params: &OpParams) -> bool {
+    matches!(params, OpParams::Face { stepdown: Some(_), top_z: Some(_), tilt: None, .. })
+}
+
+/// The note of a Face staged from the floor that the cuts ahead cleared
+/// (#8152): a post that lets the control blend the path refuses it.
+pub const FACE_FLOOR_NOTE: &str = "Stock at start: staged from the floor that earlier operations cut; stock left beside it may meet the tool's flank within 0.06 mm of its edge";
+
+/// Whether the operation `name` is machined in a 3+2 frame: a Face reads
+/// its cuts in the setup's own frame only.
+fn tilted(world: &World, name: &str) -> bool {
+    model::find_by_name(world, name).and_then(|e| model::operation_of(world, &e)).is_none_or(|op| op.params.tilt().is_some())
+}
+
 #[path = "posted_exact.rs"]
 mod posted_exact;
 pub(crate) use posted_exact::posted;
@@ -74,9 +92,13 @@ fn sets_offset(op: &crate::schema::Operation) -> bool {
 
 /// The operations ahead of `name` whose cut may be read, in program
 /// order, each with its tool and the signature of its poses.
-fn credited(world: &World, name: &str, setup: Option<&str>, with_moves: bool) -> Vec<(Ahead, Tool, u64)> {
+/// `exact`: nothing when the program lets the control blend the path
+/// ([`posted_exact::why`]); a Face's digest passes `false` (#8152: its
+/// read is judged at post time on its note, so a post option edit does not
+/// make every staged Face Stale).
+fn credited(world: &World, name: &str, setup: Option<&str>, with_moves: bool, exact: bool) -> Vec<(Ahead, Tool, u64)> {
     let patterned = |op: &str| crate::pattern_folder::folder_of_member(world, op).is_some();
-    if crate::part_in_spindle::of(world, setup).is_some() || patterned(name) || posted_exact::why(world, setup).is_some() {
+    if crate::part_in_spindle::of(world, setup).is_some() || patterned(name) || (exact && posted_exact::why(world, setup).is_some()) {
         return Vec::new();
     }
     let live = |a: &Ahead| model::find_by_name(world, &a.name).and_then(|e| Some((model::operation_of(world, &e)?, e)));
@@ -109,11 +131,13 @@ fn corner_of(a: &Ahead, tool: &Tool) -> f64 {
 /// that reads it; empty for every other one.
 #[must_use]
 pub fn prior_cuts(world: &World, name: &str, setup: Option<&str>, params: &OpParams) -> Vec<PriorCut> {
-    if !reads(params) {
+    let face = face_reads(params);
+    if !(reads(params) || face) {
         return Vec::new();
     }
-    credited(world, name, setup, true)
+    credited(world, name, setup, true, true)
         .into_iter()
+        .filter(|(a, _, _)| !(face && tilted(world, &a.name)))
         .map(|(a, tool, _)| PriorCut { corner: corner_of(&a, &tool), radius: a.radius, flute_len: tool.flute_len, moves: a.moves })
         .collect()
 }
@@ -127,17 +151,25 @@ pub fn prior_cuts(world: &World, name: &str, setup: Option<&str>, params: &OpPar
 #[must_use]
 pub fn stepdown_digest(world: &World, name: &str, setup: Option<&str>, params: &OpParams) -> Option<u64> {
     let whole = super::super::prior_digest(world, name, setup);
-    if !reads(params) {
+    let face = face_reads(params);
+    if !(reads(params) || face) {
         return whole;
     }
-    let read = credited(world, name, setup, false);
+    let read: Vec<_> = credited(world, name, setup, false, !face).into_iter().filter(|(a, _, _)| !(face && tilted(world, &a.name))).collect();
     if read.is_empty() {
         return whole;
     }
     let mut h = std::hash::DefaultHasher::new();
-    h.write(b"rotary-flow-prior-cuts-7511");
-    h.write_u64(whole.unwrap_or_default());
-    h.write_u64(posted_exact::term(world, setup));
+    if face {
+        // #8152: the scoped salt of a Face that reads the floor; such a
+        // cache reads Stale once. Its post is judged on its note.
+        h.write(b"face-floor-prior-cuts-8152");
+        h.write_u64(whole.unwrap_or_default());
+    } else {
+        h.write(b"rotary-flow-prior-cuts-7511");
+        h.write_u64(whole.unwrap_or_default());
+        h.write_u64(posted_exact::term(world, setup));
+    }
     for (a, tool, pose) in read {
         for x in [corner_of(&a, &tool), tool.flute_len] {
             h.write_u64(x.to_bits());

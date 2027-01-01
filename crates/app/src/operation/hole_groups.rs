@@ -303,7 +303,7 @@ pub fn plan_hole_group_operation(
     };
     let name = match &ov.name {
         Some(n) => {
-            if !model::name_is_free(world, n) || reserved.contains(n) {
+            if !crate::row_names::is_free(world, n) || reserved.contains(n) {
                 return Err(format!("operation name '{n}' is already in use"));
             }
             n.clone()

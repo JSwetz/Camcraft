@@ -151,9 +151,9 @@ pub(super) fn redo(h: &mut H) {
 }
 
 pub(super) fn open_library(h: &mut H) {
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(h);
     h.run_steps(2);
-    click_window_button(h, components::SOURCE);
+    open_components(h);
 }
 
 pub(super) fn pick(h: &mut H, id: &str) {
@@ -261,7 +261,7 @@ fn a_tool_is_assembled_from_linked_components_in_one_undo_step() {
     }
     h.run_steps(2);
     let before = done(&h);
-    click_window_button(&mut h, stack::APPLY);
+    click_window_button(&mut h, "Apply stack");
     let assembly = |h: &H| {
         let st = &h.state().state;
         model::find_by_name(&st.world, A).and_then(|e| ta::assembly_of(&st.world, &e)).map(|a| a.0)
@@ -341,13 +341,13 @@ fn a_built_in_holder_copies_as_a_user_holder_and_its_gauge_is_edited() {
     use crate::egui_app::tool_library_dialog::{frame, holder_form};
     let dir = lib_dir("holder");
     let mut h = shell(&dir);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(2);
     click_window_button(&mut h, HOLDERS_PAGE);
     h.state_mut().state.open_holder_in_library(Some(super::tool_library_mockup::HOLDER));
     h.run_steps(2);
     let before = done(&h);
-    click_window_button(&mut h, holders::COPY);
+    click_window_button(&mut h, crate::egui_app::tool_library_dialog::item_actions::DUPLICATE);
     let id = "user:holder:BT40 ER32";
     let gauge = |h: &H| {
         ta::component(&h.state().state.world, id).and_then(|r| r.geometry.port("CSW").map(|f| -f.origin()[2]))
@@ -387,4 +387,9 @@ fn a_still_frame_reads_no_library_and_builds_nothing() {
     h.run_steps(2);
     assert!(views(&h).rows > builds.rows, "a document change builds the sets again");
     assert!(ta::component(&h.state().state.world, "builtin:holder:BT40 ER32").is_some_and(|r| r.library_ref.is_some()), "the added row is linked");
+}
+
+/// Open the component list the way a user does: More > Tool components….
+pub(super) fn open_components(h: &mut H) {
+    click_window_button(h, crate::egui_app::tool_library_dialog::item_actions::COMPONENTS);
 }

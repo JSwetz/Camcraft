@@ -29,6 +29,37 @@ pub const MAX_COPIES: u32 = 10_000;
 /// The largest spacing, in millimetres (100 m).
 pub const MAX_SPACING: f64 = 100_000.0;
 
+/// #8412: the part turned after the directions of a folder were stated. Only
+/// a new folder has no turn: no edit and no review takes it away.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PatternTurn {
+    /// What the user marked as reviewed after the last turn.
+    pub reviewed: Option<PatternReview>,
+}
+
+/// The state of a folder that a review covers: all that decides where its
+/// copies stand on the part, and which members they repeat.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PatternReview {
+    /// How the setup turns its part.
+    pub rot: [f64; 4],
+    pub kind: PatternKind,
+    pub disabled: Vec<u32>,
+    pub members: Vec<ReviewedMember>,
+}
+
+/// A member at a review: a suppressed one, or one in a different setup, had
+/// no copies to look at.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReviewedMember {
+    pub key: String,
+    pub setup: Option<String>,
+    pub suppressed: bool,
+    /// How each part, profile or stock that it cuts was turned, and a digest
+    /// of its shape: a new version of a part can hold the shape turned.
+    pub sources: Vec<([f64; 4], u64)>,
+}
+
 /// The folder on `entity`, if it is one.
 #[must_use]
 pub fn pattern_of(world: &World, entity: &Entity) -> Option<PatternDef> {
@@ -96,6 +127,22 @@ pub fn enabled_offsets(def: &PatternDef) -> Vec<(u32, [f64; 3])> {
     (1u32..)
         .zip(offsets(&def.kind))
         .filter(|(n, _)| !def.disabled_instances.contains(n))
+        .collect()
+}
+
+/// #9101: the operations that the program does not cut at their own place,
+/// as `reader` meets the stock: the members of a folder whose copy 1 is
+/// off. A suppressed folder makes no copies, so its members cut at their
+/// own place. A `reader` in the same folder moves with them: at each copy
+/// it meets the cuts that they made there.
+#[must_use]
+pub fn off_their_place(world: &World, reader: Option<&str>) -> HashSet<String> {
+    folders(world)
+        .into_iter()
+        .map(|(_, def)| def)
+        .filter(|def| !def.suppressed && def.disabled_instances.contains(&1))
+        .filter(|def| reader.is_none_or(|r| !def.members.iter().any(|m| m == r)))
+        .flat_map(|def| def.members)
         .collect()
 }
 

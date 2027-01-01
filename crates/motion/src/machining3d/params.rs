@@ -106,14 +106,14 @@ impl Pocket3DParams {
         // The reach law of the strategies that space by the stepover, the
         // same as the 2D Pocket's (`machining2d::pocket`). Two parallel
         // rows a step apart cover the floor between them up to the
-        // diameter, and grazing rows close its edges: Zigzag, and Auto
-        // (it resolves to Waterline only inside the bound under it).
+        // diameter, and grazing rows close its edges: Zigzag, and Auto,
+        // which lays the same rows here.
         // A ring's inner floor has no second ring in its middle: a point
         // there can stand a whole step from the last ring, and a corner
         // more than half of one, so Waterline holds to one radius (#8136).
         // Rotary Offset and Multi-Axis Rough lay the same rings from these
-        // parameters and take the same law. The app holds a tool whose tip is
-        // not flat to less (`operation::waterline_reach`). Adaptive and Offset rings
+        // parameters and take the same law. The app holds rows and rings of a
+        // tool whose tip is not flat to less (`operation::waterline_reach`). Adaptive and Offset rings
         // space by the optimal load (`tiling_step`) and the page hides the
         // field, so a stale value left over from Zigzag must not refuse
         // them (#1512).

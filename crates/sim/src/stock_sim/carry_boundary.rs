@@ -118,13 +118,20 @@ impl Body {
         self.dex.history.is_some()
     }
 
+    /// Whether the columns are only a hull of the stock: no history, or a side-on turn
+    /// that was not read exactly (a stock mesh, or past the budget of the read).
+    #[must_use]
+    pub fn is_hull(&self) -> bool {
+        self.dex.history.as_ref().is_none_or(|h| h.side_hull && !h.active)
+    }
+
     /// Whether grid column `k` needs continuous history rather than the
     /// rasterized column (for open-mesh/cylinder stocks, padded edge
     /// columns, or side turns including the budget fallback).
     #[must_use]
     pub fn needs_continuous_column(&self, k: usize) -> bool {
         let Some(h) = &self.dex.history else { return false };
-        if h.mesh.is_some() || h.active || h.side_hull || h.cylinder.is_some() {
+        if h.mesh.is_some() || h.active || h.side_hull || h.cylinder.is_some() || h.laid.is_some() {
             return true;
         }
         let c = self.dex.center(k % self.dex.nx, k / self.dex.nx);
@@ -139,12 +146,13 @@ impl Body {
     }
 
     /// Material Z intervals at `(x, y)` in the current frame, reading
-    /// continuous history when retained.
+    /// continuous history when retained. A record-free prior (#8212)
+    /// keeps no receipts: it acts as no history, and the columns answer.
     ///
     /// # Errors
     /// Continuous history ray errors or exhausted budgets.
     pub fn continuous_spans_at(&self, x: f64, y: f64) -> Result<Vec<(f64, f64)>, String> {
-        if let Some(h) = &self.dex.history {
+        if let Some(h) = self.dex.history.as_ref().filter(|h| h.record) {
             return h.spans(x, y);
         }
         Ok(match self.dex.col(Point2::new(x, y)) {
@@ -282,6 +290,33 @@ impl Body {
             }
             straddles |= !full;
         }
+        let mut laid_span = None;
+        if let Some(laid) = &h.laid {
+            let (mlo, mhi) = box_through_frame_back(h.frame, x, y, z_keep);
+            if laid.misses([mlo.x, mlo.y, mlo.z], [mhi.x, mhi.y, mhi.z]) {
+                return RegionStock::Empty;
+            }
+            if !laid.footprint_inside([mlo.x, mlo.y, mlo.z], [mhi.x, mhi.y, mhi.z]) {
+                // The tube surface crosses the region's footprint: the
+                // chord varies across it, so the scan bisects to leaves
+                // that read the exact section (#8363).
+                straddles = true;
+            } else {
+                // The footprint is wholly inside the round side: every
+                // vertical line meets one chord, and the region's
+                // material is exactly the union of those chords - the
+                // widest one over the footprint's across-range (#8363).
+                // Claiming the body's z-bounds instead would claim the
+                // air under an off-axis chord, where a fixture seated at
+                // a milled flat reads a false penetration (#8363). A
+                // frame that tilts the section out of the Z row gets no
+                // envelope, and the region straddles to exact leaves.
+                match laid.span_envelope(h.frame, [mlo.x, mlo.y, mlo.z], [mhi.x, mhi.y, mhi.z]) {
+                    Some(env) => laid_span = Some(env),
+                    None => straddles = true,
+                }
+            }
+        }
         if let Some(mesh) = &h.mesh {
             match mesh_region_status(h, mesh, [x, y, z_keep], xy_tol, z_tol, budget) {
                 MeshCover::Clear => return RegionStock::Empty,
@@ -291,7 +326,7 @@ impl Body {
             }
         }
 
-        let mut spans = vec![(lo.z, hi.z)];
+        let mut spans = vec![laid_span.unwrap_or((lo.z, hi.z))];
         let (mut max_reach, mut active_z) = span_z_overlap(&spans, z_keep);
         let offsets = stencil(xy_tol);
         // Same box the scan pays for: cuts that cannot meet it are not read (#7307).
@@ -302,9 +337,11 @@ impl Body {
             if chi.x < x.0 - xy_tol || clo.x > x.1 + xy_tol || chi.y < y.0 - xy_tol || clo.y > y.1 + xy_tol || chi.z <= active_z.0 || clo.z >= active_z.1 {
                 continue;
             }
-            match cut_effect(cut, x, y, active_z, xy_tol, z_tol, &offsets) {
+            let effect = cut_effect(cut, x, y, active_z, xy_tol, z_tol, &offsets);
+            straddles |= matches!(effect, CutRegion::RemovesOver(..));
+            match effect {
                 CutRegion::RemovesAll => return RegionStock::Empty,
-                CutRegion::UniformRemove(u0, u1) => {
+                CutRegion::UniformRemove(u0, u1) | CutRegion::RemovesOver(u0, u1) => {
                     spans = subtract_span(&spans, u0, u1);
                     (max_reach, active_z) = span_z_overlap(&spans, z_keep);
                     if max_reach <= z_tol {

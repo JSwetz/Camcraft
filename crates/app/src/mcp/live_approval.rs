@@ -17,7 +17,7 @@
 
 use crate::clock::Instant;
 use super::live::{is_live_refused, requires_approval, ApprovedCall};
-use super::live_approval_paths::describe;
+use super::live_approval_paths::{describe, resolved_targets};
 use super::tool_err;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -47,6 +47,7 @@ pub struct ApprovalRequest {
     asked: Instant,
     lines: Vec<String>,
     destination: Option<String>,
+    resolved: Vec<PathBuf>,
 }
 
 impl ApprovalRequest {
@@ -167,8 +168,20 @@ impl LiveApproval {
         };
         self.expire(window.document, now);
         if self.granted.as_ref().is_some_and(|r| r.same_call(&tool, &args)) {
-            self.granted = None;
-            return Verdict::Run(Some(ApprovedCall::new(&tool, args)));
+            let Some(granted) = self.granted.take() else {
+                return Verdict::Answer(None);
+            };
+            // #8343: bind the grant to the resolved file target shown to the
+            // operator, not just the raw path text (guards against swapped links).
+            if resolved_targets(&tool, &args, window.base).ok().as_deref() == Some(granted.resolved.as_slice()) {
+                return Verdict::Run(Some(ApprovedCall::new(&tool, args)));
+            }
+            let text = format!(
+                "{tool}: refused, the resolved target path changed since approval. \
+                 Nothing was written. Send the call again to approve the new target."
+            );
+            let reply = json!({ "jsonrpc": "2.0", "id": id, "result": tool_err(&text) }).to_string();
+            return Verdict::Answer(Some(reply));
         }
         let text = self.answer(&tool, args, window, now);
         let reply = json!({ "jsonrpc": "2.0", "id": id, "result": tool_err(&text) }).to_string();
@@ -226,6 +239,7 @@ impl LiveApproval {
             asked: now,
             lines,
             destination: shown.destination,
+            resolved: shown.resolved,
         });
         text
     }

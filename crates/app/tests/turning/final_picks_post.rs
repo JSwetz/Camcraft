@@ -23,12 +23,16 @@ fn mcp_edits_undoes_redoes_and_posts_each_final_turning_pick() {
     for ty in KINDS {
         let (file, name, a, b) = if ty == OpType::BoringTurning {
             // The shipped hollow blank already has clearance for the centred
-            // bar. Its native approach is Z70 to Z42.
+            // bar. Its bar rides toward the chuck (#8351): the native
+            // approach is Z70 to the window's top (Z60 below), the retract
+            // Z42 to Z70. Main's walk away from the chuck approaches Z70 to
+            // Z42 and retracts Z60 to Z70, and its refusal stands, so the
+            // picks lie on both walks.
             (
                 bushing_project(),
                 "Bore finish",
-                pick(53.0, 4.8),
-                pick(62.0, 4.8),
+                pick(66.0, 4.8),
+                pick(63.0, 4.8),
             )
         } else {
             let (w, mut h, p, tool) = fixture(ty);
@@ -132,5 +136,9 @@ fn a_boring_start_at_home_positions_the_turret_before_the_axial_air_feed() {
         .find("G00 X10.4 Z69.6")
         .expect("position at the compensated pick");
     let feed = nc[rapid..].lines().nth(1).unwrap();
-    assert!(feed.starts_with("G01 X10.4 Z41.6 "), "{feed}");
+    // #8351: the bar rides toward the chuck, so the axial air feed ends
+    // at the window's top, where the automatic approach rapid ended.
+    let top = plain.moves[0].to.z - 0.4;
+    let top = format!("{top:.3}").trim_end_matches('0').trim_end_matches('.').to_string();
+    assert!(feed.starts_with(&format!("G01 X10.4 Z{top} ")), "{feed}");
 }

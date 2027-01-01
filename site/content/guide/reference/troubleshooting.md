@@ -220,6 +220,13 @@ operation does not fix a clearance plane that is inside the stock: the
 first move of the operation still has to clear the stock as it was at the
 start (see the first-rapid entry below).
 
+`rapid move 0` is the way down to the start of the operation. The program
+goes across at the clearance height and then down to the retract height,
+at rapid. On a Multi-Axis Contour with **Hop below clearance (Retract Z)**
+on, a retract height that is lower than the stock top gives this message
+when the tool meets stock there. Raise the retract height above the stock
+top, or cut that stock in an earlier operation of the same setup.
+
 The NC simulation of a posted or external program cuts the stock in program
 order and judges each rapid against the stock that the earlier moves leave,
 so a rapid into stock that is not cut yet is found there too. A rapid that
@@ -280,6 +287,25 @@ when the stock is upright.
 **Fix.** Raise the clearance height on the operation's Heights tab by at
 least `<d>` mm, and regenerate.
 
+### `the first rapid (move <n>) goes from the upright tool at Z<h> to the tilted start and turns the head on the way, and the tool or its holder can go through the <stock|fixture> - raise the clearance height to <c> mm, at which this turn is clear`
+
+**Means.** The machine tilts its head, and the operation is on a tilted (3+2)
+plane. The program first brings the upright tool over the start at `Z<h>`. Then
+one rapid goes to the start and turns the head at the same time. On that way, the
+tool or its holder can go through the stock or a fixture. The check reads two
+ways that a control can go: all axes in proportion, and each axis at its own
+rapid rate. It is careful: a turn that has only a little air can be held too.
+
+If the start is at or over the clearance height, the same rapid also moves in X
+and Y, from a position that the program does not know. The low side of the leaning
+tool must then stay over all of the stock and the fixtures.
+
+**Fix.** Raise the clearance height on the operation's Heights tab to `<c>` mm, and
+regenerate. The check read this turn again at that height, and it is clear. A
+different check can still ask for a higher one. If the message says that `no higher
+clearance that the machine can reach is clear`, use a different setup or a
+different tool.
+
 ### `<shank|holder|spindle housing|rapid|flute> at move <n> strikes a fixture`
 
 **Means.** The tool, holder or a rapid hits a vise, clamp or other fixture
@@ -287,7 +313,7 @@ in the setup. The check uses the tool as it is installed: the stick-out,
 the drawn neck and the holder body. The NC simulation of a posted program
 judges the same installed shape against the fixtures.
 
-**Fix.** Move or resize the fixture on the setup's Fixtures page, or change
+**Fix.** Move or resize the fixture in the setup's Workholding group, or change
 the operation so it keeps clear (a longer tool, a different approach), and
 regenerate.
 
@@ -299,6 +325,15 @@ machine is mounted: the line then says "no machine is mounted"). The tool,
 the shank and the holder were checked. CamCraft never assumes a housing
 size. The verification report and the NC simulation both give this line.
 It is a "not judged" line, not a pass.
+
+Where a tilting head keeps its angle at the end of an operation in the list,
+the verification report adds that a Z retract with the head tilted is also read
+without the spindle nose against the part and the stock. It does not add this
+on a machine whose table makes the whole tilt. The tool, the shank and the
+holder are read on that way up. The post is not held for a nose whose size the
+machine does not state. The line is a part of the fixture check: a setup with
+no workholding, on a machine whose table size is not known, does not get it,
+and the nose is not read there either.
 
 **Fix.** State the spindle body diameter and length on the machine's head
 (`body_diameter` and `body_length` in the `.mch` file), or mount a machine
@@ -312,7 +347,10 @@ spindle nose (`body_nose_only: true`). The fixture check judged the tool,
 the shank, the holder and the nose, but not the wider spindle head above
 the nose. The Tormach PCNC 770 and PCNC 1100 files give this line: Tormach
 publishes their nose size, but not the full shape of the head. It is a
-"not judged" line, not a pass.
+"not judged" line, not a pass. Where a tilting head keeps its angle at the end
+of an operation in the list, the verification report adds that a Z retract with
+the head tilted is also read without the head above the nose against the part
+and the stock.
 
 **Fix.** Check the clearance between the spindle head and tall workholding
 at the machine. If you know the shape of your head, state a body that
@@ -369,12 +407,12 @@ machine file's number is wrong.
 
 ## Stock, setups and fixtures
 
-### `(unresolved: no stock yet - set it up in Setup > Stock)`
+### `(unresolved: no stock yet - set it up in the Stock row of the setup (Browser))`
 
 **Means.** The operation needs stock to compute against and the setup has
 none.
 
-**Fix.** Go to Setup > Stock and define the stock (see
+**Fix.** Open the **Stock** row of the setup in the Browser and define the stock (see
 [Setups](@/guide/set-up/setups.md)), then generate again. The vise dialog says
 the same in other words: a vise grips the stock, not the imported model.
 
@@ -393,7 +431,7 @@ controls and stock to leave. On a rectangular stock-and-part band, the
 message includes `(minimum side width <w>)`; curved, concave or multi-island
 bands omit that width. All lengths are in document units.
 
-**Fix.** Use a smaller tool, increase the stock margin on Setup > Stock,
+**Fix.** Use a smaller tool, increase the stock margin in the Stock row of the setup (Browser),
 reduce stock to leave, or cut the outside of the part with a **2D Contour**
 instead.
 
@@ -705,7 +743,7 @@ and does not stay at copying. The complete text report is kept.
 
 ## AI Chat connection settings
 
-Open **AI Chat** from **View > Panels**. Choose a **Provider** and a
+Open **AI Chat** from **View**. Choose a **Provider** and a
 **Model**. Desktop builds support Anthropic, OpenAI (ChatGPT models),
 Gemini, and Ollama. All local panel presets use Ollama. The panel has
 no endpoint field. For other runtimes and external agents, see the

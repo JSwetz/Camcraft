@@ -21,9 +21,10 @@ use camcraft_app::schema::Location;
 use camcraft_app::sim_tool_body;
 use camcraft_app::spun::{SpunPoint, SpunProfile};
 use camcraft_app::stock::StockShape;
+use camcraft_app::stock_sim::{Columns, Dexel, Stock};
 use camcraft_app::tool_body;
 use camcraft_app::tools::{catalog, Tool};
-use camcraft_app::verify::{verify, BodyBands, Cutter, Mode, ToolGeom, VerifyContext, Warning};
+use camcraft_app::verify::{verify_bodies_with_prior, BodyBands, Cutter, Mode, ToolGeom, VerifyContext, Warning};
 use camcraft_app::world::new_world;
 use camcraft_tools::holder_profile::{HolderBand, HolderProfile, HolderStack};
 
@@ -211,7 +212,14 @@ fn plunge_beside_island(gap: f64, tip_z: f64, g: &ToolGeom, cutter: Option<Cutte
         spindle: None,
         ..Default::default()
     };
-    verify(&t, &cx).into_iter().filter(|w| matches!(w, Warning::ShankHit { .. } | Warning::SweepHit { .. })).collect()
+    // A program ahead cut the ground round the island (#9000: in the raw plate
+    // a wide band under the top stands in open stock, whatever the gap).
+    let mut dex = Stock::Column(Dexel::block(0.0, 0.0, 100.0, 100.0, 0.0, 0.5).expect("grid"));
+    let island = |c: Point2| (40.0..=60.0).contains(&c.x) && (40.0..=60.0).contains(&c.y);
+    dex.set_tops(|_, c, _| if island(c) { 0.0 } else { -60.0 }).expect("a column stock");
+    let Stock::Column(dex) = dex else { panic!("a column stock") };
+    let warns = verify_bodies_with_prior(&t, &cx, &[], || Some(Columns::of_grid(&dex)), 1e-6);
+    warns.into_iter().filter(|w| matches!(w, Warning::ShankHit { .. } | Warning::SweepHit { .. })).collect()
 }
 
 #[test]

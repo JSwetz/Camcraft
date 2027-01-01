@@ -8,6 +8,7 @@
 //! kind's own module names its sources); no vendor material or text.
 
 use super::fields::*;
+use camcraft_app::operation::{AutoField, OpType, SeedInputs, auto_seed};
 mod axis_readback; // the resolved rotation axis rows (moved out by the 400-line law).
 mod rotary_lead_rows; // #7479: the rotary twins' Lead in / Lead out tab.
 
@@ -26,8 +27,8 @@ const PARALLEL_NEEDS: &str = "Needs the setup's stock, a centre-cutting ball and
 
 /// #7470 (Rotary Flow), #7471 (Rotary Guided), #7472 (Rotary Parallel): the radial stepdown and
 /// the cap on its levels; `needs` closes the hint with the kind's own terms.
-pub(super) fn stepdown_rows(ui: &mut Ui, u: Unit, stepdown: &mut Option<f64>, max_passes: &mut Option<u32>, needs: &str) {
-    auto_opt(ui, "Stepdown (radial)", "One pass", stepdown, "full depth", 1.0, |ui, s| num(ui, u, s));
+pub(super) fn stepdown_rows(ui: &mut Ui, u: Unit, kind: OpType, stepdown: &mut Option<f64>, max_passes: &mut Option<u32>, needs: &str) {
+    auto_opt(ui, "Stepdown (radial)", "One pass", stepdown, "full depth", auto_seed(kind, AutoField::RotaryRadialStepdown, SeedInputs::new()), |ui, s| num(ui, u, s));
     hint(ui, &format!("rough in levels: each level is the finishing pattern held one stepdown inside the level above, from the stock's outer radius down to the stock to leave, so no level cuts deeper than the stepdown radially at its stations. A level skips moves outside the stock and, with no lead or side tilt, the moves the level above already cut. {needs}"));
     if stepdown.is_none() {
         *max_passes = None; // a cap caps the stepdown's levels only
@@ -50,6 +51,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     let _ = (u, tab, op_ctx);
     #[allow(unused_variables)]
     let (side_note, auto_note, cycle_note, engrave) = (cx.side_note, cx.auto_note, cx.cycle_note, cx.engrave);
+    let kind = params.kind();
     // The open draft's own stated rotation axis (#2772): the radial rows'
     // echo resolves about the same judged axis the generators turn about.
     // Read before the match - the arms borrow the draft's fields mutably.
@@ -91,6 +93,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             }
             rotary_editor(
                 ui,
+                kind,
                 u,
                 tab,
                 tolerance,
@@ -143,6 +146,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             }
             rotary_editor(
                 ui,
+                kind,
                 u,
                 tab,
                 tolerance,
@@ -158,7 +162,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             );
             if tab == SEC_PASSES {
                 leave_row(ui, u, stock_to_leave);
-                stepdown_rows(ui, u, stepdown, max_passes, PARALLEL_NEEDS);
+                stepdown_rows(ui, u, kind, stepdown, max_passes, PARALLEL_NEEDS);
             }
             if tab == SEC_HEIGHTS {
                 radial_rows(

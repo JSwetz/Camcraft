@@ -6,7 +6,9 @@
 //! stock. A refusal names itself on the status line.
 //! Provenance: our own routing over our own command; no vendor material.
 
-use camcraft_app::commands::{AlignModelToZPlane, MoveModel};
+use camcraft_app::commands::{
+    AlignModelToZPlane, ModelGroupTransformPlan, MoveModel, MoveModelGroup, RotateModelGroup,
+};
 use camcraft_app::geometry::quat_to_euler;
 use camcraft_app::model;
 use camcraft_app::operation::GeoSel;
@@ -17,6 +19,75 @@ use super::locate_ui::with_warning;
 use super::{ErrorScope, State};
 
 impl State {
+    pub(super) fn move_model_group_by(
+        &mut self,
+        group: &ModelGroupTransformPlan,
+        axis: usize,
+        distance: f64,
+    ) {
+        match MoveModelGroup::from_plan(&self.world, group, axis, distance) {
+            Ok(command) => {
+                let label = command.plan().label().to_owned();
+                let warning = camcraft_app::fixture_clash::join(
+                    command.warnings().map(str::to_owned).collect(),
+                );
+                self.history.execute(&self.world, command);
+                self.doc_version += 1;
+                let mut delta = [0.0; 3];
+                if let Some(value) = delta.get_mut(axis) {
+                    *value = distance;
+                }
+                *self.status = with_warning(
+                    format!(
+                        "moved group {label} {}",
+                        crate::move_drag::shown_delta(delta, self.units())
+                    ),
+                    warning,
+                );
+            }
+            Err(err) => self.refuse(
+                ErrorScope::Setup,
+                format!("model group not moved: {err}"),
+            ),
+        }
+    }
+
+    pub(super) fn turn_model_group_by(
+        &mut self,
+        group: &ModelGroupTransformPlan,
+        axis: usize,
+        angle_rad: f64,
+    ) {
+        let Some(axis_name) = ["X", "Y", "Z"].get(axis) else {
+            self.refuse(
+                ErrorScope::Setup,
+                format!("model group not turned: axis {axis} is not X, Y or Z"),
+            );
+            return;
+        };
+        match RotateModelGroup::from_plan(&self.world, group, axis, angle_rad) {
+            Ok(command) => {
+                let label = command.plan().label().to_owned();
+                let warning = camcraft_app::fixture_clash::join(
+                    command.warnings().map(str::to_owned).collect(),
+                );
+                self.history.execute(&self.world, command);
+                self.doc_version += 1;
+                *self.status = with_warning(
+                    format!(
+                        "turned group {label} {} about {axis_name}",
+                        crate::turn_drag::shown_angle(angle_rad)
+                    ),
+                    warning,
+                );
+            }
+            Err(err) => self.refuse(
+                ErrorScope::Setup,
+                format!("model group not turned: {err}"),
+            ),
+        }
+    }
+
     /// #6884: the finite law is the app's. A non-finite drag distance makes
     /// a non-finite target, and `MoveModel` refuses that placement by name -
     /// no page-side copy of the check.

@@ -75,28 +75,6 @@ fn reach(w: &Uncut, plan: &Plan, within: [(usize, Range); 2], of: usize) -> Opti
     (out.0 <= out.1).then_some(out)
 }
 
-/// Does a part of the surface lie within all three ranges: along and across
-/// `plan`, and in height?
-pub(super) fn any_within(all: &[Triangle], plan: &Plan, ranges: [Range; 3]) -> bool {
-    all.iter().any(|t| {
-        let mut poly: Vec<At> = [t.a, t.b, t.c]
-            .iter()
-            .map(|p| {
-                let (a, c) = plan.local(p.x, p.y);
-                [a, c, p.z]
-            })
-            .collect();
-        for (k, r) in ranges.iter().enumerate() {
-            let span = poly.iter().fold(NONE, |o, p| (o.0.min(p[k]), o.1.max(p[k])));
-            if span.0 > r.1 || span.1 < r.0 {
-                return false;
-            }
-            poly = clip(&clip(&poly, k, r.0, 1.0), k, r.1, -1.0);
-        }
-        !poly.is_empty()
-    })
-}
-
 /// What of `poly` has `side * (number k - at) >= 0`.
 fn clip(poly: &[At], k: usize, at: f64, side: f64) -> Vec<At> {
     let depth = |p: &At| side * (p[k] - at);

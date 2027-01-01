@@ -21,9 +21,21 @@ fn kept_run(name: &str) -> (Env, Weak<[Triangle]>) {
     let picks = SrcRef::Selection(vec![GeoSel { entity: name.into(), feature: FeatureSel::Face(fid) }]);
     assert!(operation::selection_z_range(env.session.world(), None, &picks).is_ok(), "the span resolves");
     assert!(crate::setup_align::entity_aabb_in(env.session.world(), &e, None).is_some(), "the bounds resolve");
+    let _ = crate::seat_check::findings(env.session.world());
     let weak = Arc::downgrade(&model::facets_of(env.session.world(), &e).expect("facets"));
-    assert!(crate::world::holds_kept_mesh(&weak), "the answers are kept");
+    assert!(crate::world::holds_kept_mesh(&weak) && crate::seat_check::keeps(&weak), "the answers are kept");
     (env, weak)
+}
+
+/// A new document lets the findings of the closed one go, on the thread that asked
+/// for them.
+#[test]
+fn a_new_document_frees_the_closed_documents_kept_findings() {
+    let (env, weak) = kept_run("new8461");
+    drop(env);
+    assert!(crate::seat_check::keeps(&weak), "kept until the next document");
+    let _blank = crate::world::blank_document();
+    assert!(!crate::seat_check::keeps(&weak) && weak.strong_count() == 0, "the mesh of the closed document is let go");
 }
 
 #[test]

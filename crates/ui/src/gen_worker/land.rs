@@ -43,9 +43,6 @@ impl State {
                 self.doc_version += 1;
                 self.gen_jobs.live.note(name, LiveLanded::Generated);
                 let cache = model::find_by_name(&self.world, name).and_then(|e| model::toolpath_of(&self.world, &e));
-                // The feed in the summary reads in the document's unit
-                // (M1.1); the path itself is mm law, always.
-                let unit = self.units();
                 // #5488: the count and the refusal come from the one operation state.
                 let os = model::find_by_name(&self.world, name).map(|e| crate::operation_state::OperationState::of(&self.world, &e));
                 // #5504: a refused path stands in the Jobs tab from the
@@ -54,9 +51,13 @@ impl State {
                     self.gen_jobs.ended.push(name, end);
                 }
                 *self.status = match (cache, os) {
-                    (Some(tp), Some(o)) => tp.path.status_summary_with(name, &o.status_warnings_text(), unit),
-                    (Some(tp), None) => tp.path.status_summary(name, tp.warnings.len(), unit),
-                    (None, _) => format!("generated {name}"),
+                    // What the generator could not do as asked rides the same line (M8.1).
+                    (Some(tp), Some(o)) => {
+                        let est = model::find_by_name(&self.world, name).and_then(|e| crate::operation_state::estimate_text(&self.world, &e, o.word));
+                        let facts = tp.path.facts(self.units());
+                        std::iter::once(o.generated_text(name, est.as_deref(), &facts)).chain(tp.path.notes.iter().cloned()).collect::<Vec<_>>().join(" - ")
+                    }
+                    _ => format!("{name} is generated"),
                 };
             }
             Landed::Refused { err, wrote, recorded } => {

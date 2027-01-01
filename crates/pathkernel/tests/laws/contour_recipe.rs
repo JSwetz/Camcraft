@@ -14,7 +14,7 @@
 use super::arc_fit::{check, flat};
 use super::boundary_field::{TOL, circle, control2, p, poly};
 use super::common::{square_region, tool};
-use super::finish_lap::{Clearing, LEAVE, LIFT, OUT_R, OVERLAPS, SWEEPS, center, check_laps, lap_region, loops_of, spiral_clearing, t_pocket};
+use super::finish_lap::{Clearing, LEAVE, LIFT, OUT_R, OVERLAPS, SWEEPS, center, check_laps_way, lap_region, loops_of, spiral_clearing, t_pocket};
 use camcraft_pathkernel::boundary::corner_places;
 use camcraft_pathkernel::finish::{BAD_FINISH_INPUT, FINISH_NO_LEAD, FINISH_UNCLEARED, LEAD_OUT_SWEEP, LeadIn, LeadKind};
 use camcraft_pathkernel::order::Direction;
@@ -30,8 +30,8 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 pub(super) struct Setup {
     outer: Vec<Point2>,
     holes: Vec<Vec<Point2>>,
-    sel: Selection,
-    bounds: Bounds,
+    pub(super) sel: Selection,
+    pub(super) bounds: Bounds,
     pub(super) clearing: Clearing,
     leave: f64,
 }
@@ -41,7 +41,7 @@ pub(super) fn setup(outer: Vec<Point2>, holes: Vec<Vec<Point2>>) -> Setup {
 }
 
 /// As [`setup`], the stock left `leave`: the passes cut the loops of the region at that leave.
-fn setup_at(outer: Vec<Point2>, holes: Vec<Vec<Point2>>, leave: f64) -> Setup {
+pub(super) fn setup_at(outer: Vec<Point2>, holes: Vec<Vec<Point2>>, leave: f64) -> Setup {
     let bounds = Bounds::new(Some(square_region(-60.0, -60.0, 120.0)), Region::empty(), 0.0, -10.0).unwrap();
     let sel = Selection::face(outer.clone(), holes.clone()).unwrap();
     let plane = WorkPlane::setup_xy(-4.0).unwrap();
@@ -50,8 +50,13 @@ fn setup_at(outer: Vec<Point2>, holes: Vec<Vec<Point2>>, leave: f64) -> Setup {
     Setup { outer, holes, sel, bounds, clearing, leave }
 }
 
-fn leads(kind: LeadKind, sweep: f64, overlap: f64) -> ContourLeads {
+pub(super) fn leads(kind: LeadKind, sweep: f64, overlap: f64) -> ContourLeads {
     ContourLeads { lead_in: LeadIn::new(kind, OUT_R, sweep).unwrap(), out_radius: OUT_R, lift: LIFT, overlap }
+}
+
+/// `recipe` for a climb lap, or for a conventional one (#7775).
+fn way<'a>(s: &'a Setup, l: ContourLeads, conv: bool) -> ContourRecipe<'a> {
+    ContourRecipe { direction: if conv { Direction::Conventional } else { Direction::Climb }, ..recipe(s, &s.clearing, l) }
 }
 
 pub(super) fn recipe<'a>(s: &'a Setup, c: &'a Clearing, l: ContourLeads) -> ContourRecipe<'a> {
@@ -68,6 +73,7 @@ pub(super) fn recipe<'a>(s: &'a Setup, c: &'a Clearing, l: ContourLeads) -> Cont
         cleared: ContourCleared { cuts: &c.cuts, swept: &c.swept, places: &c.places },
         leads: l,
         entry: None,
+        blend: None,
     }
 }
 
@@ -91,21 +97,21 @@ fn done(rc: &ContourRecipe<'_>) -> ContourPlan {
 }
 
 /// Each law of one plan: the finish laws on the laps (leave 0), the fit laws on each run.
-fn check_plan(plan: &ContourPlan, s: &Setup, overlap: f64) {
+fn check_plan(plan: &ContourPlan, s: &Setup, overlap: f64, conv: bool) {
     let lap = lap_region(s.outer.clone(), s.holes.clone());
-    check_laps(&lap, &s.clearing, &plan.finish, overlap, LIFT);
+    check_laps_way(&lap, &s.clearing, &plan.finish, overlap, LIFT, conv);
     assert_eq!(plan.arcs.len(), plan.finish.laps.len(), "one fit for each lap");
     for (l, a) in plan.finish.laps.iter().zip(&plan.arcs) {
         let lap_arcs: Vec<_> = a.lap.iter().filter_map(|x| x.arc()).collect();
         check(&flat(l.lead_in()), &a.lead_in);
         check(&flat(l.lap()), &lap_arcs);
         check(l.lead_out(), &a.lead_out);
-        // Round walls: arcs only, the same turning way as the lap, the lap closes (a full turn).
-        let ccw = !l.island();
+        // Round walls: arcs only, the same turning way as the lap (reversed for conventional), the lap closes (a full turn).
+        let ccw = l.island() == conv;
         assert!(a.lap.iter().all(|x| x.arc().is_some_and(|arc| arc.ccw() == ccw)), "the lap turns one way");
         assert!(a.lap.iter().filter_map(|x| x.arc()).map(|arc| arc.sweep().abs()).sum::<f64>() >= TAU - 1e-6, "the arcs go round the wall");
         let o = a.lead_out[0];
-        assert!(a.lead_out.len() == 1 && o.ccw() && (o.sweep() - LEAD_OUT_SWEEP).abs() <= 1e-6 && (o.end_depth() - LIFT).abs() <= 1e-12, "{o:?}");
+        assert!(a.lead_out.len() == 1 && o.ccw() != conv && (o.sweep().abs() - LEAD_OUT_SWEEP).abs() <= 1e-6 && (o.end_depth() - LIFT).abs() <= 1e-12, "{o:?}");
     }
 }
 
@@ -116,14 +122,14 @@ const ISLAND: (f64, f64, f64) = (0.0, 5.0, 10.0);
 #[test]
 fn contour_recipe_a_round_wall_gets_one_ccw_lap_as_arcs_for_each_probe() {
     let s = setup(circle(p(0.0, 0.0), OUTER_R), vec![]);
-    for kind in [LeadKind::Arc, LeadKind::S] {
+    for (conv, kind) in [false, true].into_iter().flat_map(|c| [LeadKind::Arc, LeadKind::S].map(|k| (c, k))) {
         for sweep in SWEEPS {
             for overlap in OVERLAPS {
-                let plan = done(&recipe(&s, &s.clearing, leads(kind, sweep, overlap)));
+                let plan = done(&way(&s, leads(kind, sweep, overlap), conv));
                 assert_eq!(plan.finish.laps.len(), 1);
-                check_plan(&plan, &s, overlap);
+                check_plan(&plan, &s, overlap, conv);
                 let r = plan.finish.reading;
-                assert!((r.kept - LEAVE).abs() <= 0.001 && r.rest <= LEAVE + 0.005, "{r:?}");
+                assert!((r.kept - LEAVE).abs() <= 0.001 && r.rest <= LEAVE + 0.005, "conventional {conv}: {r:?}");
             }
         }
     }
@@ -133,11 +139,12 @@ fn contour_recipe_a_round_wall_gets_one_ccw_lap_as_arcs_for_each_probe() {
 fn contour_recipe_an_island_gets_its_own_cw_lap_after_the_outer_lap() {
     let (x, y, r) = ISLAND;
     let s = setup(circle(p(0.0, 0.0), 50.0), vec![circle(p(x, y), r)]);
-    for sweep in SWEEPS {
-        let plan = done(&recipe(&s, &s.clearing, leads(LeadKind::Arc, sweep, 0.0)));
+    // Climb, then conventional (#8539): the same walls, the same order, each lap turned the other way.
+    for (conv, kind, sweep, overlap) in [false, true].into_iter().flat_map(|c| [LeadKind::Arc, LeadKind::S].into_iter().flat_map(move |k| SWEEPS.into_iter().flat_map(move |w| OVERLAPS.map(move |o| (c, k, w, o))))) {
+        let plan = done(&way(&s, leads(kind, sweep, overlap), conv));
         let islands: Vec<bool> = plan.finish.laps.iter().map(|l| l.island()).collect();
-        assert_eq!(islands, [false, true], "the outer lap first, then the island");
-        check_plan(&plan, &s, 0.0);
+        assert_eq!(islands, [false, true], "the outer lap first, then the island (conventional {conv})");
+        check_plan(&plan, &s, overlap, conv);
     }
 }
 
@@ -314,6 +321,38 @@ fn contour_recipe_a_part_too_near_the_stock_edge_is_refused_by_name() {
         } else {
             assert_eq!(done(&rc).finish.laps.len(), 1, "gap {gap}: one lap round the part");
         }
+    }
+}
+
+/// #8495: two parts nearer to each other than the tool (D8) get one lap round
+/// the pair, and a note that names the place and the width of the gap. At
+/// 12 mm each part gets its own lap and there is no note.
+#[test]
+fn contour_recipe_two_parts_nearer_than_the_tool_are_named() {
+    for (gap, laps) in [(1.0, 1), (4.0, 1), (7.9, 1), (12.0, 2)] {
+        let mut s = setup(circle(p(0.0, 0.0), OUTER_R), vec![]);
+        let half = 10.0 + 0.5 * gap;
+        s.sel = Selection::face(circle(p(-half, 0.0), 10.0), vec![circle(p(half, 0.0), 10.0)]).unwrap();
+        // The passes ran right on the wall: the stock left 0.
+        s.leave = 0.0;
+        let rough: KernelRegion = region(&s.sel, MaterialSide::Outside, &s.bounds, WorkPlane::setup_xy(-4.0).unwrap(), tool(4.0, false), 0.0).unwrap();
+        s.clearing = Clearing { cuts: loops_of(center(&rough)), swept: center(&rough).clone(), places: vec![] };
+        let mut rc = recipe(&s, &s.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0));
+        rc.side = MaterialSide::Outside;
+        let (out, notes) = match contour_recipe(&rc) {
+            Ok(Verdict::Done { out, notes, .. }) => (out, notes),
+            Ok(v) => panic!("gap {gap}: {v:?}"),
+            Err(e) => panic!("gap {gap}: {}", e.text()),
+        };
+        assert_eq!(out.finish.laps.len(), laps, "gap {gap}");
+        if laps == 2 {
+            assert!(notes.is_empty(), "gap {gap}: {notes:?}");
+            continue;
+        }
+        assert_eq!(notes.len(), 1, "gap {gap}: {notes:?}");
+        let t = notes[0].text();
+        assert_eq!(notes[0].stage(), Stage::Recipe);
+        assert!(t.contains("stock stays between two parts") && t.contains("(0.000, 0.000)") && t.contains(&format!("{gap:.3} mm wide")), "gap {gap}: {t}");
     }
 }
 

@@ -80,6 +80,7 @@ impl State {
                 // The viewer shows what the gate just wrote - text and
                 // positions from the same engine run, so highlighting a
                 // line highlights the move that line posts.
+                let not_judged = PostView::header_note(posted.not_judged, &posted.warnings);
                 self.post_view = Some(PostView {
                     path,
                     program: posted.program,
@@ -88,8 +89,9 @@ impl State {
                     line: 0,
                     blocks: posted.blocks,
                     trace: false,
-                    not_judged: posted.not_judged,
+                    not_judged,
                 });
+                self.bind_post_warning();
             }
             // A refused post leaves any previous program (file and viewer)
             // exactly as it was - the gate writes nothing on refusal. The

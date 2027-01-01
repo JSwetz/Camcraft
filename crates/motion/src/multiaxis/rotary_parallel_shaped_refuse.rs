@@ -25,8 +25,13 @@ pub struct ShapedOptions {
 }
 
 pub(super) fn no(cut: &ShapedCutter, what: &str, fix: &str) -> GenError {
+    no_as(KIND, cut, what, fix)
+}
+
+/// [`no`] in the words of `kind` (#7523: the seat is Rotary Flow's too).
+pub(super) fn no_as(kind: &str, cut: &ShapedCutter, what: &str, fix: &str) -> GenError {
     GenError::Invalid(format!(
-        "{KIND} with {}: {what} is not proved for a flat or bull-nose tool yet - {fix}",
+        "{kind} with {}: {what} is not proved for a flat or bull-nose tool yet - {fix}",
         cut.name()
     ))
 }

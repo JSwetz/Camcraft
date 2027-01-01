@@ -26,6 +26,7 @@ fn pr(body: &str, files: &[&str], records: Vec<ReviewRecord>) -> ReadyPr {
         closing_issues: Vec::new(),
         commit_messages: Vec::new(),
         records,
+        unread: Vec::new(),
     }
 }
 

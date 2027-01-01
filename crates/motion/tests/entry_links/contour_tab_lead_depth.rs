@@ -20,19 +20,19 @@ use camcraft_motion::path_picks::{PathPick, PathPicks};
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
-const TOP: f64 = 36.5;
-const STEPDOWN: f64 = 4.0;
-const R: f64 = 3.0;
+pub(super) const TOP: f64 = 36.5;
+pub(super) const STEPDOWN: f64 = 4.0;
+pub(super) const R: f64 = 3.0;
 const CELL: f64 = 0.5;
 /// The grid spans the part and this margin on each side.
 const MARGIN: f64 = 15.0;
 const SPAN: f64 = 60.0 + 2.0 * MARGIN;
 
-fn square(lo: f64, hi: f64) -> Loop {
+pub(super) fn square(lo: f64, hi: f64) -> Loop {
     Loop::new([(lo, lo), (hi, lo), (hi, hi), (lo, hi)].map(|(x, y)| Point2::new(x, y)).to_vec()).unwrap()
 }
 
-fn region(hole: bool) -> Region {
+pub(super) fn region(hole: bool) -> Region {
     let mut loops = vec![square(0.0, 60.0)];
     if hole {
         loops.push(square(15.0, 45.0));
@@ -40,7 +40,7 @@ fn region(hole: bool) -> Region {
     Region::new(loops).unwrap()
 }
 
-fn params() -> ContourParams {
+pub(super) fn params() -> ContourParams {
     ContourParams {
         tool_diameter: 2.0 * R,
         stock_to_leave: 0.0,
@@ -71,15 +71,21 @@ fn params() -> ContourParams {
 
 /// The deepest axial engagement of a feed that moves in XY, and its index.
 /// A straight dive is the entry's own law, so it only cuts the grid.
-fn deepest(t: &Toolpath) -> (f64, usize) {
+pub(super) fn deepest(t: &Toolpath) -> (f64, usize) {
+    deepest_at(t, R - 0.05, R - 0.05)
+}
+
+/// [`deepest`] with the stock cut at the radius `r` and read at `core`: on a
+/// curved wall the arcs of two levels differ by some micrometers, and a core
+/// a little smaller than the cut does not read that as uncut stock.
+pub(super) fn deepest_at(t: &Toolpath, r: f64, core: f64) -> (f64, usize) {
     let n = (SPAN / CELL) as usize;
     let at = |i: usize| (i as f64 + 0.5) * CELL - MARGIN;
     let mut h = vec![TOP; n * n];
     let mut worst = (0.0, 0);
-    let r = R - 0.05;
     for (k, m) in t.moves.iter().enumerate() {
         let flat = (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-9;
-        let mut cut: Vec<(usize, f64)> = Vec::new();
+        let mut cut: Vec<(usize, f64, bool)> = Vec::new();
         for (a, b) in m.segments3(0.01) {
             let steps = ((b.x - a.x).hypot(b.y - a.y) / (CELL * 0.5)).ceil().max(1.0) as usize;
             for s in 0..=steps {
@@ -91,21 +97,22 @@ fn deepest(t: &Toolpath) -> (f64, usize) {
                 let range = |v: f64| (((v - R + MARGIN) / CELL).floor().max(0.0) as usize)..(((v + R + MARGIN) / CELL).ceil().max(0.0) as usize).min(n);
                 for j in range(y) {
                     for i in range(x) {
-                        if (at(i) - x).hypot(at(j) - y) <= r {
-                            cut.push((j * n + i, z));
+                        let d = (at(i) - x).hypot(at(j) - y);
+                        if d <= r {
+                            cut.push((j * n + i, z, d <= core));
                         }
                     }
                 }
             }
         }
         if flat {
-            for &(c, z) in &cut {
-                if h[c] - z > worst.0 {
+            for &(c, z, read) in &cut {
+                if read && h[c] - z > worst.0 {
                     worst = (h[c] - z, k);
                 }
             }
         }
-        for (c, z) in cut {
+        for (c, z, _) in cut {
             h[c] = h[c].min(z);
         }
     }
@@ -275,4 +282,116 @@ fn a_protected_part_away_from_the_ring_changes_nothing() {
             }
         }
     }
+}
+
+/// #8648: 2D Contour Outside on a stadium slot with tabs and carried stock
+/// above the retract plane. Where #8409 drops a tabbed level's lead-out (or
+/// lead-in), the traverse that follows must not rapid under the carried stock
+/// top.
+#[test]
+fn dropped_tabbed_lead_never_rapids_into_carried_stock_at_retract() {
+    let h = 15.647862890739875_f64;
+    let w = 4.337422534822493_f64;
+    let r_slot = w * 0.5;
+    let half_l = (h - w) * 0.5;
+    let n = 32usize;
+    let mut pts = Vec::with_capacity(2 * (n + 1));
+    for i in 0..=n {
+        let a = -std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * (i as f64 / n as f64);
+        pts.push(Point2::new(half_l + r_slot * a.cos(), r_slot * a.sin()));
+    }
+    for i in 0..=n {
+        let a = std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * (i as f64 / n as f64);
+        pts.push(Point2::new(-half_l + r_slot * a.cos(), r_slot * a.sin()));
+    }
+    let reg = Region::new(vec![Loop::new(pts).unwrap()]).unwrap();
+    let mat_top = 8.985895792563028_f64;
+    let retract = 3.1799746193459626_f64;
+    let p = ContourParams {
+        tool_diameter: 6.0,
+        stock_to_leave: 0.3,
+        clearance_z: 18.216483309914285,
+        retract_z: retract,
+        top_z: 2.0265307935023875,
+        bottom_z: -2.762832848378175,
+        stepdown: 3.5477649539354483,
+        feed: 500.0,
+        plunge_feed: 100.0,
+        climb: false,
+        side: Side::Outside,
+        lead: Lead::Linear { length: 1.4691890338832125 },
+        tolerance: 0.01,
+        tab_count: 2,
+        tab_width: 5.404291288496619,
+        tab_height: 1.8644787887712728,
+        entry: Entry3D::Plunge,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
+        links: Links {
+            level: Link::Retract,
+            pass: Link::KeepDown,
+            transition: None,
+            ramp_angle: 60.0,
+            approach: Approach {
+                material_top: Some(mat_top),
+                plunge_height: 1.0,
+                ramp_max_len: 11.234666590862211,
+                overlap: 0.0,
+                center_cutting: true,
+                tool_flute: 25.0,
+                ..Approach::DEFAULT
+            },
+            ..Links::PLANAR
+        },
+        picks: PathPicks::default(),
+        stock_footprint: None,
+        stock_solid: None,
+    };
+    let t = contour(&reg, &p).expect("stadium slot with tabs");
+    let tool = ToolGeom {
+        radius: 3.0,
+        nose_radius: 0.0,
+        flute_len: 25.0,
+        shank_radius: 3.0,
+        shank_len: 30.0,
+        holder_radius: 14.0,
+        holder_len: 20.0,
+    };
+    let cx = camcraft_motion::verify::VerifyContext {
+        region: &reg,
+        stock: None,
+        model: None,
+        tool: &tool,
+        cutter: None,
+        mode: camcraft_motion::verify::Mode::Boundary,
+        stock_top_z: mat_top,
+        clearance_z: p.clearance_z,
+        stock_to_leave: p.stock_to_leave,
+        gouge_tol: 0.01,
+        z_tol: 1e-6,
+        finish_tol: None,
+        fixtures: &[],
+        spindle: None,
+        ..Default::default()
+    };
+    let warns = camcraft_motion::verify::verify(&t, &cx);
+    let rapids: Vec<_> = warns
+        .iter()
+        .filter(|w| matches!(w, camcraft_motion::verify::Warning::RapidInStock { .. }))
+        .collect();
+    assert!(rapids.is_empty(), "rapid into carried stock after dropped tabbed lead: {rapids:?}");
+    // Also pin that move 24 (the diagonal rapid after level 1's dropped lead-out) clears mat_top.
+    let diag_low: Vec<_> = t
+        .moves
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| {
+            m.kind == MoveKind::Rapid
+                && (m.to.y - m.from.y).abs() > 1.0
+                && (m.to.x - m.from.x).abs() > 1.0
+                && m.from.z.min(m.to.z) < mat_top - 1e-6
+        })
+        .collect();
+    assert!(diag_low.is_empty(), "diagonal rapid under carried stock top {mat_top}: {diag_low:?}");
 }

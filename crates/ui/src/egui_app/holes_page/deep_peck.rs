@@ -27,7 +27,7 @@ pub(crate) const SEED: DeepPeck = DeepPeck {
     preposition_feed: None,
 };
 
-pub(super) fn rows(ui: &mut Ui, u: Unit, cycle: &CycleChoice, deep: &mut Option<DeepPeck>) {
+pub(super) fn rows(ui: &mut Ui, u: Unit, kind: OpType, cycle: &CycleChoice, deep: &mut Option<DeepPeck>) {
     if *cycle != CycleChoice::Deep && deep.is_none() {
         return;
     }
@@ -46,7 +46,7 @@ pub(super) fn rows(ui: &mut Ui, u: Unit, cycle: &CycleChoice, deep: &mut Option<
         prop_row_hint(ui, "Deepened start", "the first peck counts from this far below the R plane; 0 = off", |ui| {
             num(ui, u, &mut d.start_depth)
         });
-        auto_opt(ui, "Pre-positioning feed", "Plunge feed", &mut d.preposition_feed, "", 200.0, |ui, v| num_feed(ui, u, v));
+        auto_opt(ui, "Pre-positioning feed", "Plunge feed", &mut d.preposition_feed, "", auto_seed(kind, AutoField::PrepositionFeed, SeedInputs::new()), |ui, v| num_feed(ui, u, v));
         hint(ui, "the feed of the move to the deepened start; the hole is posted as plain moves");
     });
     if on != deep.is_some() {

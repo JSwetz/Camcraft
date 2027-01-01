@@ -15,6 +15,10 @@ mod tap;
 #[allow(unused_imports)] // only the #1631 suite runs the lid case
 pub use tap::{tap_refused_on_a_turned_stock, tap_through_a_lid};
 use tap::tap_drill_ahead;
+// #9000: the shank of the tilted chamfer against a solid box.
+mod shank;
+#[allow(unused_imports)] // only the #1631 suite asks for it
+pub use shank::feeds_with_the_shank_inside;
 
 pub use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 pub use camcraft_app::drilling::{CycleChoice, Hole};

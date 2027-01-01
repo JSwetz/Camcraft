@@ -41,6 +41,8 @@ pub(crate) fn post_fanuc(world: &World, tag: &str) -> posting::Posted {
 pub(crate) fn folder(world: &World, h: &mut History, kind: &camcraft_app::schema::PatternKind, mode: PatternOrder, members: &[&str]) {
     let cmd = CreatePatternFolder::new(world, kind, mode, &names(members)).expect("folder");
     h.execute(world, cmd);
+    // #9212: Face1 is cut at its own place only, so a member after it is made again.
+    regenerate(world, h);
 }
 
 #[test]
@@ -49,6 +51,7 @@ fn by_tool_posts_each_member_once_over_every_enabled_copy() {
     let plain = post_fanuc(&world, "pattern-plain");
     folder(&world, &mut h, &linear(3), PatternOrder::ByTool, &["Face2", "Face3"]);
     h.execute(&world, SetPatternInstanceEnabled::new(&world, "Pattern1", 2, false).expect("copy 2 off"));
+    regenerate(&world, &mut h);
     let posted = post_fanuc(&world, "pattern-by-tool");
     // Three sections, three tool changes - no change between copies.
     assert_eq!(posted.ops, 3, "one section per operation");
@@ -67,6 +70,7 @@ fn by_part_posts_every_member_at_one_copy_then_the_next() {
     let (world, mut h) = three_faces();
     folder(&world, &mut h, &grid(), PatternOrder::ByPart, &["Face2", "Face3"]);
     h.execute(&world, SetPatternInstanceEnabled::new(&world, "Pattern1", 4, false).expect("copy 4 off"));
+    regenerate(&world, &mut h);
     let posted = post_fanuc(&world, "pattern-by-part");
     // Face1, then (Face2, Face3) at copies 1, 2 and 3.
     assert_eq!(posted.ops, 7, "one section per member and copy");
@@ -84,7 +88,7 @@ fn by_part_posts_every_member_at_one_copy_then_the_next() {
 
 /// Generate every op in program order until all are fresh (an order
 /// or offset change stales the ops that read the program ahead).
-fn regenerate(world: &World, h: &mut History) {
+pub(crate) fn regenerate(world: &World, h: &mut History) {
     for _ in 0..3 {
         for (op, e) in camcraft_app::setup::operation_order(world) {
             if camcraft_app::operation::status_of(world, &e) != camcraft_app::operation::OpStatus::Ok {

@@ -21,7 +21,7 @@ both sit between CAD and the machine, see
 |---|---|---|---|
 | Mill | Milling 2D, Milling 3D, Drilling, Multi-axis | every milling post | VMC 3-axis, Tilt-head 5-axis, Tormach, Carvera |
 | Router | the same operations as Mill, with router options | every milling post | Tormach 24R, xsTECH, Sienci AltMill |
-| Lathe | Turning, plus the axial Drill | Fanuc Lathe, Haas Lathe, Tormach PathPilot Lathe, Centroid CNC12 Lathe (drafted) | Turning center 2-axis, Tormach 8L, 15L, 15LX |
+| Lathe | Turning, plus the axial Drill | Fanuc Lathe, Haas Lathe, Tormach PathPilot Lathe, Siemens Sinumerik Lathe (808D and 801T, drafted), Centroid CNC12 Lathe (drafted), Doosan Puma Lathe (drafted) | Turning center 2-axis, Tormach 8L, 15L, 15LX |
 | Mill-turn (live tooling) | milling and turning | every milling and lathe post, except Heidenhain Klartext | Multitasking 5-axis |
 | Plasma | Plasma Profile only | Tormach PathPilot Plasma | Tormach 1300PL |
 | Wire / sinker EDM | Wire Contour (wire EDM); Sinker Burn, Side Burn (sinker EDM) | Generic ISO Wire EDM, Sodick Wire EDM (Mark 21), Sodick Wire EDM (LN2W), Agie Wire EDM (AgieVision), G-EDM Wire EDM, Brother HS Wire EDM; Sinker EDM (ISO) | Sodick ALC400G, Sodick AQ600L (complete their EDM data), AGIECUT Classic 2S (template, for the Agie Wire EDM (AgieVision) post only), G-EDM Wire EDM (template, for the G-EDM Wire EDM post; enter your travels and conditions), Brother HS-70A (enter its travels; replace the example conditions); supply a sinker machine file |
@@ -54,8 +54,8 @@ refuses by name any operation or move that it cannot express.
 
 ## Mill
 
-The default. The ribbon shows the milling sections (2D, 3D, Drilling,
-Multi-axis). Rotary axes in the file unlock the rotary and multi-axis
+The default. The ribbon shows the milling groups (2D, Drill, 3D, Probe).
+Rotary axes in the file add the Multi-axis group with the rotary and multi-axis
 operations; an axis that states a leaning direction (a tilting head or
 trunnion) tilts the cutter, while a C table only turns the part. A program
 that asks for a tilt the machine cannot hold is refused by name.
@@ -138,6 +138,11 @@ fields of each rotary: **pivot** and **offset** (three numbers, for example
 that a rotary carries has it. A machine with a rotary also has **Tool-tip
 control (RTCP)**: true when the control keeps the tool tip in place as the
 rotaries turn. An empty field means not stated.
+On a machine with a rotary table under a tilting head, **rollover** of the
+table also sets how the post checks a fixture that stands still. When a move
+turns the table by 180 degrees or more, true checks both ways round, and false
+checks only the posted way. If it is not stated, both ways are checked, unless
+the travel of the table is shorter than a full turn.
 
 The post reads these control and tooling settings from the machine file.
 
@@ -147,6 +152,12 @@ The post reads these control and tooling settings from the machine file.
   uses NGC.
 - `controller.work_offset_max` is the last preset row of the control. The
   post refuses a higher work offset and names the setup.
+- `general.pallet_changer` is true or false. True means the machine has a
+  two-pallet shuttle. The LinuxCNC post then writes M60 between two sections
+  that name different pallets, after the retract, and only for those two
+  names. A value that is not true or false is refused by name. A program
+  that names a third pallet, or that names a pallet on only some sections,
+  is refused by name. The post reads the pallet from the program stream.
 - `tooling.marking_head` states the marking head of a plasma, waterjet or
   laser machine: `{ "dx": 2.0, "dy": -1.0, "on_code": 110, "off_code": 111 }`.
   `dx` and `dy` are the position of the marking head from the cutting head,
@@ -187,7 +198,7 @@ axis is refused at post, and the message names the move and the axis. The
 library also has the
 **Haas VF-2SS YT** (`haas-vf2ssyt.mch`), with -508 to 508 mm of Y travel.
 
-In the browser's View controls, select **Show work envelope** to draw the
+In the bottom bar, open the **Display** menu and its **Show** flyout, and select **Work envelope** to draw the
 active setup's machine travel as an outline. Mount a machine first. The
 outline uses its stated travel and the work origin. A mill's outline
 stands on the table plane (Z = 0) and keeps its full Z travel height,
@@ -197,7 +208,7 @@ these references. Missing travel data
 produces a reason instead of a guessed volume. This is a display aid;
 posting still checks the path against the machine limits.
 
-Below it, select **Show machine** to draw a generated model of the machine
+In the same flyout, select **Machine** to draw a generated model of the machine
 around the part: a block for the table and for each slide, and a cylinder
 for the spindle. The model is made from the travels and the spindle body
 size that the machine file states. Its sizes are loose, and its place
@@ -207,14 +218,16 @@ the Z travel. During a simulation the nose follows the tool, and each
 slide moves by the axis values of the frame. The part stands still in the
 viewport, so the machine moves about it. This version draws 3-axis mills
 only. A machine with a rotary axis, a lathe, or a machine file with no
-part tree or no spindle body size keeps the checkbox disabled, and the
+part tree or no spindle body size keeps the row off, and the
 tooltip names the reason. This is a display aid too; it changes no check
 and no posted program.
 
 Common refusals: `a <kind> operation cannot run on its setup's milling
 machine` (a turning or plasma operation on a mill), `move <i> tilts the
-tool; <machine> states no tilting rotary`, and `move <i> commands <axis>
-<angle> deg, the travel is <lo>..<hi>`.
+tool; <machine> states no tilting rotary`, `move <i>: tilted move turns
+rotary <letter> - the machine file states no axis for it` (a machine with an
+A and a B: state the `axis` of each of the two in the machine file), and
+`move <i> commands <axis> <angle> deg, the travel is <lo>..<hi>`.
 
 ## LinuxCNC 3-axis
 
@@ -265,7 +278,7 @@ without a software version, and the file names no post: choose the post in
 the setup.
 
 Router options stay in the **Milling** workspace; there is no separate
-Router tab. On the Setups page, **Sheet job** groups the sheet size, thickness,
+Router tab. In the Stock group of a setup, under Advanced, **Sheet job** groups the sheet size, thickness,
 Z zero, spoilboard allowance and clamp clearance. The 2D clearing pages
 offer **Corner relief** for dogbone and T-bone reliefs. These controls are
 also offered when no machine is mounted. A plain mill does not offer a
@@ -301,8 +314,8 @@ notes for RichAuto DSP A11), see
 
 ## Lathe
 
-The work spindle turns the part; X is a diameter. The ribbon shows Drilling
-(the axial Drill) and Turning. Milling operations are refused on a lathe,
+The work spindle turns the part; X is a diameter. The ribbon shows Turning
+and Drill (the axial Drill). Milling operations are refused on a lathe,
 and the Drill is admitted only because a hole down the spindle axis is the
 turret's simplest hole: a hole off the axis is refused by name.
 
@@ -317,7 +330,10 @@ tapping (from their operator manuals), so the Machines window shows **yes**
 for them. In the viewport, a lathe's spindle axis lies from left to right
 and its work envelope is a cylinder about that axis.
 
-Posts: Fanuc Lathe (the default for a lathe) and Tormach PathPilot Lathe.
+Posts: Fanuc Lathe (the default for a lathe), Tormach PathPilot Lathe,
+and Siemens Sinumerik Lathe (808D and 801T, drafted — a user with the
+machine must run an air cut and submit a **Machine support report** before
+the row says **supported**).
 
 Common refusals: `a Drill operation would be posted on the work spindle
 with a hole off the spindle axis (X.. Y.. from the work offset)`, `turns

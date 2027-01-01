@@ -82,10 +82,11 @@ fn project_file(tag: &str) -> PathBuf {
         .expect("the floor face");
     let src = SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(floor) }]);
     let mut p = operation::seed_params(OpType::Pocket.ordinal());
-    if let OpParams::Pocket { clearance_z, retract_z, top_z, bottom_z, stepdown, stock_to_leave, stepover, .. } = &mut p {
+    if let OpParams::Pocket { clearance_z, retract_z, top_z, bottom_z, stepdown, stock_to_leave, stepover, climb, .. } = &mut p {
         (*clearance_z, *top_z, *bottom_z) = (Height::fixed(20.0), Height::fixed(8.0), Height::fixed(FLOOR));
         *retract_z = Some(Height::fixed(10.0));
         (*stepdown, *stock_to_leave, *stepover) = (5.0, 0.2, 2.0);
+        *climb = false; // conventional, which V2 refuses (#7795): its v1 path stays current beside a V2 Contour
     }
     h.execute(&world, CreateOperation::new(&world, "Rough", TOOL, src.clone(), p).expect("rough"));
     h.execute(&world, GenerateOperation::new(&world, "Rough").expect("generate the roughing"));
@@ -159,9 +160,9 @@ fn a_v2_contour_over_mcp_says_v2_and_experimental_and_the_post_refuses_it() {
     let why = c.refused("post", json!({ "output": nc.display().to_string() }));
     assert!(why.contains("Wall") && why.contains("DEBUGGING V2 PATHS"), "{why}");
     assert!(!nc.exists(), "no program is written");
-    // V2 plans a 2D Pocket with no stock to leave only (#7786): this one is refused by name; no path is answered.
+    // V2 plans a climb 2D Pocket only (#7795): this one is refused by name; no path is answered.
     let why = c.refused("generate", json!({ "name": "Rough" }));
-    assert!(why.contains("V2 pocket does not plan stock to leave") && why.contains("DEBUGGING V2 PATHS"), "{why}");
+    assert!(why.contains("V2 pocket does not plan conventional milling") && why.contains("DEBUGGING V2 PATHS"), "{why}");
     let _ = std::fs::remove_file(&proj);
 }
 

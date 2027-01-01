@@ -109,7 +109,8 @@ pub enum RowGauge {
     /// A length (mm) the holder states: a library holder's gauge length.
     Known(f64),
     /// A holder whose gauge length nobody states (a drawn profile, an
-    /// imported body, a component stack): the file states none.
+    /// imported body, a component stack): the Hurco export refuses the
+    /// row (#8116), and the tool exports to `.camtools`.
     Unknown,
 }
 

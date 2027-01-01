@@ -26,10 +26,8 @@ fn the_stock_page_states_the_stock_material_through_one_undo_step() {
     }
     harness.run();
     let top = |h: &Harness<'static, ShellUi>, l: &str| h.get_by_label(l).rect().top();
-    let (shape, material, size) = (top(&harness, "Shape"), top(&harness, "Material"), top(&harness, "Size"));
-    // #7696: the shape sits directly above the size; the material follows it.
-    assert!(shape < size && size < material, "Size sits between Shape and Material: {shape} {size} {material}");
-    assert!(harness.query_by_label("Workpiece material").is_some(), "the picker's row");
+    let (size, material, more) = (top(&harness, "Size"), top(&harness, "Workpiece material"), top(&harness, "Position and rotation"));
+    assert!(size < material && material < more, "the material sits under the size: {size} {material} {more}");
     let st = &mut harness.state_mut().state;
     let active = camcraft_app::setup::active(&st.world);
     st.pending.push_back(CommandKind::SetStockMaterial(Some(WorkMaterial::Brass)));

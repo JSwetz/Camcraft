@@ -202,6 +202,10 @@ pub struct TurnPlan {
     pub max_rpm: Option<f64>,
 }
 
+/// Why there is no suggestion without a material. The window states it on the Stock page alone; an agent has the
+/// document too, and MCP says so.
+pub const NO_MATERIAL: &str = "no workpiece material is stated - state it on the Stock page";
+
 /// Compute the suggestion for operation `name`, or say by name why the
 /// table cannot speak for it.
 pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
@@ -226,7 +230,7 @@ pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
     }
     // #8143: the material in force on the operation's setup - its stock's, else the document's.
     let material = crate::stock_material::in_force(world, op.setup.as_deref())
-        .ok_or("no workpiece material is stated - state it on the Stock page or the document")?;
+        .ok_or(NO_MATERIAL)?;
     if crate::cutting_turn::css_op(&op.params) {
         return crate::cutting_turn::suggest(world, &op, &tool, material);
     }

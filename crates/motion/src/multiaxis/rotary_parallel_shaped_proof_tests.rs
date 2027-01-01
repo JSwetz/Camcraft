@@ -112,7 +112,7 @@ fn cutter(corner: f64) -> ShapedCutter {
 }
 
 fn seat<'a>(d: &'a ShapedDrop, ax: &'a Axis, cut: &'a ShapedCutter, mesh: &[Triangle], (budget, depth): (f64, f64)) -> Seat<'a> {
-    Seat { drop: d, ax, r: R, budget, cut, rho: part_rho(mesh, ax), depth }
+    Seat { drop: d, ax, r: R, budget, cut, rho: part_rho(mesh, ax), depth, kind: KIND, law: None }
 }
 
 /// A pose at azimuth `t` and a point at `(x, y, z)`.

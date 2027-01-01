@@ -129,8 +129,13 @@ fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
     };
     let top = match num(a, "top", "the hole")? {
         Some(t) => t,
-        None => hole_pattern_op::default_top(env.session.world())
-            .ok_or("the setup has no stock to start the holes on - give \"top\" (the Z where the holes start)")?,
+        None => match hole_pattern_op::default_top(env.session.world()) {
+            Ok(z) => z,
+            Err(hole_pattern_op::TopError::NoStock) => {
+                return Err("the setup has no stock to start the holes on - give \"top\" (the Z where the holes start)".into());
+            }
+            Err(hole_pattern_op::TopError::Other(why)) => return Err(why),
+        },
     };
     let patch = match a.get("params") {
         None | Some(Value::Null) => Map::new(),

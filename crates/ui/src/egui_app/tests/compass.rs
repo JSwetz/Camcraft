@@ -88,3 +88,63 @@ fn a_drag_started_on_the_compass_orbits_and_is_absorbed() {
     assert_eq!(sh.state.status, status0, "the release behind the compass must not pick");
     assert!(sh.state.pending.is_empty());
 }
+
+/// #8697: the turn-around chip is on the screen where the kit says, `Hud::on_turn_button` covers it (the shell
+/// hands the pointer to the kit only there), and a click on it turns the view half a turn about the up axis of the
+/// frame. The place comes from the target that the kit publishes, not from a copy of its numbers: when the kit
+/// moves or hides the chip, this test is red.
+#[test]
+fn the_turn_around_button_is_drawn_covered_and_pressed() {
+    let mut harness = shell_harness();
+    harness.run();
+    let chip = solidcraft_ui_registry::rect_of("axis_view:turn_around")
+        .expect("the compass draws a turn-around button (its label is set)");
+    assert_eq!(solidcraft_ui_registry::handle_at("axis_view:turn_around"), Some(chip.center()));
+    let hud = hud(harness.state());
+    assert!(hud.compass.contains(chip.center()), "the chip {chip:?} is on the compass {:?}", hud.compass);
+    // The middle and the four corners, a point inside each.
+    let inset = chip.shrink(1.0);
+    let points = [chip.center(), inset.left_top(), inset.right_top(), inset.left_bottom(), inset.right_bottom()];
+    for p in points {
+        assert!(hud.on_turn_button(p), "the hud does not cover the chip {chip:?} at {p:?}: the kit gets no pointer there");
+    }
+    assert!(!hud.on_turn_button(chip.center() + egui::vec2(30.0, 0.0)), "the hud covers more than the chip");
+    for p in points {
+        let c0 = harness.state().state.cam;
+        click_viewport(&mut harness, p);
+        let c1 = harness.state().state.cam;
+        let turned = (c1.yaw - c0.yaw).abs();
+        assert!((turned - std::f64::consts::PI).abs() < 1e-9, "a click at {p:?} is one half turn, not {turned}");
+        assert_eq!((c1.pitch, c1.dist, c1.target), (c0.pitch, c0.dist, c0.target), "the half turn keeps height and distance");
+        assert!(harness.state().state.pending.is_empty(), "a view move queues no command");
+    }
+}
+
+/// The compass is a place of each of the six standard views (#9962): a real click on the tip
+/// of an axis gives the view that looks along it (Front, Back, Left, Right, Top, Bottom), and a
+/// second click on the same tip turns to the opposite side. Each of the six views is reached
+/// this way, also Back, Left and Bottom, which no button of the default bar has.
+#[test]
+fn a_click_on_each_compass_tip_gives_its_view_and_a_second_click_the_opposite() {
+    let eye = |h: &Harness<'static, ShellUi>| viewport_hud::view_axes(&h.state().state.cam).back;
+    let near = |a: [f64; 3], b: [f64; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-9);
+    let views = [
+        ("-y", "Front view", [0.0, -1.0, 0.0]),
+        ("y", "Back view", [0.0, 1.0, 0.0]),
+        ("-x", "Left view", [-1.0, 0.0, 0.0]),
+        ("x", "Right view", [1.0, 0.0, 0.0]),
+        ("z", "Top view", [0.0, 0.0, 1.0]),
+        ("-z", "Bottom view", [0.0, 0.0, -1.0]),
+    ];
+    for (axis, view, d) in views {
+        let mut h = shell_harness();
+        h.run();
+        let p = tip_at(&mut h, axis);
+        click_viewport(&mut h, p);
+        assert!(near(eye(&h), d), "{view}: the tip {axis} puts the eye on {d:?}, it is {:?}", eye(&h));
+        let again = tip_at(&mut h, axis);
+        click_viewport(&mut h, again);
+        let opposite = d.map(|v| -v);
+        assert!(near(eye(&h), opposite), "{view}: a second click turns to the opposite side {opposite:?}, it is {:?}", eye(&h));
+    }
+}

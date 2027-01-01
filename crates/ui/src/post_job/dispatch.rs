@@ -1,7 +1,7 @@
 //! Route a Post press and keep its place while an earlier check stops.
 //! Provenance: CamCraft’s post-job review and its existing job state.
 
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 
 use camcraft_app::document_copy::{DocumentPrint, Staged};
 use camcraft_app::post_run::{run_post, PostTarget};
@@ -102,12 +102,14 @@ impl State {
         let (tx, rx) = mpsc::channel();
         let (request, before) = (asked.request.clone(), self.post_jobs.before.take());
         let inputs = asked.inputs.clone();
+        let watch = Arc::new(job::Watch::default());
+        let shown = Arc::clone(&watch);
         // A send with no listener (Cancel) is dropped, by design.
-        let work = move || drop(tx.send(job::check_with_inputs(staged, request, before, inputs)));
+        let work = move || drop(tx.send(job::check_with_inputs(staged, request, before, inputs, shown)));
         match std::thread::Builder::new().name("post".into()).spawn(work) {
             Ok(worker) => {
                 *self.status = CHECKING.to_owned();
-                self.post_jobs.running = Some(Running { asked, rx, ready: None, worker });
+                self.post_jobs.running = Some(Running { asked, rx, ready: None, worker, watch });
             }
             Err(e) => {
                 self.fallback_post(asked, Some(&format!("no worker could start: {e}")));
@@ -160,6 +162,9 @@ impl State {
     /// the post in the window keeps it open. A newer dialog stays.
     pub(super) fn return_dialog(&mut self, dialog: Option<PostDialogState>, out: bool) {
         if let (false, None, Some(mut dialog)) = (out, &self.post_dialog, dialog) {
+            // The post file can have changed on the disk since the last reading, and no key sees
+            // it: the dialog that comes back holds anew, as one that opens does (#8720).
+            self.post_jobs.hold.forget();
             dialog.error = Some(crate::status_reasons::word_line("Post refused"));
             self.post_dialog = Some(dialog);
         }

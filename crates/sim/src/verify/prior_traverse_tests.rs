@@ -38,7 +38,7 @@ fn faced(faced: f64, upto: f64) -> Dexel {
 }
 
 fn cx(part: &[Triangle], clearance_z: f64) -> Traverse<'_> {
-    Traverse { part, tool_r: 3.0, clearance_z, z_tol: 1e-3, excess: 0.0, under_plane: false }
+    Traverse { part, tool_r: 3.0, clearance_z, z_tol: 1e-3, excess: 0.0, under_plane: false, bands: &[] }
 }
 
 fn judged(path: &Toolpath, dex: &Dexel, cx: &Traverse<'_>) -> Vec<Warning> {
@@ -135,7 +135,7 @@ fn off_grid_part_keeps_conviction_in_every_prior_traverse_mode() {
     }
     let dex = faced(10.0, 100.0);
     let modes =
-        [Mode::Area, Mode::Boundary, Mode::Engrave, Mode::Carve, Mode::Cone, Mode::Envelope, Mode::Undercut];
+        [Mode::Area, Mode::Boundary, Mode::Engrave, Mode::Mark, Mode::Carve, Mode::Cone, Mode::Envelope, Mode::Undercut];
     for mode in modes {
         let mut w = vec![Warning::RapidInStock { at: 0 }];
         acquit_traverses_by_prior(&path, mode, &Columns::of_grid(&dex), &cx(&part, 8.0), &mut w);

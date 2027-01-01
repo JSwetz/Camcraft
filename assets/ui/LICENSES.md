@@ -570,6 +570,7 @@ each `Cargo.toml` states at the locked version:
 | `zbus-lockstep` / `zbus-lockstep-macros` 0.5.2, `zbus_xml` 5.2.1 | crates.io | MIT |
 | `tiny-skia` / `tiny-skia-path` 0.12.0 | crates.io | BSD-3-Clause (text below) |
 | `solidcraft-look` 0.57.0 (the IBM Plex faces) | SolidCraft git, rev feb7a6ce | (MIT OR Apache-2.0) AND LicenseRef-SolidCraft-Brand AND OFL-1.1 (text below) |
+| `assets/ui/fonts/NotoSansSC-Regular-Subset.ttf` (subset of Noto Sans CJK SC, #853 Part 2; see `OFL.txt`) | Google / Adobe, via system Noto Sans CJK | OFL-1.1 (text below and `assets/ui/fonts/OFL.txt`) |
 | `toml_writer` 1.1.3 (through `solidcraft-look`) | crates.io | MIT OR Apache-2.0 |
 
 The same rev supplies the patched egui 0.37.0 family, `egui_kittest` and

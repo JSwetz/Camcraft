@@ -5,13 +5,11 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::cl::Toolpath as ClPath;
 use crate::commands::{Command, CommandError};
 use crate::model;
 use crate::operation::{OpParams, SrcRef};
 use crate::schema::{Location, Operation, OperationMeta, Toolpath};
 use crate::setup;
-use crate::verify::Warning;
 
 use super::gates::{area_gate, family_gate, heights_gate, infeed_plan_gate, name_gate, rotary_radial_gate, sinker_gate, slot_gate, tool_door, tool_gate, valid_src, wire_gate};
 
@@ -84,7 +82,21 @@ impl CreateOperation {
         params: OpParams,
         named_entry: bool,
     ) -> Result<Self, CommandError> {
-        Self::build(world, name, tool, src, params, false, named_entry, None)
+        let setup = crate::setup::active(world);
+        Self::build(world, setup, name, tool, src, params, false, named_entry, None)
+    }
+
+    /// Create an operation bound to an explicit setup (`None` = implicit first
+    /// setup, #6645).
+    pub(crate) fn for_setup(
+        world: &World,
+        setup: Option<&str>,
+        name: &str,
+        tool: &str,
+        src: SrcRef,
+        params: OpParams,
+    ) -> Result<Self, CommandError> {
+        Self::build(world, setup.map(str::to_owned), name, tool, src, params, false, false, None)
     }
 
     /// Create an operation with an optional per-operation spindle speed override (#5172).
@@ -97,7 +109,8 @@ impl CreateOperation {
         spindle_rpm: Option<f64>,
         named_entry: bool,
     ) -> Result<Self, CommandError> {
-        Self::build(world, name, tool, src, params, false, named_entry, spindle_rpm)
+        let setup = crate::setup::active(world);
+        Self::build(world, setup, name, tool, src, params, false, named_entry, spindle_rpm)
     }
 
     /// Create a nominal inspection reference. Its empty condition refuses every machining generation.
@@ -137,12 +150,14 @@ impl CreateOperation {
             lead_arc_radius: None,
             compensation: Default::default(),
         });
-        Self::build(world, name, tool, src, params, true, false, None)
+        let setup = crate::setup::active(world);
+        Self::build(world, setup, name, tool, src, params, true, false, None)
     }
 
     #[expect(clippy::too_many_arguments)]
     fn build(
         world: &World,
+        setup: Option<String>,
         name: &str,
         tool: &str,
         src: SrcRef,
@@ -152,18 +167,13 @@ impl CreateOperation {
         spindle_rpm: Option<f64>,
     ) -> Result<Self, CommandError> {
         name_gate(name)?;
-        if !model::name_is_free(world, name) {
+        if !crate::row_names::is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_string()));
         }
         tool_door(world, &params, tool)?;
         if let Some(rpm) = spindle_rpm {
             super::edit::validate_spindle_rpm(world, tool, &params, rpm)?;
         }
-        // The new operation JOINS the active setup (M3.2 A) - declared at
-        // creation, never inferred later, so undo replays membership
-        // exactly. With no setups the name is `None`: the implicit-setup
-        // law makes that the first/legacy context byte-identically.
-        let setup = crate::setup::active(world);
         valid_src(world, setup.as_deref(), &src, &params)?;
         // #1504: a Slot created on picks takes the slot that fills them.
         let params = match &src {
@@ -214,7 +224,7 @@ impl CreateOperation {
             .map_or_else(Default::default, |m| crate::operation::CoolantMode::new_operation_default(&m));
         let cmd = CreateOperation {
             name: name.to_string(),
-            meta: OperationMeta { label: None, order: Some(order), needs_review: Vec::new() },
+            meta: OperationMeta { order: Some(order), ..Default::default() },
             reordered,
             operation: Operation {
                 tool: tool.to_string(),
@@ -273,7 +283,7 @@ impl PasteOperation {
         needs_review: Vec<String>,
     ) -> Result<Self, CommandError> {
         if let Some(why) = camcraft_tools::tool_name::refusal_of(camcraft_tools::tool_name::Named::Operation, name) { return Err(CommandError::Invalid(why)); }
-        if name.trim().is_empty() || !model::name_is_free(world, name) {
+        if name.trim().is_empty() || !crate::row_names::is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_owned()));
         }
         if let Some(setup_name) = &operation.setup
@@ -312,7 +322,7 @@ impl PasteOperation {
         Ok(Self {
             name: name.to_owned(),
             operation,
-            meta: OperationMeta { label: None, order: Some(order), needs_review },
+            meta: OperationMeta { order: Some(order), needs_review, ..Default::default() },
             reordered,
         })
     }
@@ -340,16 +350,16 @@ impl Command for PasteOperation {
 pub struct DeleteOperation {
     name: String,
     operation: Operation,
-    cache: Option<(ClPath, Vec<Warning>)>,
+    cache: Option<Toolpath>,
     location: Location,
     meta: OperationMeta,
     /// #3012: the operation leaves its pattern folder; undo puts it back.
     member_drop: Option<crate::commands::pattern_folder::MemberDrop>,
     /// #4480: undo brings the failure record back with the operation.
     failure: Option<crate::operation::GenFailure>,
-    /// #7729: undo brings the imported probe measurements back with the
-    /// operation (the `failure` precedent: the data leaves with it).
+    /// #7729: the imported probe measurements come back too, as `failure`.
     probe_results: Option<crate::operation::ProbeResults>,
+    open: crate::open_feeds::OpenFeeds, // #9636
 }
 
 impl DeleteOperation {
@@ -357,9 +367,9 @@ impl DeleteOperation {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
-        let operation = model::operation_of(world, &entity)
+        let operation = model::stored_operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
-        let cache = model::toolpath_of(world, &entity).map(|t| (t.path, t.warnings));
+        let cache = model::toolpath_of(world, &entity);
         Ok(DeleteOperation {
             name: name.to_string(),
             operation,
@@ -368,7 +378,7 @@ impl DeleteOperation {
             meta: model::operation_meta_of(world, &entity),
             member_drop: crate::commands::pattern_folder::MemberDrop::of(world, name),
             failure: crate::operation::failure_of(world, &entity),
-            probe_results: crate::operation::probe_results_of(world, &entity),
+            probe_results: crate::operation::probe_results_of(world, &entity), open: crate::open_feeds::of(world, &entity),
         })
     }
 }
@@ -397,9 +407,9 @@ impl Command for DeleteOperation {
         let entity = model::spawn(world, &self.name);
         model::set_transform(world, &entity, self.location);
         entity.entity_view(world).set(self.operation.clone());
-        entity.entity_view(world).set(self.meta.clone());
-        if let Some((path, warnings)) = &self.cache {
-            entity.entity_view(world).set(Toolpath::new(path.clone(), warnings.clone()));
+        entity.entity_view(world).set(self.meta.clone()); crate::open_feeds::set(world, &entity, self.open);
+        if let Some(cache) = &self.cache {
+            entity.entity_view(world).set(cache.clone());
         }
         if let Some(f) = &self.failure {
             entity.entity_view(world).set(f.clone());

@@ -37,6 +37,12 @@ as that tool requires. This is explicit test setup, not a recorded reply.
 The start project supplies the original model, selection, stock and tool.
 The smaller catalog tool is added before the reconstructed operation.
 
+Two expected values of the edit slice are **not** the recorded ones. The model
+deletes `Pocket finishing` and adds it again without a feed, so its feeds are
+the start values of the application. v0.25.0 started it at 1200 and 300. Since
+#9884 a feed that nobody gave follows the tool: `EM-0300-2FL` states 600, and
+the plunge is a quarter of it, 150. The recorded replies are unchanged.
+
 The source's historical delete calls ran without confirmation (#3424).
 The replay does **not** preserve that bug. Both denial and approval are
 tested against the current policy. A denial preserves the document and

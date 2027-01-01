@@ -293,6 +293,8 @@ fn active_pattern_copies_refuse_the_read_back_plan() {
     ).expect("pattern with an active member");
     let name = pattern.name().to_owned();
     History::default().execute(&world, pattern);
+    // #9281: a member is judged at each copy, so it is made again after the folder.
+    History::default().execute(&world, GenerateOperation::new(&world, "Pocket1").expect("generate"));
     let why = plan_of(&world).expect_err("pattern copies were accepted");
     assert_eq!(why, format!("{name}: read-back cannot reproduce a posted pattern"));
 }

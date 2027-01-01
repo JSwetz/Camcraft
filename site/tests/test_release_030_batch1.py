@@ -16,8 +16,9 @@ class Release030BatchA(unittest.TestCase):
     def test_window_section_describes_the_revd_workspace(self):
         text = flat("getting-started/first-run.md")
         for fact in (
-            "**The application bar**", "**Operations**", "**Panels** submenu",
-            "**Search commands**", "Press **S**", "**Fold**",
+            "**The application bar**", "**View** stands beside **File**", "**Debug**",
+            "**Save current setup…**", "**Delete setup**", "**Reset to default**",
+            "**Search commands**", "Press **S**", "**View > Ribbon**",
             "**never** (not generated yet)", "**refused** (the post refuses it)",
             "**not set**", "three chips", "**Regenerate all stale**",
             "### Cards, folds and pills", "SolidCraft's panel host",
@@ -41,14 +42,15 @@ class Release030BatchA(unittest.TestCase):
         self.assertIn("In a narrow view the pill shrinks to the Display button alone", text)
         self.assertIn("128 points wide and 260 points high", text)
 
-    def test_toolpaths_are_on_the_ribbon_not_the_display_menu(self):
-        # The Display menu (display_menu.rs, items()) has no toolpaths row;
-        # the toolpaths show with the ribbon's Inspect > Paths
-        # (panes/table.rs, "inspect.paths"). Wireframe is a Display mode.
+    def test_toolpaths_are_a_button_of_the_default_bar_and_a_row_of_the_display_menu(self):
+        # The default bar (viewport_toolbar.rs, DEFAULT) ends with the toolpaths button, and the
+        # Display menu (display_menu.rs, items()) has the flyout Show with the row All toolpaths
+        # (#9962). Wireframe is a Display mode.
         text = flat("getting-started/first-run.md")
         self.assertNotIn("they stay in the Display menu", text)
-        self.assertIn("Show the toolpaths with **Paths** in the Inspect group of the ribbon", text)
-        self.assertIn("pick the wireframe look in the Display menu, under **Display mode**", text)
+        self.assertIn("then the **Show or hide toolpaths** button", text)
+        self.assertIn("the flyout **Show** (**All toolpaths**, **Machine**", text)
+        self.assertIn("Pick the wireframe look in the Display menu, under **Display mode**", text)
 
 
 if __name__ == "__main__":

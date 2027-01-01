@@ -50,7 +50,7 @@ fn an_entry_is_a_row_of_the_list_and_undoes() {
     assert!(rows[ix].suffix.contains("Pause (M0)"), "{}", rows[ix].suffix);
     run(state, CommandKind::ProgramEntry(EntryVerb::Suppress { name: "Pause1".into(), suppressed: true }));
     let (rows, _) = panes::browser_rows(state);
-    assert!(rows[ix].suffix.contains("SUPPRESSED"), "{}", rows[ix].suffix);
+    assert!(rows[ix].suffix.contains("Suppressed"), "{}", rows[ix].suffix);
     run(state, CommandKind::DeleteByName("Pause1".into()));
     assert!(entry(state, "Pause1").is_none());
     run(state, CommandKind::Undo);
@@ -68,6 +68,8 @@ fn the_operation_menu_adds_an_entry_and_its_own_menu_edits_it() {
     harness.run_steps(2);
     harness.get_by_label("Browser: Contour1").click_secondary();
     harness.run();
+    harness.get_by_label("More").click();
+    harness.run_steps(3);
     harness.get_by_label("Add pause (M0) after").click();
     harness.run_steps(2);
     let state = &harness.state().state;

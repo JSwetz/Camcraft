@@ -21,9 +21,3 @@ pub(crate) fn search_combo(ui: &mut Ui, id: &str, idx: &mut usize, names: &[&str
     }
     super::layout::name_by_row(ui, r)
 }
-
-/// Same, for owned name lists (tool/source lists built per frame).
-pub(crate) fn search_combo_owned(ui: &mut Ui, id: &str, idx: &mut usize, names: &[String]) -> egui::Response {
-    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
-    search_combo(ui, id, idx, &refs)
-}

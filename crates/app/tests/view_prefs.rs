@@ -31,6 +31,7 @@ mod regenerate_linked;
 #[path = "view_prefs/library_marks.rs"] mod library_marks;
 #[path = "view_prefs/debug_v2_paths.rs"] mod debug_v2_paths;
 #[path = "view_prefs/planner_compare.rs"] mod planner_compare;
+#[path = "view_prefs/planner_compare_slot.rs"] mod planner_compare_slot;
 #[path = "view_prefs/v2_parity.rs"] mod v2_parity;
 
 /// A fresh, empty folder for one test.

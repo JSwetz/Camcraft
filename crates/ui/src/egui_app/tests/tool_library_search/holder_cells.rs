@@ -1,13 +1,15 @@
-//! #7024: a Document row tells a drawn holder profile, a library holder
-//! and no holder apart, before and after a tool library export and import.
-//! An unknown gauge length is explained in its hover and never read off
-//! the outline; the hover of a tool without a holder names the holder
-//! cylinder that the collision checks use. The search finds a drawn holder
-//! by its text and the row drawing has its holder block.
+//! #7024: the detail card of a document tool tells a drawn holder profile, a
+//! library holder and no holder apart, before and after a tool library export
+//! and import (flow v2: the Holder and Gauge columns are rows of the card). An
+//! unknown gauge length is explained in its hover and never read off the
+//! outline; the line under the holder says what the collision checks use, and
+//! for a tool without a holder it names the holder cylinder. The search finds
+//! a drawn holder by its text and the card's drawing has its holder block.
 //! Gate map: covers ui::egui_app::tool_library_dialog, ui::state.
 //! Provenance: our own structural tests; no HSMWorks material involved.
 
 use camcraft_app::commands::{AddTool, SetToolBody};
+use egui_kittest::kittest::NodeT;
 use camcraft_app::tool_body;
 use camcraft_app::spun::SpunPoint;
 
@@ -41,20 +43,18 @@ fn three_tools() -> H {
     h
 }
 
-/// The texts on the row of `name`, left to right.
-fn row_texts(h: &H, name: &str) -> Vec<String> {
-    let y = name_cell(h, name).rect().center().y;
-    let mut out: Vec<(f32, String)> = library_window(h)
+/// Select `name` and give the texts of its card.
+fn card(h: &mut H, name: &str) -> Vec<String> {
+    if let Some(v) = h.state_mut().state.tool_library.as_mut() {
+        v.shelf.document.selected = Some(name.to_owned());
+    }
+    h.run_steps(4);
+    let list = library_window(h).query_all_by_role_and_label(Role::Button, name).next().map_or(0.0, |n| n.rect().right());
+    library_window(h)
         .query_all_by_role(Role::Label)
-        .filter(|n| (n.rect().center().y - y).abs() < 6.0)
-        .filter_map(|n| Some((n.rect().left(), n.accesskit_node().label().or_else(|| n.accesskit_node().value())?)))
-        .collect();
-    out.sort_by(|a, b| a.0.total_cmp(&b.0));
-    out.into_iter().map(|(_, t)| t).collect()
-}
-
-fn row_has(h: &H, name: &str, text: &str) -> bool {
-    row_texts(h, name).iter().any(|t| t == text)
+        .filter(|n| n.rect().left() > list)
+        .filter_map(|n| n.accesskit_node().label().or_else(|| n.accesskit_node().value()))
+        .collect()
 }
 
 /// The library reference's gauge length plus its stick-out, as shown.
@@ -62,34 +62,22 @@ fn gauge_of(h: &H, name: &str) -> String {
     let st = &h.state().state;
     let r = model::find_by_name(&st.world, name).and_then(|e| tool_body::body_of(&st.world, &e)).and_then(|b| b.library);
     let r = r.unwrap_or_else(|| panic!("{name} is in a library holder"));
-    list::compact(r.gauge_len + r.projection, st.units())
+    crate::egui_app::tool_library_dialog::list::compact(r.gauge_len + r.projection, st.units())
 }
 
-fn the_three_rows_differ(h: &H, when: &str) {
+fn the_three_cards_differ(h: &mut H, when: &str) {
     let g = gauge_of(h, LINKED);
-    let rows = [LINKED, DRAWN, BARE].map(|n| row_texts(h, n));
-    assert!(row_has(h, LINKED, &format!("{HOLDER} x {g}")) && row_has(h, LINKED, &g), "{when}: the library holder and its gauge {g}: {rows:?}");
-    assert!(row_has(h, DRAWN, "Drawn") && row_has(h, DRAWN, "Unknown"), "{when}: the drawn profile, its gauge unknown: {rows:?}");
-    assert!(row_has(h, BARE, "No holder") && !row_has(h, BARE, "Unknown"), "{when}: no holder: {rows:?}");
-}
-
-/// The tooltip after the pointer rests on `text` in the row of `name`.
-fn hover_shows(h: &mut H, name: &str, text: &str, want: &str) -> bool {
-    h.ctx.style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
-    let y = name_cell(h, name).rect().center().y;
-    library_window(h)
-        .query_all_by_label(text)
-        .find(|n| (n.rect().center().y - y).abs() < 6.0)
-        .unwrap_or_else(|| panic!("{name} shows {text}"))
-        .hover();
-    h.run_steps(30);
-    h.query_all_by_label_contains(want).next().is_some()
+    let [linked, drawn, bare] = [LINKED, DRAWN, BARE].map(|n| card(h, n));
+    let has = |card: &[String], text: &str| card.iter().any(|t| t == text);
+    assert!(has(&linked, &format!("{HOLDER} x {g}")) && has(&linked, &format!("{g} mm")), "{when}: the library holder and its gauge {g}: {linked:?}");
+    assert!(has(&drawn, "Drawn") && has(&drawn, "Unknown"), "{when}: the drawn profile, its gauge unknown: {drawn:?}");
+    assert!(has(&bare, "No holder") && !has(&bare, "Unknown"), "{when}: no holder: {bare:?}");
 }
 
 #[test]
 fn a_drawn_a_linked_and_no_holder_read_apart_before_and_after_export_and_import() {
     let mut h = three_tools();
-    the_three_rows_differ(&h, "before the export");
+    the_three_cards_differ(&mut h, "before the export");
 
     let dir = std::env::temp_dir().join(format!("camcraft-7024-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("test folder: {e}"));
@@ -101,14 +89,19 @@ fn a_drawn_a_linked_and_no_holder_read_apart_before_and_after_export_and_import(
     back.run_steps(3);
     let _ = std::fs::remove_dir_all(&dir);
     assert!(has(&back, DRAWN), "the import landed: {}", back.state().state.status);
-    the_three_rows_differ(&back, "after the import");
+    the_three_cards_differ(&mut back, "after the import");
 }
 
 #[test]
-fn the_hovers_say_what_the_checks_use_and_why_a_gauge_is_unknown() {
+fn the_card_says_what_the_checks_use_and_why_a_gauge_is_unknown() {
     let mut h = three_tools();
-    assert!(hover_shows(&mut h, DRAWN, "Unknown", "states no gauge length"), "the unknown gauge says why");
-    assert!(hover_shows(&mut h, DRAWN, "Drawn", "the collision checks use its shape"), "the drawn profile is checked");
+    let says = |card: &[String], words: &str| card.iter().any(|t| t.contains(words));
+    let drawn = card(&mut h, DRAWN);
+    assert!(says(&drawn, "the collision checks use its shape"), "the drawn profile is checked: {drawn:?}");
+    h.ctx.style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
+    library_window(&h).get_by_label("Unknown").hover();
+    h.run_steps(30);
+    assert!(h.query_all_by_label_contains("states no gauge length").next().is_some(), "the unknown gauge says why");
     let tool = super::super::tool_library_editor::tool(&h, BARE);
     let (judged, body) = {
         let st = &h.state().state;
@@ -117,44 +110,32 @@ fn the_hovers_say_what_the_checks_use_and_why_a_gauge_is_unknown() {
     };
     assert!(body.is_none() && judged.holder_d > 0.0 && judged.holder_len > 0.0, "the checks read a cylinder");
     let cylinder = format!("holder cylinder from the tool's dimensions, Ø{} x {} mm", judged.holder_d, judged.holder_len);
-    assert!(hover_shows(&mut h, BARE, "No holder", &cylinder), "no holder names {cylinder}");
+    let bare = card(&mut h, BARE);
+    assert!(says(&bare, &cylinder), "no holder names {cylinder}: {bare:?}");
 }
 
-/// At the window's first width the texts are whole, not cut to "No ...":
-/// the column without the kit's gap is as wide as each text.
+/// A shipped tool states no holder: its card has no such section.
 #[test]
-fn the_holder_texts_are_whole_at_the_first_width() {
-    let h = three_tools();
-    let t = solidcraft_theme::Tokens::get();
-    let left = |name: &str, text: &str| {
-        let y = name_cell(&h, name).rect().center().y;
-        let win = library_window(&h);
-        let node = win.query_all_by_label(text).find(|n| (n.rect().center().y - y).abs() < 6.0);
-        node.unwrap_or_else(|| panic!("{name} shows {text}")).rect().left()
+fn a_shipped_tool_says_nothing_of_a_holder() {
+    let mut h = open_on(ToolSource::Catalog);
+    if let Some(v) = h.state_mut().state.tool_library.as_mut() {
+        v.shelf.library.selected = Some("EM-0800-4FL".to_owned());
+    }
+    h.run_steps(4);
+    assert!(has(&h, "Geometry") || library_window(&h).query_all_by_label_contains("Flute length").next().is_some());
+    assert!(!has(&h, "No holder") && library_window(&h).query_all_by_label_contains("collision checks").next().is_none());
+}
+
+/// The drawing of the card has the bands of the holder that the checks read.
+#[test]
+fn the_card_drawing_of_a_drawn_holder_has_its_block() {
+    let mut h = three_tools();
+    let bands = |h: &mut H, name: &str| {
+        card(h, name);
+        crate::egui_app::tool_library_dialog::model::last_card().expect("card drawing").bands.clone()
     };
-    let room = left(DRAWN, "Unknown") - left(DRAWN, "Drawn") - t.space_8;
-    for text in ["Drawn", "No holder", "Assembly"] {
-        let font = egui::FontId::proportional(t.font_label);
-        let want = h.ctx.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font, t.form_ink).size().x);
-        assert!(room >= want, "the holder column has {room} for {text:?}, which needs {want}");
-    }
-}
-
-/// The holder blocks painted in this frame (the row drawings).
-fn holder_blocks(shape: &egui::Shape, ink: egui::Color32) -> usize {
-    match shape {
-        egui::Shape::Vec(v) => v.iter().map(|s| holder_blocks(s, ink)).sum(),
-        egui::Shape::Path(p) => usize::from(p.fill == ink),
-        _ => 0,
-    }
-}
-
-#[test]
-fn the_row_drawing_of_a_drawn_holder_has_its_block() {
-    let h = three_tools();
-    let ink = crate::egui_app::theme::current().tool_model_holder;
-    let n: usize = h.output().shapes.iter().map(|c| holder_blocks(&c.shape, ink)).sum();
-    assert_eq!(n, 2, "a block for the linked and for the drawn holder, none for the bare tools");
+    let (linked, drawn) = (bands(&mut h, LINKED), bands(&mut h, DRAWN));
+    assert!(!linked.is_empty() && !drawn.is_empty() && linked != drawn, "each its own block: {linked:?} {drawn:?}");
 }
 
 #[test]
@@ -166,31 +147,4 @@ fn the_search_finds_a_drawn_holder_by_its_text() {
     assert!(has(&h, LINKED) && !has(&h, DRAWN) && !has(&h, BARE), "the linked one only");
     search(&mut h, "holder");
     assert!(!has(&h, BARE), "a tool without a holder is not found by \"holder\"");
-}
-
-/// Before/after evidence for the pull request: the three rows and the two
-/// hovers, dark and light. Writes only when `CAMCRAFT_7024_SHOTS_OUT`
-/// names a folder.
-#[test]
-#[ignore = "evidence generator: opt-in with CAMCRAFT_7024_SHOTS_OUT"]
-fn render_holder_cells_evidence_7024() {
-    let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
-    let Some(out) = std::env::var_os("CAMCRAFT_7024_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
-    let _ = std::fs::create_dir_all(&out);
-    for theme in ["dark", "light"] {
-        let mut h = three_tools();
-        theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(theme.to_owned()));
-        h.run_steps(4);
-        let save = |h: &mut H, name: &str| {
-            let img = h.render().expect("render");
-            img.save(out.join(format!("{name}-{theme}.png"))).expect("save image");
-        };
-        save(&mut h, "list");
-        for (name, text, shot) in [(DRAWN, "Unknown", "hover-gauge"), (DRAWN, "Drawn", "hover-drawn"), (BARE, "No holder", "hover-none")] {
-            if row_has(&h, name, text) {
-                hover_shows(&mut h, name, text, "");
-                save(&mut h, shot);
-            }
-        }
-    }
 }

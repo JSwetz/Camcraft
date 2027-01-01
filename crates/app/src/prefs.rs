@@ -113,9 +113,18 @@ pub struct ViewPrefs {
     /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
     /// phase-1 kinds in place of the old planners (v1). Off by default.
     pub debug_v2_paths: bool,
-    /// #7534: "DEBUG Operation graph" - the hidden read-only stage graph pane.
+    /// #7534: the old "DEBUG Operation graph" switch. #9758: nothing reads it; View > Debug opens the card.
     /// Off by default; the pane is not built while it is off.
     pub debug_op_graph: bool,
+    /// #853 Part 2: the interface language, a BCP 47 tag (`en`, `zh-CN` ...).
+    /// `None`: follow the system locale. A malformed tag is refused by name
+    /// and keeps the rest of the file. A deliberate pick sets
+    /// `language_pinned` and is written back; an environment override
+    /// (`CAMCRAFT_LANG`) never erases a stored tag.
+    pub language: Option<String>,
+    /// #853 Part 2: true when the person deliberately picked a language.
+    /// An unrelated save never clears it; an environment override never sets it.
+    pub language_pinned: bool,
 }
 
 impl Default for ViewPrefs {
@@ -140,6 +149,8 @@ impl Default for ViewPrefs {
             library: LibraryPrefs::default(),
             debug_v2_paths: false,
             debug_op_graph: false,
+            language: None,
+            language_pinned: false,
         }
     }
 }
@@ -193,6 +204,8 @@ impl ViewPrefs {
             library: self.library.to_disk(),
             debug_v2_paths: self.debug_v2_paths.then_some(true),
             debug_op_graph: self.debug_op_graph.then_some(true),
+            language: self.language.clone(),
+            language_pinned: self.language_pinned.then_some(true),
         };
         serde_json::to_string_pretty(&disk).unwrap_or_else(|e| {
             tracing::warn!("preferences not serialised: {e}");
@@ -255,6 +268,15 @@ impl ViewPrefs {
                 }
             },
         };
+        // #853 Part 2: a malformed language tag is a status note, not an
+        // unreadable preferences file. The stated text is kept so the file is
+        // never silently rewritten; `camcraft_i18n::Lang::from_tag` then
+        // refuses an unknown tag when the language is applied.
+        if let Some(tag) = disk.language.as_deref()
+            && !is_bcp47_like(tag)
+        {
+            notes.push(format!("language '{tag}' is not a BCP 47 tag - following the system locale"));
+        }
         let external_mcp_servers_stated = disk.external_mcp_servers.filter(|v| !v.is_null());
         let external_mcp_servers = crate::prefs_mcp::from_value(external_mcp_servers_stated.clone(), &mut notes);
         Ok((
@@ -278,10 +300,24 @@ impl ViewPrefs {
                 library: LibraryPrefs::from_disk(disk.library),
                 debug_v2_paths: disk.debug_v2_paths == Some(true),
                 debug_op_graph: disk.debug_op_graph == Some(true),
+                language: disk.language.clone(),
+                language_pinned: disk.language_pinned == Some(true),
             },
             notes,
         ))
     }
+}
+
+/// A BCP 47 tag (or a POSIX locale with a codeset/modifier) contains only
+/// ASCII letters, digits and the tag separators; anything else is a malformed
+/// tag. The app layer keeps this syntax-only check so it needs no dependency
+/// on `camcraft-i18n`.
+fn is_bcp47_like(tag: &str) -> bool {
+    let tag = tag.trim();
+    !tag.is_empty()
+        && tag.bytes().all(|b| {
+            b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'@')
+        })
 }
 
 /// This process's preferences file, if a config folder resolves.

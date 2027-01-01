@@ -225,7 +225,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 hint(ui, "what the last rung stands off the skin for the finishing rides to share out");
                 let mut n = f64::from(*passes);
                 prop_row(ui, "Finishing passes", |ui| num_plain(ui, &mut n));
-                *passes = n.clamp(1.0, 64.0).round().max(1.0) as u32;
+                if n != f64::from(*passes) {
+                    *passes = n.clamp(1.0, 64.0).round() as u32;
+                }
                 hint(ui, "spring passes after the rough - each removes about half of what the last sprang back; the last one is the profile finish itself");
             }
             if tab == SEC_FEEDS {

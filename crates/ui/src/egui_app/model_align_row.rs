@@ -43,7 +43,7 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, name: &str) {
     layout::note(ui, TARGET);
     let armed = model_align_pick::collecting(state);
     let pick_text = if armed { "Stop picking" } else { "Pick a face" };
-    if super::pick_button::pick_button(ui, armed, pick_text)
+    if super::pick_button::collect_button(ui, crate::pick_collectors::Collector::ModelAlign, armed, pick_text)
         .on_hover_text("Click one flat face of this model in the viewport. Only this model moves.")
         .clicked()
     {

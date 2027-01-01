@@ -6,11 +6,10 @@
 
 use camcraft_gcode::SpindleDir;
 
-use crate::stock_sim::{Dexel, SimOp};
+use crate::stock_sim::Dexel;
 use crate::tools::ToolKind;
-use crate::verify::StockRapidSection;
 
-use super::checks;
+use super::{checks, entry};
 use super::{NcFinding, NcFindingKind, Prepared};
 
 /// Whether a cut with this tool and spindle state is a finding.
@@ -25,22 +24,11 @@ type Judged = (Vec<(usize, Vec<crate::verify::Warning>)>, Vec<NcFinding>, Vec<St
 /// each NC line that cuts stock with the spindle stopped, and a note for
 /// each move whose probe did not finish.
 pub(super) fn judge(dex: &mut Dexel, prep: &Prepared<'_>, tol: f64) -> Result<Judged, String> {
-    let sections: Vec<StockRapidSection<'_>> = prep
-        .planned
-        .iter()
-        .zip(&prep.sections)
-        .map(|(p, s)| StockRapidSection {
-            op: SimOp {
-                moves: &p.moves,
-                radius: p.radius,
-                ball: p.ball,
-                cone: p.cone,
-                corner: p.corner,
-            },
-            cutter: checks::judged_cutter(s.tool),
-            watch_spindle: watched(s.tool.tool.kind, s.src.spindle_dir),
-        })
-        .collect();
+    // The sections carry the plunge law's tool (#7967); the watch is set here.
+    let mut sections = entry::stock_sections(&prep.planned, &prep.sections);
+    for (sec, s) in sections.iter_mut().zip(&prep.sections) {
+        sec.watch_spindle = watched(s.tool.tool.kind, s.src.spindle_dir);
+    }
     let run = crate::verify::simulate_stock_and_spindle(dex, &sections, tol, checks::Z_TOL)
         .map_err(|e| e.to_string())?;
     let mut findings = Vec::new();
@@ -61,7 +49,7 @@ pub(super) fn judge(dex: &mut Dexel, prep: &Prepared<'_>, tol: f64) -> Result<Ju
     let line_of = |(sec_idx, at): (usize, usize)| {
         prep.sections.get(sec_idx).and_then(|s| s.src.move_lines.get(at)).copied().unwrap_or(0)
     };
-    let mut notes: Vec<String> = Vec::new();
+    let mut notes: Vec<String> = entry::notes(&prep.sections);
     let mut note = |text: String| {
         if !notes.contains(&text) {
             notes.push(text);

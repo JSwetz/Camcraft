@@ -151,6 +151,7 @@ impl PlanarRegion {
         keep_out: Region,
         tool: ToolShape,
     ) -> Result<Self, Refusal> {
+        crate::host::check()?;
         let edges_finite = part_walls.iter().chain(&stock_edge).all(|l| l.points().iter().all(|p| finite(&[p.x, p.y])));
         if !edges_finite || ![&center, &air, &keep_out].iter().all(|r| region_finite(r)) {
             return Err(Refusal::new(Stage::Region, NOT_FINITE));

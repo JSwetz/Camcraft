@@ -42,8 +42,8 @@ class Release030Batch4(unittest.TestCase):
     def test_setup_pages(self):
         self.check("set-up/setups.md", (
             "**Move chains to layer**", "**Split into parts**", "zero-length polyline segment",
-            "## Typed text for engraving", "**Add text…**", "## Guided setup: New setup",
-            "**Set stock and WCS now**", "**(this session)**", "32 MiB",
+            "## Typed text for engraving", "**Add text…**", "## A new setup",
+            "**New setup with this stock and work zero**", "**(this session)**", "32 MiB",
             "Escape closes the list", "drill the entry holes first",
         ))
 
@@ -51,7 +51,7 @@ class Release030Batch4(unittest.TestCase):
         self.check("reference/troubleshooting.md", ("worst-gap vertex",))
         self.check("reference/units-and-coordinates.md", ("without regard to case",))
         self.check("reference/refusals.md", ("share one row",))
-        self.check("getting-started/workflows.md", ("Fit to Models first applies",))
+        self.check("getting-started/workflows.md", ("the block follows the part",))
         self.check("getting-started/first-run.md", ("### About", "**Contributors**", "still opens the project"))
 
 

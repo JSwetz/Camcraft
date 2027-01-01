@@ -3,12 +3,13 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::mem::size_of;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use flecs_ecs::core::{WorldProvider, WorldRef};
 use flecs_ecs::prelude::World;
 
 use super::Kind;
+use crate::cl::Move;
 use crate::stock_sim::Dexel;
 
 const BYTE_BUDGET: usize = 256 * 1024 * 1024;
@@ -18,6 +19,8 @@ type Cancel = crate::machining2d::GenError;
 
 pub(super) struct ChainStore {
     cache: Mutex<Cache>,
+    /// The paths that a plan holds now, under the key of the prefix that each one ends (#9581): plans of one time share them.
+    paths: Mutex<BTreeMap<u64, Weak<[Move]>>>,
     budget: usize,
     op_sweeps: AtomicUsize,
     chain_misses: AtomicUsize,
@@ -68,7 +71,7 @@ impl Pending {
 
 impl ChainStore {
     pub(super) fn new(budget: usize) -> Self {
-        Self { cache: Mutex::default(), budget, op_sweeps: AtomicUsize::new(0), chain_misses: AtomicUsize::new(0) }
+        Self { cache: Mutex::default(), paths: Mutex::default(), budget, op_sweeps: AtomicUsize::new(0), chain_misses: AtomicUsize::new(0) }
     }
 
     pub(super) fn pending(&self) -> Pending {
@@ -131,6 +134,20 @@ impl ChainStore {
         // after leaving the lock the caller thread uses for staging.
         drop(evicted);
         Ok(())
+    }
+
+    /// The path under `key` that another plan holds, or the one of `copy`.
+    pub(super) fn path(&self, key: u64, copy: impl FnOnce() -> Option<Vec<Move>>) -> Option<Arc<[Move]>> {
+        let held = self.paths.lock().ok().and_then(|paths| paths.get(&key).and_then(Weak::upgrade));
+        if held.is_some() {
+            return held;
+        }
+        let path: Arc<[Move]> = copy()?.into();
+        if let Ok(mut paths) = self.paths.lock() {
+            paths.retain(|_, path| path.strong_count() > 0);
+            paths.insert(key, Arc::downgrade(&path));
+        }
+        Some(path)
     }
 
     pub(super) fn sweep(&self) {

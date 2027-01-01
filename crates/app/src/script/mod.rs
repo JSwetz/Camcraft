@@ -31,12 +31,17 @@ mod generate;
 mod op_view;
 mod model_import;
 mod call;
+mod origin_log;
 // #1862: `cam.importDxf` and the profile view.
 pub(crate) mod dxf;
 // #2679, #2891: `cam.insertText`.
 pub(crate) mod text;
 pub use api::refusal_text;
 mod report;
+// What a finished run gives back.
+mod outcome;
+use outcome::outcome;
+pub use outcome::ScriptOutcome;
 // The shapes of the generated `cam.d.ts` header.
 mod dts;
 use dts::DTS_TYPES;
@@ -57,22 +62,6 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-/// A run's finished report: whether it stood up, what the script
-/// printed, and what the last expression's value was (the REPL shape,
-/// on purpose - a trailing `cam.report()` is the log of a job).
-#[derive(Debug)]
-pub struct ScriptOutcome {
-    pub ok: bool,
-    /// `null` where the script's last expression had no JSON shape.
-    pub result: Value,
-    pub logs: Vec<String>,
-    /// Refusal text in engine order: a boot or eval error first, then
-    /// what the verbs refused. A script that caught its errors still
-    /// posts those lines here even if it ended well - the record is
-    /// the host's, not the script's.
-    pub errors: Vec<String>,
-}
-
 /// One script run's whole world: the document, its command history,
 /// and the console the script writes to. Owned by the run - a batch
 /// job gets a fresh world per script, which is the same isolation the
@@ -84,6 +73,9 @@ pub(crate) struct Env {
     pub session: Session,
     pub logs: Vec<String>,
     pub errors: Vec<String>,
+    /// #5859: the findings of a post that the last call refused, as verify
+    /// gives them; empty when that call was not refused, or refused with text only.
+    pub refused: Vec<Value>,
     /// The session's file is open read-only (`open_project` with `read_only`,
     /// or a window started with `--read-only` on the live seam, #3609): a
     /// save to it is refused, and a save to another file ends it.
@@ -117,7 +109,7 @@ pub(crate) const VERBS: &[Verb] = &[
     Verb::new("importDxf", -1, dxf::v_import_dxf, "importDxf(path: string, options?: { setup?: string; units?: \"mm\" | \"in\"; join_tol?: number; name?: string }): DxfProfile"),
     Verb::new("importSvg", -1, dxf::v_import_svg, "importSvg(path: string, options?: { setup?: string; units?: \"mm\" | \"in\"; join_tol?: number; name?: string }): DxfProfile"),
     Verb::new("insertText", -1, text::v_insert_text, "insertText(text: string, options: { height: number; position?: [number, number]; angle?: number; letter_spacing?: number; setup?: string; name?: string }): TextProfile"),
-    Verb::new("exportTools", -1, api::v_export_tools, "exportTools(path: string, format?: \"auto\" | \"camtools\" | \"pathpilot\" | \"hurco\", units?: \"mm\" | \"inch\"): { path: string; tools: number; format: string; warnings: string[] }"),
+    Verb::new("exportTools", -1, api::v_export_tools, "exportTools(path: string, format?: \"auto\" | \"camtools\" | \"pathpilot\" | \"hurco\", units?: \"mm\" | \"inch\"): { path: string; tools: number; format: string }"),
     Verb::new("importTools", -1, api::v_import_tools, "importTools(path: string, mode?: \"add\" | \"update\" | \"replace\", holders?: boolean, format?: \"auto\" | \"camtools\" | \"pathpilot\" | \"hurco\", units?: \"mm\" | \"inch\"): { path: string; format: string; mode: string; added: string[]; renamed: { from: string; to: string }[]; skipped: string[]; updated: string[]; replaced: string[]; removed: string[]; holders: number; holders_left_out: number; summary: string }"),
     Verb::new("operations", 0, api::v_operations, "operations(): OperationInfo[]"),
     Verb::new("generate", -1, api::v_generate, "generate(...names: string[]): OperationInfo[]"),
@@ -149,6 +141,7 @@ impl Env {
             session: Session::new(),
             logs: Vec::new(),
             errors: Vec::new(),
+            refused: Vec::new(),
             doc_read_only: false,
             posted: None,
             last_value: Value::Null,
@@ -216,7 +209,11 @@ fn shim() -> String {
         "var cam = (function () {\n \"use strict\";\n\
          function invoke(name, args) {\n\
          \x20 var env = JSON.parse(String(__cam_call(name, JSON.stringify(args))));\n\
-         \x20 if (!env.ok) { throw new Error(env.error); }\n\
+         \x20 if (!env.ok) {\n\
+         \x20  var e = new Error(env.error);\n\
+         \x20  if (env.findings) { e.findings = env.findings; }\n\
+         \x20  throw e;\n\
+         \x20 }\n\
          \x20 return env.value;\n\
          }\n var api = {};\n",
     );
@@ -261,6 +258,8 @@ fn dispatch(raw: *const RefCell<Env>, args: &[JsValue]) -> String {
         // today; if one ever did, this names it instead of panicking.
         return err_envelope(format!("{name}: the host is already inside a verb"));
     };
+    // The findings of an earlier refused post do not belong to this call.
+    env.refused.clear();
     // An arity break is a refusal like any other: recorded even when
     // the script catches it, because the job did not run as typed.
     if verb.arity >= 0 && list.len() != verb.arity as usize {
@@ -268,7 +267,11 @@ fn dispatch(raw: *const RefCell<Env>, args: &[JsValue]) -> String {
         env.errors.push(line.clone());
         return err_envelope(line);
     }
-    match window::verb(&mut env, verb, list) {
+    // #8281: the run's log names each anchored origin the verb carried.
+    let watch = origin_log::VerbWatch::take(&env, &name, &list);
+    let result = window::verb(&mut env, verb, list);
+    let result = watch.told(&mut env, result);
+    match result {
         Ok(v) => {
             env.last_value = v.clone();
             drop(env);
@@ -277,8 +280,13 @@ fn dispatch(raw: *const RefCell<Env>, args: &[JsValue]) -> String {
         Err(msg) => {
             let line = format!("{name}: {msg}");
             env.errors.push(line.clone());
+            // #5859: the findings of a refused post, on the thrown Error.
+            let findings = env.refused.clone();
             drop(env);
-            err_envelope(line)
+            if findings.is_empty() {
+                return err_envelope(line);
+            }
+            json!({ "ok": false, "error": line, "findings": findings }).to_string()
         }
     }
 }
@@ -289,23 +297,6 @@ fn ok_envelope(v: Value) -> String {
 
 fn err_envelope(msg: impl std::fmt::Display) -> String {
     json!({ "ok": false, "error": msg.to_string() }).to_string()
-}
-
-fn outcome(env: &Rc<RefCell<Env>>, result: Value, eval: Result<(), String>) -> ScriptOutcome {
-    let mut e = env.borrow_mut();
-    if let Err(text) = eval {
-        // An uncaught refusal already rode the errors list from the
-        // dispatcher; the engine re-presenting it (decorated with the
-        // Error: prefix and a place) is one event, not two.
-        if !matches!(e.errors.last(), Some(last) if text.contains(last)) {
-            e.errors.insert(0, text);
-        }
-    }
-    let errors = std::mem::take(&mut e.errors);
-    let ok = errors.is_empty();
-    let logs = std::mem::take(&mut e.logs);
-    drop(e);
-    ScriptOutcome { ok, result, logs, errors }
 }
 
 /// The engine's error text through its Display: the kind, the

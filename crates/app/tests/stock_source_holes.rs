@@ -307,9 +307,9 @@ fn framed_stock_chamfer_live_refusal_keeps_hint_without_local_move_number() {
 /// chamfer. The corner cap stands above the slab on the low side, so
 /// the column flags moves 7 and 8. The stock solid drops a stock hit
 /// only when the whole shank disc stands above the slab. Moves 2-6
-/// and 9 still meet it. Moves 7 and 8 clear. Move 1 is a plunge: the
-/// sampler has no annulus sample there, and it was already clear
-/// before this acquit.
+/// and 9 still meet it. Moves 7 and 8 clear. Move 1 is a plunge beside
+/// the wall: law (c) has no annulus sample there, and law (c5) names it
+/// since #9000. The solid geometry gives the same list.
 #[test]
 fn a_tilted_cm_0600_90_flags_the_real_shank_hits_and_clears_moves_7_and_8() {
     use camcraft_app::operation::Tilt;
@@ -322,13 +322,14 @@ fn a_tilted_cm_0600_90_flags_the_real_shank_hits_and_clears_moves_7_and_8() {
         *clearance_z = Height::fixed(30.0);
     }
     let warns = generated(&world, &mut h, CHAMFER, params);
-    let flagged: Vec<usize> = warns
+    let mut flagged: Vec<usize> = warns
         .iter()
         .filter_map(|w| match w {
             Warning::ShankHit { at, .. } | Warning::SweepHit { at, .. } | Warning::HolderHit { at, .. } => Some(*at),
             _ => None,
         })
         .collect();
+    flagged.sort_unstable();
     let enclosed: Vec<usize> = warns
         .iter()
         .filter_map(|w| match w {
@@ -337,16 +338,18 @@ fn a_tilted_cm_0600_90_flags_the_real_shank_hits_and_clears_moves_7_and_8() {
         })
         .collect();
     assert!(enclosed.is_empty(), "an enclosure must not replace a hit: {enclosed:?}");
-    assert_eq!(flagged, vec![2, 3, 4, 5, 6, 9], "shank hits: {flagged:?}");
+    assert_eq!(flagged, vec![1, 2, 3, 4, 5, 6, 9], "shank hits: {flagged:?}");
+    assert_eq!(feeds_with_the_shank_inside(&world, HALF, TOP), flagged, "the solid block says the same");
 }
 
 /// #5645 review: the part stands taller than the stock. A 70 x 70 x 30
 /// part in a 10 mm slab, 100 or 70 mm square: the tilted chamfer rides
 /// the part's wall at Z10 with the Ø8 shank from 19 mm up, well under
 /// the part's lowest top corner (23.4 along the axis) and inside the
-/// wall. The corner cap reads the part too, and convicts moves 2-9. The
-/// low slab alone is no proof that the shank is clear: the part is one
-/// of the solids under the cap, and every hit stays.
+/// wall. The corner cap reads the part too, and convicts moves 2-9. Law
+/// (c5) convicts the plunge, move 1 (#9000). The low slab alone is no
+/// proof that the shank is clear: the part is one of the solids under the
+/// cap, and every hit stays.
 #[test]
 fn a_tilted_shank_inside_a_part_taller_than_the_stock_stays_convicted() {
     use camcraft_app::operation::Tilt;
@@ -367,10 +370,13 @@ fn a_tilted_shank_inside_a_part_taller_than_the_stock_stays_convicted() {
         h.execute(&world, GenerateOperation::new(&world, "S1").expect("generate"));
         let e = model::find_by_name(&world, "S1").expect("op");
         let warns = model::toolpath_of(&world, &e).expect("cached path").warnings;
-        let hits: Vec<usize> = warns.iter().filter_map(|w| match w {
+        let mut hits: Vec<usize> = warns.iter().filter_map(|w| match w {
             Warning::ShankHit { at, .. } => Some(*at),
             _ => None,
         }).collect();
-        assert_eq!(hits, (2..=9).collect::<Vec<_>>(), "stock half {half}: the shank is inside the part: {warns:?}");
+        hits.sort_unstable();
+        assert_eq!(hits, (1..=9).collect::<Vec<_>>(), "stock half {half}: the shank is inside the part: {warns:?}");
+        assert_eq!(feeds_with_the_shank_inside(&world, 35.0, 30.0), hits, "stock half {half}: the solid part says the same");
+        assert!(feeds_with_the_shank_inside(&world, half, 10.0).is_empty(), "stock half {half}: the slab alone is clear");
     }
 }

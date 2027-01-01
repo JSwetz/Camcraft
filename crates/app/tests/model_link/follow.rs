@@ -65,17 +65,28 @@ fn a_face_pick_follows_its_name_in_the_same_undo_step() {
         vec![on_part(before)],
         "undo puts the old id back"
     );
-    assert!(
-        review_of(&world, OP).is_empty(),
-        "and takes the review line away"
-    );
+    assert!(review_of(&world, OP).is_empty(), "and takes the review line away");
     assert!(h.redo(&world));
-    assert_eq!(
-        src_of(&world, OP),
-        vec![on_part(after)],
-        "redo follows again"
-    );
+    assert_eq!(src_of(&world, OP), vec![on_part(after)], "redo follows again");
     assert_eq!(review_of(&world, OP).len(), 1);
+}
+
+/// #9636: the operation that is written back has its stored feeds, not those that run.
+#[test]
+fn a_follow_keeps_the_stored_feeds() {
+    use camcraft_app::{model, open_feeds as open};
+    let world = part_world(Some(plain(&block(40.0))));
+    let mut h = History::default();
+    let mut params = super::area_support::face(9.0);
+    open::put(&mut params, (90_000.0, 30_000.0));
+    land_op(&world, OP, op(sel(PART, face(&world, FRONT)), params, AreaControls::default()));
+    let e = model::find_by_name(&world, OP).expect("op");
+    open::set(&world, &e, open::OpenFeeds { feed: true, plunge_feed: true });
+    let feeds = |o: Option<camcraft_app::schema::Operation>| open::pair(&o.expect("op").params).expect("feeds");
+    assert!(feeds(model::operation_of(&world, &e)).0 < 90_000.0, "the tool caps it");
+    reimport(&world, &mut h, block(50.0), Some(reversed(&block(50.0), None)));
+    assert_eq!(review_of(&world, OP).len(), 1);
+    assert_eq!(feeds(model::stored_operation_of(&world, &e)), (90_000.0, 30_000.0));
 }
 
 #[test]
@@ -280,7 +291,8 @@ fn a_probe_or_slot_pick_set_its_numbers_and_does_not_follow() {
             vec![on_part(top)],
             "{kind:?}: the pick stays"
         );
-        assert!(review_of(&world, OP).is_empty(), "{kind:?}");
+        // #8811: the numbers are places on the old shape, so they ask.
+        assert_eq!(review_of(&world, OP), [camcraft_app::commands::turn_places::VERSION], "{kind:?}");
         assert!(report.followed.is_empty(), "{kind:?}");
         assert_eq!(report.lost.len(), 1, "{kind:?}");
         let why = report.lost[0].why.as_deref().unwrap_or("");

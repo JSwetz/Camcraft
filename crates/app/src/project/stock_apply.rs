@@ -62,6 +62,7 @@ pub(super) fn apply(
     }
     // #2015: the word was judged at parse (StockMaterialWord).
     crate::stock_material::land_entity(world, entity, dto.stock_material.map(|w| w.0));
+    crate::stock_proposal::land_entity(world, entity, dto.stock_proposed);
     // #1094: the mark lands only on a from-model stock, naming its source;
     // anywhere else it means nothing and is dropped. The print is the mark's
     // check (third review): no print, no mark - read as unmarked with a note,

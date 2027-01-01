@@ -159,7 +159,7 @@ fn a_point_in_the_air_is_not_moved() {
     let ax = axis_x();
     let d = ShapedDrop::new(&bar, &ax, &cutter(0.0)).expect("drop");
     let cut = cutter(0.0);
-    let seat = Seat { drop: &d, ax: &ax, r: R, budget: 0.01, cut: &cut, rho: part_rho(&bar, &ax), depth: 0.002 };
+    let seat = Seat { drop: &d, ax: &ax, r: R, budget: 0.01, cut: &cut, rho: part_rho(&bar, &ax), depth: 0.002, kind: KIND, law: None };
     let c = Point3::new(10.0, 0.0, 16.0);
     let p = seat.at(0, c).expect("over the bar");
     assert!(dist(p.tip, Point3::new(10.0, 0.0, 13.0)) < 1e-12 && !p.contact, "{p:?}");
@@ -174,7 +174,7 @@ fn a_rapid_into_the_part_is_refused_by_name() {
     let ax = axis_x();
     let d = ShapedDrop::new(&bar, &ax, &cutter(0.0)).expect("drop");
     let cut = cutter(0.0);
-    let seat = Seat { drop: &d, ax: &ax, r: R, budget: 0.01, cut: &cut, rho: part_rho(&bar, &ax), depth: 0.002 };
+    let seat = Seat { drop: &d, ax: &ax, r: R, budget: 0.01, cut: &cut, rho: part_rho(&bar, &ax), depth: 0.002, kind: KIND, law: None };
     let mut m = Move::new(MoveKind::Rapid, Point3::new(10.0, 0.0, 25.0), Point3::new(10.0, 0.0, 9.0), None);
     m.axis = Some([0.0, 0.0, 1.0]);
     let e = seat.path(&Toolpath::new(vec![m])).expect_err("into the bar");
@@ -257,7 +257,7 @@ fn a_cut_pose_off_the_radial_is_refused_by_name() {
     let ax = axis_x();
     let d = ShapedDrop::new(&bar, &ax, &cutter(0.0)).expect("drop");
     let cut = cutter(0.0);
-    let seat = Seat { drop: &d, ax: &ax, r: R, budget: 0.01, cut: &cut, rho: part_rho(&bar, &ax), depth: 0.002 };
+    let seat = Seat { drop: &d, ax: &ax, r: R, budget: 0.01, cut: &cut, rho: part_rho(&bar, &ax), depth: 0.002, kind: KIND, law: None };
     let t = 0.1f64;
     let mut m = Move::new(MoveKind::Feed, Point3::new(10.0, 0.0, 12.0), Point3::new(12.0, 0.0, 12.0), Some(500.0));
     m.axis = Some([t.sin(), 0.0, t.cos()]);
@@ -276,7 +276,7 @@ fn a_step_to_a_tip_past_the_axis_crosses_at_the_seats_height() {
     let ax = axis_x();
     let cut = cutter(0.0);
     let d = ShapedDrop::new(&bar, &ax, &cut).expect("drop");
-    let seat = Seat { drop: &d, ax: &ax, r: R, budget: 0.01, cut: &cut, rho: part_rho(&bar, &ax), depth: 0.002 };
+    let seat = Seat { drop: &d, ax: &ax, r: R, budget: 0.01, cut: &cut, rho: part_rho(&bar, &ax), depth: 0.002, kind: KIND, law: None };
     let up = Point3::new(0.0, 1.0, 0.0);
     let at = |x: f64, y: f64, contact: bool| Pt { c: Point3::new(x, 0.02, 0.0), tip: Point3::new(x, y, 0.0), pose: up, contact };
     let mut out = Vec::new();
@@ -295,7 +295,7 @@ fn a_sampled_turn_keeps_the_sample_and_the_step_within_the_depth() {
     let ax = axis_x();
     let cut = cutter(0.0);
     let d = ShapedDrop::new(&bar, &ax, &cut).expect("drop");
-    let seat = Seat { drop: &d, ax: &ax, r: R, budget: 0.1, cut: &cut, rho: part_rho(&bar, &ax), depth: 0.1 };
+    let seat = Seat { drop: &d, ax: &ax, r: R, budget: 0.1, cut: &cut, rho: part_rho(&bar, &ax), depth: 0.1, kind: KIND, law: None };
     let proved = |inside: f64| {
         let h = (10.0 - inside) / 0.3f64.cos();
         let end = |a: f64| {

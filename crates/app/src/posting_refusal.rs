@@ -3,16 +3,18 @@
 //! (`post::PostWarning`); a [`Refusal`] keeps them beside the reason, so
 //! that the window groups data and never reads the reason back. The data
 //! never decides whether a post is refused: a refusal is an `Err`, with or
-//! without findings.
+//! without findings. For the clients (I4) it also keeps the problems of the
+//! program gate, and the warnings beside a reason that is more than their list.
 //!
 //! The entry points here are the posts of the window. The ones of
 //! `posting` give the same refusal as its reason alone.
 //! Provenance: our own post path; no HSMWorks material involved.
 
-use super::{agie, mounts, per_op, post_script_as, post_script_body_with, script_of, Posted, PostedFile, PostedMount};
+use super::{agie, missing_setup_problem, mounts, per_op, post_script_as, post_script_body_with, script_of, shown_findings, GateProblemKind, GateReport, Posted, PostedFile, PostedMount};
 use crate::post::{engine::PostOutput, options::OptionValue, PostWarning};
-use crate::post_refusal_groups::{warning_list, LIST_MAX};
-use flecs_ecs::prelude::World;
+use crate::post_refusal_groups::{block_swallowed, warning_list, LIST_MAX};
+use crate::schema::PostRef;
+use flecs_ecs::prelude::{Entity, World};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
@@ -27,6 +29,24 @@ pub struct Refusal {
     pub findings: Vec<PostWarning>,
     /// What `reason` says after the last warning (the offer of another post).
     pub hint: String,
+    /// The problems of the program gate that held this post, in its order.
+    /// Empty when something else refused it.
+    pub gate: Vec<GateProblem>,
+    /// The engine's warnings of a refusal that says more than its list of
+    /// warnings (a swallowed record, a native job). They are for the
+    /// clients: the window shows such a reason whole, so they are not in
+    /// `findings`.
+    pub beside: Vec<PostWarning>,
+}
+
+/// One problem of the program gate.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GateProblem {
+    /// The clause that found it; `None` as [`GateReport::kind_of`] says.
+    pub kind: Option<GateProblemKind>,
+    pub text: String,
+    /// The keys of the operations that it names (#4812).
+    pub ops: Vec<String>,
 }
 
 impl Refusal {
@@ -36,7 +56,36 @@ impl Refusal {
         let scope = if scope.is_empty() { String::new() } else { format!("{scope}: ") };
         let shown = out.formatted_warnings();
         let reason = format!("post blocked - {scope}{}{hint}", warning_list(&shown));
-        Self { reason, findings: out.findings.clone(), hint }
+        Self { reason, findings: shown_findings(out), hint, ..Self::default() }
+    }
+
+    /// The refusal of a run in which `onCommand` swallowed records (#7820).
+    pub(crate) fn by_swallowed(scope: &str, out: &PostOutput) -> Self {
+        Self { reason: block_swallowed(scope, out), beside: shown_findings(out), ..Self::default() }
+    }
+
+    /// The refusal of a gate with problems: `head`, then the problems joined.
+    pub(super) fn by_gate(head: &str, report: &GateReport) -> Self {
+        let ops = |i: usize| report.problem_ops.iter().filter(|(k, _)| *k == i).flat_map(|(_, keys)| keys.clone()).collect();
+        let problem = |(i, p): (usize, &String)| GateProblem { kind: report.kind_of(i), text: p.clone(), ops: ops(i) };
+        Self {
+            reason: format!("{head} - {}", report.problems.join("; ")),
+            gate: report.problems.iter().enumerate().map(problem).collect(),
+            ..Self::default()
+        }
+    }
+
+    /// A refusal of the program walk, before a record is built. The one of
+    /// #8206 (a setup reference that gives no frame) keeps its words and is
+    /// also the gate problem that verify gives; each other one has its
+    /// words only.
+    pub(super) fn of_walk(world: &World, why: String) -> Self {
+        let missing = |(key, e): &(String, Entity)| missing_setup_problem(world, key, e).is_some_and(|w| w == why);
+        if !crate::active_program::active(world).iter().any(missing) {
+            return why.into();
+        }
+        let problem = GateProblem { kind: Some(GateProblemKind::MissingSetup), text: why.clone(), ops: Vec::new() };
+        Self { reason: why, gate: vec![problem], ..Self::default() }
     }
 
     /// The reason gives the warnings in groups, because they are longer
@@ -82,6 +131,40 @@ pub fn post_mounts(world: &World, out_path: &Path) -> Result<Vec<PostedMount>, R
 /// [`super::post_per_op`], with the findings of a refusal.
 pub fn post_per_op(world: &World, dir: &Path, program: &str) -> Result<Vec<PostedFile>, Refusal> {
     per_op::per_op_by_setup(world, dir, program, None, per_op::PerOpMode::Write)
+}
+
+type Overrides<'a> = Option<&'a BTreeMap<String, OptionValue>>;
+
+/// [`super::post_mounts_with_script_options`], or with `explicit` its form
+/// for a resolved post, with the findings of a refusal.
+///
+/// # Errors
+/// The refusal of the post; nothing was written.
+pub fn post_mounts_through(
+    world: &World,
+    out_path: &Path,
+    explicit: Option<(&PostRef, &str)>,
+    extra: Overrides<'_>,
+) -> Result<Vec<PostedMount>, Refusal> {
+    mounts::post_mounts_with(world, out_path, true, explicit.map(|(post, cps)| (Some(post), cps)), extra)
+}
+
+/// [`super::post_per_op_with_script_options`], or with `explicit` its form
+/// for a resolved post, with the findings of a refusal.
+///
+/// # Errors
+/// The refusal of the post; nothing was written.
+pub fn post_per_op_through(
+    world: &World,
+    dir: &Path,
+    program: &str,
+    explicit: Option<(&PostRef, &str)>,
+    extra: Overrides<'_>,
+) -> Result<Vec<PostedFile>, Refusal> {
+    match explicit {
+        None => per_op::per_op_by_setup(world, dir, program, extra, per_op::PerOpMode::Write),
+        Some((post, cps)) => per_op::per_op_for_post(world, dir, program, post, cps, extra),
+    }
 }
 
 /// [`super::post_setup_with_script_options`], with the findings of a refusal.

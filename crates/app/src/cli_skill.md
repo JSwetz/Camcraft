@@ -37,6 +37,7 @@ The exit code is the verdict. Read it before you read the output.
 
 - `0`: the job stood. The last answer (JSON) is on stdout.
 - `1`: a verb, a tool or the verify report refused. The reason is on stderr.
+  A refused post also prints `{reason, findings}` as JSON on stdout.
 - `2`: the command line was wrong, or a file could not be read.
 - `3` (`--ui` only): no CamCraft window runs. The CLI never falls back to a
   headless document, so start the app or drop `--ui`.

@@ -36,7 +36,7 @@ struct Descent {
 }
 
 /// A drilled hole ahead: where, how deep it is open at `diameter`, by
-/// which operation, with which drill.
+/// which operation, with which drill, and whether that drill is suppressed.
 struct Drilled {
     x: f64,
     y: f64,
@@ -46,6 +46,7 @@ struct Drilled {
     diameter: f64,
     by: String,
     tool: String,
+    suppressed: bool,
 }
 
 fn same(ax: f64, ay: f64, bx: f64, by: f64) -> bool {
@@ -74,10 +75,15 @@ fn descents(moves: &[Move]) -> Vec<Descent> {
 /// made, in program order, each as the column its tool surely removed
 /// (`rest::credit`, #7441): a piloted counterbore is open to its face.
 fn drilled_ahead(world: &World, name: &str, target: Option<&String>) -> Vec<Drilled> {
+    // #9101: such a hole is drilled at the other copies only.
+    let off = crate::pattern_folder::off_their_place(world, Some(name));
     let mut out: Vec<Drilled> = Vec::new();
     for (n, e) in setup::operation_order(world) {
         if n == name {
             break;
+        }
+        if off.contains(&n) {
+            continue;
         }
         let Some(op) = model::operation_of(world, &e) else {
             continue;
@@ -104,7 +110,16 @@ fn drilled_ahead(world: &World, name: &str, target: Option<&String>) -> Vec<Dril
         };
         let by = model::operation_label(world, &n, &e);
         for d in descents(&path.path.moves) {
-            out.push(Drilled { x: d.x, y: d.y, bottom: d.z + lift, cot, diameter, by: by.clone(), tool: op.tool.clone() });
+            out.push(Drilled {
+                x: d.x,
+                y: d.y,
+                bottom: d.z + lift,
+                cot,
+                diameter,
+                by: by.clone(),
+                tool: op.tool.clone(),
+                suppressed: op.suppressed,
+            });
         }
     }
     out
@@ -118,16 +133,26 @@ fn is_open(h: &Drilled, d: &Descent, tool_d: f64) -> bool {
 }
 
 /// The hole that the entry `d` of a tool of diameter `tool_d` goes down:
-/// the widest one there that takes the tool and is open to the entry's
-/// depth, else the widest one there (the first of equals).
+/// the widest active one there that takes the tool and is open to the
+/// entry's depth, else a suppressed open one, else the widest active one
+/// there, else the widest suppressed one (the first of equals).
 fn hole_of<'a>(holes: &'a [Drilled], d: &Descent, tool_d: f64) -> Option<&'a Drilled> {
-    let widest = |open: bool| {
+    let widest = |active_only: bool, open: bool| {
         holes
             .iter()
-            .filter(|h| same(h.x, h.y, d.x, d.y) && (!open || is_open(h, d, tool_d)))
-            .fold(None::<&Drilled>, |best, h| if best.is_some_and(|b| b.diameter >= h.diameter) { best } else { Some(h) })
+            .filter(|h| {
+                same(h.x, h.y, d.x, d.y)
+                    && (!active_only || !h.suppressed)
+                    && (!open || is_open(h, d, tool_d))
+            })
+            .fold(None::<&Drilled>, |best, h| {
+                if best.is_some_and(|b| b.diameter >= h.diameter) { best } else { Some(h) }
+            })
     };
-    widest(true).or_else(|| widest(false))
+    widest(true, true)
+        .or_else(|| widest(false, true))
+        .or_else(|| widest(true, false))
+        .or_else(|| widest(false, false))
 }
 
 /// The pre-drilled entry lines under one operation row. Silent unless the
@@ -171,8 +196,13 @@ pub(super) fn render_predrilled(
     }
     out.push_str("      PRE-DRILLED ENTRY: drill these holes before this operation runs - the tool plunges down them\n");
     for (i, (d, h)) in entries.iter().enumerate() {
+        let note = if h.suppressed {
+            " - suppressed, not in the program"
+        } else {
+            ""
+        };
         out.push_str(&format!(
-            "      entry {:>2}  X {}  Y {}  to Z {}  hole D {} by {} ({})\n",
+            "      entry {:>2}  X {}  Y {}  to Z {}  hole D {} by {} ({}){note}\n",
             i + 1,
             mm(d.x),
             mm(d.y),
@@ -238,6 +268,28 @@ mod tests {
         assert_eq!(hole_of(&holes, &at(16.0), 5.0).map(|h| h.diameter), Some(6.0), "the pointed hole is not open at the tip");
         assert_eq!(hole_of(&holes, &at(17.0), 5.0).map(|h| h.diameter), Some(6.0), "nor inside its cone");
         assert_eq!(hole_of(&holes, &at(17.6), 5.0).map(|h| h.diameter), Some(8.0), "open above the cone");
+    }
+
+    /// #9101: with copy 1 of its pattern folder off, the hole is drilled at the other copies only.
+    #[test]
+    fn a_hole_of_the_other_copies_is_not_on_the_sheet() {
+        use crate::commands::{CreatePatternFolder, SetPatternInstanceEnabled};
+        use crate::schema::{PatternKind, PatternOrder};
+        let world = crate::world::new_world();
+        let mut h = History::default();
+        h.execute(&world, ImportModel::from_mesh("Part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 2.0))));
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, Location::default()).expect("stock"));
+        let drill = catalog().into_iter().find(|(n, _)| *n == "DR-0800").map(|(_, t)| t).expect("catalog drill");
+        h.execute(&world, AddTool::new(&world, "D8", drill).expect("tool"));
+        h.execute(&world, CreateOperation::new(&world, "A", "D8", SrcRef::Entity("Part".into()), drill_op(4.0, 16.0)).expect("create"));
+        h.execute(&world, GenerateOperation::new(&world, "A").expect("generate"));
+        let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 100.0 };
+        let folder = CreatePatternFolder::new(&world, &row, PatternOrder::ByTool, &["A".to_owned()]).expect("folder");
+        let key = folder.name().to_owned();
+        h.execute(&world, folder);
+        assert_eq!(drilled_ahead(&world, "NEXT", None).len(), 1, "each copy on");
+        h.execute(&world, SetPatternInstanceEnabled::new(&world, &key, 1, false).expect("copy 1"));
+        assert_eq!(drilled_ahead(&world, "NEXT", None).len(), 0, "copy 1 off");
     }
 
     #[test]

@@ -18,6 +18,7 @@ pub(crate) mod deep_peck; // #4095
 mod bore_strategy;
 mod spot_to; // #897
 pub(super) mod summary;
+pub(super) mod says;
 use axial::axial_hole_rows;
 pub(crate) use bore_strategy::HELICAL_ENTRY_REFUSED;
 use bore_strategy::{bore_strategy_rows, HELICAL_ENTRY_HINT};
@@ -27,6 +28,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     let _ = (u, tab, op_ctx);
     #[allow(unused_variables)]
     let (side_note, auto_note, cycle_note, engrave) = (cx.side_note, cx.auto_note, cx.cycle_note, cx.engrave);
+    let kind = params.kind();
     match params {
         OpParams::Drill {
             clearance_z,
@@ -91,7 +93,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 group(ui, LEVELS, None, |ui| {
                     retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "drill.retract");
                     hole_floor(ui, world, op_ctx.as_deref(), bottom_z, top_z, "drill.bottom");
-                    break_through_row(ui, u, break_through, &drill_default(u));
+                    break_through_row(ui, u, kind, break_through, &drill_default(u));
                     let lathe = setup_mount::kind_of_setup(world, op_ctx.as_deref()) == Kind::Lathe && cross.is_empty();
                     let idle = break_through_from_idle(lathe, bottom_z.is_some(), holes, cross, cycle, cx.tool);
                     break_through_from_row(ui, break_through_from, idle);
@@ -108,15 +110,13 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 if let Some(note) = &cycle_note {
                     consequence(ui, note);
                 }
-                // #897: a spot cycle never pecks, so it shows no peck row.
-                if !matches!(cycle, camcraft_app::drilling::CycleChoice::Spot | camcraft_app::drilling::CycleChoice::SpotTo { .. }) { auto_value(ui, "Peck depth", "Auto", peck, "by the cycle", PECK_SEED, |ui, v| num(ui, u, v)); hint(ui, peck_hint(cycle)); }
+                says::peck_row(ui, u, cycle, peck);
                 prop_row(ui, "Dwell at bottom", |ui| num_unit(ui, dwell, "s"));
                 hint(ui, "seconds held at the bottom; honored on the cycles that dwell");
-                deep_peck::rows(ui, u, cycle, deep_peck);
+                deep_peck::rows(ui, u, kind, cycle, deep_peck);
             }
             if tab == SEC_FEEDS {
-                prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
-                prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
+                says::feed_row(ui, u, cx.tap, feed, plunge_feed);
             }
         }
         // The standalone boring ride (M2.4 C): the drill's hole-list
@@ -184,7 +184,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 group(ui, LEVELS, None, |ui| {
                     retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "bore.retract");
                     hole_floor(ui, world, op_ctx.as_deref(), bottom_z, top_z, "bore.bottom");
-                    break_through_row(ui, u, break_through, &drill_default(u));
+                    break_through_row(ui, u, kind, break_through, &drill_default(u));
                     if helical {
                         prop_row_hint(ui, "Helix pitch", "Z per turn of the helix", |ui| num(ui, u, stepdown));
                     } else {
@@ -250,7 +250,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "thread.retract");
                     hole_floor(ui, world, op_ctx.as_deref(), bottom_z, top_z, "thread.bottom");
                     if !*external {
-                        break_through_row(ui, u, break_through, "one pitch");
+                        break_through_row(ui, u, kind, break_through, super::thread_page::exit_default(passes.starts));
                     }
                 });
             }
@@ -283,8 +283,8 @@ fn drill_default(u: Unit) -> String {
 /// #1557: how far past a through hole's floor the cut runs - the kind's
 /// default until stated; generation says it and refuses it below an
 /// unmodelled stock bottom.
-fn break_through_row(ui: &mut Ui, u: Unit, v: &mut Option<f64>, default: &str) {
-    auto_opt(ui, "Break-through", "Default", v, default, camcraft_app::drilling::THROUGH_CLEAR, |ui, x| num(ui, u, x));
+fn break_through_row(ui: &mut Ui, u: Unit, kind: OpType, v: &mut Option<f64>, default: &str) {
+    auto_opt(ui, "Break-through", "Default", v, default, auto_seed(kind, AutoField::BreakThrough, SeedInputs::new()), |ui, x| num(ui, u, x));
     hint(ui, "how far a through hole runs past the part bottom; checked against the stock bottom");
 }
 

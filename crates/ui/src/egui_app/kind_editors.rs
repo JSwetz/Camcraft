@@ -113,7 +113,7 @@ pub(super) fn roughing2d_pane(
         if let Some((m, t)) = troch
             && *m == camcraft_app::machining2d::AdaptiveMethod::Trochoidal
         {
-            auto_opt(ui, "Return feed", "Cutting feed", &mut t.return_feed, "the cutting feed", *feed, |ui, v| {
+            auto_opt(ui, "Return feed", "Cutting feed", &mut t.return_feed, "the cutting feed", auto_seed(OpType::Adaptive2D, AutoField::ReturnFeed, SeedInputs::new().feed(*feed)), |ui, v| {
                 num_feed(ui, u, v)
             });
         }
@@ -127,7 +127,7 @@ fn adaptive_troch_passes(ui: &mut Ui, u: Unit, t: &mut camcraft_app::machining2d
     use camcraft_app::machining2d::{DEFAULT_MICROLIFT, TrochoidReturn};
     prop_row(ui, "Max engagement", |ui| num_unit(ui, &mut t.max_engagement, "deg"));
     hint(ui, "most cutter contact allowed on a loop; the forward step tightens to hold it");
-    auto_opt(ui, "Loop width", "All the room", &mut t.loop_width, "medial room", 2.0, |ui, v| num(ui, u, v));
+    auto_opt(ui, "Loop width", "All the room", &mut t.loop_width, "medial room", auto_seed(OpType::Adaptive2D, AutoField::LoopWidth, SeedInputs::new()), |ui, v| num(ui, u, v));
     hint(ui, "band the loop centres sweep along the medial line");
     let before = match t.ret {
         None => 0,
@@ -281,6 +281,7 @@ pub(super) fn shank_avoid_editor(ui: &mut Ui, shank_avoid: &mut bool) {
 #[allow(clippy::too_many_arguments)] // flat panel args, same shape as `cell`
 pub(super) fn swarf_editor(
     ui: &mut Ui,
+    kind: OpType,
     world: &flecs_ecs::prelude::World,
     setup: Option<&str>,
     u: Unit,
@@ -310,7 +311,7 @@ pub(super) fn swarf_editor(
         });
     }
     if tab == SEC_PASSES {
-        auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", (24.0 * tolerance.max(1e-9)).sqrt(), |ui, s| {
+        auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", auto_seed(kind, AutoField::Stepover, SeedInputs::new().tolerance(*tolerance)), |ui, s| {
             num(ui, u, s)
         });
         hint(ui, "Auto: from cusp height and tool by the scallop law, across the ruling. Stated: spacing ACROSS the ruling; along it the lines never part - the surface's own direction spaces them");
@@ -328,7 +329,7 @@ pub(super) fn swarf_editor(
         axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
         prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
         hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Lines are spaced from it, so the cusp along the flank is about the cusp height (a little more at a coarse cusp height)");
-        auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", *tolerance * 0.25, |ui, c| num(ui, u, c));
+        auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", auto_seed(kind, AutoField::ChordTolerance, SeedInputs::new().tolerance(*tolerance)), |ui, c| num(ui, u, c));
         hint(ui, "chord fit: the allowed chord error when fitted lines and arcs follow the model. Auto: a quarter of the cusp height, what every program posted before this field existed");
     }
     if tab == SEC_FEEDS {
@@ -346,6 +347,7 @@ pub(super) fn swarf_editor(
 #[allow(clippy::too_many_arguments)] // flat panel args, same shape as `swarf_editor`
 pub(super) fn rotary_editor(
     ui: &mut Ui,
+    kind: OpType,
     u: Unit,
     tab: usize,
     tolerance: &mut f64,
@@ -364,7 +366,7 @@ pub(super) fn rotary_editor(
         // trio it stands in for.
         rotary_stated_axis_editor(ui, stated_axis);
         if let Some(stepover) = stepover {
-            auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", (24.0 * tolerance.max(1e-9)).sqrt(), |ui, s| {
+            auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", auto_seed(kind, AutoField::Stepover, SeedInputs::new().tolerance(*tolerance)), |ui, s| {
                 num(ui, u, s)
             });
             hint(ui, "Auto: from cusp height and tool by the scallop law, around the turn. Stated: spacing AROUND the turn; along the axis the lines never part - the cylinder's own direction spaces them");
@@ -372,7 +374,7 @@ pub(super) fn rotary_editor(
         rotary_axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
         prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
         hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Stations and lines follow from it, so the cusp under the ball is about the cusp height (a little more at a coarse cusp height)");
-        auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", *tolerance * 0.25, |ui, c| num(ui, u, c));
+        auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", auto_seed(kind, AutoField::ChordTolerance, SeedInputs::new().tolerance(*tolerance)), |ui, c| num(ui, u, c));
         hint(ui, "chord fit: the allowed chord error when fitted lines and arcs follow the model. Auto: a quarter of the cusp height, what every program posted before this field existed");
     }
     if tab == SEC_FEEDS {

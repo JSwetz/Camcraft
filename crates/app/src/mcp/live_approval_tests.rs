@@ -285,5 +285,30 @@ fn only_the_approved_call_writes_its_file() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn a_grant_is_refused_when_the_resolved_target_changes_after_approval() {
+    let dir_a = std::env::temp_dir().join(format!("camcraft-8343-a-{}", std::process::id()));
+    let dir_b = std::env::temp_dir().join(format!("camcraft-8343-b-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir_a);
+    let _ = std::fs::remove_dir_all(&dir_b);
+    std::fs::create_dir_all(&dir_a).expect("dir_a");
+    std::fs::create_dir_all(&dir_b).expect("dir_b");
+    let mut a = LiveApproval::default();
+    let now = Instant::now();
+    let call = line(1, "save_project", &save("out.camproj"));
+    let win_a = Window { document: None, base: Some(&dir_a), can_ask: true };
+    let win_b = Window { document: None, base: Some(&dir_b), can_ask: true };
+    let pending = text(a.gate(&call, &win_a, now));
+    assert!(pending.contains("approval pending"), "{pending}");
+    assert!(click(&mut a, None, now));
+    // Same raw path text, different resolved target: must refuse and consume grant.
+    let refused = text(a.gate(&call, &win_b, now));
+    assert!(refused.contains("resolved target path changed"), "{refused}");
+    let again = text(a.gate(&call, &win_a, now));
+    assert!(again.contains("approval pending"), "grant must have been consumed: {again}");
+    let _ = std::fs::remove_dir_all(&dir_a);
+    let _ = std::fs::remove_dir_all(&dir_b);
+}
+
 #[path = "live_approval_paths_tests.rs"]
 mod paths;

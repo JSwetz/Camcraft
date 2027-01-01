@@ -378,3 +378,7 @@ mod one_line_names;
 // #6896 (review of PR #7333): a named post keeps the per-run options.
 #[path = "posting/run_post_options.rs"]
 mod run_post_options;
+
+// #8435: deferred record-stream construction parity tests.
+#[path = "posting/post_peak_memory.rs"]
+mod post_peak_memory;

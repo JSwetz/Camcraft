@@ -16,7 +16,7 @@ pub(super) fn applies(params: &OpParams) -> bool {
 }
 
 /// Write the #7442 salt into `h` where [`applies`] holds.
-pub(super) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
+pub(in crate::operation) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if applies(params) && !skip_salt() {
         h.write(b"chamfer-entry-retract-plane-7442");
     }

@@ -239,7 +239,8 @@ fn a_slot_whose_chain_pick_set_its_numbers_does_not_follow() {
         Some(reversed(&block(50.0), None)),
     );
     assert_eq!(src_of(&world, OP), vec![on_part(front)], "the pick stays");
-    assert!(review_of(&world, OP).is_empty());
+    // #8811: the numbers are places on the old shape, so they ask.
+    assert_eq!(review_of(&world, OP), [camcraft_app::commands::turn_places::VERSION]);
     assert_eq!(report.lost.len(), 1);
     let why = report.lost[0].why.as_deref().unwrap_or("");
     assert!(why.contains("set the operation's numbers"), "{why}");

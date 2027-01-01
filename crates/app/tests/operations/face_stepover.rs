@@ -21,7 +21,7 @@ use camcraft_app::{model, posting};
 use flecs_ecs::prelude::World;
 
 /// The seeded Face (stepover 3 mm) with Cut Z at the part top.
-fn face(step: Option<f64>) -> OpParams {
+pub(super) fn face(step: Option<f64>) -> OpParams {
     let mut p = seed_params(OpType::Face.ordinal());
     if let OpParams::Face { stepover, cut_z, clearance_z, .. } = &mut p {
         *cut_z = Height::fixed(10.0);
@@ -42,7 +42,7 @@ fn job(tool: Tool, params: OpParams) -> (World, History) {
     (world, h)
 }
 
-fn mill(name: &str) -> Tool {
+pub(super) fn mill(name: &str) -> Tool {
     catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog")
 }
 
@@ -82,7 +82,7 @@ fn the_default_stepover_still_faces_with_a_3_mm_and_a_6_mm_tool() {
 
 /// A 200 x 160 x 20 stock about the origin and one built-in indexable mill,
 /// faced `depth` deep in one level.
-fn indexable_job(body: &str, insert: &str, step: f64, depth: f64, wall: Option<Mesh>) -> (World, History) {
+pub(super) fn indexable_job(body: &str, insert: &str, step: f64, depth: f64, wall: Option<Mesh>) -> (World, History) {
     let part = |id: &str| builtins().into_iter().find(|c| c.component.id() == id).expect("built-in component");
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
@@ -101,7 +101,7 @@ fn indexable_job(body: &str, insert: &str, step: f64, depth: f64, wall: Option<M
     (world, h)
 }
 
-const FACE_MILL: [&str; 2] = ["builtin:body:face-mill-50-se1204", "builtin:insert:SEHT120408"];
+pub(super) const FACE_MILL: [&str; 2] = ["builtin:body:face-mill-50-se1204", "builtin:insert:SEHT120408"];
 const HIGH_FEED: [&str; 2] = ["builtin:body:high-feed-32-wnmu0604", "builtin:insert:WNMU060408"];
 
 /// The Y of each cutting row of the cached path of `F`, low to high, and the path.

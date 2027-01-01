@@ -106,7 +106,8 @@ pub(super) fn cells(ui: &mut Ui, row: &mut CuttingRow, diameter: f64, flutes: Op
 pub(crate) fn field(ui: &mut Ui, mut v: f64, suffix: &str, prec: usize, speed: f64, refusal: Option<&str>, name: &str, line: &str) -> Option<f64> {
     use crate::egui_app::fields::numeric::{Field, add};
     // #5038: the seam's commit policy - focus without typing writes nothing.
-    let field = Field { suffix, decimals: Some(prec), ..Field::new(speed) };
+    let size = crate::egui_app::layout::number_size(ui, 0.0);
+    let field = Field { suffix, decimals: Some(prec), size, ..Field::new(speed) };
     let r = ui.add_enabled_ui(refusal.is_none(), |ui| add(ui, &mut v, 0.0..=f64::MAX, field)).inner;
     let r = named(r, name);
     let r = match refusal {

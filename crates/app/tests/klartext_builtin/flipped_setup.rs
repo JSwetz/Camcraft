@@ -113,6 +113,23 @@ fn a_flipped_second_setup_posts_to_klartext_as_its_own_program() {
     assert_eq!(words(nc).len(), words(&upright[1]).len(), "one note more, nothing else");
 }
 
+/// Setup2 turned a quarter and turned back, then flipped over X two times,
+/// posts without the clamp note: its part is not turned.
+#[test]
+fn a_setup_turned_and_turned_back_posts_without_the_clamp_note() {
+    let upright = programs(&two_setups(false), "never");
+    let world = two_setups(false);
+    let mut h = History::default();
+    for deg in [[0.0, 0.0, 90.0], [0.0, 0.0, -90.0], [180.0, 0.0, 0.0], [180.0, 0.0, 0.0]] {
+        let turn = AlignPartToSetup::turn_by(&world, "Setup2", deg, camcraft_app::setup_turn::TurnPivot::PartCentre);
+        h.execute(&world, turn.expect("turn"));
+    }
+    h.execute(&world, GenerateOperation::new(&world, "Face2").expect("generate"));
+    let back = programs(&world, "back");
+    assert!(!back[1].contains(NOTE), "{}", back[1]);
+    assert_eq!(back.len(), upright.len());
+}
+
 /// #7053: Back stays active and alone owns One file per setup. Top keeps
 /// the document's pause. The two files still post, each with its preset.
 #[test]

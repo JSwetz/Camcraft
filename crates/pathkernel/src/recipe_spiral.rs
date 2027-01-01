@@ -16,7 +16,7 @@ use carry::Carry;
 use crate::boundary::{BoundaryField, FieldInput, boundary_field};
 use crate::entry::{Entry, EntryChoice, EntryKind, EntryPlanner, EntryStage, Seed, seed};
 use crate::finish::{Finish, FinishInput, LEAD_OUT_SWEEP, LeadIn, LeadOut, finish};
-use crate::fit::{FitArc, fit_round};
+use crate::fit::{FitArc, FitPart, fit_lap, fit_round};
 use crate::guide::spiral::{MorphSpiral, SpiralInput, spiral_guide};
 use crate::guide::{Curve, Family, STEP_ABOVE_DIAMETER};
 use crate::load::{LimitInput, LimitReading, StockRead, load_limit};
@@ -88,6 +88,23 @@ pub struct LapArcs {
     pub lead_out: Vec<FitArc>,
 }
 
+/// The fit of one finish lap of the spiral (#7800): the arcs of its lead in
+/// and lead out, and the parts of the lap, an arc where the wall proves
+/// round and a line where it is straight (`fit_lap`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LapParts {
+    pub lead_in: Vec<FitArc>,
+    pub lap: Vec<FitPart>,
+    pub lead_out: Vec<FitArc>,
+}
+
+impl From<LapArcs> for LapParts {
+    /// A lap of arcs only, each arc one part.
+    fn from(a: LapArcs) -> Self {
+        Self { lead_in: a.lead_in, lap: a.lap.into_iter().map(FitPart::Arc).collect(), lead_out: a.lead_out }
+    }
+}
+
 /// The plan of the recipe: the output of each stage, in the order of the chain.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpiralPlan {
@@ -97,8 +114,8 @@ pub struct SpiralPlan {
     pub entry: Entry,
     pub load: LimitReading,
     pub finish: Finish,
-    /// The arcs of each finish lap, in the order of the laps.
-    pub arcs: Vec<LapArcs>,
+    /// The fit of each finish lap, in the order of the laps.
+    pub arcs: Vec<LapParts>,
 }
 
 /// The recipe of 2D Adaptive (Spiral): pure in its inputs. Each input is
@@ -137,18 +154,25 @@ pub fn spiral_recipe(rc: &SpiralRecipe<'_>) -> Result<Verdict<SpiralPlan>, Recip
     let flat = |pts: &[Point2]| pts.iter().map(|q| (*q, 0.0)).collect::<Vec<_>>();
     let mut arcs = Vec::with_capacity(fin.laps.len());
     for (k, lap) in fin.laps.iter().enumerate() {
-        let mut fit = |run: &[(Point2, f64)], what: &str| {
-            fit_round(run)
-                .map_err(RecipeRefusal::from)
-                .and_then(|v| c.take(Stage::Fit, v))
-                .map_err(|e| e.of(&format!("the fit of {what} of finish lap {}", k + 1)))
-        };
-        let lead_in = fit(&flat(lap.lead_in()), "the lead in")?;
-        let round = fit(&flat(lap.lap()), "the lap")?;
-        let lead_out = fit(lap.lead_out(), "the lead out")?;
-        arcs.push(LapArcs { lead_in, lap: round, lead_out });
+        let lead_in = fit_run(&mut c, &flat(lap.lead_in()), "the lead in", k, fit_round)?;
+        // #7800: the lap of a straight wall is line parts, each exact to the
+        // region polyline; a round lap gives the arcs of `fit_round`.
+        let parts = fit_run(&mut c, &flat(lap.lap()), "the lap", k, fit_lap)?;
+        let lead_out = fit_run(&mut c, lap.lead_out(), "the lead out", k, fit_round)?;
+        arcs.push(LapParts { lead_in, lap: parts, lead_out });
     }
     c.close(SpiralPlan { seed: s, field, spiral, entry, load, finish: fin, arcs })
+}
+
+/// A fit of the fit stage: `fit_round` or `fit_lap`.
+type RunFit<T> = fn(&[(Point2, f64)]) -> Result<Verdict<T>, Refusal>;
+
+/// One fit of one run of finish lap `k`, carried; a refusal names the run.
+fn fit_run<T>(c: &mut Carry, run: &[(Point2, f64)], what: &str, k: usize, fit: RunFit<T>) -> Result<T, RecipeRefusal> {
+    fit(run)
+        .map_err(RecipeRefusal::from)
+        .and_then(|v| c.take(Stage::Fit, v))
+        .map_err(|e| e.of(&format!("the fit of {what} of finish lap {}", k + 1)))
 }
 
 /// The first cut as the entry stage reads it: from the spiral start, along

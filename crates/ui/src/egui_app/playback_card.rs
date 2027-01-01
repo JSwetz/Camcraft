@@ -245,8 +245,12 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
     ui.scope_builder(UiBuilder::new().max_rect(place).layout(Layout::top_down(Align::Min)), |ui| {
         ui.add(egui::Label::new(RichText::new(text).size(pal.font_row).color(pal.text)).truncate());
         if !readout.is_empty() {
-            // The whole line is the hover, so a narrow card loses nothing.
-            let r = ui.add(egui::Label::new(RichText::new(readout.as_str()).size(pal.font_row).color(pal.text_dim)).truncate());
+            // The whole line is the hover, so a narrow card loses nothing;
+            // the card drops the least needed words first, never the verdict.
+            let font = FontId::proportional(pal.font_row);
+            let room = ui.available_width();
+            let shown = crate::sim_readout::fit_line(&readout, |l| ui.painter().layout_no_wrap(l.to_owned(), font.clone(), pal.text_dim).size().x <= room);
+            let r = ui.add(egui::Label::new(RichText::new(shown).size(pal.font_row).color(pal.text_dim)).truncate());
             r.on_hover_ui(|ui| {
                 ui.label(readout.as_str());
                 if fixture.is_some() {

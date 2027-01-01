@@ -41,7 +41,7 @@ fn the_default_set_is_the_view_and_orientation_controls() {
     assert_eq!(bar::items(&state), DEFAULT.to_vec());
     assert_eq!(
         DEFAULT,
-        [Nav::Front, Nav::Top, Nav::Right, Nav::Iso, Nav::Orbit, Nav::Pan, Nav::Zoom, Nav::Frame]
+        [Nav::Front, Nav::Top, Nav::Right, Nav::Iso, Nav::Orbit, Nav::Pan, Nav::Zoom, Nav::Frame, Nav::Paths]
     );
     for job in [Nav::Generate, Nav::Simulate, Nav::Post] {
         assert!(!DEFAULT.contains(&job), "{job:?}: job commands come after, only if the person adds them");
@@ -109,11 +109,11 @@ fn the_choice_survives_a_restart() {
     bar::remove(&mut state, Nav::Front);
     bar::add(&mut state, Nav::Generate);
     bar::shift(&mut state, Nav::Generate, -1);
-    let want = vec![Nav::Top, Nav::Right, Nav::Iso, Nav::Orbit, Nav::Pan, Nav::Zoom, Nav::Generate, Nav::Frame];
+    let want = vec![Nav::Top, Nav::Right, Nav::Iso, Nav::Orbit, Nav::Pan, Nav::Zoom, Nav::Frame, Nav::Generate, Nav::Paths];
     assert_eq!(bar::items(&state), want);
     assert!(!bar::is_default(&state));
     let (saved, _) = prefs::load(&store);
-    assert_eq!(saved.viewport_toolbar.as_ref().map(Vec::len), Some(8), "written at the edit");
+    assert_eq!(saved.viewport_toolbar.as_ref().map(Vec::len), Some(9), "written at the edit");
     assert!(!state.history.is_dirty(), "a preference is not an unsaved change");
 
     let mut restarted = State::new();

@@ -47,7 +47,7 @@ impl StockSolid {
 
     /// The XY area of the stock that stands above `z`, grown by the pad.
     /// `None` when the solid cannot be sectioned there.
-    fn above(&self, z: f64) -> Option<Region> {
+    pub(super) fn above(&self, z: f64) -> Option<Region> {
         let r = material_overhead(&self.facets, z).ok()?;
         if r.is_empty() {
             return Some(r);

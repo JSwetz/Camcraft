@@ -28,7 +28,7 @@ pub(super) fn applies_pose(params: &OpParams) -> bool {
 
 /// Write the #7342 salts into `h` where [`applies`] and
 /// [`applies_pose`] hold.
-pub(super) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
+pub(in crate::operation) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if skip_salt() {
         return;
     }

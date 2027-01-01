@@ -17,6 +17,7 @@ use std::ops::Range;
 
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Triangle;
+use crate::machining2d::GenError;
 
 #[path = "contour_exterior.rs"]
 mod exterior;
@@ -24,6 +25,8 @@ mod exterior;
 mod law;
 #[path = "contour_depth_planes.rs"]
 mod planes;
+#[path = "contour_depth_spans.rs"]
+mod spans;
 #[path = "contour_section_index.rs"]
 mod section_index;
 #[path = "contour_shadow.rs"]
@@ -32,8 +35,14 @@ mod shadow;
 #[path = "contour_depth_budget_tests.rs"]
 mod budget_tests;
 #[cfg(test)]
+#[path = "contour_depth_cancel_tests.rs"]
+mod cancel_tests;
+#[cfg(test)]
 #[path = "contour_depth_identity_tests.rs"]
 mod identity_tests;
+#[cfg(test)]
+#[path = "contour_depth_touching_tests.rs"]
+mod touching_tests;
 pub(super) use exterior::ladder_picked;
 pub(super) use law::{check_band_unread, picked_law, unread_error};
 pub(in crate::machining2d) use planes::Scope as PlaneScope;
@@ -196,6 +205,10 @@ fn legal_at(
 /// `top` is Top Z (#2004: never a level): a ring whose first level is under
 /// its floor searches its floor up to `top`, so a blind feature shallower
 /// than one stepdown is cut at its floor, never dropped.
+///
+/// Refuses only with `GenError::Cancelled` (#8556): each level and each
+/// floor candidate is a cancel point. An unreadable plane is not an error
+/// here: it stops its ring and is named in `unread`.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn ladder(
     rings: &[Vec<Point2>],
@@ -206,7 +219,7 @@ pub(super) fn ladder(
     r: f64,
     leave: f64,
     notes: &mut Vec<String>,
-) -> Ladder {
+) -> Result<Ladder, GenError> {
     // A whole-model ring clear of the part's XY hull still reads its planes (an unreadable
     // plane refuses, #3518), but needs no clearance test at them (#6534).
     ladder_in(rings, facets, bodies, zs, top, r, leave, notes, exterior::bound(facets), true)
@@ -224,7 +237,7 @@ fn ladder_in(
     notes: &mut Vec<String>,
     hull: Option<Region>,
     whole: bool,
-) -> Ladder {
+) -> Result<Ladder, GenError> {
     let need = r + leave - LEGAL_SLACK;
     let heights = vertex_heights(facets);
     let mut sec = Sections::new(facets, bodies);
@@ -245,6 +258,7 @@ fn ladder_in(
         let mut above = f64::INFINITY;
         let mut why = None;
         for (k, &z_bad) in zs.iter().enumerate() {
+            crate::cancel::check_inner()?; // #8556
             let stop = legal_at(&mut sec, &pts, &heights, z_bad, above, leave, need, proven);
             if matches!(stop, Ok(true)) {
                 mine.push(z_bad);
@@ -252,32 +266,13 @@ fn ladder_in(
                 continue;
             }
 
-            // After a material stop, walk down from the last legal level
-            // (or Top Z, which is not itself a level) to find the floor.
-            let floor = stop.and_then(|_| {
-                let ceiling = if !mine.is_empty() {
-                    above
-                } else if top.is_finite()
-                    && top > z_bad + SAME_LEVEL
-                    && legal_at(&mut sec, &pts, &heights, top, f64::INFINITY, leave, need, proven)?
-                {
-                    top
-                } else {
-                    return Ok(None);
-                };
-                let mut floor = None;
-                for &v in heights.iter().rev() {
-                    let c = v + leave;
-                    if c >= ceiling - SAME_LEVEL || c <= z_bad + SAME_LEVEL {
-                        continue;
-                    }
-                    if !legal_at(&mut sec, &pts, &heights, c, ceiling, leave, need, proven)? {
-                        break;
-                    }
-                    floor = Some(c);
+            let floor = match stop {
+                Err(reason) => Err(reason),
+                Ok(_) => {
+                    let ceiling = (!mine.is_empty()).then_some(above);
+                    floor_search(&mut sec, &pts, &heights, ceiling, z_bad, top, leave, need, proven)?
                 }
-                Ok(floor)
-            });
+            };
 
             let skipped: Vec<String> = zs[k..].iter().map(|z| format!("{z:.3}")).collect();
             let at = ring.first().copied().unwrap_or(Point2::new(0.0, 0.0));
@@ -316,5 +311,52 @@ fn ladder_in(
     let mut all: Vec<f64> = per_ring.iter().flatten().copied().collect();
     all.sort_by(|a, b| b.total_cmp(a));
     all.dedup_by(|a, b| a.to_bits() == b.to_bits());
-    Ladder { zs: all, per_ring, unread }
+    // A cancel during the last plane read is not followed by a check in the loops.
+    crate::cancel::check_inner()?;
+    Ok(Ladder { zs: all, per_ring, unread })
+}
+
+/// After a material stop at `z_bad`, walk down from `ceiling` (the last
+/// legal level), or from Top Z (not itself a level) when the ring walked
+/// none, to find the floor. The outer error is a cancel (#8556: one check
+/// per plane tried, so a long search on a dense mesh stops); the inner one
+/// names a plane the part cannot be sectioned at.
+#[allow(clippy::too_many_arguments)]
+fn floor_search(
+    sec: &mut Sections,
+    pts: &[Point2],
+    heights: &[f64],
+    ceiling: Option<f64>,
+    z_bad: f64,
+    top: f64,
+    leave: f64,
+    need: f64,
+    proven: bool,
+) -> Result<Result<Option<f64>, String>, GenError> {
+    let ceiling = match ceiling {
+        Some(c) => c,
+        None if top.is_finite() && top > z_bad + SAME_LEVEL => {
+            crate::cancel::check_inner()?; // the Top Z read is a plane tried too
+            match legal_at(sec, pts, heights, top, f64::INFINITY, leave, need, proven) {
+                Ok(true) => top,
+                Ok(false) => return Ok(Ok(None)),
+                Err(reason) => return Ok(Err(reason)),
+            }
+        }
+        None => return Ok(Ok(None)),
+    };
+    let mut floor = None;
+    for &v in heights.iter().rev() {
+        let c = v + leave;
+        if c >= ceiling - SAME_LEVEL || c <= z_bad + SAME_LEVEL {
+            continue;
+        }
+        crate::cancel::check_inner()?;
+        match legal_at(sec, pts, heights, c, ceiling, leave, need, proven) {
+            Ok(true) => floor = Some(c),
+            Ok(false) => break,
+            Err(reason) => return Ok(Err(reason)),
+        }
+    }
+    Ok(Ok(floor))
 }

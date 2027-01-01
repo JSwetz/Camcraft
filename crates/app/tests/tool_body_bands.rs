@@ -10,8 +10,9 @@ use camcraft_app::cl::{Move, MoveKind, Toolpath};
 use camcraft_app::geo2d::{Loop, Point2, Region};
 use camcraft_app::geometry::Point3;
 use camcraft_app::spun::{SpunPoint, SpunProfile};
+use camcraft_app::stock_sim::{Columns, Dexel, Stock};
 use camcraft_app::tool_body;
-use camcraft_app::verify::{verify, BodyBands, Cutter, Mode, ToolGeom, VerifyContext, Warning};
+use camcraft_app::verify::{verify, verify_bodies_with_prior, BodyBands, Cutter, Mode, ToolGeom, VerifyContext, Warning};
 use camcraft_tools::holder_profile::{HolderBand, HolderStack};
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
@@ -52,7 +53,13 @@ fn plunge_beside_island(gap: f64, tip_z: f64, g: &ToolGeom, cutter: Option<Cutte
         Move::new(MoveKind::Rapid, Point3::new(-20.0, -20.0, 5.0), Point3::new(x, 50.0, 5.0), None),
         Move::new(MoveKind::Plunge, Point3::new(x, 50.0, 5.0), Point3::new(x, 50.0, tip_z), Some(80.0)),
     ]);
-    reach_warnings(verify(&t, &cx(&region, &stock, g, cutter)))
+    // A program ahead cut the ground round the island (#9000: in the raw plate
+    // a wide band under the top stands in open stock, whatever the gap).
+    let mut dex = Stock::Column(Dexel::block(0.0, 0.0, 100.0, 100.0, 0.0, 0.5).expect("grid"));
+    let island = |c: Point2| (40.0..=60.0).contains(&c.x) && (40.0..=60.0).contains(&c.y);
+    dex.set_tops(|_, c, _| if island(c) { 0.0 } else { -60.0 }).expect("a column stock");
+    let Stock::Column(dex) = dex else { panic!("a column stock") };
+    reach_warnings(verify_bodies_with_prior(&t, &cx(&region, &stock, g, cutter), &[], || Some(Columns::of_grid(&dex)), 1e-6))
 }
 
 // ---- contiguity is checked, not assumed -----------------------------

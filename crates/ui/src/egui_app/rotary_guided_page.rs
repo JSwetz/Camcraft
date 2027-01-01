@@ -24,6 +24,7 @@ const STEPDOWN_NEEDS: &str =
 
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
+    let kind = params.kind();
     let OpParams::RotaryGuided {
         tolerance,
         stepover,
@@ -59,8 +60,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         let r = super::off_tip::Rows { lead: lead_deg, lag: lag_deg, max_tilt: None, shift: lateral_shift };
         super::off_tip::rows(ui, u, "rg_offtip", r, Some(super::off_tip::GUIDED_NO_TILT));
         super::rotary_page::leave_row(ui, u, stock_to_leave);
-        super::rotary_page::stepdown_rows(ui, u, stepdown, max_passes, STEPDOWN_NEEDS);
-        auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", (24.0 * tolerance.max(1e-9)).sqrt(), |ui, s| {
+        super::rotary_page::stepdown_rows(ui, u, kind, stepdown, max_passes, STEPDOWN_NEEDS);
+        auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", auto_seed(kind, AutoField::Stepover, SeedInputs::new().tolerance(*tolerance)), |ui, s| {
             num(ui, u, s)
         });
         hint(ui, "Auto: from cusp height and tool by the scallop law. Stated: the largest distance between neighbouring passes' ball centres, at every station; the passes are spaced unevenly");

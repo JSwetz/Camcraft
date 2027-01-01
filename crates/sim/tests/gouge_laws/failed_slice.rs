@@ -49,7 +49,8 @@ fn shank_tool() -> ToolGeom {
     ToolGeom {
         radius: 3.0,
         nose_radius: 0.0,
-        flute_len: 5.0,
+        // The shank ends at the stock top on the Z 4 pass (#9000).
+        flute_len: 6.0,
         shank_radius: 5.0,
         shank_len: 20.0,
         holder_radius: 15.0,

@@ -10,12 +10,47 @@ use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 use rayon::prelude::*;
 
-use super::{Kept, TOL, Uncut};
+use super::{ALL, Held, Kept, Plan, Range, TOL, Uncut};
 use crate::fixture_carried::MESH_VISIT_BUDGET;
+use crate::geo2d::Point2;
+use crate::geometry::Point3;
 use crate::stock_sim::Body;
 use crate::{model, setup_align};
 
 type Spans = Vec<(f64, f64)>;
+
+impl Held {
+    /// How much height of the material within `z` stands outside the range `side`
+    /// across `plan`, on the lines within `along`.
+    pub(crate) fn height_outside(&self, plan: &Plan, z: Range, along: Range, side: Range) -> f64 {
+        let mut most = 0.0_f64;
+        self.over(plan, (along, ALL), |x, y, spans| {
+            let c = plan.local(x, y).1;
+            if c < side.0 || c > side.1 {
+                most = spans.iter().map(|s| s.1.min(z.1) - s.0.max(z.0)).fold(most, f64::max);
+            }
+        });
+        most
+    }
+
+    /// Is the point in the material of the held piece? `false` when that cannot be
+    /// read, or when `reads`, the exact reads that are left, are spent.
+    pub(crate) fn stands_at(&self, p: Point3, reads: &mut usize) -> bool {
+        let d = &self.kept.body.dex;
+        let Some(k) = d.col(Point2::new(p.x, p.y)) else { return false };
+        // The columns round the point say which piece, and spare the exact read.
+        let (ix, iy) = (k % d.nx, k / d.nx);
+        let round = (iy.saturating_sub(1)..=(iy + 1).min(d.ny.saturating_sub(1)))
+            .flat_map(|y| (ix.saturating_sub(1)..=(ix + 1).min(d.nx.saturating_sub(1))).map(move |x| x + y * d.nx));
+        let held: Vec<Range> = round.filter_map(|k| self.kept.columns.get(k)).flatten().copied().collect();
+        if held.is_empty() || *reads == 0 {
+            return false;
+        }
+        *reads -= 1;
+        let Ok(spans) = self.kept.body.continuous_spans_at(p.x, p.y) else { return false };
+        spans.iter().any(|s| s.1 - s.0 > TOL && s.0 <= p.z && p.z <= s.1 && held.iter().any(|h| h.1.min(s.1) - h.0.max(s.0) > TOL))
+    }
+}
 
 /// A piece with less material than this is a crumb, mm3: it is not counted.
 const CRUMB: f64 = 1.0;
@@ -45,7 +80,7 @@ pub(super) type Read = Result<Arc<Kept>, String>;
 /// It is in pieces and the one with the part cannot be told: by name.
 fn of_the_part(world: &World, name: &str, from: &str, body: &Body) -> Result<(Vec<Spans>, usize), String> {
     let d = &body.dex;
-    let mut columns: Vec<Spans> = (0..d.nx.saturating_mul(d.ny)).into_par_iter().map(|k| material(body, k)).collect();
+    let mut columns = read_columns(body);
     let labels = label(&columns, d.nx);
     let mut size = std::collections::BTreeMap::<usize, f64>::new();
     for (spans, ids) in columns.iter().zip(&labels) {
@@ -61,8 +96,10 @@ fn of_the_part(world: &World, name: &str, from: &str, body: &Body) -> Result<(Ve
         size.iter().max_by(|a, b| a.1.total_cmp(b.1)).map_or(0, |(id, _)| *id)
     } else {
         with_the_part(world, name, body, &columns, &labels).map_err(|why| {
+            // With no declared setup there is no name to say, so the text has no empty quotes.
+            let from = if from.is_empty() { "the setup".to_owned() } else { format!("'{from}'") };
             format!(
-                "what '{from}' leaves for '{name}' is in {pieces} pieces, and {why} - give '{name}' its own stock: the piece that you clamp"
+                "what {from} leaves for '{name}' is in {pieces} pieces, and {why} - give '{name}' its own stock: the piece that you clamp"
             )
         })?
     };
@@ -71,6 +108,23 @@ fn of_the_part(world: &World, name: &str, from: &str, body: &Body) -> Result<(Ve
         spans.retain(|_| ids.next() == Some(&keep));
     }
     Ok((columns, pieces))
+}
+
+/// Into how many blocks the columns go at most, for a grid of each size.
+///
+/// A worker that waits for a block takes the next one on top of its own stack, so
+/// the number of blocks is the bound on that stack. With no bound, a debug build ran
+/// out of the 2 MB of a worker.
+const BLOCKS: usize = 64;
+
+/// The numbers below `n`, in at most [`BLOCKS`] blocks.
+fn in_blocks(n: usize) -> impl IndexedParallelIterator<Item = usize> {
+    (0..n).into_par_iter().with_min_len(n.div_ceil(BLOCKS).max(1))
+}
+
+/// The material of each column, in the order of the grid.
+fn read_columns(body: &Body) -> Vec<Spans> {
+    in_blocks(body.dex.nx.saturating_mul(body.dex.ny)).map(|k| material(body, k)).collect()
 }
 
 /// The material of column `k`, without films. A column whose exact read
@@ -162,3 +216,7 @@ fn with_the_part(world: &World, name: &str, body: &Body, columns: &[Spans], labe
     }
     held.map(|(id, _)| id).ok_or_else(|| "no part model stands in one of them".to_owned())
 }
+
+#[cfg(test)]
+#[path = "held_stock_piece_tests.rs"]
+mod tests;

@@ -4,7 +4,9 @@
 //! the answer has a `threads` list, and nothing is dropped: the holes, the
 //! groups and the suggestions are those of a model with no record, and a
 //! thread mill can still be made on the hole group (the owner's rule for S4).
-//! Provenance: our own pins; the interface plate is the repo's own fixture.
+//! The tests that generate use the small thread plate (#9506): one clean
+//! M6x1 and one clean M8x1.25 in a 5 mm plate, in seconds and not in minutes.
+//! Provenance: our own pins; the two plates are the repo's own fixtures.
 //!
 //! Part of the `mcp` suite; its Gate map is in `tests/mcp.rs`.
 
@@ -14,6 +16,8 @@ use crate::Client;
 use serde_json::{Value, json};
 
 const PLATE: &str = "plate/interface_plate_y.step";
+/// M6x1 at x 10, M8x1.25 at x 26 and a plain 6.8 mm hole at x 42, all at y 12.
+const SMALL: &str = "plate/thread_plate.step";
 const M8_X: [f64; 2] = [6.05701265953979, 38.0570126595398];
 
 fn fixture(rel: &str) -> String {
@@ -56,19 +60,24 @@ fn the_plate_names_its_two_threads_on_the_holes_that_hold_them() {
         assert!(m["note"].as_str().is_some_and(|n| n.contains("not replaced")), "{h}");
         assert!(M8_X.iter().any(|x| (h["xy"][0].as_f64().expect("x") - x).abs() < 0.01), "{h}");
     }
+    // Today the thread hole reads as a through hole (its counterbore and bore);
+    // S4 changes no group, so a change of this word is a change of detection.
+    let gi = tagged[0].0;
+    assert_eq!(d["groups"][gi]["hole_type"], json!("through"), "the hole stays in the group it was in: {d}");
+    let dia = d["groups"][gi]["diameter"].as_f64().expect("diameter");
+    assert!((dia - 6.7795).abs() < 0.01, "the thread hole is read at the thread minor, 6.7795 mm within 0.01: {dia}");
 }
 
 #[test]
 fn a_thread_mill_can_still_be_made_on_the_hole_group_of_a_modeled_thread() {
     let mut c = Client::new();
-    c.ok("import_model", json!({ "path": fixture(PLATE), "name": "part" }));
+    c.ok("import_model", json!({ "path": fixture(SMALL), "name": "part" }));
     let d = c.ok("detect_holes", json!({ "model": "part" }));
-    let (gi, _, _) = holes_of(&d).into_iter().find(|(_, _, h)| h.get("modeled_thread").is_some()).expect("a tagged hole");
-    // Today the thread hole reads as a through hole (its counterbore and bore);
-    // S4 changes no group, so a change of this word is a change of detection.
-    assert_eq!(d["groups"][gi]["hole_type"], json!("through"), "the hole stays in the group it was in: {d}");
+    let gi = m8_group(&d);
+    // The group of the hole on the interface plate is pinned in the first test.
+    assert_eq!(d["groups"][gi]["hole_type"], json!("counterbored"), "the hole stays in the group it was in: {d}");
     let dia = d["groups"][gi]["diameter"].as_f64().expect("diameter");
-    assert!((dia - 6.7795).abs() < 0.01, "the thread hole is read at the thread minor, 6.7795 mm within 0.01: {dia}");
+    assert!((dia - 6.647).abs() < 0.01, "the thread hole is read at the thread minor, 6.647 mm within 0.01: {dia}");
     c.ok("set_stock", json!({ "from_model": "part" }));
     c.ok("add_tool", json!({ "catalog": "DR-0680" }));
     c.ok("add_tool", json!({ "catalog": "TM-0600-P125" }));
@@ -78,7 +87,7 @@ fn a_thread_mill_can_still_be_made_on_the_hole_group_of_a_modeled_thread() {
     let made = c.ok("detect_holes", json!({ "model": "part", "create": [gi], "operations": [{ "kind": "Thread", "tool": "TM-0600-P125", "name": "Mill" }] }));
     let created = &made["created"][0];
     assert_eq!(created["kind"], json!("Thread"), "{made}");
-    assert_eq!(created["hole_type"], json!("through"), "{made}");
+    assert_eq!(created["hole_type"], json!("counterbored"), "{made}");
     assert_eq!(created["holes"], d["groups"][gi]["count"], "{made}");
     // What the generator and the check say. No check is changed by S4: the
     // modeled crests make the thread mill read unsafe until the replace slice.
@@ -104,20 +113,23 @@ fn a_model_with_no_step_text_says_not_applicable() {
     assert!(d["threads_reason"].as_str().is_some_and(|r| r.contains("no STEP text")), "{d}");
 }
 
-/// The plate with a Drill "Open" and a Thread "Mill" on the group of a
-/// threaded hole: the group index, the group row and the client.
-fn plate_with_thread_ops() -> (Client, usize, Value) {
+/// The group that holds the hole of an M8x1.25.
+fn m8_group(d: &Value) -> usize {
+    holes_of(d).into_iter().find(|(_, _, h)| h["modeled_thread"]["label"] == json!("M8x1.25")).expect("a tagged M8 hole").0
+}
+
+/// `plate` with a Drill "Open" and a Thread "Mill" on the group of an M8 hole.
+fn plate_with_thread_ops(plate: &str) -> Client {
     let mut c = Client::new();
-    c.ok("import_model", json!({ "path": fixture(PLATE), "name": "part" }));
+    c.ok("import_model", json!({ "path": fixture(plate), "name": "part" }));
     let d = c.ok("detect_holes", json!({ "model": "part" }));
-    let (gi, _, _) = holes_of(&d).into_iter().find(|(_, _, h)| h.get("modeled_thread").is_some()).expect("a tagged hole");
+    let gi = m8_group(&d);
     c.ok("set_stock", json!({ "from_model": "part" }));
     c.ok("add_tool", json!({ "catalog": "DR-0680" }));
     c.ok("add_tool", json!({ "catalog": "TM-0600-P125" }));
     c.ok("detect_holes", json!({ "model": "part", "create": [gi], "operations": [{ "kind": "Drill", "tool": "DR-0680", "name": "Open" }] }));
     c.ok("detect_holes", json!({ "model": "part", "create": [gi], "operations": [{ "kind": "Thread", "tool": "TM-0600-P125", "name": "Mill" }] }));
-    let group = d["groups"][gi].clone();
-    (c, gi, group)
+    c
 }
 
 fn row<'a>(rows: &'a Value, name: &str) -> &'a Value {
@@ -130,14 +142,13 @@ fn notes(r: &Value) -> Vec<Value> {
 
 #[test]
 fn generate_and_verify_name_the_modeled_thread_and_change_no_verdict() {
-    let (mut c, gi, _) = plate_with_thread_ops();
-    // A plain hole joins the drill's list (a thread mill refuses a hole its size): the note must name the threaded holes only.
-    let d = c.ok("detect_holes", json!({ "model": "part" }));
-    let (_, _, plain) = holes_of(&d).into_iter().find(|(g, _, h)| *g != gi && h.get("modeled_thread").is_none()).expect("a plain hole");
-    let (x, y, r) = (plain["xy"][0].as_f64().expect("x"), plain["xy"][1].as_f64().expect("y"), plain["radius"].as_f64().expect("r"));
-    let mid = (plain["entry_z"].as_f64().expect("z") + plain["floor_z"].as_f64().expect("z")) / 2.0;
-    let added = c.ok("add_picked_hole", json!({ "name": "Open", "at": [x + r, y, mid] }));
-    assert_eq!(added["holes"], json!(3), "the plain hole joined the two threaded ones: {added}");
+    let mut c = plate_with_thread_ops(SMALL);
+    // The M6 hole and then a plain hole join the drill's list (a thread mill refuses a hole
+    // its size): each note must name its own thread, and the plain hole gets none.
+    for (x, r, count) in [(10.0, 2.4587, 2), (42.0, 3.4, 3)] {
+        let added = c.ok("add_picked_hole", json!({ "name": "Open", "at": [x + r, 12.0, 2.5] }));
+        assert_eq!(added["holes"], json!(count), "the hole at x {x} joined the list: {added}");
+    }
     let generated = c.ok("generate", json!({}));
     let mill = row(&generated["generated"], "Mill");
     assert_eq!(mill["status"], json!("unsafe"), "the verdict stays: {generated}");
@@ -145,14 +156,14 @@ fn generate_and_verify_name_the_modeled_thread_and_change_no_verdict() {
     let held = notes(mill);
     assert!(!held.is_empty(), "the operation names its threaded hole: {generated}");
     for n in &held {
-        assert!(matches!(n["hole"].as_u64(), Some(1 | 2)), "the plain third hole is not named: {n}");
+        assert_eq!(n["hole"], json!(1), "the mill has the one hole: {n}");
         assert_eq!((n["thread"].as_str(), n["replaced"].as_bool()), (Some("M8x1.25"), Some(false)), "{n}");
         let text = n["note"].as_str().expect("note");
         assert_eq!(text, "this hole holds modeled thread M8x1.25, not replaced yet", "the note states the fact and gives no cause: {n}");
     }
     let open = notes(row(&generated["generated"], "Open"));
-    assert_eq!(open.len(), 2, "the drill names its two threaded holes and not the plain third one: {generated}");
-    assert!(open.iter().all(|n| n["thread"] == json!("M8x1.25") && matches!(n["hole"].as_u64(), Some(1 | 2))), "{generated}");
+    let named: Vec<_> = open.iter().map(|n| (n["hole"].as_u64(), n["thread"].as_str())).collect();
+    assert_eq!(named, [(Some(1), Some("M8x1.25")), (Some(2), Some("M6x1"))], "the drill names its two threaded holes and not the plain third one: {generated}");
     let verified = c.ok("verify", json!({}));
     let vmill = row(&verified["operations"], "Mill");
     assert_eq!(notes(vmill), held, "verify says what generate says: {verified}");
@@ -171,7 +182,9 @@ fn generate_and_verify_name_the_modeled_thread_and_change_no_verdict() {
 
 #[test]
 fn the_findings_of_the_thread_mill_are_still_there() {
-    let (mut c, _, _) = plate_with_thread_ops();
+    let mut c = plate_with_thread_ops(SMALL);
+    // A flute of 2.5 mm: in the 5 mm plate the shank of the mill goes along the crests too.
+    c.ok("edit_tool", json!({ "name": "TM-0600-P125", "patch": { "flute_len": 2.5 } }));
     c.ok("generate", json!({}));
     let verified = c.ok("verify", json!({}));
     let kinds: Vec<String> = verified["findings"].as_array().expect("findings").iter().filter(|f| f["op"] == json!("Mill")).filter_map(|f| f["kind"].as_str().map(str::to_owned)).collect();
@@ -183,22 +196,33 @@ fn the_findings_of_the_thread_mill_are_still_there() {
     assert!(text, "the gouge text of the body: {verified}");
 }
 
+/// #8412: the stored hole follows a move and a turn of the model, so the
+/// thread stays named. A hole that is put back at its old place is not over it.
 #[test]
-fn a_moved_or_turned_model_names_no_thread_and_a_model_put_back_does() {
-    let (mut c, _, _) = plate_with_thread_ops();
+fn a_moved_or_turned_model_keeps_its_thread_and_an_old_place_names_none() {
+    let mut c = plate_with_thread_ops(SMALL);
     let names = |c: &mut Client| notes(row(&c.ok("verify", json!({}))["operations"], "Mill")).len();
-    assert!(names(&mut c) > 0);
+    let list = |c: &mut Client| {
+        let job = c.ok("get_job", json!({}));
+        row(&job["operations"], "Mill")["params"]["thread"]["holes"].clone()
+    };
+    let (named, old) = (names(&mut c), list(&mut c));
+    assert!(named > 0 && old[0]["xy"].is_array(), "{old}");
     c.ok("move_model", json!({ "name": "part", "position": [40.0, 0.0, 0.0] }));
-    assert_eq!(names(&mut c), 0, "the thread is no longer under the stored hole");
+    assert_eq!(names(&mut c), named, "the hole follows the move");
+    c.ok("edit_operation", json!({ "name": "Mill", "params": { "holes": old } }));
+    assert_eq!(names(&mut c), 0, "the thread is not under the old place");
+    c.ok("undo", json!({}));
     c.ok("move_model", json!({ "name": "part", "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2] }));
-    assert_eq!(names(&mut c), 0, "a quarter turn moves the axes");
+    assert_eq!(names(&mut c), named, "the hole follows a quarter turn");
     c.ok("move_model", json!({ "name": "part", "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0] }));
-    assert!(names(&mut c) > 0, "put back, the name is back");
+    assert_eq!(names(&mut c), named, "put back, the name is still there");
 }
 
+/// On the interface plate: a thread that another feature cuts (class B2) is named on an operation too.
 #[test]
 fn an_operation_of_a_second_setup_is_named_and_a_model_goes_when_its_last_reference_goes() {
-    let (mut c, _, _) = plate_with_thread_ops();
+    let mut c = plate_with_thread_ops(PLATE);
     c.ok("add_setup", json!({ "name": "Back" }));
     c.ok("set_operation_setup", json!({ "operation": "Mill", "setup": "Back" }));
     let verified = c.ok("verify", json!({}));

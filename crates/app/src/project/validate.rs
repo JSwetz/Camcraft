@@ -20,10 +20,7 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
     super::pattern_dto::validate(dto, kind)?; // #3012
     super::model_group_dto::validate(dto, kind)?; // #4596
     super::sketch_dto::validate(dto, kind).and_then(|()| super::thread_callouts_dto::validate(dto))?; // #1862, #6374
-    // #1720: a flip rides a WCS row and nothing else.
-    if dto.flip.is_some() && !matches!(kind, EntityKind::Wcs) {
-        return Err(corrupt(format!("'{}' records a flipped axis but is not a WCS", dto.name)));
-    }
+    super::wcs_stock_anchor_dto::validate(dto, kind)?; // #1720 flip, #8281 stock anchor: WCS rows only
     // #1054: a recorded STEP facet budget rides a model row only, inside
     // the bounds an import would accept.
     if let Some(b) = dto.facet_budget {

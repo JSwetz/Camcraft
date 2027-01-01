@@ -118,7 +118,7 @@ fn the_pre_drilled_group_is_on_the_pocket_lead_tab_only_and_off_by_default() {
     assert!(h.query_by_label_contains(SOURCE).is_none(), "the body stays hidden while the group is off");
 
     for tab in ["Geometry", "Heights", "Passes", "Feeds"] {
-        h.state_mut().op_tab = sec_index(tab);
+        { let st = h.state_mut(); st.op_tab = sec_index(tab); st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab); } // slice 14: one group open
         h.run();
         assert!(h.query_by_label(GROUP).is_none(), "the group must not appear on {tab}");
     }

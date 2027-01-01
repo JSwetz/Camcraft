@@ -5,10 +5,11 @@
 //! cannot tell a cut thinner than its cell from a touch.
 
 use super::{
-    Cutter, PROGRAM_STATIONS, RapidProbe, RapidStockOut, StationBudget, StockRapidSection, cut,
+    Cutter, PROGRAM_STATIONS, PlungeChain, RapidProbe, RapidStockOut, StationBudget, StockRapidSection, cut,
     first_non_upright, rapid_probe,
 };
 use crate::cl::{Move, MoveKind};
+use crate::geometry::Point3;
 use crate::stock_sim::{Dexel, POSED_REFUSAL, StockError, check_ops};
 use crate::verify::Warning;
 
@@ -49,10 +50,45 @@ fn watched_probe(dex: &Dexel, m: &Move, cutter: &Cutter, tol: f64, z_tol: f64, b
         neck: None,
         undercut: None,
         pilot: None,
+        outline: None,
         ..*cutter
     };
     let near = rapid_probe(dex, m, &wide, 0.0, z_tol, budget);
     named(near, budget.left, Watched::Clear, Watched::Near)
+}
+
+/// Whether `a` and `b` are the same endpoint within `tol`.
+fn same_point(a: Point3, b: Point3, tol: f64) -> bool {
+    (a.x - b.x).hypot(a.y - b.y) <= tol && (a.z - b.z).abs() <= tol
+}
+
+/// The continuous moves from `(sec_idx, at)` forward across sections that keep the hole open.
+fn hole_rest<'a>(sections: &'a [StockRapidSection<'a>], sec_idx: usize, at: usize, tol: f64) -> Vec<&'a Move> {
+    let mut out = Vec::new();
+    let Some(first_sec) = sections.get(sec_idx) else { return out };
+    let Some(first) = first_sec.op.moves.get(at) else { return out };
+    let mut prev_to = first.to;
+    out.push(first);
+    for m in first_sec.op.moves.iter().skip(at + 1) {
+        if !same_point(m.from, prev_to, tol) {
+            return out;
+        }
+        prev_to = m.to;
+        out.push(m);
+    }
+    for next in sections.iter().skip(sec_idx + 1) {
+        if !(next.continue_plunge && next.plunge.is_some()) {
+            break;
+        }
+        for m in next.op.moves {
+            if !same_point(m.from, prev_to, tol) {
+                return out;
+            }
+            prev_to = m.to;
+            out.push(m);
+        }
+    }
+    out
 }
 
 pub(super) fn check(
@@ -89,11 +125,62 @@ pub(super) fn check(
         spindle_near: Vec::new(),
         spindle_spent: None,
     };
+    let mut chain = PlungeChain::default();
+    let mut last_end: Option<Point3> = None;
     for (sec_idx, section) in sections.iter().enumerate() {
         let moves = section.op.moves;
         let mut pending_start = 0usize;
         let mut warns = Vec::new();
+        let keeps_hole = sec_idx > 0
+            && section.continue_plunge
+            && section.plunge.is_some()
+            && sections[sec_idx - 1].plunge.is_some()
+            && moves.first().is_some_and(|m| last_end.is_some_and(|e| same_point(m.from, e, tol)));
+        if !keeps_hole {
+            chain = PlungeChain::default();
+        }
         for (i, m) in moves.iter().enumerate() {
+            if i > 0 && last_end.is_some_and(|e| !same_point(m.from, e, tol)) {
+                chain = PlungeChain::default();
+            }
+            if let Some(tool) = &section.plunge {
+                let plunge = chain.step(m, tol);
+                // Each tiny step of a steep run, straight within `tol` or not, is read
+                // on the stock that stood before the run (#8576).
+                if let Some(start) = chain.steep_start(i).filter(|_| !tool.center_cutting) {
+                    let flush = (pending_start < start).then_some(|dex: &mut Dexel| cut(dex, section, &moves[pending_start..start], chord_tol));
+                    if chain.read_steep_surface(dex, m, &section.cutter, tool, tol, flush) {
+                        pending_start = start;
+                    }
+                }
+                if let Some(start) = chain.stair.start(i).filter(|_| !tool.center_cutting) {
+                    let flush = (pending_start < start).then_some(|dex: &mut Dexel| cut(dex, section, &moves[pending_start..start], chord_tol));
+                    if chain.stair.read_surface(dex, m, &section.cutter, tool, tol, flush) {
+                        pending_start = start;
+                    }
+                }
+                let before = warns.len();
+                let flush = (pending_start < i).then_some(|dex: &mut Dexel| cut(dex, section, &moves[pending_start..i], chord_tol));
+                if plunge && (tool.center_cutting || !chain.tiny_steep(m, tol)) {
+                    // The hole is read on the stock before its first plunge (#7967).
+                    let rest = hole_rest(sections, sec_idx, i, tol);
+                    if chain.read(dex, &rest, &section.cutter, tool, tol, flush) {
+                        pending_start = i;
+                    }
+                    warns.extend(chain.faults(m, i, tool, tol));
+                } else {
+                    // A feed down steeper than a ramp is no ramp for a tool with no centre edge.
+                    let (name, flushed) = chain.steep(dex, m, &section.cutter, tool, tol, flush);
+                    if flushed {
+                        pending_start = i;
+                    }
+                    warns.extend(name.then_some(Warning::PlungeNotJudged { at: i }));
+                }
+                if warns.len() == before && chain.stair.check(m, tool, tol) {
+                    warns.push(Warning::PlungeNotJudged { at: i });
+                }
+            }
+            last_end = Some(m.to);
             if m.kind != MoveKind::Rapid {
                 if !section.watch_spindle || watch.spent {
                     continue;

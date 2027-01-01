@@ -19,6 +19,7 @@ use solidcraft_ui_kit::{Action, Confirm, Tone};
 use crate::state::State;
 
 mod summary;
+pub(crate) mod words;
 
 /// The notice's title, the words the toast starts with.
 pub(crate) const TITLE: &str = "Post refused";
@@ -65,6 +66,11 @@ impl PostRefusal {
         self.path.file_name().map_or_else(|| self.path.display().to_string(), |n| n.to_string_lossy().into_owned())
     }
 
+    /// The whole reason in the words that the window shows ([`words::shop_text`]).
+    pub(crate) fn shown(&self) -> String {
+        words::shop_text(&self.reason)
+    }
+
     /// The toast's words: the cause (the summary's, else the reason's
     /// first line, cut), where nothing was written, and the changed note.
     pub(crate) fn toast_text(&self, doc_version: u64) -> String {
@@ -72,7 +78,7 @@ impl PostRefusal {
             .summary
             .as_ref()
             .and_then(|s| s.cause.clone())
-            .unwrap_or_else(|| self.reason.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default().to_owned());
+            .unwrap_or_else(|| self.shown().lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default().to_owned());
         let cause = if cause.chars().count() > TOAST_CAUSE_CHARS {
             format!("{}\u{2026}", cause.chars().take(TOAST_CAUSE_CHARS).collect::<String>())
         } else {
@@ -103,7 +109,9 @@ pub(crate) fn details(ctx: &egui::Context, state: &mut State) {
             if let Some(cause) = refusal.summary.as_ref().and_then(|summary| summary.cause.as_deref()) {
                 // The kit's window cuts a plain label: every line wraps.
                 ui.add(egui::Label::new(cause).wrap());
-                ui.add(egui::Label::new(RichText::new(summary::FLUTE_FIX).strong()).wrap());
+                if let Some(out) = refusal.summary.as_ref().and_then(|summary| summary.ways_out.as_deref()) {
+                    ui.add(egui::Label::new(RichText::new(out).strong()).wrap());
+                }
                 ui.separator();
             }
             ScrollArea::vertical().max_height(REASON_MAX_HEIGHT).show(ui, |ui| {
@@ -111,12 +119,13 @@ pub(crate) fn details(ctx: &egui::Context, state: &mut State) {
                     for finding in &summary.findings {
                         ui.add(egui::Label::new(RichText::new(finding).color(error_ink)).wrap());
                     }
-                    ui.collapsing("Gate report", |ui| {
-                        super::error_text::error_text(ui, error_ink, &refusal.reason);
-                    });
                 } else {
-                    super::error_text::error_text(ui, error_ink, &refusal.reason);
+                    ui.add(egui::Label::new(RichText::new(refusal.shown()).color(error_ink)).wrap());
                 }
+                // The exact words of the gate, to copy into a report.
+                ui.collapsing("Gate report", |ui| {
+                    super::error_text::error_text(ui, error_ink, &refusal.reason);
+                });
             });
             ui.add(egui::Label::new(format!("Nothing was written to {file}; a program already there is unchanged.")).wrap());
             if changed_since {

@@ -92,7 +92,7 @@ fn rolled_over_the_end_edge() -> (Vec<Triangle>, Axis, ShapedCutter, Toolpath) {
 fn a_turn_in_place_is_kept_so_every_feed_is_proved_from_its_emitted_start() {
     let (bar, ax, cut, path) = rolled_over_the_end_edge();
     let d = ShapedDrop::new(&bar, &ax, &cut).expect("drop");
-    let s = Seat { drop: &d, ax: &ax, r: 1.5, budget: 0.0125, cut: &cut, rho: part_rho(&bar, &ax), depth: depth_of(&cut, 0.05).min(0.0125) };
+    let s = Seat { drop: &d, ax: &ax, r: 1.5, budget: 0.0125, cut: &cut, rho: part_rho(&bar, &ax), depth: depth_of(&cut, 0.05).min(0.0125), kind: KIND, law: None };
     let bad = unproved(&s, &path.moves);
     assert!(bad.is_empty(), "feeds not proved from their emitted start: {:?}", bad.iter().map(|&i| path.moves[i]).take(4).collect::<Vec<_>>());
     let turns = path.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.from == m.to).count();

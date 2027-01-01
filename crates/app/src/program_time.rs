@@ -54,8 +54,9 @@ pub struct ProgramTime {
 #[must_use]
 pub fn counted() -> String {
     format!(
-        "Counted: feed and plunge moves at their programmed feed, drill-cycle dwells (in the cutting time), \
-         rapids at {:.0} mm/min, and {:.0} s for each tool change.",
+        "Counted: feed and plunge moves at their programmed feed (held to the machine file's rotary axis rate \
+         when a rotary turns), drill-cycle dwells (in the cutting time), rapids at {:.0} mm/min, and {:.0} s \
+         for each tool change.",
         RAPID_MM_S * 60.0,
         TOOL_CHANGE_S
     )
@@ -130,6 +131,25 @@ impl ProgramTime {
         self.ops.iter().filter(|o| o.time.is_none()).map(|o| o.key.as_str()).collect()
     }
 
+    /// True when at least one current operation turns a rotary axis whose
+    /// rate is not stated in the machine file (#9099).
+    #[must_use]
+    pub fn rotary_rate_missing(&self) -> bool {
+        self.ops.iter().any(|o| o.time.is_some_and(|t| t.rotary_rate_missing))
+    }
+
+    /// What the estimate does not count for this program: [`NOT_COUNTED`],
+    /// plus a note when any operation turns a rotary axis with no stated
+    /// rate (#9099).
+    #[must_use]
+    pub fn not_counted_text(&self) -> String {
+        if self.rotary_rate_missing() {
+            format!("{NOT_COUNTED} {}", op_time::ROTARY_RATE_MISSING_NOTE)
+        } else {
+            NOT_COUNTED.to_owned()
+        }
+    }
+
     /// The MCP and `cam.report` shape: times in seconds, lengths in mm.
     #[must_use]
     pub fn to_json(&self) -> Value {
@@ -145,6 +165,9 @@ impl ProgramTime {
                     v["feed_mm"] = json!(t.cut_mm);
                     v["rapid_mm"] = json!(t.rapid_mm);
                     v["share"] = json!(share);
+                    if t.rotary_rate_missing {
+                        v["note"] = json!(op_time::ROTARY_RATE_MISSING_NOTE);
+                    }
                 } else {
                     v["not_current"] = json!(true);
                 }
@@ -164,7 +187,7 @@ impl ProgramTime {
             "tool_change_s": self.tool_change_s(),
             "total_s": self.total_s(),
             "counted": counted(),
-            "not_counted": NOT_COUNTED,
+            "not_counted": self.not_counted_text(),
         })
     }
 }

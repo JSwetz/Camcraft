@@ -279,3 +279,28 @@ fn the_wrap_ladder_peels_from_the_stock_radius() {
     let plain_top = plain.moves.iter().filter(cut).map(|m| cyl(m.to, false).1).fold(0.0f64, f64::max);
     assert!(plain_top <= 2.5 + 1e-6, "the plain ladder tops at the part's skin: {plain_top}");
 }
+
+/// #9382: on the wrap, the rapid in to a Ramp level transition stops at the
+/// plunge height over the radius of the level above. The 6 mm bar leaves room
+/// for that height under the clearance radius.
+#[test]
+fn a_ramp_transition_keeps_the_plunge_height_over_the_radius_above() {
+    for strategy in [PocketStrategy::Zigzag, PocketStrategy::OffsetRings, PocketStrategy::Waterline] {
+        let mut p = Pocket3DParams { strategy, ..rough(28.0, 0.0) };
+        (p.links.transition, p.links.ramp_angle) = (Some(Entry3D::Ramp), 5.0);
+        let t = rotary_offset_in(&lathe_bar(), Some(&round_stock(6.0)), &p, &STILL).expect("the wrap ladder");
+        let rho = |q: Point3| cyl(q, false).1;
+        let (mut floor, mut low) = (f64::INFINITY, 0);
+        for m in &t.moves {
+            let to = rho(m.to);
+            if m.kind != MoveKind::Rapid {
+                floor = floor.min(to);
+            } else if to < rho(m.from) - 1e-6 && floor.is_finite() {
+                let margin = p.links.approach.plunge_height;
+                assert!(to >= floor + margin - 1e-6, "{strategy:?}: a rapid stops on radius {to:.3} over the floor {floor:.3}");
+                low += 1;
+            }
+        }
+        assert!(low >= 2, "{strategy:?}: {low} rapids in to a lower level: {:?}", t.notes);
+    }
+}

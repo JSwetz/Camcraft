@@ -15,6 +15,6 @@ pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
     boxed.sort_by(|a, b| a.0.cmp(b.0));
     for (name, mesh) in boxed {
         let cause = format!("{name} is {}.", mesh.detail());
-        out.push(IssueRow { level: Level::Note, cause, fix: Fix::ShowFixture(name.clone()), op: None });
+        out.push(IssueRow { level: Level::Note, cause, fix: Fix::ShowFixture(name.clone()), op: None, say: Default::default() });
     }
 }

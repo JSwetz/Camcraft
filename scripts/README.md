@@ -46,10 +46,14 @@ running it:
   lib tests plus the suites whose `Gate map` header names the module -
   narrowed to the suites naming `mod::sub` / `mod (.., sub, ..)` when any
   do. Suites of other crates match when they name `<c>::<mod>`.
-- `tests/common`, `tests/golden`, snapshots or a crate `Cargo.toml` run the
-  crate's lib and all of its suites.
-- a touch to a shared crate (`geometry`, `cl`) or the workspace manifest /
-  lock falls back to `batch`.
+- `tests/common`, Rust code in a fixture folder or a crate `Cargo.toml` run
+  the crate's lib and all of its suites. A data file (`tests/golden`,
+  snapshots) runs the suites that name its folder; the others wait for
+  `--wide` when the crate has more than 40. If no suite names the folder,
+  each suite runs.
+- a touch to the workspace manifest / lock falls back to `batch`. So does a
+  shared crate (`geometry`, `cl`), but not a file below its `src/` that a
+  `Gate map` names.
 
 `SLOW_BINARIES` (`xtask/src/plan.rs`) lists the debug binaries over ~40 s;
 batch skips them, release runs them. A test that takes more than ~60 s in

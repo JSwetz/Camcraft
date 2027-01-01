@@ -104,7 +104,7 @@ pub(crate) fn ray_at(state: &State, p: [f32; 2]) -> Option<([f64; 3], [f64; 3])>
 /// the drafts; never a command (selection changes stay undoable commands).
 pub fn op_pick_locked(state: &State) -> bool {
     use crate::pick_collectors::{Gesture, owner_accepts};
-    !state.op_ui.name.is_empty()
+    state.open_operation().is_some()
         && !state.section_shown(0)
         && owner_accepts(state, Gesture::Click) != Some(true)
 }
@@ -201,8 +201,9 @@ pub fn queue_boundary_pick(state: &mut State, pick: GeoSel, mods: Mods) {
         *state.status = String::from("open an operation first - geometry picks fill the open one");
         return;
     }
-    // #7559: a double-click on an edge closes the entry around its face loop.
-    // On a face it keeps the tangent band of #5890, so Ctrl still toggles it.
+    if crate::pick_home::refused_here(state) { return; }
+    // #7559: a double-click on an edge closes the entry around its face loop;
+    // on a face it keeps the tangent band (#5890), so Ctrl still toggles it.
     let close = mods.double && matches!(pick.feature, FeatureSel::Chain(_));
     let m = crate::boundary_draft::PickMods { toggle: (mods.command || mods.shift) && !close, close };
     crate::boundary_draft::take_pick(state, target, pick, m);
@@ -225,7 +226,7 @@ pub(crate) fn update_hover(state: &mut State, p: [f32; 2], held: bool) {
         && !held
         && state.viewport_hot
         && inside_viewport(state, p)
-        && !op_pick_locked(state);
+        && !(op_pick_locked(state) || feature_routed(state) && crate::pick_home::other_setup(state).is_some());
     if !idle_over_viewport {
         state.hover = None;
         return;
@@ -258,8 +259,7 @@ pub(crate) fn update_hover(state: &mut State, p: [f32; 2], held: bool) {
 /// in the pick, so selecting the stock's top face needs no tree selection.
 /// A pure State write: it queues, the command validates, undo is the
 /// history's job. The Geometry section's chip buttons queue the same
-/// commands from the other end - viewport and chips are two entrances to
-/// one list, pinned together in `tests/operations.rs`.
+/// commands from the other end: one list, pinned in `tests/operations.rs`.
 pub fn queue_feature_pick(state: &mut State, pick: GeoSel, append: bool) {
     queue_feature_pick_as(state, pick, append, false);
 }
@@ -269,13 +269,13 @@ pub fn queue_feature_pick(state: &mut State, pick: GeoSel, append: bool) {
 /// pick that overlaps what the list holds (a face of a picked tangent
 /// band, or the band over faces already picked) never doubles a face.
 pub fn queue_feature_pick_as(state: &mut State, pick: GeoSel, append: bool, replace: bool) {
-    // A fresh pick forgets the step of the last one; it is set again only
-    // when this pick makes a step, so a double-click whose first click made
-    // none (already selected, refused) folds into nothing (#5890).
+    // A fresh pick forgets the last step, so a double-click whose first click
+    // made none (already selected, refused) folds into nothing (#5890).
     if !replace {
         state.last_pick_entry = None;
     }
-    let name = state.op_ui.name.clone();
+    if crate::pick_home::refused_here(state) { return; }
+    let name = state.picked_operation();
     if name.is_empty() {
         *state.status = String::from("open an operation first - geometry picks fill the open one");
         return;
@@ -337,15 +337,24 @@ const COMPASS: [&str; 9] = ["NW", "N", "NE", "W", "C", "E", "SW", "S", "SE"];
 /// setup's own (setup furniture, already placed in its frame).
 pub(crate) fn anchor_reference(state: &State) -> Option<(Aabb, &'static str)> {
     let active = camcraft_app::setup::active(&state.world);
-    let stock = || model::stock_world_aabb_for(&state.world, active.as_deref()).map(|b| (b, "stock box"));
     let solid = || {
         // #1538: the parts only - a vise's corner is never G54's.
         camcraft_app::stock_fit::part_bounds(&state.world, active.as_deref()).map(|b| (b, "model bounds"))
     };
+    // #8438: a carried stock is the material that is left. When the sim
+    // cannot say, the page shows no corner rather than the raw block.
+    let stock = crate::stock_corner_cache::read(state, active.as_deref());
     if state.wcs_ui.anchor_source == 1 {
-        solid().or_else(stock)
-    } else {
-        stock().or_else(solid)
+        let fallback = match stock {
+            camcraft_app::stock_corner::Read::Box(b) => Some((b, crate::wcs_anchor_z::STOCK_BOX)),
+            _ => None,
+        };
+        return solid().or(fallback);
+    }
+    match stock {
+        camcraft_app::stock_corner::Read::Box(b) => Some((b, crate::wcs_anchor_z::STOCK_BOX)),
+        camcraft_app::stock_corner::Read::NoStock => solid(),
+        camcraft_app::stock_corner::Read::Unknown(_) => None,
     }
 }
 

@@ -1,6 +1,8 @@
 //! Tests of the scan of `threads.rs`: partial results, refusals and the
 //! record a find becomes (#6374, slice S3). Our own tests.
 
+use std::sync::LazyLock;
+
 use camcraft_kernel::machining_mesh::machining_mesh;
 use camcraft_kernel::solidcore_impl::SolidcoreKernel;
 use camcraft_kernel::solidcore_step::import_step_model_assuming;
@@ -16,6 +18,10 @@ fn plate() -> (StepModel, Vec<(String, MachiningMesh)>) {
     let meshes = import.solids.iter().map(|s| ("solid #1".to_owned(), machining_mesh(s, 0.02, &stop).expect("the kernel meshes it"))).collect();
     (import, meshes)
 }
+
+/// The mesh of the plate, made once: a record reads it only, and the import in
+/// a debug build takes seconds.
+static PLATE_MESH: LazyLock<MachiningMesh> = LazyLock::new(|| plate().1.swap_remove(0).1);
 
 fn two_plates() -> (StepModel, Vec<(String, MachiningMesh)>) {
     let (mut first, mut meshes) = plate();
@@ -33,8 +39,7 @@ fn clean_find() -> ThreadFind {
 
 /// The record of a find, as `found` writes it (one solid, offset 0).
 fn record(f: &ThreadFind) -> FoundThread {
-    let (_, meshes) = plate();
-    found(0, 0, f, &meshes[0].1)
+    found(0, 0, f, &PLATE_MESH)
 }
 
 #[test]

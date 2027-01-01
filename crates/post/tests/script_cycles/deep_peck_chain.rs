@@ -39,7 +39,14 @@ const NO_MILL_DRILLING: [&str; 10] = [
 /// The lathe posts. The group is refused on a lathe machine by name (command door and
 /// generator), so a chain should never reach them; the audit below still runs one through
 /// each, so that what they do with it is known and pinned.
-const LATHE_POSTS: [&str; 4] = ["centroid-lathe", "fanuc-lathe", "haas-lathe", "tormach-lathe"];
+const LATHE_POSTS: [&str; 6] = [
+    "centroid-lathe",
+    "doosan-puma-lathe",
+    "fanuc-lathe",
+    "haas-lathe",
+    "sinumerik-lathe",
+    "tormach-lathe",
+];
 
 /// The mill posts that refuse the chain by name. None: every one writes it.
 const REFUSE_THE_CHAIN: [&str; 0] = [];
@@ -115,6 +122,10 @@ fn stream_at(xy: f64) -> String {
 fn mill(stem: &str) -> serde_json::Value {
     if stem.starts_with("heidenhain") {
         let parsed = camcraft_post::machine::parse_mch(&read("assets/machines/fehlmann-picomax55.mch")).expect("the Picomax file");
+        return camcraft_post::post::machine::mirror(&parsed);
+    }
+    if stem == "sinumerik-lathe" {
+        let parsed = camcraft_post::machine::parse_mch(&read("assets/machines/lathe.mch")).expect("the lathe file");
         return camcraft_post::post::machine::mirror(&parsed);
     }
     let file = if LATHE_POSTS.contains(&stem) { "lathe.mch" } else { "3axis-vmc.mch" };
@@ -212,6 +223,61 @@ fn the_heidenhain_posts_write_linear_blocks_for_the_chain() {
     }
 }
 
+/// #8616: on Sinumerik lathe (808D and 801T), a drill section with plain moves and no
+/// cycle record must select `G17` before the first Z move and restore `G18` after the last.
+fn assert_g17_brackets_z_moves(program: &str, label: &str) {
+    let lines: Vec<&str> = program
+        .lines()
+        .map(|l| l.split(';').next().unwrap_or("").trim())
+        .filter(|l| !l.is_empty())
+        .collect();
+    let is_motion_z = |l: &&str| {
+        let mut has_motion = false;
+        let mut has_z = false;
+        for w in l.split_whitespace() {
+            if w == "G75" {
+                return false;
+            }
+            if w == "G0" || w == "G1" {
+                has_motion = true;
+            }
+            if w.starts_with('Z') {
+                has_z = true;
+            }
+        }
+        has_motion && has_z
+    };
+    let first_z = lines
+        .iter()
+        .position(is_motion_z)
+        .unwrap_or_else(|| panic!("{label}: no Z motion in:\n{program}"));
+    let last_z = lines
+        .iter()
+        .rposition(is_motion_z)
+        .unwrap_or_else(|| panic!("{label}: no Z motion in:\n{program}"));
+    let g17 = lines
+        .iter()
+        .position(|l| l.split_whitespace().any(|w| w == "G17"))
+        .unwrap_or_else(|| panic!("{label}: missing G17 in:\n{program}"));
+    let g18_after = lines[last_z + 1..]
+        .iter()
+        .position(|l| l.split_whitespace().any(|w| w == "G18"));
+    assert!(
+        g17 < first_z,
+        "{label}: G17 (line {g17}) must precede first Z move (line {first_z}):\n{program}"
+    );
+    assert!(
+        !lines[g17..=last_z]
+            .iter()
+            .any(|l| l.split_whitespace().any(|w| w == "G18" || w == "G19")),
+        "{label}: plane left G17 before last Z move (line {last_z}):\n{program}"
+    );
+    assert!(
+        g18_after.is_some(),
+        "{label}: G18 must follow last Z move (line {last_z}):\n{program}"
+    );
+}
+
 /// The lathe posts are audited too (#4095 review): each one either writes the chain's depths
 /// with no canned-cycle word, or refuses by name. Which of the two is pinned.
 /// (The hole stands on the spindle axis, where a lathe's axial hole is.)
@@ -221,13 +287,60 @@ fn every_lathe_post_is_audited_for_the_chain() {
     let mut seen: Vec<String> = Vec::new();
     for stem in LATHE_POSTS {
         let cps = read(&format!("assets/posts/{stem}.cps"));
-        match engine::run(&cps, &mill(stem), &text) {
+        let res = if stem == "doosan-puma-lathe" {
+            let opts = serde_json::json!({
+                "gcodeSystem": "A",
+                "machineUnits": "mm",
+                "dpiMode": "0",
+                "leastInputIncrement": "0.001mm",
+                "tWordDigits": "4",
+                "spindlePWord": "none",
+                "extendedOffsets": "48",
+                "rigidTapOption": "enabled",
+                "g76Format": "two-block"
+            });
+            engine::run_with(&cps, &mill(stem), &text, &opts)
+        } else if stem == "sinumerik-lathe" {
+            let opts = serde_json::json!({
+                "variant": "808d",
+                "toolChangeMode": "direct",
+                "toolChangeFixedPoint": "fp1"
+            });
+            engine::run_with(&cps, &mill(stem), &text, &opts)
+        } else {
+            engine::run(&cps, &mill(stem), &text)
+        };
+        match res {
             Err(e) => seen.push(format!("{stem}: refuses: {e}")),
             Ok(o) if !o.warnings.is_empty() => seen.push(format!("{stem}: warns: {:?}", o.warnings)),
             Ok(o) => {
                 assert!(cycle_words(&o.program).is_empty(), "{stem} wrote a canned cycle: {:?}\n{}", cycle_words(&o.program), o.program);
                 let zs = z_words(&o.program);
                 let all = DEPTHS.iter().all(|want| zs.iter().any(|z| (z - want).abs() < 1e-3 || (z - want / 25.4).abs() < 1e-3));
+                if stem == "sinumerik-lathe" {
+                    assert_g17_brackets_z_moves(&o.program, "sinumerik-lathe 808d");
+                    let opts_801t = serde_json::json!({
+                        "variant": "801t",
+                        "toolChangeMode": "direct",
+                        "toolChangeFixedPoint": "fp1"
+                    });
+                    let out_801t = engine::run_with(&cps, &mill(stem), &text, &opts_801t)
+                        .expect("sinumerik-lathe 801t runs");
+                    assert!(out_801t.warnings.is_empty(), "sinumerik-lathe 801t warns: {:?}", out_801t.warnings);
+                    assert!(
+                        cycle_words(&out_801t.program).is_empty(),
+                        "sinumerik-lathe 801t wrote a canned cycle: {:?}\n{}",
+                        cycle_words(&out_801t.program),
+                        out_801t.program
+                    );
+                    let zs_801t = z_words(&out_801t.program);
+                    assert!(
+                        DEPTHS.iter().all(|want| zs_801t.iter().any(|z| (z - want).abs() < 1e-3 || (z - want / 25.4).abs() < 1e-3)),
+                        "sinumerik-lathe 801t missing expected depths: {zs_801t:?}\n{}",
+                        out_801t.program
+                    );
+                    assert_g17_brackets_z_moves(&out_801t.program, "sinumerik-lathe 801t");
+                }
                 seen.push(format!("{stem}: {}", if all { "writes the chain" } else { "writes some other motion" }));
             }
         }

@@ -105,7 +105,7 @@ fn replacing_the_document_drops_the_text_draft_before_the_next_frame() {
         );
         assert!(!st.text_pick_collecting());
     }
-    assert_eq!(st.status, "new document");
+    assert!(st.status.starts_with("new document"), "{}", st.status);
 }
 
 #[test]
@@ -187,10 +187,6 @@ fn stock_text_is_picked_in_stock_coordinates_and_engraves_through_the_operation_
 
     let kind = OpType::Engrave;
     camcraft_app::ribbon::pinned_set(&h.state().state.world, &[kind.ordinal()]);
-    panes::select_tab(
-        &mut h.state_mut().state,
-        crate::ribbon_tabs::WorkTab::Ops(kind.info().section),
-    );
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, kind.info().label)
         .click();
@@ -201,6 +197,9 @@ fn stock_text_is_picked_in_stock_coordinates_and_engraves_through_the_operation_
         .click();
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, PROFILE).click();
+    h.run_steps(3);
+    // The source is an edit of the page (flow slice 19): Apply takes it.
+    h.state_mut().state.apply_operation_params(&name);
     h.run_steps(3);
     {
         let st = &mut h.state_mut().state;
@@ -238,7 +237,9 @@ fn stock_text_is_picked_in_stock_coordinates_and_engraves_through_the_operation_
     );
     let report = posting::verification_report(&st.world);
     assert!(report.problems.is_empty(), "{:?}", report.problems);
-    assert!(report.not_judged.is_none(), "{:?}", report.not_judged);
+    // #8772: text on stock, with no part, still posts. The gouge check did not run.
+    let line = report.not_judged.as_deref().expect("the missing part is named");
+    assert!(line.contains(posting::NO_PART), "{line}");
     let posted = posting::post_setup_unwritten(&st.world).expect("post the typed text engraving");
     assert!(posted.program.lines().any(|line| {
         line.split_whitespace()

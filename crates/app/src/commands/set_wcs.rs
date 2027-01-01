@@ -14,7 +14,7 @@ use crate::commands::{Command, CommandError};
 use crate::geometry::{Point3, normalize_quat};
 use crate::model;
 use crate::posting::swing_pivot;
-use crate::schema::{Location, Wcs};
+use crate::schema::{Location, Wcs, WcsStockAnchor};
 
 pub struct SetWcsOrigin {
     /// The entity this command places - the active setup's WCS at
@@ -31,6 +31,10 @@ pub struct SetWcsOrigin {
     /// the pivot, so a moved origin restates it by the same delta and the
     /// physical pivot stays where the machine has it.
     pivots: Vec<KeptPivot>,
+    /// #8281: the stock point this placement is on (`None`: a fixed
+    /// origin), and the anchor the WCS held before, for undo.
+    anchor: Option<WcsStockAnchor>,
+    prev_anchor: Option<WcsStockAnchor>,
 }
 
 /// (setup, figure before, figure after) of one restated `wcs_from_pivot`.
@@ -65,19 +69,45 @@ impl SetWcsOrigin {
         let location = Self::normalized_pose(&label, location)?;
         let prev = Self::previous(world, &entity_name)?;
         let pivots = Self::kept_pivots(world, &entity_name, prev, location.pos)?;
-        Ok(Self { entity_name, location, prev, pivots })
+        let (anchor, prev_anchor) = Self::anchors(world, &entity_name, location, prev.flatten());
+        Ok(Self { entity_name, location, prev, pivots, anchor, prev_anchor })
     }
 
-    /// Place the NAMED setup's WCS at `location` as a move (#6883): the
-    /// origin it already holds is refused by name, so a placement that
-    /// changes nothing never lands as an undo step. Each front end that
-    /// places a setup origin (`place_setup_origin`) builds this one.
-    pub fn moved_for_setup(world: &World, setup: &str, location: Location) -> Result<Self, CommandError> {
+    /// Place the NAMED setup's WCS from `at` as a move (#6883): the
+    /// placement that changes nothing is refused by name, so it never
+    /// lands as an undo step. Each front end that places a setup origin
+    /// (the Setups page, MCP `place_setup_origin`) builds this one.
+    /// #8281: a stock box point stores its anchor (corner: cell 0,0,0;
+    /// centre: 1,1,1), so the origin follows a later stock change; an
+    /// origin already on that point but with no anchor still gets one.
+    pub fn moved_for_setup(world: &World, setup: &str, at: &OriginAt) -> Result<Self, CommandError> {
+        let location = place_setup_origin(world, setup, at)?;
         let held = crate::setup::wcs_entity(world, Some(setup)).and_then(|e| model::transform_of(world, &e));
-        if held == Some(location) {
+        let mut cmd = Self::for_setup(world, Some(setup), location)?;
+        if let OriginAt::StockBox(point) = at
+            && crate::wcs_stock_anchor::reads_own_stock(world, Some(setup))
+        {
+            let stock = crate::setup::stock_entity_name(world, Some(setup));
+            cmd.anchor = Some(WcsStockAnchor::on(stock, point.cell()));
+        }
+        if held == Some(location) && (cmd.anchor.is_none() || cmd.anchor == cmd.prev_anchor) {
             return Err(CommandError::Needs(format!("setup '{setup}' already holds that origin")));
         }
-        Self::for_setup(world, Some(setup), location)
+        Ok(cmd)
+    }
+
+    /// The placement this command writes.
+    #[must_use]
+    pub fn location(&self) -> Location {
+        self.location
+    }
+
+    /// #8281: keep `anchor` with this placement - the caller placed the
+    /// origin on that point of the stock as it will stand (the sheet job
+    /// places its stock and its zero in one step).
+    pub(super) fn anchored(mut self, anchor: WcsStockAnchor) -> Self {
+        self.anchor = Some(anchor);
+        self
     }
 
     /// Prepare a translation of a WCS named by the setup being created.
@@ -93,7 +123,67 @@ impl SetWcsOrigin {
         let location = Location { pos, ..prev.flatten().unwrap_or_default() };
         let location = Self::normalized_pose(label, location)?;
         let pivots = Self::kept_pivots(world, entity_name, prev, location.pos)?;
-        Ok(Self { entity_name: entity_name.to_owned(), location, prev, pivots })
+        let (anchor, prev_anchor) = Self::anchors(world, entity_name, location, prev.flatten());
+        Ok(Self { entity_name: entity_name.to_owned(), location, prev, pivots, anchor, prev_anchor })
+    }
+
+    /// #8281: place a setup's WCS (`None`: the active setup) on point
+    /// `cell` of its stock box with rotation `rot`, and remember the point,
+    /// so a later `SetStock` moves the origin with it (#8438: a carried
+    /// stock's point is placed, not remembered). Refused by name when
+    /// the setup has no stock box.
+    pub fn on_stock_point(
+        world: &World,
+        setup: Option<&str>,
+        cell: [u8; 3],
+        rot: [f64; 4],
+    ) -> Result<Self, CommandError> {
+        let setup = setup.map(str::to_owned).or_else(|| crate::setup::active(world));
+        let stock = crate::setup::stock_entity_name(world, setup.as_deref());
+        // #8438: a carried stock's point is on the material that is left;
+        // it is placed there, but not anchored (`reads_own_stock`).
+        let no_stock = "the setup has no stock to place the origin on - set the stock first";
+        let b = crate::stock_corner::measure(world, setup.as_deref(), no_stock).map_err(CommandError::Invalid)?;
+        let [x, y, z] = crate::wcs_stock_anchor::point(&b, cell);
+        let mut cmd = Self::for_setup(world, setup.as_deref(), Location { pos: Point3::new(x, y, z), rot })?;
+        cmd.anchor = crate::wcs_stock_anchor::reads_own_stock(world, setup.as_deref()).then_some(WcsStockAnchor::on(stock, cell));
+        Ok(cmd)
+    }
+
+    /// #8281: the same placement, but it keeps `anchor` on the WCS (the
+    /// origin follows its stock point to `location`).
+    pub(super) fn following(world: &World, entity_name: &str, anchor: WcsStockAnchor, pos: Point3) -> Result<Self, CommandError> {
+        let mut cmd = Self::for_planned_origin(world, entity_name, entity_name, pos)?;
+        cmd.anchor = Some(anchor);
+        Ok(cmd)
+    }
+
+    /// #8281: this origin as a fixed point - the placement drops any
+    /// anchor (`face_to_size` keeps the origin its program Z is measured
+    /// from).
+    pub(super) fn unanchored(mut self) -> Self {
+        self.anchor = None;
+        self
+    }
+
+    /// Whether this placement moves the origin along Z.
+    #[must_use]
+    pub(super) fn moves_z(&self) -> bool {
+        self.prev.flatten().is_none_or(|p| (p.pos.z - self.location.pos.z).abs() > crate::wcs_stock_anchor::SAME_MM)
+    }
+
+    /// (the anchor this placement keeps, the anchor the WCS holds now). A
+    /// placement that leaves the origin on its anchored point (a turn, the
+    /// angle fields' Apply, the same corner typed) keeps the anchor; any
+    /// other ends it. Without a turn it is the user's word for that place
+    /// (`WcsStockAnchor::placed`).
+    fn anchors(world: &World, entity_name: &str, to: Location, from: Option<Location>) -> (Option<WcsStockAnchor>, Option<WcsStockAnchor>) {
+        let pos = to.pos;
+        let held = model::find_by_name(world, entity_name).and_then(|e| crate::wcs_stock_anchor::of_entity(world, &e));
+        let kept = held.clone().filter(|a| crate::wcs_stock_anchor::holds(world, entity_name, a, [pos.x, pos.y, pos.z]));
+        let turned = from.is_some_and(|f| f.rot != to.rot);
+        let kept = kept.map(|a| WcsStockAnchor { placed: a.placed.filter(|_| turned), ..a });
+        (kept, held)
     }
 
     /// Restate the `wcs_from_pivot` of each setup placed by this WCS so
@@ -177,6 +267,15 @@ pub enum BoxPoint {
 }
 
 impl BoxPoint {
+    /// #8281: the stock box cell of this point (`wcs_stock_anchor`).
+    #[must_use]
+    pub fn cell(self) -> [u8; 3] {
+        match self {
+            BoxPoint::Corner => [0, 0, 0],
+            BoxPoint::Centre => [1, 1, 1],
+        }
+    }
+
     /// The short label the UI shows.
     #[must_use]
     pub fn label(self) -> &'static str {
@@ -215,15 +314,16 @@ pub fn place_setup_origin(world: &World, setup: &str, at: &OriginAt) -> Result<L
             crate::setup_align::pose_in(world, entity, Some(setup))
         }).map_err(CommandError::Invalid),
         OriginAt::ModelBox(point) => box_point(
-            crate::setup_align::solid_aabb_in(world, Some(setup)),
+            crate::setup_align::part_aabb_in(world, Some(setup)),
             *point,
             "there is no model to read a box from - import one first",
         ),
-        OriginAt::StockBox(point) => box_point(
-            model::stock_world_aabb_for(world, Some(setup)),
-            *point,
-            &format!("setup '{setup}' has no stock placed - place one on the Stock page"),
-        ),
+        OriginAt::StockBox(point) => {
+            // #8438: a carried stock's corner is the material that is left.
+            let empty = format!("setup '{setup}' has no stock placed - place one on the Stock page");
+            let b = crate::stock_corner::measure(world, Some(setup), &empty).map_err(CommandError::Invalid)?;
+            box_point(Some(b), *point, &empty)
+        }
     }?;
     let pos = crate::geometry::Point3::new(pos[0], pos[1], pos[2]);
     if !pos.is_finite() {
@@ -254,6 +354,7 @@ impl Command for SetWcsOrigin {
         let view = entity.entity_view(world);
         view.add(Wcs); // tags add, not set (zero-sized)
         view.set(self.location);
+        crate::wcs_stock_anchor::set(world, &entity, self.anchor.as_ref());
         for (setup, _, moved) in &self.pivots {
             write_pivot(world, setup, Some(*moved));
         }
@@ -266,6 +367,7 @@ impl Command for SetWcsOrigin {
         let Some(entity) = model::find_by_name(world, &self.entity_name) else {
             return; // already undone (idempotent undo path)
         };
+        crate::wcs_stock_anchor::set(world, &entity, self.prev_anchor.as_ref());
         match self.prev {
             Some(Some(location)) => {
                 entity.entity_view(world).set(location);

@@ -71,13 +71,11 @@ pub fn export_unit(format: ToolTableFormat, explicit: Option<Unit>, document: Un
     })
 }
 
-/// An export: its format, the file's text, and a warning for each tool
-/// the file states less of than the document holds (#8035).
+/// An export: its format and the file's text.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TableExport {
     pub format: ToolTableFormat,
     pub text: String,
-    pub warnings: Vec<String>,
 }
 
 /// The library text of the document's tools for a file at `path`: the
@@ -94,8 +92,7 @@ pub fn export_for_path(
         .unwrap_or(ToolTableFormat::CamTools);
     let unit = export_unit(format, explicit_unit, crate::units::of(world));
     let text = export(world, format, unit)?;
-    let warnings = if format == ToolTableFormat::Hurco { tool_table_gauge::unknown_gauge_warnings(world)? } else { Vec::new() };
-    Ok(TableExport { format, text, warnings })
+    Ok(TableExport { format, text })
 }
 
 /// [`parse_import`] with the document's unit when the caller names none.
@@ -177,8 +174,8 @@ mod tests {
         let mut h = crate::commands::History::default();
         h.execute(&w, crate::commands::AddTool::new(&w, name, tool).expect("tool"));
         let path = Path::new("tools.camtools");
-        let TableExport { format, text, warnings } = export_for_path(&w, path, None, None).expect("camtools export");
-        assert_eq!((format, warnings), (CamTools, Vec::new()));
+        let TableExport { format, text } = export_for_path(&w, path, None, None).expect("camtools export");
+        assert_eq!(format, CamTools);
         assert!(export_for_path(&w, path, None, Some(Unit::Inches)).is_err());
         let (format, _) = parse_import_for(&w, &text, path, None, None).expect("camtools import");
         assert_eq!(format, CamTools);

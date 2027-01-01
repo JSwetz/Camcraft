@@ -11,12 +11,14 @@
 //! ## The laws here
 //!
 //! - **One order law, by call.** The walk is
-//!   [`crate::setup::operation_order`] - the same sequence the post
-//!   ([`crate::posting::program_ops`]), re-machining and the document
-//!   sim use - sliced to one setup by the rank equality the ordering
-//!   itself uses. A declared setup name that no longer exists ranks 0,
-//!   exactly as [`crate::setup::rank`] decides, so the list and the
-//!   post can never disagree about which program they are summarizing.
+//!   [`crate::active_program::active`] - the operations of the program
+//!   that posts, in the one program order
+//!   ([`crate::setup::operation_order`]) - sliced to one setup by the
+//!   rank equality the ordering itself uses. A suppressed operation is
+//!   not in that program, so it adds no row, no travel, no time and no
+//!   tool change (#8818). A declared setup name that no longer exists
+//!   ranks 0, exactly as [`crate::setup::rank`] decides, so the list and
+//!   the post read the same operations in the same order.
 //! - **First-use order.** Rows appear in the order each tool first
 //!   enters the spindle in that slice of the program - the order the
 //!   magazine actually sees.
@@ -64,9 +66,12 @@ use flecs_ecs::prelude::World;
 use crate::cl::{Cycle, CycleKind, Move, MoveKind};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
+use crate::machine::Machine;
 use crate::model;
 use crate::schema::Operation;
 use crate::setup;
+
+pub(crate) mod rotary;
 
 /// The G0 rate this estimate travels rapids at, mm/s. 6000 mm/min -
 /// the shipped 3-axis VMC's XY rapid, the same number
@@ -109,6 +114,8 @@ pub struct ToolRow {
     pub minutes: f64,
     /// Times this tool enters the spindle in this slice.
     pub changes: usize,
+    /// True when any operation on this row turns a rotary with no stated rate (#9207).
+    pub rotary_rate_missing: bool,
 }
 
 /// The tool list for one setup's slice of the program. `None` (and a
@@ -122,7 +129,7 @@ pub fn for_setup(world: &World, setup_name: Option<&str>) -> Vec<ToolRow> {
     rows(world, move |op| setup::rank(&order, op.setup.as_deref()) == want)
 }
 
-/// The whole-program roll-up: every operation, setup boundaries
+/// The whole-program roll-up: every operation that posts, setup boundaries
 /// included, changes counted across the full program order.
 #[must_use]
 pub fn program(world: &World) -> Vec<ToolRow> {
@@ -153,7 +160,7 @@ where
 {
     let mut out: Vec<ToolRow> = Vec::new();
     let mut prev_tool: Option<String> = None;
-    for (name, e) in setup::operation_order(world) {
+    for (name, e) in crate::active_program::active(world) {
         let Some(op) = model::operation_of(world, &e) else {
             continue; // is_operation said yes; a lost component skips, never panics
         };
@@ -187,6 +194,7 @@ where
             row.cut_min += t.cut_s / 60.0;
             row.rapid_min += t.rapid_s / 60.0;
             row.minutes += t.secs() / 60.0;
+            row.rotary_rate_missing |= t.rotary_rate_missing;
         }
     }
     // The change allowance last, so the travel sums above never pay
@@ -202,29 +210,63 @@ where
     out
 }
 
+/// The raw output of [`tally_with_machine`]: lengths (mm), times (s),
+/// and whether any cutting move turned a rotary axis whose rate is not
+/// stated in the machine file (#9099).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Tally {
+    pub cut_mm: f64,
+    pub rapid_mm: f64,
+    pub cut_s: f64,
+    pub rapid_s: f64,
+    pub rotary_rate_missing: bool,
+}
+
 /// The per-move law of the module header: cutting and rapid travel in
 /// mm, and the cutting (move and dwell) and rapid times in seconds, as
 /// `(cut_mm, rapid_mm, cut_s, rapid_s)`. Non-finite move lengths
 /// contribute nothing (a corrupt cache reads as a shorter estimate
 /// plus a listed op, never as NaN).
 pub(crate) fn tally(moves: &[Move], cycles: &[Cycle]) -> (f64, f64, f64, f64) {
+    let t = tally_with_machine(moves, cycles, None);
+    (t.cut_mm, t.rapid_mm, t.cut_s, t.rapid_s)
+}
+
+/// [`tally`] with the mounted machine's rotary axis rates (#9099): a
+/// cutting move that turns a rotary axis takes the longer of its linear
+/// feed time and its rotary turn time at the stated rate.
+pub(crate) fn tally_with_machine(
+    moves: &[Move],
+    cycles: &[Cycle],
+    machine: Option<&Machine>,
+) -> Tally {
     let mut cut = 0.0f64;
     let mut rap = 0.0f64;
     let mut secs = 0.0f64;
     let mut rap_secs = 0.0f64;
+    let mut rot = rotary::RotaryTracker::new(machine);
     for m in moves {
+        let rot_s = rot.step(m);
         let l = move_len(m);
-        if !l.is_finite() || l <= 0.0 {
-            continue;
-        }
+        let lin_ok = l.is_finite() && l > 0.0;
         match m.kind {
             MoveKind::Rapid => {
-                rap += l;
-                rap_secs += l / RAPID_MM_S;
+                if lin_ok {
+                    rap += l;
+                    rap_secs += l / RAPID_MM_S;
+                }
             }
             MoveKind::Feed | MoveKind::Plunge => {
-                cut += l;
-                secs += feed_secs(l, m.feed);
+                let lin_s = if lin_ok {
+                    cut += l;
+                    feed_secs(l, m.feed)
+                } else {
+                    0.0
+                };
+                let dt = lin_s.max(rot_s);
+                if dt.is_finite() && dt > 0.0 {
+                    secs += dt;
+                }
             }
         }
     }
@@ -239,7 +281,13 @@ pub(crate) fn tally(moves: &[Move], cycles: &[Cycle]) -> (f64, f64, f64, f64) {
     secs -= re.1;
     rap += re.0;
     rap_secs += re.0 / RAPID_MM_S;
-    (cut.max(0.0), rap, secs.max(0.0), rap_secs)
+    Tally {
+        cut_mm: cut.max(0.0),
+        rapid_mm: rap,
+        cut_s: secs.max(0.0),
+        rapid_s: rap_secs,
+        rotary_rate_missing: rot.rotary_rate_missing(),
+    }
 }
 
 /// Seconds for `l` mm at the move's feed (mm/min). No usable feed where

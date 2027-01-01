@@ -18,6 +18,10 @@ use crate::state::{CommandKind, State};
 /// still count as "the cell placed it" (the command stores the point as is).
 const SAME_MM: f64 = 1e-6;
 
+/// The name [`interact::anchor_reference`] gives the stock box (#8281: a
+/// cell on it anchors the origin to the stock).
+pub(crate) const STOCK_BOX: &str = "stock box";
+
 /// The compass cell that placed the WCS last. Display memory only, never a
 /// document field: the world stores the origin, and [`live_cell`] checks
 /// the world before the memory is used.
@@ -31,6 +35,8 @@ pub(crate) struct CellPlace {
     setup: Option<String>,
     /// The point the cell placed the origin at.
     pos: [f64; 3],
+    /// #8281: the cell was on the stock box, so it anchored the origin.
+    on_stock: bool,
 }
 
 /// Places the WCS at cell `k`, point `pos`, with the drafted angles, as
@@ -39,12 +45,18 @@ pub(crate) fn place_cell(state: &mut State, k: usize, pos: [f64; 3]) {
     let w = &mut state.wcs_ui;
     w.anchor_xy = k;
     [w.x, w.y, w.z] = pos;
-    w.cell_place = Some(CellPlace { cell: k, source: w.anchor_source.min(1), setup: setup::active(&state.world), pos });
-    state.pending.push_back(CommandKind::SetWcs {
-        pos,
-        roll_deg: state.wcs_ui.roll_deg,
-        pitch_deg: state.wcs_ui.pitch_deg,
-        yaw_deg: state.wcs_ui.yaw_deg,
+    let (roll_deg, pitch_deg, yaw_deg) = (w.roll_deg, w.pitch_deg, w.yaw_deg);
+    // #8281: a cell on the stock box anchors the origin there, so a later
+    // stock change moves it with the box; on the model bounds, or on a
+    // carried stock's material (#8438), it is fixed.
+    let on_stock = interact::anchor_reference(state).is_some_and(|(_, what)| what == STOCK_BOX)
+        && camcraft_app::wcs_stock_anchor::reads_own_stock(&state.world, None);
+    let source = state.wcs_ui.anchor_source.min(1);
+    state.wcs_ui.cell_place = Some(CellPlace { cell: k, source, setup: setup::active(&state.world), pos, on_stock });
+    state.pending.push_back(if on_stock {
+        CommandKind::SetWcsStockCell { cell: [k % 3, 2 - (k / 3).min(2), state.wcs_ui.anchor_z.min(2)], roll_deg, pitch_deg, yaw_deg }
+    } else {
+        CommandKind::SetWcs { pos, roll_deg, pitch_deg, yaw_deg }
     });
 }
 
@@ -58,7 +70,44 @@ pub(crate) fn live_cell(state: &State) -> Option<usize> {
     }
     let loc = setup::wcs_entity(&state.world, active.as_deref()).and_then(|e| model::transform_of(&state.world, &e))?;
     let at = [loc.pos.x, loc.pos.y, loc.pos.z];
-    at.iter().zip(rec.pos).all(|(a, b)| (a - b).abs() <= SAME_MM).then_some(rec.cell)
+    // #8281: a cell on the stock box is stored with the origin, which then
+    // follows the stock: the stored anchor, with the origin on its point
+    // of the box as it stands, says it - not the remembered point.
+    // A stock cell without its anchor (face to size held the origin for
+    // program Z) is not live: the box moved under the remembered point.
+    // On a carried stock the origin goes with that stock: the cell is live
+    // while the origin is on it in the material.
+    let same = |p: [f64; 3]| at.iter().zip(p).all(|(a, b)| (a - b).abs() <= SAME_MM);
+    if rec.on_stock {
+        let own = camcraft_app::wcs_stock_anchor::reads_own_stock(&state.world, None);
+        match camcraft_app::wcs_stock_anchor::of_setup(&state.world, active.as_deref()) {
+            Some(a) => {
+                let k = usize::from(a.cell[0]) + 3 * (2 - usize::from(a.cell[1]).min(2));
+                let wcs = setup::wcs_entity_name(&state.world, active.as_deref());
+                let on = if own { camcraft_app::wcs_stock_anchor::holds(&state.world, &wcs, &a, at) } else { on_reference(state, k, same) };
+                return (k == rec.cell && on).then_some(k);
+            }
+            None if own => return None,
+            None => {}
+        }
+    }
+    (same(rec.pos) && on_reference(state, rec.cell, same)).then_some(rec.cell)
+}
+
+/// #8281 done means 4: whether cell `k` of the box the page measures now
+/// (a carried stock's material, the model bounds) is still where the origin
+/// is, on one of its three Z levels. When the sim cannot say what material
+/// is left there is no box, and the remembered point stands.
+fn on_reference(state: &State, k: usize, same: impl Fn([f64; 3]) -> bool) -> bool {
+    interact::anchor_reference(state)
+        .is_none_or(|(b, _)| (0..3).any(|z| same(model::anchor_point(&b, [k % 3, 2 - (k / 3).min(2), z]))))
+}
+
+/// #8281 done means 4: the compass cell the page brackets - the live
+/// cell only, so the page never shows a cell as selected when the origin
+/// is not on it.
+pub(crate) fn bracket_cell(state: &State) -> Option<usize> {
+    live_cell(state)
 }
 
 /// Call after the Z level changed: places the live cell again at the new

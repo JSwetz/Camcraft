@@ -78,10 +78,10 @@ fn the_browser_failed_word_wears_the_refusal_ink() {
     let mut h = seeded();
     refuse_contour(&mut h);
     let st = contour_word(&h);
-    assert_eq!(st.word, "failed");
+    assert_eq!(st.word, "Failed");
     assert_eq!(st.tone, Tone::Refused);
     assert_eq!(crate::egui_app::browser_kit::status_of(st.tone), Some(solidcraft_ui_kit::Status::Error));
-    assert_eq!(h.get_by_label("Browser: Contour1").value().as_deref(), Some("failed"));
+    assert_eq!(h.get_by_label("Browser: Contour1").value().as_deref(), Some("Failed"));
 }
 
 #[test]
@@ -111,7 +111,7 @@ fn no_painted_text_but_the_issues_card_carries_the_reason() {
     // The Issues card's row is the one place; the Properties page and the bar say none.
     // The kit's card paints it in its summary and, opened, in its details.
     assert!(!carrying.is_empty(), "the Issues card shows the reason: {texts:?}");
-    assert!(carrying.iter().all(|t| t.starts_with("Contour1 failed")), "only the Issues row: {carrying:?}");
+    assert!(carrying.iter().all(|t| t.starts_with("Contour1: ")), "only the Issues row: {carrying:?}");
     assert!(texts.iter().any(|t| t.contains("see Issues")), "the bar points there: {texts:?}");
 }
 
@@ -130,15 +130,15 @@ fn a_failure_reveal_keeps_the_focus_of_a_text_field() {
 #[test]
 fn the_browser_row_tooltip_carries_no_reason() {
     // Owner, 7 Dec: failure texts are told in the Issues card only. The
-    // failed row's tooltip and accessible value say "failed", not why.
+    // failed row's tooltip and accessible value say "Failed", not why.
     let mut h = seeded();
     refuse_contour(&mut h);
     let (rows, leaves) = panes::browser_rows(&h.state().state);
     let ix = rows.iter().position(|r| r.label == "Contour1").expect("the op row");
     let (row, leaf) = (&rows[ix], &leaves[ix]);
     let tip = crate::egui_app::browser_kit::row_tip(row, leaf);
-    assert!(tip.starts_with("failed"), "{tip}");
+    assert!(tip.starts_with("Failed"), "{tip}");
     assert!(!tip.contains("the test refuses it"), "the reason left the row: {tip}");
     let value = h.get_by_label("Browser: Contour1").value();
-    assert_eq!(value.as_deref(), Some("failed"));
+    assert_eq!(value.as_deref(), Some("Failed"));
 }

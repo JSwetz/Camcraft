@@ -88,6 +88,15 @@ pub(crate) fn library_body(
     Ok(body)
 }
 
+/// The holder that `AddTool` assumes from the machine, and the one that the
+/// drawing of a new tool shows: assumed, not picked, so it is judged with the
+/// minimum collision envelope (#828).
+pub fn default_holder_body(tool: &crate::tools::Tool, name: &str, entry: &str) -> Result<ToolBody, CommandError> {
+    let mut body = library_body(tool, name, entry, None, None)?;
+    body.machine_default = true;
+    Ok(body)
+}
+
 /// A body file through the one door (#361): an importer error stays an
 /// import error; a mesh the door will not take is refused by name.
 fn body_file(path: &Path) -> Result<crate::tool_body_file::BodyFile, CommandError> {
@@ -182,6 +191,18 @@ impl SetToolBody {
         let tool = model::tool_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a tool")))?;
         let next = Some(library_body(&tool, name, entry, gauge_len, projection)?);
+        Ok(SetToolBody { name: name.to_string(), prev: tool_body::body_of(world, &entity), next })
+    }
+
+    /// The machine's holder `entry` on tool `name`, at the length that the tool
+    /// has now: still an assumed one (`default_holder_body`).
+    pub fn assumed(world: &World, name: &str, entry: &str) -> Result<Self, CommandError> {
+        let Some(entity) = model::find_by_name(world, name) else {
+            return Err(CommandError::NotFound(name.to_string()));
+        };
+        let tool = model::tool_of(world, &entity)
+            .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a tool")))?;
+        let next = Some(default_holder_body(&tool, name, entry)?);
         Ok(SetToolBody { name: name.to_string(), prev: tool_body::body_of(world, &entity), next })
     }
 

@@ -681,24 +681,25 @@ fn the_ramp_is_off_until_asked() {
     );
 }
 
-/// The wall that cannot lift a ramp: a vertical box flank reads its
-/// contact normal at the horizon, and cutting in along it would be a
-/// lateral plunge at depth - the ramp refuses itself, notes why, and
-/// the honest vertical entry stands unchanged.
+/// #8417: a vertical box wall enters by ramping along the ring polyline from
+/// the approach plane down to `z_tip` (sloped `Feed` moves, no refused ramp
+/// note, no vertical plunge on the wall rings).
 #[test]
-fn the_ramp_refuses_the_vertical_wall_and_still_cuts() {
+fn the_ramp_enters_the_vertical_wall_along_the_ring() {
     let f = box_facets();
     let mut p = params(8.0, 2.0);
     p.entry_ramp = true;
-    let t = waterline(&f, &p).expect("a refusal is a note, never an error");
+    let t = waterline(&f, &p).expect("vertical box waterline with ring ramp");
     assert!(
-        t.notes.iter().any(|n| n.contains("ramp entry") && n.contains("refused")),
-        "the vertical wall wrote no refusal: {:?}",
+        !t.notes.iter().any(|n| n.contains("ramp entry") && n.contains("refused")),
+        "the vertical box wall should enter via ring ramp, not refuse: {:?}",
         t.notes
     );
     assert!(
-        t.moves.iter().any(|m| m.kind == MoveKind::Plunge),
-        "the refusal must leave the vertical entry standing"
+        t.moves
+            .iter()
+            .any(|m| m.kind == MoveKind::Feed && m.to.z < m.from.z - 1e-6),
+        "expected sloped ring-ramp feed moves on the vertical wall"
     );
 }
 

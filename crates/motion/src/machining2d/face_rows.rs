@@ -11,15 +11,22 @@ use super::gen_error::GenError;
 use super::pocket::MIN_STEP;
 use crate::geo2d::Region;
 
+/// The limit that a refusal names for a `reach`, mm: rounded down to the
+/// three decimals of the text, so the number in the text is always accepted.
+#[must_use]
+pub fn stated_reach(reach: f64) -> f64 {
+    (reach * 1e3 + 1e-6).floor() * 1e-3
+}
+
 /// Refuses a pass spacing `step` wider than the `reach` one pass clears:
 /// a band of material would stand between the passes. The one law of the
-/// 2D Pocket and the Face; `whose` says what sets the reach. The stated
-/// limit is rounded down, so the number in the text is always accepted.
+/// 2D Pocket and the Face; `whose` says what sets the reach. The text gives
+/// the limit as [`stated_reach`].
 pub(super) fn within_reach(what: &str, step: f64, reach: f64, whose: &str) -> Result<(), GenError> {
     if step <= reach + 1e-9 {
         return Ok(());
     }
-    let most = (reach * 1e3 + 1e-6).floor() * 1e-3;
+    let most = stated_reach(reach);
     Err(GenError::Invalid(format!(
         "{what} {step:.3} mm leaves bands the tool cannot reach (at most {most:.3} mm for {whose})"
     )))

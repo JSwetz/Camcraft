@@ -93,10 +93,16 @@ fn off_line(world: &World) -> Vec<String> {
     verification_gate(world).into_iter().filter(|p| p.contains("pivot or offset")).collect()
 }
 
+/// The lines of the index-swing clause alone. The clause for a fixture that
+/// stands still refuses the same job by a line of its own (#9844).
+fn swing_lines(world: &World) -> Vec<String> {
+    off_line(world).into_iter().filter(|p| p.contains("index swing is not judged")).collect()
+}
+
 #[test]
 fn a_pivot_off_the_wcs_origin_refuses_the_index_swing_by_name() {
     let world = doc(microarc(Some([0.0, 0.0, 40.0]), None));
-    let lines = off_line(&world);
+    let lines = swing_lines(&world);
     assert_eq!(lines.len(), 1, "{:?}", verification_gate(&world));
     let l = &lines[0];
     for text in ["FLAT:", "rotary A", "off the WCS origin", "index swing is not judged"] {
@@ -107,7 +113,7 @@ fn a_pivot_off_the_wcs_origin_refuses_the_index_swing_by_name() {
 #[test]
 fn an_offset_off_the_wcs_origin_refuses_the_index_swing_by_name() {
     let world = doc(microarc(None, Some([0.0, 25.0, 0.0])));
-    assert_eq!(off_line(&world).len(), 1, "{:?}", verification_gate(&world));
+    assert_eq!(swing_lines(&world).len(), 1, "{:?}", verification_gate(&world));
 }
 
 #[test]

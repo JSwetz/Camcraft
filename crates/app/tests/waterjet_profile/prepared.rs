@@ -3,12 +3,15 @@
 //! through-silhouette as both the cut and the part) and the cut over it
 //! is the cut the command's entry generates, move for move and note for
 //! note.
-//! Provenance: our own test over the holed plate of `waterjet_profile.rs`.
+//! A DXF profile is refused as a source, broken or whole (#9556).
+//! Provenance: our own test over the holed plate of `waterjet_profile.rs`,
+//! and drawings from public DXF group codes.
 
 use super::*;
 use camcraft_app::geometry::slice;
 use camcraft_app::operation::sheet_profile::SheetProfile;
 use camcraft_app::operation::waterjet_op::{cut_waterjet, waterjet_params};
+use camcraft_app::commands::{DxfOptions, ImportDxf};
 use camcraft_app::operation::{FeatureSel, GeoSel, ResolvedHeights};
 
 /// The footprint sampling of a profile's silhouette (the generator's
@@ -94,4 +97,33 @@ fn an_open_model_is_refused_by_the_waterjet_in_its_own_words_before_its_contours
     h.execute(&world, CreateOperation::new(&world, "Jet1", NOZZLE, SrcRef::Entity("plate".into()), OpParams::WaterjetProfile(waterjet_op())).expect("op"));
     let why = GenerateOperation::new(&world, "Jet1").err().expect("refused").to_string();
     assert!(why.contains("waterjet profile: the part's silhouette is unreadable: the mesh is open"), "{why}");
+}
+
+/// A 40 x 20 mm rectangle of four lines whose last end stops `gap` mm above the first point.
+fn rectangle_dxf(gap: f64) -> String {
+    let mut text = String::from("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n");
+    for (x0, y0, x1, y1) in [(0.0, 0.0, 40.0, 0.0), (40.0, 0.0, 40.0, 20.0), (40.0, 20.0, 0.0, 20.0), (0.0, 20.0, 0.0, gap)] {
+        text.push_str(&format!("0\nLINE\n8\ncut\n10\n{x0}\n20\n{y0}\n11\n{x1}\n21\n{y1}\n"));
+    }
+    text.push_str("0\nENDSEC\n0\nEOF\n");
+    text
+}
+
+#[test]
+fn a_dxf_profile_is_no_waterjet_source_so_a_broken_outline_is_never_cut() {
+    // #9556: a Waterjet Profile reads no DXF chains today. When it does, an outline with a gap must refuse.
+    for gap in [0.0, 0.05] {
+        let (world, mut h) = waterjet_doc();
+        let options = DxfOptions { name: Some("sheet".into()), ..Default::default() };
+        h.execute(&world, ImportDxf::from_bytes(&world, None, "sheet.dxf", rectangle_dxf(gap).as_bytes(), &options).expect("import"));
+        let made = CreateOperation::new(&world, "Jet1", NOZZLE, SrcRef::Entity("sheet".into()), OpParams::WaterjetProfile(waterjet_op()));
+        let why = match made {
+            Err(e) => e.to_string(),
+            Ok(create) => {
+                h.execute(&world, create);
+                GenerateOperation::new(&world, "Jet1").err().expect("a waterjet cut a DXF profile").to_string()
+            }
+        };
+        assert!(why.contains("DXF profile"), "gap {gap}: {why}");
+    }
 }

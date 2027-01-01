@@ -13,10 +13,8 @@ pub(super) const APPROACH_SETTINGS: &str = "does not plan the Lead in / Lead out
 /// that V2 does not honour. Each field is named, so a new field does not
 /// compile until its author decides.
 pub(super) fn supported_links(links: &Links) -> Result<(), &'static str> {
-    let Links { transition, ramp_angle: _, helix_pitch: _, level, pass, max_stay_down: _, approach } = links;
-    if approach.compensation != Compensation::Computer {
-        return Err("does not plan cutter compensation yet: choose In computer");
-    }
+    let Links { transition, ramp_angle: _, helix_pitch: _, level, pass, max_stay_down: _, approach: _ } = links;
+    supported_approach(links)?;
     if transition.is_some() {
         return Err("does not plan a level transition yet");
     }
@@ -25,6 +23,16 @@ pub(super) fn supported_links(links: &Links) -> Result<(), &'static str> {
     }
     if !matches!(pass, Link::Clearance | Link::Retract) {
         return Err("does not plan a keep-down link between passes yet");
+    }
+    Ok(())
+}
+
+/// The refusal text of the compensation or the approach setting that V2
+/// does not honour; the level and pass links are each kind's own (#7796).
+pub(super) fn supported_approach(links: &Links) -> Result<(), &'static str> {
+    let approach = &links.approach;
+    if approach.compensation != Compensation::Computer {
+        return Err("does not plan cutter compensation yet: choose In computer");
     }
     // What the application lays over each generation is not a user choice.
     let mut a: Approach = *approach;

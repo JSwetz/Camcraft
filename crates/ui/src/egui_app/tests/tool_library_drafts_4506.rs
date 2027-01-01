@@ -76,20 +76,17 @@ fn an_unapplied_custom_outline_disables_duplicate() {
     assert!(duplicate_enabled(&h), "after Apply profile Duplicate is enabled");
 }
 
-/// Cancel drops an unapplied holder draft (#8275: after its named
-/// Discard): the editor opened again on the tool has no unapplied draft
-/// and Duplicate is enabled.
+/// Revert drops an unapplied holder draft: the editor stays on the tool and
+/// has no unapplied draft and Duplicate is enabled.
 #[test]
-fn cancel_drops_the_draft_and_duplicate_is_enabled_again() {
+fn revert_drops_the_draft_and_duplicate_is_enabled_again() {
     let mut h = window();
     pick(&mut h, "BT30 ER20");
     assert!(!duplicate_enabled(&h), "a holder pick disables Duplicate");
-    click_window_button(&mut h, crate::egui_app::tool_library_dialog::frame::CANCEL);
-    h.get_by_label(&format!("Discard {TOOL}")).click();
-    h.run_steps(3);
-    open_in_window(&mut h, TOOL);
-    assert!(drafts(&h).is_empty(), "after Cancel no draft is unapplied: {:?}", drafts(&h));
-    assert!(duplicate_enabled(&h), "after Cancel Duplicate is enabled");
+    click_window_button(&mut h, crate::egui_app::tool_library_dialog::frame::REVERT);
+    assert_eq!(h.state().state.tool_library.as_ref().and_then(|v| v.open_tool()), Some(TOOL), "the editor stays");
+    assert!(drafts(&h).is_empty(), "after Revert no draft is unapplied: {:?}", drafts(&h));
+    assert!(duplicate_enabled(&h), "after Revert Duplicate is enabled");
 }
 
 /// An imported body that is not applied disables Duplicate and stays in
@@ -145,7 +142,57 @@ fn an_unapplied_stack_draft_disables_duplicate() {
     click_disabled_duplicate(&mut h, A);
     let kept = h.state().state.tool_library.as_ref().and_then(|v| v.stack.as_ref()).map(|s| s.links.clone());
     assert_eq!(kept.as_ref(), Some(&links), "the stack draft is kept");
-    click_window_button(&mut h, stack::APPLY);
+    click_window_button(&mut h, "Apply stack");
     assert!(drafts(&h).is_empty(), "after Apply stack the draft is the tool: {:?}", drafts(&h));
     assert!(duplicate_enabled(&h), "after Apply stack Duplicate is enabled");
+}
+
+/// Flow v2 slice 36: a picked holder is an edit of the tool. Apply lands it,
+/// and so does leaving the editor.
+#[test]
+fn close_editor_lands_a_picked_holder() {
+    let mut h = window();
+    pick(&mut h, "BT30 ER20");
+    click_window_button(&mut h, crate::egui_app::tool_library_dialog::frame::CLOSE_EDITOR);
+    h.run_steps(3);
+    assert!(h.state().state.tool_library.as_ref().is_some_and(|v| v.editor.is_none()), "the editor closed");
+    let w = &h.state().state.world;
+    let body = camcraft_app::model::find_by_name(w, TOOL).and_then(|e| camcraft_app::tool_body::body_of(w, &e));
+    assert_eq!(body.and_then(|b| b.library).map(|l| l.entry), Some("BT30 ER20".to_owned()));
+}
+
+/// #8275: a drafted component stack lands on the way out too, and a stack that
+/// is refused keeps the editor open with the draft.
+#[test]
+fn close_editor_lands_the_stack_or_keeps_the_editor() {
+    use crate::egui_app::tool_library_dialog::frame;
+    for whole in [true, false] {
+        let dir = lib_dir(if whole { "drafts-leave" } else { "drafts-leave-part" });
+        let mut h = shell(&dir);
+        shop(&mut h, false);
+        open_in_window(&mut h, A);
+        let table = ta::components(&h.state().state.world);
+        let mut links: Vec<AssemblyLink> = Vec::new();
+        let parts: &[&str] = if whole { &["bt40-cyl20", "fly-25", INSERT] } else { &["bt40-cyl20"] };
+        for want in parts {
+            let offer = stack::candidates(&links, &table);
+            links.push(offer.iter().find(|(_, l)| l.component == *want).expect("offered").1.clone());
+        }
+        let doc = h.state().state.doc_version;
+        if let Some(v) = h.state_mut().state.tool_library.as_mut() {
+            v.stack = Some(crate::state::StackDraft { tool: A.to_owned(), synced: doc, links: links.clone() });
+        }
+        h.run_steps(2);
+        click_window_button(&mut h, frame::CLOSE_EDITOR);
+        h.run_steps(3);
+        let w = &h.state().state.world;
+        let stored = camcraft_app::model::find_by_name(w, A).and_then(|e| ta::assembly_of(w, &e)).map(|a| a.0);
+        let v = h.state().state.tool_library.as_ref().expect("the window stays");
+        if whole {
+            assert!(v.editor.is_none() && stored == Some(links), "{}", h.state().state.status);
+        } else {
+            assert!(v.editor.is_some() && stored.is_none(), "a stack without a cutter is refused");
+            assert_eq!(v.stack.as_ref().map(|s| s.links.clone()), Some(links), "the draft stays");
+        }
+    }
 }

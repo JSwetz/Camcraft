@@ -11,6 +11,10 @@ use serde_json::{Map, Value, json};
 /// Answer every waiting request. Safe to call every frame; never blocks
 /// (each agent waits for its answer, so there is rarely more than one).
 pub fn pump(state: &mut State) {
+    // Calls that waited for the number that the user was typing.
+    for (request, track) in std::mem::take(&mut state.op_page.held_calls) {
+        answer_request(state, request, track);
+    }
     let waiting: Vec<_> = state
         .mcp
         .as_ref()
@@ -43,6 +47,10 @@ pub fn pump(state: &mut State) {
 }
 
 fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_ai_turn: bool) {
+    let request = match page_first(state, request, track_ai_turn) {
+        Some(request) => request,
+        None => return,
+    };
     if let Some(reply) = document_save_refusal(state, request.line()) {
         request.answer(Some(reply));
         return;
@@ -106,6 +114,9 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
             None => return,
         }
     };
+    // #8281: an agent's call (an in-window chat, an MCP client, the CLI's
+    // `--ui`) names on the status line each anchored origin it carried.
+    let watch = camcraft_app::wcs_origin_watch::OriginWatch::take(&state.world);
     let answer = camcraft_app::mcp::answer_live_with(
         &state.world,
         &mut state.history,
@@ -125,6 +136,7 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
     if let Some(tool) = &answer.tool {
         *state.status = format!("agent: {tool}");
     }
+    state.tell_moved_origins(&watch);
     if before_groups != camcraft_app::model_group::groups(&state.world) {
         state.note_external_model_group_change();
     }
@@ -134,6 +146,48 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
         state.save_guard.stamp = Some(stamp);
     }
     request.answer(answer.reply);
+}
+
+#[path = "mcp_host_reads.rs"]
+mod reads;
+use reads::{LEAVES_THE_DOCUMENT, ONLY_READS, READS_THE_PAGE};
+
+/// The edits of the open operation page go into the document before a tool that
+/// writes it out. A number that is still being typed ends first: the call
+/// waits one frame. Edits that the document refuses refuse the call by name.
+fn page_first(state: &mut State, request: camcraft_app::mcp::Request, track_ai_turn: bool) -> Option<camcraft_app::mcp::Request> {
+    let Some((id, name)) = called_tool(request.line()) else { return Some(request) };
+    let reads = READS_THE_PAGE.contains(&name.as_str());
+    // A number that is typed on the page belongs to the document as it is now:
+    // each tool that can change it waits, a new one too.
+    if !reads && (!state.op_page.typing_here || ONLY_READS.contains(&name.as_str())) {
+        return Some(request);
+    }
+    if state.op_page.typing {
+        state.op_page.end_typing = true;
+        state.op_page.held_calls.push((request, track_ai_turn));
+        return None;
+    }
+    // A number that is typed in the tool library: its window ends the field.
+    if LEAVES_THE_DOCUMENT.contains(&name.as_str()) && state.tool_library.is_some() && std::mem::take(&mut state.tool_list.typing) {
+        state.op_page.held_calls.push((request, track_ai_turn));
+        return None;
+    }
+    if !reads || state.flush_open_page(&format!("{name} refused")) {
+        return Some(request);
+    }
+    request.answer(Some(tool_reply(id, Err(state.status.to_string()))));
+    None
+}
+
+/// The id and the tool name of a `tools/call` line.
+fn called_tool(line: &str) -> Option<(Value, String)> {
+    let message: Value = serde_json::from_str(line).ok()?;
+    if message.get("method").and_then(Value::as_str) != Some("tools/call") {
+        return None;
+    }
+    let name = message.get("params")?.get("name")?.as_str()?.to_owned();
+    Some((message.get("id").cloned().unwrap_or(Value::Null), name))
 }
 
 fn document_save_refusal(state: &State, line: &str) -> Option<String> {

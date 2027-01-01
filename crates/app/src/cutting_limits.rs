@@ -14,6 +14,9 @@
 //! #6981: an operation that follows a surface can put its whole feed on
 //! Z, so its suggestion is held to the slowest of X, Y and Z
 //! ([`hold_to_driven_axes`]).
+//! #8535: a 3+2 tilted operation leans the tool and is judged by the
+//! slowest-axis rule (`machine::feed_problem_in`), so its suggestion is
+//! held to the slowest of X, Y and Z as well.
 
 use flecs_ecs::prelude::World;
 
@@ -52,22 +55,36 @@ pub fn follows_slopes(p: &OpParams) -> bool {
     }
 }
 
-/// Hold the suggested feed of an operation that [`follows_slopes`] to the
-/// slowest stated feed of X, Y and Z, and say so (#6981). A move at that
-/// feed keeps each axis inside its own limit whatever its direction, so the
-/// post's machine check takes the suggestion. An unstated Z feed holds
-/// nothing.
+/// #8535: does this operation carry a 3+2 tilt that leans the tool off
+/// vertical? A leaning path is judged by the slowest-axis rule
+/// (`machine::feed_problem_in`) and its tilted cuts drive Z, so its
+/// suggestion is held to the slowest of X, Y and Z. No tilt and a tilt
+/// of 0 stand upright (`is_vertical`) and keep their X/Y suggestion.
+#[must_use]
+pub fn is_tilted(p: &OpParams) -> bool {
+    p.tilt().and_then(|t| t.frame()).is_some_and(|f| !crate::cl::is_vertical(&f.axis))
+}
+
+/// Hold the suggested feed of an operation that [`follows_slopes`] or
+/// [`is_tilted`] to the slowest stated feed of X, Y and Z, and say so
+/// (#6981, #8535). A move at that feed keeps each axis inside its own
+/// limit whatever its direction, so the post's machine check takes the
+/// suggestion. An unstated Z feed holds nothing.
 pub fn hold_to_driven_axes(s: &mut Suggestion, p: &OpParams, machine: Option<&Machine>) {
-    if !follows_slopes(p) {
+    let reason = if is_tilted(p) {
+        "this operation is tilted (3+2), so its cuts can drive Z"
+    } else if follows_slopes(p) {
+        "a steep cut of this operation can drive Z at the whole feed"
+    } else {
         return;
-    }
+    };
     let Some(ceil) = machine.and_then(|m| m.feed_ceiling([1.0, 1.0, 1.0])) else {
         return;
     };
     let feed = s.feed;
     if feed > ceil {
         s.notes.push(format!("{feed:.0} mm/min held to the machine's {ceil:.0}"));
-        s.notes.push("a steep cut of this operation can drive Z at the whole feed".into());
+        s.notes.push(reason.into());
         s.feed = ceil.floor();
     }
 }

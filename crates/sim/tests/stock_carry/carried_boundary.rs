@@ -286,3 +286,47 @@ fn a_side_on_ray_that_touches_the_inner_circle_loses_its_whole_chord() {
     let got = body.continuous_spans_at(3.3, 2.0).expect("an exact read");
     assert!(near(Some(got.clone()), &[(-20.0, -o), (o, 20.0)]), "one chord at X' 3.3: {got:?}");
 }
+
+
+#[test]
+fn a_laid_bar_classifies_its_corner_air_empty_its_interior_full_and_its_surface_band_as_mixed() {
+    // #8363: the region classifier reads the lying bar's analytic section.
+    // The corner air at y 4.4..4.9, z 2.5..4.5 misses the solid whole
+    // (4.4^2 + 2.5^2 = 25.61 >= 25): without the laid provenance the
+    // bounding span (-5..5) would overlap it and the box would report a
+    // false penetration.
+    let body = Body::on_floor(Dexel::laid_cylinder(10.0, 20.0, true, 0.5).expect("bar"), 0.0);
+    let mut budget = u64::MAX;
+    assert_eq!(body.classify_region((5.0, 15.0), (4.4, 4.9), (2.5, 4.5), 0.01, 0.01, &mut budget), RegionStock::Empty);
+    // A footprint wholly inside the round side (farthest y 4.9 < 5) keeps
+    // one span: the union of its vertical chords, the widest chord over
+    // the footprint's across-range. The across-coordinate nearest the
+    // axis is y = 4.0, so the span is -3..3 (sqrt(25 - 16) = 3), not the
+    // body's z-bounds: the air under an off-axis chord is claimed air,
+    // where a fixture seated at a milled flat would read a false
+    // penetration (#8363). When every region straddled, the boundary
+    // scans divided forever and spent the work budget of the post gate
+    // (#8363).
+    let (blo, bhi) = body.continuous_bounds().expect("the bar keeps its history");
+    match body.classify_region((5.0, 15.0), (4.0, 4.9), (0.0, 4.5), 0.01, 0.01, &mut budget) {
+        RegionStock::Full(s) => {
+            assert!(s.len() == 1, "one uniform span: {s:?}");
+            assert!((s[0].0 + 3.0).abs() < 1e-12 && (s[0].1 - 3.0).abs() < 1e-12, "the envelope is the widest chord over y 4.0..4.9: {s:?}");
+            assert!(
+                (blo.z - bhi.z).abs() > 5.0,
+                "the test body must keep a wider z-bounds to prove the envelope is tighter: {blo:?} {bhi:?}"
+            );
+        }
+        other => panic!("a footprint inside the round side must not split: {other:?}"),
+    }
+    // A footprint that reaches the circle (farthest y 5.5 >= 5) straddles:
+    // its chord varies, and its leaves read the section exactly.
+    let got = body.classify_region((5.0, 15.0), (4.5, 5.5), (-0.5, 0.5), 0.01, 0.01, &mut budget);
+    assert!(matches!(got, RegionStock::Mixed(_, _)), "{got:?}");
+    // The box scan agrees: the corner air box holds no stock, and a box
+    // over the axis does.
+    let air = FixtureBox { min: p(5.0, 4.4, 2.5), max: p(15.0, 4.9, 4.5) };
+    assert_eq!(boundary_box_penetration(&body, &air, None), None);
+    let hit = FixtureBox { min: p(5.0, -1.0, -1.0), max: p(15.0, 1.0, 1.0) };
+    assert!(boundary_box_penetration(&body, &hit, None).is_some());
+}

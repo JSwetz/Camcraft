@@ -48,7 +48,7 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
             .map(|(line, _)| line)
             .collect();
         row["warnings"] = json!(warns);
-        let review = model::operation_meta_of(env.session.world(), entity).needs_review;
+        let review = crate::commands::turn_places::review_notes(env.session.world(), entity);
         if !review.is_empty() {
             row["needs_review"] = json!(review);
         }

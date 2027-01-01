@@ -8,6 +8,7 @@
 use std::rc::Rc;
 
 use camcraft_app::component::{ComponentKind, CuttingItem};
+use camcraft_app::tool_library::LibraryTool;
 use camcraft_app::tools::{self, Tool};
 use camcraft_app::{model, tool_body, tool_numbers};
 
@@ -28,16 +29,17 @@ fn row(name: String, tool: Tool, number: Option<u32>, holder: Option<RowHolder>,
         c.part_number.as_deref().unwrap_or_default(),
         c.vendor.as_deref().unwrap_or_default(),
     ]);
-    ToolRow { name, tool, number, holder, in_document, text }
+    ToolRow { name, tool, number, holder, in_document, same: in_document, mine: false, text }
 }
 
 impl State {
     /// The rows of `source` as the document is now.
-    fn read_tool_rows(&self, source: ToolSource) -> Vec<ToolRow> {
+    fn read_tool_rows(&mut self, source: ToolSource) -> Vec<ToolRow> {
+        let numbers = tool_numbers::numbers(&self.world).unwrap_or_default();
         match source {
             ToolSource::Document => {
-                let numbers = tool_numbers::numbers(&self.world).unwrap_or_default();
-                self.tool_names()
+                let mut rows: Vec<ToolRow> = self
+                    .tool_names()
                     .into_iter()
                     .filter_map(|name| {
                         let e = model::find_by_name(&self.world, &name)?;
@@ -46,16 +48,30 @@ impl State {
                         let holder = super::list::holder::read(tool_body::body_of(&self.world, &e));
                         Some(row(name, tool, number, holder, true))
                     })
-                    .collect()
+                    .collect();
+                // The job's tools are listed T1 first, not newest first; a tool
+                // with no number goes last.
+                rows.sort_by_key(|r| r.number.unwrap_or(u32::MAX));
+                rows
             }
-            ToolSource::Catalog => tools::catalog()
-                .into_iter()
-                .filter(|(_, t)| crate::machine_modes::tool_kind_offered(&self.world, t.kind))
-                .map(|(n, t)| {
-                    let in_doc = model::find_by_name(&self.world, n).is_some();
-                    row(n.to_owned(), t, None, None, in_doc)
-                })
-                .collect(),
+            ToolSource::Catalog => {
+                let mine = self.tool_list.mine.tools();
+                // The document's tool of that name, and its number.
+                let held = |n: &str| (model::find_by_name(&self.world, n).is_some(), numbers.iter().find(|(name, _)| name == n).map(|(_, t)| *t));
+                // Flow v2 slice 35: the user's own tools stand before the shipped ones.
+                let own = mine.iter().map(|t| {
+                    let holder = super::list::holder::read(t.body.clone());
+                    let (in_doc, number) = held(&t.name);
+                    let same = in_doc && camcraft_app::my_tools::is_in(&self.world, t);
+                    ToolRow { mine: true, same, ..row(t.name.clone(), t.tool.clone(), number, holder, in_doc) }
+                });
+                let shipped = tools::catalog().into_iter().filter(|(_, t)| crate::machine_modes::tool_kind_offered(&self.world, t.kind)).map(|(n, t)| {
+                    let (in_doc, number) = held(n);
+                    let same = in_doc && camcraft_app::my_tools::is_in(&self.world, &LibraryTool::bare(n, t.clone()));
+                    ToolRow { same, ..row(n.to_owned(), t, number, None, in_doc) }
+                });
+                own.chain(shipped).collect()
+            }
             ToolSource::Library => Vec::new(),
         }
     }
@@ -96,12 +112,7 @@ impl State {
             })
             .map(|(i, _)| i)
             .collect();
-        let counts = categories::GROUPS
-            .iter()
-            .flat_map(|(_, cats)| cats.iter())
-            .map(|cat| (*cat, hits.iter().filter(|i| c.rows.get(**i).is_some_and(|r| categories::category_of(r.tool.kind) == *cat)).count()))
-            .collect();
-        let h = Rc::new(ToolHits { rows: Rc::clone(&c.rows), hits, counts });
+        let h = Rc::new(ToolHits { rows: Rc::clone(&c.rows), hits });
         c.hits = Some((key, Rc::clone(&h)));
         h
     }

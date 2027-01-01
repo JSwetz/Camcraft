@@ -4534,7 +4534,7 @@
             }
           }
         },
-        "stamp": 3413907486776646365,
+        "stamp": 1082597276620123815,
         "cache": {
           "moves": [
             {
@@ -10752,6 +10752,9 @@
                 "at": 303
               }
             }
+          ],
+          "notes": [
+            "Top below stock: the operation's top Z10.000 is below, up to the box corner of stock and part, Z11.114 along the tool axis - the first level can engage up to 1.114 mm; the move-level rapid law judges each entry; raise Top or face first"
           ]
         },
         "setup": "Setup2"
@@ -11127,7 +11130,7 @@
             "max_tilt_deg": 60.0
           }
         },
-        "stamp": 3817980713533905830,
+        "stamp": 13410143575352607845,
         "cache": {
           "moves": [
             {
@@ -52730,6 +52733,54 @@
               }
             },
             {
+              "shank_hit": {
+                "at": 133,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 155,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 156,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 415,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 508,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 509,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
               "rapid_in_stock": {
                 "at": 846
               }
@@ -52772,6 +52823,150 @@
             {
               "rapid_in_stock": {
                 "at": 1517
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 96,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 190,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 284,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 378,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 472,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 566,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 666,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 667,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 905,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 968,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 1025,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 1091,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 1140,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 1192,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 1255,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 1324,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 1388,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
+              }
+            },
+            {
+              "shank_hit": {
+                "at": 1457,
+                "part": false,
+                "point": null,
+                "short_mm": 0.0
               }
             }
           ],

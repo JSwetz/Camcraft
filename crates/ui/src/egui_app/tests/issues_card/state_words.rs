@@ -47,7 +47,7 @@ fn the_stale_band_shows_no_reason_and_the_card_shows_it() {
         assert!(!text.contains(&why), "no stale reason on the page: {text}");
         assert!(!text.contains(STALE_FALLBACK), "no stale reason on the page: {text}");
     }
-    assert_eq!(line, "Stale", "the word alone stays");
+    assert_eq!(line, "Needs regenerate", "the word alone stays");
     assert!(sub.is_empty(), "the band has no facts line: {sub}");
     let row = rows_of(&h).into_iter().find(|r| r.level == Level::Stale).expect("a stale row");
     assert!(row.cause.contains(&why), "the card keeps the reason: {}", row.cause);
@@ -68,11 +68,11 @@ fn the_pill_hover_shows_the_card_text() {
     let pill = pill::issues_pill(&h).expect("the Issues pill");
     h.hover_at(egui::pos2(0.0, 0.0));
     h.run_steps(3);
-    assert!(h.query_by_label_contains(&rows[0].cause).is_none(), "no tooltip away from the pill");
+    assert!(h.query_by_label_contains(rows[0].title()).is_none(), "no tooltip away from the pill");
     h.hover_at(pill.center());
     h.run_steps(4);
     for r in &rows {
-        assert!(h.query_by_label_contains(&r.cause).is_some(), "the tooltip says: {}", r.cause);
+        assert!(h.query_by_label_contains(r.title()).is_some(), "the tooltip says: {}", r.title());
     }
 }
 
@@ -88,7 +88,7 @@ fn the_pill_description_and_focus_carry_the_card_text() {
     assert_eq!(node.accesskit_node().description().as_deref(), Some(tip.as_str()), "the same text, as the description");
     node.focus();
     h.run_steps(4);
-    let first = rows_of(&h)[0].cause.clone();
+    let first = rows_of(&h)[0].title().to_owned();
     assert!(h.query_by_label_contains(&first).is_some(), "focus shows the tooltip");
 }
 

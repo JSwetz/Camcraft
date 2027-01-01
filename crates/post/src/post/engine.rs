@@ -101,7 +101,7 @@ pub fn run_program_with<'a>(
         Record::Param { name, value } if name == "OperationName" => value.as_str(),
         _ => None,
     }).unwrap_or("unnamed operation");
-    let mut s = Script::load_for_program(cps, records.len(), operation)?;
+    let mut s = Script::load_for_program(cps, records.len(), operation)?.watched(); // #7054: a stop ends it
     let fail_on_warning = is_true(&s.eval_src("typeof failOnWarning !== 'undefined' && failOnWarning === true")?);
     let mut tool_macros = super::tool_change::Macros::read(&mut s)?;
     let manual_load_voiced = super::manual_load::voiced(&mut s)?;
@@ -200,7 +200,7 @@ pub fn run_program_with<'a>(
 
     let mut written = super::repeat_move::Written::new(super::units::asks_inch(options)?);
     for (i, r) in records.iter().enumerate() {
-        let before = s.out_len()?;
+        let before = s.at_record(i, records.len())?;
         let mut swallow = false;
         if !matches!(r, Record::Move(_)) {
             written.clear(); // #3454
@@ -270,6 +270,7 @@ pub fn run_program_with<'a>(
                         super::AfterOperation::describe_word(value.as_str().unwrap_or(""))
                     ));
                 }
+                if name == "Pallet" && let Some(w) = super::pallet::check(&mut s, &base, value)? { warnings.push(w); }
                 // A C-axis live-tool section (issue #33) posted through a
                 // script that cannot voice it would come out as XYZ for
                 // a tool that is not there: refused by name.

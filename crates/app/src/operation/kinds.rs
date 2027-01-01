@@ -418,7 +418,7 @@ fn stepover_of(p: &OpParams) -> Option<f64> {
     }
 }
 
-fn stepdown_of(p: &OpParams) -> Option<f64> {
+#[must_use] pub fn stepdown_of(p: &OpParams) -> Option<f64> { // what `p` states; a radial step for a turning or a rotary kind
     match p {
         OpParams::Contour { stepdown, .. }
         | OpParams::Pocket { stepdown, .. }
@@ -2343,7 +2343,7 @@ impl KindInfo {
             mode: Mode::Rotary,
             section: Section::MultiAxis,
             seed: seed_rotary_flow,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::ROTARY_FLOW,
         },
         KindInfo {
             ty: OpType::LaserProfile,

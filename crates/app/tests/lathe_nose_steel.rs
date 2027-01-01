@@ -20,7 +20,7 @@ use flecs_ecs::prelude::World;
 use camcraft_app::accessory::chuck::Grip;
 use camcraft_app::accessory::{Accessory, JawChuck};
 use camcraft_app::commands::{
-    AccessoryPlacement, AddTool, CreateOperation, GenerateOperation, History, ImportModel, InsertAccessory, LoadMachine, SelectPost, SetFixtureFixed,
+    AccessoryPlacement, AddTool, ConfirmHang, CreateOperation, GenerateOperation, History, ImportModel, InsertAccessory, LoadMachine, SelectPost, SetFixtureFixed,
     SetStock, TagFixture,
 };
 use camcraft_app::fixture;
@@ -121,6 +121,8 @@ fn insert_jaws(world: &World, history: &mut History, end: f64) {
     let e = model::find_by_name(world, "3-jaw chuck").expect("placed");
     let b = model::entity_world_aabb(world, &e).expect("box");
     assert!((b.max.z - end).abs() < 1e-9, "the jaws end at {end}: {b:?}");
+    // The bar ends over the chuck's seat, held by the jaw ends only (#8378).
+    history.execute(world, ConfirmHang::new(world, "3-jaw chuck").expect("the bar hangs in the jaws"));
 }
 
 #[test]

@@ -39,6 +39,11 @@ fn history(flag: &str, flag_text: &str) -> Value {
             "can_undo": { "type": "boolean", "description": "A change is left to undo." },
             "can_redo": { "type": "boolean", "description": "An undone change is left to redo." },
             flag: { "type": "boolean", "description": flag_text },
+            "origins_moved": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "The posted word of each WCS anchored on a stock point that the step carried; absent when none.",
+            },
         },
         "required": ["can_undo", "can_redo", flag],
         "additionalProperties": false,

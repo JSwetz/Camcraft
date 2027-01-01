@@ -16,14 +16,14 @@ use super::*;
 use crate::state::PanelSetupAsk;
 
 /// A store file of its own, so two runs of the suite never share one.
-fn store(tag: &str) -> std::path::PathBuf {
+pub(super) fn store(tag: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("camcraft-setups-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("a temp folder for the setups");
     dir.join(prefs::SETUPS_FILE_NAME)
 }
 
-fn harness_with_store(path: std::path::PathBuf) -> Harness<'static, ShellUi> {
+pub(super) fn harness_with_store(path: std::path::PathBuf) -> Harness<'static, ShellUi> {
     let mut sh = ShellUi::blank();
     sh.state.load_panel_setups_from(path);
     Harness::builder()
@@ -101,19 +101,14 @@ fn save_then_load_restores_the_panel_setup() {
     arrange(&mut h.state_mut().dock);
     h.run_steps(2);
     let saved = snap(&h.state().dock);
-    // The window opens from the View door, the way the user opens it.
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Panels")
-        .click();
-    h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::MenuItem, "Panel setups...")
-        .click();
-    h.run_steps(2);
+    // The dialog opens from View > Save current setup, the way the user opens it.
+    super::view_menu::pick(&mut h, panes::SAVE_SETUP);
     assert!(
         h.state().state.panel_setups_open,
-        "the door opens the window"
+        "the row opens the dialog"
     );
     h.state_mut().state.setup_name_draft = String::from("Bench");
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Save current setup")
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Save")
         .click();
     h.run_steps(2);
     let (stored, note) = prefs::load_setups(&path);
@@ -124,7 +119,7 @@ fn save_then_load_restores_the_panel_setup() {
         "the saved setup is remembered"
     );
     assert!(stored.find("Bench").is_some(), "the setup is in the file");
-    // Change the arrangement the way the View door does.
+    // Change the arrangement the way the View menu does.
     h.state_mut().dock.apply(crate::state::LayoutRequest::Reset);
     h.run_steps(2);
     assert_ne!(
@@ -133,9 +128,7 @@ fn save_then_load_restores_the_panel_setup() {
         "the reset really moved the dock"
     );
     // Load the saved one back from the window's row.
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Load")
-        .click();
-    h.run_steps(2);
+    super::view_menu::pick(&mut h, "Bench");
     assert_same(&h.state().dock, &saved);
     assert_eq!(h.state().state.status, "panel setup 'Bench' loaded");
     // View state only: nothing queued, nothing on the history.
@@ -179,17 +172,14 @@ fn the_saved_setup_starts_the_next_run() {
             .expect("a store")
             .to_path_buf(),
     );
-    h2.state_mut().state.panel_setups_open = true;
     h2.run_steps(2);
+    super::view_menu::open(&mut h2);
     assert!(
         h2.query_by_label_contains("Bench").is_some(),
-        "the saved setup is listed"
+        "the saved setup is a row of the View menu"
     );
-    assert!(
-        h2.query_by_label("Open with the panels as they were at the last close")
-            .is_some()
-    );
-    assert!(h2.query_by_label("Reset to default").is_some());
+    assert!(h2.query_by_label(panes::AUTO_LOAD).is_some());
+    assert!(h2.query_by_label(panes::RESET).is_some());
 }
 
 /// Auto-load off: the next start takes the default layout, the file stays.
@@ -202,11 +192,7 @@ fn auto_load_off_starts_with_the_default_layout() {
     h.run_steps(2);
     h.state_mut().state.panel_setup_ask = Some(PanelSetupAsk::Save(String::from("Bench")));
     h.run_steps(2);
-    h.state_mut().state.panel_setups_open = true;
-    h.run_steps(2);
-    h.get_by_label("Open with the panels as they were at the last close")
-        .click();
-    h.run_steps(2);
+    super::view_menu::pick(&mut h, panes::AUTO_LOAD);
     let (stored, _) = prefs::load_setups(&path);
     assert!(!stored.auto_load, "the choice is written at once");
     assert!(stored.find("Bench").is_some(), "the setup is still saved");

@@ -31,12 +31,18 @@ pub struct SetStock {
     /// #1700: the copied model's hole when it was imported incomplete
     /// (`mesh_open`), carried beside the sentinel for the same reason.
     hole: Option<String>,
+    /// The stock is a proposal of the window that nobody confirmed
+    /// (`stock_proposal`). Off for each stock that a person states.
+    proposed: bool,
     /// Stock's state before this command; `None` means the command creates
     /// the stock entity, so its inverse removes it.
     prev: Option<Prev>,
     /// #1094: any new stock - another shape, or the same model again -
     /// drops the raw-stock-only mark; only undo brings it back.
     marks: super::stock_source_only::MarkDrops,
+    /// #8281: each WCS anchored on a point of this stock goes to the same
+    /// point of the new box, in this one undo step.
+    follow: super::wcs_follow_stock::WcsFollow,
 }
 
 /// The stock's prior state, including its saved geometry revision.
@@ -49,17 +55,49 @@ struct Prev {
     hole: Option<String>,
     file_tolerance: bool,
     coarse_cause: crate::schema::CoarseCause,
+    proposed: bool,
     copied: bool,
 }
 
 impl SetStock {
+    /// #8281: the WCS origins this stock change moves with it, and the
+    /// anchored ones it leaves.
+    #[must_use]
+    pub fn origin_follow(&self) -> &super::wcs_follow_stock::WcsFollow {
+        &self.follow
+    }
+
+    /// #8281: the same change, but an origin it would move along Z stays
+    /// and drops its anchor (`face_to_size`: program Z keeps its meaning).
+    pub(super) fn holding_program_z(mut self, world: &World) -> Result<Self, CommandError> {
+        self.follow = self.follow.holding_program_z(world)?;
+        Ok(self)
+    }
+
+    /// This stock as a proposal: no operation generates from it until a
+    /// `SetStock` without the mark states the stock.
+    #[must_use]
+    pub(crate) fn into_proposal(self) -> Self {
+        Self { proposed: true, ..self }
+    }
+
     /// Validates against the world now. `location` places the stock; for
     /// `FromModel`, an identity `location` means "adopt the source's
     /// placement" so the copy sits exactly on the model it came from.
     pub fn new(world: &World, shape: StockShape, location: Location) -> Result<Self, CommandError> {
         let active = crate::setup::active(world);
         let stock_name = crate::setup::stock_entity_name(world, active.as_deref());
-        Self::prepare(world, stock_name, active.as_deref(), shape, location)
+        Self::prepare(world, stock_name, active.as_deref(), shape, location, false)
+    }
+
+    /// The stock of the setup that `declared` names, not of the active one,
+    /// for a proposal that follows the parts. #8281: a proposal always goes to
+    /// the parts, so where the WCS refuses to go along (a rotary pivot pushed
+    /// out of range) the origins stay, and the window says so.
+    pub(crate) fn for_declared(world: &World, declared: Option<&str>, shape: StockShape, location: Location) -> Result<Self, CommandError> {
+        let setup = crate::setup::effective(world, declared);
+        let stock_name = crate::setup::stock_entity_name(world, declared);
+        Self::prepare(world, stock_name, setup.as_deref(), shape, location, true)
     }
 
     /// Prepare block stock for a setup that has not been created yet.
@@ -75,6 +113,7 @@ impl SetStock {
             None,
             StockShape::Box { dx, dy, dz },
             location,
+            false,
         )
     }
 
@@ -84,6 +123,7 @@ impl SetStock {
         setup: Option<&str>,
         shape: StockShape,
         location: Location,
+        goes_to_parts: bool,
     ) -> Result<Self, CommandError> {
         if model::find_by_name(world, &stock_name).is_none()
             && !model::name_is_free(world, &stock_name)
@@ -173,6 +213,7 @@ impl SetStock {
                     hole: crate::mesh_open::hole_of(world, &entity),
                     file_tolerance: crate::model_fidelity::file_tolerance_of(world, &entity),
                     coarse_cause: crate::model_fidelity::cause_of(world, &entity),
+                    proposed: crate::stock_proposal::is_proposed(world, &entity),
                     copied: entity
                         .entity_view(world)
                         .has(crate::schema::CopiedStock),
@@ -180,7 +221,14 @@ impl SetStock {
             }
             None => None,
         };
+        let changed = [(stock_name.as_str(), &facets[..], location)];
+        let follow = if goes_to_parts {
+            super::wcs_follow_stock::WcsFollow::of(world, changed).unwrap_or_default()
+        } else {
+            super::wcs_follow_stock::WcsFollow::of(world, changed)?
+        };
         Ok(SetStock {
+            follow,
             marks: super::stock_source_only::MarkDrops::of_stock(world, &stock_name),
             stock_name,
             shape,
@@ -190,6 +238,7 @@ impl SetStock {
             file_tolerance,
             coarse_cause,
             hole,
+            proposed: false,
             prev,
         })
     }
@@ -210,13 +259,16 @@ impl Command for SetStock {
         entity
             .entity_view(world)
             .set(StockDef { shape: self.shape.clone() });
+        crate::stock_proposal::land_entity(world, &entity, self.proposed);
         entity
             .entity_view(world)
             .remove(world.component::<crate::schema::CopiedStock>());
         self.marks.write(world, true);
+        self.follow.apply(world);
     }
 
     fn invert(&self, world: &World) {
+        self.follow.invert(world);
         let Some(entity) = model::find_by_name(world, &self.stock_name) else {
             return; // already undone (idempotent undo path)
         };
@@ -247,6 +299,7 @@ impl Command for SetStock {
                 crate::model_fidelity::set_with_reason(world, &entity, prev.coarse_mm, prev.file_tolerance, prev.coarse_cause);
                 crate::mesh_open::set(world, &entity, prev.hole.as_deref());
                 view.set(StockDef { shape: prev.shape.clone() });
+                crate::stock_proposal::land_entity(world, &entity, prev.proposed);
                 if prev.copied {
                     view.add(crate::schema::CopiedStock);
                 } else {

@@ -122,13 +122,13 @@ impl SlotParams {
             return Err(GenError::Invalid("stock to leave must not be negative".into()));
         }
         if self.top_z < self.bottom_z {
-            return Err(GenError::Invalid("cut top below cut bottom".into()));
+            return Err(GenError::invalid_field("cut top below cut bottom", GenError::BOTTOM_FIELD));
         }
         if self.clearance_z < self.top_z {
-            return Err(GenError::Invalid("clearance plane below the first cut level".into()));
+            return Err(GenError::invalid_field("clearance plane below the first cut level", GenError::CLEARANCE_FIELD));
         }
         if self.retract_z.is_some_and(|rz| rz < self.top_z) {
-            return Err(GenError::Invalid("retract plane sits inside the material".into()));
+            return Err(GenError::invalid_field("retract plane sits inside the material", GenError::RETRACT_FIELD));
         }
         super::slot_turns::door(self)
     }
@@ -336,13 +336,13 @@ impl TraceParams {
             return Err(GenError::Invalid("feeds must be positive".into()));
         }
         if self.top_z < self.bottom_z {
-            return Err(GenError::Invalid("cut top below cut bottom".into()));
+            return Err(GenError::invalid_field("cut top below cut bottom", GenError::BOTTOM_FIELD));
         }
         if self.clearance_z < self.top_z {
-            return Err(GenError::Invalid("clearance plane below the first cut level".into()));
+            return Err(GenError::invalid_field("clearance plane below the first cut level", GenError::CLEARANCE_FIELD));
         }
         if self.retract_z.is_some_and(|rz| rz < self.top_z) {
-            return Err(GenError::Invalid("retract plane sits inside the material".into()));
+            return Err(GenError::invalid_field("retract plane sits inside the material", GenError::RETRACT_FIELD));
         }
         Ok(())
     }

@@ -13,10 +13,11 @@ pub use camcraft_geometry::hole_pattern::{CircleSpacing, HolePattern};
 use flecs_ecs::prelude::World;
 use serde_json::{Map, Value, json};
 
-use crate::commands::{CreateOperation, History};
+use crate::commands::{CreateOperation, History, WithOpenFeeds};
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, transform_point};
 use crate::model;
+use crate::open_feeds::{self, OpenFeeds};
 use crate::operation::{self, KindInfo, OpParams, OpType, SrcRef};
 use crate::project;
 use crate::units::{self, Unit};
@@ -104,11 +105,25 @@ pub struct Made {
 /// operation's patch, then `holes`.
 pub type ApplyFields<'a> = &'a dyn Fn(&OpParams, Map<String, Value>) -> Result<OpParams, String>;
 
+/// Why the stock top, the default Z where the holes start, could not be read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TopError {
+    /// The setup has no stock entity. Callers keep their own "no stock" sentence.
+    NoStock,
+    /// The sim refused, or the top is not a finite Z. The text is the reason.
+    Other(String),
+}
+
 /// The active setup's stock top, the default Z where the holes start.
-#[must_use]
-pub fn default_top(world: &World) -> Option<f64> {
+/// A carried stock is the material that is left, not the raw block (#8438).
+pub fn default_top(world: &World) -> Result<f64, TopError> {
     let setup = crate::setup::active(world);
-    model::stock_world_aabb_for(world, setup.as_deref()).map(|b| b.max.z).filter(|z| z.is_finite())
+    match crate::stock_corner::read(world, setup.as_deref()) {
+        crate::stock_corner::Read::Box(b) if b.max.z.is_finite() => Ok(b.max.z),
+        crate::stock_corner::Read::Box(_) => Err(TopError::Other("the stock top is not a finite Z".into())),
+        crate::stock_corner::Read::NoStock => Err(TopError::NoStock),
+        crate::stock_corner::Read::Unknown(why) => Err(TopError::Other(why)),
+    }
 }
 
 /// Whole-field replace through the project format: the app's apply, for a
@@ -205,6 +220,7 @@ pub fn add(world: &World, history: &mut History, spec: HolePatternSpec, apply: A
         }
     };
     let kind = kind.ordinal();
+    let given = open_feeds::named(&Value::Object(patch.clone()));
     let main_holes = holes(&points, radius, top, depth, through);
     let main = build(world, kind, &tool, &name, patch.clone(), main_holes.clone(), apply)?;
 
@@ -227,14 +243,19 @@ pub fn add(world: &World, history: &mut History, spec: HolePatternSpec, apply: A
             }
         }
     };
-    history.execute(world, main);
+    // A Bore runs at most the feed of its tool, as each new milling operation (#9696).
+    history.execute(world, WithOpenFeeds::new(main, &name, OpenFeeds::BOTH.without(given)));
     made.push(name);
     history.commit_group();
 
     let setup = crate::setup::active(world);
-    let off_stock = model::stock_world_aabb_for(world, setup.as_deref())
-        .map(|b| points.iter().copied().filter(|p| p.x < b.min.x || p.x > b.max.x || p.y < b.min.y || p.y > b.max.y).collect())
-        .unwrap_or_default();
+    // Unknown material is not a footprint: do not judge the holes against the raw block.
+    let off_stock = match crate::stock_corner::read(world, setup.as_deref()) {
+        crate::stock_corner::Read::Box(b) => {
+            points.iter().copied().filter(|p| p.x < b.min.x || p.x > b.max.x || p.y < b.min.y || p.y > b.max.y).collect()
+        }
+        crate::stock_corner::Read::NoStock | crate::stock_corner::Read::Unknown(_) => Vec::new(),
+    };
     Ok(Made { operations: made, holes: points.len(), top, off_stock })
 }
 

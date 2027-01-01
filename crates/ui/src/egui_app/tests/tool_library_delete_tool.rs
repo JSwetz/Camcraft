@@ -1,10 +1,5 @@
-//! #7697: the tool library window's Delete is a document tool's one delete
-//! door now that the Browser lists no tools. The button asks first through
-//! the kit decision prompt (`kit_prompt`); its confirm names the tool and
-//! queues the very `CommandKind::DeleteTool` that Properties' page queues -
-//! one undo step, and an operation that uses the tool says "blocked" until
-//! the delete is undone. A question about a name the document does not own
-//! drops without a delete.
+//! The Tool library's Remove asks by name before it deletes a tool of the
+//! document, in one undo step; an operation that used the tool is blocked.
 //! Gate map: covers ui::egui_app::tool_library_dialog, ui::egui_app::kit_prompt,
 //! ui::egui_app::tool_settings, ui::state.
 //! Provenance: our own structural tests over the AccessKit tree and the
@@ -13,29 +8,41 @@
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 
-use super::tool_library_editor::{H, click_window_button, library_window, open_in_window};
+use super::tool_library_editor::{H, click_window_button, open_in_window};
 use super::*;
-use crate::egui_app::tool_library_dialog::frame::DELETE;
+use crate::egui_app::tool_library_dialog::item_actions::REMOVE as DELETE;
 
-const TOOL: &str = "EM-0600-4FL";
+const USED: &str = "EM-0600-4FL";
+const TOOL: &str = "EM-0800-4FL";
 /// The prompt's confirm: `kit_prompt::named("Delete", [tool])`.
-const CONFIRM: &str = "Delete EM-0600-4FL";
+const CONFIRM: &str = "Delete EM-0800-4FL";
 
 fn exists(h: &H, name: &str) -> bool {
     model::find_by_name(&h.state().state.world, name).is_some()
 }
 
-/// The window on the seeded tool with its Delete clicked once.
-fn clicked() -> H {
+/// Editor over an unused tool, alongside the seeded operation's cutter.
+fn unused() -> H {
     let mut h = shell_harness();
-    h.run_steps(2);
+    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).expect("catalog tool").1;
+    h.state_mut().state.pending.push_back(CommandKind::AddCatalogTool { name: TOOL.into(), tool });
+    h.run_steps(3);
     open_in_window(&mut h, TOOL);
+    h
+}
+
+fn clicked() -> H {
+    let mut h = unused();
     click_window_button(&mut h, DELETE);
     h
 }
 
+fn editing(h: &H) -> bool {
+    h.state().state.tool_library.as_ref().and_then(|v| v.open_tool()) == Some(TOOL)
+}
+
 fn queued(h: &H) -> bool {
-    h.state().state.pending.iter().any(|c| matches!(c, CommandKind::DeleteTool(_)))
+    h.state().state.pending.iter().any(|c| matches!(c.act(), CommandKind::DeleteTool(_)))
 }
 
 fn asking(h: &H) -> bool {
@@ -67,7 +74,7 @@ fn cancel_keeps_the_tool_and_the_window() {
     h.run_steps(3);
     assert!(!asking(&h) && exists(&h, TOOL));
     assert!(h.state().state.tool_library.is_some(), "the window stays open");
-    assert!(library_window(&h).query_by_role_and_label(Role::Button, DELETE).is_some(), "the editor is still there");
+    assert!(editing(&h), "the editor is still there");
 }
 
 #[test]
@@ -103,7 +110,7 @@ fn escape_drops_only_the_question() {
     assert!(!asking(&h), "Escape drops the question");
     assert!(exists(&h, TOOL));
     assert!(h.state().state.tool_library.is_some(), "the window stays open");
-    assert!(library_window(&h).query_by_role_and_label(Role::Button, DELETE).is_some());
+    assert!(editing(&h));
 }
 
 /// #6301: the kit order (the named confirm, then Cancel); the keys are
@@ -134,7 +141,7 @@ fn a_question_about_a_tool_the_document_does_not_own_deletes_nothing() {
     }
     h.run_steps(3);
     let state = &h.state().state;
-    assert!(!state.pending.iter().any(|c| matches!(c, CommandKind::DeleteTool(_))), "no delete of a name the document lacks");
+    assert!(!state.pending.iter().any(|c| matches!(c.act(), CommandKind::DeleteTool(_))), "no delete of a name the document lacks");
     assert!(
         state.tool_library.as_ref().is_some_and(|v| v.tool_delete_ask.is_none()),
         "the question drops with its subject"
@@ -142,25 +149,34 @@ fn a_question_about_a_tool_the_document_does_not_own_deletes_nothing() {
     assert!(h.query_by_label(&format!("Delete {catalog}")).is_none(), "no prompt is drawn");
 }
 
-/// The delete reaches the rest of the document as Properties' delete does:
-/// every operation that used the tool says "blocked" by name until undo.
+/// A tool that an operation uses can be deleted: the operation is blocked by
+/// name until an undo brings the tool back.
 #[test]
 fn the_delete_blocks_the_operation_that_used_the_tool_until_undo() {
-    let mut h = clicked();
-    h.get_by_label(CONFIRM).click();
+    let mut h = shell_harness();
+    open_in_window(&mut h, USED);
+    click_window_button(&mut h, DELETE);
+    h.get_by_label(&CONFIRM.replace(TOOL, USED)).click();
     h.run_steps(3);
-    assert!(!exists(&h, TOOL));
-    let (rows, _) = panes::browser_rows(&h.state().state);
-    let row = rows.iter().find(|row| row.label == "Contour1").expect("the operation row remains");
-    let st = row.state.as_ref().expect("a state word");
-    assert_eq!(st.word, "blocked");
+    assert!(!exists(&h, USED));
+    let word = |h: &H| {
+        let (rows, _) = panes::browser_rows(&h.state().state);
+        let row = rows.into_iter().find(|row| row.label == "Contour1").expect("the operation row remains");
+        row.state.map(|st| (st.word, st.hover)).expect("a state word")
+    };
+    // "Refused" is one word for the user; the state behind it is Blocked only
+    // while the tool is gone (the path of the seed is refused by the post).
+    let blocked = |h: &H| {
+        let w = &h.state().state.world;
+        let e = model::find_by_name(w, "Contour1").expect("the operation");
+        crate::operation_state::OperationState::of(w, &e).word == crate::operation_state::Word::Blocked
+    };
+    let (says, hover) = word(&h);
+    assert!(says == "Refused" && blocked(&h), "{says}");
     // #5952: the reason is told in the Issues card only, not on the row.
-    assert!(!st.hover.contains(TOOL), "{}", st.hover);
-
+    assert!(!hover.contains(USED), "{hover}");
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run_steps(3);
-    assert!(exists(&h, TOOL));
-    let (rows, _) = panes::browser_rows(&h.state().state);
-    let row = rows.iter().find(|row| row.label == "Contour1").expect("the operation row remains");
-    assert_ne!(row.state.as_ref().map(|st| st.word), Some("blocked"));
+    assert!(exists(&h, USED));
+    assert!(!blocked(&h), "{}", word(&h).0);
 }

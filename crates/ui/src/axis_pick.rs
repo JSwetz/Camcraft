@@ -166,6 +166,7 @@ pub fn disarm_hidden(state: &mut State) {
 /// behind another tab, so no viewport click that frame - the viewport
 /// draws inside the dock - can feed a draft whose rows are off screen.
 pub fn disarm_all(state: &mut State) {
+    crate::pick_home::end_hidden(state);
     state.setup_pick_rows.clear();
     disarm_hidden(state);
 }

@@ -69,6 +69,13 @@ type Active = (String, PatternDef, Vec<String>);
 /// folder: an operation that two of them name has no one shift.
 fn refusal(world: &World, (name, def, posted): &Active, all: &[Active], ops: &[(String, Entity)]) -> Option<String> {
     let folder = label(world, name);
+    // #8206: the folder's declared setup is read before anything else of
+    // the folder - a reference to a gone setup refuses by name.
+    if let Some(declared) = def.setup.as_deref()
+        && let Some(why) = super::declared_setup_problem(world, &folder, super::DeclaringRow::PatternFolder, declared)
+    {
+        return Some(why);
+    }
     for (other, _, theirs) in all.iter().filter(|(other, _, _)| other != name) {
         if let Some(m) = posted.iter().find(|m| theirs.contains(*m)) {
             return Some(format!(
@@ -168,11 +175,26 @@ pub(crate) fn placed_sections(world: &World, ops: &[(String, Entity)]) -> Vec<(S
     }
 }
 
+/// The copy of `member` that stands at `shift`, as a refusal names it: "copy 2
+/// (Pattern1)". `None` at the member's own place (#9210).
+pub(crate) fn copy_name(world: &World, member: &str, shift: [f64; 3]) -> Option<String> {
+    if shift == [0.0; 3] {
+        return None;
+    }
+    let mut own = folders(world).into_iter().filter(|(_, def)| !def.suppressed && def.members.iter().any(|m| m == member));
+    own.find_map(|(folder, def)| {
+        let (copy, _) = enabled_offsets(&def).into_iter().find(|(_, o)| *o == shift)?;
+        Some(format!("copy {copy} ({})", label(world, &folder)))
+    })
+}
+
 /// The pattern clause of the verification gate: each shifted copy of a
 /// member is judged against its setup's machine travel and fixtures,
 /// as copy 1 is by the program's own clauses, and a 3D Finish copy also
-/// by the finish envelope (#7262). A plan refusal blocks.
-pub(super) fn pattern_problems(world: &World) -> Vec<String> {
+/// by the finish envelope (#7262). Each copy is also judged against the
+/// finished parts at the other copies (#9434). A plan refusal blocks.
+/// `joints` is that of the script that writes the program.
+pub(super) fn pattern_problems(world: &World, joints: &crate::pole_swing::JointsOf<'_>) -> Vec<String> {
     let Ok(ops) = super::program_ops(world) else {
         return Vec::new(); // the program's own refusal speaks first
     };
@@ -190,6 +212,13 @@ pub(super) fn pattern_problems(world: &World) -> Vec<String> {
         let (_, machine) = crate::machine::of_setup(world, def.setup.as_deref());
         let (turning, fixed) = crate::fixture::workholding_for(world, def.setup.as_deref());
         let meshes = crate::fixture::meshes_for(world, def.setup.as_deref());
+        // #9434: the path of each copy against the parts at the other copies.
+        for m in posted {
+            let Some(e) = model::find_by_name(world, m) else { continue };
+            let (Some(op), Some(cache)) = (model::operation_of(world, &e), model::toolpath_of(world, &e)) else { continue };
+            let shown = (label(world, m), label(world, name));
+            out.extend(crate::operation::copy_parts::copy_part_problems(world, (m, &op, &cache.path), def, (&shown.0, &shown.1)));
+        }
         for (copy, shift) in enabled_offsets(def).into_iter().filter(|(_, o)| *o != [0.0; 3]) {
             for m in posted {
                 let Some(e) = model::find_by_name(world, m) else { continue };
@@ -219,10 +248,11 @@ pub(super) fn pattern_problems(world: &World) -> Vec<String> {
                         extent.add_path(&path, &op.tool, tool_length(world, &op.tool));
                     }
                 }
-                match crate::fixture_struck::op_hits_at(world, Some(&e), &op, &path, &turning, &fixed, &meshes) {
+                let joints = joints(op.setup.as_deref());
+                match crate::fixture_struck::op_hits_by(world, Some(&e), &op, &path, (&turning, &fixed), &meshes, joints) {
                     Ok(hits) if !hits.is_empty() => {
                         let messages = crate::fixture_struck::live_messages(
-                            world, (Some(&e), &op), &path, def.setup.as_deref(), (&turning, &fixed), &meshes, &hits,
+                            world, (Some(&e), &op), &path, (def.setup.as_deref(), joints), (&turning, &fixed), &meshes, &hits,
                         );
                         out.extend(messages.into_iter().map(|message| format!("{at}: {message}")));
                     }
@@ -293,7 +323,9 @@ fn tool_length(world: &World, name: &str) -> f64 {
 
 /// The not-judged line for copies: the stock sim walks each member once,
 /// at copy 1, so the stock and model verdicts say nothing of the others
-/// (a 3D Finish copy has its own envelope check, #7262).
+/// (a 3D Finish copy has its own envelope check, #7262; the stock beside a
+/// setup's own block is read for each copy, #9210; the finished parts at the
+/// other copies are read by `operation::copy_parts`, #9434).
 pub(super) fn not_judged(world: &World) -> Option<String> {
     let ops = super::program_ops(world).ok()?;
     let names: Vec<String> = active(world, &ops)
@@ -303,7 +335,7 @@ pub(super) fn not_judged(world: &World) -> Option<String> {
         .collect();
     (!names.is_empty()).then(|| {
         format!(
-            "pattern copies ({}): the stock sim judges each member at copy 1 only - the other copies are checked for machine travel and fixtures; a 3D Finish copy is also checked by the finish envelope against model and stock, each other copy not against stock or model",
+            "pattern copies ({}): the stock sim judges each member at copy 1 only - the other copies are checked for machine travel and fixtures, and against the stock that an earlier setup leaves beside the setup's own stock; a 3D Finish copy is also checked by the finish envelope against model and stock, each other copy against the model where it is drawn and, where the parts of the copies stand apart, against the part at each other copy, but not against the rest of the stock; where the copies share one plate, what one copy cuts at a different copy than copy 1 is not checked",
             names.join(", ")
         )
     })

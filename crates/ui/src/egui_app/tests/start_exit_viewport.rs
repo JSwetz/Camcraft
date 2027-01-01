@@ -152,7 +152,8 @@ fn picking_an_exit_point_on_a_wall_applies_and_clear_restores_automatic_exit() {
     harness.run();
     assert_eq!(live_points(&harness.state().state).1, Some(draft));
 
-    press(&mut harness, "Clear exit");
+    // O12: the only picked point has the one Automatic button.
+    press(&mut harness, "Automatic");
     assert_eq!(points_of(&harness.state().state.op_ui.params).1, None);
     harness.get_by_label("Apply").click();
     harness.run();

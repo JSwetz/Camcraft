@@ -12,9 +12,9 @@ use egui_kittest::kittest::NodeT;
 
 use super::pane_fold::{chip_texts, make_stale, seeded, H};
 use super::*;
-use crate::egui_app::issues_card::rows::{self, Counts, Fix, Level};
+use crate::egui_app::issues_card::rows::{self, Counts, Fix, IssueRow, Level};
 use crate::state::PanelSetupAsk;
-mod checks_review; // #5504: the Jobs and Checks tabs, in their own files.
+mod cause_rows; mod shank_cases; mod checks_review; // #5504: the Jobs and Checks tabs, in their own files.
 mod fixture_cover;
 mod issues_checks;
 mod issues_jobs;
@@ -27,7 +27,7 @@ pub(super) mod pill;
 // #6185: state words and setup refusals, reasons in the card.
 mod state_words;
 mod same_offset;
-mod seat_rows; mod setup_refusals; // #8305
+mod block_rows; mod one_piece; mod one_piece_pick; mod gap_rows; mod seat_rows; mod setup_refusals; // #9357 #9632 #8329 #8305
 mod stale_reason_frame_cost;
 mod stale_reason_lifecycle;
 
@@ -84,10 +84,10 @@ fn issues_card_layout_when_open() {
         assert!(r.bottom() <= card.top(), "the host's bottom row is under {side:?} {r:?}: {card:?}");
     }
     assert!(card.width() > 1366.0 / 2.0, "the bottom row spans the window: {card:?}");
-    let n = Counts::of(&h.state().state).total();
-    let tab = h.get_by_label(&format!("Issues {n}")).rect();
-    assert!(card.contains(tab.center()), "the Issues tab {tab:?} is in its card {card:?}");
-    for label in ["Show warnings", "Choose machine"] {
+    let words = Counts::of(&h.state().state).text(); // flow slice 24 (D3): no tab row; the counts in words head the list
+    let tab = h.get_by_label(&words).rect();
+    assert!(card.contains(tab.center()), "the counts line {tab:?} is in its card {card:?}");
+    for label in ["Choose tool", "Choose machine"] {
         let b = h.get_by_label(label).rect();
         assert!(card.contains_rect(b), "the fix button {label:?} {b:?} is whole in the card {card:?}");
     }
@@ -100,7 +100,7 @@ fn a_stale_operation_gives_one_row_with_regenerate() {
     let stale: Vec<_> = rows_of(&h).into_iter().filter(|r| r.level == Level::Stale).collect();
     assert_eq!(stale.len(), 1, "one stale row: {stale:?}");
     assert_eq!(stale[0].fix, Fix::Regenerate("Contour1".into()));
-    assert!(stale[0].cause.starts_with("Contour1 is stale: "), "the cause names the operation: {}", stale[0].cause);
+    assert!(stale[0].cause.starts_with("Contour1 needs regenerate: "), "the cause names the operation: {}", stale[0].cause);
     open_card(&mut h);
     h.get_by_label("Regenerate").click();
     h.run_steps(4);
@@ -139,7 +139,7 @@ fn the_folded_pill_shows_the_counts_as_text() {
     assert!(h.state().dock.rect_of(&Tab::Issues).is_none(), "the folded card is out of the engine");
     let texts = chip_texts(&h, &Tab::Issues);
     let want = counts.text();
-    assert!(want.contains("1 stale"), "{want}");
+    assert!(want.contains("1 stops the post"), "{want}");
     assert!(texts.contains(&want), "the pill paints the counts as text: {texts:?}");
     open_card(&mut h);
     assert!(h.state().dock.rect_of(&Tab::Issues).is_some());
@@ -179,20 +179,20 @@ fn the_counts_match_the_browser_pill() {
     let check = |h: &mut H, refused: usize| {
         let counts = Counts::of(&h.state().state);
         let browser = browser_pill(h);
-        assert_eq!(counts.stale, pill_number(&browser, "stale"), "stale: Issues {counts:?}, Browser {browser:?}");
+        assert_eq!(counts.stale, pill_number(&browser, "to regenerate"), "stale: Issues {counts:?}, Browser {browser:?}");
         assert_eq!(
             counts.failed,
-            pill_number(&browser, "blocked") + pill_number(&browser, "post refused"),
+            pill_number(&browser, "refused"),
             "failed operations: Issues {counts:?}, Browser {browser:?}"
         );
         assert_eq!(counts.refused, refused, "the standing refusal window is its own item: {counts:?}");
         let texts = chip_texts(h, &Tab::Issues).join(" ");
-        assert_eq!(texts.contains("refused"), refused > 0, "the Issues pill names the refusal: {texts}");
+        assert!(texts.contains(&counts.text()) && counts.stops == counts.failed + counts.stale + refused, "the Issues pill counts the refusal: {texts}");
     };
     // Without a refusal window.
     check(&mut h, 0);
     // With one standing: the failed count of the two pills still agrees, and
-    // the Issues pill adds the refusal as its own "refused" item.
+    // the Issues pill adds the refusal to what stops the post.
     let before = Counts::of(&h.state().state);
     let refusal = crate::egui_app::post_refusal::PostRefusal::new(
         &h.state().state,
@@ -247,15 +247,15 @@ fn choose_machine_opens_the_setup_machine_page_for_a_misfit_operation() {
 }
 
 #[test]
-fn show_warnings_opens_the_page_of_the_operation() {
+fn the_fix_of_a_refused_path_opens_the_page_of_the_operation() {
     let mut h = seeded();
-    let row = rows_of(&h).into_iter().find(|r| matches!(r.fix, Fix::Open(_))).expect("the seed's op has warnings to read");
-    assert_eq!(row.fix, Fix::Open("Contour1".into()));
+    let row = rows_of(&h).into_iter().find(|r| r.operation().is_some()).expect("the seed's op has a row");
+    assert_eq!(row.fix, Fix::Field("Contour1".into(), "Tool"));
     open_card(&mut h);
     let done = h.state().state.history.done_len();
-    h.get_by_label("Show warnings").click();
+    h.get_by_label("Choose tool").click();
     h.run_steps(3);
-    assert_eq!(h.state().state.ui_target, UiTarget::Operation("Contour1".into()), "Show warnings opens the operation page");
+    assert_eq!(h.state().state.ui_target, UiTarget::Operation("Contour1".into()), "Choose tool opens the operation page");
     assert_eq!(h.state().state.history.done_len(), done, "opening a page is no command");
 }
 
@@ -279,9 +279,9 @@ fn a_refused_post_stays_a_failed_row() {
     let row = failed(&h).expect("the refusal stays after an edit");
     assert_eq!(row.level, Level::Failed);
     assert!(row.cause.ends_with("The document has changed since."), "{}", row.cause);
-    // Folded, the pill still counts it, as its own "refused" item.
+    // Folded, the pill still counts it, with what stops the post.
     let texts = chip_texts(&h, &Tab::Issues).join(" ");
-    assert!(texts.contains("1 refused"), "the pill keeps the refusal: {texts}");
+    assert!(texts.contains("2 stop the post"), "the pill keeps the refusal: {texts}");
 }
 
 /// A refusal window stands with `reason` (the test sets `post_refusal`
@@ -323,7 +323,7 @@ fn a_failed_row_keeps_its_whole_cause_in_its_name() {
     let row = rows_of(&h).into_iter().find(|r| r.fix == Fix::ShowRefusal).expect("row");
     assert!(row.cause.len() > 600, "a long cause: {}", row.cause.len());
     let card = h
-        .query_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, &row.cause)
+        .query_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, row.title())
         .expect("the card's summary carries the whole cause")
         .rect();
     let button = h.get_by_label("Show refusal").rect();
@@ -339,12 +339,12 @@ fn close_with_a_standing_refusal_keeps_the_refused_count_on_the_pill() {
     h.run_steps(3);
     assert!(h.state().dock.is_folded(&Tab::Issues), "a closed card is its pill");
     let texts = chip_texts(&h, &Tab::Issues).join(" ");
-    assert!(texts.contains("1 refused"), "Close keeps the refusal on the pill: {texts}");
+    assert!(texts.contains("2 stop the post"), "Close keeps the refusal on the pill: {texts}");
     // The collapse button does the same.
     open_card(&mut h);
     assert!(h.state_mut().dock.fold(&Tab::Issues));
     h.run_steps(3);
-    assert!(chip_texts(&h, &Tab::Issues).join(" ").contains("1 refused"), "folded: the refusal stays on the pill");
+    assert!(chip_texts(&h, &Tab::Issues).join(" ").contains("2 stop the post"), "folded: the refusal stays on the pill");
 }
 
 /// A store file of its own, so two runs never share one.

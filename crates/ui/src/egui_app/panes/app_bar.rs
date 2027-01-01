@@ -7,7 +7,7 @@
 //!
 //! The bar only draws and reports clicks. The File and Help menus are the
 //! kit's menu popup (#5959). Each click goes to the path that
-//! it used before: the menus and the quick actions run `run_direct` (the
+//! it used before: the menus and the quick actions run `run_cmd` (the
 //! keyboard's path into `crate::actions`), Home and Settings toggle their
 //! view state, and Donate and Help open a browser tab. The bar adds no
 //! state change of its own (AGENTS.md "Everything Is a Command").
@@ -48,6 +48,8 @@ pub(in crate::egui_app) const HIDE_DONATE: &str = "Hide Donate";
 pub(in crate::egui_app) const FILE_MENU: &str = "File menu";
 
 const DONATE_ID: &str = "donate";
+/// A bar narrower than this shows the Donate pill without its label.
+const NARROW_BAR: f32 = 900.0;
 
 /// From the kit's File text to the right edge of its button: its padding
 /// (8) and the layout gap (4) that the kit puts before the next item.
@@ -135,7 +137,9 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
     let mut pills = Vec::new();
     let has_font = has_name_font(ui.ctx());
     if !donate_hidden(ui.ctx()) {
-        pills.push(donate_pill(pal, has_font));
+        // The View menu takes room at the left: under 900 points the pill is its
+        // heart alone (its name stays), so that the document tabs keep theirs.
+        pills.push(donate_pill(pal, has_font && rect.width() >= NARROW_BAR));
     }
     let file_id = file_popup_id(ui);
     let layout = kit_layout();
@@ -154,13 +158,20 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
         settings: button("settings", "settings", settings_drop::TIP),
         report: Report { label: FEEDBACK, tip: FEEDBACK_TIP, icon_only: true },
         pills,
-        search: false,
-        search_shortcut: None,
+        // The command search stands in the bar (key S).
+        // Under 800 points the command search field leaves the bar (key S still opens it): the
+        // View and Library menus take its room, so that the tabs keep theirs.
+        // While the search is open its field stands in the bar at each width: key S, Escape.
+        search: rect.width() >= 800.0 || state.ribbon_view.search_open,
+        search_shortcut: Some(super::ribbon_search_ui::SEARCH_KEY),
         assistant: false,
         version: None,
         handles: HANDLES,
     };
     let out = app_bar::show(ui, &data, title_bar.content, title_bar.content);
+    if let Some(field) = out.search {
+        super::ribbon_search_ui::search_field(ui, state, pal, icons, field);
+    }
     name_kit_widgets(ui);
     // The app's part of the start zone runs from the kit's File button to
     // the first item right of it (the Donate pill included).
@@ -172,6 +183,8 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
         .fold(out.tabs_end.min(out.controls_left), f32::min);
     let right = right - pal.item_spacing_x;
     let from = out.tabs_start + (MENU_GAP - FILE_TAIL - MENU_PAD).max(0.0);
+    // #9758: the text menus (View) stand right of File; the app's row starts after it.
+    let from = from.max(super::app_bar_view::menu_buttons(ui, state, out.file) + (MENU_GAP - FILE_TAIL - MENU_PAD).max(0.0));
     if right > from {
         start_row(ui, state, pal, icons, title_bar.content, from, right);
     }
@@ -221,21 +234,25 @@ fn file_popup_id(ui: &Ui) -> Id {
     ui.scope_id().with("camcraft-file-menu")
 }
 
+pub(super) fn menu_popup_id(ui: &Ui, key: &str) -> Id {
+    ui.scope_id().with(("camcraft-bar-menu", key))
+}
+
 fn help_popup_id(ui: &Ui) -> Id {
     ui.scope_id().with("camcraft-help-menu")
 }
 
 /// Whether the bar's menu `id` is open: view state, kept for one context.
-fn bar_menu_open(ctx: &egui::Context, id: Id) -> bool {
+pub(super) fn bar_menu_open(ctx: &egui::Context, id: Id) -> bool {
     ctx.data(|d| d.get_temp::<bool>(id.with("open"))).unwrap_or(false)
 }
 
 /// The File menu under the kit's File button, on the kit's menu popup
-/// (#5959): the same rows, and the same `run_direct` path, as the other
+/// (#5959): the same rows, and the same `run_cmd` path, as the other
 /// menus. A press on the button toggles it.
 fn file_menu(ui: &Ui, state: &mut State, anchor: Rect, toggle: bool) {
     let machine = camcraft_app::part_in_spindle::active_work_kind(&state.world);
-    bar_menu(ui, state, file_popup_id(ui), anchor, toggle, |rows, state| menu_items(rows, state, Menu::File, machine));
+    bar_menu(ui, state, file_popup_id(ui), (anchor, toggle, false), |rows, state| menu_items(rows, state, Menu::File, machine));
 }
 
 /// The Help menu under the kit's Help button: the Tips window of #3030
@@ -252,14 +269,14 @@ fn help_menu(ui: &Ui, state: &mut State, bar: Rect, at: Option<f32>) {
         None => ui.ctx().data(|d| d.get_temp::<f32>(key)).unwrap_or(bar.right()),
     };
     let anchor = Rect::from_min_max(pos2(x, bar.top()), pos2(x + 1.0, bar.bottom()));
-    bar_menu(ui, state, id, anchor, at.is_some(), |rows, _| help_items(rows));
+    bar_menu(ui, state, id, (anchor, at.is_some(), false), |rows, _| help_items(rows));
 }
 
 /// One of the kit bar's menus (File, Help): the kit's popup at `anchor`
 /// while it is open, its pick run by `Rows::run`. `toggle` is the press of
 /// its button this frame; the popup closes on a pick, Escape or a press
 /// outside it.
-fn bar_menu(ui: &Ui, state: &mut State, id: Id, anchor: Rect, toggle: bool, build: impl FnOnce(&mut Rows, &State) -> Vec<solidcraft_ui_kit::Item>) {
+pub(super) fn bar_menu(ui: &Ui, state: &mut State, id: Id, (anchor, toggle, asked): (Rect, bool, bool), build: impl FnOnce(&mut Rows, &State) -> Vec<solidcraft_ui_kit::Item>) {
     let ctx = ui.ctx();
     let open = bar_menu_open(ctx, id) != toggle;
     ctx.data_mut(|d| d.insert_temp(id.with("open"), open));
@@ -269,7 +286,7 @@ fn bar_menu(ui: &Ui, state: &mut State, id: Id, anchor: Rect, toggle: bool, buil
     }
     let mut rows = Rows::default();
     let items = build(&mut rows, state);
-    let out = KitMenu::popup(ctx, id, MenuAnchor::Rect(anchor), &items, toggle);
+    let out = KitMenu::popup(ctx, id, MenuAnchor::Rect(anchor), &items, toggle || asked);
     rows.run(ui, state, &out);
     if out.close {
         ctx.data_mut(|d| d.insert_temp(id.with("open"), false));

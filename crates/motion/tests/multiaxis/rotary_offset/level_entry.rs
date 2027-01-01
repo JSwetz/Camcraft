@@ -229,3 +229,69 @@ fn a_lead_or_a_lag_keeps_the_entries_and_the_lead_out() {
         }
     }
 }
+
+fn assert_inward_rapid_margin(label: &str, got: &Toolpath, plunge_height: f64) {
+    let tip_r = |q: Point3| q.x.hypot(q.y);
+    let max_rapid = got
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Rapid)
+        .map(|m| tip_r(m.to))
+        .fold(0.0_f64, f64::max);
+    let mut cut_min_r = f64::INFINITY;
+    let mut inward = 0usize;
+    for m in &got.moves {
+        let (r0, r1) = (tip_r(m.from), tip_r(m.to));
+        if m.kind == MoveKind::Rapid && r1 < r0 - 1e-6 && cut_min_r.is_finite() {
+            inward += 1;
+            let min_rapid = (cut_min_r + plunge_height).min(max_rapid);
+            assert!(
+                r1 >= min_rapid - 1e-4,
+                "{label}: rotary_offset inward rapid from R{r0:.3} to R{r1:.3} below margin {min_rapid:.3} over floor {cut_min_r:.3}"
+            );
+        } else if m.kind != MoveKind::Rapid {
+            cut_min_r = cut_min_r.min(r1);
+        }
+    }
+    assert!(inward >= 1, "{label}: expected at least one inward rapid after a cut");
+}
+
+#[test]
+fn keep_down_arc_keeps_rapid_margin_over_cut_radius() {
+    use camcraft_motion::links::Link;
+
+    // #9526 follow-up: stock_bar(3.2) and stepdown 0.7 give two part levels (R2.5, R1.8)
+    // so both strategies make an inward rapid after a cut instead of passing with 0 rapids.
+    for strategy in [PocketStrategy::OffsetRings, PocketStrategy::Adaptive] {
+        let mut p = params(28.0, 0.0);
+        p.stepdown = 0.7;
+        p.strategy = strategy;
+        p.entry = Entry3D::Helix;
+        p.links.level = Link::KeepDown;
+        p.links.transition = Some(Entry3D::Arc);
+        let got = rotary_offset_in(&lathe_bar(16), Some(&stock_bar(3.2)), &p, &control(0.0, 0.0, None))
+            .unwrap_or_else(|e| panic!("{strategy:?}: {e}"));
+        assert_inward_rapid_margin(&format!("{strategy:?} lathe_bar"), &got, p.links.approach.plunge_height);
+    }
+
+    // #9407 SHOULD-FIX: job that makes a keep-down hop in wrap space and
+    // goes red without #9454's `traverse`/`rapid_to_descent` rapid margin.
+    let part = revolve(
+        16,
+        &[(0.0, 0.0), (6.0, 0.0), (6.0, 2.8), (3.6, 4.2), (3.6, 9.1), (7.5, 10.5), (7.5, 14.0), (0.0, 14.0)],
+    );
+    let stock = revolve(32, &[(0.0, -0.5), (8.0, -0.5), (8.0, 14.5), (0.0, 14.5)]);
+    let mut p = params(14.0, 0.0);
+    p.tool_diameter = 2.0;
+    p.stepover = 0.8;
+    p.helix_radius = 1.0;
+    p.stepdown = 1.0;
+    p.strategy = PocketStrategy::Waterline;
+    p.entry = Entry3D::Helix;
+    p.links.level = Link::KeepDown;
+    p.links.transition = Some(Entry3D::Arc);
+    p.links.approach.plunge_height = 2.0;
+    let got = rotary_offset_in(&part, Some(&stock), &p, &control(0.0, 0.0, None))
+        .unwrap_or_else(|e| panic!("waterline helix+arc transition: {e}"));
+    assert_inward_rapid_margin("waterline helix+arc transition", &got, p.links.approach.plunge_height);
+}

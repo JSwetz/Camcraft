@@ -1,6 +1,6 @@
 //! The placement law of the panes, behind the workspace seam (#5229): the
 //! default layout (Browser left, Properties right, the view the ground
-//! between), the permanence law and the View door's asks (open, close,
+//! between), the permanence law and the asks of View > Panels (open, close,
 //! toggle, reset) as panel-layout mutations. Layout is view state -
 //! immediate-mode, never a command, never written to the project file.
 //! Provenance: our own code (the rules of #287, #667 and #5228, moved from
@@ -18,7 +18,7 @@ use crate::state::Panel;
 
 /// A new card's height before the column fills it (the side columns fill
 /// their height; the number only seeds the section).
-const SEED_HEIGHT: f32 = 600.0;
+const SEED_HEIGHT: f32 = 240.0;
 
 /// The permanence law: the viewport never closes, never floats and never
 /// folds - it is no panel at all, but the ground the cards leave free.

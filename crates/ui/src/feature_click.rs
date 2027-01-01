@@ -163,6 +163,7 @@ pub(crate) fn query_at(state: &State, p: [f32; 2], ask: Ask) -> Option<PickQuery
 
 /// The one pick under a viewport point, and the selection it stands for.
 pub(crate) fn feature_at(state: &State, p: [f32; 2], ask: Ask) -> Option<(FeaturePick, Option<FeatureSel>)> {
+    let _span = crate::frame_cost::span("view/feature_at");
     let q = query_at(state, p, ask)?;
     // #2173: models beat stock at any depth, so while a locate holds the
     // stock the parts inside it are passed over - else no stock face
@@ -231,6 +232,9 @@ pub(crate) fn named_or_body_only(state: &mut State, entity: &str, sel: Option<Fe
 /// through the edge pick's click law, faces and points straight into
 /// the list).
 pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
+    if crate::pick_home::refused_here(state) {
+        return;
+    }
     // #5890: the second click of a double-click upgrades an operation's
     // pick to the tangent faces. Every other picker (plane, locate, axis,
     // ...) took its face on the first click; the second leaves it, and its

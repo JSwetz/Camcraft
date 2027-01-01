@@ -90,9 +90,14 @@ pub struct Dependency {
 }
 
 /// One row per (operation of the program, suppressed cut ahead of it)
-/// pair, in program order. An operation whose verdicts never read the
-/// program ahead (a posed operation) assumed nothing of it and is not
-/// named; neither is a suppressed operation that cut nothing.
+/// pair, in program order. A tilted operation reads the body that is
+/// carried into its setup (#319) and no cut of its own setup, so it is
+/// named for the cuts of the setups before only (#9143) - except an
+/// operation whose #9441 reading holds back on the program ahead in
+/// its own setup (`operation::reads_ahead_of_own_setup`, PR #9475
+/// blocker): its verdict reads that program, and suppressing the
+/// program does not move the stamp, so the gate names it here instead.
+/// A suppressed operation that cut nothing is not named.
 #[must_use]
 pub fn suppressed_dependencies(world: &World) -> Vec<Dependency> {
     let mut out = Vec::new();
@@ -100,10 +105,15 @@ pub fn suppressed_dependencies(world: &World) -> Vec<Dependency> {
         let Some(op) = model::operation_of(world, &e) else {
             continue;
         };
-        if !operation::reads_prior(&op.params) {
-            continue;
-        }
-        for gone in crate::rest::suppressed_cuts_ahead(world, &name, op.setup.as_deref()) {
+        let setup = op.setup.as_deref();
+        let reads_the_program_ahead = operation::reads_prior(&op.params)
+            || operation::reads_ahead_of_own_setup(world, &op.tool, setup, &op.params);
+        let gone = if reads_the_program_ahead {
+            crate::rest::suppressed_cuts_ahead(world, &name, setup)
+        } else {
+            crate::rest::suppressed_cuts_carried_in(world, &name, setup)
+        };
+        for gone in gone {
             out.push(Dependency { name: name.clone(), gone });
         }
     }

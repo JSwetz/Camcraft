@@ -81,6 +81,12 @@ impl Carry {
         }
     }
 
+    /// Keep one note of the recipe itself.
+    pub(super) fn say(&mut self, text: String) -> Result<(), ContourRefusal> {
+        self.notes.push(Note::new(Stage::Recipe, text)?);
+        Ok(())
+    }
+
     /// The verdict of the recipe: done with each note and fallback, or
     /// incomplete with each gap (named at the first stage that left one);
     /// the fallbacks of an incomplete plan become notes, so none is lost.

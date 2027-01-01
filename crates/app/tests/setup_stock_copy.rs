@@ -2,7 +2,9 @@
 //! the copy that `CreateSetup` made. When the stock of the source setup
 //! grows later, the copy is too small: the rapids of the setup are judged
 //! against less material than the machine holds. The post is held, naming
-//! both setups and the missing length.
+//! both setups and the missing length. #8830: the copy can stand in a setup
+//! with no operation, under a setup that takes what it leaves; and the touch
+//! of "Probe work offset" does not expect a copy above its source stock.
 //! Provenance: our own fixtures over plain re-clamp practice; no vendor
 //! material consulted.
 //!
@@ -14,7 +16,7 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
     ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, History, ImportModel, RegenerateProgram,
-    SetSetupStockSource, SetStock,
+    SetSetupProbeWorkOffset, SetSetupStockSource, SetStock,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -25,6 +27,21 @@ use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
+
+#[path = "setup_stock_copy/chain.rs"]
+mod chain;
+#[path = "setup_stock_copy/excuse.rs"]
+mod excuse;
+#[path = "setup_stock_copy/no_cut_between.rs"]
+mod no_cut_between;
+#[path = "setup_stock_copy/probe.rs"]
+mod probe;
+#[path = "setup_stock_copy/left_out.rs"]
+mod left_out;
+#[path = "setup_stock_copy/open_own_stock.rs"]
+mod open_own_stock;
+#[path = "setup_stock_copy/stated_between.rs"]
+mod stated_between;
 
 const TOOL: &str = "EM-0400-2FL";
 
@@ -203,4 +220,147 @@ fn a_block_round_a_copied_bar_is_found_at_its_corners() {
     set_stock(&world, &mut h, "Setup1", StockShape::Box { dx: 80.0, dy: 80.0, dz: 24.0 }, -2.0);
     let why = held(&world);
     assert!(why.len() == 1 && why[0].contains("16.569 mm out from its round side"), "{why:?}");
+}
+
+/// Undo must retain the undeclared copy marker. Turning a copy into an
+/// explicit blank would silently lift the post hold after the source grows.
+#[test]
+fn undoing_delete_of_the_copy_or_its_setup_preserves_the_post_hold() {
+    use camcraft_app::commands::{DeleteEntity, DeleteSetup};
+    use camcraft_app::setup;
+
+    for remove_setup in [false, true] {
+        let (world, mut h) = document(block(24.0));
+        let target = Some("Setup2");
+        assert!(!setup_stock::has_declared_stock(&world, target));
+        if remove_setup {
+            h.execute(&world, DeleteSetup::new(&world, "Setup2").expect("unused setup"));
+        } else {
+            let stock = setup::stock_entity_name(&world, target);
+            h.execute(&world, DeleteEntity::new(&world, &stock).expect("copied stock"));
+        }
+        assert!(h.undo(&world));
+        assert!(setup::exists(&world, "Setup2") && setup::stock_entity(&world, target).is_some());
+        assert!(!setup_stock::has_declared_stock(&world, target));
+
+        // Match turned_over(): turning the part offers a carried stock.
+        h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"));
+        h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::Own).expect("own"));
+        add_face(&world, &mut h, "Setup2", "Face2");
+        set_stock(&world, &mut h, "Setup1", block(36.0), -14.0);
+        h.execute(&world, RegenerateProgram::new(&world));
+        assert_eq!(held(&world).len(), 1, "post still checks the restored copy");
+    }
+}
+
+fn square(dz: f64) -> StockShape {
+    StockShape::Box { dx: 60.0, dy: 60.0, dz }
+}
+
+fn face_from(world: &World, h: &mut History, setup: &str, name: &str, cut: f64, clearance: f64) {
+    h.execute(world, ActivateSetup::new(world, Some(setup)).expect("activate"));
+    let mut params = face(cut);
+    if let OpParams::Face { clearance_z, .. } = &mut params {
+        *clearance_z = Height::fixed(clearance);
+    }
+    h.execute(world, CreateOperation::new(world, name, TOOL, SrcRef::Stock, params).expect("create"));
+}
+
+/// #8830: a block of 60 x 60 x 20 in Setup1, Setup2 made from it (an unedited
+/// copy, no operation), and Setup3 made from Setup2, which takes what Setup2
+/// leaves: a probed work offset and a Face to Z19 from `clearance`.
+/// `first` is the Z of a Face in Setup1, if it has one.
+fn standing(first: Option<f64>, clearance: f64) -> (World, History) {
+    let world = new_world();
+    let mut h = History::default();
+    let part = cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 5.0));
+    h.execute(&world, ImportModel::from_mesh("part", part));
+    h.execute(&world, SetStock::new(&world, square(20.0), Location::default()).expect("stock"));
+    for name in [TOOL, "PRB-0400"] {
+        let tool = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("tool");
+        h.execute(&world, AddTool::new(&world, name, tool).expect("add tool"));
+    }
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    if let Some(z) = first {
+        face_from(&world, &mut h, "Setup1", "Face1", z, clearance);
+    }
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup2")).expect("Setup3"));
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup3", StockSource::FromPrevious).expect("carry"));
+    face_from(&world, &mut h, "Setup3", "Face3", 19.0, clearance);
+    h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup3"), true).expect("probe"));
+    h.execute(&world, RegenerateProgram::new(&world));
+    (world, h)
+}
+
+/// The stock of Setup1 is `dz` high now, and each path is generated again.
+fn first_stock(world: &World, h: &mut History, dz: f64) {
+    set_stock(world, h, "Setup1", square(dz), 0.0);
+    h.execute(world, RegenerateProgram::new(world));
+}
+
+#[test]
+fn an_old_copy_in_a_setup_without_an_operation_holds_the_setup_that_stands_on_it() {
+    for clearance in [30.0, 65.0] {
+        let (world, mut h) = standing(None, clearance);
+        let posted = posting::post_setup_unwritten(&world);
+        assert!(posted.is_ok(), "an equal copy posts: {:?}", posted.err());
+
+        first_stock(&world, &mut h, 40.0);
+        let why = posting::post_setup_unwritten(&world).expect_err("20 mm of Setup1 stand over the copy");
+        assert!(why.contains("setup 'Setup2' starts from its own stock, a copy of the stock of setup 'Setup1'"), "{why}");
+        assert!(why.contains("20 mm in +Z") && why.contains("a rapid in 'Setup3'"), "{why}");
+        assert_eq!(held(&world).len(), 1, "one line for the one old copy: {:?}", held(&world));
+
+        // The way out that the text names: the carry then starts in Setup1.
+        h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
+        assert!(held(&world).is_empty(), "{:?}", held(&world));
+    }
+}
+
+#[test]
+fn a_cut_in_a_setup_before_brings_the_real_block_past_the_old_copy() {
+    for clearance in [30.0, 65.0] {
+        // Face1 is right for the block of 40. Face3 goes to Z19 in one step.
+        let (world, mut h) = standing(None, clearance);
+        set_stock(&world, &mut h, "Setup1", square(40.0), 0.0);
+        face_from(&world, &mut h, "Setup1", "Face1", 39.5, 80.0);
+        h.execute(&world, RegenerateProgram::new(&world));
+        assert!(held(&world).is_empty(), "the copy is not in the way of the real block: {:?}", held(&world));
+        let why = posting::post_setup_unwritten(&world).expect_err("Face3 is in the block of 40");
+        assert!(why.contains("Face3") && !why.contains("Face1"), "the checks judge Face3 on the real block: {why}");
+
+        let (world, mut h) = standing(None, clearance);
+        face_from(&world, &mut h, "Setup2", "Face2", 19.5, clearance);
+        first_stock(&world, &mut h, 40.0);
+        assert!(posting::post_setup_unwritten(&world).is_err(), "a Face in Setup2");
+        let why = held(&world);
+        assert!(why.len() == 1 && why[0].contains("a rapid in 'Setup2'"), "Setup2 is judged for itself: {why:?}");
+    }
+}
+
+#[test]
+fn a_probe_that_expects_the_copy_above_a_lower_source_stock_holds_the_post() {
+    let (world, mut h) = standing(None, 30.0);
+    first_stock(&world, &mut h, 10.0);
+    let why = posting::post_setup_unwritten(&world).expect_err("the touch at Z20 is 10 mm over the stock");
+    assert!(why.contains("ProbeWCS1") && why.contains("Setup1") && why.contains("Setup2"), "{why}");
+    assert!(why.contains("10 mm lower"), "{why}");
+
+    // Without the probe the larger copy is the safe side, as before.
+    h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup3"), false).expect("probe off"));
+    assert!(held(&world).is_empty(), "{:?}", held(&world));
+}
+
+#[test]
+fn a_probe_that_aims_at_what_an_earlier_cut_leaves_is_not_held() {
+    // The Face in Setup1 starts the program on the real block, so the touch
+    // of Setup3 expects that block, not the larger copy in Setup2.
+    let (world, mut h) = standing(Some(9.5), 30.0);
+    first_stock(&world, &mut h, 10.0);
+    let probe = camcraft_app::model::find_by_name(&world, "ProbeWCS1").expect("probe");
+    let path = camcraft_app::model::toolpath_of(&world, &probe).expect("the probe has a path").path;
+    let touch = path.moves[path.probes[0].index].to.z;
+    assert!((touch - 9.5).abs() < 1e-6, "the touch expects Z{touch}");
+    assert!(held(&world).is_empty(), "{:?}", held(&world));
 }

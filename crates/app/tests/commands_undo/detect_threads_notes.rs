@@ -24,11 +24,13 @@ fn run_scene(world: &World, h: &mut History, group: u64) -> Value {
     ok(world, h, "set_stock", json!({ "from_model": "part" }));
     ok(world, h, "add_tool", json!({ "catalog": "DR-0680" }));
     ok(world, h, "add_tool", json!({ "catalog": "TM-0600-P125" }));
+    // A flute of 2.5 mm: in the 5 mm plate the shank of the mill goes along the crests too.
+    ok(world, h, "edit_tool", json!({ "name": "TM-0600-P125", "patch": { "flute_len": 2.5 } }));
     ok(world, h, "detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Drill", "tool": "DR-0680", "name": "Open" }] }));
     ok(world, h, "detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Thread", "tool": "TM-0600-P125", "name": "Mill" }] }));
     h.execute(world, ImportModel::from_mesh("block", cube(Point3::ZERO, Point3::new(1.0, 1.0, 1.0))));
     ok(world, h, "add_fixture", json!({ "model": "block" }));
-    ok(world, h, "move_fixture", json!({ "name": "block", "position": [5.8, 130.7, -2.5] }));
+    ok(world, h, "move_fixture", json!({ "name": "block", "position": [25.5, 11.5, -2.5] }));
     let generated = ok(world, h, "generate", json!({}));
     let verified = ok(world, h, "verify", json!({}));
     let job = ok(world, h, "get_job", json!({}));
@@ -43,7 +45,7 @@ fn strings_of(v: &Value, key: &str) -> Vec<String> {
 fn the_thread_note_changes_nothing_but_itself() {
     let (world_a, mut ha) = plate_with_ready_threads();
     let (_, d) = call(&world_a, &mut ha, "detect_holes", json!({ "model": "part" }));
-    let group = d["groups"].as_array().into_iter().flatten().position(|g| g["holes"].as_array().is_some_and(|hs| hs.iter().any(|x| x.get("modeled_thread").is_some()))).expect("a group with a thread");
+    let group = d["groups"].as_array().into_iter().flatten().position(|g| g["holes"].as_array().is_some_and(|hs| hs.iter().any(|x| x["modeled_thread"]["label"] == json!("M8x1.25")))).expect("a group with the M8");
     let with = run_scene(&world_a, &mut ha, u64::try_from(group).expect("index"));
     // The same geometry with the thread record cleared.
     let (world_b, mut hb) = plate_without_record();
@@ -95,7 +97,7 @@ fn a_setup_alignment_that_moves_the_part_still_names_the_threads_on_their_holes(
 fn the_step_named_for_a_changed_model_works_when_the_facets_are_the_same() {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part"));
+    h.execute(&world, plate_import("part"));
     let e = model::find_by_name(&world, "part").expect("the model");
     let same = Mesh::from_shared(model::facets_of(&world, &e).expect("facets"));
     h.execute(&world, UpdateModel::new(&world, "part", same).expect("update").keeping_fidelity());
@@ -115,7 +117,7 @@ fn the_step_named_for_a_changed_model_works_when_the_facets_are_the_same() {
 fn after_repair_model_the_step_named_is_the_import_and_it_works() {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part"));
+    h.execute(&world, plate_import("part"));
     // One facet is gone: an open edge, so that the repair has something to close.
     let e = model::find_by_name(&world, "part").expect("the model");
     let mut facets = model::facets_of(&world, &e).expect("facets").to_vec();
@@ -140,7 +142,7 @@ fn after_repair_model_the_step_named_is_the_import_and_it_works() {
 fn a_changed_mesh_makes_detect_threads_refuse_with_import_again() {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part"));
+    h.execute(&world, plate_import("part"));
     let e = model::find_by_name(&world, "part").expect("the model");
     let mut facets = model::facets_of(&world, &e).expect("facets").to_vec();
     facets.push(facets[0]);

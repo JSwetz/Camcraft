@@ -31,12 +31,6 @@ pub(super) fn draw(ui: &mut Ui, t: &tools::Tool, u: Unit, body: Option<&[(f64, f
     draw_scaled(ui, t.diameter, u, wide, |painter, rect| paint(painter, rect, t, body, steel));
 }
 
-pub(super) fn draw_cutter(ui: &mut Ui, preview: &CutterPreview, u: Unit) {
-    draw_scaled(ui, preview.tool.diameter, u, false, |painter, rect| {
-        paint_outline(painter, rect, &preview.tool, &preview.outline, &[], preview.extent)
-    });
-}
-
 fn draw_scaled(
     ui: &mut Ui, diameter: f64, u: Unit, wide: bool,
     paint: impl FnOnce(&egui::Painter, egui::Rect) -> Option<Scale>,
@@ -63,22 +57,6 @@ fn draw_scaled(
             FontId::proportional(10.0),
             note_ink(),
         );
-    }
-}
-
-/// Model-space geometry for the guide. The painter only maps it to the
-/// current rect and applies the active theme.
-pub(crate) struct CutterPreview {
-    tool: tools::Tool,
-    outline: Vec<(f64, f64)>,
-    extent: (f64, f64),
-}
-
-impl CutterPreview {
-    pub(crate) fn new(tool: tools::Tool) -> Self {
-        let outline = outline_of(&tool, false);
-        let extent = outline_extent(&outline, &[]);
-        Self { tool, outline, extent }
     }
 }
 

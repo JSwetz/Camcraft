@@ -55,6 +55,7 @@ fn judge(t: &Toolpath, region: &Region, model: Option<&[Triangle]>) -> Vec<Warni
         lathe_axis: None,
         region,
         stock: None,
+        stock_outline: None,
         model,
         stock_model: None,
         finish_scope: None,
@@ -79,10 +80,15 @@ fn judge(t: &Toolpath, region: &Region, model: Option<&[Triangle]>) -> Vec<Warni
         // #3679: this fixture states no stepdown, so the plunge law
         // stays silent.
         plunge_stepdown: None,
+        // #5447: nor a ramp limit, so the ramp law stays silent.
+        max_ramp_deg: None,
         open_centerline: false,
         level_stepdown: None,
         thin_stock: None,
         cap_solids: &[],
+        analytic_stock: false,
+        round_bar: None,
+        stock_facets: None,
     };
     verify(t, &cx)
 }

@@ -248,7 +248,7 @@ impl State {
                 *top_z = Height::of(HeightReference::TopOfStock, 0.0);
                 *bottom_z = Height::of(HeightReference::TopOfStock, -depth);
             }
-            AddQuickOp::new(&self.world, recipe, &RecipePlacement::default(), &name, tool, params)
+            AddQuickOp::new(&self.world, recipe, &RecipePlacement::default(), &name, tool, params, Default::default())
         });
         match built {
             Ok(cmd) => {

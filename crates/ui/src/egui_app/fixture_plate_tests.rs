@@ -35,7 +35,7 @@ fn page(state: State) -> Harness<'static, State> {
     Harness::builder().with_size(Vec2::new(700.0, 1100.0)).build_ui_state(
         |ui, st: &mut State| {
             st.drain_actions();
-            egui::ScrollArea::vertical().show(ui, |ui| super::pages::fixtures_section(ui, st, None));
+            egui::ScrollArea::vertical().show(ui, |ui| super::fixtures_page::fixtures_section(ui, st, None));
         },
         state,
     )
@@ -54,9 +54,9 @@ fn the_menu_and_the_page_offer_add_fixture_plate() {
 
     let mut h = Harness::builder()
         .with_size(Vec2::new(600.0, 400.0))
-        .build_ui_state(|ui, st: &mut State| super::pages::fixtures_section(ui, st, None), State::new());
+        .build_ui_state(|ui, st: &mut State| super::fixtures_page::fixtures_section(ui, st, None), State::new());
     h.run();
-    h.get_by_label("Add fixture plate…").click();
+    super::fixture_menu_util::add(&mut h, "Add fixture plate…");
     h.run();
     assert!(matches!(h.state().pending.back(), Some(CommandKind::FixturePlateDialog(s)) if s.is_empty()));
 }

@@ -15,7 +15,6 @@ use camcraft_app::stock::StockShape;
 use crate::egui_app::issues_card::checks::{Check, Verdict};
 use crate::egui_app::issues_card::fixture_cover::{Cover, Coverage};
 use crate::state::State;
-use egui_kittest::kittest::Queryable;
 
 const TOOL: &str = "EM-0400-2FL";
 
@@ -211,7 +210,8 @@ fn the_checks_tab_paints_partly_checked_with_the_count_and_never_passed() {
     h.state_mut().state = job(true, true);
     h.run_steps(3);
     super::open_card(&mut h);
-    h.get_by_label("Checks").click();
+    crate::egui_app::issues_card::CardTab::Checks.set_open(&h.ctx);
+    h.run_steps(2);
     h.run_steps(3);
     let texts: Vec<String> = super::super::structural::painted(&h).into_iter().map(|(t, _)| t).collect();
     assert!(texts.iter().any(|t| t.ends_with("partly checked")), "{texts:?}");

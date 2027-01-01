@@ -20,66 +20,33 @@ use egui::Ui;
 
 use camcraft_app::{setup, setup_mount};
 
-use crate::state::{CommandKind, SetupPage, State};
+use crate::state::{CommandKind, State};
 
 use super::pages;
-
-/// Draw the page of `name`'s `page` node (`""` - the implicit context).
-pub(super) fn page(ui: &mut Ui, state: &mut State, name: &str, page: SetupPage) {
-    let ctx = (!name.is_empty()).then_some(name);
-    let title = ctx.unwrap_or("Setup");
-    match page {
-        SetupPage::Settings => {
-            ui.heading(title);
-            ui.separator();
-            super::setup_settings_page::settings_page(ui, state, ctx);
-        }
-        SetupPage::Machine => {
-            // #6570: machine selection and setup live in the Machines
-            // window. `actions::target` opens it for this node, so Properties
-            // never shows a machine control; this line is the safe fallback.
-            ui.heading(format!("Machine - {title}"));
-            ui.separator();
-            ui.label(super::machines_window::IN_WINDOW);
-        }
-        SetupPage::Post => {
-            // #6571: post selection and setup live in the Post process
-            // window. `actions::target` opens it for this node, so
-            // Properties shows no post control; this is the safe fallback.
-            ui.heading(format!("Post - {title}"));
-            ui.separator();
-            ui.label(super::post_process_window::IN_WINDOW);
-        }
-        SetupPage::Fixtures => {
-            ui.heading(format!("Fixtures - {title}"));
-            ui.separator();
-            if editable(ui, state, ctx) {
-                pages::fixtures_section(ui, state, ctx);
-            }
-        }
-        SetupPage::Tools => {
-            ui.heading(format!("Tool list - {title}"));
-            ui.separator();
-            super::tool_list_page::tool_list_page(ui, state, ctx);
-        }
-    }
-}
 
 fn hint(ui: &mut Ui, key: &str, words: &str) {
     solidcraft_ui_kit::text(ui, words, solidcraft_ui_kit::Text::Note(key));
 }
 
-/// Whether `ctx` is the active setup (or the implicit one): the pages
-/// that edit the mounted steel draw their editors only then.
 /// #6570: the body of the Machines window for setup `ctx`: the setup's own
 /// machine page, then its rotary and trunnion sections. Same widgets and
 /// commands as the page that stood in Properties before; only the host moved.
 pub(super) fn machine_body(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     if editable(ui, state, ctx) {
-        super::machine_page::machine_page(ui, state, ctx);
-        super::setup_rotary_page::section(ui, state, ctx);
-        super::setup_trunnion_page::section(ui, state, ctx);
+        let machine = setup_mount::machine_label(&camcraft_app::machine::of(&state.world));
+        of_setup(ui, state, ctx, &machine, |ui, state| {
+            super::machine_page::machine_page(ui, state, ctx);
+            super::setup_rotary_page::section(ui, state, ctx);
+            super::setup_trunnion_page::section(ui, state, ctx);
+        });
     }
+}
+
+/// Draw `add` with number fields that belong to the setup and to its
+/// `mounted` machine or post (#8935).
+fn of_setup(ui: &mut Ui, state: &mut State, ctx: Option<&str>, mounted: &str, add: impl FnOnce(&mut Ui, &mut State)) {
+    let id = format!("{}|{mounted}", pages::page_id::named(state, ctx.unwrap_or_default()));
+    super::fields::owner::owned(ui, &id, ctx.unwrap_or("The setup"), |ui| add(ui, state));
 }
 
 /// The line for a setup that is not the active one: the machine and post
@@ -90,7 +57,9 @@ pub(super) fn not_active_warning(ui: &mut Ui, name: &str) {
     solidcraft_ui_kit::status_line(ui, &format!("{name} is not the active setup - activate it to edit its machine, post and fixtures."), solidcraft_ui_kit::StatusTone::Warning);
 }
 
-fn editable(ui: &mut Ui, state: &mut State, ctx: Option<&str>) -> bool {
+/// Whether `ctx` is the active setup (or the unnamed one): the pages that edit
+/// the mounted machine and the stock draw their editors only then.
+pub(super) fn editable(ui: &mut Ui, state: &mut State, ctx: Option<&str>) -> bool {
     let Some(name) = ctx else {
         return true;
     };
@@ -132,9 +101,10 @@ pub(super) fn ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str>, which
         Mount::Post => "post",
     };
     let mut pick = owns;
-    own_choice(ui, (name, word), &mut pick, [format!("Use the document's {word}"), format!("This setup has its own {word}")]);
+    // The walk of 22 Dec: shop words, not the document model's.
+    own_choice(ui, (name, word), &mut pick, [same_label(word), own_label(word)]);
     if !owns {
-        hint(ui, "own-doc", &format!("The document's {word} is {doc}."));
+        hint(ui, "own-doc", &format!("Every setup without a {word} of its own uses {doc}."));
     }
     // #1515: say by name where a pick on this page lands - this setup's
     // own mount, or the document's (which every following setup reads).
@@ -156,9 +126,20 @@ pub(super) fn ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str>, which
     // row under the visible bottom of a 720 px window. They keep their
     // words and their AccessKit labels; they are drawn small and dimmed,
     // like the machine page's own help line.
-    hint(ui, "own-one-post", &format!(
-        "Setups with different {word}s post one at a time: a program is written by one post for one machine."
-    ));
+    // One setup has nothing to post one at a time: the line waits for a second.
+    if setup::names(&state.world).len() > 1 {
+        hint(ui, "own-one-post", &format!("Setups with different {word}s post one at a time: one program for each machine."));
+    }
+}
+
+/// The choice that follows the machine or post of every setup.
+pub(super) fn same_label(word: &str) -> String {
+    format!("Same {word} for every setup")
+}
+
+/// The choice that gives the setup a machine or post of its own.
+pub(super) fn own_label(word: &str) -> String {
+    format!("A {word} for this setup only")
 }
 
 /// #6570: the own / follow-the-document choice as the kit's two-segment
@@ -179,19 +160,11 @@ pub(super) fn own_choice(ui: &mut Ui, key: (&str, &str), pick: &mut bool, labels
 /// document's, named as such.
 pub(super) fn target_line(word: &str, name: &str, own: bool) -> String {
     if own {
-        format!("A {word} picked on this page is {name}'s own - no other setup changes.")
+        format!("A {word} picked here is for {name} only: no other setup changes.")
     } else {
-        format!("A {word} picked on this page sets the document's {word} - every setup without its own uses it.")
+        format!("A {word} picked here is used by every setup without a {word} of its own.")
     }
 }
-
-/// The active-setup radio's words (#866: "furniture" was our in-code
-/// word for a setup's stock, WCS and fixtures - never a user's).
-/// The one pointer line to the browser's Fixtures and Tool list nodes, shared
-/// by the Setups page (no setups) and the implicit Settings page (#1197).
-pub(crate) const WORKHOLDING_POINTER: &str = "Fixtures and tools are under Setup in the browser, not on this page.";
-
-pub(crate) const ACTIVE_SETUP_LABEL: &str = "Active setup - new operations go into it, and the Stock and Work offset pages edit it";
 
 /// #6571: the body of the Post process window for setup `ctx`: the setup's
 /// own / document choice, the post picker, its options and the script
@@ -210,5 +183,6 @@ pub(super) fn post_body(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     pages::post_section(ui, state);
     ui.add_space(8.0);
     super::setup_post_page::options_ownership(ui, state, ctx);
-    super::post_script_options::section(ui, state);
+    let post = camcraft_app::posting::post_ref_label(&camcraft_app::posting::post_of(&state.world));
+    of_setup(ui, state, ctx, &post, super::post_script_options::section);
 }

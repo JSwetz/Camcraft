@@ -417,6 +417,7 @@ fn tool_list_prints_stated_catalog_facts_and_omits_unstated() {
         vendor: Some("Acme Tooling".into()),
         coating: None,
         helix_deg: Some(35.0),
+        max_ramp_deg: None,
         notes: Some("never printed".into()),
     };
     run(&world, &mut history, ChangeTool::new(&world, "EM-0400-2FL", t), "state facts");

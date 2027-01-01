@@ -318,13 +318,7 @@ fn apply_panel_actions(state: &mut State, actions: PanelActions) {
         state.ai_chat.cancel();
     }
     if let Some(turn_id) = actions.undo_turn_id {
-        state.ai_chat.undo_turn(
-            turn_id,
-            &state.world,
-            &mut state.history,
-            &mut state.doc_version,
-            &mut state.status,
-        );
+        state.undo_ai_turn(turn_id);
     }
     if actions.submit {
         state.submit_ai_prompt();

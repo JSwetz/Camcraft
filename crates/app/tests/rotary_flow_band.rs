@@ -5,8 +5,8 @@
 //! about Z), and the kind blends flow passes between each adjacent
 //! pair about it. What "right" means here:
 //!
-//! - the band generates through the operation layer with a ball, and
-//!   refuses a flat tool by name;
+//! - the band generates through the operation layer with a ball, lets
+//!   a flat tool in and refuses a drill by name (`rotary_flow_band/tool_door.rs`);
 //! - every cut move states a pose radial about the band's own axis -
 //!   no world-Z clipping of the band, the heights read as BALL-CENTER
 //!   RADII;
@@ -23,11 +23,14 @@
 
 mod common;
 
+#[path = "rotary_flow_band/tool_door.rs"]
+mod tool_door; // #7523
+
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{Move, MoveKind};
 use camcraft_app::commands::{
-    AddTool, CommandError, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
 };
 use camcraft_app::geometry::{feature, IDENTITY_Q, Mesh, Point3, Triangle};
 use camcraft_app::machine::{AxisLimits, Coolant, LiveToolCodes, Machine};
@@ -378,22 +381,6 @@ fn the_band_generates_and_a_buried_radius_is_refused_by_name() {
     );
     let e = model::find_by_name(&buried, "OP").expect("op");
     assert!(model::toolpath_of(&buried, &e).is_none(), "a refused band leaves no path");
-}
-
-#[test]
-fn a_flat_tool_is_refused_by_name_on_the_band() {
-    // The EM has no ball to rest a radial pose on: refused at the
-    // create door, by name - the status Never.
-    let world = camcraft_app::world::new_world();
-    let mut h = History::default();
-    let em = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("flat");
-    h.execute(&world, AddTool::new(&world, "EM-0600-4FL", em).expect("tool"));
-    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar(2))));
-    let ask = CreateOperation::new(&world, "OP", "EM-0600-4FL", band_picks(&world, 2, &[2.0, 8.0]), flow(None, 25.0));
-    let Err(CommandError::Invalid(msg)) = ask else {
-        panic!("expected an invalid refusal");
-    };
-    assert!(msg.contains("ball-nose"), "{msg}");
 }
 
 #[test]

@@ -12,10 +12,8 @@ use super::setup_tools::{cmd_err, loc_view, obj, opt_nums, point};
 use super::tools::{req_str, Tool};
 use crate::commands::{DeleteEntity, DuplicateModel, MoveModel, RepairModel};
 use crate::model;
-use crate::operation::SrcRef;
 use crate::schema::Location;
 use crate::script::Env;
-use crate::stock::StockShape;
 
 use serde_json::{json, Map, Value};
 
@@ -97,26 +95,15 @@ fn s_delete_model() -> Value {
 fn delete_model(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
     super::pick::req_model(env, name)?;
-    // Refuse dangling references before executing the one undoable command.
-    for (key, entity) in model::named_entities(env.session.world()) {
-        if let Some(op) = model::operation_of(env.session.world(), &entity) {
-            let source = match &op.src {
-                SrcRef::Stock => false,
-                SrcRef::Entity(source) => source == name,
-                SrcRef::Selection(picks) => picks.iter().any(|p| p.entity == name),
-            };
-            if source || op.area.picks().any(|p| p.entity == name) {
-                let label = model::operation_label(env.session.world(), &key, &entity);
-                return Err(format!("model '{name}' is used by operation '{label}' - remove its model references first; nothing deleted"));
-            }
-        }
-        if matches!(model::stock_def_of(env.session.world(), &entity), Some(StockShape::FromModel { source }) if source == name) {
-            return Err(format!("model '{name}' is used by stock '{key}' - change that stock's source first; nothing deleted"));
-        }
-    }
-    let cmd = DeleteEntity::new(env.session.world(), name).map_err(cmd_err)?;
+    // #5860: the command refuses dangling references, as the GUI deletes do.
+    let note = crate::commands::delete_entity::last_part_loss(env.session.world(), name);
+    let cmd = DeleteEntity::unreferenced(env.session.world(), name).map_err(cmd_err)?;
     env.session.execute(cmd);
-    Ok(json!({ "deleted": name }))
+    let mut out = json!({ "deleted": name });
+    if let Some(note) = note {
+        out["note"] = json!(note);
+    }
+    Ok(out)
 }
 
 /// The named entity's current placement; identity when it has none.

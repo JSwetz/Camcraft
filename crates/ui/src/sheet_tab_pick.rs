@@ -190,8 +190,8 @@ pub fn take(state: &mut State, at: [f64; 2], reach: f64) {
         return;
     };
     let label = op.params.kind().info().label;
-    if op.params != state.op_ui.params || op.area != state.op_ui.area || op.tool != state.op_ui.tool {
-        state.refuse_drop(format!("{label}: the page has edits that are not applied - Apply them (or close the page to drop them) before you pick tabs"));
+    if !state.page_is_stored() {
+        state.refuse_drop(format!("{label}: the page has edits that are not applied - Apply them, or Discard edits in the page's menu, before you pick tabs"));
         return;
     }
     let done = match operation::pick_sheet_tab(&state.world, &name, &op.params, at, reach) {
@@ -208,8 +208,9 @@ pub fn take(state: &mut State, at: [f64; 2], reach: f64) {
         (TabPickAction::Suppressed, None) => format!("{label}: automatic tab {} suppressed ({place})", done.number),
         (TabPickAction::Placed, _) => format!("{label}: tab {} placed ({place})", done.number),
     };
-    state.op_ui.params = done.params.clone();
-    state.pending.push_back(CommandKind::PickedHole(Picked { name, params: done.params, said, what: "tabs", new_source: None }));
+    let page = state.picked_on(&name, &op, &done.params);
+    state.op_ui.queued_params(done.params.clone());
+    state.pending.push_back(CommandKind::PickedHole(Picked { name, params: done.params, said, what: "tabs", new_source: None, page }));
 }
 
 #[cfg(test)]

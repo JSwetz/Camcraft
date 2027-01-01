@@ -289,14 +289,15 @@ pub(super) fn protect_path(
         let notes = route_links(path, spec, z_ceiling);
         path.notes.extend(notes);
     }
-    let problems = clearance_problems(path, spec);
+    let problems = clearance_problems(path, spec, Some);
     if !problems.is_empty() {
         return Err(GenError::Invalid(format!("{kind}: {}", problems.join("; "))));
     }
     Ok(())
 }
 
-fn clearance_problems(path: &Toolpath, spec: &AvoidSpec) -> Vec<String> {
+/// The first hit on each protected item, in words. `source` gives the move that a move of `path` is from.
+pub(super) fn clearance_problems(path: &Toolpath, spec: &AvoidSpec, source: impl Fn(usize) -> Option<usize>) -> Vec<String> {
     let hits = match spec.hits_named(path, AVOID_VERIFY_TOL) {
         Ok(hits) => hits,
         Err(e) => return vec![format!("cannot verify 'Do not touch' on {}: {e}", spec.names_list())],
@@ -305,6 +306,7 @@ fn clearance_problems(path: &Toolpath, spec: &AvoidSpec) -> Vec<String> {
     let mut seen = HashSet::new();
     for (w, label) in hits {
         if let Warning::AvoidHit { at, part, short_mm, .. } = w
+            && let Some(at) = source(at)
             && seen.insert(label.clone())
         {
             problems.push(format!(
@@ -320,7 +322,12 @@ fn clearance_problems(path: &Toolpath, spec: &AvoidSpec) -> Vec<String> {
 /// Live post/verify check over every active cached operation with "Do not touch" configured.
 #[must_use]
 pub fn live_avoid_problems(world: &World) -> Vec<String> {
-    avoid_problems(world, None)
+    live_avoid_problems_by(world, &|declared| crate::pole_swing::mounted(world, declared))
+}
+
+/// [`live_avoid_problems`] for the post scripts that `joints` reads (#9846).
+pub(crate) fn live_avoid_problems_by(world: &World, joints: &crate::pole_swing::JointsOf<'_>) -> Vec<String> {
+    avoid_problems(world, &Reading::Live(joints))
 }
 
 /// PR #5824 review (#760, #1174): the opening-traverse problems for the
@@ -331,13 +338,21 @@ pub fn live_avoid_problems(world: &World) -> Vec<String> {
 /// through every pose; the poster adds these to the live gate's.
 #[must_use]
 pub fn script_avoid_problems(world: &World, script: &ScriptOf<'_>) -> Vec<String> {
-    avoid_problems(world, Some(script))
+    avoid_problems(world, &Reading::Script(script))
 }
 
 /// The text of the script an operation's declared setup posts through.
 pub type ScriptOf<'a> = dyn Fn(Option<&str>) -> Option<String> + 'a;
 
-fn avoid_problems(world: &World, script: Option<&ScriptOf<'_>>) -> Vec<String> {
+/// What [`avoid_problems`] reads.
+enum Reading<'a> {
+    /// The whole live check, with the way that the posting scripts turn.
+    Live(&'a crate::pole_swing::JointsOf<'a>),
+    /// The opening traverse of a given script.
+    Script(&'a ScriptOf<'a>),
+}
+
+fn avoid_problems(world: &World, reading: &Reading<'_>) -> Vec<String> {
     let mut problems = Vec::new();
     for (name, e) in crate::setup::operation_order(world) {
         let Some(op) = model::operation_of(world, &e) else {
@@ -351,10 +366,12 @@ fn avoid_problems(world: &World, script: Option<&ScriptOf<'_>>) -> Vec<String> {
         };
         // A script read only re-reads what the mount skipped; an
         // unresolved script is the poster's own refusal.
-        let text = match script.map(|f| f(op.setup.as_deref())) {
-            None => None,
-            Some(Some(t)) if super::avoid_approach::skipped_by_mount(world, op.setup.as_deref(), &op.params, &t) => Some(t),
-            Some(_) => continue,
+        let text = match reading {
+            Reading::Live(_) => None,
+            Reading::Script(f) => match f(op.setup.as_deref()) {
+                Some(t) if super::avoid_approach::skipped_by_mount(world, op.setup.as_deref(), &op.params, &t) => Some(t),
+                _ => continue,
+            },
         };
         if let Some(why) = do_not_touch_unsupported(op.params.kind()) {
             problems.push(format!("{name}: {why}"));
@@ -382,11 +399,15 @@ fn avoid_problems(world: &World, script: Option<&ScriptOf<'_>>) -> Vec<String> {
         let holder = crate::tool_body::stack(&geom, body.as_ref()).with_neck(neck);
         let cutter = Cutter::of(&tool).with_body(&geom, &holder);
         let spec = spec_of(items, op.area.do_not_touch.clearance, &op.params, cutter);
-        if text.is_none() {
-            problems.extend(clearance_problems(&cache.path, &spec).into_iter().map(|why| format!("{name}: {why}")));
+        if let Reading::Live(joints) = reading {
+            problems.extend(super::part_pole_b::clearance_problems(world, &op, &cache.path, &spec, joints).into_iter().map(|why| format!("{name}: {why}")));
         }
         let approach = super::avoid_approach::live_problems(world, op.setup.as_deref(), &op.params, &cache.path, &spec, text.as_deref());
         problems.extend(approach.into_iter().map(|why| format!("{name}: {why}")));
     }
     problems
 }
+
+#[cfg(test)]
+#[path = "avoid_order_tests.rs"]
+mod order_tests;

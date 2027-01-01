@@ -8,6 +8,10 @@ use super::*;
 /// cache, the stamp and the live world (AGENTS.md: commands own fields).
 #[must_use]
 pub fn status_of(world: &World, entity: &flecs_ecs::prelude::Entity) -> OpStatus {
+    crate::rest::as_posted(|| status_in_the_program(world, entity))
+}
+
+fn status_in_the_program(world: &World, entity: &flecs_ecs::prelude::Entity) -> OpStatus {
     let Some(op) = model::operation_of(world, entity) else {
         return OpStatus::Never;
     };
@@ -24,7 +28,7 @@ pub fn status_of(world: &World, entity: &flecs_ecs::prelude::Entity) -> OpStatus
         return OpStatus::Never; // no cache or a cache with no moves is no cache
     }
     match (op.stamp, op_stamp(world, &op, &name)) {
-        (Some(stored), Some(now)) if stored == now => OpStatus::Ok,
+        (Some(stored), Some(now)) if stored == now && !super::super::lifted_links::at_a_copy(world, entity, &name) => OpStatus::Ok,
         _ => OpStatus::Stale,
     }
 }
@@ -53,6 +57,9 @@ pub fn stale_reason(
             return Some(format!("'{}' is no longer a tool", op.tool));
         }
         _ => {}
+    }
+    if super::super::lifted_links::at_a_copy(world, entity, &model::name_of(world, entity).unwrap_or_default()) {
+        return Some("its links were lifted for its own place only, and a pattern folder now copies it".into());
     }
     if let OpParams::WireContour(w) = &op.params
         && let Err(why) = super::super::wire_op::condition_of(world, op.setup.as_deref(), &op.tool, w)

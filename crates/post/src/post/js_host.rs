@@ -306,6 +306,8 @@ pub(crate) struct OutputBudget {
     pub max_bytes: usize,
     pub operation: String,
     reached: Option<usize>,
+    /// #7054: the post that this script writes for, when it can be stopped.
+    pub watch: Option<std::sync::Arc<crate::watch::Watch>>,
     violation: Option<String>,
 }
 
@@ -318,10 +320,11 @@ impl OutputBudget {
         let max_bytes = records
             .saturating_mul(2048)
             .clamp(MAX_OUTPUT_MIN_BYTES, MAX_OUTPUT_CAP_BYTES);
-        Self { max, max_bytes, operation: operation.to_owned(), reached: None, violation: None }
+        Self { max, max_bytes, operation: operation.to_owned(), reached: None, violation: None, watch: None }
     }
 
     pub fn check(&mut self, ctx: &mut boa_engine::Context) -> Result<(), super::PostError> {
+        crate::watch::look(self.watch.as_deref())?;
         if let Some(why) = &self.violation {
             return Err(super::PostError::Script(why.clone()));
         }

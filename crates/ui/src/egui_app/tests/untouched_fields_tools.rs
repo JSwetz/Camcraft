@@ -31,14 +31,52 @@ fn name_starting(h: &H, head: &str) -> String {
         .unwrap_or_else(|| panic!("a spin button named {head}..."))
 }
 
-/// The guided tool's turning rows, in an inch document (a lens with fewer
-/// digits than the stored value).
+const TURNING: camcraft_app::tools::TurningData = camcraft_app::tools::TurningData { vc: 1900.0, feed_per_rev: 0.0009, max_rpm: Some(90_000.5) };
+const INSERT: &str = "Shop insert";
+
+/// A turning tool of an inch document (a lens with fewer digits than the
+/// stored value), open in the tool editor with its cutting data.
+fn turning_editor() -> H {
+    let mut h = shell_harness();
+    let mut tool = camcraft_app::tools::catalog().into_iter().find(|(name, _)| *name == "TN-1600-0R8").expect("catalog insert").1;
+    tool.turning = Some(TURNING);
+    let state = &mut h.state_mut().state;
+    state.pending.push_back(CommandKind::SetUnits(Unit::Inches));
+    state.pending.push_back(CommandKind::AddTool { name: INSERT.into(), tool });
+    h.run_steps(3);
+    super::tool_library_editor::open_in_window(&mut h, INSERT);
+    super::tool_library_editor::click_window_button(&mut h, crate::egui_app::tool_library_dialog::recipes_tab::TAB);
+    h.get_by_role_and_label(Role::SpinButton, "Surface speed").scroll_to_me();
+    h.run_steps(8);
+    h
+}
+
+/// The turning rows, clicked in and left without typing.
 #[test]
 fn turning_cutting_data_left_untouched_keeps_the_draft() {
-    use super::guided_tool::review_fixes::{TURNING, turning_review};
-    let mut h = turning_review();
+    let mut h = turning_editor();
     pin(&mut h, "Surface speed");
-    assert_eq!(super::guided_tool::draft(&mut h).draft.turning, Some(TURNING));
+    assert_eq!(super::tool_library_editor::draft(&mut h).turning, Some(TURNING));
+}
+
+/// 1950 m/min is valid, but is over the old 6000 ft/min display cap: it
+/// lands as typed, and the other two values keep their bits.
+#[test]
+fn an_imperial_turning_edit_lands_above_the_old_display_cap() {
+    use egui::accesskit::{Action, ActionData, ActionRequest};
+    let mut h = turning_editor();
+    let (target_node, target_tree) = h.get_by_role_and_label(Role::SpinButton, "Surface speed").accesskit_node().locate();
+    h.event(egui::Event::AccessKitActionRequest(ActionRequest {
+        action: Action::SetValue,
+        target_node,
+        target_tree,
+        data: Some(ActionData::NumericValue(1950.0 / 0.3048)),
+    }));
+    h.run_steps(3);
+    super::tool_library_editor::click_window_button(&mut h, "Apply");
+    let landed = super::tool_library_editor::tool(&h, INSERT).turning.expect("turning data");
+    assert!((landed.vc - 1950.0).abs() < 1e-9);
+    assert_eq!((landed.feed_per_rev, landed.max_rpm), (TURNING.feed_per_rev, TURNING.max_rpm));
 }
 
 /// The cutter view's length cell (`len_cell`) and its angle cell, in mm
@@ -80,14 +118,13 @@ fn recipe_speeds_left_untouched_keep_the_row() {
 #[test]
 fn holder_form_gauge_length_left_untouched_keeps_the_draft() {
     use super::tool_library_components::{lib_dir, shell};
-    use super::tool_library_editor::click_window_button;
     use super::tool_library_holder_form::{holder_shop, open_holders, set_filter};
     let dir = lib_dir("5038-holder");
     let mut h = shell(&dir);
     holder_shop(&mut h);
     open_holders(&mut h);
     set_filter(&mut h, "shrink 20");
-    click_window_button(&mut h, "Shrink 20");
+    super::tool_library_holders_ui::edit_holder(&mut h, "Shrink 20");
     let gauge = |h: &H| {
         h.state().state.tool_library.as_ref().and_then(|v| v.component_edit.as_ref()).and_then(|d| d.shape.as_ref()).map(|s| s.gauge_len.to_bits())
     };
@@ -107,7 +144,7 @@ fn component_gauge_left_untouched_keeps_the_draft() {
     use super::tool_library_editor::click_window_button;
     let dir = lib_dir("5038-gauge");
     let mut h = shell(&dir);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(2);
     click_window_button(&mut h, crate::egui_app::tool_library_dialog::HOLDERS_PAGE);
     let lib = holder_library::find("BT40 Shrink 20 mm").expect("BT40 Shrink 20 mm");

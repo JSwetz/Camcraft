@@ -286,7 +286,7 @@ ENDSECTION
 
     assert!(!engine::run(&cps, &default_vmc(), tilted).expect("runs").warnings.is_empty());
 
-    let bad_cases: [(&str, Value, &str); 6] = [
+    let bad_cases: [(&str, Value, &str); 9] = [
         ("Single4th", json!([{ "letter": "A", "direction": [1, 0, 0], "travel": [-110, 30], "pivot": [0, 0, 0], "turnsPart": true }]), "C"),
         ("InvertedCA", json!([
             { "letter": "C", "direction": [0, 0, 1], "offset": [0, 0, 0], "turnsPart": true },
@@ -307,7 +307,19 @@ ENDSECTION
         ("HeadRotary", json!([
             { "letter": "A", "direction": [1, 0, 0], "pivot": [0, 0, 0], "turnsPart": false },
             { "letter": "C", "parent": "A", "direction": [0, 0, 1], "offset": [0, 0, 0], "turnsPart": true }
-        ]), "turnsPart"),
+        ]), "has its A axis in the head"), // #9864
+        ("HeadC", json!([
+            { "letter": "A", "direction": [1, 0, 0], "pivot": [0, 0, 0], "turnsPart": true },
+            { "letter": "C", "parent": "A", "direction": [0, 0, 1], "offset": [0, 0, 0], "turnsPart": false }
+        ]), "head-mounted rotary"),
+        ("UnstatedA", json!([
+            { "letter": "A", "direction": [1, 0, 0], "pivot": [0, 0, 0] },
+            { "letter": "C", "parent": "A", "direction": [0, 0, 1], "offset": [0, 0, 0], "turnsPart": true }
+        ]), "does not state whether its rotary A turns the part"),
+        ("UnstatedC", json!([
+            { "letter": "A", "direction": [1, 0, 0], "pivot": [0, 0, 0], "turnsPart": true },
+            { "letter": "C", "parent": "A", "direction": [0, 0, 1], "offset": [0, 0, 0] }
+        ]), "does not state whether its rotary C turns the part"),
     ];
     for (name, rots, expect_substr) in bad_cases {
         let out = engine::run(&cps, &static_rotaries_mch(name, rots), tilted).expect("runs");

@@ -76,4 +76,11 @@ pub(crate) struct OnDisk {
     /// #7534: written only when true (the operation graph pane).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) debug_op_graph: Option<bool>,
+    /// #853 Part 2: the interface language tag (`en`, `zh-CN` ...).
+    /// Written only when pinned; absent reads as "follow system".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) language: Option<String>,
+    /// #853 Part 2: written only when true (a deliberate language pick).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) language_pinned: Option<bool>,
 }

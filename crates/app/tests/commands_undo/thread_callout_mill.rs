@@ -110,3 +110,21 @@ fn the_thread_mills_of_both_replaced_holes_post() {
     let post = job.post("both");
     assert!(post.is_ok(), "the threads of the plate post: {g} / {post:?}");
 }
+
+/// The list of a thread has the minor radius of the callout, and the hole of the
+/// part has the drill's. The part instead of the stock as the Source is no other
+/// hole: no review note, and the program posts.
+#[test]
+fn the_part_as_the_new_source_of_a_thread_asks_nothing() {
+    use camcraft_app::commands::EditOperationLinks;
+    use camcraft_app::{model, operation::SrcRef};
+    let mut job = m8(json!({ "break_through": 0.0, "holes": hole(M8.0, 12.0, M8.1) }));
+    for to in [SrcRef::Stock, SrcRef::Entity("part".into())] {
+        let links = EditOperationLinks::new(&job.world, "Mill", None, Some(to.clone())).expect("a source");
+        job.h.execute(&job.world, links);
+        let e = model::find_by_name(&job.world, "Mill").expect("the thread");
+        assert!(model::operation_meta_of(&job.world, &e).needs_review.is_empty(), "{to:?}");
+    }
+    assert_eq!(job.generate("Mill")["status"], json!("ok"));
+    job.post("source").expect("the program posts");
+}

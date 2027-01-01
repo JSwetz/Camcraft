@@ -123,6 +123,8 @@ impl Doc {
 fn lathe_doc(dir: &Path, parts: &[(&str, f64)]) -> Doc {
     let mut d = Doc::new();
     d.ok("load_machine", json!({ "path": repo("assets/machines/lathe.mch") }));
+    // #8606: verify judges the post of the document too.
+    d.ok("select_post", json!({ "post": repo("assets/posts/fanuc-lathe.cps") }));
     for (name, dx) in parts {
         let stl = dir.join(format!("{name}.stl"));
         write_revolved_stl(&stl, &SHOULDERED);

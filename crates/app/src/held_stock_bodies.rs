@@ -1,48 +1,53 @@
 //! Does steel stand inside an uncut stock (#8305)? Each body of the steel by
 //! itself: a vise is two jaws and a bed, not the box round them.
 //! Provenance: our own geometry; the shells of a mesh are joined by their shared
-//! corners (union-find), which is textbook.
+//! corners (union-find), and a convex body is cut by its planes
+//! (Sutherland-Hodgman), which is textbook.
 
 use std::collections::BTreeMap;
 
 use camcraft_sim::fixture_mesh::FixtureMesh;
 
-use super::{Foot, Held, Plan, Range, Uncut, uncut_faces};
-use crate::geometry::{Aabb, Point3, Triangle};
+use super::{Held, Uncut};
+use crate::geometry::{Aabb, Point3, Triangle, cube};
 
-/// An upright block: its outline in a frame, and its heights.
-struct Block {
-    plan: Plan,
-    foot: Foot,
-    z: Range,
+/// A convex body: its planes with the normals out (`n . p = at`), and its middle.
+struct Convex {
+    planes: Vec<(Point3, f64)>,
+    middle: Point3,
 }
+
+/// More planes than this are a curved body: the scan reads it.
+const PLANES: usize = 64;
+/// Two planes nearer than this are one, and a corner nearer than this is on its plane, mm.
+const SAME: f64 = 1e-6;
 
 impl Held {
     /// Does steel with these `facets` stand in the uncut stock, deeper than
     /// `allow`? `None`: this cannot tell, and a scan must.
     pub(crate) fn entered_by(&self, facets: &[Triangle], allow: f64) -> Option<bool> {
-        match self.kept.whole.as_ref()? {
+        // The surface of an open mesh does not say what is inside it.
+        match self.kept.whole.as_ref().filter(|_| self.exact())? {
             Uncut::Box(b) => {
-                let foot = ((b.min.x, b.max.x), (b.min.y, b.max.y));
-                let mid = Point3::new(0.5 * (b.min.x + b.max.x), 0.5 * (b.min.y + b.max.y), 0.5 * (b.min.z + b.max.z));
-                let block = Block { plan: Plan::WORLD, foot, z: (b.min.z, b.max.z) };
-                if enters(facets, &block, allow) {
+                let block = Convex::of(&cube(b.min, b.max).facets)?;
+                if block.entered_by(facets, allow) {
                     return Some(true);
                 }
                 // The whole stock in the steel: only a scan can say it of an open mesh.
-                (!around(facets, mid)).then_some(false).or_else(|| FixtureMesh::build(facets).is_ok().then_some(true))
+                (!around(facets, block.middle)).then_some(false).or_else(|| FixtureMesh::build(facets).is_ok().then_some(true))
             }
+            // This mesh is closed: a stock that is not has no exact faces, and is not kept
+            // as its own surface (`uncut`). So one line tells in from out.
             Uncut::Mesh(stock) => {
                 let mut told = true;
                 let room = bounds(stock)?;
                 for shell in shells(facets) {
-                    let Some(block) = block_of(&shell) else {
+                    let Some(body) = Convex::of(&shell) else {
                         // The body of a chuck is under the stock: nothing to scan.
                         told &= bounds(&shell).is_some_and(|b| apart(&b, &room, allow));
                         continue;
                     };
-                    let (x, y) = block.plan.world(0.5 * (block.foot.0.0 + block.foot.0.1), 0.5 * (block.foot.1.0 + block.foot.1.1));
-                    if enters(stock, &block, allow) || around(stock, Point3::new(x, y, 0.5 * (block.z.0 + block.z.1))) {
+                    if body.entered_by(stock, allow) || around(stock, body.middle) {
                         return Some(true);
                     }
                 }
@@ -69,11 +74,74 @@ fn apart(a: &Aabb, b: &Aabb, allow: f64) -> bool {
     least <= allow
 }
 
-/// Does a surface come into `block`, past `allow` on each side?
-fn enters(facets: &[Triangle], block: &Block, allow: f64) -> bool {
-    let less = |r: Range| (r.0 + allow, r.1 - allow);
-    let ranges = [less(block.foot.0), less(block.foot.1), less(block.z)];
-    ranges.iter().all(|r| r.0 < r.1) && uncut_faces::any_within(facets, &block.plan, ranges)
+impl Convex {
+    /// The convex body that a closed shell is; `None` for each other shape.
+    fn of(shell: &[Triangle]) -> Option<Self> {
+        let corners = || shell.iter().flat_map(|t| [t.a, t.b, t.c]);
+        let count = 3.0 * shell.len() as f64;
+        let sum = corners().fold(Point3::ZERO, |o, p| Point3::new(o.x + p.x, o.y + p.y, o.z + p.z));
+        let middle = Point3::new(sum.x / count, sum.y / count, sum.z / count);
+        let mut planes: Vec<(Point3, f64)> = Vec::new();
+        for t in shell {
+            let (u, v) = (minus(t.b, t.a), minus(t.c, t.a));
+            let n = Point3::new(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x);
+            let long = dot(n, n).sqrt();
+            if long <= SAME * SAME {
+                continue; // no area, no side
+            }
+            let mut n = Point3::new(n.x / long, n.y / long, n.z / long);
+            // Out of the middle, whatever way the facets turn.
+            if dot(n, middle) > dot(n, t.a) {
+                n = Point3::new(-n.x, -n.y, -n.z);
+            }
+            let at = dot(n, t.a);
+            if planes.iter().any(|(m, d)| (d - at).abs() <= SAME && dot(minus(*m, n), minus(*m, n)) <= SAME * SAME) {
+                continue;
+            }
+            if planes.len() == PLANES || corners().any(|p| dot(n, p) > at + SAME) {
+                return None;
+            }
+            planes.push((n, at));
+        }
+        // Closed too: the dearer question last.
+        (planes.len() > 3 && FixtureMesh::build(shell).is_ok()).then_some(Self { planes, middle })
+    }
+
+    /// Does a surface come into the body, past `allow` from each of its sides?
+    fn entered_by(&self, facets: &[Triangle], allow: f64) -> bool {
+        facets.iter().any(|t| {
+            let mut poly = vec![t.a, t.b, t.c];
+            self.planes.iter().all(|(n, at)| {
+                poly = under(&poly, *n, at - allow);
+                !poly.is_empty()
+            })
+        })
+    }
+}
+
+fn minus(a: Point3, b: Point3) -> Point3 {
+    Point3::new(a.x - b.x, a.y - b.y, a.z - b.z)
+}
+
+fn dot(a: Point3, b: Point3) -> f64 {
+    a.x * b.x + a.y * b.y + a.z * b.z
+}
+
+/// What of `poly` has `n . p <= at`.
+fn under(poly: &[Point3], n: Point3, at: f64) -> Vec<Point3> {
+    let mut out = Vec::with_capacity(poly.len() + 1);
+    for (i, &p) in poly.iter().enumerate() {
+        let q = poly[(i + 1) % poly.len()];
+        let (dp, dq) = (dot(n, p) - at, dot(n, q) - at);
+        if dp <= 0.0 {
+            out.push(p);
+        }
+        if (dp < 0.0 && dq > 0.0) || (dp > 0.0 && dq < 0.0) {
+            let f = dp / (dp - dq);
+            out.push(Point3::new(p.x + f * (q.x - p.x), p.y + f * (q.y - p.y), p.z + f * (q.z - p.z)));
+        }
+    }
+    out
 }
 
 /// Is the point inside this surface? The facets over it are counted, those that
@@ -129,33 +197,4 @@ fn shells(facets: &[Triangle]) -> Vec<Vec<Triangle>> {
         out.entry(root(&up, *a)).or_default().push(*t);
     }
     out.into_values().collect()
-}
-
-/// The upright block that a shell is; `None` for each other shape.
-fn block_of(shell: &[Triangle]) -> Option<Block> {
-    const SAME: f64 = 1e-6;
-    let mut at: Vec<(f64, f64)> = Vec::new();
-    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
-    for p in shell.iter().flat_map(|t| [t.a, t.b, t.c]) {
-        (lo, hi) = (lo.min(p.z), hi.max(p.z));
-        if !at.iter().any(|q| (q.0 - p.x).hypot(q.1 - p.y) <= SAME) {
-            at.push((p.x, p.y));
-        }
-        if at.len() > 4 {
-            return None;
-        }
-    }
-    let flat = |z: f64| (z - lo).abs() <= SAME || (z - hi).abs() <= SAME;
-    if at.len() != 4 || !shell.iter().flat_map(|t| [t.a, t.b, t.c]).all(|p| flat(p.z)) {
-        return None;
-    }
-    // The nearest other corner gives a side; the four must be a rectangle on it.
-    let (x0, y0) = at[0];
-    let next = at[1..].iter().min_by(|a, b| (a.0 - x0).hypot(a.1 - y0).total_cmp(&(b.0 - x0).hypot(b.1 - y0)))?;
-    let plan = Plan::through((x0, y0), *next)?;
-    let seen: Vec<(f64, f64)> = at.iter().map(|p| plan.local(p.0, p.1)).collect();
-    let span = |v: &dyn Fn(&(f64, f64)) -> f64| seen.iter().map(v).fold((f64::INFINITY, f64::NEG_INFINITY), |o: Range, v| (o.0.min(v), o.1.max(v)));
-    let (x, y) = (span(&|p| p.0), span(&|p| p.1));
-    let end = |v: f64, r: Range| (v - r.0).abs() <= SAME || (v - r.1).abs() <= SAME;
-    seen.iter().all(|p| end(p.0, x) && end(p.1, y)).then_some(Block { plan, foot: (x, y), z: (lo, hi) })
 }

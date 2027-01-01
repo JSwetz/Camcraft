@@ -165,11 +165,14 @@ fn a_job_with_an_offset_origin_judges_as_the_same_check_in_program_coordinates()
     let (post, mch) = (at("assets/posts/fanuc.cps"), tree_mch());
     let jaw = JAW.map(|v| v.to_string()).join(",");
     let common = ["--post", &post, "--machine", &mch, "--wcs", "G54=0,0,50", "--start", "-30,0,100"];
-    for (extra, code) in [("", 0), (CRASH, 2), ("G0 Z-5.\nG0 Y10.\nG0 Z10.\n", 2)] {
+    // #7967: the job does not state that T1 cuts at its centre, so the T map of the same
+    // check does not either, and the plunge of the program is the one thing not judged.
+    let tools = TOOLS.replace(":center-cut", "");
+    for (extra, code) in [("", 3), (CRASH, 2), ("G0 Z-5.\nG0 Y10.\nG0 Z10.\n", 2)] {
         let file = nc(&program(extra));
         let by_job: Vec<&str> = [&[file.as_str(), "--job", &dir][..], &common].concat();
         let by_hand: Vec<&str> =
-            [&[file.as_str(), "--stock", STOCK, "--tools", TOOLS, "--fixture", &jaw][..], &common].concat();
+            [&[file.as_str(), "--stock", STOCK, "--tools", &tools, "--fixture", &jaw][..], &common].concat();
         let (a, b) = (check(&by_job), check(&by_hand));
         assert_eq!(a.status.code(), Some(code), "{}", text(&a));
         assert_eq!(b.status.code(), Some(code), "{}", text(&b));
@@ -182,9 +185,11 @@ fn a_job_with_an_offset_origin_judges_as_the_same_check_in_program_coordinates()
             assert!(out.contains("FAIL        stock: line 13: the rapid runs T1 through material"), "{out}");
             assert!(out.contains("FAIL        fixture law: line 13: the tool on a rapid of T1 strikes the job's workholding"), "{out}");
         }
-        if code == 0 {
+        if code == 3 {
             assert!(out.contains("PASS        fixture law: 5 moves clear of 1 workholding solids of the job"), "{out}");
-            assert!(out.contains("result: ok"), "{out}");
+            let open: Vec<&str> = out.lines().filter(|l| l.starts_with("NOT JUDGED")).collect();
+            assert!(matches!(open[..], [l] if l.contains("  entry: line ") && l.contains("if it cuts at its centre")), "{out}");
+            assert!(!out.contains("FAIL"), "{out}");
         }
     }
 }
@@ -268,7 +273,7 @@ fn a_mesh_stock_is_not_judged() {
     let dir = Job { stock: r#""stock_source":"mesh","stock":{"file":"part.stl"}"#.to_owned(), ..job() }.write();
     let (code, out) = run(&dir, &program(CRASH), &[]);
     assert_eq!(code, Some(2), "the fixture hit stands: {out}");
-    for check in ["stock", "holder law", "spindle"] {
+    for check in ["stock", "holder law", "spindle", "entry"] {
         assert!(out.contains(&format!("NOT JUDGED  {check}: the job states its stock as a mesh (part.stl)")), "{out}");
     }
     assert!(!out.contains("PASS        stock") && !out.contains("FAIL        stock"), "{out}");

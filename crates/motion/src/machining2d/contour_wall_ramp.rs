@@ -261,9 +261,13 @@ pub(super) fn wall_ramp(b: &mut PathBuilder, eng: &Engage, s: &Step, tz: f64, le
     // above (capped at `tz`), never on that floor.
     let fresh_top = s.first || s.prev_z >= p.clearance_z;
     let (from, zf) = if fresh_top {
-        let top = p.entry_top().min(s.prev_z);
+        // #9114: the stock-ceiling law - in a tilted frame the rapid's end
+        // reads the stock over Top Z, the same law as `feed_down_over` and
+        // `plunge_contour_auto`. Upright (`rapid_at_stock_cap` false) keeps
+        // the entry's top, byte for byte.
+        let top = super::contour_arc_lane::rapid_top(p).min(s.prev_z);
         let from = (top + a.plunge_height).min(s.prev_z);
-        (from, if a.ramp_to_depth { (p.entry_top() + a.plunge_height).min(s.prev_z) } else { from })
+        (from, if a.ramp_to_depth { (super::contour_arc_lane::rapid_top(p) + a.plunge_height).min(s.prev_z) } else { from })
     } else {
         let from = lifted_from(s.prev_z, tz, a.plunge_height);
         (from, if a.ramp_to_depth { lifted_ramp_top(p.entry_top(), a.plunge_height, s.prev_z, tz) } else { from })

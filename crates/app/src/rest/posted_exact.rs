@@ -2,7 +2,9 @@
 //! posted path. Rotary Flow's stepdown reads an earlier operation's cached
 //! path as cut only within 0.03 mm (`SURE`); a control that smooths or
 //! blends may leave the path by its own tolerance, often with no bound in
-//! the program, so then nothing is read.
+//! the program, so then nothing is read. #8152: a Face staged from the
+//! floor those cuts cleared (its path carries the note) is judged the same
+//! way at post time.
 //!
 //! Read for two setups when the stepdown is planned: the active one (the
 //! program posts with its post, its options and its script options,
@@ -146,18 +148,23 @@ pub(crate) fn posted(world: &World, cps: &str, options: Value, setup: Option<&st
     };
     let machine = crate::setup_mount::machine_of(world, setup);
     let ops = crate::posting::program_ops(world).unwrap_or_default();
-    let reader = ops.into_iter().find(|(name, e)| {
-        crate::model::operation_of(world, e).is_some_and(|op| {
-            let own = op.setup.as_deref();
-            super::reads(&op.params)
-                && crate::setup_mount::machine_of(world, own) == machine
-                && !super::credited(world, name, own, false).is_empty()
-        })
+    // #8152: a Face that was staged from the floor the cuts ahead cleared.
+    let floored = |e: &flecs_ecs::prelude::Entity| crate::model::toolpath_of(world, e).is_some_and(|t| t.path.notes.iter().any(|n| n == super::FACE_FLOOR_NOTE));
+    let reader = ops.into_iter().find_map(|(name, e)| {
+        let op = crate::model::operation_of(world, &e)?;
+        let own = op.setup.as_deref();
+        if crate::setup_mount::machine_of(world, own) != machine {
+            return None;
+        }
+        if super::reads(&op.params) && !super::credited(world, &name, own, false, true).is_empty() {
+            return Some((name, "its stepdown skips the air that earlier operations cut"));
+        }
+        (super::face_reads(&op.params) && floored(&e)).then_some((name, "it is staged from the floor that earlier operations cut"))
     });
     match reader {
         None => Ok(options),
-        Some((name, _)) => Err(format!(
-            "{name}: its stepdown skips the air that earlier operations cut, and {why}, so the control may leave those cuts; post with a post that writes the path exactly, or select this post and these options for the setup and generate {name} again"
+        Some((name, read)) => Err(format!(
+            "{name}: {read}, and {why}, so the control may leave those cuts; post with a post that writes the path exactly, or select this post and these options for the setup and generate {name} again"
         )),
     }
 }

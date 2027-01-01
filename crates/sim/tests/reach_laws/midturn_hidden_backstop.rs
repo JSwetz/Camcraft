@@ -11,6 +11,7 @@
 //! Gate map (#1316): covers camcraft_sim::verify (sweep, turn_cells,
 //! hidden, reach).
 
+use super::open_ground::verify_after_clearing;
 use camcraft_sim::cl::{Move, MoveKind, Toolpath, angles_to_axis};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::{Point3, Triangle, cube};
@@ -50,7 +51,10 @@ fn long_reach() -> ToolGeom {
 /// B `to_deg` while the tip sinks from z 0 to z -1 at the origin. At
 /// 30 degrees the holder stands at X ~51, Z ~87..90: under the ledge,
 /// in the hidden stock. The stock's column samples (its corners and
-/// edge midpoints, the post's walls) all stand far from its swing.
+/// edge midpoints, the post's walls) all stand far from its swing. A
+/// program ahead cut the open ground to Z 0 (#9000: in the raw block the
+/// holder stands in open stock at the swing's end): the post, or the ledge
+/// with the stock it hides, still stands.
 fn swing(to_deg: f64, ledge: bool) -> Vec<Warning> {
     let stock = rect(-40.0, -40.0, 160.0, 40.0);
     let facets = part(ledge);
@@ -70,7 +74,8 @@ fn swing(to_deg: f64, ledge: bool) -> Vec<Warning> {
     let mut m = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 0.0, -1.0), Some(300.0));
     m.axis = angles_to_axis([0.0, to_deg, 0.0]);
     assert!(m.axis.is_some());
-    verify(&path(vec![m]), &cx)
+    let stands = if ledge { ([45.0, -10.0, 58.0, 30.0], 102.0) } else { ([45.0, 20.0, 58.0, 30.0], 100.0) };
+    verify_after_clearing(&path(vec![m]), &cx, [-40.0, -40.0, 160.0, 40.0], stands)
         .into_iter()
         .filter(|w| matches!(w, Warning::ShankHit { .. } | Warning::SweepHit { .. }))
         .collect()

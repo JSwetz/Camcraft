@@ -54,6 +54,7 @@ fn crossing_hop(center_cutting: bool, cleared: bool) -> Toolpath {
         field: Some(&field),
         rest: None,
         rest_whole: false,
+        now: None,
         tz: 2.0,
         kept: false,
         settle: Cell::new(0.0),
@@ -110,6 +111,9 @@ fn crossing_hop_refuses_non_center_cutting_tool_in_uncleared_column() {
 #[test]
 fn crossing_hop_allows_center_cutting_tool_in_uncleared_column() {
     let path = crossing_hop(true, false);
+    // #10184: that dive is named, with its place.
+    let named = path.notes.iter().filter(|n| n.contains("goes straight down again at (0.000, 0.600) onto Z -1.000")).count();
+    assert_eq!(named, 1, "{:?}", path.notes);
     assert!(
         first_solid_plunge(
             &path,

@@ -24,9 +24,19 @@ pub(super) fn lead_and_fix(name: &str, words: &StaleWords) -> (String, Fix) {
             Fix::Regenerate(name.to_owned()),
         ),
         _ => (
-            format!("{name} is stale: {}. Generate it again to make the path current.{kept}", words.why),
+            format!("{name} needs regenerate: {}. Generate it again to make the path current.{kept}", words.why),
             Fix::Regenerate(name.to_owned()),
         ),
+    }
+}
+
+/// The title of a stale row: the operation and what changed.
+pub(super) fn title(name: &str, words: &StaleWords) -> String {
+    let why = words.why.trim_end_matches('.');
+    match &words.state {
+        EditState::UnresolvedSelection(_) => format!("{name}: the geometry that you chose is gone: {why}."),
+        EditState::RerunCheck => format!("{name}: only the earlier operations changed: {why}."),
+        _ => format!("{name}: {why}."),
     }
 }
 

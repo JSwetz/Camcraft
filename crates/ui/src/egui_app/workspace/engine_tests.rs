@@ -13,6 +13,30 @@ use solidcraft_panel_layout::Zone;
 use super::{bind_weights, body_margin, kind_of, registry, spec, weights_bound};
 use crate::egui_app::shell::Tab;
 
+/// #9759: a card at the bottom is at most 480 points high (the bounds that SolidCraft sets for
+/// its bottom cards). With `set_bottom_heights` off the bound is the whole 4000.
+#[test]
+fn a_card_at_the_bottom_is_at_most_480_points_high() {
+    use solidcraft_panel_layout::{Destination, Mutation, SectionId, SectionLocation, Size, bottom_height_ranges};
+    let layout = crate::egui_app::workspace::places::default_layout().expect("the default layout");
+    let mut engine = super::Engine::new(layout).expect("an engine");
+    let instance = super::instance_of(&Tab::Browser).expect("browser");
+    let step = Mutation::Move {
+        instance,
+        destination: Destination::NewSection {
+            section: SectionId::new("bottom.test").expect("an id"),
+            index: 0,
+            location: SectionLocation::Dock { zone: Zone::Bottom },
+            size: Size { width: 600.0, height: 240.0 },
+        },
+    };
+    let moved = engine.apply(vec![step]);
+    assert!(moved.is_ok(), "a card can be moved to the bottom: {moved:?}");
+    let ranges = bottom_height_ranges(engine.layout(), &registry().expect("the registry"), |_| true).expect("the ranges");
+    let high = ranges.iter().map(|r| r.1).fold(0.0_f32, f32::max);
+    assert!(!ranges.is_empty() && high <= 480.0, "a card at the bottom may be {high} points high: {ranges:?}");
+}
+
 #[test]
 fn an_empty_weight_family_is_bound_to_the_regular_faces() {
     let mut fonts = FontDefinitions::default();

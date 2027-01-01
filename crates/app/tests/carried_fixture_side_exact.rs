@@ -1,6 +1,7 @@
 //! #1805: a fixture can contact a machined face after a side-on carry.
 //! Provenance: our own flat-tool wall and contacting rectangular fixture.
-//! Gate map (#1805): covers app::fixture_carried (mesh_penetration), app::stock_sim (stock_grid),
+//! Gate map (#1805, #8432): covers app::fixture_carried (mesh_penetration),
+//! app::fixture_carried_mesh (mesh_penetration), app::stock_sim (stock_grid),
 //! camcraft_sim::stock_sim (carry_side, carried).
 
 use camcraft_app::fixture::FixtureBox;

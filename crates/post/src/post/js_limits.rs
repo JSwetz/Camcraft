@@ -19,7 +19,8 @@ pub const LISTING_STEPS: u64 = 4 * TOP_LEVEL_STEPS;
 /// VM steps between two reads of the budget.
 const SLICE: u32 = 65_536;
 
-/// Built-in wrappers capping single-call allocations/sorts that bypass Boa's loop limit.
+/// Built-in wrappers capping single-call allocations that bypass Boa's loop
+/// limit. The cap of `sort` and `toSorted` is in [`CALLBACK_GUARDS_JS`].
 pub(crate) const BUILTIN_GUARDS_JS: &str = r#"
 (function () {
   var _maxString = 1048576;
@@ -54,26 +55,23 @@ pub(crate) const BUILTIN_GUARDS_JS: &str = r#"
     }
     return res;
   };
-  ["sort", "toSorted"].forEach(function (name) {
-    var _orig = Array.prototype[name];
-    if (typeof _orig !== "function") return;
-    Array.prototype[name] = function () {
-      if (this.length > 16384) {
-        throw new RangeError("post script array sort limit exceeded: max 16384 items");
-      }
-      return _orig.apply(this, arguments);
-    };
-  });
 })();
 "#;
+
+#[path = "js_callbacks.rs"]
+mod callbacks;
+pub(crate) use callbacks::CALLBACK_GUARDS_JS;
 
 /// Evaluate the user's top-level code in slices and stop it when it has used
 /// `limit` VM steps. `spent` gets the steps used, also after a refusal. The
 /// context of a stopped script is not usable: the caller drops it.
 ///
-/// Boa counts the steps of the script and of the functions that it calls. It
-/// does not count a function that a built-in calls back (`forEach`): the loop
-/// limit of each call bounds that code.
+/// Boa counts the steps of the script, of the functions that it calls, and
+/// of the pure-JS `Array` callback wrappers in [`CALLBACK_GUARDS_JS`] (#8430).
+/// It does not count a function that a different native built-in starts
+/// (`Function.prototype.call`, `Map.prototype.forEach`, a `toString`): there
+/// only the loop limit of each call applies. The list of these is in
+/// `docs/decisions/8430-post-js-callback-budget.md`.
 pub(crate) fn eval_top_level(ctx: &mut Context, cps: &str, limit: u64, spent: &mut u64) -> Result<(), PostError> {
     let failed = |e: boa_engine::JsError| PostError::Script(format!("{e}"));
     let source = Source::from_bytes(cps.as_bytes()).with_path(Path::new("user.cps"));

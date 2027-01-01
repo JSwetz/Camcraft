@@ -316,6 +316,24 @@ pub(crate) fn max_tool_number(v: &Value) -> Result<Option<u32>, String> {
     }
 }
 
+/// #5556: `general.pallet_changer`, true or false. Absent is false (no
+/// shuttle). A top-level `pallet_changer` is not a second key. A value
+/// that is not true or false is refused by name.
+pub(crate) fn pallet_changer(v: &Value) -> Result<bool, String> {
+    if let Some(top) = v.get("pallet_changer").filter(|x| !x.is_null()) {
+        return Err(format!(
+            "machine file: pallet_changer is not a machine key (state general.pallet_changer); found {top}"
+        ));
+    }
+    match v.pointer("/general/pallet_changer") {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(x) => Err(format!(
+            "machine file: general.pallet_changer must be true or false, not {x}"
+        )),
+    }
+}
+
 /// #4088: the highest work offset number the control holds (on a Heidenhain
 /// control, the last row of the preset table). A whole number from 1 to {bound} (MAX_BOUND).
 pub(crate) fn work_offset_max(v: &Value) -> Result<Option<u32>, String> {

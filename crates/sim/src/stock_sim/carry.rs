@@ -197,7 +197,12 @@ impl Body {
     #[must_use]
     pub fn on_floor(mut dex: Dexel, z: f64) -> Self {
         if let Some(h) = &mut dex.history {
-            std::sync::Arc::make_mut(h).lo.z = z;
+            let h = std::sync::Arc::make_mut(h);
+            // A laid bar keeps its own bounding floor: its columns stand
+            // on the analytic chord, not on one height (#2758, #8363).
+            if h.laid.is_none() {
+                h.lo.z = z;
+            }
         }
         let floor = (0..dex.nx * dex.ny).map(|k| {
             if dex.top_at(k).is_finite() { dex.stock_floor_at(k).unwrap_or(z) } else { f64::INFINITY }
@@ -224,20 +229,10 @@ impl Body {
                 }
             }
             if mlo.is_finite() && mhi.is_finite() {
-                let (lo, hi) = match prior.as_deref().filter(|h| !h.active && h.cuts.is_empty() && h.clips.is_empty()) {
-                    Some(h) => (
-                        Point3::new(
-                            h.lo.x.max(mlo.x),
-                            h.lo.y.max(mlo.y),
-                            if h.lo.z.is_finite() { h.lo.z.max(mlo.z) } else { mlo.z },
-                        ),
-                        Point3::new(h.hi.x.min(mhi.x), h.hi.y.min(mhi.y), h.hi.z.min(mhi.z)),
-                    ),
-                    None => (mlo, mhi),
-                };
-                dex.history = Some(std::sync::Arc::new(super::carry_history::History::with_mesh(
-                    lo,
-                    hi,
+                dex.history = Some(std::sync::Arc::new(super::carry_history::History::attach_mesh(
+                    prior,
+                    mlo,
+                    mhi,
                     dex.cell,
                     std::sync::Arc::new(mesh),
                 )));
@@ -282,13 +277,18 @@ impl Body {
     /// The bounds of the material standing, `None` if there is none.
     #[must_use]
     pub fn bounds(&self) -> Option<(Point3, Point3)> {
+        self.bounds_of(|k| !self.empty_at(k))
+    }
+
+    /// The bounds of the columns that `counts`.
+    pub(super) fn bounds_of(&self, counts: impl Fn(usize) -> bool) -> Option<(Point3, Point3)> {
         let xy = self.history_xy_bounds();
         let mut lo = Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
         let mut hi = Point3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
         for iy in 0..self.dex.ny {
             for ix in 0..self.dex.nx {
                 let k = ix + iy * self.dex.nx;
-                if self.empty_at(k) {
+                if !counts(k) {
                     continue;
                 }
                 let Some((x0, x1, y0, y1)) = self.clipped_cell_xy(ix, iy, xy) else {

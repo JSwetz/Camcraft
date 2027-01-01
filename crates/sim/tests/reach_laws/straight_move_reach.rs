@@ -13,6 +13,7 @@
 //! Gate map (#4696): covers camcraft_sim::verify (reach, reach_points,
 //! hidden).
 
+use super::open_ground::verify_after_clearing;
 use camcraft_sim::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::{Point3, Triangle, cube};
@@ -43,7 +44,9 @@ fn wide_shank() -> ToolGeom {
 }
 
 /// A 200 x 64 pocket round an island X [90, 110], Y [14, 26] that stands
-/// to the stock top Z 30. No model: the island is a hole of the region.
+/// to the stock top Z 30. No model: the island is a hole of the region. A
+/// program ahead cut the pocket to Z 0, so that only the island stands
+/// beside the shank (#9000: in the raw block each pass here is a hit).
 fn judge_island(moves: Vec<Move>) -> Vec<Warning> {
     let region = reg(vec![sq(0.0, 0.0, 200.0, 64.0), sq(90.0, 14.0, 110.0, 26.0)]);
     let stock = reg(vec![sq(0.0, 0.0, 200.0, 64.0)]);
@@ -60,7 +63,8 @@ fn judge_island(moves: Vec<Move>) -> Vec<Warning> {
         z_tol: 0.05,
         ..Default::default()
     };
-    verify(&Toolpath { moves, ..Toolpath::default() }, &cx)
+    let island = ([90.0, 14.0, 110.0, 26.0], 30.0);
+    verify_after_clearing(&Toolpath { moves, ..Toolpath::default() }, &cx, [0.0, 0.0, 200.0, 64.0], island)
 }
 
 /// A thin stock rib lies inside the current move's future flute sweep.
@@ -324,7 +328,8 @@ fn ledge_part(ledge: bool) -> Vec<Triangle> {
 /// (radius 6, Z [cut + 4, cut + 8]) reaches X `x` - 6. No holder: one no
 /// wider than the cutter would stand in the raw stock above the flutes
 /// on a 20 mm floor cut - law (c4)'s question (#5448) - and these tests
-/// read the wide band alone.
+/// read the wide band alone. A program ahead cut the open ground to Z 0
+/// (#9000): the post, or the ledge with the stock under it, still stands.
 fn judge_ledge(z: f64, x: f64, ledge: bool) -> Vec<Warning> {
     let outer = reg(vec![sq(-40.0, -40.0, 60.0, 60.0)]);
     let facets = ledge_part(ledge);
@@ -342,7 +347,8 @@ fn judge_ledge(z: f64, x: f64, ledge: bool) -> Vec<Warning> {
         ..Default::default()
     };
     let moves = vec![feed((x, -25.0, z), (x, 25.0, z))];
-    verify(&Toolpath { moves, ..Toolpath::default() }, &cx)
+    let stands = if ledge { ([-5.0, -5.0, 15.0, 5.0], 12.0) } else { ([-5.0, -5.0, 5.0, 5.0], 10.0) };
+    verify_after_clearing(&Toolpath { moves, ..Toolpath::default() }, &cx, [-40.0, -40.0, 60.0, 60.0], stands)
 }
 
 #[test]

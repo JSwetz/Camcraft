@@ -104,9 +104,11 @@ function fu(v) {  // a length, in the document's unit
   if (!has(v)) return "0";
   return trim(Number(len(v)).toFixed(inch ? 4 : 3));
 }
-function ff(v) {  // a feed: whole mm/min, or in/min at two decimals
+function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
   if (!has(v) || v <= 0) return "0";
-  return inch ? trim((v / 25.4).toFixed(2)) : String(Math.round(v));
+  // #9426: the mm feed keeps three decimals, so a low feed posts as its
+  // own value instead of a whole mm/min that rounds it to F0.
+  return inch ? trim((v / 25.4).toFixed(2)) : trim(Number(v).toFixed(3));
 }
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; } // integer word
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
@@ -231,12 +233,14 @@ function indexedTip(x, y, z) {
 }
 function indexFor(p, kind) {
   var pose = has(p.A) || has(p.B) || has(p.C);
+  var head = headTilt(p, "grblHAL", "");  // #9864
   if (!indexMachine) {
     if (!pose) return true;
-    if (!tiltRefused) { tiltRefused = true; msg("tilted move - grblHAL post has no RTCP output"); }
+    if (!tiltRefused) { tiltRefused = true; msg(head ? coolantWho() + head : "tilted move - grblHAL post has no RTCP output"); }
     return false;
   }
   if (indexFailed) return false;
+  if (head) return indexRefuse(head);
   if (sectionMode === "simultaneous 5-axis") return indexRefuse("simultaneous rotary motion - grblHAL wrapping has no verified coordinate and feed contract");
   if (sectionMode === "3+2 indexed" && sectionA === null && !pose) {
     return indexRefuse("indexed move without a starting angle - grblHAL needs the section's A pose");
@@ -622,10 +626,18 @@ function startPreamble() {
   sectionOpen = true;
   var secIdx = secStarted;
   secStarted += 1;
+  offsetSeen();             // #9963
   if (optStr("showSequenceNumbers", "off") === "op-start") seqNextForce = true;
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
+  if (wcsAt && wcsAt !== wcsWord) {
+    var mz = machineSafeZ();
+    if (mz === null) {
+      msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no lift to a machine safe Z - state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"");
+    }
+  }
+  wcsAt = wcsWord;
   block(["G17", "G90", wcsWord, "G40", "G80"]);
   planeG = 17;              // the preamble states the plane
   // A touch probe states 0 rpm: no spindle start and no cutting fluid.
@@ -716,6 +728,20 @@ function onSectionEnd() { endPreamble(); wcsFlip = ""; clearZ = null; hopZ = nul
 // at the point the stream says it starts from (the target when the
 // stream names none); a cycle at its first hole.
 var xyUnknown = true;
+var wcsAt = "";
+// #9963: the work offset changed since the last traverse. The clearance
+// height is a height of the new datum, and the tool still stands over the
+// part of the old one: down first can drive it into that part. On a machine
+// that states its safe Z the section lifts there, goes across at that
+// height and only then comes down (xyFirst). Without one the program cannot
+// know how the two datums lie to each other (#10000).
+var wcsLast = "";             // the offset word of the section before
+var wcsNew = false;           // true until the first traverse in the new offset
+function offsetSeen() {
+  if (wcsLast !== "" && wcsLast !== wcsWord) wcsNew = true;
+  wcsLast = wcsWord;
+  if (wcsNew && machineSafeZ() !== null) xyUnknown = true;  // also with no TOOL record
+}
 // #1616 (the #1614 hazard): the height that traverse is made at is
 // STATED, never assumed. The lift before T M6 is the machine's safe
 // retract or the work-offset clearance, but a manual change, a tool
@@ -746,6 +772,7 @@ function xyFirst(x, y, z) {
     // Stay at the machine Z established by indexFor for the traverse.
     var q = indexedTip(x, y, z);
     block(["G0", w("X", q[0]), w("Y", q[1])]);
+    wcsNew = false;
     xyUnknown = false;
     return true;
   }
@@ -757,9 +784,16 @@ function xyFirst(x, y, z) {
     }
     return false;
   }
-  block(["G0", wo("Z", tz, orgZ)]);
+  if (wcsNew && machineSafeZ() !== null) {  // #9963: across at the machine height, then down
+    retract();               // stated again: a stop or M6 since the lift may have moved Z
+    block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+    block(["G0", wo("Z", tz, orgZ)]);
+  } else {
+    block(["G0", wo("Z", tz, orgZ)]);
+    block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+  }
   traversedAt = tz;
-  block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+  wcsNew = false;
   xyUnknown = false;
   return true;
 }

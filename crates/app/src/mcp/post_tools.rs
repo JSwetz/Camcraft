@@ -41,7 +41,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "preview_post",
-        description: "Run a post script without writing a file, and return the program text. Give the script as source (text) or path (.cps). The stream is a built-in sample (Facing, Contour, Pocket, Drilling; on the default VMC machine) or, without sample, the document's operations with the machine and post options of the setups that own them, as post reads them. A document preview passes the same gate as post with that script: a program that post blocks is refused with the same reasons (post adds the clause on its target), and engine warnings give ok: false and no program. machine names a built-in machine for a sample; a document preview refuses machine, as post takes none. post_options sets declared options of the script. Returns ok, program, lines, warnings, warning_count and swallowed; a script that fails returns ok: false and errors, each with a message and its 1-based line and column in the script when the engine states them. The engine's runtime limits stop a script that loops.",
+        description: "Run a post script without writing a file, and return the program text. Give the script as source (text) or path (.cps). The stream is a built-in sample (Facing, Contour, Pocket, Drilling; on the default VMC machine) or, without sample, the document's operations with the machine and post options of the setups that own them, as post reads them. A document preview passes the same gate as post with that script: a program that post blocks is refused with the same reasons (post adds the clause on its target), and engine warnings give ok: false and no program. machine names a built-in machine for a sample; a document preview refuses machine, as post takes none. post_options sets declared options of the script. Returns ok, program, lines, warnings, warning_count and swallowed, with findings, the warnings in the shape of verify's findings, and not_judged when the stock simulation did not judge the program (that line is also in warnings, and is no finding); a refusal carries reason and findings as post's does. A script that fails returns ok: false and errors, each with a message and its 1-based line and column in the script when the engine states them. The engine's runtime limits stop a script that loops.",
         schema: s_preview_post,
         run: preview_post,
     },
@@ -204,11 +204,11 @@ fn preview_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     };
     let options = option_overrides(a)?;
     let req = PreviewRequest { cps: &cps, path, sample, machine: named_machine(a)?, options: options.as_ref() };
-    let got = post_preview::preview(env.session.world(), req)?;
+    let got = post_preview::preview_or_refused(env.session.world(), req).map_err(|e| env.refuse(e))?;
     let errors: Vec<Value> = got.errors.iter().map(error_json).collect();
     let warnings = got.formatted_warnings();
     let warning_count = warnings.len();
-    Ok(match got.program {
+    let mut out = match got.program {
         Some(program) if errors.is_empty() => json!({
             "ok": true,
             "lines": program.lines().count(),
@@ -219,7 +219,13 @@ fn preview_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
         }),
         _ if warnings.is_empty() => json!({ "ok": false, "errors": errors }),
         _ => json!({ "ok": false, "errors": errors, "warnings": warnings, "warning_count": warning_count }),
-    })
+    };
+    // #5859: the warnings as verify findings, next to their texts.
+    out["findings"] = json!(got.findings);
+    if let Some(line) = got.not_judged {
+        out["not_judged"] = json!(line);
+    }
+    Ok(out)
 }
 
 /// The refusal of a post file write in a session without the opt-in (#4688).

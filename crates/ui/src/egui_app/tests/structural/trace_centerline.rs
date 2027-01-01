@@ -32,8 +32,11 @@ fn open_ride_page(name: &str, kind: OpType) -> Harness<'static, ShellUi> {
     state.drain_actions();
     crate::actions::target(state, UiTarget::Operation(name.into()));
     h.run_steps(2);
-    h.get_by_label("Geometry").click();
-    h.run_steps(2);
+    // Flow slice 18b: the page opens Geometry on first show; a click would fold it.
+    if h.query_by_label("Boundary").is_none() {
+        h.get_by_label("Geometry").click();
+        h.run_steps(2);
+    }
     h
 }
 

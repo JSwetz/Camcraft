@@ -22,7 +22,7 @@ const G30_PARAM: &str = "g30_machine_mm";
 
 pub(super) const TOOL: Tool = Tool {
     name: "simulate_gcode",
-    description: "Simulate a trusted local milling NC file against the document's stock. Available through headless MCP over local stdio. Supply a regular UTF-8 file under the server's working directory, up to 16 MiB, with a 100,000-move parser budget that includes estimated cycle expansion. Give the actual initial tool tip position as initial_position_mm [X, Y, Z] in the work frame of the first motion. dialect defaults to rs274. tool_map binds decimal T numbers to document tool names, and setup defaults to the active setup. A program with G53, G28 or G30 needs the machine positions that the control holds: work_origin_machine_mm (the zero of the setup's work offset only), g28_machine_mm and g30_machine_mm; without the one it needs, it is refused by that name. The machine travel check does not prove these values. Returns section and move counts, a sampled stock summary, deviation when a target is available, line-numbered findings where available, and program-wide problems and notes.",
+    description: "Simulate a trusted local milling NC file against the document's stock. Available through headless MCP over local stdio. Supply a regular UTF-8 file under the server's working directory, up to 16 MiB, with a 100,000-move parser budget that includes estimated cycle expansion. Give the actual initial tool tip position as initial_position_mm [X, Y, Z] in the work frame of the first motion. dialect defaults to rs274. tool_map binds decimal T numbers to document tool names, and setup defaults to the active setup. A program with G53, G28 or G30 needs the machine positions that the control holds: work_origin_machine_mm (the zero of the setup's work offset only), g28_machine_mm and g30_machine_mm; without the one it needs, it is refused by that name. The machine travel check does not prove these values. Returns section and move counts, a sampled stock summary, deviation when a target is available, line-numbered findings where available (a rapid into stock, and a straight plunge into stock by a tool that is not centre-cutting or deeper than its flute, are among them; a straight plunge that takes stock only at a rim that the stock grid cannot read is plunge_not_judged), and program-wide problems and notes.",
     schema,
     run,
 };
@@ -254,6 +254,8 @@ fn kind_name(kind: NcFindingKind) -> &'static str {
         NcFindingKind::RapidInPart => "rapid_in_part",
         NcFindingKind::RapidInStock => "rapid_in_stock",
         NcFindingKind::RapidNotJudged => "rapid_not_judged",
+        NcFindingKind::Plunge => "plunge",
+        NcFindingKind::PlungeNotJudged => "plunge_not_judged",
         NcFindingKind::Body => "body",
         NcFindingKind::Fixture => "fixture",
         NcFindingKind::Machine => "machine",

@@ -44,12 +44,12 @@ pub fn set_planner_choice(world: &World, v2: bool) {
     world.set(PlannerChoice { v2 });
 }
 
-/// The note of a V2 path (#7774). The post refuses an operation whose path
-/// holds it, until the switch PR of the kind (**Path kernel on main**).
 /// The kinds of `PHASE1_KINDS` that the V2 planner plans (#8181). Each
 /// other one is refused by name under V2 and keeps its v1 path current. A
 /// unit test in `generate::v2` holds it equal to the kinds with a V2 arm.
-pub const V2_PLANNED: [OpType; 2] = [OpType::Contour, OpType::Pocket];
+pub const V2_PLANNED: [OpType; 8] = [OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::TrochoidalSlot, OpType::Face, OpType::Circular, OpType::Bore];
+/// The note of a V2 path (#7774). The post refuses an operation whose path
+/// holds it, until the switch PR of the kind (**Path kernel on main**).
 pub const V2_EXPERIMENTAL: &str = "experimental (DEBUGGING V2 PATHS):";
 
 /// True when the path on record of the operation `entity` was planned by
@@ -85,20 +85,28 @@ impl Planner {
     /// The effective engine: the variable wins when set.
     #[must_use]
     pub fn engine(self) -> PlannerEngine {
-        effective_engine(self.env, self.v2)
+        let engine = effective_engine(self.env, self.v2);
+        if engine == PlannerEngine::New {
+            // The kernel works in CamCraft only: it hears here that this is CamCraft.
+            camcraft_motion::pathkernel::host::enter();
+        }
+        engine
     }
 
     /// The V2 planner plans `params` on this planner (#8181): the engine is
     /// V2, the kind is in [`V2_PLANNED`], and V2 does not refuse a setting
-    /// of a 2D Pocket by itself (#7786): the V2 Contour needs a roughing with
-    /// stock to leave, which only v1 plans. The stamp digests it, so a path
-    /// of the other planner reads Stale after a change of the choice.
+    /// of a 2D Pocket by itself (#7786, for example conventional milling,
+    /// #7795, which only v1 plans). The stamp digests it, so a path of the
+    /// other planner reads Stale after a change of the choice.
     #[must_use]
     pub fn plans_v2(self, params: &super::OpParams) -> bool {
         let kind = params.kind();
         self.engine() == PlannerEngine::New
             && V2_PLANNED.contains(&kind)
-            && (kind != OpType::Pocket || super::generate::v2::pocket::settings_planned(params))
+            && (!matches!(kind, OpType::Pocket | OpType::Adaptive2D | OpType::Offset2D) || super::generate::v2::pocket::settings_planned(params))
+            && (kind != OpType::TrochoidalSlot || super::generate::v2::trochoid::settings_planned(params))
+            && (kind != OpType::Circular || super::generate::v2::circular::settings_planned(params))
+            && (kind != OpType::Bore || super::generate::v2::bore::settings_planned(params))
     }
 
     /// The named refusal of `kind` under this planner. It names what
@@ -190,6 +198,8 @@ pub struct JobPlanner {
     /// here, because the area context is consumed before the V2 arms.
     pub boundary: bool,
     pub prior_cuts: Vec<crate::multiaxis::PriorCut>,
+    /// What the V2 Bore and the V2 Circular may count on of the program ahead (#4889).
+    pub opened: crate::rest::opened::Opened,
 }
 
 impl JobPlanner {
@@ -204,7 +214,9 @@ impl JobPlanner {
         };
         let sketch = !crate::sketch_model::source_profiles(world, &op.src).is_empty();
         let prior_cuts = crate::rest::ahead::prior_cuts(world, op_name, setup, &op.params);
-        Self { planner, wall_passes, prior_cuts, sketch, boundary: op.area.has_boundary_edits() }
+        let holes = planner.engine() == PlannerEngine::New && matches!(op.params.kind(), OpType::Bore | OpType::Circular);
+        let opened = if holes { crate::rest::opened::Opened::of(world, op_name, setup) } else { Default::default() };
+        Self { opened, planner, wall_passes, prior_cuts, sketch, boundary: op.area.has_boundary_edits() }
     }
 
     /// The effective engine of the job.

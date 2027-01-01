@@ -8,10 +8,8 @@
 //! Provenance: our own fixtures (a faced block) over plain re-clamp
 //! practice; no vendor material consulted.
 //!
-//! Gate map (#320): covers app::setup_stock, app::commands
-//! (SetSetupStockSource), app::stock_sim, sim::stock_sim (simulate_document, carry,
-//! incoming_body), app::operation (stamp), app::project (stock_source),
-//! app::setup_sheet (STOCK source).
+//! Gate map (#320): app::setup_stock, SetSetupStockSource, app::stock_sim,
+//! simulate_document, carry, incoming_body, stamp, stock_source, setup sheet.
 //! Lane shape (M4.4): all tests here run in seconds.
 #[path = "setup_stock_source/carried_heights.rs"]
 mod carried_heights;
@@ -33,21 +31,22 @@ use camcraft_app::stock_sim::{CARRY_MACHINE_CHANGE_REFUSAL, DEV_TOL, ProgramSim,
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 
+#[path = "setup_stock_source/stock_proposal.rs"]
+mod stock_proposal;
+#[path = "setup_stock_source/old_copy_8681.rs"]
+mod old_copy_8681;
+
 const TOOL: &str = "EM-0400-2FL";
 
 fn face(cut_z: f64) -> OpParams {
     OpParams::Face {
-        floor_stock: 0.0,
-        holes: Default::default(),
-        tilt: None,
+        floor_stock: 0.0, holes: Default::default(), tilt: None,
         blend_turns: false, blend_radius: None,
         stepover: 3.0,
         clearance_z: Height::fixed(30.0),
         cut_z: Height::fixed(cut_z),
-        top_z: None,
-        stepdown: None,
-        feed: 1200.0,
-        plunge_feed: 300.0,
+        top_z: None, stepdown: None,
+        feed: 1200.0, plunge_feed: 300.0,
         climb: true,
         picks: Default::default(),
     }

@@ -119,29 +119,47 @@ pub struct PostView {
     /// undoable, not saved; the block list belongs to the one program
     /// on screen, so a document switch retires the whole viewer.
     pub trace: bool,
-    /// The material sim's not-judged line for this program
-    /// (`posting::Posted::not_judged`), shown in the viewer's header
-    /// row; `None` when the sim judged it.
+    /// The header note of this program: the material sim's not-judged line
+    /// (`posting::Posted::not_judged`) and the script warnings of the file
+    /// (`posting::Posted::warnings`), made by [`PostView::header_note`]; the
+    /// viewer shows its word in the header row and the text on hover. `None`
+    /// when the sim judged it and the script said nothing. It belongs to the
+    /// file, so it stays after an edit of the document (#8720).
     pub not_judged: Option<String>,
 }
 
-/// A dock panel the ribbon's View door can close and reopen. The
+impl PostView {
+    /// The header note of a posted file: the not-judged line, then each other
+    /// script warning once, in the words the window shows.
+    #[must_use]
+    pub fn header_note(not_judged: Option<String>, warnings: &[String]) -> Option<String> {
+        let mut parts: Vec<String> = Vec::new();
+        for text in not_judged.iter().chain(warnings) {
+            let text = crate::egui_app::post_refusal::words::shop_text(text);
+            if !text.is_empty() && !parts.contains(&text) {
+                parts.push(text);
+            }
+        }
+        (!parts.is_empty()).then(|| parts.join("; "))
+    }
+}
+
+/// A dock panel that View > Panels can close and reopen. The
 /// viewport is not one of them: it is permanent (the dock refuses to
 /// close it), so the type cannot even name it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Panel {
     Browser,
     Properties,
-    /// The in-app AI Chat pane (#1946): closed by default, opened from the
-    /// View door beside the properties pane.
+    /// The in-app AI Chat pane (#1946): closed by default, opened from
+    /// View > Panels beside the properties pane.
     AiChat,
     /// #7534: the read-only "Operation graph" pane. Closed by default; its
-    /// View > Panels row is listed only while the "DEBUG Operation graph"
-    /// setting is on.
+    /// row is in View > Debug (#9758: no setting stands behind it).
     OperationGraph,
 }
 
-/// A dock-layout ask from the View door, applied by the shell on the
+/// A dock-layout ask from View > Panels, applied by the shell on the
 /// same frame (the dock lives beside `State`, not in it). Layout is
 /// view state like the camera - immediate-mode, never a command, never
 /// saved - so this is a one-frame mailbox, not a history entry.
@@ -171,8 +189,8 @@ pub enum PanelSetupAsk {
 }
 
 /// Which closable panels the dock holds this frame - mirrored from the
-/// dock by the shell before the ribbon draws, so the View door's
-/// checkmarks read the truth without the ribbon touching the dock.
+/// dock by the shell before the ribbon draws, so the checkmarks
+/// of View > Panels read the truth without touching the dock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PanelsOpen {
     pub browser: bool,
@@ -198,14 +216,21 @@ impl PanelsOpen {
 /// toolpaths are intentionally absent: Paste creates a fresh operation.
 #[derive(Clone)]
 pub struct OperationClipboard {
+    /// #8412: how the part lay at the copy, so a paste after a turn follows it.
+    pub places: camcraft_app::commands::turn_places::Places,
     pub needs_review: Vec<String>,
     pub label: String,
+    /// As the document stores it, with the feeds that nobody gave (#9636).
     pub operation: OperationDef,
+    pub open: camcraft_app::open_feeds::OpenFeeds,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TreeMenuTarget {
     Operation(String),
+    /// A setup node (`""` - the implicit setup).
+    Setup(String),
+    /// The program of the active setup: what a setup's menu adds at its end.
     Operations,
     /// #339 slice 4: a model row (Models section, or a setup's Fixtures
     /// child) - "Use as fixture" / "Stop using as fixture". `row` is the
@@ -213,7 +238,7 @@ pub enum TreeMenuTarget {
     /// when the name stands in the tree twice.
     Model { name: String, row: usize },
     ModelGroup { name: String, row: usize },
-    /// A setup's Fixtures node (`""` - the implicit setup): "Import
+    /// A setup's workholding (`""` - the implicit setup): "Import
     /// fixture…".
     Fixtures(String),
     /// A Pause / Home entry row (#155).
@@ -253,9 +278,6 @@ pub enum UiTarget {
     Tool(String),
     /// An operation entity: its properties.
     Operation(String),
-    /// The Setups page (M3.2 A): always resolves - it doubles as the
-    /// creation form, like Stock and the empty-name Tool page.
-    Setups,
     /// One setup's own page from its browser node (#343): the setup's
     /// settings, machine, post, fixtures or tool list. The empty name is
     /// the implicit context of a document without setups.
@@ -295,7 +317,6 @@ impl UiTarget {
             UiTarget::Operation(name) => {
                 model::find_by_name(world, name).is_some_and(|e| model::is_operation(world, &e))
             }
-            UiTarget::Setups => true,
             UiTarget::SetupNode(name, _) => {
                 if name.is_empty() {
                     camcraft_app::setup::names(world).is_empty()

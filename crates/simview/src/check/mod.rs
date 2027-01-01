@@ -6,19 +6,26 @@
 
 pub mod args;
 mod cutter;
+mod entry;
+mod entry_feed;
 mod fixtures;
 pub mod frames;
+pub mod gauge;
+mod height;
 pub mod inputs;
 pub mod job;
+pub mod length;
 mod limits;
 mod mechanical;
-mod model;
+pub(crate) mod model;
 mod posed;
 pub mod program;
 pub mod report;
+mod samples;
 mod sat;
 mod stock;
 mod stopped;
+mod tmap;
 pub mod urdf;
 
 use std::sync::Arc;
@@ -93,7 +100,7 @@ pub fn read_inputs(a: &Args) -> Result<Inputs, String> {
     // #4784: the cutter radii of G41/G42 are the `--tools` radii under the stated `--comp` reading.
     let radii: Vec<(u32, f64)> = tools.iter().map(|(n, t)| (*n, 0.5 * t.diameter)).collect();
     let comp = a.comp.map(|reading| (reading, radii.as_slice()));
-    let program = program::read_with(&text, dialect, &a.wcs, a.start, &a.passive_m, a.indexed_a, comp).map_err(|e| {
+    let mut program = program::read_with(&text, dialect, &a.wcs, a.start, &a.passive_m, a.indexed_a, comp).map_err(|e| {
         // #5091: an A word refused for want of the flag names the flag; `--job` refuses that flag.
         let hint = if a.job.is_none() && a.indexed_a.is_none() && e.contains("rotary axis word 'A'") { " (state an indexed A axis with --indexed-a +X or -X)" } else { "" };
         // #4784: a compensated program with no stated reading names the flag.
@@ -113,6 +120,7 @@ pub fn read_inputs(a: &Args) -> Result<Inputs, String> {
             return Err(format!("{}: line {line}: the program uses T{n}, and {source} does not state it", a.program));
         }
     }
+    gauge::settle(&mut program, tools);
     Ok(Inputs { post, machine, dialect: dialect_name, program, job })
 }
 
@@ -129,8 +137,9 @@ pub fn judge(a: &Args) -> Result<Report, String> {
     let mut r = Report::default();
     r.note(&format!("program: {} ({} sections, dialect {dialect_name})", a.program, program.sections.len()));
     header(&mut r, post.as_ref(), machine.as_ref());
-    if let Some(j) = &job {
-        j.notes(&mut r);
+    match &job {
+        Some(j) => j.notes(&mut r),
+        None => cutter::end_notes(&program, &a.tools, &mut r),
     }
     if let Some((line, why)) = program.first_sweep {
         r.not_judged(
@@ -150,6 +159,8 @@ pub fn judge(a: &Args) -> Result<Report, String> {
             ),
         );
     }
+    length::check(&program, a.length_comp, &dialect_name, &mut r);
+    smoothing_note(&program.smoothing, &mut r);
     // #5091 (review of #5094): the part turns about X while the tool stands
     // still; no check here reads that motion, so each turn is named by line.
     for (line, from, to) in &program.turns {
@@ -165,13 +176,29 @@ pub fn judge(a: &Args) -> Result<Report, String> {
         Some(j) => j.check(&program, a.cell, &mut r),
         None => {
             stock::check(&program, a.stock, &a.tools, a.cell, &job::Shapes::default(), &mut r);
-            fixtures::check(&program, &a.fixtures, &a.tools, &mut r);
+            fixtures::check(&program, &a.fixtures, a.no_fixture, &a.tools, &mut r);
         }
     }
     limits::check(&program, machine.as_ref(), tools, &mut r);
     mechanical::check(&program, machine.as_ref(), &mut r);
     model::check(&program, machine.as_ref(), &mut r);
     Ok(r)
+}
+
+/// Name the corner smoothing blocks (#9044). They move no axis, and each check here judges the
+/// programmed path, as it does under `G64`: so this is a note, not a check that did not run.
+fn smoothing_note(blocks: &[(usize, String)], r: &mut Report) {
+    const SHOWN: usize = 10;
+    if blocks.is_empty() {
+        return;
+    }
+    let list: Vec<String> = blocks.iter().take(SHOWN).map(|(line, block)| format!("line {line} {block}")).collect();
+    let more = blocks.len().saturating_sub(SHOWN);
+    let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+    r.note(&format!(
+        "corner smoothing: {}{more}: the control rounds corners by these; they move no axis, and the checks judge the programmed path",
+        list.join(", ")
+    ));
 }
 
 fn header(r: &mut Report, post: Option<&PostManifest>, machine: Option<&MachineFile>) {

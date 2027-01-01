@@ -5,7 +5,7 @@
 //! Gate map: covers ui::egui_app::issues_card (rows, edit_words, cache).
 //! Provenance: our own tests over our own UI; no HSMWorks material.
 
-use camcraft_app::commands::ImportModel;
+use camcraft_app::commands::{DeleteEntity, ImportModel};
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpType};
 use camcraft_app::stock::StockShape;
@@ -51,6 +51,16 @@ fn current_face() -> H {
     h
 }
 
+/// #5860: the GUI delete refuses a body that an operation uses. A missing
+/// body is still a state that the card must word, so the test runs the
+/// command itself, without the check.
+fn drop_body(h: &mut H, body: &str) {
+    let st = &mut h.state_mut().state;
+    st.history.execute(&st.world, DeleteEntity::new(&st.world, body).expect("delete the body"));
+    st.doc_version += 1;
+    h.run_steps(3);
+}
+
 fn stale_row(h: &H) -> rows::IssueRow {
     rows_of(h).into_iter().find(|r| r.level == Level::Stale).expect("a stale row")
 }
@@ -59,7 +69,7 @@ fn stale_row(h: &H) -> rows::IssueRow {
 #[test]
 fn a_current_path_has_no_row_for_its_typed_heights() {
     let h = current_face();
-    assert!(rows_of(&h).iter().all(|r| r.operation() != Some(FACE)), "{:?}", rows_of(&h));
+    assert!(rows_of(&h).iter().all(|r| r.operation() != Some(FACE) || r.say.quiet), "{:?}", rows_of(&h));
 }
 
 /// A re-pick to a feature with the same bounds: the path is to regenerate,
@@ -90,7 +100,7 @@ fn a_stock_edit_and_a_tool_change_each_read_regenerate() {
     assert_eq!(stale_row(&h).fix, Fix::Regenerate(FACE.into()), "stock edit");
     h.state_mut().state.pending.push_back(CommandKind::GenerateOperation(FACE.into()));
     h.run_steps(4);
-    assert!(rows_of(&h).iter().all(|r| r.operation() != Some(FACE)), "generated again: {:?}", rows_of(&h));
+    assert!(rows_of(&h).iter().all(|r| r.operation() != Some(FACE) || r.say.quiet), "generated again: {:?}", rows_of(&h));
     h.state_mut().state.pending.push_back(CommandKind::EditOperationLinks { name: FACE.into(), tool: Some("Second".into()), src: None });
     h.run_steps(3);
     let row = stale_row(&h);
@@ -103,8 +113,7 @@ fn a_stock_edit_and_a_tool_change_each_read_regenerate() {
 #[test]
 fn a_deleted_pick_reads_unresolved_and_its_fix_opens_the_operation() {
     let mut h = current_face();
-    h.state_mut().state.pending.push_back(CommandKind::DeleteByName("a".into()));
-    h.run_steps(3);
+    drop_body(&mut h, "a");
     let row = stale_row(&h);
     assert_eq!(row.fix, Fix::Reselect(FACE.into()), "{row:?}");
     assert_eq!(row.fix.label(), "Choose geometry");
@@ -114,10 +123,7 @@ fn a_deleted_pick_reads_unresolved_and_its_fix_opens_the_operation() {
     assert!(!row.cause.contains("Generate it again"), "{}", row.cause);
     assert_eq!(row.operation(), Some(FACE));
     crate::egui_app::issues_card::apply(&mut h.state_mut().state, row.fix);
-    assert!(
-        h.state().state.pending.iter().any(|c| matches!(c, CommandKind::Select(Some(n)) if n == FACE)),
-        "the fix selects the operation"
-    );
+    assert_eq!(h.state().state.selected_names(), [FACE], "the fix selects the operation");
 }
 
 /// The words are built once for each input change: a still frame builds
@@ -135,8 +141,7 @@ fn the_words_are_built_once_for_each_change() {
         let _ = rows_of(&h);
     }
     assert_eq!(builds(&h), b0, "a still frame builds nothing");
-    h.state_mut().state.pending.push_back(CommandKind::DeleteByName("b".into()));
-    h.run_steps(3);
+    drop_body(&mut h, "b");
     let _ = rows_of(&h);
     assert!(builds(&h) > b0, "an edit builds the words again");
 }

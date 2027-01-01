@@ -27,7 +27,8 @@ fn folded_geo_summary(kind: usize, name: &str) -> String {
     let want = op_page::group_summary(&h.state().state, SEC_GEO);
     let node = h.get_by_label("Geometry");
     let desc = node.accesskit_node().description().map(|d| d.to_string()).unwrap_or_default();
-    assert_eq!(desc, want, "the Geometry node carries the summary");
+    // The source is an edit of the page, and the folded group says so.
+    assert_eq!(desc, format!("1 not applied \u{b7} {want}"), "the Geometry node carries the summary");
     want
 }
 

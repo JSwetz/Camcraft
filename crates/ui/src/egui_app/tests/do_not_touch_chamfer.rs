@@ -31,7 +31,7 @@ fn armed_chamfer() -> Harness<'static, ShellUi> {
     }
     h.run_steps(3);
     // #6300: the group shows the state word; the reason is an Issues row.
-    assert!(h.query_by_label(crate::egui_app::boundary::NOT_USED).is_some(), "the Boundary note stays");
+    assert!(h.query_by_label(crate::egui_app::boundary::NOT_USED).is_none(), "no word about settings that nobody made");
     for hidden in ["Containment", "Inside boundary offset", "Outside boundary offset", "+ Pick a boundary"] {
         assert!(h.query_by_label(hidden).is_none(), "a 2D Chamfer hides '{hidden}'");
     }

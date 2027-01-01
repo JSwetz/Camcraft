@@ -71,8 +71,8 @@ pub(super) fn at(texts: &[(String, egui::Pos2)], want: &str) -> egui::Pos2 {
     at_where(texts, want, |_| true)
 }
 
-/// As `at`, for a text painted more than once (the ribbon's "Setups" cell
-/// and the browser's "Setups" row): the first copy `inside` accepts.
+/// As `at`, for a text painted more than once (a word that is in two places
+/// of the shell): the first copy `inside` accepts.
 pub(super) fn at_where(
     texts: &[(String, egui::Pos2)],
     want: &str,
@@ -92,7 +92,7 @@ fn disabled(h: &Harness<'static, ShellUi>, label: &str) -> bool {
 }
 
 /// The seeded shell's skeleton - what `egui_app.png` pinned, as
-/// behaviour only (#1953): the ribbon cells, the build identity, the dock
+/// behaviour only (#1953): the ribbon cells, the dock
 /// tab titles, the seed's browser rows and page, the status line and
 /// every floating window closed. No position: where each part sits is
 /// `assert_shell_layout`'s job (`page_layout::layout_shell`), so a refit
@@ -101,45 +101,37 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     let texts = painted(h);
     let shows = |want: &str| texts.iter().any(|(t, _)| t == want);
     let shows_prefix = |want: &str, has: &str| texts.iter().any(|(t, _)| t.starts_with(want) && t.contains(has));
-    for t in ["New", "Open", "Save", "Stock", "Origin", "Undo", "Redo", "Tools", "Panels"] {
-        assert!(h.query_by_role_and_label(egui::accesskit::Role::Button, t).is_some(), "the ribbon has {t:?} (#5889: named, icon-only)");
+    for t in ["Setup", "Face", "Drill", "3D Pocket", "Probe", panes::GENERATE_NAME, "Simulate", "Post"] {
+        assert!(h.query_by_role_and_label(egui::accesskit::Role::Button, t).is_some(), "the ribbon has {t:?}");
     }
-    // The build identity's version, from the same helper the toolbar paints
-    // (#556): tests pin it (#449), so the real CARGO_PKG_VERSION never shows
-    // here; the ribbon paints "v… · test" or the version alone.
-    let ver = crate::build_info::toolbar_version();
-    assert!(shows_prefix(&ver, ""), "no painted build identity starting {ver:?}");
     for t in ["Browser", "Properties"] {
         assert!(shows(t), "the workspace paints the {t:?} card title");
     }
     // #5229 (revD): the view is no card and has no tab title.
     assert!(!shows("Viewport"), "no \"Viewport\" tab title over the view");
-    // #343: each setup owns its WCS, Stock, Machine, Post, Fixtures and Tool list rows; the kit row (#5952) paints its name, then its value.
+    // Flow slice 9: a setup's row has its machine and post under its name and
+    // its operations under it; the rest of the setup is its page.
     // #7697: no "Project tools" row - the Browser lists no tool; the tool
     // library window does.
-    for row in ["Setups", "SETUP", "Stock", "Fixtures", "MODELS", "Block"] {
+    for row in ["Setup", "MODELS", "Block"] {
         assert!(shows(row), "the browser paints the {row:?} row");
     }
-    assert!(shows_prefix("Operations", ""), "the setup's Operations row must show in the browser");
-    for (name, value) in [("WCS", "G54"), ("Machine", ""), ("Post", ""), ("Tools in this setup", "")] {
-        let value_shows = value.is_empty() || texts.iter().any(|(t, _)| t.contains(value));
-        assert!(shows_prefix(name, "") && value_shows, "the setup's {name} row ({value:?}) must show in the browser");
-    }
+    assert!(shows_prefix("no machine", ""), "the setup's machine stands under its name");
     assert!(shows_prefix("Contour1", ""), "the seed's operation row must show in the browser");
     assert!(shows("G54 \u{b7} Top front right"), "the view compass's caption names the WCS and the view");
-    // View switches live behind the browser's View door now.
-    assert!(h.query_by_label("View").is_some(), "browser View door");
+    // The view switches are in the bottom bar's Display menu (#9962): the Browser has no View door.
+    assert!(h.query_by_label("View").is_none(), "no View drop-down in the Browser");
     // Properties: the seed's page, its sections, and the draft law's
     // disabled Apply (nothing staged on a fresh frame).
-    for label in ["Operation: Contour1", "Type: 2D Contour", "Tool and cutting data", "Geometry", "Heights", "Passes", "Lead in / Lead out", "Accuracy and output"] {
+    for label in ["Operation: Contour1", "Type: 2D Contour", "Tool group", "Geometry", "Heights", "Passes", "Entry and exit", "Accuracy and output"] {
         assert!(h.query_by_label(label).is_some(), "property page must show {label:?}");
     }
     assert!(!disabled(h, "Generate"), "Generate is live on a valid op");
     assert!(disabled(h, "Apply"), "Apply waits for a staged edit");
-    assert!(disabled(h, "Align WCS (3-2-1)"), "3-2-1 waits for three picks");
+    assert!(h.query_by_label("Align WCS (3-2-1)").is_none(), "the walk of 22 Dec: no origin acts on an operation page outside an origin pick");
     // The status (#5955: a kit toast over the view) and the Debug info door.
     let status = h.state().state.status.clone();
-    assert!(status.starts_with("generated Contour1"), "seed status: {status}");
+    assert!(status.starts_with("Contour1 is "), "seed status: {status}");
     // #1696: the Report door stands beside it. The window it opens stays
     // closed by the next pin (no floating window open by default).
     assert!(h.get_by_label("Report an issue").rect().min.y > 600.0, "the Report door is on the status strip");
@@ -234,6 +226,29 @@ fn shell_structure_light() {
     if let Err(e) = skeleton {
         std::panic::resume_unwind(e);
     }
+}
+
+/// The release-lane goldens `settings_appearance_en.png` /
+/// `settings_appearance_zh.png`'s intent (cut lane, #255): the Settings window
+/// opens on Appearance with the language row, reading `English` in the source
+/// language and `简体中文` (the CJK face's glyphs) once the language is
+/// switched - a text swap, not a second window.
+#[test]
+fn settings_appearance_language_structure() {
+    let _g = snapshot_guard();
+    let mut harness = shell_harness();
+    harness.run();
+    harness.get_by_role_and_label(egui::accesskit::Role::Button, crate::egui_app::settings_drop::SETTINGS).click();
+    harness.run_steps(4);
+    harness.run_steps(2);
+    let texts = painted(&harness);
+    assert!(texts.iter().any(|(t, _)| t == "English"), "the row reads English: {texts:?}");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::ZhCn);
+    harness.run_steps(2);
+    let texts = painted(&harness);
+    assert!(texts.iter().any(|(t, _)| t == "简体中文"), "the row reads 简体中文: {texts:?}");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+    harness.run_steps(1);
 }
 
 /// #2397: `egui_tool_editor.png`'s intent, split in two. Properties keeps
@@ -334,7 +349,7 @@ fn setup_page_alignment_rows_structure() {
         let st = &mut h.state_mut().state;
         st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
         st.drain_actions();
-        crate::actions::target(st, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Settings));
+        crate::actions::target(st, UiTarget::Wcs);
     }
     h.run_steps(3);
     // #771: the two dropdowns head the section, the plane one on
@@ -361,11 +376,7 @@ fn setup_page_alignment_rows_structure() {
     // (#326/#606) are not drawn while Axes is selected.
     assert!(h.query_by_label_contains("Lay on a plane - pick a face").is_none(), "the face row waits behind the dropdown");
     assert!(h.query_by_label_contains("Lay on a plane - pick three points").is_none(), "the points row waits behind the dropdown");
-    assert!(
-        h.query_all_by_label_contains("Turn")
-            .all(|n| n.accesskit_node().role() == egui::accesskit::Role::Tab),
-        "the manual picker waits behind the dropdown"
-    );
+    assert!(h.query_by_label("    Part alignment").is_none(), "the manual picker waits behind the dropdown");
     // The origin side shows the model box reading: the box point combo
     // and Place origin, with the box readout beside it.
     assert!(point_combo.max.y < h.get_by_label("Place origin").rect().min.y, "the origin controls expand under the dropdown");
@@ -391,11 +402,6 @@ fn setup_page_alignment_rows_structure() {
     assert!(pane.contains_rect(corner), "the box point combo lies inside the pane: {corner:?}");
     assert!(h.state().state.points_pick.is_none(), "nothing is armed by drawing the page");
     assert!(h.state().state.cylinder_pick.is_none() && h.state().state.origin_pick.is_none(), "no #771 draft is armed by drawing the page");
-    // #1648: the work-offset combo moved to the WCS page (one_wcs.rs pins
-    // it, worded "Work offset n (NAME)", #931); the Setup page has none.
-    let wcs = |v: &str| h.query_all_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some(v)).count();
-    assert_eq!(wcs("Work offset 1 (G54)"), 0, "the Settings page has no work-offset combo (#1648)");
-    assert_eq!(wcs("G54"), 0, "no bare word in the combo");
 }
 
 /// #535: the machine editor of a wire EDM stands the wire section in
@@ -410,7 +416,7 @@ fn wire_machine_editor_structure() {
     m.edm = None;
     m.edm_codes.clear();
     harness.state_mut().state.machine_editor =
-        Some(crate::egui_app::machine_editor::MachineEditor { path: "wire.mch".to_owned(), machine: m });
+        Some(crate::egui_app::machine_editor::MachineEditor { path: "wire.mch".to_owned(), machine: m, setup: None });
     harness.run_steps(3);
     let mut last_y = f32::MIN;
     for label in ["Wire keys", "EDM codes (the control's words)", "Conditions"] {
@@ -440,7 +446,7 @@ fn setup_page_workholding_rpm_row_structure() {
         let st = &mut h.state_mut().state;
         st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
         st.drain_actions();
-        crate::actions::target(st, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Settings));
+        crate::actions::target(st, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Fixtures));
     }
     h.run_steps(3);
     let row = crate::egui_app::setup_workholding_row::ROW_LABEL.trim();
@@ -467,72 +473,49 @@ fn setup_page_workholding_rpm_row_structure() {
     assert_eq!(camcraft_app::setup_workholding::of(&st.world, Some("Setup1")), None);
 }
 
-/// #948: at the default 1280 px window every ribbon button reads whole
-/// (no elided galley, the "Milli..." clash gone: the four section doors
-/// say four different things), and the group captions are painted again
-/// under the cells they name. Text and coarse placement only.
+/// #948: every ribbon button reads whole (no elided galley), once, and the
+/// group captions are painted under the buttons they name, left to right.
+/// Text and coarse placement only.
 #[test]
 fn ribbon_labels_whole_and_captions_painted() {
     let _g = snapshot_guard();
-    // #5889: the button labels paint from an 800-point window.
-    let mut h = Harness::builder().with_size(Vec2::new(1920.0, 1080.0)).build_ui_state(frame, ShellUi::seeded());
-    h.run_steps(3);
-    // (text, top-left, elided) of every painted galley, in paint order.
-    fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::Pos2, bool)>) {
-        match shape {
-            egui::Shape::Text(t) => {
-                out.push((t.galley.text().to_owned(), t.pos, t.galley.elided));
+    for (size, more) in [(Vec2::new(1366.0, 768.0), 1), (Vec2::new(1920.0, 1080.0), 0)] {
+        let mut h = Harness::builder().with_size(size).build_ui_state(frame, ShellUi::seeded());
+        h.run_steps(3);
+        // (text, top-left, elided) of every painted galley, in paint order.
+        fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::Pos2, bool)>) {
+            match shape {
+                egui::Shape::Text(t) => {
+                    out.push((t.galley.text().to_owned(), t.pos, t.galley.elided));
+                }
+                egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+                _ => {}
             }
-            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
-            _ => {}
         }
-    }
-    // #5500: each workflow tab shows its own groups; check two of them.
-    use crate::ribbon_tabs::WorkTab;
-    let tabs: [(WorkTab, &[&str], &[&str]); 2] = [
-        (
-            WorkTab::Setup,
-            &["New", "Model", "Open", "Save", "Save As", "Setups", "Stock", "Origin", "Tools", "Undo", "Redo", "Panels", "Theme"],
-            &["File", "Setup", "Edit", "View"],
-        ),
-        (
-            WorkTab::Ops(camcraft_app::operation::Section::Mill2D),
-            &["Face", "Contour", "Pocket", "Generate", "Regenerate stale", "Regenerate all", "Delete", "Frame", "Paths"],
-            &["Create", "Toolpath", "Inspect", "Output"],
-        ),
-    ];
-    for (tab, words, captions) in tabs {
-        panes::select_tab(&mut h.state_mut().state, tab);
-        h.run_steps(2);
         let mut all = Vec::new();
         for s in &h.output().shapes {
             walk(&s.shape, &mut all);
         }
-        let tab_y = at(&painted(&h), "Browser").y;
-        let ribbon: Vec<_> = all.iter().filter(|(_, p, _)| p.y < tab_y).cloned().collect();
+        let top = h.get_by_role_and_label(egui::accesskit::Role::Button, "Setup").rect().top();
+        let dock_y = at(&painted(&h), "Browser").y;
+        let ribbon: Vec<_> = all.iter().filter(|(_, p, _)| p.y > top && p.y < dock_y).cloned().collect();
         assert!(!ribbon.is_empty(), "the ribbon paints text");
         for (t, _, elided) in &ribbon {
-            assert!(!elided, "{tab:?}: ribbon text {t:?} is elided at 1920 px");
+            assert!(!elided && !t.contains('\u{2026}'), "{size:?}: ribbon text {t:?} is cut");
         }
-        // Every button is identifiable: each cell word once.
-        for w in words {
-            let n = ribbon.iter().filter(|(t, _, _)| t.replace('\n', " ") == *w).count();
-            assert_eq!(n, 1, "{tab:?}: ribbon button {w:?} must be painted exactly once, found {n}");
+        let times = |w: &str| ribbon.iter().filter(|(t, _, _)| t.replace('\n', " ") == w).count();
+        for w in ["Face", "Contour", "Pocket", "Adaptive", "Slot", "Chamfer", "Bore", "Thread", "3D Pocket", "3D Finish", "Generate", "Simulate", "Post"] {
+            assert_eq!(times(w), 1, "{size:?}: ribbon button {w:?} must be painted exactly once");
         }
-        // The group names stand under the cells, left to right.
-        let caps: Vec<(&str, egui::Pos2)> = captions
-            .iter()
-            .map(|c| match ribbon.iter().rev().find(|(t, _, _)| t == c) {
-                Some((_, p, _)) => (*c, *p),
-                None => panic!("{tab:?}: caption {c:?} missing; ribbon: {ribbon:?}"),
-            })
-            .collect();
-        let first_y = ribbon.iter().find(|(t, _, _)| t == words[0]).map(|(_, p, _)| p.y).unwrap_or(0.0);
-        for (c, p) in &caps {
-            assert!(p.y > first_y, "{tab:?}: caption {c:?} sits under the cell labels");
-        }
-        for pair in caps.windows(2) {
-            assert!(pair[0].1.x < pair[1].1.x, "{tab:?}: captions run left to right: {pair:?}");
+        assert_eq!(times("More"), more, "{size:?}: the More buttons");
+        // The group names stand under the buttons, left to right.
+        let first_y = ribbon.iter().find(|(t, _, _)| t == "Face").map(|(_, p, _)| p.y).unwrap_or(0.0);
+        let mut last = f32::NEG_INFINITY;
+        for c in ["Setup", "2D", "Drill", "3D", "Probe", "Run"] {
+            let x = ribbon.iter().filter(|(t, p, _)| t == c && p.y > first_y + 4.0).map(|(_, p, _)| p.x).next();
+            let x = x.unwrap_or_else(|| panic!("{size:?}: caption {c:?} missing; ribbon: {ribbon:?}"));
+            assert!(x > last, "{size:?}: captions run left to right at {c:?}");
+            last = x;
         }
     }
 }

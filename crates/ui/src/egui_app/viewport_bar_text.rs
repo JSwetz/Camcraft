@@ -17,7 +17,7 @@ pub(crate) fn pick_through_label(on: bool) -> &'static str {
 #[must_use]
 pub(crate) fn rotate_label(on: bool) -> &'static str {
     if on {
-        "Rotate: drag a ring on the selected part"
+        "Rotate: drag a ring on the selected part or model group"
     } else {
         "Rotate: off"
     }
@@ -27,7 +27,7 @@ pub(crate) fn rotate_label(on: bool) -> &'static str {
 #[must_use]
 pub(crate) fn move_label(on: bool) -> &'static str {
     if on {
-        "Move: drag a ball to move or a ring to rotate the selected part"
+        "Move: drag a ball to move or a ring to rotate the selected part or model group"
     } else {
         "Move: off"
     }
@@ -122,9 +122,9 @@ pub(crate) fn tooltip(kind: Nav, state: &State) -> String {
         }
         Nav::Paths => {
             if state.show_all_paths {
-                "Toolpaths: on\nShow or hide all cached toolpaths.".to_owned()
+                "All toolpaths: on\nShow or hide the path of every operation.".to_owned()
             } else {
-                "Toolpaths: off\nShow or hide all cached toolpaths.".to_owned()
+                "All toolpaths: off\nShow or hide the path of every operation.".to_owned()
             }
         }
         Nav::Axes => {
@@ -143,16 +143,16 @@ pub(crate) fn tooltip(kind: Nav, state: &State) -> String {
         }
         Nav::Move => {
             if state.move_handles {
-                "Move part: on (drag handles to move part)\nShow handles to move the selected part.".to_owned()
+                "Move target: on (drag handles to move)\nShow handles to move the selected part or model group.".to_owned()
             } else {
-                "Move part: off (show move handles)\nShow handles to move the selected part.".to_owned()
+                "Move target: off (show move handles)\nShow handles to move the selected part or model group.".to_owned()
             }
         }
         Nav::Rotate => {
             if state.rotate_handles {
-                "Rotate part: on (drag rings to rotate part)\nShow rings to rotate the selected part.".to_owned()
+                "Rotate target: on (drag rings to rotate)\nShow rings to rotate the selected part or model group.".to_owned()
             } else {
-                "Rotate part: off (show rotation rings)\nShow rings to rotate the selected part.".to_owned()
+                "Rotate target: off (show rotation rings)\nShow rings to rotate the selected part or model group.".to_owned()
             }
         }
         Nav::Projection => match state.cam.projection {

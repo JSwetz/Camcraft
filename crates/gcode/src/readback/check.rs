@@ -98,6 +98,13 @@ fn check_all(input: &CheckInput<'_>, cancel: &dyn Fn() -> bool) -> Result<Report
     }
     let read = match input.klartext {
         Some(k) => parse_klartext_with(input.text, &traverse_end_stated(k)),
+        // The plan matcher still reconstructs modal state in physical line order.
+        // Keep its existing refusal until it can follow calls and returns too.
+        None if input.options.dialect.local_subprograms => {
+            let mut options = input.options.clone();
+            options.dialect.local_subprograms = false;
+            crate::parse_with(input.text, &options)
+        }
         None => crate::parse_with(input.text, input.options),
     };
     let prog = match read {
@@ -130,7 +137,8 @@ fn check_all(input: &CheckInput<'_>, cancel: &dyn Fn() -> bool) -> Result<Report
         Some(line) => co.stopped = Some(line),
         None => coverage(&mut ctx, &space, &mo.holes, &mo.hole_moves, &mut co)?,
     }
-    let rotary = !prog.index_turns.is_empty() || prog.sections.iter().any(|s| s.index_a.is_some());
+    let turned = |s: &crate::types::ParsedSection| s.index_a.is_some() || s.a_angles.iter().any(|a| (a.from_deg, a.to_deg) != (0.0, 0.0));
+    let rotary = !prog.index_turns.is_empty() || prog.sections.iter().any(turned);
     let slack = half_step(tr.unit.map_or(input.unit, |u| u.0));
     let mut mot = MotionOut::default();
     if rotary {

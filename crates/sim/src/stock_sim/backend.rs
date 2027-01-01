@@ -216,6 +216,20 @@ impl Stock {
         h: u32,
         tol: f64,
     ) -> Result<super::preview::Preview, StockError> {
+        self.preview_lit(target, cam, super::preview::LIGHT, w, h, tol)
+    }
+
+    /// [`Stock::preview`] with the lamp in direction `light`, in this
+    /// stock's frame.
+    pub fn preview_lit(
+        &self,
+        target: Option<&Stock>,
+        cam: &super::preview::PreviewCamera,
+        light: crate::geometry::Point3,
+        w: u32,
+        h: u32,
+        tol: f64,
+    ) -> Result<super::preview::Preview, StockError> {
         let f = self
             .field()
             .ok_or_else(|| StockError::Invalid("the column arm previews through its sheet mesh; the ray march needs the field arm".into()))?;
@@ -226,7 +240,7 @@ impl Stock {
                     .ok_or_else(|| StockError::Invalid("the deviation target must be a field: the model needs a signed distance, not a height field".into()))?,
             );
         }
-        super::preview::preview(f, tf, cam, w, h, tol)
+        super::preview::preview_lit(f, tf, cam, light, w, h, tol)
     }
 }
 

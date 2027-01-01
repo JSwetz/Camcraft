@@ -34,12 +34,17 @@ pub(crate) const SEC_GEO: usize = 0;
 pub(crate) const SEC_HEIGHTS: usize = 1;
 pub(crate) const SEC_PASSES: usize = 2;
 pub(crate) const SEC_LEADS: usize = 3;
-pub(super) const SEC_FEEDS: usize = 4;
+pub(crate) const SEC_FEEDS: usize = 4;
 pub(super) const SEC_MACHINE: usize = 5;
 /// A plan-B fold group (#5502), not in `SECTIONS`: no tab and no icon.
 /// The Contour page's "Accuracy and output" group (Tolerance, Cutter
 /// compensation) is guarded by it.
 pub(crate) const SEC_ACCURACY: usize = 6;
+/// The Advanced level of section `sec` (ops proposal 3.1): its rows draw
+/// only inside that group's "Advanced" fold (`op_page::advanced`).
+pub(crate) const fn adv(sec: usize) -> usize {
+    100 + sec
+}
 
 /// Which sections an operation kind actually has fields (or the pick law)
 /// for: Geometry/Heights/Feeds always; Passes except the single-pass rides
@@ -52,6 +57,10 @@ pub(crate) const SEC_ACCURACY: usize = 6;
 /// lifecycle group no cutting tab names (M5.2 G.2). The tab bar shows
 /// exactly these: no dead tabs.
 pub(crate) fn has_section(kind: OpType, s: usize) -> bool {
+    // A kind of the new page has the groups of its table.
+    if let Some(page) = super::op_page::table::page_of(kind) {
+        return page.group(s).is_some();
+    }
     match s {
         SEC_GEO | SEC_HEIGHTS => true,
         // A wire cut states no feed (#532): the control's generator
@@ -66,8 +75,7 @@ pub(crate) fn has_section(kind: OpType, s: usize) -> bool {
         }
         SEC_LEADS => matches!(
             kind,
-            OpType::Contour
-                | OpType::Pocket
+            OpType::Pocket
                 | OpType::Adaptive2D
                 | OpType::Offset2D
                 | OpType::Circular
@@ -94,7 +102,6 @@ pub(crate) fn has_section(kind: OpType, s: usize) -> bool {
         // The probe's result action - set a work offset or stop for
         // the operator - is a machine-side act like the feeder's (#108).
         SEC_MACHINE => matches!(kind, OpType::Part | OpType::Probe),
-        SEC_ACCURACY => crate::op_groups::plan_b(kind),
         _ => false,
     }
 }

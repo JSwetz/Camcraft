@@ -3,10 +3,11 @@
 //! the listed word of a default that the file skips, #5642.
 
 use crate::links::Link;
-use crate::machining2d::RestSource;
+use crate::machining2d::{PassSchedule, RestSource};
 use crate::machining3d::Entry3D;
 use crate::operation::{ChainSide, OpParams};
 use crate::project;
+use crate::turning::{DepthSchedule, InfeedMethod, ThreadInfeed};
 use serde_json::{Map, Value, json};
 
 fn same_number(a: &Value, b: &Value) -> bool {
@@ -91,6 +92,48 @@ pub(super) fn finalize_links_fields(base: &OpParams, patch: &Map<String, Value>,
     Ok(())
 }
 
+fn full_infeed_plan(plan: &ThreadInfeed) -> Value {
+    let method = match plan.method {
+        InfeedMethod::Radial => "radial",
+        InfeedMethod::Flank => "flank",
+        InfeedMethod::Alternating => "alternating",
+    };
+    let schedule = match plan.schedule {
+        DepthSchedule::ConstantDepth => "constant_depth",
+        DepthSchedule::ConstantArea => "constant_area",
+    };
+    json!({
+        "method": method,
+        "flank_angle": plan.flank_angle,
+        "schedule": schedule,
+        "min_depth": plan.min_depth,
+        "finish_allowance": plan.finish_allowance,
+        "spring_passes": plan.spring_passes,
+        "repeat_each_depth": plan.repeat_each_depth,
+        "dips": {
+            "interval": plan.dips.interval,
+            "height": plan.dips.height,
+            "length": plan.dips.length,
+        },
+        "starts": plan.starts,
+        "taper": plan.taper,
+    })
+}
+
+/// Expand `Threading`'s omitted `infeed_plan` (and `infeed_plan.dips`) defaults
+/// before merging an object patch so partial patches land cleanly (#9151).
+pub(super) fn prepare_infeed_plan_patch(
+    base: &OpParams,
+    patch: &Map<String, Value>,
+    fields: &mut Map<String, Value>,
+) {
+    if let OpParams::Threading { infeed_plan, .. } = base
+        && patch.get("infeed_plan").is_some_and(Value::is_object)
+    {
+        fields.insert("infeed_plan".into(), full_infeed_plan(infeed_plan));
+    }
+}
+
 pub(super) fn restore_override_defaults(next: &OpParams, back: &mut Map<String, Value>) {
     // Typed rows keep explicit clearing patches known without hiding unknown keys.
     if matches!(next, OpParams::Contour { .. } | OpParams::PlasmaProfile(_)) {
@@ -148,6 +191,25 @@ pub(super) fn restore_override_defaults(next: &OpParams, back: &mut Map<String, 
     {
         br.insert("source".into(), json!("entered_tool"));
     }
+    // #9151: `Thread` and `Threading` omit default pass/infeed fields on save,
+    // so an explicit patch to a default value stays a known field.
+    if let OpParams::Thread { external, passes, .. } = next {
+        let schedule = match passes.schedule {
+            PassSchedule::Equal => "equal",
+            PassSchedule::ConstantArea => "constant_area",
+        };
+        back.entry("external".to_owned()).or_insert_with(|| json!(external));
+        back.entry("pass_schedule".to_owned()).or_insert_with(|| json!(schedule));
+        back.entry("finish_depth".to_owned()).or_insert_with(|| json!(passes.finish));
+        back.entry("spring_passes".to_owned()).or_insert_with(|| json!(passes.spring));
+        back.entry("depth_allowance".to_owned()).or_insert_with(|| json!(passes.allowance));
+        back.entry("spindle_reverse".to_owned()).or_insert_with(|| json!(passes.spindle_reverse));
+        back.entry("cutter_left_hand".to_owned()).or_insert_with(|| json!(passes.cutter_left));
+        back.entry("thread_starts".to_owned()).or_insert_with(|| json!(passes.starts));
+    }
+    if let OpParams::Threading { infeed_plan, .. } = next {
+        back.insert("infeed_plan".into(), full_infeed_plan(infeed_plan));
+    }
 }
 
 /// Context for a failed enum parse: merge patch can retain a former tag.
@@ -197,4 +259,115 @@ pub(super) fn split_spindle_rpm(patch: &Value) -> Result<(Option<Option<f64>>, V
         }
     };
     Ok((rpm, Value::Object(rest)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::patched_with;
+    use crate::machining2d::PassSchedule;
+    use crate::operation::{OpParams, OpType, seed_params};
+    use serde_json::json;
+
+    #[test]
+    fn thread_defaults_are_accepted_and_unknown_fields_stay_refused() {
+        let base = seed_params(OpType::Thread.ordinal());
+        let defaults = json!({
+            "external": false,
+            "pass_schedule": "equal",
+            "finish_depth": 0.0,
+            "spring_passes": 0,
+            "depth_allowance": 0.0,
+            "spindle_reverse": false,
+            "cutter_left_hand": false,
+            "thread_starts": 1
+        });
+        let p = patched_with(&base, &defaults, None).expect("default thread fields are accepted");
+        let OpParams::Thread { external, passes, .. } = &p else {
+            panic!("expected Thread params");
+        };
+        assert!(!external);
+        assert_eq!(passes.schedule, PassSchedule::Equal);
+        assert_eq!(passes.finish, 0.0);
+        assert_eq!(passes.spring, 0);
+        assert_eq!(passes.allowance, 0.0);
+        assert!(!passes.spindle_reverse);
+        assert!(!passes.cutter_left);
+        assert_eq!(passes.starts, 1);
+
+        let edited = patched_with(
+            &p,
+            &json!({ "thread_starts": 8, "pass_schedule": "constant_area", "spring_passes": 2 }),
+            None,
+        )
+        .expect("non-default thread fields are accepted");
+        let reset = patched_with(
+            &edited,
+            &json!({ "thread_starts": 1, "pass_schedule": "equal", "spring_passes": 0 }),
+            None,
+        )
+        .expect("resetting thread fields to defaults is accepted");
+        let OpParams::Thread { passes, .. } = reset else {
+            panic!("expected Thread params");
+        };
+        assert_eq!(passes.starts, 1);
+        assert_eq!(passes.schedule, PassSchedule::Equal);
+        assert_eq!(passes.spring, 0);
+
+        let err = patched_with(&base, &json!({ "not_a_real_field": 1 }), None)
+            .expect_err("unknown thread field is refused");
+        assert!(err.contains("unknown field not_a_real_field"), "{err}");
+    }
+
+    #[test]
+    fn lathe_threading_infeed_plan_defaults_are_accepted_and_unknown_fields_stay_refused() {
+        let base = seed_params(OpType::Threading.ordinal());
+        let defaults = json!({
+            "infeed_plan": {
+                "starts": 1,
+                "taper": 0.0,
+                "repeat_each_depth": false,
+                "dips": { "interval": 0.0, "height": 0.0, "length": 0.0 }
+            }
+        });
+        let p = patched_with(&base, &defaults, None).expect("default infeed_plan fields are accepted");
+        let edited = patched_with(&p, &json!({ "infeed_plan": { "starts": 2 } }), None)
+            .expect("setting infeed_plan.starts to 2 is accepted");
+        let reset = patched_with(&edited, &json!({ "infeed_plan": { "starts": 1 } }), None)
+            .expect("resetting infeed_plan.starts to 1 is accepted");
+        let OpParams::Threading { infeed_plan, .. } = reset else {
+            panic!("expected Threading params");
+        };
+        assert_eq!(infeed_plan.starts, 1);
+        assert_eq!(infeed_plan.taper, 0.0);
+        assert!(!infeed_plan.repeat_each_depth);
+
+        let err = patched_with(&base, &json!({ "infeed_plan": { "not_a_real_field": 1 } }), None)
+            .expect_err("unknown infeed_plan field is refused");
+        assert!(err.contains("unknown field infeed_plan.not_a_real_field"), "{err}");
+
+        let err = patched_with(
+            &base,
+            &json!({ "infeed_plan": { "dips": { "not_a_real_field": 1 } } }),
+            None,
+        )
+        .expect_err("unknown infeed_plan.dips field is refused");
+        assert!(err.contains("unknown field infeed_plan.dips.not_a_real_field"), "{err}");
+
+        for empty in [json!([]), json!(""), json!({})] {
+            let err = patched_with(
+                &base,
+                &json!({ "infeed_plan": { "not_a_real_field": empty } }),
+                None,
+            )
+            .expect_err("unknown empty-value infeed_plan field is refused");
+            assert!(err.contains("unknown field infeed_plan.not_a_real_field"), "{err}");
+            let err = patched_with(
+                &base,
+                &json!({ "infeed_plan": { "dips": { "not_a_real_field": empty } } }),
+                None,
+            )
+            .expect_err("unknown empty-value infeed_plan.dips field is refused");
+            assert!(err.contains("unknown field infeed_plan.dips.not_a_real_field"), "{err}");
+        }
+    }
 }

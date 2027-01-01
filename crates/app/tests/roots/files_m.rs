@@ -81,6 +81,8 @@ mod f0_mcp_mod_vise;
 mod f0_mcp_model;
 #[path = "../mcp_model_delete.rs"]
 mod f0_mcp_model_delete;
+#[path = "../mcp_model_delete_refs.rs"]
+mod f0_mcp_model_delete_refs;
 #[path = "../mcp_multiaxis_deburr.rs"]
 mod f0_mcp_multiaxis_deburr;
 #[path = "../mcp_multiaxis_deburr_post.rs"]
@@ -149,6 +151,8 @@ mod f0_microarc_test_part;
 mod f0_mill2d_b;
 #[path = "../mill2d_c.rs"]
 mod f0_mill2d_c;
+#[path = "../mill_feed.rs"]
+mod f0_mill_feed;
 #[path = "../mod_vise.rs"]
 mod f0_mod_vise;
 #[path = "../mod_vise_edit.rs"]

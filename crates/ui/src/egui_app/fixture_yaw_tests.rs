@@ -20,7 +20,7 @@ use crate::state::{AccessoryDraft, CommandKind, FixtureProfileDraft, PlateDraft,
 const NOT_FINITE: [f64; 3] = [f64::NAN, f64::INFINITY, f64::NEG_INFINITY];
 
 /// The law's words as the pages show them, after each page's own verb.
-const LAW: &str = "invalid parameters: rotation angles must be finite";
+const LAW: &str = "rotation angles must be finite";
 
 /// Press Place: the refusal the user reads, or the status after the
 /// command ran.
@@ -46,7 +46,8 @@ fn holds_the_yaw_law(verb: &str, place: impl Fn(f64) -> Result<CommandKind, Stri
         let mut state = State::new();
         let before = fixtures(&state);
         let said = press(&mut state, place(bad));
-        assert_eq!(said, format!("{verb}: {LAW}"), "{bad}");
+        // A dialog that stays open keeps the command's own lead.
+        assert_eq!(said.replacen("invalid parameters: ", "", 1), format!("{verb}: {LAW}"), "{bad}");
         assert_eq!(fixtures(&state), before, "{bad}: no fixture landed");
         assert!(!state.history.is_dirty() && !state.history.can_undo(), "{bad}: nothing reached the history");
     }

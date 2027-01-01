@@ -179,6 +179,9 @@ name = "offset_pass_start"
 name = "operations"
 
 [[test]]
+name = "path_kernel_host"
+
+[[test]]
 name = "pocket3d_hsm"
 
 [[test]]
@@ -225,3 +228,6 @@ name = "turning"
 
 [[test]]
 name = "world_init_race"
+
+[[test]]
+name = "i18n_prefs"

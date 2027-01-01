@@ -166,7 +166,7 @@
             "tolerance": 0.01
           }
         },
-        "stamp": 3623064107005776508,
+        "stamp": 13147012006469195684,
         "cache": {
           "moves": [
             {
@@ -1385,7 +1385,7 @@
             "climb": true
           }
         },
-        "stamp": 12561218192004405346,
+        "stamp": 11939583207182617675,
         "cache": {
           "moves": [
             {
@@ -1837,7 +1837,15 @@
         0.0,
         1.0
       ],
-      "kind": "wcs"
+      "kind": "wcs",
+      "stock_anchor": {
+        "stock": "Stock",
+        "cell": [
+          0,
+          0,
+          2
+        ]
+      }
     },
     {
       "name": "Outside",
@@ -1910,7 +1918,7 @@
             "helix_radius": 1.0
           }
         },
-        "stamp": 16654544073800654309,
+        "stamp": 9024932802902961576,
         "cache": {
           "moves": [
             {
@@ -9035,7 +9043,7 @@
             "optimal_load": 0.1464466094067262
           }
         },
-        "stamp": 5120494998640403610,
+        "stamp": 17244736798828673827,
         "cache": {
           "moves": [
             {
@@ -23637,7 +23645,7 @@
         "width": 0.0,
         "flute_len": 20.0,
         "shank_d": 6.0,
-        "shank_len": 40.0,
+        "shank_len": 35.0,
         "holder_d": 44.0,
         "holder_len": 35.0,
         "material_group": "aluminum",
@@ -23699,7 +23707,7 @@
             "break_through_from": "full_diameter"
           }
         },
-        "stamp": 6836599240071591345,
+        "stamp": 366852758119954755,
         "cache": {
           "moves": [
             {

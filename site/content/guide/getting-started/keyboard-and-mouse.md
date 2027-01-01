@@ -33,6 +33,12 @@ New, open, save, post, quit, copy, paste and delete do nothing while a text
 field has the keyboard, so a typed letter never opens a dialog. Undo and redo
 work everywhere.
 
+The keys that change the document behind a window (Delete, Copy, Paste,
+Ctrl+G, Ctrl+M, F, P and I) also do nothing while a library, editor,
+settings or prompt window is open, such as the Tool library, and the status
+line says which window holds the key; the File keys (New, Open, Save, Post,
+Quit) still work.
+
 ## Windows and prompts
 
 Escape closes the top window of a stack: **Tips**, **Keyboard
@@ -195,7 +201,7 @@ to select features inside or touching it. Hidden features are excluded unless
 |---|---|---|
 | Operation in the browser: its menu (verbs and the retype list) | Right-click the row | Control-click or two-finger click |
 | Model in the browser: use or stop using as a fixture | Right-click the row | Same |
-| A setup's Operations row: Paste | Right-click the row | Same |
+| A setup: Add to the program, Paste operation | Right-click the row of the setup | Same |
 | A ribbon operation button: pin or unpin it | Right-click the button | Same |
 | An error message line in a page or dialog: Copy message | Right-click the line | Same |
 
@@ -216,8 +222,8 @@ list stay in reach.
 These have no keyboard or mouse binding in the app today:
 
 - Ctrl with the arrow keys to pan.
-- A shortcut for the ribbon's Paths and Deviate, or for the Setup
-  groups (Setups, Stock, Origin, Tools).
+- A shortcut for All toolpaths and Deviate, or for Setup and the rows of the
+  setup in the Browser (Stock, Work zero).
 - Select all (Cmd+A or Ctrl+A) outside a text field.
 - In the default mouse mapping: pan with Ctrl, Shift or Alt drag, or with
   the middle button alone. Other mappings have these.

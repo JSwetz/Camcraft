@@ -235,7 +235,7 @@ fn a_compact_post_card_shows_the_file_name() {
         }
     }
     assert!(h.output().shapes.iter().any(|item| shows_full_name(&item.shape)));
-    assert!(h.query_all_by_role(egui::accesskit::Role::ProgressIndicator).next().is_none());
+    assert!(h.query_all_by_role(egui::accesskit::Role::ProgressIndicator).next().is_some(), "and its meter");
     h.get_by_label(CANCEL_POST);
     h.state_mut().state.cancel_post();
     drop(gate);

@@ -33,14 +33,14 @@ impl Plan {
         let up = quat_rotate_point(pose.rot, Point3::new(0.0, 0.0, 1.0));
         let x = quat_rotate_point(pose.rot, Point3::new(1.0, 0.0, 0.0));
         let long = x.x.hypot(x.y);
-        (up.z > 1.0 - 1e-9 && long > 0.5).then(|| Plan { at: (pose.pos.x, pose.pos.y), along: (x.x / long, x.y / long) })
+        (up.z > 1.0 - 1e-9 && long > 0.5).then_some(Plan { at: (pose.pos.x, pose.pos.y), along: (x.x / long, x.y / long) })
     }
 
     /// The frame at `a` that runs along the line to `b`.
     pub(crate) fn through(a: (f64, f64), b: (f64, f64)) -> Option<Self> {
         let (x, y) = (b.0 - a.0, b.1 - a.1);
         let long = x.hypot(y);
-        (long > 1e-9).then(|| Plan { at: a, along: (x / long, y / long) })
+        (long > 1e-9).then_some(Plan { at: a, along: (x / long, y / long) })
     }
 
     /// (along, across) of a world point.
@@ -90,7 +90,11 @@ fn holds(r: Range, v: f64, grow: f64) -> bool {
 
 /// Does material stand at the heights `z`, deeper than a film?
 fn stands(spans: &[(f64, f64)], z: Range) -> bool {
-    spans.iter().any(|(lo, hi)| hi.min(z.1) - lo.max(z.0) > TOL)
+    deeper(spans, z, (TOL, 0.0))
+}
+
+fn deeper(spans: &[(f64, f64)], z: Range, least: (f64, f64)) -> bool {
+    spans.iter().any(|(lo, hi)| hi.min(z.1) - lo.max(z.0) > least.0 && hi - lo.max(z.0) >= least.1)
 }
 
 impl Held {
@@ -99,7 +103,10 @@ impl Held {
     /// # Errors
     /// No material is left, or the exact stock cannot be read.
     pub fn whole(&self) -> Result<Aabb, String> {
-        let gone = || format!("'{}' leaves no material", self.from);
+        // With no declared setup there is no name to say, so the text has no empty quotes.
+        let gone = || {
+            if self.from.is_empty() { "the setup leaves no material".to_owned() } else { format!("'{}' leaves no material", self.from) }
+        };
         let z = self.heights(&Plan::WORLD, (ALL, ALL)).ok_or_else(gone)?;
         self.section(z)?.map(|(x, y)| boxed(x, y, z)).ok_or_else(gone)
     }
@@ -135,6 +142,18 @@ impl Held {
             }
         });
         out.map(|[low, high]| (self.end(plan, foot, low, -1.0), self.end(plan, foot, high, 1.0)))
+    }
+
+    /// Does material stand over a footprint, by more than a touch? A stock that is read
+    /// in columns is known to one of them: there, one within a cell beside it counts.
+    pub(crate) fn stands_over(&self, plan: &Plan, foot: Foot) -> bool {
+        if self.kept.whole.is_some() {
+            return self.heights(plan, foot).is_some();
+        }
+        let (cell, mut any) = (self.kept.body.dex.cell, false);
+        let grown = ((foot.0.0 - cell, foot.0.1 + cell), (foot.1.0 - cell, foot.1.1 + cell));
+        self.over(plan, grown, |_, _, _| any = true);
+        any
     }
 
     /// The lowest Z of each material column over a footprint in X and Y.
@@ -178,12 +197,21 @@ impl Held {
     /// # Errors
     /// The exact stock cannot be read.
     pub fn faces(&self, plan: &Plan, z: Range, along: Range) -> Result<Option<Range>, String> {
+        self.faces_over(plan, z, along, (TOL, 0.0))
+    }
+
+    /// [`Self::faces`] of the material that is higher than `least.0` there, and
+    /// `least.1` in one piece from there up, over `z` too.
+    ///
+    /// # Errors
+    /// The exact stock cannot be read.
+    pub(crate) fn faces_over(&self, plan: &Plan, z: Range, along: Range, least: (f64, f64)) -> Result<Option<Range>, String> {
         if let Some(w) = &self.kept.whole {
             return Ok(uncut::faces(w, plan, z, along));
         }
         let mut centres: Vec<(f64, f64, f64)> = Vec::new();
         self.over(plan, (along, ALL), |x, y, spans| {
-            if stands(spans, z) {
+            if deeper(spans, z, least) {
                 centres.push((x, y, plan.local(x, y).1));
             }
         });
@@ -196,7 +224,7 @@ impl Held {
             let far = centres.iter().map(|c| c.2 * side).fold(f64::NEG_INFINITY, f64::max);
             let mut centres: Vec<_> = centres.iter().filter(|c| c.2 * side + reach > far).copied().collect();
             centres.sort_by(|a, b| (b.2 * side).total_cmp(&(a.2 * side)));
-            let ray = Ray { body: &self.kept.body, plan, side, z };
+            let ray = Ray { body: &self.kept.body, plan, side, z, least };
             let mut best = f64::NEG_INFINITY;
             for &(x, y, across) in &centres {
                 if across * side + reach <= best {
@@ -226,7 +254,11 @@ impl Held {
                 }
             }
         });
-        let ray = Ray { body: &self.kept.body, plan, side: 1.0, z };
+        if let Some(w) = self.kept.whole.as_ref().filter(|_| !self.exact()) {
+            let at = |c: &(f64, f64, f64)| plan.local(c.0, c.1).0;
+            return Ok(rows.values().map(at).filter_map(|a| Some((a, uncut::faces(w, plan, z, (a, a))?.1))).collect());
+        }
+        let ray = Ray { body: &self.kept.body, plan, side: 1.0, z, least: (TOL, 0.0) };
         rows.values().map(|&(x, y, c)| Ok((plan.local(x, y).0, ray.face(x, y, c, f64::NEG_INFINITY)?))).collect()
     }
 
@@ -262,7 +294,7 @@ impl Held {
     }
 
     /// Visit the material columns whose centre is over a footprint.
-    fn over(&self, plan: &Plan, foot: Foot, mut visit: impl FnMut(f64, f64, &[(f64, f64)])) {
+    pub(super) fn over(&self, plan: &Plan, foot: Foot, mut visit: impl FnMut(f64, f64, &[(f64, f64)])) {
         let (d, foot) = (&self.kept.body.dex, self.reach(foot));
         for (k, spans) in self.kept.columns.iter().enumerate().filter(|(_, s)| !s.is_empty()) {
             let p = d.center(k % d.nx, k / d.nx);
@@ -317,6 +349,8 @@ struct Ray<'a> {
     /// +1 toward the frame's +y, else -1.
     side: f64,
     z: Range,
+    /// The least height of material that is a face, in `z` and in all.
+    least: (f64, f64),
 }
 
 impl Ray<'_> {
@@ -330,7 +364,7 @@ impl Ray<'_> {
         let (u, v) = self.plan.along;
         let solid = |t: f64| {
             let s = (t - from) * self.side;
-            self.body.continuous_spans_at(x - s * v, y + s * u).map(|s| stands(&s, self.z))
+            self.body.continuous_spans_at(x - s * v, y + s * u).map(|s| deeper(&s, self.z, self.least))
         };
         let mut yes = from;
         if best > from {

@@ -42,7 +42,7 @@ class Release027Batch3(unittest.TestCase):
 
     def test_3903_editor_keeps_separate_drafts(self):
         text = section("set-up/tools.md", "Create and edit a tool")
-        self.facts(text, "**Tool** tab", "**Details** tab", "**All tools**",
+        self.facts(text, "**Geometry**", "**Details**", "**‹ List**", "**Revert**",
                    "own draft", "one undo step", "part number")
 
     def test_3496_rotary_zigzag_closes_walls_without_double_seam(self):

@@ -29,7 +29,7 @@ use std::sync::OnceLock;
 ///
 /// This is a descriptor, not a closed enum: every shipped language is one row
 /// of [`REGISTRY`]. Adding one is a catalogue file plus a row - lookup,
-/// caching, locale parsing and the View door's picker all read the registry,
+/// caching, locale parsing and the language picker all read the registry,
 /// so no matching logic and no call site has to change. The `id` is kept
 /// first so `Ord` follows the registry (and therefore the picker's) order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -339,13 +339,24 @@ fn system_lang_from(get: impl Fn(&str) -> Option<String>) -> Lang {
 /// the language, or follow the system locale when it is absent. An unreadable
 /// or unknown value is logged by the caller and the system locale applies.
 pub fn init_from_env() -> Lang {
-    let wanted = std::env::var("CAMCRAFT_LANG").ok();
-    match wanted.as_deref().and_then(Lang::from_tag) {
+    init_from(std::env::var("CAMCRAFT_LANG").ok().as_deref())
+}
+
+/// The override seam: apply a tag exactly as `CAMCRAFT_LANG` would, so a host
+/// can pose an override without mutating the process environment (tests) or
+/// re-resolve "follow the system locale" for a restore. `Some(tag)` this build
+/// speaks pins the language and sets the override flag; `None`, or an unshipped
+/// tag, follows the system locale and clears it.
+pub fn init_from(tag: Option<&str>) -> Lang {
+    match tag.and_then(Lang::from_tag) {
         Some(l) => {
             FROM_ENV.with(|c| c.set(true));
             set_lang(l)
         }
-        None => set_lang(system_lang()),
+        None => {
+            FROM_ENV.with(|c| c.set(false));
+            set_lang(system_lang())
+        }
     }
 }
 

@@ -50,7 +50,8 @@ impl Body {
     /// upright, and the column hull's prisms hold them as they are. A
     /// tilted body's top runs on between its column centres, so past a rim
     /// or a ridge it can rise up to a cell times this over the last centre.
-    pub(super) fn lean(&self) -> f64 {
+    #[must_use]
+    pub fn lean(&self) -> f64 {
         self.memory
             .iter()
             .map(|k| {

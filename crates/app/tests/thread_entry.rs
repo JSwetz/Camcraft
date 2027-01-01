@@ -332,3 +332,65 @@ fn a_thread_cached_before_the_edge_only_wall_grant_reads_stale() {
     assert_ne!(thread, Some(THREAD_STAMP_BEFORE_7461), "a pre-#7461 thread cache reads Stale");
     assert_eq!(drill, Some(DRILL_STAMP_BEFORE_7461), "the drill ahead keeps its stamp");
 }
+
+/// #8212 (the review of #8703): a lying round bar has a finite floor in
+/// its history (#8363), so the exact reads reach a record-free same-setup
+/// prior where every box fixture of that PR returned `None`. Without the
+/// guard the prior reads the bar as uncut (top z 20.000) and refuses a
+/// drilled hole; with it, the column tops carry the drill and the mill
+/// generates, as on main.
+///
+/// One setup: a D40 bar along X, its axis at z 0 (the top at the origin
+/// is z 20), a tap drill of `diameter` to `floor`, then the M8 thread
+/// mill to its floor z 8. The result is the thread generate's words, or
+/// empty when it generated.
+fn lying_bar_drilled(diameter: f64, floor: f64) -> (World, History) {
+    use camcraft_app::{commands::{AddTool, SetStock}, geometry::{Point3, quat_from_euler}, schema::Location, stock::StockShape};
+    let at = Location { pos: Point3::new(-30.0, 0.0, 0.0), rot: quat_from_euler(0.0, std::f64::consts::FRAC_PI_2, 0.0) };
+    let world = camcraft_app::world::new_world();
+    let mut history = History::default();
+    history.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 40.0, height: 60.0 }, at).expect("lying bar stock"));
+    history.execute(&world, AddTool::new(&world, DRILL, tap_drill(diameter)).expect("drill"));
+    let op = CreateOperation::new(&world, "Drill1", DRILL, SrcRef::Stock, drill(diameter * 0.5, floor));
+    history.execute(&world, op.expect("create drill"));
+    history.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generate drill"));
+    (world, history)
+}
+
+fn lying_bar_thread(diameter: f64, floor: f64) -> String {
+    let (world, mut history) = lying_bar_drilled(diameter, floor);
+    history.execute(&world, camcraft_app::commands::AddTool::new(&world, MULTI, catalog_tool(MULTI)).expect("mill"));
+    let op = CreateOperation::new(&world, "Thread1", MULTI, SrcRef::Stock, thread(R_M8, None, ThreadHand::Right, true));
+    history.execute(&world, op.expect("create thread"));
+    regen_paired(&world, &mut history, "Drill1");
+    generate(&world, &mut history)
+}
+
+#[test]
+fn a_thread_mill_in_a_tap_drilled_lying_bar_generates() {
+    let msg = lying_bar_thread(tap_drill_for(R_M8), DRILL_FLOOR);
+    assert_eq!(msg, "", "the drilled lying bar generates the thread mill: {msg}");
+}
+
+#[test]
+fn a_shallow_drill_in_a_lying_bar_is_still_refused() {
+    // The guard closes the wrong read only: a drill whose point stays
+    // above the mill's lowest point (z 8) is still refused, and never by
+    // the uncut bar top.
+    let msg = lying_bar_thread(tap_drill_for(R_M8), FLOOR + 1.0);
+    assert!(!msg.is_empty(), "the shallow drill is refused, got: {msg}");
+    assert!(!msg.contains("20.000"), "the uncut bar top is not the reason: {msg}");
+}
+
+#[test]
+fn a_tap_after_a_shallow_drill_in_a_lying_bar_is_refused() {
+    let (world, mut history) = lying_bar_drilled(tap_drill_for(R_M8), FLOOR + 1.0);
+    let tap = camcraft_app::tools::Tool { diameter: 8.0, shank_d: 8.0, pitch: 1.25, flute_len: 25.0, ..catalog_tool("TAP-M6") };
+    history.execute(&world, camcraft_app::commands::AddTool::new(&world, "TAP-M8", tap).expect("tap"));
+    let mut p = drill(4.0, FLOOR);
+    if let camcraft_app::operation::OpParams::Drill { cycle, .. } = &mut p { *cycle = camcraft_app::drilling::CycleChoice::Tap; }
+    history.execute(&world, CreateOperation::new(&world, "Tap1", "TAP-M8", SrcRef::Stock, p).expect("tap op"));
+    regen_paired(&world, &mut history, "Drill1");
+    let msg = GenerateOperation::new(&world, "Tap1").err().expect("shallow drill refuses tap").to_string();
+    assert!(msg.contains("not drilled yet") && msg.contains("above the tap's lowest point") && !msg.contains("20.000"), "{msg}");
+}

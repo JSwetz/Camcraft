@@ -31,7 +31,7 @@ use super::chord_clear::chord_clears_on_lattice;
 pub(super) enum Cert<'a> {
     Region(&'a Region),
     /// Cutter-center disk of a Circular vault band or the authored rim.
-    RingDisk { center: Point2, radius: f64, tess: &'a Region },
+    RingDisk { center: Point2, radius: f64, stepdown: f64, tess: &'a Region },
     Stadium { a: Point2, b: Point2, h: f64, tess: &'a Region },
     /// Centreline of a slot the tool fills (#7114). A chord is legal
     /// only on `a -> b`. There is no area, so an orbit cannot stand.

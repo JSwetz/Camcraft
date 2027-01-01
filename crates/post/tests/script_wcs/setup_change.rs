@@ -10,6 +10,8 @@
 mod tool_change_retract; // #4341: Z up before a later tool change's G49
 #[path = "setup_change/retract_before_g49.rs"]
 mod retract_before_g49; // #4372: the same for Haas; Tormach and LinuxCNC not affected
+#[path = "setup_change/lift_name_stop.rs"]
+mod lift_name_stop; // #9835: each mill post lifts, names and stops, or refuses
 
 use camcraft_post::cl::{MoveKind, PathBuilder};
 use camcraft_post::geometry::Point3;

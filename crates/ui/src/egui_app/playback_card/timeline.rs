@@ -9,7 +9,7 @@
 //! The playhead is immediate-mode view state (AGENTS.md), never a command.
 //! Provenance: our own timeline control; nothing from vendor material.
 
-use egui::{Align2, FontId, Rect, Sense, Stroke, Ui, WidgetInfo, pos2};
+use egui::{FontId, Rect, Sense, Stroke, Ui, WidgetInfo, pos2};
 
 use camcraft_app::sim::{OpStarts, Script};
 
@@ -225,8 +225,12 @@ pub(crate) fn draw(ui: &mut Ui, rows: Rows<'_>, sim: &mut Sim, sc: &Script, star
             ui.ctx().accesskit_node_builder(name.id, |b| b.set_description(tip.as_str()));
             let ink = if here || name.hovered() { pal.text } else { pal.text_dim };
             if cell.width() > 0.0 {
-                let clip = cell.intersect(ui.clip_rect());
-                ui.painter().with_clip_rect(clip).text(pos2(track.left(), cell.center().y), Align2::LEFT_CENTER, span.name, font.clone(), ink);
+                // A name ends with "…" before the next one starts.
+                let mut job = egui::text::LayoutJob::simple_singleline(span.name.to_owned(), font.clone(), ink);
+                job.wrap = egui::text::TextWrapping::truncate_at_width((cell.width() - 2.0 * gap).max(0.0));
+                let words = ui.painter().layout_job(job);
+                let at = pos2(track.left(), cell.center().y - words.size().y / 2.0);
+                ui.painter().with_clip_rect(cell.intersect(ui.clip_rect())).galley(at, words, ink);
             }
             let name = name.on_hover_ui(|ui| hover::tip_lines(ui, &[&tip, &hover::time_line(&span)]));
             if name.clicked() && !held {

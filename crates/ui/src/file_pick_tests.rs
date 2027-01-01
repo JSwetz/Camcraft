@@ -201,7 +201,7 @@ fn a_chooser_asked_for_by_a_click_opens_inside_that_click() {
     // Inside the click: the whole queue runs now, in order.
     assert!(state.run_click_actions(true));
     assert!(state.pending.is_empty());
-    assert_eq!(state.status, "new document");
+    assert!(state.status.starts_with("new document"), "{}", state.status);
     assert!(!state.picker_in_click, "the flag lives only while the click's queue runs");
 
 }

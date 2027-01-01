@@ -110,6 +110,25 @@ fn a_self_centering_vise_closes_on_the_milled_sides() {
 }
 
 #[test]
+fn parallels_in_a_self_centering_vise_carry_the_milled_part() {
+    let (world, mut h) = job(true, Some(AlignPreset::FlipX));
+    let mut p = vise::size("80 mm self-centering").expect("size").params(53.72);
+    p.jaw_height = 25.0;
+    let cmd = InsertVise::new(&world, &p, Some("Setup2"), VisePlacement::FitStock).expect("fits");
+    let vise = cmd.name().to_owned();
+    h.execute(&world, cmd);
+    let par = Accessory::default_of("parallels").expect("parallels");
+    let place = AccessoryPlacement::UnderStockInVise { vise: vise.clone(), above: 8.0 };
+    let cmd = InsertAccessory::new(&world, &par, Some("Setup2"), place).expect("fits");
+    let rails = cmd.name().to_owned();
+    h.execute(&world, cmd);
+    // 27 mm of stock, its top 8 over the 25 mm jaws: 6 mm parallels, in the middle.
+    assert!(near(pose(&world, &vise).z, -6.0) && near(pose(&world, &rails).z, -6.0), "{:?}", pose(&world, &rails));
+    assert!(near(pose(&world, &rails).y, 0.0) && near(opening(&world, &vise), 48.0), "{:?}", pose(&world, &rails));
+    assert!(seat_check::findings(&world).is_empty(), "{:?}", seat_check::findings(&world));
+}
+
+#[test]
 fn a_chuck_closes_at_the_faced_side_of_a_bar() {
     let (world, mut h) = bare(
         Some(cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 27.0))),

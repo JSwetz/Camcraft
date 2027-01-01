@@ -5566,3 +5566,11 @@ Rapid -45020 108690 32000
 ; warning: ShankHit { at: 5510, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5514, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5515, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5482, part: false, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5483, part: false, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5488, part: false, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5489, part: false, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5490, part: false, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5511, part: false, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5512, part: false, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5513, part: false, point: None, short_mm: 0.0 }

@@ -39,10 +39,51 @@ pub(crate) const ANCHOR_ASK: Ask = Ask { kinds: PickKinds { points: true, centre
 /// Anchor-marker hit radius, logical px.
 const MARKER_PX: f32 = 12.0;
 
-/// A viewport click the WCS page takes; `false` leaves it to the pick
-/// mode. A circle pick takes every click while armed; anchor markers
-/// only a click ON a marker (beside one, the viewport picks normally).
+/// A viewport click the WCS page takes; `false` leaves it to the pick mode. It
+/// is the first question of each click (`interact::pick_at`), so a pick that
+/// lost its page ends here at the latest.
 pub(crate) fn take_click(state: &mut State, p: [f32; 2]) -> bool {
+    crate::pick_home::end_left(state);
+    let from = state.pending.len();
+    let took = click(state, p);
+    // The commands before it in the queue can change the setup or the document.
+    let place: Vec<CommandKind> = state.pending.drain(from..).collect();
+    let on = zero_of(state);
+    state.pending.extend(place.into_iter().map(|place| CommandKind::PickedZero { on: on.clone(), place: Box::new(place) }));
+    took
+}
+
+/// The document and the setup whose work zero a click places.
+pub(crate) type ZeroOf = (String, Option<String>);
+
+fn zero_of(state: &State) -> ZeroOf {
+    (state.document_key(), camcraft_app::setup::active(&state.world))
+}
+
+impl CommandKind {
+    /// A click of the Origin page as the command that it places.
+    #[cfg(test)]
+    pub(crate) fn placed(&self) -> &Self {
+        if let CommandKind::PickedZero { place, .. } = self { place } else { self }
+    }
+}
+
+impl State {
+    /// Place the work zero of a click, if the document and the setup are still
+    /// those of the click.
+    pub(crate) fn place_picked_zero(&mut self, on: &ZeroOf, place: CommandKind) {
+        if *on == zero_of(self) {
+            // #8281: the drain watches its whole batch; `run` would watch again.
+            self.run_queued(place);
+        } else {
+            *self.status = "The work zero did not move: another setup or project is active now. Pick it again.".into();
+        }
+    }
+}
+
+/// A circle pick takes every click while armed; anchor markers only a click ON a
+/// marker (beside one, the viewport picks normally).
+fn click(state: &mut State, p: [f32; 2]) -> bool {
     if state.wcs_ui.pick_circle {
         circle_click(state, p);
         return true;

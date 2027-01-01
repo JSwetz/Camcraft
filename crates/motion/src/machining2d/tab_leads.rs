@@ -15,6 +15,11 @@ use super::tab_bridge::{KeepCut, SLACK, ride_leads};
 pub const TAB_LEAD_OUT: &str = "tabs: the tabbed levels have no lead-out - it starts beside a tab, where the levels above left the stock at its full height; the tool lifts off the wall there";
 pub const TAB_LEAD_IN: &str = "tabs: the tabbed levels have no lead-in - it stands where the levels above left the stock at its full height; the tool goes down on the ring that they cut";
 
+/// The note of a piece beside a "Do not touch" item when no level of its ring
+/// is whole (#8600): nothing above it left stock, so the two reasons above are
+/// not the reason.
+pub const TAB_LEAD_BESIDE: &str = "tabs: a cut that a 'Do not touch' item trims has no lead-in and no lead-out - the tab fit did not measure a lead there; the tool goes down and lifts on the wall";
+
 /// #8369: the last lead-in that each ring really cut: its level, its start
 /// on the ring and its entry point. A lead cuts one stepdown only where the
 /// level above cut it too. The whole levels leave the ring at its seam and a

@@ -80,7 +80,9 @@ impl BlockMax {
                 }
             }
         }
-        top.is_finite().then_some(top)
+        // Air under the whole disc is a reading too (#9342): `prior_surface`
+        // gives `NEG_INFINITY` there. NaN and `INFINITY` give no bound.
+        (top < f64::INFINITY).then_some(top)
     }
 }
 
@@ -148,5 +150,26 @@ mod tests {
         // Far from it, both read as before.
         let far = Point2::new(-15.0, -5.0);
         assert!(prior_surface(&dex, far, 1.6).is_some() && b.bound(&dex, far, 1.6).is_some());
+    }
+
+    /// #9342: a grid of air with one standing column. Over the air the bound
+    /// is the reading itself, and a column that is not a number still gives none.
+    #[test]
+    fn air_under_the_whole_disc_is_a_bound() {
+        let d = rough();
+        let Some(k) = d.col(Point2::new(4.0, 3.0)) else { panic!("on the grid") };
+        let mut tops = vec![f64::NEG_INFINITY; d.nx * d.ny];
+        let read = |tops: &[f64], q: Point2, r: f64| {
+            let grid = d.with_tops(tops);
+            let dex = Columns::of_grid(&grid);
+            let Some(b) = BlockMax::new(&dex) else { panic!("a grid has blocks") };
+            (b.bound(&dex, q, r), prior_surface(&dex, q, r))
+        };
+        let (air, near) = (Point2::new(-12.0, -4.0), Point2::new(6.0, 3.0));
+        for (z, there) in [(12.0, Some(12.0)), (f64::NAN, None), (f64::INFINITY, None)] {
+            tops[k] = z;
+            assert_eq!(read(&tops, air, 5.0), (Some(f64::NEG_INFINITY), Some(f64::NEG_INFINITY)), "air, the column at {z}");
+            assert_eq!(read(&tops, near, 3.0).0, there, "over the column at {z}");
+        }
     }
 }

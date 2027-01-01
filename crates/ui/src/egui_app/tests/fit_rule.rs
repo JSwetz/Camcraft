@@ -79,6 +79,14 @@ pub(super) fn assert_reachable<S>(h: &mut Harness<'_, S>, who: &str, room: egui:
     }
 }
 
+/// Scroll to the widget named `label` and click it.
+pub(super) fn scroll_and_click(h: &mut Harness<'static, ShellUi>, label: &str) {
+    h.get_by_label(label).scroll_to_me();
+    h.run();
+    h.get_by_label(label).click();
+    h.run();
+}
+
 /// [`assert_reachable`] for one name of one role and copy.
 pub(super) fn assert_reachable_as<S>(h: &mut Harness<'_, S>, who: &str, room: egui::Rect, role: Role, copy: Which, label: &str) {
     reach(h, who, room, label, Some(role), copy);

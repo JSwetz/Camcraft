@@ -58,6 +58,17 @@ fn the_document_preview_refuses_a_stored_tool_name_with_a_line_break() {
     assert_refusal(&why);
 }
 
+/// #5859: the refusal is the `Err` of the preview, as each refusal of the
+/// document, not an error of the script.
+#[test]
+fn a_stored_line_break_is_a_refusal_of_the_document_and_not_a_script_error() {
+    let world = document_with_a_line_break_name();
+    let (_, cps) = posting::script_source(&world).expect("the built-in always resolves");
+    let req = PreviewRequest { cps: &cps, path: None, sample: None, machine: None, options: None };
+    let why = camcraft_app::post_preview::preview(&world, req).expect_err("the document is refused before the script runs");
+    assert_refusal(&why);
+}
+
 #[test]
 fn the_single_file_post_refuses_a_stored_tool_name_with_a_line_break() {
     let world = document_with_a_line_break_name();

@@ -187,8 +187,20 @@ impl Nest {
         }
     }
 
+    /// The shape of the pocket as it is cut: grown by the clearance. `None`
+    /// when it cannot be grown.
+    pub(crate) fn cut(&self) -> Option<NestShape> {
+        Some(match &self.shape {
+            NestShape::Circle { diameter, centre } => NestShape::Circle { diameter: diameter + 2.0 * self.clearance, centre: *centre },
+            NestShape::Outline { .. } => {
+                let region = self.region("Soft jaw").ok()?;
+                NestShape::Outline { loops: region.loops().iter().map(|l| l.points().iter().map(|p| [p.x, p.y]).collect()).collect() }
+            }
+        })
+    }
+
     /// The jaw's top less the nest: what stands from the nest floor up.
-    fn top(&self, what: &str, width: f64, thickness: f64) -> Result<Region, String> {
+    pub(crate) fn top(&self, what: &str, width: f64, thickness: f64) -> Result<Region, String> {
         let bad = |e| format!("{what} nest: {e}");
         let hw = 0.5 * width;
         let corners = [(-hw, 0.0), (hw, 0.0), (hw, thickness), (-hw, thickness)];

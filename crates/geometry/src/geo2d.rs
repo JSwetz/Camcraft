@@ -32,6 +32,8 @@ mod union_all;
 // #2771: the loop type, and the display triangulation (hole bridge, ear clipper).
 mod ear_clip;
 mod ring;
+#[cfg(test)]
+mod ring_tests;
 
 pub use arc::{MAX_ARC_CHORDS, arc_points};
 pub use clip_line::RingClip;
@@ -45,7 +47,7 @@ use clipper2_rust::{
     difference_64, union_64, union_subjects_64,
 };
 
-/// Millimeters to Clipper units and back: 1e6, so a unit is a micron.
+/// Millimeters to Clipper units and back: 1e6, so a unit is a nanometre.
 pub const SCALE: f64 = 1e6;
 
 /// Coordinate magnitude guard: |mm| must stay far below i64::MAX / SCALE
@@ -200,7 +202,7 @@ impl Region {
                         .iter()
                         .enumerate()
                         .filter(|(j, o)| {
-                            *j != i && l.points().iter().all(|p| o.contains_xy(*p))
+                            *j != i && o.holds_all(l.points())
                         })
                         .count();
                     if (depth % 2 == 0) == l.is_ccw() {

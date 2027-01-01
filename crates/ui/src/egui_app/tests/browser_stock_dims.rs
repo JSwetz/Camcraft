@@ -1,4 +1,4 @@
-//! #7018: the Browser's Stock row reads the stock size (fitted or set) in
+//! #7018: the tip of a setup in the Browser reads the stock size (fitted or set) in
 //! the document's units, and keeps "not set" for no stock.
 //! Gate map: covers ui::egui_app::browser_stock_dims, browser_tree stock row.
 //! Provenance: our own tests; no vendor material.
@@ -18,9 +18,11 @@ fn part() -> State {
     st
 }
 
+/// The stock line of the first setup's facts.
 fn stock_suffix(st: &State) -> String {
-    let (rows, _) = panes::browser_rows(st);
-    rows.iter().find(|r| r.label == "Stock").map(|r| r.suffix.clone()).expect("a Stock row")
+    let (rows, leaves) = panes::browser_rows(st);
+    let tip = crate::egui_app::browser_kit::row_tip(&rows[0], &leaves[0]);
+    tip.lines().find_map(|l| l.strip_prefix("Stock: ").map(str::to_owned)).expect("a stock line")
 }
 
 fn fit(st: &mut State, margin: f64) {
@@ -66,15 +68,12 @@ fn a_still_frame_builds_the_text_once() {
     assert!(st.stock_dims.builds.get() > built, "a changed stock builds the text again");
 }
 
+/// With a missing machine the tip says that first; the size is still there.
 #[test]
-fn the_stock_row_tip_holds_the_full_size() {
-    let tip = |st: &State| {
-        let (rows, leaves) = panes::browser_rows(st);
-        let i = rows.iter().position(|r| r.label == "Stock").expect("a Stock row");
-        crate::egui_app::browser_kit::row_tip(&rows[i], &leaves[i])
-    };
+fn the_size_stands_beside_the_missing_machine() {
     let mut st = part();
-    assert!(tip(&st).ends_with("not set"), "no stock: the tip says so");
     fit(&mut st, 2.0);
-    assert!(tip(&st).contains("154 × 23 × 70.5 mm"), "a cut row can be read whole on hover: {}", tip(&st));
+    let (rows, leaves) = panes::browser_rows(&st);
+    let tip = crate::egui_app::browser_kit::row_tip(&rows[0], &leaves[0]);
+    assert!(tip.starts_with("No machine - see Issues\n") && tip.contains("154 × 23 × 70.5 mm"), "{tip}");
 }

@@ -2,7 +2,8 @@
 //! closed chains bound the region (the counter of the "O" is a hole), the
 //! V-bit carves it, the mark law and the program sim judge it, and it posts.
 //! A top under the stock top is a gouge that holds the post. Open chains
-//! and picked chains are refused by name.
+//! and picked chains are refused by name. An outline that import lost at a
+//! branch is refused by the carve and by the line marks (#9556).
 //! Provenance: original fixtures over CamCraft's generated sample font and
 //! its own DXF group codes; no vendor material consulted.
 
@@ -15,7 +16,7 @@ use camcraft_app::commands::{
     AddTool, CreateOperation, CreateSetup, GenerateOperation, History, InsertOutlineText, OutlineTextOptions, SetStock,
 };
 use camcraft_app::geometry::Point3;
-use camcraft_app::operation::{GeoSel, FeatureSel, Height, HeightReference, OpParams, SrcRef};
+use camcraft_app::operation::{GeoSel, FeatureSel, Height, HeightReference, OpParams, OpType, SrcRef};
 use camcraft_app::schema::{Location, Toolpath};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
@@ -180,6 +181,33 @@ fn an_open_chain_of_the_profile_is_refused_by_name() {
     add_vbit(&world, &mut h);
     let why = generate(&world, &mut h, SrcRef::Entity(PROFILE.into()), carve(1.0)).expect_err("an open chain is no region");
     assert!(why.contains("open chain"), "{why}");
+}
+
+/// A 40 x 20 rectangle with a stray line on one corner, and a circle inside.
+const BRANCHED: &str = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
+    0\nLINE\n8\ncut\n10\n0\n20\n0\n11\n40\n21\n0\n\
+    0\nLINE\n8\ncut\n10\n40\n20\n0\n11\n40\n21\n20\n\
+    0\nLINE\n8\ncut\n10\n40\n20\n20\n11\n0\n21\n20\n\
+    0\nLINE\n8\ncut\n10\n0\n20\n20\n11\n0\n21\n0\n\
+    0\nLINE\n8\ncut\n10\n40\n20\n20\n11\n50\n21\n30\n\
+    0\nCIRCLE\n8\ncut\n10\n20\n20\n10\n40\n4\n\
+    0\nENDSEC\n0\nEOF\n";
+
+#[test]
+fn an_outline_lost_at_a_branch_is_refused_by_the_carve_and_the_marks() {
+    // #9556: import keeps the circle and loses the outline. None of the three may cut the circle alone.
+    let (world, mut h) = drawing_job(super::TOP, BRANCHED);
+    let (_, profile) = sketch::find(&world, PROFILE).expect("profile");
+    assert_eq!(profile.data.chains().closed.len(), 1, "only the circle is left");
+    add_vbit(&world, &mut h);
+    let why = generate(&world, &mut h, SrcRef::Entity(PROFILE.into()), carve(1.0)).expect_err("a lost outline is not carved");
+    assert!(why.contains("unusable geometry on layer 'cut'"), "{why}");
+    for kind in [OpType::Trace, OpType::Engrave] {
+        let (world, mut h) = drawing_job(super::TOP, BRANCHED);
+        super::add_op(&world, &mut h, SrcRef::Entity(PROFILE.into()), super::params(kind, true, 0.5, 0.5));
+        let Err(why) = GenerateOperation::new(&world, super::OP) else { panic!("{kind:?} marked a drawing that lost its outline") };
+        assert!(why.to_string().contains("unusable geometry on layer 'cut'"), "{kind:?}: {why}");
+    }
 }
 
 #[test]

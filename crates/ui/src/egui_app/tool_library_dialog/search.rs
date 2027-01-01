@@ -8,6 +8,8 @@
 //!   shank diameter within [`TOLERANCE_MM`] (in the document's unit), the
 //!   tool number when it is a whole number, and the text when it has four
 //!   or more characters (a numeric part number).
+//! - A unit word after a number belongs to it: "8 mm end mill" is "8mm end
+//!   mill" ([`terms`]).
 //! - "T5" matches the tool number 5 (or the text "t5").
 //!
 //! The caller lowers the row's text once, when it builds the row, so a
@@ -82,13 +84,26 @@ fn number(term: &str) -> Option<f64> {
     t.replace(',', ".").parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0)
 }
 
+/// The words of a query, lowered; a unit word that follows a bare number is
+/// part of that number ("8 mm" is "8mm").
+#[must_use]
+pub(crate) fn terms(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for word in text.split_whitespace().map(str::to_lowercase) {
+        match out.last_mut() {
+            Some(last) if matches!(word.as_str(), "mm" | "in" | "\"") && last.ends_with(|c: char| c.is_ascii_digit()) && number(last).is_some() => last.push_str(&word),
+            _ => out.push(word),
+        }
+    }
+    out
+}
+
 impl Query {
     /// Parse the box's text.
     #[must_use]
     pub(crate) fn parse(text: &str) -> Self {
-        let terms = text
-            .split_whitespace()
-            .map(str::to_lowercase)
+        let terms = terms(text)
+            .into_iter()
             .map(|t| {
                 if let Some(v) = number(&t) {
                     return Term::Number(v, t);
@@ -149,6 +164,19 @@ mod tests {
         assert!(q.matches(&facts(&ball, &[6.0, 6.0], Some(3)), Unit::Millimeters));
         assert!(!q.matches(&facts(&mill, &[6.0, 6.0], Some(1)), Unit::Millimeters), "the end mill is not a ball");
         assert!(!q.matches(&facts(&ball, &[8.0, 8.0], None), Unit::Millimeters), "an 8 mm ball is not 6");
+    }
+
+    #[test]
+    fn a_unit_word_belongs_to_the_number_before_it() {
+        let mill = haystack(["EM-0800-4FL", "end mill", "Flat end mills"]);
+        let row = facts(&mill, &[8.0, 10.0], None);
+        for text in ["8 mm end mill", "Ø8 MM", "end mill 8 mm", "8mm end mill"] {
+            assert!(Query::parse(text).matches(&row, Unit::Millimeters), "{text}");
+        }
+        assert!(!Query::parse("6 mm end mill").matches(&row, Unit::Millimeters));
+        assert_eq!(terms("mm 8 ball in"), ["mm", "8", "ball", "in"], "a unit word alone stays a word");
+        assert_eq!(terms("8 in end mill"), ["8in", "end", "mill"], "inch is a unit word too");
+        assert_eq!(terms("BT40 mm"), ["bt40", "mm"], "a code that ends in a digit is not a number");
     }
 
     #[test]

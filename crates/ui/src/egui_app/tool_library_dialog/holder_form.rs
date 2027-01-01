@@ -26,13 +26,12 @@ use egui::{RichText, Ui, Vec2};
 
 use camcraft_app::component::{ADAPTIVE_PORT, ToolComponent};
 use camcraft_app::component_geometry::ComponentGeometry;
-use camcraft_app::holder_library::{ER_SIZES, HolderEntry, HolderShape, ShapeClamp, tapers};
+use camcraft_app::holder_library::{DRILL_CHUCK, DRILL_CHUCK_SIZES, ER_SIZES, HolderEntry, HolderShape, ShapeClamp, tapers};
 
 use super::component_edit::{changed, close, current, open};
 use crate::egui_app::layout::{CTRL_W, field_width, kit_choice, name_by_row, prop_row, text_row};
 use crate::state::{ComponentAction, ComponentDraft, ErrorScope, State};
 
-pub(in crate::egui_app) mod rail;
 pub(crate) mod outline;
 
 /// The field labels (their AccessKit names).
@@ -50,14 +49,10 @@ pub(crate) const BODY: &str = "Body diameter";
 pub(crate) const NOSE: &str = "Nose diameter";
 pub(crate) const EDIT_OUTLINE: &str = "Edit outline…";
 pub(crate) const IMPORT_STEP: &str = "Import model (STEP)…";
-/// Why the outline buttons wait (#4390): a field draft and an outline
-/// edit never mix.
-pub(crate) const OUTLINE_DIRTY: &str = "Apply the changes or use Cancel to discard them before editing the outline.";
-/// The state word of an unapplied holder draft (#6300); Apply or Cancel is
-/// the way on.
+/// Why the outline buttons wait (#4390): a field draft and an outline edit never mix.
+pub(crate) const OUTLINE_DIRTY: &str = "Apply or Revert the changes before editing the outline.";
+/// The word of an unapplied holder draft (#6300): Apply or Revert is the way on.
 pub(crate) const SWITCH_DIRTY: &str = "Unapplied changes";
-const FIELDS_W: f32 = 380.0;
-const DRAWING_MIN_W: f32 = 200.0;
 const WELDON: &str = "Weldon side lock";
 const SHRINK: &str = "shrink fit";
 
@@ -97,6 +92,7 @@ fn check(shape: &HolderShape) -> Checked {
 /// The clamp as words.
 fn clamp_text(c: ShapeClamp) -> String {
     match c {
+        ShapeClamp::DrillChuck { .. } => DRILL_CHUCK.to_owned(),
         ShapeClamp::Er(er) => format!("{} collet", er.name),
         ShapeClamp::Weldon => WELDON.to_owned(),
         ShapeClamp::Shrink => SHRINK.to_owned(),
@@ -188,48 +184,54 @@ fn number(ui: &mut Ui, label: &str, v: &mut f64, enabled: bool, why: &str) -> bo
     })
 }
 
-pub(super) fn draw(ui: &mut Ui, state: &mut State) {
-    let Some((mut d, row, _, users)) = current(state) else {
+/// What the two sides of the page share.
+struct Page<'a> {
+    state: &'a mut State,
+    d: ComponentDraft,
+    s: HolderShape,
+    checked: Checked,
+}
+
+/// The form over the whole window, as an open tool (`whole`). Gives whether the
+/// way back was clicked.
+pub(super) fn page(ui: &mut Ui, state: &mut State) -> bool {
+    let Some((d, row, _, users)) = current(state) else {
         // Deleted (or undone) under the form: back to the list.
         close(state);
-        return;
+        return false;
     };
-    let Some(mut s) = d.shape else {
+    let Some(s) = d.shape else {
         // #4390: the row is no form shape any more (an outline edit): the
         // component editor shows it from the next frame.
-        return;
+        return false;
     };
+    let about = format!("In project · {} · used by {}", s.taper.name, super::holder_view::count(users.len()));
+    let back = super::whole::head(ui, &d.name, &about, |_| {});
     let mut open_tool = None;
     let clean = d == crate::state::draft_of(&row);
-    if !clean {
-        ui.weak(SWITCH_DIRTY);
-    }
-    super::super::issues_card::tool_library_reasons::refusal_word(ui, state);
-    let h = ui.available_height().min(ui.ctx().viewport_rect().height() * 0.7 - 140.0).max(200.0);
-    let rail_width = super::rail_w(ui.available_width());
-    let checked = check(&s);
-    let largest_d = largest(&s);
-    let picked = ui.horizontal_top(|ui| {
-        let picked = ui
-            .vertical(|ui| {
-                ui.set_width(rail_width);
-                rail::draw(ui, state, &d.id, h)
-            })
-            .inner;
-        ui.separator();
-        let fields_width = (ui.available_width() - DRAWING_MIN_W - 24.0).clamp(280.0, FIELDS_W);
-        ui.vertical(|ui| {
-            ui.set_width(fields_width);
-            egui::ScrollArea::vertical().id_salt("tool_library_holder_form").max_height(h).show(ui, |ui| {
+    let salt = format!("holder {}", d.id);
+    let mut page = Page { state, checked: check(&s), d, s };
+    solidcraft_ui_kit::scope(ui, |ui| {
+        super::whole::sides(
+            ui,
+            (&salt, false),
+            &mut page,
+            |ui, p| {
+                super::window::host_style(ui);
                 crate::egui_app::layout::keep_scroll_gutter(ui, 120.0);
-                if !outline::draw(ui, state, &row) {
-                    fields(ui, &mut d.name, &mut s, largest_d);
+                if !clean {
+                    ui.weak(SWITCH_DIRTY);
+                }
+                super::super::issues_card::tool_library_reasons::refusal_word(ui, p.state);
+                let largest_d = largest(&p.s);
+                if !outline::draw(ui, p.state, &row) {
+                    fields(ui, &mut p.d.name, &mut p.s, largest_d);
                     // The whole-draft check is the word's hover text (#6300).
-                    if let Err(why) = &checked {
-                        state.post_tool_reason(true, "holder-form", format!("holder not applied: {why}"));
-                        super::super::issues_card::tool_library_reasons::word(ui, state, true, super::super::issues_card::tool_library_reasons::DRAFT_REFUSED);
+                    if let Err(why) = &p.checked {
+                        p.state.post_tool_reason(true, "holder-form", format!("holder not applied: {why}"));
+                        super::super::issues_card::tool_library_reasons::word(ui, p.state, true, super::super::issues_card::tool_library_reasons::DRAFT_REFUSED);
                     }
-                    outline_buttons(ui, state, &row, clean);
+                    outline_buttons(ui, p.state, &row, clean);
                 }
                 ui.add_space(6.0);
                 ui.label(RichText::new(format!("USED BY {}", super::holder_view::count(users.len()).to_uppercase())).small().weak());
@@ -241,48 +243,57 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
                         open_tool = Some(name.clone());
                     }
                 }
-            });
-        });
-        ui.separator();
-        ui.vertical(|ui| {
-            ui.weak("to scale · mm");
-            let size = Vec2::new(ui.available_width().max(DRAWING_MIN_W), (h - 24.0).max(180.0));
-            match &checked {
-                Ok((entry, _)) => super::holder_drawing::outline(ui, entry, s.clamps(), size, camcraft_app::units::Unit::Millimeters, true),
-                Err(_) => {
-                    ui.weak("The drawing shows when the values describe a holder.");
+            },
+            |ui, p, size| {
+                super::window::host_style(ui);
+                let top = ui.cursor().top();
+                ui.weak("to scale · mm");
+                let size = Vec2::new(size.x, (size.y - (ui.cursor().top() - top)).max(180.0));
+                match &p.checked {
+                    Ok((entry, _)) => super::holder_drawing::outline(ui, entry, p.s.clamps(), size, camcraft_app::units::Unit::Millimeters, true),
+                    Err(_) => {
+                        ui.weak("The drawing shows when the values describe a holder.");
+                    }
                 }
-            }
-        });
-        picked
-    })
-    .inner;
+            },
+        );
+    });
+    let Page { mut d, s, .. } = page;
     d.shape = Some(s);
     if let Some(v) = state.tool_library.as_mut() {
         v.component_edit = Some(d);
     }
-    // Store field edits before checking the draft, including edits made
-    // in the same frame as the pick. Apply or the existing Cancel is explicit.
-    if (picked.is_some() || open_tool.is_some()) && changed(state) {
-        return;
+    // The draft with the edits of this frame stays: Apply or Revert first.
+    if let Some(name) = open_tool
+        && !changed(state)
+    {
+        close(state);
+        crate::egui_app::tool_library_dialog::leave::open_tool(state, &name);
     }
-    match picked {
-        Some(rail::Pick::User(id)) => {
-            state.open_holder_in_library(None);
-            open(state, &id);
-        }
-        Some(rail::Pick::BuiltIn(name)) => {
-            close(state);
-            state.open_holder_in_library(Some(&name));
-        }
-        None => {
-            if let Some(name) = open_tool {
-                close(state);
-                // #8275: asks first while the editor holds drafts of another tool.
-                super::leave_prompt::open_tool(state, &name);
-            }
-        }
+    back
+}
+
+/// Drop the draft; the form stays on the holder as it is.
+pub(super) fn revert(state: &mut State) {
+    if let Some(id) = draft(state).map(|(d, _)| d.id.clone()) {
+        open(state, &id);
     }
+}
+
+/// Why Apply is shut, or `None`.
+pub(super) fn gate(state: &mut State) -> Option<String> {
+    refusal(state).or_else(|| (!changed(state)).then(|| "the draft does not differ from the holder".to_owned()))
+}
+
+/// The footer's left slot: Duplicate, and what Apply does.
+pub(super) fn actions(ui: &mut Ui, state: &mut State) {
+    let _s = crate::frame_cost::span(super::frame::FOOTER_SPAN);
+    let n = users(state).len();
+    if crate::egui_app::layout::button(ui, super::frame::DUPLICATE).on_hover_text("a new user holder, copied from this holder as it is applied (one undo step)").clicked() {
+        duplicate(state);
+    }
+    let words = if n > 0 { format!("Apply updates {}. It is one undo step.", super::holder_view::count(n)) } else { super::frame::HINT_USER_HOLDER.to_owned() };
+    solidcraft_ui_kit::text(ui, &words, solidcraft_ui_kit::Text::Note("holder-apply"));
 }
 
 /// Edit outline… and Import model (STEP)… (#4390), live on a clean draft.
@@ -313,28 +324,50 @@ fn fields(ui: &mut Ui, name: &mut String, s: &mut HolderShape, largest_d: Option
     section(ui, "TOOL SIDE");
     let mut clamp = s.clamp;
     prop_row(ui, CLAMP, |ui| {
-        let rows: Vec<_> = ER_SIZES.iter().map(|e| ShapeClamp::Er(*e)).chain([ShapeClamp::Weldon, ShapeClamp::Shrink]).map(|c| (c, clamp_text(c), None)).collect();
+        let jaws = match s.clamp {
+            ShapeClamp::DrillChuck { .. } => s.clamp,
+            _ => DRILL_CHUCK_SIZES[1].shape(s.taper).clamp,
+        };
+        let rows: Vec<_> = ER_SIZES.iter().map(|e| ShapeClamp::Er(*e))
+            .chain([jaws, ShapeClamp::Weldon, ShapeClamp::Shrink]).map(|c| (c, clamp_text(c), None)).collect();
         let r = kit_choice(ui, "holder_clamp", &mut clamp, &rows, CTRL_W);
         name_by_row(ui, r);
     });
     if clamp != s.clamp {
         set_clamp(s, clamp);
     }
+    if matches!(s.clamp, ShapeClamp::DrillChuck { .. }) {
+        prop_row(ui, "Chuck size", |ui| {
+            let rows = DRILL_CHUCK_SIZES.map(|size| {
+                (Some(size), format!("{}–{} mm", size.min_shank, size.max_shank), None)
+            });
+            let mut size = DRILL_CHUCK_SIZES.into_iter().find(|sz| sz.shape(s.taper) == *s);
+            let mut items = rows.to_vec();
+            if size.is_none() {
+                items.push((None, "Custom".to_owned(), None));
+            }
+            let r = kit_choice(ui, "holder_chuck_size", &mut size, &items, CTRL_W);
+            name_by_row(ui, r);
+            if let Some(size) = size {
+                *s = size.shape(s.taper);
+            }
+        });
+    }
     let bore = !matches!(s.clamp, ShapeClamp::Er(_));
     let (mut from, mut to) = s.clamps();
     let why = "an ER chuck clamps the collet range of its size";
     // A bore clamps one size: either field sets it.
     if number(ui, FROM, &mut from, bore, why) {
-        s.bore = from;
+        if let ShapeClamp::DrillChuck { min_shank, .. } = &mut s.clamp { *min_shank = from; } else { s.bore = from; }
     }
     if number(ui, TO, &mut to, bore, why) {
-        s.bore = to;
+        if let ShapeClamp::DrillChuck { max_shank, .. } = &mut s.clamp { *max_shank = to; } else { s.bore = to; }
     }
     section(ui, "SHAPE");
     number(ui, GAUGE, &mut s.gauge_len, true, "");
-    let shrink = s.clamp == ShapeClamp::Shrink;
-    number(ui, BODY, &mut s.largest_d, shrink, "an ER or Weldon body is as wide as its nose: edit the nose diameter");
-    if number(ui, NOSE, &mut s.nose_d, true, "") && !shrink {
+    let two = matches!(s.clamp, ShapeClamp::Shrink | ShapeClamp::DrillChuck { .. });
+    number(ui, BODY, &mut s.largest_d, two, "an ER or Weldon body is as wide as its nose: edit the nose diameter");
+    if number(ui, NOSE, &mut s.nose_d, true, "") && !two {
         s.largest_d = s.nose_d;
     }
     // The outline's widest section, as the drawing states it.
@@ -352,13 +385,10 @@ pub(crate) fn largest_text(d: f64) -> String {
 /// A new clamp keeps what still applies: a bore keeps its size (a new one
 /// takes the largest collet), a one-body clamp its nose.
 fn set_clamp(s: &mut HolderShape, clamp: ShapeClamp) {
-    if let ShapeClamp::Er(er) = s.clamp
-        && !matches!(clamp, ShapeClamp::Er(_))
-    {
-        s.bore = er.max_bore;
-    }
+    s.bore = if matches!(clamp, ShapeClamp::Er(_) | ShapeClamp::DrillChuck { .. }) { 0.0 } else { s.clamps().1 };
     s.clamp = clamp;
     match clamp {
+        ShapeClamp::DrillChuck { .. } => *s = DRILL_CHUCK_SIZES[1].shape(s.taper),
         ShapeClamp::Shrink => s.largest_d = s.largest_d.max(s.nose_d),
         ShapeClamp::Er(_) | ShapeClamp::Weldon => s.largest_d = s.nose_d,
     }

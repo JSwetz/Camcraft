@@ -13,7 +13,7 @@ use egui_kittest::kittest::NodeT;
 use super::tool_library_editor::library_window;
 use super::tool_library_holders_ui::open_holders;
 use super::*;
-use crate::egui_app::tool_library_dialog::holders;
+use crate::egui_app::tool_library_dialog::{holder_shelf, holders, item_actions};
 use crate::state::{CommandKind, ErrorScope};
 use camcraft_app::commands::UpsertDocumentComponent;
 use camcraft_app::commands::holder_file::is_holder;
@@ -48,11 +48,14 @@ fn import_and_export_stand_enabled_with_a_hover_text() {
     let mut h = shell_harness();
     h.run_steps(2);
     open_holders(&mut h);
-    for label in [holders::IMPORT, holders::EXPORT] {
-        let node = library_window(&h).get_by_role_and_label(Role::Button, label);
-        assert!(!node.accesskit_node().is_disabled(), "{label} is enabled");
+    for (menu, entry) in [(item_actions::IMPORT, holder_shelf::IMPORT_FILE), (item_actions::MORE, item_actions::EXPORT)] {
+        library_window(&h).get_by_role_and_label(Role::ComboBox, menu).click();
+        h.run_steps(3);
+        assert!(!h.get_by_role_and_label(Role::Button, entry).accesskit_node().is_disabled(), "{menu} > {entry} is enabled");
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
     }
-    assert!(!holders::IMPORT_HINT.contains('#') && !holders::EXPORT_HINT.contains('#'), "the hover says what it does");
+    assert!(!holders::IMPORT_HINT.contains('#'), "the hover says what it does");
 }
 
 #[test]

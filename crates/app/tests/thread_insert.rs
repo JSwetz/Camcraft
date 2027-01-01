@@ -65,6 +65,25 @@ fn a_declared_insert_bore_cuts_clean_to_the_sti_major() {
     assert_clean(&world);
 }
 
+/// #9142: the bore that the simulation credits ends where the default path
+/// ends: one pitch past the exit up to 4 starts, a quarter of the lead after.
+#[test]
+fn the_credited_bore_of_a_through_hole_ends_at_the_default_run() {
+    for (starts, run) in [(1, 0.5), (4, 0.5), (5, 0.625), (8, 1.0)] {
+        let mut p = sti(0.0, Some(M3));
+        let mut exit = f64::NAN;
+        if let OpParams::Thread { holes, passes, break_through, .. } = &mut p {
+            holes[0].through = true;
+            exit = holes[0].floor_z;
+            passes.starts = starts;
+            *break_through = None;
+        }
+        let bores = camcraft_app::operation::thread_op::insert_bores(&mill(), &p);
+        assert_eq!(bores.len(), 1, "{starts} starts");
+        assert!((bores[0].floor - (exit - run)).abs() < 1e-9, "{starts} starts: {} for the exit {exit}", bores[0].floor);
+    }
+}
+
 #[test]
 fn the_same_cut_without_the_declaration_convicts() {
     let (world, blocks) = run(NOMINAL, sti(0.0, None));

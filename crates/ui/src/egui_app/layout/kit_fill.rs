@@ -118,6 +118,21 @@ pub fn field_width(ui: &Ui, fallback: f32) -> f32 {
     w
 }
 
+/// A dropdown in a card fills the column as a field does. The kit's own margins
+/// set where it ends, so the row takes the end that was drawn.
+pub fn dropdown<R>(ui: &mut Ui, fallback: f32, add: impl FnOnce(&mut Ui, f32) -> R) -> R {
+    if !super::card::fills(ui) {
+        return add(ui, fallback);
+    }
+    let width = field_width(ui, fallback);
+    let r = add(ui, width);
+    if let Some(mut o) = OPEN.get() {
+        o.field_end = o.field_end.max(ui.min_rect().right());
+        OPEN.set(Some(o));
+    }
+    r
+}
+
 /// How many rows the book holds now (the leak pin, and the page walk:
 /// no page row has controls after a field).
 #[cfg(test)]

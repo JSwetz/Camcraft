@@ -6,9 +6,11 @@
 # we setup a build test post merge using local gh runner?"; a push to main
 # only carries merged, reviewed code, so no fork can run code on the runner).
 # One run per commit (#3184): each push has its own concurrency group, runs on
-# a free camcraft-post-merge runner and always finishes. Nothing waits behind
-# another run and nothing is cancelled, so a red run names exactly its own
-# commit. Runs can finish out of order: the report jobs run one at a time and
+# a free camcraft-post-merge runner and always finishes. No run cancels
+# another, so a red run names exactly its own commit. A job of an older run,
+# `verdict` too, can wait for a free runner behind the lanes of newer runs.
+# That delay is accepted (#6112, docs/decisions/6112-*.md): the result is late,
+# never lost. Runs can finish out of order: the report jobs run one at a time and
 # each one waits its turn (#8045), and the script goes by the order of the
 # commits, not of the reports (post-merge-report.sh).
 # A cut does not stop this gate (#5684): main keeps merging and testing while
@@ -59,8 +61,8 @@ env:
 permissions:
   contents: read
 
-# One group per commit (#3184): a push never waits behind, and never cancels,
-# the run of another commit. A dispatch gets the group of its ref.
+# One group per commit (#3184): in its group, a push never waits behind, and
+# never cancels, the run of another commit. A dispatch gets the group of its ref.
 concurrency:
   group: post-merge-${{ inputs.ref || github.sha }}
   cancel-in-progress: false
@@ -117,6 +119,15 @@ jobs:
           else
             echo "no step timings of an earlier run at $history: plan order"
           fi
+      - name: Own sccache server port
+        shell: bash
+        run: |
+          # #8546: each runner gets its own sccache server (the port is
+          # computed from the runner name), so the orphan cleanup of an ended
+          # job never ends the server a neighbour job on the same machine uses.
+          port=$(( 20000 + $(printf '%s' "${RUNNER_NAME:-unknown}" | cksum | cut -d' ' -f1) % 10000 ))
+          echo "SCCACHE_SERVER_PORT=$port" >> "$GITHUB_ENV"
+          echo "sccache server port $port for runner ${RUNNER_NAME:-unknown}"
       - name: Batch gate tier
         id: gate
         if: ${{ steps.yield.outputs.skip != 'true' }}
@@ -242,6 +253,15 @@ jobs:
         with:
           pattern: gate-logs-post-merge-${{ github.run_id }}-lane-*
           path: lanes
+      - name: Own sccache server port
+        shell: bash
+        run: |
+          # #8546: each runner gets its own sccache server (the port is
+          # computed from the runner name), so the orphan cleanup of an ended
+          # job never ends the server a neighbour job on the same machine uses.
+          port=$(( 20000 + $(printf '%s' "${RUNNER_NAME:-unknown}" | cksum | cut -d' ' -f1) % 10000 ))
+          echo "SCCACHE_SERVER_PORT=$port" >> "$GITHUB_ENV"
+          echo "sccache server port $port for runner ${RUNNER_NAME:-unknown}"
       - name: Lane verdict
         id: join
         shell: bash
@@ -312,6 +332,15 @@ jobs:
             fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
+      - name: Own sccache server port
+        shell: bash
+        run: |
+          # #8546: each runner gets its own sccache server (the port is
+          # computed from the runner name), so the orphan cleanup of an ended
+          # job never ends the server a neighbour job on the same machine uses.
+          port=$(( 20000 + $(printf '%s' "${RUNNER_NAME:-unknown}" | cksum | cut -d' ' -f1) % 10000 ))
+          echo "SCCACHE_SERVER_PORT=$port" >> "$GITHUB_ENV"
+          echo "sccache server port $port for runner ${RUNNER_NAME:-unknown}"
       - name: Install the wasm32 Rust target
         if: ${{ steps.decide.outputs.run == 'true' }}
         shell: bash

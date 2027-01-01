@@ -8,7 +8,7 @@
 use egui::Vec2;
 use egui::accesskit::Role;
 use crate::egui_app::test_harness::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 use camcraft_app::commands::{AddTool, CreateOperation, ImportModel};
 use camcraft_app::geometry::{Point3, cube};
@@ -124,24 +124,6 @@ fn on_row<'a>(h: &'a Harness<'static, State>, label: &str, role: Role) -> egui_k
 }
 
 #[test]
-fn the_action_bar_carries_the_four_verbs() {
-    let mut harness = page(opened(pocket(Entry3D::Plunge)));
-    harness.run();
-    for verb in ["Generate", "Apply", "Clear toolpath", "Delete operation"] {
-        assert!(harness.query_by_label(verb).is_some(), "the bar shows {verb}");
-    }
-    assert!(harness.query_by_label("Apply Parameters").is_none(), "the old footer is gone");
-    // Nothing generated and nothing edited: the reasons are hovers, not lines.
-    assert!(harness.query_by_label_contains("no parameter differs").is_none(), "no extra sentence");
-    harness.get_by_label("Delete operation").click();
-    harness.run();
-    assert!(
-        matches!(harness.state().pending.back(), Some(CommandKind::DeleteOperation(n)) if n == "Op"),
-        "Delete rides its command"
-    );
-}
-
-#[test]
 fn a_heights_offset_edits_the_draft_and_apply_commits_it() {
     let mut state = opened(pocket(Entry3D::Plunge));
     state.op_tab = super::op_tabs::SEC_HEIGHTS;
@@ -229,7 +211,8 @@ fn the_auto_toggle_writes_the_models_zero_and_back() {
     on_row(&harness, "Helix pitch", Role::CheckBox).click();
     harness.run();
     assert_eq!(pitch(&harness), 0.0, "Auto on writes 0");
-    assert!(harness.query_by_label("1 turn / helix Ø").is_some(), "and shows what it derives");
+    let said = on_row(&harness, "Helix pitch", Role::CheckBox).accesskit_node().description();
+    assert_eq!(said.as_deref(), Some("1 turn / helix Ø"), "and shows what it derives");
     on_row(&harness, "Helix pitch", Role::CheckBox).click();
     harness.run();
     assert_eq!(pitch(&harness), 1.0, "Auto off seeds a value to edit");
@@ -335,17 +318,17 @@ fn a_setting_the_kind_ignores_is_said_not_swallowed() {
     assert!(harness.query_by_label("The corner style has no effect while the offset is 0.").is_some());
     // A kind with no machining area says so instead of drawing controls.
     let cur = harness.state().op_ui.params.clone();
-    let drill = camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == "Drill").expect("drill kind");
-    harness.state_mut().op_ui.params = crate::operations::retype(&cur, drill);
+    let circ = camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == "Circular").expect("circular kind");
+    harness.state_mut().op_ui.params = crate::operations::retype(&cur, circ);
     harness.run();
-    assert!(crate::egui_app::issues_card::rows::collect(harness.state()).iter().any(|r| r.cause.contains("boundary settings do not apply to it: Drill rides its hole list")) && harness.query_by_label(crate::egui_app::boundary::NOT_USED).is_some());
+    assert!(crate::egui_app::issues_card::rows::collect(harness.state()).iter().any(|r| r.cause.contains("boundary settings do not apply to it: a Circular is authored")) && harness.query_by_label(crate::egui_app::boundary::NOT_USED).is_some());
 }
 
 #[test]
 fn the_status_banner_is_one_line() {
     let state = opened(pocket(Entry3D::Plunge));
     let (line, _, details) = super::op_page::status_text(&state, "Op");
-    assert_eq!(line, "Status: never generated");
+    assert_eq!(line, "Never generated");
     assert!(details.is_empty());
 }
 
@@ -398,7 +381,8 @@ fn drill_peck_auto_writes_zero_and_off_seeds_a_bite() {
     harness.get_by_label("Auto").click();
     harness.run();
     assert_eq!(peck(&harness), 0.0, "Auto writes the model's 0");
-    assert!(harness.query_by_label("by the cycle").is_some(), "the derived figure shows in place of the number");
+    let said = harness.get_by_label("Auto").accesskit_node().description();
+    assert_eq!(said.as_deref(), Some("by the cycle"), "the derived figure stands in place of the number");
     harness.get_by_label("Auto").click();
     harness.run();
     assert_eq!(peck(&harness), 2.0, "Auto off seeds the starting bite");

@@ -21,14 +21,30 @@ mod f0_carried_corner_rest;
 mod f0_carried_engine_agreement;
 #[path = "../carried_fixture_guards.rs"]
 mod f0_carried_fixture_guards;
+#[path = "../carried_fixture_mesh_error.rs"]
+mod f0_carried_fixture_mesh_error;
+#[path = "../carried_fixture_mesh_judged_post_files.rs"]
+mod f0_carried_fixture_mesh_judged_post_files;
+#[path = "../carried_fixture_mesh_judged_warning.rs"]
+mod f0_carried_fixture_mesh_judged_warning;
+#[path = "../carried_fixture_mesh_open_stock.rs"]
+mod f0_carried_fixture_mesh_open_stock;
 #[path = "../carried_fixture_shape.rs"]
 mod f0_carried_fixture_shape;
+#[path = "../carried_fixture_one_piece.rs"]
+mod f0_carried_fixture_one_piece;
+#[path = "../carried_fixture_open_clearance.rs"]
+mod f0_carried_fixture_open_clearance;
+#[path = "../carried_fixture_open_rib.rs"]
+mod f0_carried_fixture_open_rib;
 #[path = "../carried_fixture_side_contact.rs"]
 mod f0_carried_fixture_side_contact;
 #[path = "../carried_fixture_side_exact.rs"]
 mod f0_carried_fixture_side_exact;
 #[path = "../carried_fixtures_cache.rs"]
 mod f0_carried_fixtures_cache;
+#[path = "../carried_slot_9102.rs"]
+mod f0_carried_slot_9102;
 #[path = "../carried_stock_entry.rs"]
 mod f0_carried_stock_entry;
 #[path = "../carried_turned_cache.rs"]
@@ -71,6 +87,8 @@ mod f0_circular_stay_down;
 mod f0_clearance_in_stock;
 #[path = "../cli.rs"]
 mod f0_cli;
+#[path = "../cli_post_findings.rs"]
+mod f0_cli_post_findings;
 #[path = "../climb_direction.rs"]
 mod f0_climb_direction;
 #[path = "../coarse_contain.rs"]
@@ -115,6 +133,8 @@ mod f0_contour_start_point;
 mod f0_contour_stock_run;
 #[path = "../contour_tab_positions.rs"]
 mod f0_contour_tab_positions;
+#[path = "../contour_tab_lift_last.rs"]
+mod f0_contour_tab_lift_last;
 #[path = "../contour_whole_step.rs"]
 mod f0_contour_whole_step;
 #[path = "../control_comp.rs"]

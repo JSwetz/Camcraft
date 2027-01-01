@@ -7,6 +7,7 @@ mod common;
 
 mod arc_floor_sites;
 mod arc_touch_bound;
+mod closed_keep;
 mod closed_parts;
 mod corner_arc_radius;
 mod corner_blend;
@@ -38,5 +39,6 @@ mod rest_previous;
 mod rest_relief;
 mod rest_zigzag;
 mod rest_zigzag_pins;
+mod second_dive_carried_hop;
 mod slot_full_width;
 mod tiny_step;

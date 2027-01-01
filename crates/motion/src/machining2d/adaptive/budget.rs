@@ -30,6 +30,12 @@
 //!    are deterministic (never a wall clock): the same project plans, or
 //!    is refused, on every machine.
 //!
+//! 4. **After growing** (issue #9355), the chord pairs the microlift
+//!    plan reads for crossings (`lift_coarse`) are counted; past
+//!    [`PAIRS_MAX`] the plan is refused, by name. The pieces of a long
+//!    grown walk ride the same walls microns apart, so the pairs grow with
+//!    the square of the revolutions, and no growth law sees them.
+//!
 //! Laws 2 and 3 hold **each margin attempt on its own** (issue #1051;
 //! [`Work::attempt`]). The planner grows an area from a wall margin and,
 //! where the margin is spent before the fronts are done, grows it again
@@ -77,6 +83,11 @@ pub(super) const GEOM_MAX: u64 = 600_000;
 /// user's STEP bore, 2.6 k r over 1.1 M vertices - are law 2's alone.
 pub(super) const GEOM_LEN: f64 = 5_000.0;
 
+/// The chord pairs the microlift plan of one area may read for crossings
+/// (law 4) before the plan is refused: some ten seconds of reading.
+/// Calibration: `docs/decisions/9355-adaptive-crossing-budget.md`.
+pub(super) const PAIRS_MAX: u64 = 2_000_000_000;
+
 /// The growth plan's running work: revolution length (mm, law 2) and
 /// polygon vertices (law 3), summed over one margin attempt, and the
 /// law-3 limits it is held to ([`GEOM_MAX`], [`GEOM_LEN`]; a test lowers
@@ -87,11 +98,13 @@ pub(super) struct Work {
     verts: Cell<u64>,
     geom_max: u64,
     geom_len: f64,
+    pairs: Cell<u64>,
+    pairs_max: u64,
 }
 
 impl Default for Work {
     fn default() -> Self {
-        Self { len: Cell::new(0.0), verts: Cell::new(0), geom_max: GEOM_MAX, geom_len: GEOM_LEN }
+        Self { len: Cell::new(0.0), verts: Cell::new(0), geom_max: GEOM_MAX, geom_len: GEOM_LEN, pairs: Cell::new(0), pairs_max: PAIRS_MAX }
     }
 }
 
@@ -101,6 +114,35 @@ impl Work {
     #[cfg(test)]
     pub(super) fn with_limits(geom_max: u64, geom_len: f64) -> Self {
         Self { geom_max, geom_len, ..Self::default() }
+    }
+
+    /// A plan's work held to law 4 at `pairs_max` pairs (tests).
+    #[cfg(test)]
+    pub(super) fn with_pairs(pairs_max: u64) -> Self {
+        Self { pairs_max, ..Self::default() }
+    }
+
+    /// `n` more chord pairs were read for crossings (law 4); `false`: past
+    /// the limit.
+    pub(super) fn add_pairs(&self, n: u64) -> bool {
+        self.pairs.set(self.pairs.get().saturating_add(n));
+        self.pairs.get() <= self.pairs_max
+    }
+
+    /// The chord pairs read so far.
+    #[cfg(test)]
+    pub(super) fn pairs(&self) -> u64 {
+        self.pairs.get()
+    }
+
+    /// Why the plan is refused past law 4's limit; `None` within it.
+    pub(super) fn over_pairs(&self) -> Option<String> {
+        (self.pairs.get() > self.pairs_max).then(|| {
+            format!(
+                "is refused: checking its cuts for crossings ran past its planning budget - more than {} pairs of its chords lie side by side: too many revolutions along the same walls to plan in seconds",
+                self.pairs_max
+            )
+        })
     }
 
     /// A margin attempt begins: its work is counted from nothing (issue
@@ -157,6 +199,27 @@ thread_local! {
     pub(super) static PEAK: Cell<u64> = const { Cell::new(0) };
     /// ... and the most revolution length (mm).
     pub(super) static PEAK_LEN: Cell<f64> = const { Cell::new(0.0) };
+}
+
+/// Average half-width (`area / perimeter`) of `r`: matches the true
+/// half-width of a uniform channel (such as a narrow band round a part)
+/// regardless of how close the entry pick stands to a wall (#8298).
+pub(super) fn channel_half_width(r: &Region) -> f64 {
+    let perim: f64 = r
+        .loops()
+        .iter()
+        .map(|l| {
+            let pts = l.points();
+            let n = pts.len();
+            (0..n)
+                .map(|i| {
+                    let (a, b) = (pts[i], pts[(i + 1) % n]);
+                    (b.x - a.x).hypot(b.y - a.y)
+                })
+                .sum::<f64>()
+        })
+        .sum();
+    if perim > 1e-9 { r.area().max(0.0) / perim } else { 0.0 }
 }
 
 /// The channel an area reads as: its length (mm) from its center
@@ -221,6 +284,34 @@ mod tests {
         assert!(slot < 0.1 * LEAST_WORK_MAX && band > 1.5 * LEAST_WORK_MAX, "slot {slot}, band {band}");
         assert!(too_long(14.0, 275.0, revs).contains("14.0 mm wide"));
         assert_eq!(channel_len(10.0, 0.0), f64::INFINITY);
+    }
+
+    #[test]
+    fn a_t_pocket_pick_near_a_wall_is_not_misread_as_a_narrow_band() {
+        use crate::geo2d::{Loop, Point2};
+        // #8298 T pocket (inset by tool radius 4 mm: bar 92x22, stem 22x66).
+        let t = Loop::new(vec![
+            Point2::new(-11.0, -46.0),
+            Point2::new(11.0, -46.0),
+            Point2::new(11.0, 24.0),
+            Point2::new(46.0, 24.0),
+            Point2::new(46.0, 46.0),
+            Point2::new(-46.0, 46.0),
+            Point2::new(-46.0, 24.0),
+            Point2::new(-11.0, 24.0),
+        ])
+        .expect("T loop");
+        let reg = Region::new(vec![t]).expect("T region");
+        let hw = channel_half_width(&reg);
+        // True average half-width is ~9.6 mm, much wider than a 4 mm wall pick.
+        assert!(hw > 8.0 && hw < 12.0, "unexpected half-width {hw}");
+        let cap = 1.5 * 2.0 * 4.0 * crate::load::DEFAULT_OPTIMAL_LOAD;
+        let (old_work, _) = least_work(channel_len(reg.area(), 4.0), cap, 4.0);
+        let (new_work, _) = least_work(channel_len(reg.area(), hw), cap, 4.0);
+        assert!(old_work > 5.0 * new_work, "average half-width drastically reduces the false channel estimate: old={old_work}, new={new_work}");
+        // At default load (cap ~ 1.8 mm) the inset T still needs ~2.4k tool radii
+        // (> LEAST_WORK_MAX = 2000), recorded in docs/decisions/8298-adaptive-t-pocket-channel.md.
+        assert!(new_work > LEAST_WORK_MAX && new_work < 3_000.0, "unexpected new_work {new_work}");
     }
 
     #[test]

@@ -146,11 +146,13 @@ function fn(v) {  // a length as text (comments): mm at three decimals, or inch 
 }
 function fu(v) { return pt(fn(v)); }  // a length word, with its point
 function fa(v) { return pt(has(v) ? trimNum(Number(v).toFixed(3)) : "0"); }  // angle (deg) at 3 decimals with point
-function ff(v) {  // a feed: whole mm/min, or in/min at two decimals
+function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
   if (!(has(v) && v > 0)) return "0";
   // #3690: a whole inch F without a point can use 0.01 in/min units.
   // MAZATROL MATRIX EIA/ISO programming manual, sections 7-2 and 7-3.
-  return pt(inch ? trimNum((v / 25.4).toFixed(2)) : String(Math.round(v)));
+  // #9426: the mm feed keeps three decimals, so a low feed posts as its
+  // own value instead of a whole mm/min that rounds it to F0.
+  return pt(inch ? trimNum((v / 25.4).toFixed(2)) : trimNum(Number(v).toFixed(3)));
 }
 function eps() { return inch ? "0.0001" : "0.001"; } // one output step, the probe checks' band
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; }
@@ -707,7 +709,12 @@ function startPreamble() {
   // follows. A later section first lifts Z by the safeRetract method,
   // unless a Go home or a setup change already did. The G90 below ends
   // the G28 retract's G91.
-  if (secStarted > 0 && !zUp) retractHome(false);
+  // #9963: in a new work offset the lift is written here also after a setup
+  // change, because the operator may have moved Z at its stop.
+  offsetSeen();
+  if (secStarted > 0 && (!zUp || wcsNew)) { zUp = false; retractHome(false); }
+  wcsLifted = zUp;
+  if (wcsNew && wcsLifted) xyUnknown = true;  // also with no TOOL record
   zUp = false;
   // #4343: every F word is a feed per minute, so the preamble states G94.
   // A control left in G95 (feed per revolution) by an earlier program or
@@ -719,6 +726,14 @@ function startPreamble() {
     toolNote();
     if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
     block(["T" + ni(tNo), "M6"]);
+    // #9963: the lift again, because Z can have moved at M1 or in the change
+    // and the program goes across at this height. Before the G43: a G28
+    // retract cancels the length offset (#4531).
+    if (wcsNew && wcsLifted) {
+      retractHome(false);
+      if (optStr("safeRetract", "G28") !== "G53") block(["G90"]);
+      zUp = false;
+    }
     block(["G43", "H" + ni(tNo)]);
     xyUnknown = true;          // #1633: the first traverse states its height again
     toolWait = false;
@@ -861,6 +876,18 @@ function probeSeat() {
 var clearZ = null;            // #1633: the section's ClearancePlane, null when unstated
 var xyUnknown = true;         // #1633: at the program's start and after each tool change
 var traverseRefused = false;  // #1633: once per program
+// #9963: the work offset changed since the last traverse. The clearance
+// height is a height of the new datum, and the tool still stands over the
+// part of the old one: down first can drive it into that part. The preamble
+// has lifted Z to the retract height, so xyFirst goes across there and only
+// then comes down. Inside one offset the order above stays.
+var wcsLast = "";             // the offset word of the section before
+var wcsNew = false;           // true until the first traverse in the new offset
+var wcsLifted = false;        // this section's preamble stands at its retract height
+function offsetSeen() {
+  if (wcsLast !== "" && wcsLast !== wcsWord) wcsNew = true;
+  wcsLast = wcsWord;
+}
 function traverseZ(z) {
   var c = has(clearZ) ? clearZ : (has(hopZ) ? hopZ : null);
   if (c === null) return null;
@@ -883,10 +910,17 @@ function xyFirst(x, y, z, descend) {
     }
     return false;
   }
-  block(["G00", wo("Z", tz, orgZ)]);
-  // A rapid already at the clearance is the traverse itself.
-  if (descend || !has(z) || Math.abs(Number(z) - tz) > 1e-9) block(["G00", wo("X", x, orgX), wo("Y", y, orgY)]);
+  if (wcsNew && wcsLifted) {  // #9963: across at the retract height, then down
+    block(["G00", wo("X", x, orgX), wo("Y", y, orgY)]);
+    // A rapid (or a cycle's R) at the clearance is the Z move itself.
+    if (descend || !has(z) || Math.abs(Number(z) - tz) > 1e-9) block(["G00", wo("Z", tz, orgZ)]);
+  } else {
+    block(["G00", wo("Z", tz, orgZ)]);
+    // A rapid already at the clearance is the traverse itself.
+    if (descend || !has(z) || Math.abs(Number(z) - tz) > 1e-9) block(["G00", wo("X", x, orgX), wo("Y", y, orgY)]);
+  }
   if (descend && has(z) && Number(z) < tz - 1e-9) block(["G00", wo("Z", z, orgZ)]);
+  wcsNew = false;
   xyUnknown = false;
   return true;
 }

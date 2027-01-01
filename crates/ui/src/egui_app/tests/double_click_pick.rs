@@ -66,6 +66,8 @@ fn harness() -> (Harness<'static, ShellUi>, String) {
         });
         st.drain_actions();
         crate::actions::target(st, UiTarget::Operation(name.clone()));
+        // What was picked before the clicks of a test is not the open operation.
+        st.select(Some("Contour1"));
     }
     h.run();
     let st = &mut h.state_mut().state;

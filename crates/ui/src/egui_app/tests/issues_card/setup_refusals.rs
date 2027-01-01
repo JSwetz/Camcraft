@@ -27,13 +27,13 @@ fn the_properties_chip_has_the_word_and_no_reason() {
     let mut h = seeded();
     h.state_mut().state.ui_target = UiTarget::Operation("Contour1".into());
     let chip = fold_state::properties_state(&h.state().state).expect("a chip");
-    assert!(chip.text.starts_with("Post refused"), "{}", chip.text);
+    assert!(chip.text.starts_with("Refused"), "{}", chip.text);
     assert!(chip.detail.is_empty(), "no refusal reason on the chip: {}", chip.detail);
     let row = collect(&h.state().state).into_iter().find(|r| r.cause.contains("the post refuses it")).expect("the card keeps it");
     assert!(row.cause.contains("warnings stop the post"), "{}", row.cause);
     make_stale(&mut h);
     let chip = fold_state::properties_state(&h.state().state).expect("a chip");
-    assert_eq!(chip.text, "Stale", "the band's word");
+    assert_eq!(chip.text, "Needs regenerate", "the band's word");
     assert!(chip.detail.is_empty(), "no stale reason on the chip: {}", chip.detail);
     let why = {
         let st = &h.state().state;
@@ -105,7 +105,7 @@ fn a_refused_post_has_its_reason_in_the_card_and_not_on_the_status_line() {
     let st = &h.state().state;
     assert_eq!(st.status, "Post refused (nothing was written)");
     let why = st.post_refusal.as_ref().expect("the window holds the reason").reason.clone();
-    let first = why.lines().next().unwrap_or_default().trim().trim_end_matches('.').to_owned();
+    let first = crate::egui_app::post_refusal::words::shop_text(&why).trim_end_matches('.').to_owned();
     assert!(!first.is_empty() && !st.status.contains(&first), "no reason on the line: {}", st.status);
     let row = collect(st).into_iter().find(|r| r.fix == Fix::ShowRefusal).expect("a card row");
     assert!(row.cause.contains(&first), "the card keeps the reason: {}", row.cause);
@@ -120,6 +120,7 @@ fn row_keys_differ_per_issue_and_stay_the_same_across_frames() {
         cause: format!("The index swing check refuses the {what}: x."),
         fix: Fix::ChooseMachine("Setup1".into()),
         op: None,
+        say: Default::default(),
     };
     assert_ne!(swing("rotary stack").key(), swing("stated figure").key());
     let row = swing("rotary stack");

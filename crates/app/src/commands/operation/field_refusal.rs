@@ -9,7 +9,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::CommandError;
 use crate::model;
-use crate::operation::OpParams;
+use crate::operation::{AreaControls, OpParams};
 use crate::project;
 
 /// Top-level fields that every kind carrying them asks to be positive
@@ -43,6 +43,18 @@ pub(super) fn unusable(params: &OpParams) -> String {
         Some(why) => format!("{head}: {why}"),
         None => head,
     }
+}
+
+/// The refusal for Boundary settings that failed `is_sane_for` on a kind
+/// that takes them. A negative extension is named by its page label and
+/// its MCP / project key (#9288); no value, which would need a unit.
+pub(super) fn unusable_area(area: &AreaControls) -> String {
+    let why = if area.extension.is_finite() && area.extension < 0.0 {
+        "Extend past open edges (extension) must be 0 or more"
+    } else {
+        "distances must be finite, within 10 m, the extension not negative, and every boundary must name its picks"
+    };
+    format!("the Boundary settings are not usable - {why}")
 }
 
 /// The first shared field that breaks its rule, by name and value.

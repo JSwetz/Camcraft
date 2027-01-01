@@ -29,6 +29,8 @@ pub mod names;
 pub mod plane;
 pub mod points;
 pub mod roles;
+mod ray_index;
+pub use ray_index::prepare::prepare_picks;
 pub mod sketch_pick;
 pub mod sided_chain;
 pub mod tilt_face;
@@ -136,7 +138,7 @@ pub fn first_hit_f(
         } else {
             &mut best_model
         };
-        for (idx, t) in tris.iter().enumerate() {
+        for (idx, t) in ray_index::facets(&tris, o_local, d_local) {
             let Some(hit_t) = ray_triangle(*t, o_local, d_local) else {
                 continue;
             };

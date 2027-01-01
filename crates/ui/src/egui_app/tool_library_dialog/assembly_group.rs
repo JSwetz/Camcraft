@@ -2,8 +2,7 @@
 //! Tool tab - the holder pick (`tool_holder_picker`), the gauge length,
 //! the projection (the stick-out), their read-only total, what Apply
 //! holder would refuse (by name, before the click), a holder taper that
-//! is not the machine's `tooling.spindle_mount`, and a projection that a
-//! tool length change re-seeded (#808 item 2). The values are the
+//! is not the machine's `tooling.spindle_mount`. The values are the
 //! window's own holder draft (`ToolEditorView::holder`); only Apply
 //! holder lands them, as the one undoable `SetToolBody::library`.
 //! #3898 (U7): the component stack (`stack`) stands below the holder.
@@ -23,7 +22,7 @@ use camcraft_app::units::{self, Unit};
 use crate::state::{State, is_spun_kind};
 
 /// The group's heading, and its AccessKit name.
-pub(crate) const HEADING: &str = "ASSEMBLY: HOW THIS TOOL SITS IN A HOLDER";
+pub(crate) const HEADING: &str = "Holder";
 /// #4336: the read-only total, and the link to the holder view.
 pub(crate) const GAUGE: &str = "Gauge length";
 pub(crate) const OPEN_HOLDER: &str = "Open holder";
@@ -33,25 +32,25 @@ pub(crate) const REFUSED: &str = "Refused by";
 /// #3930: the folded body section's heading, and its AccessKit name.
 pub(crate) const BODY: &str = "Body";
 
+/// The section: the holder pick with its notes, then #3898: the tool's
+/// component stack (the document's shared parts), then its body.
 pub(super) fn draw(ui: &mut Ui, state: &mut State) {
-    ui.add_space(8.0);
-    ui.label(egui::RichText::new(HEADING).small().weak())
-        .on_hover_text("the holder, its gauge length and the stick-out; the clamping check and the clearance read them");
     super::help::show(ui, super::help::ASSEMBLY_HELP);
-    ui.separator();
     if !state.tool_ui.exists {
-        ui.label("Add the tool first, then choose its holder.");
+        if let Some(name) = &super::model::of(state).holder_name {
+            super::super::layout::note(ui, format!("Machine default · {name}. Add the tool to change its holder."));
+        } else {
+            ui.label("Add the tool first, then choose its holder.");
+        }
         return;
     }
     let u = state.units();
     if is_spun_kind(state.tool_ui.tool_kind()) {
         super::super::tool_holder_picker::holder_fields(ui, state, u);
         notes(ui, state, u);
-        super::super::tool_holder_picker::apply_holder_button(ui, state);
     } else {
         ui.label("A turning tool takes no library holder: import its holder in the Body section, or build the tool from linked parts in the Component stack.");
     }
-    // #3898: the tool's component stack (the document's shared parts).
     super::stack::draw(ui, state);
     body(ui, state, u);
 }
@@ -63,7 +62,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
 fn body(ui: &mut Ui, state: &mut State, u: Unit) {
     super::super::layout::group_open(ui, BODY, None, false, |ui| {
         super::super::tool_settings_grid::holder(ui, state);
-        super::super::tool_body_page::body_section(ui, state, true, u);
+        super::super::tool_body_page::body_section(ui, state, (true, false), u);
     });
 }
 
@@ -74,7 +73,7 @@ fn notes(ui: &mut Ui, state: &mut State, u: Unit) {
     let Some(entry) = d.library.clone() else {
         return;
     };
-    let (gauge, projection, reseeded) = (d.gauge, d.projection, d.reseeded);
+    let (gauge, projection) = (d.gauge, d.projection);
     let l = |v: f64| format!("{} {}", short(v, u), u.suffix());
     super::super::layout::prop_row_hint(ui, GAUGE, "from the gauge line to the tool tip: the holder's gauge length plus the stick-out", |ui| {
         ui.label(l(gauge + projection))
@@ -82,12 +81,11 @@ fn notes(ui: &mut Ui, state: &mut State, u: Unit) {
     let shank = state.tool_ui.shank_d;
     let resolved = holder_library::resolve(&entry, shank);
     let mut open = false;
-    ui.horizontal_wrapped(|ui| {
-        ui.weak(format!("= {} of the holder + {} stick-out.", l(gauge), l(projection)));
-        if let Ok(e) = &resolved {
-            open = ui.link(format!("{OPEN_HOLDER} \"{}\"", e.name())).on_hover_text("show this holder in the Holders page; the draft stays").clicked();
-        }
-    });
+    ui.weak(format!("= {} of the holder + {} stick-out.", l(gauge), l(projection)));
+    // On its own line: beside the drawing the link would break in two.
+    if let Ok(e) = &resolved {
+        open = ui.link(format!("{OPEN_HOLDER} \"{}\"", e.name())).on_hover_text("show this holder in the Holders page; the draft stays").clicked();
+    }
     let check = clamp_check(&entry, resolved.as_ref().map_err(ToString::to_string), shank, u);
     // The page shows the state words; each reason is a hover text (#6300).
     // A pick is no issue of the document, so no Issues row.
@@ -101,38 +99,23 @@ fn notes(ui: &mut Ui, state: &mut State, u: Unit) {
             refused = true;
         }
     }
-    if reseeded {
-        let why = format!("The tool length changed: the stick-out follows the new tool ({}). Apply holder to store it.", l(projection));
-        state.post_tool_reason(false, "reseed", why);
-        warned = true;
-    }
-    let stored = state.editor_stored_tool();
     // The mount is read out first: the posts below borrow the state again.
     let taper = resolved.as_ref().ok().and_then(|e| e.taper);
-    let mount = taper.and_then(|_| camcraft_app::machine::document_of(&state.world).1.and_then(|m| m.spindle_mount));
+    let mount = taper.and_then(|_| super::holders::machine_taper(state));
     if let Some(taper) = taper
         && let Some(mount) = mount
         && !mount.eq_ignore_ascii_case(taper.name)
     {
-        state.post_tool_reason(false, "taper", format!("The machine's spindle takes {mount}: this holder has a {} taper.", taper.name));
+        state.post_tool_reason(false, "taper", format!("This {} holder does not fit. The spindle takes {mount}.", taper.name));
         warned = true;
     }
-    // The check line names a shank refusal of the draft; this names the
-    // rest of what Apply holder would refuse on the stored tool (another
-    // shank, the lengths, the fit).
-    let same_shank = stored.as_ref().is_some_and(|t| (t.shank_d - shank).abs() < 1e-9);
-    // Both verdicts come from the cached preview model (built when its
-    // inputs change). The refusal is the command's, on the stored tool;
-    // the draft note judges the unapplied tool numbers only.
+    // The check line names a shank refusal; this names what else the one
+    // Apply would refuse: it lands the numbers first, so the holder is judged
+    // against the numbers of the draft (the cached preview model).
     let m = super::model::of(state);
-    if let Some(err) = m.holder_err.clone().filter(|_| !(check.is_err() && same_shank)) {
-        state.post_tool_reason(true, "holder", format!("Apply holder refuses this: {err}"));
+    if let Some(err) = m.holder_err.clone().filter(|_| check.is_ok()) {
+        state.post_tool_reason(true, "holder", format!("Apply refuses this holder: {err}"));
         refused = true;
-    }
-    if let Some(note) = m.draft_err.clone().filter(|_| check.is_ok()) {
-        let why = format!("Draft note: the unapplied tool numbers do not take this holder ({note}). Apply holder checks the stored tool.");
-        state.post_tool_reason(false, "draft", why);
-        warned = true;
     }
     if refused {
         super::super::issues_card::tool_library_reasons::word(ui, state, true, super::super::issues_card::tool_library_reasons::DRAFT_REFUSED);
@@ -167,6 +150,10 @@ pub(crate) fn clamp_result(
 pub(crate) fn clamp_text(clamp: Clamp, shank_d: f64, u: Unit) -> String {
     let s = short(shank_d, u);
     match clamp {
+        Clamp::DrillChuck { min_shank, max_shank, .. } => format!(
+            "{FITS} round shank Ø{s} in drill chuck {} to {} {}.",
+            short(min_shank, u), short(max_shank, u), u.suffix()
+        ),
         Clamp::Er(er) => format!(
             "{FITS} the shank Ø{s} is in the clamping range {} to {} {} ({} collets).",
             short(er.min_bore, u),

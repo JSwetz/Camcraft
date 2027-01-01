@@ -113,7 +113,7 @@ pub fn resolve_one(
         RadialSource::ModelMaxRadius => part_rho,
         RadialSource::StockOd => stock_rho.ok_or_else(|| {
             format!(
-                "{name} reads its radius from the stock OD, but no stock is set - set it up in Setup > Stock, or choose another source"
+                "{name} reads its radius from the stock OD, but no stock is set - set it up in the Stock row of the setup (Browser), or choose another source"
             )
         })?,
     };

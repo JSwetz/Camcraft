@@ -20,7 +20,7 @@ use camcraft_app::pick::FeaturePick;
 use camcraft_app::units;
 
 use crate::egui_app::op_tabs::SEC_GEO;
-use crate::state::{CommandKind, ErrorScope, OpUi, State, UiTarget};
+use crate::state::{CommandKind, ErrorScope, State, UiTarget};
 
 /// The pick button's words, as the page and its tests find them.
 pub const PICK_HOLES: &str = "Pick holes";
@@ -39,31 +39,30 @@ pub struct Picked {
     pub what: &'static str,
     /// #7642: new source model when a pick on a model switches off Stock.
     pub new_source: Option<camcraft_app::operation::SrcRef>,
+    /// The page as the pick found it: an Undo can be in the queue before it.
+    pub page: Box<crate::state::OpUi>,
 }
 
 /// Store one landed pick as one undoable edit (the `PickedHole` command).
 pub(crate) fn apply(state: &mut State, picked: Picked) {
-    let Picked { name, params, said, what, new_source } = picked;
+    let Picked { name, mut params, mut said, what, new_source, page } = picked;
+    match state.picked_here(*page) {
+        Ok(None) => {}
+        Ok(Some(here)) => (params, said) = (here, format!("{what} updated where the part lies now")),
+        Err(()) => return,
+    }
     let built = match new_source {
         Some(src) => EditOperationParams::with_source(&state.world, &name, params, src),
         None => EditOperationParams::new(&state.world, &name, params),
     };
     match built {
         Ok(command) => {
-            state.history.execute(&state.world, command);
+            state.history.execute(&state.world, command.beside_the_feeds());
             state.doc_version += 1;
             *state.status = said;
         }
         Err(err) => state.refuse(ErrorScope::Operation, format!("{what} not updated: {err}")),
     }
-}
-
-/// A landed hole (or tab, #5319) pick re-mirrors the same page; the
-/// picks stay armed there so the next click picks the next one.
-pub(crate) fn remirror(state: &mut State, name: &str, op: &camcraft_app::schema::Operation) {
-    let armed = if state.op_ui.name == name { state.op_ui.picks } else { Default::default() };
-    state.op_ui = OpUi::from_op(name, op);
-    state.op_ui.picks = armed;
 }
 
 /// Does this draft keep a hole list that a pick can edit?
@@ -126,8 +125,8 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         state.refuse_drop(format!("{label}: {why}"));
         return;
     }
-    if op.params != state.op_ui.params || op.area != state.op_ui.area || op.tool != state.op_ui.tool {
-        state.refuse_drop(format!("{label}: the page has edits that are not applied - Apply them (or close the page to drop them) before you pick holes"));
+    if !state.page_is_stored() {
+        state.refuse_drop(format!("{label}: the page has edits that are not applied - Apply them, or Discard edits in the page's menu, before you pick holes"));
         return;
     }
     let pick = HolePick { picked: Some(&found.entity), at: found.at, action: HolePickAction::Toggle };
@@ -162,13 +161,15 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         said.push_str("; ");
         said.push_str(note);
     }
-    state.op_ui.params = done.params.clone();
+    let page = state.picked_on(&name, &op, &done.params);
+    state.op_ui.queued_params(done.params.clone());
     state.pending.push_back(CommandKind::PickedHole(Picked {
         name,
         params: done.params,
         said,
         what: HOLE_LIST,
         new_source: done.new_source,
+        page,
     }));
 }
 
@@ -191,9 +192,7 @@ pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
         Some((removed, holes.len()))
     };
     let stored = model::find_by_name(&state.world, name).and_then(|e| model::operation_of(&state.world, &e));
-    let clean = stored.as_ref().is_some_and(|op| {
-        op.params == state.op_ui.params && op.area == state.op_ui.area && op.tool == state.op_ui.tool
-    });
+    let clean = stored.is_some() && state.page_is_stored();
     if clean && let Some(op) = stored {
         let mut next = op.params.clone();
         let Some((h, count)) = remove_from(&mut next) else { return };
@@ -207,13 +206,15 @@ pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
             units::len(2.0 * h.radius, u, 3),
             u.as_str(),
         );
-        state.op_ui.params = next.clone();
+        let page = state.picked_on(name, &op, &next);
+        state.op_ui.queued_params(next.clone());
         state.pending.push_back(CommandKind::PickedHole(Picked {
             name: name.to_owned(),
             params: next,
             said,
             what: HOLE_LIST,
             new_source: None,
+            page,
         }));
     } else {
         let _ = remove_from(&mut state.op_ui.params);

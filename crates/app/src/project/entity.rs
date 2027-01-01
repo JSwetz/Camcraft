@@ -95,7 +95,7 @@ pub struct PathDto {
     /// none - every cutting path. A touch lost on load would post as a
     /// plain feed through the part, so a touch that does not sit on
     /// its move is dropped AND the path's probe op re-generates (its
-    /// cache no longer matches: see `to_cache`).
+    /// cache no longer matches: see `cache_load::load`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub probes: Vec<super::touch_dto::ProbeTouchDto>,
     /// The declared edge breaks (#303, `crate::cl::EdgeBreak`): the
@@ -380,9 +380,12 @@ pub struct FixtureDto {
     /// Editable 2D profile (spun / extruded, #744); same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<serde_json::Value>,
+    /// #8329: the word that the gap under it is right; same lenient read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gap_word: Option<serde_json::Value>,
     /// #8305: the word that the part hangs in the jaws; an older build ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hangs: Option<serde_json::Value>,
+    pub hangs: Option<serde_json::Value>, #[serde(default, skip_serializing_if = "Option::is_none")] pub fitted: Option<serde_json::Value>, // `FixtureDef::fitted`; absent: it stays where it is
 }
 
 /// An operation as files hold it: definition, the stamp the last generate
@@ -398,10 +401,14 @@ pub struct OperationDto {
     /// Position within the setup; absent preserves legacy name order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<u32>,
-    /// Un-carriable parameters dropped on a version migration (#1517);
-    /// non-empty blocks posting until reviewed and cleared.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub needs_review: Vec<String>,
+    /// Un-carriable parameters dropped on a migration (#1517): non-empty blocks posting until reviewed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub needs_review: Vec<String>,
+    /// #8412: the stored places follow the part of a turned setup. Absent in a file of an older version.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub places_follow: bool,
+    /// True when created by the setup's "Probe work offset" toggle (#6645, v110);
+    /// absent reads false so existing projects keep user probes distinct.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub setup_work_offset_probe: bool,
     pub tool: String,
     pub src: SrcDto,
     pub params: ParamsDto,
@@ -445,10 +452,10 @@ pub struct OperationDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<super::FailureDto>,
     /// #7729: the probe measurement results imported from a controller
-    /// log; absent - no import, so no version bump (the `area` and
-    /// `failure` precedent).
+    /// log; absent - no import, so no version bump (as `area`, `failure`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probe_results: Option<super::ProbeResultsDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub open_feeds: Option<crate::open_feeds::OpenFeeds>, // #9636, as `failure`
 }
 
 impl MoveDto {
@@ -536,28 +543,6 @@ impl PathDto {
             skipped: t.path.skipped,
             lost: t.path.lost.clone(),
         }
-    }
-
-    pub(super) fn to_cache(&self) -> ToolpathCache {
-        let mut path = Toolpath::new(self.moves.iter().map(|m| m.to_move()).collect());
-        path.cycles = self.cycles.iter().copied().map(CycleDto::to_cycle).collect();
-        path.notes = self.notes.clone();
-        // A span that does not chain onto the loaded moves is not
-        // trusted (the dump refuses it by name too): the file's bytes
-        // are the law, the sanity door is the reader's.
-        path.comps = self
-            .comps
-            .iter()
-            .map(CompSpanDto::to_span)
-            .filter(|c| c.is_sane(&path.moves))
-            .collect();
-        path.probes = super::touch_dto::load(&self.probes, &path.moves);
-        path.threads = self.threads.iter().filter_map(|t| t.to_cycle(&path.moves)).collect();
-        path.breaks = super::break_dto::load(&self.breaks);
-        path.plasma = self.plasma.as_ref().and_then(|p| p.load(&path.moves));
-        path.skipped = self.skipped;
-        path.lost = self.lost.clone();
-        ToolpathCache::new(path, self.warnings.clone())
     }
 }
 
@@ -652,24 +637,24 @@ pub struct EntityDto {
     /// Stock parameters; present exactly when `kind == Some(Stock)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock: Option<StockDto>,
-    /// #7741: additive (no version step): true on a setup stock cloned by
-    /// `CreateSetup` before any explicit `SetStock` on that setup.
+    /// #7741: additive (no version step): a setup stock cloned by `CreateSetup`, not yet set by `SetStock`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub copied_stock: bool,
-    /// #1094: a from-model stock's source model is raw stock only, not
-    /// judged as the part. Absent is false - every older file judges it,
-    /// and an older reader that drops the key judges more, never less.
+    /// #1094: a from-model stock's source is raw stock only, not judged as the part. Absent is
+    /// false - every older file judges it; an older reader that drops the key judges more.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub raw_stock_only: bool,
-    /// #1094: the fingerprint of the source model's geometry the mark was
-    /// set on (`stock_print::to_text`). The mark loads only with it; a
-    /// flag without it (an early file, or by hand) loads unmarked.
+    /// #1094: the fingerprint of the source geometry the mark was set on (`stock_print::to_text`).
+    /// The mark loads only with it; a flag without it (an early file, or by hand) loads unmarked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_stock_print: Option<String>,
     /// #2015 (v64): the stock's workpiece material word, which picks
     /// the tools' cutting-data rows for its setup. Absent states none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock_material: Option<super::StockMaterialWord>,
+    /// A stock that the window proposed and nobody confirmed (v114); absent is stated.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stock_proposed: bool,
     /// Tool definition; present exactly when `kind == Some(Tool)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool: Option<ToolDto>,
@@ -712,4 +697,7 @@ pub struct EntityDto {
     /// file. The post mirrors a flipped X or Y (#1649).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flip: Option<WcsFlipDto>,
+    /// #8281: a WCS row's stock anchor (its origin's stock point); absent is a fixed origin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock_anchor: Option<super::WcsStockAnchorDto>,
 }

@@ -245,7 +245,7 @@ pub(super) fn axis_through(world: &World, rot: [f64; 4], g: &GeoSel) -> Result<[
 fn unit_normal(t: &Triangle) -> Option<[f64; 3]> {
     let n = (t.b - t.a).cross(t.c - t.a);
     let l = n.dot(n).sqrt();
-    (l.is_finite() && l > 0.0).then(|| [n.x / l, n.y / l, n.z / l])
+    (l.is_finite() && l > 0.0).then_some([n.x / l, n.y / l, n.z / l])
 }
 
 /// The frame columns for axis `d` landing on `target`, with `fill` (a

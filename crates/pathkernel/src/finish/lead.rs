@@ -3,7 +3,8 @@
 //! - The lap has its cleared side on the left (the interior of the
 //!   cutter-centre area is on the left of each loop). Each lead arc turns
 //!   left (counter-clockwise, G3) where it meets the lap, so that it lies on
-//!   the cleared side. The first arc of an S-lead turns right.
+//!   the cleared side. The first arc of an S-lead turns right. This is for
+//!   climb; the other way for conventional (#7775).
 //! - The points of an arc lie on the exact circle, at most [`MAX_TURN`]
 //!   apart in angle, so that two neighbour moves break by at most that and
 //!   the joint with the lap by half of it.

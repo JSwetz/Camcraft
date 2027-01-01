@@ -3,6 +3,9 @@
 //! Provenance: this suite's original ASCII DXF fixture and undoable app commands.
 
 use super::*;
+// #8412: a turn of the part leaves the start point on its profile.
+#[path = "profile_stays.rs"]
+mod profile_stays;
 use camcraft_app::commands::SetWcsOrigin;
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Point3, quat_from_euler};
@@ -56,8 +59,9 @@ fn an_open_sketch_start_pick_requires_one_selected_chain() {
         GeoSel { entity: "plate".into(), feature: FeatureSel::SketchChain(ids.outer) },
     ]);
     let mut params = stock_contour_params();
-    if let OpParams::Contour { picks, .. } = &mut params {
+    if let OpParams::Contour { picks, chain_overrides, .. } = &mut params {
         picks.start = vec![PathPick::xy(Point2::new(20.0, 10.0))];
+        *chain_overrides = stated_sides(&world, "plate");
     }
     run(&world, &mut history, CreateOperation::new(&world, "Multiple", TOOL, source, params), "create");
     let e = GenerateOperation::new(&world, "Multiple").err().expect("one pick must not apply to several chains");

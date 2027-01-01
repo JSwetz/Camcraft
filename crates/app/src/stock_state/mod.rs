@@ -23,6 +23,11 @@ use store::{ChainStore, State};
 pub(super) use stage::{load_moves, stage, stage_rest};
 pub(crate) use store::reset;
 
+/// The exact cuts of `ops`: tools, moves and poses, for the key of a grid that they alone make (#9212).
+pub(super) fn key_of(ops: &[super::ahead::Ahead]) -> u64 {
+    ops.iter().filter(|a| a.cut).fold(0, |key, a| key::next(key, a, a.nose.map_or(a.path, |n| a.path ^ n.to_bits().rotate_left(1)), &a.moves))
+}
+
 /// Number of operations swept by this world's column prefix cache.
 #[must_use]
 pub fn op_sweeps(world: &World) -> usize {
@@ -143,7 +148,7 @@ impl Cutter {
 
 struct Run {
     cutter: Cutter,
-    moves: Vec<Move>,
+    moves: Arc<[Move]>,
 }
 
 impl Run {
@@ -161,12 +166,18 @@ pub(super) struct Plan {
     left: (usize, State),
     sure: Option<(usize, State)>,
     runs_from: usize,
+    /// From `runs_from` on. A plan for verify has each one: a rapid down is read against the moves (#9581).
     runs: Vec<Run>,
     cap: Option<(Bounds, Vec<Run>)>,
     batch: bool,
 }
 
 impl Plan {
+    /// The cut of each operation of a plan for verify.
+    pub(super) fn atoms(&self) -> impl Iterator<Item = SimOp<'_>> {
+        self.runs.iter().map(Run::atom)
+    }
+
     pub(super) fn simulate(&self, kind: Kind, cap_box: bool) -> Result<Dexel, String> {
         check_inner().map_err(|e| e.to_string())?;
         let (start, base) = match kind {

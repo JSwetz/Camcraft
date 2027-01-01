@@ -68,7 +68,11 @@ pub(crate) const NOT_USED: &str = "Boundary not used - see Issues";
 pub(super) fn boundary_group(ui: &mut Ui, state: &mut State) {
     if area_unsupported(state.op_ui.params.kind()).is_some() {
         // #6300: the state word only; the reason is an Issues row (page_reasons).
-        list_row(ui, RichText::new(NOT_USED).weak());
+        // Settings that nobody made need no word; the ones that Generate refuses do,
+        // on each kind (a boundary that a Face had before it became a Drill).
+        if state.op_ui.area.has_boundary_edits() {
+            list_row(ui, RichText::new(NOT_USED).weak());
+        }
         protected_only(ui, state);
         return;
     }
@@ -76,10 +80,8 @@ pub(super) fn boundary_group(ui: &mut Ui, state: &mut State) {
     let set = !state.op_ui.area.is_default();
     let r = group_open(ui, "Boundary", None, set, |ui| body(ui, state, u));
     let open = r.inner.is_some();
+    // A pick whose line is folded away ends, with its line (`pick_home`).
     state.boundary_view.shown = open;
-    if !open {
-        state.boundary_pick = None;
-    }
 }
 
 /// #5370, #5371: a kind without a machining area that still honors "Do
@@ -144,9 +146,6 @@ fn body(ui: &mut Ui, state: &mut State, u: camcraft_app::units::Unit) {
         a.corner = if corner == 1 { CornerStyle::Sharp } else { CornerStyle::Round };
         auto_value(ui, "Extend past open edges", "Off", &mut a.extension, "off", 2.0, |ui, v| num(ui, u, v));
         hint(ui, EXTEND_HINT);
-        if a.extension < 0.0 {
-            a.extension = 0.0;
-        }
     });
 
     let mut acts: Vec<Act> = Vec::new();
@@ -320,6 +319,7 @@ fn add_row(ui: &mut Ui, state: &State, acts: &mut Vec<Act>) {
 
 fn collecting_line(ui: &mut Ui, state: &State, acts: &mut Vec<Act>) {
     let Some(t) = state.boundary_pick else { return };
+    crate::pick_home::drawn(ui, crate::pick_collectors::Collector::Boundary);
     let what = match t {
         BoundaryPick::Include => "a new boundary".to_owned(),
         BoundaryPick::Exclude => "a new exclude boundary".to_owned(),
@@ -392,3 +392,7 @@ fn do_not_touch_ui(ui: &mut Ui, state: &mut State, u: units::Unit, acts: &mut Ve
 #[cfg(test)]
 #[path = "boundary_frame_tests.rs"]
 mod frame;
+
+#[cfg(test)]
+#[path = "boundary_extension_tests.rs"]
+mod extension_tests;

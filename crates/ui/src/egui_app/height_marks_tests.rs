@@ -105,12 +105,12 @@ fn a_folded_heights_group_draws_a_ruler_and_no_rectangle() {
 }
 
 #[test]
-fn another_tab_draws_the_ruler_and_the_heights_tab_the_rectangles() {
+fn another_group_draws_the_ruler_and_the_heights_group_the_rectangles() {
     let mut state = pocket_at(25.0, 9.0, 5.0);
-    state.op_tab = SEC_GEO;
-    assert_eq!(rectangles(&state), [""; 0], "no level rectangle on the Geometry tab");
+    state.op_groups.show_only(OpType::Pocket, SEC_GEO);
+    assert_eq!(rectangles(&state), [""; 0], "no level rectangle with the Geometry group open");
     assert_eq!(tips(&state), ["Clearance", "Top", "Bottom"]);
-    state.op_tab = SEC_HEIGHTS;
+    state.op_groups.show_only(OpType::Pocket, SEC_HEIGHTS);
     assert_eq!(rectangles(&state), ["Clearance", "Bottom"]);
     assert_eq!(tips(&state), [""; 0]);
 }
@@ -118,7 +118,7 @@ fn another_tab_draws_the_ruler_and_the_heights_tab_the_rectangles() {
 #[test]
 fn a_hidden_properties_pane_draws_the_ruler() {
     let mut state = pocket_at(25.0, 9.0, 5.0);
-    state.op_tab = SEC_HEIGHTS;
+    state.op_groups.show_only(OpType::Pocket, SEC_HEIGHTS);
     state.properties_shown = false;
     assert_eq!(rectangles(&state), [""; 0], "Properties is behind another dock tab");
     assert_eq!(tips(&state), ["Clearance", "Top", "Bottom"]);
@@ -190,7 +190,10 @@ fn a_closed_operation_draws_no_rectangle_and_no_ruler() {
     let mut state = contour();
     let inks: Vec<_> = height_planes(&state).into_iter().filter(|p| p.name != "Top").collect();
     state.close_operation_editor("P1");
-    assert_eq!(state.selected_operation().as_deref(), Some("P1"), "the deselect is still queued");
+    assert_eq!(state.selected_operation(), None, "Close lets it go in the same step");
+    // The frame of an older window: the page is closed, and the pick goes with the queue.
+    state.select(Some("P1"));
+    state.pending.push_back(CommandKind::Select(None));
     for _ in 0..2 {
         assert!(height_planes(&state).is_empty());
         assert!(crate::radial_view::height_labels(&state, 1.5).is_empty());

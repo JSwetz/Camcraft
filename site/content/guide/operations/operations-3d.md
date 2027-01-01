@@ -11,9 +11,8 @@ Deburr. For the tabs themselves and what a click picks, see that page; for
 what a refusal means in general, see [Reading a refusal](@/guide/reference/refusals.md).
 
 Lengths are in mm (inches in an inch document), feeds in mm/min (in/min).
-The defaults below are what a freshly created operation starts with: feed
-1200, plunge feed 300, climb milling on, clearance 25 above the stock top,
-top at the model top, bottom at the model bottom, stepdown 5 and stepover
+The defaults below are what a freshly created operation starts with: a feed and
+plunge feed from its tool ([Feeds and speeds](@/guide/fundamentals/feeds-and-speeds.md)), climb milling on, clearance 25 above the stock top, top at the model top, bottom at the model bottom, stepdown 5 and stepover
 3. A retyped operation keeps the numbers it already had. A new 3D Pocket
 created with a tool sizes its entry helix to 0.4 x the tool radius, rounded
 to 0.01 mm and limited to the tool radius. Without a tool, the initial
@@ -110,19 +109,57 @@ ladder at half the step for what the levels leave standing. **Feed
 optimization** slows heavier bites below the programmed feed (never
 above it).
 
-**The widest stepover.** Zigzag and Auto take a stepover up to the tool
-diameter. Waterline takes less, because a wider one can leave a post in the
-middle of the pocket. The limit depends on the tip of the tool:
+**Ramp with no ramp angle.** A **Ramp** entry with no ramp angle set goes
+down as in [2D Pocket](@/guide/operations/operations-2d.md): at 3 degrees or less, at the ramp
+feed, or at the cutting feed when no ramp feed is set. This applies to each
+level and to each pass that starts again inside a level, with each strategy,
+in 3D Pocket and in Multi-Axis Rough. One straight ramp from the position of
+the tool is used only where it is that shallow. Elsewhere the ramp goes back
+and forth along the first cut. Where that ramp does not fit, a helix replaces
+it, and the path note names the helix. Where a helix does not fit either, the
+operation is refused by name ("entry refused: no ramp at the default ramp
+angle and no helix fits"), and the text names the place. Try the **Waterline**
+strategy or a smaller helix radius: these keep the ramp at 3 degrees or less,
+or the operation is refused again. With **Offset shells** on, neither the
+straight ramp nor a ramp along the cut is available, so a helix or the refusal
+is the usual result: turn **Offset shells** off. On a shell the helix must end
+at the start of the pass. Where it ends above it, and the feed behind it goes
+down into stock steeper than 3 degrees, the operation is refused too ("the
+helix ends over the pass start"). The other entries keep that motion, and the
+path note gives its depth, angle and place. The dialog shows **Helix radius**
+for a **Ramp** with no ramp angle, because the helix can replace it. With another entry or a set
+ramp angle, the tool can go straight down or steeply into the stock at that
+place, so look at the path first. The last levels of **Rest roughing** keep
+their own straight dive, and the path note says so where the stock is not
+proved clear. When you set a ramp angle, the ramp uses it, also when it is
+steeper than 3 degrees.
 
-| Tool | Widest Waterline stepover |
-|---|---|
-| Square end mill | half the diameter |
-| Bull-nose | half the flat: the diameter less two corner radii, halved |
-| Ball nose | 0.3 of the diameter, which leaves ridges of at most a tenth of the diameter |
-| Indexable mill with a lead angle below 90 degrees | half the flat at the tip: 24.2 mm for the 45-degree face mill, although its stated diameter is 60 mm |
+With **Offset shells**, a cut that crosses an earlier cut lifts over it and
+goes straight down again, with each entry. The path note names the first such
+place where the stock is not proved clear.
+
+With **Offset shells**, a **Ramp** with no ramp angle and a tool with **Centre
+cutting** off, a helix must reach the pass. Where only a steep straight ramp
+or a plunge would take the tool down, the operation is refused by name: turn
+**Offset shells** off.
+
+**The widest stepover.** A wider stepover than the tip of the tool clears
+leaves ridges between the rows of Zigzag and Auto, or a post in the middle of
+the rings of Waterline. Thus the limit depends on the tip, and rings take half
+the stepover of rows:
+
+| Tool | Zigzag and Auto | Waterline |
+|---|---|---|
+| Square end mill | the diameter | half the diameter |
+| Bull-nose | the flat (the diameter less two corner radii) or 0.6 of the diameter, the larger one | half of that |
+| Ball nose | 0.6 of the diameter | 0.3 of the diameter |
+| Indexable mill with a lead angle below 90 degrees | the flat at the tip: 48.4 mm for the 45-degree face mill, although its stated diameter is 60 mm | half the flat at the tip: 24.2 mm |
+
+A ball nose, or a bull-nose with a large corner radius, leaves at its limit
+ridges of at most a tenth of its diameter.
 
 A wider stepover is refused by name ("stepover ... mm leaves bands the tool
-cannot reach (at most ... mm for the Waterline strategy: ...)"). Rotary
+cannot reach (at most ... mm for the ... strategy: ...)"). Rotary
 Offset and Multi-Axis Rough have the same limits.
 
 When **3D Adaptive** falls back to Offset rings, it raises an
@@ -188,10 +225,14 @@ or **Arc**) from the cut plane above; a zig-zag ramp along the pass (note
 `entry: a pass start inside the level has no room for the entry - ramp along the pass instead`);
 or a straight plunge (note
 `entry: a pass start inside the level has no room for the entry or a ramp - plunged there`).
+A **Ramp** with no ramp angle does not take that last plunge into stock: the
+operation is refused by name (see **Ramp with no ramp angle** above). Only the
+closing levels of **Rest roughing** keep it, through at most one stepdown of
+stock.
 When **Entry** is **Plunge** with a centre-cutting tool, or when the full disc
 is proved clear, the restart plunges without a note.
 
-If the tool has **Centre cutting (may plunge into solid)** turned off, a pass
+If the tool has **Centre cutting** turned off, a pass
 restart inside a level also checks whether earlier cutting moves at or below
 that depth cleared the tool's core (within half the tool radius, or a quarter
 of the tool diameter, of the restart axis). When the core is still in solid,
@@ -202,6 +243,10 @@ When earlier cuts cleared the core, CamCraft still tries a clean **Helix** or
 **Ramp** first; if neither fits, it does not refuse the operation and plunges
 over the cleared core with the note
 `entry: a pass start inside the level has no room for a helix or ramp - the tool is not centre-cutting, plunged over its cleared core`.
+This plunge can take stock beside the core, so read the path there. With a
+**Ramp** with no ramp angle and **Offset shells** off, a path with this plunge
+is refused by name where one straight ramp to each level, at any angle, would
+be refused too or would need no such plunge. Pick a centre-cutting tool there.
 
 **Picked faces limit the clearing.** A 3D Pocket with a face selection
 clears only the footprint of the picked faces, found as 3D Finish finds
@@ -311,6 +356,25 @@ Turn the box off to generate the operation without the pass.
 model. It is separate from **Cusp height**, which controls the spacing of
 passes. The row is hidden for Pencil, Corner and Geodesic, which do not use
 this setting.
+
+With a stock to leave (`stock_to_leave`), a groove or a corner that takes
+the ball of the tool can be too narrow for the ball with that stock around
+it. The pass then keeps more there. A note on the operation gives one such
+place and how far this pass stays off the model there: "narrow ground keeps
+more than the ... stock to leave". The lengths are in the document's unit.
+The place is in model coordinates; for an operation in a tilted plane or
+under a work offset that is rotated about Z it is in that turned frame, and
+the note says so. The note does not hold the post. Plan the next finish pass
+for that amount, unless an earlier operation with a smaller tool has cleaned
+the place. The place is the one that keeps the most of those that were read;
+where several keep the same, the note says so. Another place can keep more,
+and an operation with no note can still have such a place: the model is
+read from above on a lattice of points, and a tight place between two of
+them is missed. Only the ball is read, not the shank or the holder. A lid of
+**Fill openings** is not named, and a stock to leave under 0.0005 mm gives
+no note. The note does not come for a square corner, or for the Flat,
+Pencil, Corner and Project patterns, which cut chosen ground only. An operation that was
+generated by an older version gets the note when you generate it again.
 
 For patterns that add wall rings after the shallow passes, **Passes >
 Steep flanks** defaults to **Waterlines**. Select **Leave uncut**
@@ -456,7 +520,7 @@ Passes or Lead in / Lead out tab.
 | Geometry | Skip round holes | off; optional minimum and maximum hole diameter |
 | Geometry | Unreachable edges | Skip with note (or Refuse) |
 | Heights | Window Top Z / Window Bottom Z | model top / model bottom |
-| Feeds | Feed / Plunge feed | 1200 / 300 |
+| Feeds | Feed / Plunge feed | from the tool / a quarter of the feed |
 
 On **Geometry**, **Constant width** holds the chamfer's **chord width**
 across the edge. **Constant depth** holds the perpendicular depth from

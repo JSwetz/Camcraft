@@ -1,24 +1,21 @@
-//! A selected tool's Properties (#2002) and the blank new-tool form
-//! (#2397). The new-tool form is a label-left property grid in collapsible
-//! groups (#2014, `tool_settings_grid`); Add tool lands it. #3930: a saved
-//! tool's page is a read-only summary (`tool_summary`) with the door
-//! "Edit in tool library": the tool library window edits its geometry,
-//! holder, body, recipes and details. The drawn profile and the cutter
+//! A selected tool's Properties (#2002, #3930): a read-only summary
+//! (`tool_summary`) with the door "Edit in tool library" - the tool library
+//! window edits its geometry, holder, body, cutting data and details, and
+//! makes a new tool (flow v2 slice 36b). The drawn profile and the cutter
 //! keep their own window (#2397, `tool_profile_page::editor`).
 //! Provenance: our own tool editor extracted from pages.rs, retaining its
 //! commands. No vendor material involved.
 
-use crate::egui_app::layout::{button, button_enabled};
+use crate::egui_app::layout::button;
 use crate::actions;
-use crate::state::{CommandKind, ErrorScope, State, UiTarget};
+use crate::state::{CommandKind, State};
 use camcraft_app::model;
 use egui::Ui;
 
 pub(crate) fn page(ui: &mut Ui, state: &mut State, name: &str) {
-    if name.is_empty() && !state.new_tool_form {
-        // The Tool target with the empty name is the tool destination. It
-        // shows the blank draft when New opened one, and the pointer to the
-        // library otherwise (#2397).
+    if name.is_empty() {
+        // The Tool target with the empty name is the tool destination: the
+        // pointer to the library (#2397).
         let content_h = (ui.available_height() - 40.0).max(80.0);
         egui::ScrollArea::vertical()
             .id_salt("tool_page_scroll")
@@ -27,67 +24,42 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, name: &str) {
             .show(ui, |ui| {
                 ui.label("Open the Tool library from Tools to browse or create tools.");
             });
-        ui.separator();
-        if button(ui, "Close").clicked() {
-            state.close_property_editor();
-        }
+        close_row(ui, state);
         return;
     }
-    if !name.is_empty() {
-        state.tool_ui.name = name.to_owned();
-    }
+    state.tool_ui.name = name.to_owned();
     state.sync_tool_ui();
-    let exists = state.tool_ui.exists;
-    // #3930: a saved tool shows its summary; the blank form (and a draft
-    // whose typed name matches a saved tool) keeps the grid and Add tool.
-    let summary = exists && !name.is_empty();
-    let err_preview = state.error_for(ErrorScope::Tool).is_some();
-    let block_preview = !exists && !block_reason(state, exists, &state.tool_ui.name).is_empty();
-    let footer_h = if err_preview && block_preview {
-        96.0
-    } else if err_preview || block_preview {
-        68.0
-    } else {
-        40.0
-    };
+    let refused = state.error_for(crate::state::ErrorScope::Tool).is_some();
+    let footer_h = if refused { 68.0 } else { 40.0 };
     let scroll_h = (ui.available_height() - footer_h).max(80.0);
     egui::ScrollArea::vertical()
         .id_salt("tool_page_scroll")
         .auto_shrink([false, false])
         .max_height(scroll_h)
         .show(ui, |ui| {
-            if summary {
-                ui.heading(format!("Tool: {name}"));
-                ui.horizontal_wrapped(|ui| {
-                    super::tool_summary::edit_button(ui, state, name);
-                    // #2397: the drawn profile and the cutter have their own
-                    // window, which edits through this page's draft.
-                    if ui
-                        .button("Edit tool shape")
-                        .on_hover_text("open the drawn holder profile, the cutter and the body in their own window")
-                        .clicked()
-                    {
-                        actions::open_tool_shape_editor(state, name);
-                    }
-                    if button(ui, "Delete").clicked() {
-                        state
-                            .pending
-                            .push_back(CommandKind::DeleteTool(name.to_owned()));
-                    }
-                });
-                // #7414: a row's Edit opens its field on the Tool tab.
-                if let Some(field) = super::tool_summary::rows(ui, state) {
-                    super::tool_summary::open_numbers(state, name, Some(field));
+            ui.heading(format!("Tool: {name}"));
+            ui.horizontal_wrapped(|ui| {
+                super::tool_summary::edit_button(ui, state, name);
+                // #2397: the drawn profile and the cutter have their own
+                // window, which edits through this page's draft.
+                if ui
+                    .button("Edit tool shape")
+                    .on_hover_text("open the drawn holder profile, the cutter and the body in their own window")
+                    .clicked()
+                {
+                    actions::open_tool_shape_editor(state, name);
                 }
-            } else {
-                ui.heading("New tool");
-                // The property grid takes the pane: the label on the left
-                // half, the input on the right half (#2014).
-                super::tool_settings_grid::grid(ui, state);
+                if button(ui, "Delete").clicked() {
+                    state.queue(CommandKind::DeleteTool(name.to_owned()));
+                }
+            });
+            // #7414: a row's Edit opens its field in the tool's editor.
+            if let Some(field) = super::tool_summary::rows(ui, state) {
+                super::tool_summary::open_numbers(state, name, Some(field));
             }
             preview(ui, state);
         });
-    footer(ui, state, summary);
+    close_row(ui, state);
 }
 
 fn preview(ui: &mut Ui, state: &mut State) {
@@ -104,65 +76,25 @@ fn preview(ui: &mut Ui, state: &mut State) {
     super::tool_preview::draw(ui, &preview_tool, u, body.as_deref(), steel.as_deref(), false);
 }
 
-/// Fixed bottom button row (#2007): Apply / Add tool beside Close,
-/// always visible without scrolling, with any block or refusal above it.
-/// #3930: a saved tool's summary has no draft to Apply, so Close stands
-/// alone (the tool library window has the Apply).
-fn footer(ui: &mut Ui, state: &mut State, summary: bool) {
-    let exists = state.tool_ui.exists;
-    let name_now = state.tool_ui.name.clone();
-    let block = block_reason(state, exists, &name_now);
+/// The fixed bottom row (#2007): a refusal's word (#6300: the reason is a row
+/// of the Issues card) and Close. #3930: the summary has no draft to apply.
+fn close_row(ui: &mut Ui, state: &mut State) {
     ui.separator();
-    if !exists && !block.is_empty() {
-        ui.label(&block);
-    }
-    // #6300: the word; the reason is a row of the Issues card.
     super::issues_card::tool_library_reasons::refusal_word(ui, state);
-    ui.horizontal(|ui| {
-        if exists && !summary {
-            let recipe_refusal = (state.tool_ui.tool_kind() == camcraft_app::tools::ToolKind::Waterjet)
-                .then(|| state.tool_ui.to_tool().torch_refusal())
-                .flatten();
-            if button_enabled(ui, recipe_refusal.is_none(), "Apply")
-                .on_disabled_hover_text(recipe_refusal.as_deref().unwrap_or_default())
-                .clicked()
-            {
-                // #93 slice 3: a landed drawn cutter rides the edit.
-                let apply = state.apply_tool_numbers(&name_now);
-                state.pending.push_back(apply);
-                push_number_if_changed(state, &name_now);
-            }
-        } else if !exists {
-            let add = button_enabled(ui, block.is_empty(), "Add tool")
-                .on_disabled_hover_text(&block);
-            if add.clicked() {
-                let landed = name_now.trim().to_owned();
-                state.pending.push_back(CommandKind::AddTool {
-                    name: landed.clone(),
-                    tool: state.tool_ui.to_tool(),
-                });
-                push_number_if_changed(state, &landed);
-                // #2397 review: the saved tool becomes the selection, so the
-                // page leaves the new-tool form and shows its normal controls,
-                // including the Edit tool shape button, without a second
-                // browser click. The AddTool command lands in the same frame.
-                actions::target(state, UiTarget::Tool(landed));
-            }
-        }
-        if button(ui, "Close").clicked() {
-            state.close_property_editor();
-        }
-    });
+    if button(ui, "Close").clicked() {
+        state.close_property_editor();
+    }
 }
 
-fn block_reason(state: &State, exists: bool, name_now: &str) -> String {
-    let name = name_now.trim();
+/// Why the draft of a new tool named `name` cannot be added.
+pub(super) fn new_name_refusal(state: &State, name: &str) -> Option<&'static str> {
+    let name = name.trim();
     if name.is_empty() {
-        "Name the tool first.".to_owned()
-    } else if !exists && !model::name_is_free(&state.world, name) {
-        "That name is already in the document.".to_owned()
+        Some("Name the tool first.")
+    } else if model::name_is_free(&state.world, name) {
+        None
     } else {
-        String::new()
+        Some("That name is already in the document.")
     }
 }
 
@@ -273,18 +205,12 @@ pub(super) fn seed_kind(state: &mut State, before: usize) {
     }
 }
 
-/// #221 / #2442: queue a `SetToolNumber` when the editor's number differs
-/// from the tool's own (or for a new tool, when the user typed a number
-/// other than the `next_free` number `AddTool` will assign). Rides the
-/// same Apply / Add click as the geometry, as its own undoable command.
-/// #3893: the tool library window's Apply calls it too.
-/// #3667: the compare uses the number `AddTool` gives, which skips the
-/// machine's reserved pockets.
-pub(super) fn push_number_if_changed(state: &mut State, name: &str) {
-    let command = number_if_changed(state, name);
-    state.pending.extend(command);
-}
-
+/// #221 / #2442: the `SetToolNumber` when the editor's number differs from
+/// the tool's own (or for a new tool, when the user typed a number other than
+/// the `next_free` number `AddTool` will assign). Rides the same Apply / Add
+/// click as the geometry, as its own undoable command. #3667: the compare
+/// uses the number `AddTool` gives, which skips the machine's reserved
+/// pockets.
 pub(super) fn number_if_changed(state: &State, name: &str) -> Option<CommandKind> {
     let want = (state.tool_ui.number > 0).then_some(state.tool_ui.number);
     let have = model::find_by_name(&state.world, name)
@@ -294,8 +220,5 @@ pub(super) fn number_if_changed(state: &State, name: &str) -> Option<CommandKind
     } else {
         want.is_some() && want != camcraft_app::tool_numbers::next_free_for(&state.world, name, state.tool_ui.tool_kind())
     };
-    changed.then(|| CommandKind::SetToolNumber {
-        name: name.to_owned(),
-        number: want,
-    })
+    changed.then(|| CommandKind::SetToolNumber { name: name.to_owned(), number: want })
 }

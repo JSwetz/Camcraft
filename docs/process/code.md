@@ -114,6 +114,14 @@ the fonts. The UI must render them: each panel's draw code must use them.
   identifier has the old name hsmworks. True statements about Autodesk's
   product ("a clean-room implementation of HSMWorks", "no HSMWorks material
   consulted") stay.
+- **Two programs.** CamCraft and SolidCraft look and feel alike, and they
+  share building blocks (UI kit, look, windows, viewport, solidcore) and file
+  formats. More of that is welcome. They do not become one application: no
+  program contains the other. The path planning of CamCraft (toolpaths,
+  simulation, posts) runs in CamCraft only. A plugin of SolidCraft may ask
+  CamCraft and show its answer. A test holds the list
+  `xtask/two-programs.txt`. A PR that changes the list, also `guard = off`,
+  gets `needs-maintainer` and waits for the word of the maintainer.
 
 ## Knowledge Graph
 

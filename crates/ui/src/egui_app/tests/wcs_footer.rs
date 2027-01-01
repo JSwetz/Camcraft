@@ -1,14 +1,12 @@
-//! #870: the WCS page applies its typed origin from a fixed footer -
-//! Set origin beside Close, apart from the per-field controls - flags
-//! edits that are not applied yet, and says where the origin is in
-//! words under its heading. Structural: painted text, AccessKit labels
-//! and coarse placement; no pixels.
+//! #870: the WCS page says where the origin is in words under its heading,
+//! and no typed origin waits for a button that a user can miss: a committed
+//! field moves the origin, one undo step for each (flow slice 6).
+//! Structural: painted text and AccessKit labels; no pixels.
 //! Provenance: our own page law, specced from the Makera Z1 user's
 //! first-cut report on #870; no vendor material consulted.
 
 use super::*;
 use camcraft_app::stock::StockShape;
-use egui_kittest::kittest::NodeT;
 
 fn wcs_page_on_a_block() -> Harness<'static, ShellUi> {
     let mut h = Harness::builder()
@@ -35,10 +33,6 @@ fn wcs_page_on_a_block() -> Harness<'static, ShellUi> {
     h
 }
 
-fn has_text(h: &Harness<'static, ShellUi>, want: &str) -> bool {
-    super::structural::painted(h).iter().any(|(t, _)| t == want)
-}
-
 #[test]
 fn the_page_says_where_the_origin_is_in_words() {
     let _g = snapshot_guard();
@@ -52,88 +46,64 @@ fn the_page_says_where_the_origin_is_in_words() {
     assert!(!texts.iter().any(|(t, _)| t.contains("X0 Y0 Z0")), "no coordinate notation: {texts:?}");
 }
 
+type H = Harness<'static, ShellUi>;
+
+fn placed(h: &H) -> camcraft_app::schema::Location {
+    let w = &h.state().state.world;
+    camcraft_app::setup::wcs_entity(w, camcraft_app::setup::active(w).as_deref()).and_then(|e| model::transform_of(w, &e)).expect("placed")
+}
+
+/// #870, flow slice 6: the page has no button that applies the origin.
 #[test]
-fn set_origin_sits_in_the_footer_beside_close_and_nowhere_else() {
+fn the_page_has_no_button_that_applies_the_origin() {
     let _g = snapshot_guard();
     let mut h = wcs_page_on_a_block();
-    let set = h.get_by_label("Set origin").rect();
-    let close = h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").rect();
-    // #6191: the "one row within 2 px" pin left; both stay reachable.
-    assert!(set.max.x <= close.min.x, "Set origin comes first, then Close: {set:?} / {close:?}");
-    // The footer is under every per-field control of the page.
-    let level = h.get_by_label("Level").rect();
-    assert!(set.min.y > level.max.y, "the footer is below the page body: {set:?} / {level:?}");
-    // The body no longer carries its own apply button.
-    assert!(h.query_all_by_label("Set Origin").count() == 0, "no second, body-level apply button");
-    assert!(h.query_all_by_label("Set origin").count() == 1, "exactly one Set origin");
-    assert!(!has_text(&h, super::super::wcs_footer::NOT_APPLIED), "nothing pending on a fresh page");
-    super::fit_rule::reachable_at_min_window(&mut h, "WCS footer", super::fit_rule::Room::Leaf(Tab::Properties), &["Set origin", "Close"]);
+    assert!(h.query_by_label("Set origin").is_none());
+    super::fit_rule::reachable_at_min_window(&mut h, "Work zero", super::fit_rule::Room::Leaf(Tab::Properties), &["X origin", "Level"]);
 }
 
 #[test]
-fn a_typed_origin_is_flagged_until_set_origin_applies_it() {
+fn a_committed_origin_field_moves_the_origin_in_one_undo_step() {
     let _g = snapshot_guard();
     let mut h = wcs_page_on_a_block();
-    h.state_mut().state.wcs_ui.x += 5.0;
-    h.run_steps(2);
-    assert!(has_text(&h, super::super::wcs_footer::NOT_APPLIED), "a typed, unapplied origin is flagged");
-    h.get_by_label("Set origin").click();
+    let (before, steps) = (placed(&h).pos, h.state().state.history.done_len());
+    super::untouched_fields::type_digits(&mut h, "X origin", 0, "12.5");
+    assert_eq!(placed(&h).pos.x, 12.5, "Enter moves the origin");
+    assert_eq!((placed(&h).pos.y, placed(&h).pos.z), (before.y, before.z));
+    assert_eq!(h.state().state.history.done_len(), steps + 1, "one step");
+    h.state_mut().state.run(CommandKind::Undo);
     h.run_steps(3);
-    assert!(!has_text(&h, super::super::wcs_footer::NOT_APPLIED), "applied: no flag");
-    let st = &h.state().state;
-    let placed = camcraft_app::setup::wcs_entity(&st.world, camcraft_app::setup::active(&st.world).as_deref())
-        .and_then(|e| model::transform_of(&st.world, &e))
-        .expect("placed");
-    let b = model::stock_world_aabb_for(&st.world, camcraft_app::setup::active(&st.world).as_deref()).expect("box");
-    assert!((placed.pos.x - (b.min.x + 5.0)).abs() < 1e-9, "Set origin placed the typed X: {placed:?}");
-    // A turn typed as another angle triple of the same rotation is not pending.
-    h.state_mut().state.wcs_ui.yaw_deg = 360.0;
-    h.run_steps(2);
-    assert!(!has_text(&h, super::super::wcs_footer::NOT_APPLIED), "yaw 360 is the placed rotation");
+    assert_eq!(placed(&h).pos, before);
+    assert_eq!(h.state().state.wcs_ui.x, before.x, "the field reads the document back");
 }
 
-/// #2501: Set origin is live only while the fields hold an edit the
-/// placed WCS does not carry; a click with nothing pending would queue a
-/// SetWcs that changes nothing and leave an empty undo step.
+/// #2501: a field that is left without a change makes no undo step.
 #[test]
-fn set_origin_is_enabled_only_while_an_edit_is_pending() {
+fn an_untouched_origin_field_makes_no_step() {
     let _g = snapshot_guard();
     let mut h = wcs_page_on_a_block();
-    assert!(h.get_by_label("Set origin").accesskit_node().is_disabled(), "nothing pending: Set origin is greyed");
-    h.state_mut().state.wcs_ui.x += 5.0;
-    h.run_steps(2);
-    assert!(!h.get_by_label("Set origin").accesskit_node().is_disabled(), "an edit is pending: Set origin is live");
-    h.get_by_label("Set origin").click();
-    h.run_steps(3);
-    assert!(h.get_by_label("Set origin").accesskit_node().is_disabled(), "applied: Set origin is greyed again");
+    let steps = h.state().state.history.done_len();
+    let shown = placed(&h).pos.x;
+    super::untouched_fields::click_in_and_out(&mut h, "X origin", 0, super::untouched_fields::Leave::Enter, "");
+    super::untouched_fields::type_digits(&mut h, "X origin", 0, &shown.to_string());
+    // The same rotation in other angles is no change either.
+    super::untouched_fields::type_digits(&mut h, "Turn about Z (yaw)", 0, "360");
+    assert_eq!(h.state().state.history.done_len(), steps);
 }
 
-/// #2501: in a narrow Properties card the footer row wraps, so the
-/// "Origin not applied" flag is never cut at the card's right edge. 200
-/// points is above the engine's 160-point card minimum; there the flag
-/// on one row with Set origin and Close ran 18 points past the edge. The
-/// flag's whole galley is measured, not its clip.
+/// An edit is not lost when the next click opens another page or another
+/// setup: it lands on the setup that it was typed for.
 #[test]
-fn the_not_applied_flag_stays_inside_a_narrow_pane() {
+fn an_edit_lands_before_another_page_opens() {
     let _g = snapshot_guard();
     let mut h = wcs_page_on_a_block();
-    h.state_mut().dock.set_width(&crate::egui_app::shell::Tab::Properties, 200.0);
-    h.state_mut().state.wcs_ui.x += 5.0;
-    h.run_steps(3);
-    let pane = h.state().dock.rect_of(&crate::egui_app::shell::Tab::Properties).expect("properties laid out");
-    fn walk(s: &egui::Shape, out: &mut Option<egui::Rect>) {
-        match s {
-            egui::Shape::Text(t) if t.galley.text() == super::super::wcs_footer::NOT_APPLIED => {
-                *out = Some(egui::Rect::from_min_size(t.pos, t.galley.size()));
-            }
-            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
-            _ => {}
-        }
+    {
+        let st = &mut h.state_mut().state;
+        st.wcs_ui.x = 7.0;
+        st.wcs_ui.edited = true;
+        crate::actions::target(st, UiTarget::None);
+        st.doc_version += 1; // a background result lands in the same frame
     }
-    let mut flag = None;
-    for s in &h.output().shapes {
-        walk(&s.shape, &mut flag);
-    }
-    let flag = flag.expect("an edit is pending: the flag is painted");
-    assert!(flag.max.x <= pane.max.x, "the flag {flag:?} fits the pane {pane:?}");
+    h.run_steps(3);
+    assert_eq!(placed(&h).pos.x, 7.0);
 }

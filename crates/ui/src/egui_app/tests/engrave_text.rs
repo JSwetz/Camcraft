@@ -35,7 +35,6 @@ pub(super) fn shell() -> Harness<'static, ShellUi> {
 pub(super) fn new_engrave(h: &mut Harness<'static, ShellUi>) -> String {
     let kind = OpType::Engrave;
     camcraft_app::ribbon::pinned_set(&h.state().state.world, &[kind.ordinal()]);
-    panes::select_tab(&mut h.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(kind.info().section));
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, kind.info().label).click();
     h.run_steps(3);
@@ -56,6 +55,13 @@ pub(super) fn choose_source(h: &mut Harness<'static, ShellUi>, from: &str, to: &
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, to).click();
     h.run_steps(3);
+    // A source is an edit of the page (flow slice 19): Apply takes it.
+    if to != NEW_TEXT {
+        let st = &mut h.state_mut().state;
+        let name = st.op_ui.name.clone();
+        st.apply_operation_params(&name);
+        h.run_steps(3);
+    }
 }
 
 fn enter_text(h: &mut Harness<'static, ShellUi>, text: &str) {
@@ -99,9 +105,10 @@ fn the_engrave_page_engraves_typed_text_in_one_undo_step() {
     assert!(h.query_by_role_and_label(Role::TextInput, "Text").is_none(), "the form opens on demand");
     choose_source(&mut h, "Stock", NEW_TEXT);
     assert_eq!(src_of(&h, &op), SrcRef::Stock, "opening the form changes no Source");
-    // The form sits above the tabs (its rows: `layout_page_engrave_text`).
-    let geometry = h.get_by_role_and_label(Role::Button, "Geometry").accesskit_node().bounding_box().expect("tab").y0;
-    assert!(top(&h, "Engrave this text") < geometry, "the form sits above the tabs");
+    // Flow slice 18b: the Engrave is on the operation page; the form sits in
+    // its Geometry group, under the header (its rows: `layout_page_engrave_text`).
+    let geometry = h.get_by_role_and_label(Role::Button, "Geometry").accesskit_node().bounding_box().expect("header").y0;
+    assert!(top(&h, "Engrave this text") > geometry, "the form sits in the Geometry group");
     assert!(h.get_by_label("Engrave this text").accesskit_node().is_disabled(), "no text yet");
 
     enter_text(&mut h, "L-7");

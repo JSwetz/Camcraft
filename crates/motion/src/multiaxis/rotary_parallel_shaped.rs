@@ -46,7 +46,7 @@ use crate::machining2d::GenError;
 use super::axis::Axis;
 use super::radial::RadialHeights;
 use super::retip::{along, radial_at, UP};
-use super::rotary_parallel_shaped_refuse::{no, refuse};
+use super::rotary_parallel_shaped_refuse::{no_as, refuse};
 pub use super::rotary_parallel_shaped_refuse::ShapedOptions;
 use super::rotary_parallel_shaped_march::RADIAL;
 use super::rotary_shaped_drop::{ShapedCutter, ShapedDrop};
@@ -94,7 +94,7 @@ pub fn rotary_parallel_shaped(
     }
     let ball = super::rotary_parallel_over_stated(facets, stock, None, ax, p, c, radial)?;
     let drop = ShapedDrop::new(facets, &ax, cut)?;
-    let seat = Seat { drop: &drop, ax: &ax, r: cut.radius, budget, cut, rho: part_rho(facets, &ax), depth: proof_depth(cut, p.tolerance, budget) };
+    let seat = Seat { drop: &drop, ax: &ax, r: cut.radius, budget, cut, rho: part_rho(facets, &ax), depth: proof_depth(cut, p.tolerance, budget), kind: KIND, law: None };
     let mut out = seat.path(&ball)?;
     // A turn past the letters' pole is cut there, so the controller walks
     // the circle the seat proved (#8171, `rotary_shaped_letters`).
@@ -150,6 +150,11 @@ fn ball_pose(m: &Move) -> Point3 {
     p3(m.axis.unwrap_or(UP))
 }
 
+/// A kind's own pose law (#7523 slice 2): the tool axis a ball centre
+/// stands under, square to the rotary axis. Rotary Flow's flat-face law
+/// (#7380) is one; `None` there is no pose.
+pub(super) type PoseLaw<'a> = &'a (dyn Fn(Point3) -> Option<[f64; 3]> + Sync);
+
 pub(super) struct Seat<'a> {
     pub(super) drop: &'a ShapedDrop,
     pub(super) ax: &'a Axis,
@@ -160,13 +165,19 @@ pub(super) struct Seat<'a> {
     pub(super) rho: f64,
     /// The deepest a proved move may carry the cutter into the part.
     pub(super) depth: f64,
+    /// The kind named in a refusal.
+    pub(super) kind: &'static str,
+    /// The pose each ball centre stands under: the radial through it
+    /// when `None` (Rotary Parallel), else the kind's own law.
+    pub(super) law: Option<PoseLaw<'a>>,
 }
 
 impl Seat<'_> {
-    /// The radial at the ball centre `c`, refused on the axis line.
+    /// The pose at the ball centre `c` - the radial, or the kind's law -
+    /// refused on the axis line.
     fn radial(&self, i: usize, c: Point3) -> Result<Point3, GenError> {
-        radial_at(self.ax, c).map(p3).ok_or_else(|| {
-            GenError::Invalid(format!("{KIND} with {}: move {i} stands on the rotation axis, where no radial exists", self.cut.name()))
+        self.law.map_or_else(|| radial_at(self.ax, c), |law| law(c)).map(p3).ok_or_else(|| {
+            GenError::Invalid(format!("{} with {}: move {i} stands on the rotation axis, where no radial exists", self.kind, self.cut.name()))
         })
     }
 
@@ -221,7 +232,7 @@ impl Seat<'_> {
                 }
             }
             if moves.len() > MAX_MOVES {
-                return Err(GenError::Invalid(format!("{KIND} with {}: the seated program passes {MAX_MOVES} moves", self.cut.name())));
+                return Err(GenError::Invalid(format!("{} with {}: the seated program passes {MAX_MOVES} moves", self.kind, self.cut.name())));
             }
         }
         let mut out = ball.clone();
@@ -233,14 +244,14 @@ impl Seat<'_> {
     /// seat of its ball centre.
     fn end(&self, i: usize, m: &Move) -> Result<Pt, GenError> {
         if m.arc.is_some() {
-            return Err(GenError::Invalid(format!("{KIND}: move {i} is an arc - the posed ball program states chords only")));
+            return Err(GenError::Invalid(format!("{}: move {i} is an arc - the posed ball program states chords only", self.kind)));
         }
         let own = Pt::ball(m.to, ball_pose(m), self.r);
         if m.kind == MoveKind::Rapid {
             return Ok(own);
         }
         if dist(own.pose, self.radial(i, own.c)?) > RADIAL {
-            return Err(no(self.cut, "a cut pose off the radial", "set lead and lag to 0"));
+            return Err(no_as(self.kind, self.cut, "a cut pose off the radial", "set lead and lag to 0"));
         }
         self.at(i, own.c)
     }
@@ -300,7 +311,8 @@ impl Seat<'_> {
         if !rise.is_finite() || !self.march((leg.0.tip, leg.0.pose), (leg.1.tip, leg.1.pose), 0.0)? {
             let at = lerp(a.tip, b.tip, 0.5);
             return Err(GenError::Invalid(format!(
-                "{KIND} with {}: move {i} cannot be followed within the {:.4} mm chord budget near ({:.3}, {:.3}, {:.3})",
+                "{} with {}: move {i} cannot be followed within the {:.4} mm chord budget near ({:.3}, {:.3}, {:.3})",
+                self.kind,
                 self.cut.name(),
                 self.budget,
                 at.x,
@@ -329,7 +341,8 @@ impl Seat<'_> {
             return Ok(());
         }
         Err(GenError::Invalid(format!(
-            "{KIND} with {}: the rapid of move {i} would carry the cutter into the part between ({:.3}, {:.3}, {:.3}) and ({:.3}, {:.3}, {:.3})",
+            "{} with {}: the rapid of move {i} would carry the cutter into the part between ({:.3}, {:.3}, {:.3}) and ({:.3}, {:.3}, {:.3})",
+            self.kind,
             self.cut.name(),
             start.tip.x,
             start.tip.y,

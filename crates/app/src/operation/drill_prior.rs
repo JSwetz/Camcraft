@@ -47,6 +47,10 @@ impl ProgramAhead for PriorPlan {
     fn setup_sure(&self) -> Result<Dexel, String> {
         self.simulate_setup_sure()
     }
+
+    fn upright_sure(&self) -> Result<Dexel, String> {
+        self.simulate_upright_sure()
+    }
 }
 
 impl PriorCell {
@@ -68,11 +72,22 @@ impl PriorCell {
         self.0.left()
     }
 
+    /// #8954: the unturned grid ([`StockAtStart::left_setup`]). A turned
+    /// copy thickens walls; the thread laws read this one in Setup S.
+    pub(super) fn left_setup(&mut self) -> Option<&Dexel> {
+        self.0.left_setup()
+    }
+
     /// #6224: the grid the program ahead SURELY cut, each column an upper
     /// bound of its whole cell ([`PriorPlan::simulate_sure`]); `None`
     /// when nothing ahead has cut, or no sure grid can be read.
     pub(super) fn sure(&mut self) -> Option<&Dexel> {
         self.0.sure()
+    }
+
+    /// #9581: [`Self::sure`] with the program that cut it.
+    pub(super) fn sure_and_ahead(&mut self) -> Option<(&Dexel, Option<&PriorPlan>)> {
+        self.0.sure_and_ahead()
     }
 
     /// #7236: the grid the operations ahead in this setup SURELY cut over
@@ -81,6 +96,12 @@ impl PriorCell {
     /// cut, or no such grid can be read.
     pub(super) fn setup_sure(&mut self) -> Option<&Dexel> {
         self.0.setup_sure()
+    }
+
+    /// #9395: the grid that the upright operations ahead SURELY cut, when a
+    /// leaning one ahead leaves no other ([`PriorPlan::simulate_upright_sure`]).
+    pub(super) fn upright_sure(&mut self) -> Option<&Dexel> {
+        self.0.upright_sure()
     }
 
     /// #5641: `raw` lowered by the left-standing grid over `region`
@@ -114,6 +135,11 @@ impl PriorCell {
         doubt: Option<crate::stock_sim::Unproven>,
     ) -> crate::stock_sim::LevelTop {
         self.0.level_top(top, raw, region, super::Z_TOL, doubt)
+    }
+
+    /// #7370: the stock under a set of capsules ([`StockAtStart::swept_top`]).
+    pub(super) fn swept_top(&mut self, capsules: &[crate::stock_sim::Capsule]) -> crate::stock_sim::SweptTop {
+        self.0.swept_top(capsules)
     }
 
     /// A cell whose two grids are already cut - a test reads which of

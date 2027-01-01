@@ -321,7 +321,9 @@ fn sketch_pick_placement_and_path_reopen_and_post_without_a_part() {
 
         let report = posting::verification_report(&fresh);
         assert!(report.problems.is_empty(), "{kind:?}: {:?}", report.problems);
-        assert!(report.not_judged.is_none(), "{kind:?}: {:?}", report.not_judged);
+        // #8772: a drawing with no part still posts. The gouge check did not run.
+        let line = report.not_judged.as_deref().expect("the missing part is named");
+        assert!(line.contains(posting::NO_PART), "{kind:?}: {line}");
         let sim = stock_sim::simulate_document(&fresh).expect("stock sim with no part");
         assert_eq!(sim.dev.gouge_cells, 0);
         assert!(

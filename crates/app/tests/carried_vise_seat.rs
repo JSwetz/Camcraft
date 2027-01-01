@@ -14,9 +14,9 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::accessory::Accessory;
 use camcraft_app::commands::{
-    AccessoryPlacement, ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, EditOperationParams,
-    GenerateOperation, History, ImportModel, InsertAccessory, InsertPlate, InsertVise, PlaceModVisePair, PlatePlacement,
-    SeatFixture, SetStock, SetVise, TagFixture, VisePlacement,
+    AccessoryPlacement, ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation,
+    History, ImportModel, InsertAccessory, InsertPlate, InsertVise, PlaceModVisePair, PlatePlacement, SeatFixture, SetStock, SetVise,
+    TagFixture, VisePlacement,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::links::Links;
@@ -32,14 +32,28 @@ use camcraft_app::vise::{self, ViseParams};
 use camcraft_app::world::new_world;
 use camcraft_app::{fixture, held_stock, model, model_fidelity, modvise, plate, posting, project};
 
+#[path = "carried_vise_seat/any_order.rs"]
+mod any_order;
+#[path = "carried_vise_seat/behind_clip.rs"]
+mod behind_clip;
 #[path = "carried_vise_seat/carriers.rs"]
 mod carriers;
 #[path = "carried_vise_seat/one_rule.rs"]
 mod one_rule;
+#[path = "carried_vise_seat/own_jaws.rs"]
+mod own_jaws;
+#[path = "carried_vise_seat/own_model.rs"]
+mod own_model;
+#[path = "carried_vise_seat/own_moved.rs"]
+mod own_moved;
+#[path = "carried_vise_seat/own_stock.rs"]
+mod own_stock;
 #[path = "carried_vise_seat/pins.rs"]
 mod pins;
 #[path = "carried_vise_seat/placed.rs"]
 mod placed;
+#[path = "carried_vise_seat/tips.rs"]
+mod tips;
 #[path = "carried_vise_seat/who_carries.rs"]
 mod who_carries;
 
@@ -319,41 +333,6 @@ fn a_part_with_a_pocket_in_its_seat_face_stands_on_the_rim() {
     assert!(near(middle.0, 5.0), "the recess was cut: {middle:?}");
     let (z, open) = seat(&fit(&world, 0.0).expect("fits"));
     assert!(near(z, 0.0) && near(open, 53.72), "{z} {open}");
-}
-
-/// A block 14 mm wide along X (`long_x` false) or Y, with a 4 mm strip at one
-/// side left standing and the rest cut 10 mm lower; turned over, only the
-/// strip touches, and the weight is not over it.
-fn on_a_strip(long_x: bool) -> (World, History) {
-    let (dx, dy) = if long_x { (53.72, 14.0) } else { (14.0, 53.72) };
-    let high = if long_x { Point3::new(26.86, -3.0, 29.0) } else { Point3::new(-3.0, 26.86, 29.0) };
-    let strip = cube(Point3::new(-0.5 * dx, -0.5 * dy, 0.0), high);
-    let (world, mut h) = bare(Some(strip), Some(AlignPreset::FlipX), StockShape::Box { dx, dy, dz: 29.0 });
-    activate(&world, &mut h, "Setup1");
-    op(&world, &mut h, "Step", part(), contour(29.0, 19.0));
-    activate(&world, &mut h, "Setup2");
-    (world, h)
-}
-
-#[test]
-fn a_part_that_tips_is_refused_by_name() {
-    let (world, _) = on_a_strip(false);
-    let why = fit(&world, 0.0).err().expect("only the strip touches the floor");
-    assert!(why.contains("does not lie flat") && why.contains("place the vise by position"), "{why}");
-}
-
-#[test]
-fn parallels_under_a_part_that_is_not_flat_are_refused_by_name() {
-    let (world, mut h) = on_a_strip(true);
-    let all = held_stock::box_to_hold(&world, Some("Setup2"), "the vise to").expect("known");
-    let p = low_vise(25.0).with_opening(14.0);
-    let cmd = InsertVise::new(&world, &p, Some("Setup2"), VisePlacement::At(at(0.0, all.max.y, all.min.z))).expect("vise");
-    let vise = cmd.name().to_owned();
-    h.execute(&world, cmd);
-    let par = Accessory::default_of("parallels").expect("parallels");
-    let place = AccessoryPlacement::UnderStockInVise { vise, above: 10.0 };
-    let why = InsertAccessory::new(&world, &par, Some("Setup2"), place).err().map(|e| e.to_string()).unwrap_or_default();
-    assert!(why.contains("not flat over the parallels"), "{why}");
 }
 
 #[test]

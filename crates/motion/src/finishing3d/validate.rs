@@ -154,6 +154,26 @@ pub fn chord_budget(p: &Finish3DParams) -> f64 {
     stated.min(p.tolerance * 0.25)
 }
 
+/// The most a march may give a chord at its middle, mm: half of the stock
+/// simulation's `DEV_TOL` (0.01 mm).
+///
+/// The march tests a chord at its middle. A convex fold beside the middle
+/// can stand up to twice as deep in the chord, and the program check holds
+/// a cut deeper than `DEV_TOL`. So half of it is the simulator's law, not
+/// the finish promise: it caps a stated #4627 chord tolerance too.
+pub const MARCH_CHORD_CAP: f64 = 0.005;
+
+/// The chord budget of every curve that walks the march (`march.rs`), mm:
+/// [`chord_budget`], never more than [`MARCH_CHORD_CAP`]. Each family
+/// reads it here (#8191): the raster alone had the cap, and the program
+/// check held the radial, spiral, contour and flow curves for chords that
+/// their own budget allowed. At a tolerance of 0.02 mm or finer the
+/// quarter is under the cap, and the two budgets are the same number.
+#[must_use]
+pub fn march_chord_budget(p: &Finish3DParams) -> f64 {
+    chord_budget(p).min(MARCH_CHORD_CAP)
+}
+
 /// The adaptive march's refinement floor, mm: `delta0/4096` by its
 /// own right (the quarter-chord bisection has to stop SOMEWHERE),
 /// raised - never lowered - by an explicit `min_step`. A NaN floor

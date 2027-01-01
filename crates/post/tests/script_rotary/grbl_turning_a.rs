@@ -333,7 +333,11 @@ fn every_other_shipped_machine_refuses_a_turning_operation_as_before() {
             let run = camcraft_post::post::engine::run_with(super::grbl_indexed_a::POST, &mch, &cnc::serialize(&records), &json!({}));
             let Ok(out) = run else { continue };
             let last = out.warnings.last().map(String::as_str); // a slow spindle is named before it
-            assert_eq!(last, Some("tilted move - the Grbl 1.1 post is 3-axis and has no rotary or RTCP output"), "{}", path.display());
+            if path.ends_with("tilthead.mch") {
+                assert!(last.is_some_and(|w| w.contains("has its A axis in the head")), "#9864: {last:?}");
+            } else {
+                assert_eq!(last, Some("tilted move - the Grbl 1.1 post is 3-axis and has no rotary or RTCP output"), "{}", path.display());
+            }
             assert!(!out.program.contains("G93") && words(&out.program, 'A').is_empty(), "{}", path.display());
             judged += 1;
         }

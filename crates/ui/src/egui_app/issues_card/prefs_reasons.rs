@@ -18,5 +18,6 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
         cause: format!("Preferences not saved: {}. The next save tries again.", why.trim_end_matches('.')),
         fix: Fix::OpenSettings,
         op: None,
+        say: Default::default(),
     }]
 }

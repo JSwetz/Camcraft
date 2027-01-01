@@ -78,10 +78,11 @@ fn square_job() -> Harness<'static, ShellUi> {
         .expect("the floor face");
     let src = SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(floor) }]);
     let mut p = operation::seed_params(OpType::Pocket.ordinal());
-    if let OpParams::Pocket { clearance_z, retract_z, top_z, bottom_z, stepdown, stock_to_leave, stepover, .. } = &mut p {
+    if let OpParams::Pocket { clearance_z, retract_z, top_z, bottom_z, stepdown, stock_to_leave, stepover, climb, .. } = &mut p {
         (*clearance_z, *top_z, *bottom_z) = (Height::fixed(20.0), Height::fixed(8.0), Height::fixed(FLOOR));
         *retract_z = Some(Height::fixed(10.0));
         (*stepdown, *stock_to_leave, *stepover) = (5.0, 0.2, 2.0);
+        *climb = false; // conventional, which V2 refuses (#7795): its v1 path stays current beside a V2 Contour
     }
     st.history.execute(&st.world, CreateOperation::new(&st.world, ROUGH, TOOL, src.clone(), p).expect("rough"));
     let mut p = operation::seed_params(OpType::Contour.ordinal());
@@ -183,10 +184,10 @@ fn a_stale_v2_row_shows_stale_not_the_v2_mark() {
     let (rows, leaves) = panes::browser_rows(st);
     let row = &rows[leaves.iter().position(|l| *l == Leaf::Op(OP.into())).expect("the op row")];
     assert_eq!(row.mark, Some(V2_ROW_MARK), "the path on record is still V2");
-    assert_eq!(count_on_row(row), "stale", "the state word wins over the mark");
+    assert_eq!(count_on_row(row), "Needs regenerate", "the state word wins over the mark");
     select(&mut h, ROUGH);
     let texts = super::structural::painted(&h);
-    assert!(texts.iter().any(|(t, _)| t == "stale"), "the stale word is drawn");
+    assert!(!texts.iter().any(|(t, _)| t == V2_ROW_MARK), "the state has the row, not the mark");
     assert_eq!(painted_marks(&h), (0, 0), "no V2 mark over the stale word, no chip");
 }
 
@@ -224,14 +225,39 @@ fn a_project_saved_with_a_v2_path_shows_the_mark_after_it_is_opened() {
     let (rows, leaves) = panes::browser_rows(st);
     let row = &rows[leaves.iter().position(|l| *l == Leaf::Op(OP.into())).expect("the op row")];
     assert_eq!(row.mark, Some(V2_ROW_MARK), "the path on record is still V2");
-    assert_eq!(count_on_row(row), "stale", "the state word wins over the mark");
+    assert_eq!(count_on_row(row), "Needs regenerate", "the state word wins over the mark");
     select(&mut h, OP);
     let texts = super::structural::painted(&h);
-    assert!(texts.iter().any(|(t, _)| t == "stale"), "the stale word is drawn");
+    assert!(!texts.iter().any(|(t, _)| t == V2_ROW_MARK), "the state has the row, not the mark");
     assert_eq!(painted_marks(&h), (0, 1), "V2 off: the status strip's chip, no V2 mark over the stale word");
     // With V2 on again the path on record is current, and the row shows the mark.
     let st = &mut h.state_mut().state;
     set_debug_v2_paths(st, true);
     assert_eq!(operation::status_of(&st.world, &e), OpStatus::Ok, "the same path with V2 on");
     assert_marked(&mut h, "reopened, V2 on");
+}
+
+/// A V2 path holds the post
+/// with no verify warning. The line after its generation does not say "ready,
+/// no warnings", and its Issues row does not send the user to a "Mark
+/// reviewed" button that the page does not have.
+#[test]
+fn a_v2_path_is_not_called_ready_and_its_row_names_the_remedy_that_works() {
+    use crate::egui_app::issues_card::rows::{Fix, collect};
+    let mut h = square_job();
+    let st = &mut h.state_mut().state;
+    set_debug_v2_paths(st, true);
+    generate(st, OP);
+    let e = model::find_by_name(&st.world, OP).expect("op");
+    let os = crate::operation_state::OperationState::of(&st.world, &e);
+    assert_eq!((os.word, os.refusing), (crate::operation_state::Word::PostRefused, 0), "{os:?}");
+    let text = os.generated_text(OP, Some("est 0:10"), "12 moves (1 plunge(s) @ 300 mm/min, 2 level(s), 0 arc(s))");
+    assert!(text.contains("is refused") && !text.contains("no warnings") && !text.contains("is ready"), "{text}");
+    assert!(text.contains("12 moves (1 plunge(s) @ 300 mm/min"), "main's facts stay: {text}");
+    assert!(!st.status.contains("no warnings"), "the line that landed: {}", st.status);
+    let rows = collect(st);
+    let row = rows.iter().find(|r| r.op.as_deref() == Some(OP)).expect("its row");
+    assert_eq!(row.fix, Fix::OpenSettings, "{row:?}");
+    assert!(row.say.facts.contains("turn DEBUGGING V2 PATHS off") && !row.say.facts.contains("mark it reviewed"), "{}", row.say.facts);
+    assert!(row.cause.contains("debugging V2 path"), "{}", row.cause);
 }

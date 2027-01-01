@@ -152,6 +152,22 @@ pub fn klartext_program_name(id: &ProgramId) -> String {
     }
 }
 
+/// The user comment as written by Klartext's cleanText, for the Post
+/// window's readout. The accepted program text is ASCII and at most 40
+/// characters, so the script's 48-character cap cannot truncate it.
+pub fn klartext_program_comment(info: &ProgramInfo) -> Result<Option<String>, String> {
+    let info = normalised(info.clone());
+    check(&info)?;
+    Ok(info.comment.map(|comment| {
+        comment
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || " _.-".contains(c) { c } else { ' ' })
+            .collect::<String>()
+            .trim()
+            .to_owned()
+    }))
+}
+
 /// #7049: the program index of file `k` (1-based) of a one-file-per-mount
 /// export through `post`. Klartext counts up as the per-operation export does,
 /// so each file's `BEGIN PGM` name is its own; another post keeps index 1 for

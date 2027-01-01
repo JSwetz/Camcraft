@@ -55,7 +55,13 @@ pub fn row_of(world: &World, tool: &Tool) -> Option<CuttingRow> {
 /// (`Operation::spindle_rpm`) is applied by the caller and wins over this.
 #[must_use]
 pub fn rpm_in(world: &World, setup: Option<&str>, tool: &Tool) -> f64 {
-    row_in(tool, crate::stock_material::in_force(world, setup))
+    rpm_for(tool, crate::stock_material::in_force(world, setup))
+}
+
+/// The speed that `tool` runs `material` at: [`rpm_in`] for a stated material.
+#[must_use]
+pub(crate) fn rpm_for(tool: &Tool, material: Option<WorkMaterial>) -> f64 {
+    row_in(tool, material)
         .map(|r| r.rpm)
         .filter(|r| r.is_finite() && *r > 0.0)
         .unwrap_or(tool.rpm)
@@ -82,6 +88,38 @@ pub fn seeded_for(tool: &Tool, material: Option<WorkMaterial>) -> Option<Tool> {
     next.feed = r.feed;
     rows::canonical(&mut next);
     Some(next)
+}
+
+/// #10046: `next` with the running numbers that an edit of the table loads,
+/// or `None` when it loads none. The speed and the feed are read apart, each
+/// only when the edit changed that number of the row in force. `typed` is
+/// the tool as the edit states it, before a hold to the machine's maximum:
+/// a row that only the hold moved is not an edited row. An edit that puts
+/// another row of the table in force without a new number for it (the row of
+/// the material is deleted) never raises a number the user had set by hand.
+#[must_use]
+pub fn loaded_by_edit(prev: &Tool, typed: &Tool, next: &Tool, material: Option<WorkMaterial>) -> Option<Tool> {
+    let was = row_in(prev, material);
+    let (asked, row) = (row_in(typed, material)?, row_in(next, material)?);
+    // The row now in force, as the table had it before the edit.
+    let stood = prev.cutting.iter().find(|r| r.material == asked.material && !r.is_recipe());
+    let load = |of: fn(&CuttingRow) -> f64, running: f64| {
+        let (before, now) = (was.as_ref().map(of), of(&row));
+        let changed = before != Some(of(&asked)) && before != Some(now);
+        let raises = stood.map(of) == Some(of(&asked)) && before != Some(running) && now > running;
+        (changed && !raises).then_some(now)
+    };
+    let rpm = load(|r| r.rpm, prev.rpm).unwrap_or(next.rpm);
+    let feed = load(|r| r.feed, prev.feed).unwrap_or(next.feed);
+    if rpm == next.rpm && feed == next.feed {
+        return None;
+    }
+    let mut loaded = next.clone();
+    rows::ensure_unknown_row(&mut loaded);
+    loaded.rpm = rpm;
+    loaded.feed = feed;
+    rows::canonical(&mut loaded);
+    Some(loaded)
 }
 
 /// #2015: an edit that moves the running rpm / feed but leaves the
@@ -133,6 +171,18 @@ pub fn with_row_speed(tool: &Tool, material: Option<WorkMaterial>, rpm: f64, fee
         next.feed = feed.unwrap_or(next.feed);
     }
     rows::canonical(&mut next); // a stored Unknown row that only repeats the numbers is derived again
+    next
+}
+
+/// `tool` with the speed `rpm` and the feed `feed` in its row for `material`, as the tool library writes a row: a
+/// new one where the tool has none, and the steps of one that is there stay.
+#[must_use]
+pub fn with_row(tool: &Tool, material: WorkMaterial, rpm: f64, feed: f64) -> Tool {
+    let mut next = tool.clone();
+    match next.cutting.iter_mut().find(|r| r.material == Some(material) && !r.is_recipe()) {
+        Some(row) => (row.rpm, row.feed) = (rpm, feed),
+        None => next.cutting.push(CuttingRow::plain(Some(material), rpm, feed)),
+    }
     next
 }
 

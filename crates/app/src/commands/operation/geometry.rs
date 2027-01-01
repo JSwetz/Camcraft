@@ -4,6 +4,7 @@
 //! as the import/stock siblings.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use flecs_ecs::prelude::{Entity, World};
 
@@ -23,6 +24,7 @@ pub struct SetOperationGeometry {
     name: String,
     prev: Operation,
     next: Operation,
+    review: crate::commands::turn_places::Review,
 }
 
 impl SetOperationGeometry {
@@ -50,7 +52,7 @@ impl SetOperationGeometry {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
-        let prev = model::operation_of(world, &entity)
+        let prev = model::stored_operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
         if let Some(why) = prev.params.face_floor_stock_refusal() {
             return Err(CommandError::Invalid(why.into()));
@@ -72,17 +74,22 @@ impl SetOperationGeometry {
                 deduped.push(g);
             }
         }
-        // One name lookup per body, not per pick (#7693): a pick list is
-        // routinely the whole part, and every pick of one body names that
-        // same body. The verdict per pick is untouched - it is the same
-        // `valid_pick` against the same entity, resolved once.
+        // One name lookup and one chain/face index per body, not per pick
+        // (#7693, #8522): a pick list is routinely the whole part, and every
+        // pick of one body names that same body. The verdict per pick is
+        // untouched - it is the same `valid_pick` against the same entity.
         {
-            let mut resolved: HashMap<&str, Option<Entity>> = HashMap::new();
+            let mut resolved: HashMap<&str, BodyPicks> = HashMap::new();
             for g in &deduped {
-                let entity = *resolved
+                if g.entity.is_empty() {
+                    return Err(CommandError::Invalid(
+                        "a selected feature names no entity".into(),
+                    ));
+                }
+                let body = resolved
                     .entry(g.entity.as_str())
-                    .or_insert_with(|| model::find_by_name(world, &g.entity));
-                valid_pick_on(world, entity, g)?;
+                    .or_insert_with(|| BodyPicks::resolve(world, &g.entity));
+                body.check(world, g)?;
             }
         }
         // #7627: a feature the kind cannot use is refused at the pick (the
@@ -148,7 +155,8 @@ impl SetOperationGeometry {
             return Err(CommandError::Invalid(why));
         }
         let next = Operation { src, params, ..prev.clone() };
-        Ok(SetOperationGeometry { name: name.to_string(), prev, next })
+        let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next, Default::default());
+        Ok(SetOperationGeometry { name: name.to_string(), prev, next, review })
     }
 }
 
@@ -160,95 +168,127 @@ fn src_items(src: &SrcRef) -> &[GeoSel] {
     }
 }
 
+/// Per-body pick cache for a batch validation (#7693, #8522): resolves
+/// the entity, its features, its face set and its edge-chain index at most
+/// once per body instead of per pick.
+enum BodyPicks {
+    Missing,
+    Wcs,
+    Sketch(Arc<crate::geometry::sketch_data::SketchData>),
+    NoGeometry,
+    Solid {
+        entity: Entity,
+        features: Arc<feature::Features>,
+        faces: Option<Arc<HashSet<feature::FaceId>>>,
+        chains: Option<Arc<HashMap<feature::ChainId, feature::Chain>>>,
+    },
+}
+
+impl BodyPicks {
+    fn resolve(world: &World, name: &str) -> Self {
+        let Some(entity) = model::find_by_name(world, name) else {
+            return Self::Missing;
+        };
+        if model::is_wcs(world, &entity) {
+            return Self::Wcs;
+        }
+        if let Some(sketch) = crate::sketch::sketch_of(world, &entity) {
+            return Self::Sketch(sketch.data);
+        }
+        match model::features_of(world, &entity) {
+            Some(features) => Self::Solid { entity, features, faces: None, chains: None },
+            None => Self::NoGeometry,
+        }
+    }
+
+    fn check(&mut self, world: &World, g: &GeoSel) -> Result<(), CommandError> {
+        match self {
+            Self::Missing => Err(CommandError::NotFound(g.entity.clone())),
+            Self::Wcs => Err(CommandError::Invalid(format!(
+                "'{}' is a work offset, not a solid",
+                g.entity
+            ))),
+            Self::Sketch(data) => {
+                let found = match &g.feature {
+                    FeatureSel::SketchChain(id) => data.chains().find(*id).is_some(),
+                    FeatureSel::SketchLayer(layer) => data.layers().iter().any(|l| l == layer),
+                    _ => {
+                        return Err(CommandError::Invalid(format!(
+                            "'{}' is a DXF profile - pick a sketch chain or layer, not a {}",
+                            g.entity, g.feature
+                        )));
+                    }
+                };
+                if !found {
+                    return Err(CommandError::Invalid(format!(
+                        "{} is not in DXF profile '{}'",
+                        crate::pick::geo_label(world, g),
+                        g.entity
+                    )));
+                }
+                Ok(())
+            }
+            Self::NoGeometry => Err(CommandError::Invalid(format!(
+                "'{}' has no geometry to select from",
+                g.entity
+            ))),
+            Self::Solid { entity, features, faces, chains } => {
+                let found = match &g.feature {
+                    FeatureSel::Face(id) => faces
+                        .get_or_insert_with(|| model::face_ids(features))
+                        .contains(id),
+                    FeatureSel::Chain(id) => chains
+                        .get_or_insert_with(|| {
+                            let sides = crate::pick::chain_sides(world, entity, features);
+                            model::chain_index_in(features, sides.as_ref())
+                        })
+                        .contains_key(id),
+                    FeatureSel::Patch(id) => model::patches(features).iter().any(|p| p.id == *id),
+                    FeatureSel::Vertex(id) => feature::resolve_vertex(features, *id).is_some(),
+                    FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
+                        return Err(CommandError::Invalid(format!(
+                            "'{}' is a model, not a DXF profile",
+                            g.entity
+                        )));
+                    }
+                };
+                if !found {
+                    return Err(CommandError::Invalid(format!(
+                        "{} is not in the model",
+                        crate::pick::geo_label(world, g)
+                    )));
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
 /// One pick, checked against the model as it stands: the entity exists,
 /// is solid, has geometry to select from, and the feature id resolves
 /// right now (interactive adds never queue a stale pick; ids that
 /// vanish later go Stale at read time, not Invalid at load).
 pub(crate) fn valid_pick(world: &World, g: &GeoSel) -> Result<(), CommandError> {
     if g.entity.is_empty() {
-        return valid_pick_on(world, None, g);
-    }
-    valid_pick_on(world, model::find_by_name(world, &g.entity), g)
-}
-
-/// [`valid_pick`] against an entity the caller already resolved (#7693):
-/// a whole-set pick pays one lookup per body instead of one per pick.
-pub(crate) fn valid_pick_on(
-    world: &World,
-    entity: Option<Entity>,
-    g: &GeoSel,
-) -> Result<(), CommandError> {
-    if g.entity.is_empty() {
         return Err(CommandError::Invalid(
             "a selected feature names no entity".into(),
         ));
     }
-    let Some(e) = entity else {
-        return Err(CommandError::NotFound(g.entity.clone()));
-    };
-    if model::is_wcs(world, &e) {
-        return Err(CommandError::Invalid(format!(
-            "'{}' is a work offset, not a solid",
-            g.entity
-        )));
-    }
-    if let Some(sketch) = crate::sketch::sketch_of(world, &e) {
-        let found = match &g.feature {
-            FeatureSel::SketchChain(id) => sketch.data.chains().find(*id).is_some(),
-            FeatureSel::SketchLayer(layer) => sketch.data.layers().iter().any(|l| l == layer),
-            _ => {
-                return Err(CommandError::Invalid(format!(
-                    "'{}' is a DXF profile - pick a sketch chain or layer, not a {}",
-                    g.entity, g.feature
-                )));
-            }
-        };
-        if !found {
-            return Err(CommandError::Invalid(format!(
-                "{} is not in DXF profile '{}'",
-                crate::pick::geo_label(world, g),
-                g.entity
-            )));
-        }
-        return Ok(());
-    }
-    let Some(features) = model::features_of(world, &e) else {
-        return Err(CommandError::Invalid(format!(
-            "'{}' has no geometry to select from",
-            g.entity
-        )));
-    };
-    let found = match &g.feature {
-        FeatureSel::Face(id) => model::face_ids(&features).contains(id),
-        FeatureSel::Chain(id) => crate::pick::resolve_chain_of(world, &e, &features, *id).is_some(),
-        FeatureSel::Patch(id) => model::patches(&features).iter().any(|p| p.id == *id),
-        FeatureSel::Vertex(id) => feature::resolve_vertex(&features, *id).is_some(),
-        FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
-            return Err(CommandError::Invalid(format!(
-                "'{}' is a model, not a DXF profile",
-                g.entity
-            )));
-        }
-    };
-    if !found {
-        return Err(CommandError::Invalid(format!(
-            "{} is not in the model",
-            crate::pick::geo_label(world, g)
-        )));
-    }
-    Ok(())
+    BodyPicks::resolve(world, &g.entity).check(world, g)
 }
 
 impl Command for SetOperationGeometry {
     fn apply(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.next.clone());
+            self.review.write(world, &entity, true);
         }
     }
 
     fn invert(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.prev.clone());
+            self.review.write(world, &entity, false);
         }
     }
 }

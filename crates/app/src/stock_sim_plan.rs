@@ -8,6 +8,7 @@ use super::*;
 
 /// One operation of the program, resolved for the sim: its cached
 /// moves and the atom its tool sweeps.
+#[derive(Clone)]
 pub(crate) struct Planned {
     /// The operation's name - the sim timeline's key for it.
     pub name: String,
@@ -61,9 +62,12 @@ pub(crate) struct Planned {
     /// declared major circle.
     /// Empty for every other op.
     pub insert_bores: Vec<camcraft_sim::stock_sim::InsertBore>,
+    /// #9909: a paired tap drill's bores (`tap_pair::tap_bores`), else empty.
+    pub tap_bores: Vec<camcraft_sim::stock_sim::TapBore>,
 }
 
 /// An undercut op's cut, for the field eye ([`Planned::undercut`]).
+#[derive(Clone)]
 pub(crate) struct UndercutPlan {
     pub cutter: camcraft_tools::undercut::Undercut,
     /// The neck's length above the head, mm.
@@ -118,6 +122,16 @@ pub(crate) fn plan_program(world: &flecs_ecs::prelude::World) -> Result<Vec<Plan
     plan_ops(world, &crate::posting::program_ops(world)?)
 }
 
+/// [`plan_program`] without the operations that a pattern folder cuts at its
+/// other copies only (#9101): what a setup takes over still has that material.
+/// The verdict keeps them in its plan, because it judges their gouges.
+pub(crate) fn plan_left_standing(world: &flecs_ecs::prelude::World) -> Result<Vec<Planned>, String> {
+    let off = crate::pattern_folder::off_their_place(world, None);
+    let mut planned = plan_program(world)?;
+    planned.retain(|p| !off.contains(&p.name));
+    Ok(planned)
+}
+
 /// The playback's plan (#2280): [`plan_program`] up to the first op
 /// with no toolpath, and that op and every op after it, in program
 /// order (empty when every op has a toolpath). The verdict and the
@@ -127,6 +141,33 @@ pub(crate) fn plan_program_until_ungenerated(
 ) -> Result<(Vec<Planned>, crate::posting::OpList), String> {
     let (ops, rest) = crate::posting::program_ops_until_ungenerated(world)?;
     Ok((plan_ops(world, &ops)?, rest))
+}
+
+/// The tools that the plan leaves out: they carve nothing in the column model.
+fn left_out(kind: crate::tools::ToolKind) -> bool {
+    matches!(kind, crate::tools::ToolKind::Probe | crate::tools::ToolKind::Torch | crate::tools::ToolKind::Wire)
+}
+
+/// What becomes of the material that an operation cuts, by the tests of [`plan_ops`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Cut {
+    /// The simulation cuts it.
+    Counted,
+    /// It cuts nothing (a touch probe).
+    Nothing,
+    /// It cuts, and the simulation leaves that out (a wire, a torch, a jet).
+    NotCounted,
+}
+
+pub(crate) fn cut_of(world: &flecs_ecs::prelude::World, op: &crate::schema::Operation) -> Cut {
+    if wire::skips(op) || waterjet::skips(op) {
+        return Cut::NotCounted;
+    }
+    match crate::model::find_by_name(world, &op.tool).and_then(|t| crate::model::tool_of(world, &t)).map(|t| t.kind) {
+        Some(crate::tools::ToolKind::Probe) => Cut::Nothing,
+        Some(kind) if left_out(kind) => Cut::NotCounted,
+        _ => Cut::Counted,
+    }
 }
 
 pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelude::Entity)]) -> Result<Vec<Planned>, String> {
@@ -174,7 +215,7 @@ pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_
         // order, kerf crossings, the through-cut) are #672's laws, and
         // the generator certified that no lit move's kerf reaches the
         // part - so the torch carves nothing here, said not silenced.
-        if matches!(tool.kind, crate::tools::ToolKind::Probe | crate::tools::ToolKind::Torch | crate::tools::ToolKind::Wire) {
+        if left_out(tool.kind) {
             continue;
         }
         let cache = model::toolpath_of(world, e)
@@ -253,12 +294,7 @@ pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_
         let radius = match (lathe, &electrode) {
             (Some(plan), _) => plan.feature(),
             (None, Some(e)) => e.half[0].min(e.half[1]),
-            (None, None) => {
-                let r = crate::operation::thread_op::sim_radius(&tool, &op.params).map_err(|e| format!("{name}: {e}"))?;
-                // #6125: a tap drill paired with its thread sweeps inside the
-                // thread's minor band, as its verify reads it.
-                r - 0.5 * crate::operation::tap_pair::paired_allowance(world, name, &op.tool, &op.params, op.setup.as_deref()).unwrap_or(0.0)
-            }
+            (None, None) => crate::operation::thread_op::sim_radius(&tool, &op.params).map_err(|e| format!("{name}: {e}"))?,
         };
         // #546: a wear-compensated burn is judged as the worn electrode burns it.
         let moves = crate::operation::sinker_wear_op::judged(world, &op, electrode.as_ref().map(|e| e.gap), cache.path.moves)
@@ -278,6 +314,7 @@ pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_
         let moves = if undercut.is_some() { Vec::new() } else { moves };
         let corner_reliefs = crate::operation::corner_relief::zones_for_op(world, &op, name);
         let insert_bores = crate::operation::thread_op::insert_bores(&tool, &op.params);
+        let tap_bores = crate::operation::tap_pair::tap_bores(world, name, &op, radius, cone.unwrap_or(0.0), &moves);
         planned.push(Planned {
             name: name.clone(),
             moves,
@@ -299,6 +336,7 @@ pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_
             undercut,
             corner_reliefs,
             insert_bores,
+            tap_bores,
         });
         // #4990: a piloted counterbore is two flat atoms - its cutting
         // face one pilot length above the tip, its pilot at the tip.
@@ -344,8 +382,13 @@ pub(crate) fn pilot_pass(face: &mut Planned, pr: f64, len: f64) -> Planned {
         undercut: None,
         corner_reliefs: Vec::new(),
         insert_bores: Vec::new(),
+        tap_bores: Vec::new(),
     }
 }
+
+#[path = "stock_sim_plan_placed.rs"]
+mod placed;
+pub(crate) use placed::{active_folder_of, plan_placed_ops, MOST_PLACED_COPIES, MOST_PLACED_MOVES};
 
 #[cfg(test)]
 #[path = "stock_sim_plan_tests.rs"]

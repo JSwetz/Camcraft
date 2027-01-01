@@ -66,7 +66,7 @@ fn walk(size: Vec2) {
         let kind = retyped.kind();
         harness.state_mut().state.op_ui.params = retyped;
         if crate::op_groups::plan_b(kind) {
-            for (sec, _) in super::super::op_page::GROUPS {
+            for (sec, _) in super::super::op_page::names_of(kind) {
                 harness.state_mut().state.op_groups.set_open(kind, sec, true);
             }
             harness.run_steps(3);
@@ -115,22 +115,22 @@ fn page_at(h: &mut Harness<'static, ShellUi>, label: &str, tab: &str) {
     h.run_steps(4);
 }
 
-/// "Delete operation" is enabled, lies inside the pane (the rect that the
-/// page notes before it draws) and inside the window, and a pointer click
-/// on it deletes the operation.
+/// "Generate", the primary verb at the right edge, is enabled, lies inside
+/// the pane (the rect that the page notes before it draws) and inside the
+/// window, and "Close" beside it closes the page.
 #[test]
-fn delete_operation_lies_in_the_pane_and_a_click_deletes_the_operation() {
+fn the_footer_lies_in_the_pane_and_close_closes_the_page() {
     let mut h = harness_at(Vec2::new(1280.0, 720.0));
     page_at(&mut h, "Parting", "Passes");
     let pane = rect_of(&h.get_by_role_and_label(Role::Pane, "Properties")).expect("pane rect");
-    let del = h.get_by_role_and_label(Role::Button, "Delete operation");
-    assert!(!del.accesskit_node().is_disabled(), "Delete is enabled");
-    let r = rect_of(&del).expect("Delete rect");
+    let generate = h.get_by_role_and_label(Role::Button, "Generate");
+    assert!(!generate.accesskit_node().is_disabled(), "Generate is enabled");
+    let r = rect_of(&generate).expect("Generate rect");
     assert!(r.right() <= pane.right() + CLIP_SLACK && r.right() <= 1280.0 && r.left() >= pane.left(), "{r:?} not inside {pane:?}");
-    assert!(camcraft_app::model::find_by_name(&h.state().state.world, "Contour1").is_some());
-    del.click();
+    let close = h.query_all_by_role_and_label(Role::Button, "Close").find(|n| rect_of(n).is_some_and(|r| pane.contains_rect(r))).expect("Close of the page");
+    close.click();
     h.run_steps(4);
-    assert!(camcraft_app::model::find_by_name(&h.state().state.world, "Contour1").is_none(), "the click deleted the operation");
+    assert!(!matches!(h.state().state.pane_target(), UiTarget::Operation(_)), "the click closed the page");
 }
 
 struct Wide {

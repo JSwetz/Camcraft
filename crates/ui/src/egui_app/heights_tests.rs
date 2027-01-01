@@ -105,7 +105,7 @@ fn a_selection_height_echoes_the_z_of_the_ops_own_source() {
     let mut harness = heights_tab(state);
     harness.run();
     assert_eq!(combos_showing(&harness, "Selection"), 3, "all three rows read From: Selection");
-    for echo in ["(= Z 24.000)", "(= Z 9.000)", "(= Z 5.000)"] {
+    for echo in ["(= Z +24.000 in G54)", "(= Z +9.000 in G54)", "(= Z +5.000 in G54)"] {
         assert!(harness.query_by_label(echo).is_some(), "the row echoes {echo}");
     }
     assert!(harness.state().pending.is_empty(), "drawing the tab queues nothing");
@@ -141,7 +141,7 @@ fn the_combo_offers_selection_and_a_bottom_row_takes_the_low_end() {
         OpParams::Pocket { bottom_z, .. } => assert_eq!(bottom_z.offset, 0.0, "a selection floor starts at offset 0"),
         other => panic!("pocket expected, got {other:?}"),
     }
-    assert!(harness.query_by_label("(= Z 5.000)").is_some(), "the floor sits on the block's bottom, Z 5");
+    assert!(harness.query_by_label("(= Z +5.000 in G54)").is_some(), "the floor sits on the block's bottom, Z 5");
 }
 
 fn with_retract(mut p: OpParams, r: Height) -> OpParams {
@@ -162,7 +162,7 @@ fn a_selection_clearance_under_the_retract_names_its_resolved_z() {
     );
     let mut harness = heights_tab(opened(params));
     harness.run();
-    let note = "above clearance - the hop travels at 10.000 (min of the two)";
+    let note = "above clearance - the hop travels at Z +10.000 (min of the two)";
     assert!(harness.query_by_label(note).is_some(), "the note names the Selection Z");
 }
 
@@ -177,7 +177,7 @@ fn a_selection_retract_above_clearance_produces_the_note() {
     );
     let mut harness = heights_tab(opened(params));
     harness.run();
-    let note = "above clearance - the hop travels at 11.000 (min of the two)";
+    let note = "above clearance - the hop travels at Z +11.000 (min of the two)";
     assert!(harness.query_by_label(note).is_some(), "the Selection retract speaks");
     let quiet = with_retract(
         pocket(Height::fixed(20.0), Height::fixed(9.0), Height::fixed(5.0)),
@@ -344,6 +344,9 @@ fn tilted_heights_key_shows_local_axis_distance() {
     }
 }
 
+#[path = "heights_typed_tests.rs"]
+mod typed;
+
 #[path = "heights_note_tests.rs"]
 mod notes;
 
@@ -364,7 +367,7 @@ fn the_heights_key_lists_each_plane_with_its_colour_and_value() {
     assert!(!planes.is_empty(), "an open pocket has height planes");
     assert_eq!(rows.len(), planes.len(), "one key row for each plane");
     let values: Vec<_> = rows.iter().map(|row| row.value.as_str()).collect();
-    assert_eq!(values, ["25.00 mm", "9.00 mm", "5.00 mm"]);
+    assert_eq!(values, ["Z +25.000 mm", "Z +9.000 mm", "Z +5.000 mm"]);
     for (row, p) in rows.iter().zip(&planes) {
         assert_eq!(row.rgb, p.rgb, "the row's line has the plane's colour");
         assert_eq!(row.name, p.name, "the row names the plane");

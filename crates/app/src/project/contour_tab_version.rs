@@ -4,7 +4,6 @@
 
 use super::file::PROJECT_VERSION;
 use super::max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
-use super::{EntityDto, ParamsDto};
 
 /// v104 (#7882), conditional: a 2D Contour states `picks.tabs`. An older
 /// reader accepts v103 and below and ignores the unknown key: it would keep
@@ -23,20 +22,6 @@ const _: () = assert!(
 /// `NEWEST_PROJECT_VERSION` (`file.rs`).
 pub(super) const fn newest_with(prev: u32) -> u32 {
     if CONTOUR_TAB_PROJECT_VERSION > prev { CONTOUR_TAB_PROJECT_VERSION } else { prev }
-}
-
-/// Does any 2D Contour of `entities` state a tab position?
-pub(super) fn holds_tab_positions(entities: &[EntityDto]) -> bool {
-    entities
-        .iter()
-        .filter_map(|entity| entity.operation.as_ref())
-        .any(|op| matches!(&op.params, ParamsDto::Contour { picks, .. } if !picks.tabs.is_empty()))
-}
-
-/// The version a save writes: `below` (the version of every other step),
-/// or v104 when a contour states a tab position.
-pub(super) fn written(below: u32, holds_tabs: bool) -> u32 {
-    if holds_tabs { below.max(CONTOUR_TAB_PROJECT_VERSION) } else { below }
 }
 
 /// The version a loaded file reads as: the v104 step adds `picks.tabs` to

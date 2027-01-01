@@ -8,7 +8,7 @@ use egui::accesskit::Role;
 
 use super::structural::{at, painted};
 use super::*;
-use crate::egui_app::post_process_window::{IN_WINDOW, TITLE};
+use crate::egui_app::post_process_window::TITLE;
 use crate::state::SetupPage;
 
 mod library;
@@ -42,7 +42,7 @@ fn the_setup_post_node_opens_the_window_and_keeps_the_properties_subject() {
     h.run_steps(3);
     assert_eq!(h.state().state.post_window.as_deref(), Some("Setup1"));
     assert_eq!(h.state().state.ui_target, before, "Properties keeps its subject");
-    assert!(h.query_by_label("This setup has its own post").is_some(), "the setup's post choice is in the window");
+    assert!(h.query_by_label("A post for this setup only").is_some(), "the setup's post choice is in the window");
     assert!(h.query_all_by_label("Change...").count() >= 1, "the post line's Change... is in the window");
     assert!(h.query_by_label("Skip pauses and homes").is_some());
 }
@@ -52,7 +52,7 @@ fn properties_shows_no_post_control_for_the_post_page() {
     let mut h = with_setup();
     h.state_mut().state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Post);
     h.run_steps(3);
-    assert!(h.query_by_label(IN_WINDOW).is_some());
+    assert!(h.query_by_label("Change Post").is_some(), "the Machine group names the post and opens the window");
     for control in ["Skip pauses and homes", "Load post (.cps)", "This setup has its own post", "Change..."] {
         assert!(h.query_by_label(control).is_none(), "{control:?} is not in Properties");
     }
@@ -102,7 +102,7 @@ fn layout_window_post_setup() {
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Post));
     h.run_steps(3);
     let room = h.ctx.content_rect();
-    for a in ["This setup has its own post", "Change...", "Skip pauses and homes", "This setup has its own post options"] {
+    for a in ["A post for this setup only", "Change...", "Skip pauses and homes", "This setup has its own post options"] {
         assert!(h.query_all_by_label(a).next().is_some(), "Post process window: no widget labelled {a:?}");
     }
     // #3996: the Agie inspection section is Agie-only; this setup mounts no Agie machine.

@@ -28,8 +28,7 @@ impl State {
             Ok(cmd) => {
                 self.history.execute(&self.world, cmd);
                 self.doc_version += 1;
-                self.pending.push_back(super::CommandKind::Select(Some(name.clone())));
-                self.ui_target = super::UiTarget::Operation(name.clone());
+                self.land_on(super::UiTarget::Operation(name.clone()));
                 *self.status = format!("{name} created for nominal inspection with no machining condition");
             }
             Err(why) => self.refuse(ErrorScope::Operation, format!("Inspection opening refused: {why}")),
@@ -124,6 +123,7 @@ impl State {
                 self.append_post_warnings(warnings.iter().map(String::as_str));
                 if let Some(first) = files.into_iter().next() {
                     let p = first.posted;
+                    let not_judged = PostView::header_note(p.not_judged, &p.warnings);
                     self.post_view = Some(PostView {
                         path: first.path,
                         program: p.program,
@@ -132,8 +132,9 @@ impl State {
                         line: 0,
                         blocks: p.blocks,
                         trace: false,
-                        not_judged: p.not_judged,
+                        not_judged,
                     });
+                    self.bind_post_warning();
                 }
             }
             Err(err) => {
@@ -150,6 +151,7 @@ impl State {
     /// split (#7055), every file with its setups, machine and post, and
     /// the file that the viewer shows (the first).
     pub(crate) fn show_posted_mounts(&mut self, files: Vec<posting::PostedMount>) {
+        self.clear_reason("Post warning");
         let kind = posting::split_kind(&self.world);
         *self.status = posting::posted_files_note(kind, &files, posting::unit_word(self.units()));
         if let Some(line) = files.first().and_then(|f| f.posted.not_judged.clone()) {
@@ -159,6 +161,7 @@ impl State {
         self.append_post_warnings(warnings.iter().map(String::as_str));
         if let Some(first) = files.into_iter().next() {
             let p = first.posted;
+            let not_judged = PostView::header_note(p.not_judged, &p.warnings);
             self.post_view = Some(PostView {
                 path: first.path,
                 program: p.program,
@@ -167,8 +170,9 @@ impl State {
                 line: 0,
                 blocks: p.blocks,
                 trace: false,
-                not_judged: p.not_judged,
+                not_judged,
             });
+            self.bind_post_warning();
         }
     }
 
@@ -181,6 +185,9 @@ impl State {
             self.download_program();
             return;
         }
+        // #7054: no key sees the text of a post file on the disk, so a
+        // dialog that opens never shows an earlier dialog's answer.
+        self.post_jobs.hold.forget();
         self.post_dialog = Some(crate::egui_app::post_dialog::PostDialogState::open(self));
     }
 }

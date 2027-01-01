@@ -4,91 +4,60 @@
 use super::*;
 
 impl State {
-    /// Dismiss the current properties page without changing the document.
-    /// Clear selection so pane_target cannot reopen a selected operation.
-    pub(crate) fn close_property_editor(&mut self) {
-        // #8276: a closed Stock page opens again on the document's values.
-        if matches!(self.pane_target(), UiTarget::Stock) && !self.read_stock_ui() {
-            self.stock_ui.reset_stock();
-        }
-        self.ui_target = UiTarget::None;
-        self.new_tool_form = false;
-        self.pending.push_back(CommandKind::Select(None));
-        self.op_ui.name.clear();
-        self.op_synced = (String::new(), self.doc_version);
-        self.boundary_pick = None;
-        self.boundary_view.shown = false;
-        crate::start_exit_pick::disarm(self);
-        crate::hole_pick::disarm(self);
-        self.op_ui.picks = Default::default();
-        self.rename_draft = None;
-        self.close_model_group_editors();
-    }
-
-    /// Mirror the active setup's stock into the Stock page's draft after a
-    /// document change (#8276). A stock that the draft mirrored and that
-    /// is gone (Delete, undo, another setup) resets it; typing for a stock
-    /// that was never set survives other edits, as the WCS draft does.
-    fn sync_stock_ui(&mut self) {
-        if !self.read_stock_ui() && self.stock_ui.mirrored {
-            self.stock_ui.reset_stock();
-        }
-    }
-
-    /// Read the active setup's stock into the draft. `false`, with the
-    /// draft untouched, when the setup has no stock.
-    fn read_stock_ui(&mut self) -> bool {
-        let active = camcraft_app::setup::active(&self.world);
-        let stock_name = camcraft_app::setup::stock_entity_name(&self.world, active.as_deref());
-        let entity = model::find_by_name(&self.world, &stock_name)
-            .filter(|e| model::is_stock(&self.world, e));
-        let Some(entity) = entity else {
-            return false;
-        };
-        self.stock_ui.mirrored = true;
-        self.stock_ui.close_ask = false;
-        if let Some(loc) = model::transform_of(&self.world, &entity) {
-            self.stock_ui.x = loc.pos.x;
-            self.stock_ui.y = loc.pos.y;
-            self.stock_ui.z = loc.pos.z;
-            // #2576: the whole turn reads back, not only its Z twist.
-            (self.stock_ui.axis, self.stock_ui.angles_deg) = stock_axis_of(loc.rot);
-        }
-        match model::stock_def_of(&self.world, &entity) {
-            Some(StockShape::Box { dx, dy, dz }) => {
-                self.stock_ui.shape = 0;
-                self.stock_ui.dx = dx;
-                self.stock_ui.dy = dy;
-                self.stock_ui.dz = dz;
-            }
-            Some(StockShape::Cylinder { diameter, height }) => {
-                self.stock_ui.shape = 1;
-                self.stock_ui.diameter = diameter;
-                self.stock_ui.height = height;
-            }
-            Some(StockShape::FromModel { source }) => {
-                self.stock_ui.shape = 2;
-                self.stock_ui.source = source;
-            }
-            None => {}
-        }
-        true
-    }
-
     /// Refetch the Setup pane's drafts from the world after any document
     /// change (Apply, Undo, Open...). Between bumps the user's in-progress
     /// typing is left alone; a refused command changes nothing, so the
     /// offending values stay visible for correction (Prime Directive).
     pub fn sync_setup_ui(&mut self) {
-        if self.ui_synced_doc == self.doc_version {
+        // An edit in progress is the user's: it lands first (`setup_commit`).
+        if self.ui_synced_doc == self.doc_version || self.stock_ui.edit.is_some() || self.wcs_ui.edited {
             return;
         }
         self.ui_synced_doc = self.doc_version;
         // The drafts mirror the ACTIVE setup's furniture (M3.2 A): with
         // no setups declared this is the legacy `Stock`/`G54` entities,
         // byte for byte; with them, the pane edits where the user works.
-        self.sync_stock_ui();
         let active = camcraft_app::setup::active(&self.world);
+        let stock_name = camcraft_app::setup::stock_entity_name(&self.world, active.as_deref());
+        if let Some(entity) = model::find_by_name(&self.world, &stock_name)
+            && model::is_stock(&self.world, &entity)
+        {
+            self.stock_ui.mirrored = true;
+            if let Some(loc) = model::transform_of(&self.world, &entity) {
+                self.stock_ui.x = loc.pos.x;
+                self.stock_ui.y = loc.pos.y;
+                self.stock_ui.z = loc.pos.z;
+                // #2576: the whole turn reads back, not only its Z twist.
+                // A Custom the user opened on this very turn stays Custom: the
+                // angle fields do not close under the hand.
+                let kept = self.stock_ui.axis == StockAxis::Custom
+                    && stock_axis_rot(StockAxis::Custom, self.stock_ui.angles_deg).is_some_and(|q| 1.0 - q.iter().zip(loc.rot).map(|(a, b)| a * b).sum::<f64>().abs() <= 1e-9);
+                if !kept {
+                    (self.stock_ui.axis, self.stock_ui.angles_deg) = stock_axis_of(loc.rot);
+                }
+            }
+            match model::stock_def_of(&self.world, &entity) {
+                Some(StockShape::Box { dx, dy, dz }) => {
+                    self.stock_ui.shape = 0;
+                    self.stock_ui.dx = dx;
+                    self.stock_ui.dy = dy;
+                    self.stock_ui.dz = dz;
+                }
+                Some(StockShape::Cylinder { diameter, height }) => {
+                    self.stock_ui.shape = 1;
+                    self.stock_ui.diameter = diameter;
+                    self.stock_ui.height = height;
+                }
+                Some(StockShape::FromModel { source }) => {
+                    self.stock_ui.shape = 2;
+                    self.stock_ui.source = source;
+                }
+                None => {}
+            }
+        } else if self.stock_ui.mirrored {
+            self.stock_ui.reset_stock();
+        }
+        self.sync_stock_room(active.as_deref(), &stock_name);
         let placed =
             camcraft_app::setup::wcs_entity(&self.world, active.as_deref())
                 .and_then(|entity| model::transform_of(&self.world, &entity));
@@ -153,11 +122,10 @@ impl State {
         }
     }
 
-    /// Refetch the Properties pane's draft after any document or selection
-    /// change. Since M9.1 the operation page's target is always a real
-    /// operation - the "new operation" draft form died with its Type
-    /// dropdown and Add footer, creation goes through the ribbon's doors
-    /// or the tree - so this only ever mirrors the world into the pane.
+    /// Bring the open operation page's draft up to the document, after any
+    /// document or selection change. The edits of the page stay, and each
+    /// field without one takes the new value (`op_draft`); when another page
+    /// opens, the edits of the page that was left go to the command queue.
     pub fn sync_ops_ui(&mut self) {
         let ident = match self.pane_target() {
             UiTarget::Operation(name) => name,
@@ -166,83 +134,78 @@ impl State {
         if self.op_synced == (ident.clone(), self.doc_version) {
             return;
         }
+        self.park_left_page();
         self.op_synced = (ident, self.doc_version);
         let name = self.op_synced.0.clone();
         if name.is_empty() {
+            self.mirror_left_page();
             return;
         }
-        if let Some(entity) = model::find_by_name(&self.world, &name)
-            && let Some(op) = model::operation_of(&self.world, &entity)
-        {
-            crate::hole_pick::remirror(self, &name, &op);
-        }
-    }
-
-    /// Arm the Operations page's Apply click: a draft that differs from
-    /// the operation queues the edit for the next drain (validated,
-    /// undoable, as always); a draft that does not differ changes nothing,
-    /// so nothing goes into the history - but the click still answers
-    /// through the status strip. Silence on a click reads as a dead
-    /// button; this is the same ephemeral-ack pattern the feature picks
-    /// use, not a command.
-    pub fn apply_operation_params(&mut self, name: &str) {
-        let live = model::find_by_name(&self.world, name).and_then(|e| model::operation_of(&self.world, &e));
-        let unchanged = live
-            .as_ref()
-            .is_some_and(|op| op.params == self.op_ui.params && op.area == self.op_ui.area);
-        if unchanged {
-            *self.status = String::from("parameters already applied - nothing changed");
-        } else {
-            self.push_param_edit(name, live.is_some_and(|op| op.area != self.op_ui.area));
-        }
-    }
-
-    /// Queue the page draft as one edit: the plain parameter edit, or -
-    /// when the Boundary group moved too - the edit that carries both.
-    fn push_param_edit(&mut self, name: &str, area_dirty: bool) {
-        let (name, params) = (name.to_string(), self.op_ui.params.clone());
-        self.pending.push_back(if area_dirty {
-            CommandKind::EditOperationBoundary { name, params, area: self.op_ui.area.clone() }
-        } else {
-            CommandKind::EditOperationParams { name, params }
-        });
-    }
-
-    /// Arm the Generate click (the pane's button and the menu's item for
-    /// the selected operation both route here): a draft that differs from
-    /// the operation's committed parameters is applied first - one click,
-    /// two honest commands - so the path is never generated from stale
-    /// numbers while the panel shows edited ones. A draft that mirrors a
-    /// different page (another op's mirror, the new-op form) never flushes
-    /// into this operation; it generates the committed parameters alone.
-    pub fn generate_operation(&mut self, name: &str) {
-        let dirty = name == self.op_ui.name
-            && model::find_by_name(&self.world, name)
-                .and_then(|e| model::operation_of(&self.world, &e))
-                .is_some_and(|op| op.params != self.op_ui.params || op.area != self.op_ui.area);
-        let area_dirty = dirty
-            && model::find_by_name(&self.world, name)
-                .and_then(|e| model::operation_of(&self.world, &e))
-                .is_some_and(|op| op.area != self.op_ui.area);
-        // A Boundary draft the Apply door would refuse (an open chain in an
-        // include / exclude, M11.5 UX) stops here, named, before anything
-        // generates from the committed boundary behind the user's back.
-        if area_dirty {
-            let setup = model::find_by_name(&self.world, name)
-                .and_then(|e| model::operation_of(&self.world, &e))
-                .and_then(|op| op.setup);
-            if let Some(why) =
-                operation::area_pick_issue(&self.world, setup.as_deref(), &self.op_ui.area, &self.op_ui.params)
-            {
-                self.refuse(ErrorScope::Operation, format!("not generated: {why}"));
-                return;
+        match model::find_by_name(&self.world, &name).and_then(|e| model::operation_of(&self.world, &e)) {
+            Some(op) => {
+                // A newly created entity cannot inherit an old draft. Undo of a
+                // delete has already restored its own draft and entity ID.
+                let found = model::find_by_name(&self.world, &name);
+                if self.op_ui.name == name && self.op_ui.entity.is_some_and(|e| Some(e) != found) {
+                    self.op_ui.base = None;
+                }
+                self.mirror_operation(&name, &op);
+                self.op_ui.entity = found;
             }
+            // The operation is gone: the delete history step holds its draft.
+            None if self.op_ui.name == name => self.op_ui.base = None,
+            None => {}
         }
-        if dirty {
-            self.push_param_edit(name, area_dirty);
+    }
+
+    /// The page's Apply: the edits go to the queue as one undo step. A page
+    /// without edits changes nothing, so nothing goes into the history - but
+    /// the click still answers through the status strip. Silence on a click
+    /// reads as a dead button.
+    pub fn apply_operation_params(&mut self, name: &str) {
+        if self.op_ui.name == name && self.has_page_edits() {
+            self.apply_open_page("");
+        } else {
+            *self.status = String::from("parameters already applied - nothing changed");
+        }
+    }
+
+    /// Arm the Generate click, from every place that has one: the edits of the
+    /// operation's open page are applied first - one click, two honest
+    /// commands - so the path is never generated from stale numbers while the
+    /// page shows edited ones. The page of another operation keeps its edits:
+    /// this one is generated from what the document has.
+    pub fn generate_operation(&mut self, name: &str) {
+        if self.op_ui.name == name && !self.apply_open_page("not generated") {
+            return;
         }
         self.pending
             .push_back(CommandKind::GenerateOperation(name.to_string()));
+    }
+
+    /// The list that "Detect holes" read. When a command before it moved the
+    /// part, the list is of the old place: it is thrown away and read again.
+    pub(crate) fn land_detected_holes(&mut self, name: &str, params: OpParams, notes: &[String], page: &OpUi) {
+        if self.picked_elsewhere(page) {
+            self.page_to_the_part();
+            self.detect_holes(name);
+            return;
+        }
+        if self.other_source(page) {
+            self.refuse(ErrorScope::Operation, format!("holes of {name} not stored: its Source changed - use \"Detect holes\" again"));
+            return;
+        }
+        match EditOperationParams::new(&self.world, name, params) {
+            Ok(command) => {
+                self.execute_edit(command.beside_the_feeds());
+                *self.status = if notes.is_empty() {
+                    format!("parameters updated for {name}")
+                } else {
+                    format!("holes detected for {name}; {}", notes.join("; "))
+                };
+            }
+            Err(err) => self.refuse(ErrorScope::Operation, format!("parameters not updated: {err}")),
+        }
     }
 
     /// Arm the Drill page's "Detect holes" click: recognize against the
@@ -262,6 +225,12 @@ impl State {
             );
             return;
         };
+        // The holes are found for the source that the page shows, and they
+        // are stored beside the numbers that it shows: the edits of the page go
+        // in as one step first, or a refusal of them stops the detection.
+        if name == self.op_ui.name && !self.flush_open_page("holes not detected") {
+            return;
+        }
         let Some(op) = model::operation_of(&self.world, &entity) else {
             self.refuse(
                 ErrorScope::Operation,
@@ -274,13 +243,16 @@ impl State {
         // The rule (which list, the turret's radial half, the refusals)
         // lives in the app, shared with the MCP `detect_holes` tool
         // (#312), so a click and an agent store the same holes.
-        match operation::detect_holes_for_ui(&self.world, name, current, op.setup.as_deref(), &op.src) {
+        let src = if draft { self.op_ui.src() } else { op.src.clone() };
+        match operation::detect_holes_for_ui(&self.world, name, current, op.setup.as_deref(), &src) {
             Err(why) => self.refuse(ErrorScope::Operation, why),
             Ok(operation::DetectedHoles { params, skipped, undersize, counterbores }) => {
+                let page = self.picked_on(name, &op, &params);
                 if draft {
-                    self.op_ui.params = params.clone();
+                    self.op_ui.queued_params(params.clone());
                 }
                 self.pending.push_back(CommandKind::DetectedHoles {
+                    page,
                     name: name.to_string(),
                     params,
                     notes: skipped.into_iter().chain(undersize).chain(counterbores).collect(),

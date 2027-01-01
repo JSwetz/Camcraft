@@ -112,6 +112,7 @@ impl State {
                     self.warn_post(line);
                 }
                 self.append_post_warnings(posted.warnings.iter().map(String::as_str));
+                let not_judged = PostView::header_note(posted.not_judged, &posted.warnings);
                 self.post_view = Some(PostView {
                     path: PathBuf::from(name),
                     program: posted.program,
@@ -120,8 +121,9 @@ impl State {
                     line: 0,
                     blocks: posted.blocks,
                     trace: false,
-                    not_judged: posted.not_judged,
+                    not_judged,
                 });
+                self.bind_post_warning();
             }
             Err(reason) => {
                 *self.status = camcraft_app::post_refusal_note::status_line(&reason);

@@ -26,6 +26,7 @@ mod windows_tests;
 pub struct StatusReasons {
     by_area: BTreeMap<&'static str, String>,
     default_machine: RefCell<DefaultMachineNotices>,
+    post_warning: Option<(crate::post_job::Stamp, Option<std::path::PathBuf>)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -131,6 +132,7 @@ impl StatusReasons {
     pub(crate) fn clear_document(&mut self) {
         self.by_area.retain(|area, _| !Self::DOCUMENT_AREAS.contains(area));
         *self.default_machine.get_mut() = DefaultMachineNotices::default();
+        self.post_warning = None;
     }
 }
 
@@ -165,6 +167,7 @@ impl State {
     /// The same area worked: its row goes.
     pub(crate) fn clear_reason(&mut self, area: &str) {
         self.issues_view.reasons.by_area.remove(area);
+        if area == POST_WARNING { self.issues_view.reasons.post_warning = None; }
     }
 
     /// A new or opened document starts without the failures of the old one.
@@ -207,15 +210,37 @@ impl State {
 const POST_WARNING: &str = "Post warning";
 
 impl State {
+    /// Whether a warning still describes the displayed file of this document.
+    pub(crate) fn post_warning_current(&self) -> bool {
+        self.issues_view.reasons.post_warning.as_ref().is_some_and(|(stamp, path)| {
+            *stamp == self.post_stamp() && path.as_ref() == self.post_view.as_ref().map(|view| &view.path)
+        })
+    }
+
+    /// Associate the warning with the file just selected by the post.
+    pub(crate) fn bind_post_warning(&mut self) {
+        if let Some((_, path)) = self.issues_view.reasons.post_warning.as_mut() {
+            *path = self.post_view.as_ref().map(|view| view.path.clone());
+        }
+    }
+
     /// A post wrote its file with a warning (a program not judged, a
     /// non-blocking note): the status line says the word, the warning is
     /// a row of the Issues card (#6300).
     pub(crate) fn warn_post(&mut self, text: &str) {
         diag_warn!("post warning: {text}");
+        let text = crate::egui_app::post_refusal::words::shop_text(text);
+        let text = text.as_str();
         let word = " - WARNING - see Issues";
         if !self.status.ends_with(word) {
             let line = format!("{}{word}", *self.status);
             *self.status = line;
+        }
+        let stamp = self.post_stamp();
+        let scope = (stamp, self.post_view.as_ref().map(|view| view.path.clone()));
+        if self.issues_view.reasons.post_warning.as_ref() != Some(&scope) {
+            self.clear_reason(POST_WARNING);
+            self.issues_view.reasons.post_warning = Some(scope);
         }
         let entry = self.issues_view.reasons.by_area.entry(POST_WARNING).or_default();
         if !entry.split("; ").any(|e| e == text) {

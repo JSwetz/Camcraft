@@ -56,7 +56,7 @@ fn spindle_speed_left_untouched_sends_no_command() {
         let mut h = shell_harness();
         h.run();
         h.state_mut().state.spindle_as_vc = as_vc;
-        h.get_by_label("Tool and cutting data").click();
+        h.get_by_label("Tool group").click();
         h.run_steps(3);
         pin(&mut h, "Spindle speed");
     }
@@ -68,6 +68,10 @@ fn mesh_repair_hole_size_left_untouched_keeps_its_value() {
     h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
     h.run_steps(2);
     crate::actions::target(&mut h.state_mut().state, UiTarget::Model("Block".into()));
+    h.run_steps(3);
+    h.get_by_label("Mesh repair").scroll_to_me();
+    h.run_steps(3);
+    h.get_by_label("Mesh repair").click();
     h.run_steps(3);
     let before = h.state().state.repair_ui.max_hole_edges;
     pin(&mut h, "Largest hole to fill (edges)");

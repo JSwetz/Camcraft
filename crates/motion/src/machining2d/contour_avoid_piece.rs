@@ -8,7 +8,7 @@ use crate::geo2d::{Point2, Region};
 use crate::links::{Link, LinkTally};
 
 use super::arcs::{Seg, push_segs};
-use super::contour::{ContourParams, PreparedBand};
+use super::contour::{ContourParams, Lead, PreparedBand};
 use super::contour_avoid_clip::{Clip, clip_polyline, safe_walk, segs_clear_of, segs_cross_prior};
 use super::contour_avoid_stock::{Opened, stock_planes};
 use super::contour_entry::{Engage, crosses, flatten, say, seam_leads};
@@ -19,6 +19,7 @@ use super::fillet_tally::FilletTally;
 use super::lead_ext::extend_leads;
 use super::levels::{Cert, Motion};
 use super::ring::{Ring, dist};
+use super::tab_leads::{TAB_LEAD_BESIDE, TAB_LEAD_IN, TAB_LEAD_OUT};
 use super::face::GenError;
 
 /// Mutable cross-band emission state shared by single-band and whole-model avoid contours.
@@ -151,7 +152,7 @@ pub(super) fn plan_window_avoid(
         return None;
     }
     let mut walk = safe_walk(&poly, p, legal_cut, ko_cut);
-    if p.blend_turns {
+    if super::tab_round::each_cut(p) {
         let (filleted, t) = fillet_corners(&walk, poly[0], p.tool_diameter * 0.5, p.tolerance, legal_cut);
         if segs_clear_of(poly[0], &filleted, ko_cut) {
             walk = filleted;
@@ -175,6 +176,42 @@ pub(super) fn plan_window_avoid(
     Some((poly, walk, entry, lead, lead_off))
 }
 
+/// #8472: the open pieces of a tabbed level that an item trims: each cut
+/// between two tabs of the ring, less the keep-out. A piece of the bare ring
+/// has no tab, so it ran through all of them.
+pub(super) fn tabbed_pieces(ring: &Ring, keeps: &[(f64, f64)], ko_cut: &Region) -> Vec<Vec<Point2>> {
+    let cut = |&(a, e): &(f64, f64)| {
+        let poly = ring.arc_between(a, e);
+        if poly.len() < 2 {
+            return Vec::new();
+        }
+        match clip_polyline(&poly, ko_cut, false) {
+            Clip::Unclipped => vec![poly],
+            Clip::AllBlocked => Vec::new(),
+            Clip::Pieces(ps) => ps,
+        }
+    };
+    keeps.iter().flat_map(cut).collect()
+}
+
+/// The leads of an open piece. A piece of a tabbed level has none (#8472):
+/// it starts and ends beside a tab or the item, where the levels above left
+/// the stock at its full height, and the tab fit did not measure a lead there.
+/// Only the second reason is true where no level of the ring is whole (#8600).
+fn piece_leads(walk: &[Seg], sub: &[Point2], (tabbed, first_tabbed): (bool, bool), p: &ContourParams, legal: &Legal, notes: &mut Vec<String>) -> (Point2, Vec<Seg>, Vec<Seg>) {
+    if tabbed {
+        if p.lead != Lead::None && first_tabbed {
+            say(notes, TAB_LEAD_BESIDE.into());
+        } else if p.lead != Lead::None {
+            say(notes, TAB_LEAD_IN.into());
+            say(notes, TAB_LEAD_OUT.into());
+        }
+        return (sub[0], Vec::new(), Vec::new());
+    }
+    let (entry, lead, lead_off) = seam_leads(walk, sub, p, legal, notes);
+    extend_leads(entry, lead, lead_off, walk, sub, p, legal, notes)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn push_open_piece(
     b: &mut PathBuilder,
@@ -182,7 +219,7 @@ pub(super) fn push_open_piece(
     z: f64,
     hop_z: f64,
     inside: bool,
-    tabbed: bool,
+    (tabbed, first_tabbed): (bool, bool),
     first_level: bool,
     p: &ContourParams,
     band: &PreparedBand,
@@ -216,18 +253,14 @@ pub(super) fn push_open_piece(
 
     for sub in sub_pieces {
         let mut walk = safe_walk(&sub, p, legal_cut, ko_cut);
-        if p.blend_turns {
+        if super::tab_round::each_cut(p) {
             let (filleted, t) = fillet_corners(&walk, sub[0], p.tool_diameter * 0.5, p.tolerance, legal_cut);
             if segs_clear_of(sub[0], &filleted, ko_cut) {
                 walk = filleted;
                 sink.tally.add(t);
             }
         }
-        let (mut entry, mut lead, mut lead_off) = seam_leads(&walk, &sub, p, legal_entry, &mut sink.lead_notes);
-        let ext = extend_leads(entry, lead, lead_off, &walk, &sub, p, legal_entry, &mut sink.lead_notes);
-        entry = ext.0;
-        lead = ext.1;
-        lead_off = ext.2;
+        let (mut entry, mut lead, mut lead_off) = piece_leads(&walk, &sub, (tabbed, first_tabbed), p, legal_entry, &mut sink.lead_notes);
         if !segs_clear_of(entry, &lead, ko_cut) || ko_entry.contains(entry) || segs_cross_prior(entry, &lead, prior_z) {
             lead.clear();
             entry = sub[0];
@@ -266,7 +299,7 @@ pub(super) fn push_open_piece(
             // left stock standing. It is then cut one stepdown at a time.
             let paths = [flatten(e2, &lead), flatten(sub[0], &walk), flatten(end, &lead_off)];
             sink.opened.read(b.moves());
-            let (top, tool_r) = (p.entry_top(), p.tool_diameter * 0.5);
+            let (top, tool_r) = (super::contour_arc_lane::stock_ceiling(p), p.tool_diameter * 0.5);
             let mut planes = stock_planes(&sink.opened, top, p.stepdown, tool_r, &[&paths[0], &paths[1], &paths[2]], z);
             planes.pop();
             // A keep-down link feeds straight to the lead-in at depth: it
@@ -334,6 +367,7 @@ pub(super) fn push_open_piece(
                 // A piece's first entry is the path's first engagement, from clearance.
                 uncut: None,
                 rzi: 0,
+                shallow: false,
                 traverse: None,
             };
             if let Some(d) = engage_level(b, &eng, &step, &lead, &walk, &mut sink.said, &mut None) {
@@ -344,12 +378,7 @@ pub(super) fn push_open_piece(
             }
         }
         sink.first_entry = false;
-        let at = b.at();
-        if at.x == e2.x && at.y == e2.y && at.z > z {
-            super::lead_ext::push_lead_down(b, &lead, at.z, z, lf);
-        } else {
-            push_segs(b, &lead, z, lf);
-        }
+        sink.said.ridges.lead_in(b, &lead, e2, z, lf); // #8925
         push_segs(b, &walk, z, p.feed);
         push_segs(b, &lead_off, z, p.feed);
         prior_z.push(flatten(e2, &lead));

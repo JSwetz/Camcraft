@@ -1,32 +1,51 @@
-//! The ribbon's one command path and the pin gesture, split from panes.rs
+//! The shell's one command path and the pin gesture, split from panes.rs
 //! (#4393, the 400-line law); our own design notes.
 
 use camcraft_app::operation;
 
 use crate::actions;
+use crate::op_draft::Mode;
 use crate::state::{Sim, State, UiTarget};
 
 use super::cmd::{Cmd, MAX_PINS};
 
-/// The ribbon's one command path: every cell fires the shared actions
-/// layer (`crate::actions`), so the effect lives there exactly once and
+/// The one command path of the ribbon, the menus, the command search and
+/// the keyboard (#4484): every command fires the shared actions layer
+/// (`crate::actions`), so the effect lives there exactly once and
 /// menu, tree and shortcut cannot fork a variant of it (actions.rs's
 /// rule). `Cmd::Paths` stays a direct field flip - view state, not a
 /// command, exactly imgui's run_toggle_paths (ribbon.rs:98).
 pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
+    // A number that is typed is on the screen and not in the draft: the field
+    // ends first, and the command runs in the frame after (like the held
+    // commands of the queue).
+    if c.reads_the_page() && state.hold_for_typing(move |s| run_cmd(c, s)) {
+        return;
+    }
     match c {
         Cmd::New => actions::new_document(state),
-        // #662: with recent files on hand the button opens its list
-        // (recent_drop.rs); with none it is the dialog, as before.
-        Cmd::Model => crate::egui_app::recent_drop::press(state, camcraft_app::recent::RecentKind::Model),
-        Cmd::Project => crate::egui_app::recent_drop::press(state, camcraft_app::recent::RecentKind::Project),
+        // The recent files are submenus of the File menu (recent_drop.rs).
+        Cmd::Model => actions::open_model_dialog(state),
+        Cmd::Project => actions::open_project(state),
         Cmd::Save => actions::save_project(state),
         Cmd::SaveAs => actions::save_project_as(state),
         Cmd::Post => actions::post_program(state),
-        Cmd::Setups => actions::target(state, UiTarget::Setups),
+        Cmd::Setups => {
+            // #7698: the next setup, with its own stock, and its page: one undo step. A
+            // document that names no setup gets its first one in the same step.
+            // One path with the menu's New setup (`State::add_setup` opens the page).
+            state.run(crate::state::CommandKind::AddSetup { carry: false });
+        }
+        // The setup's row, and the setup itself, as a click in the Browser does.
+        Cmd::Activate(n) => {
+            if let Some(name) = super::cmd::setup_named(state, n) {
+                state.show_in(&name, UiTarget::SetupNode(name.clone(), crate::state::SetupPage::Settings));
+            }
+        }
         Cmd::Stock => actions::target(state, UiTarget::Stock),
         Cmd::Origin => actions::target(state, UiTarget::Wcs),
         Cmd::Tools => actions::target(state, UiTarget::Tool(String::new())),
+        Cmd::Create(i) if super::gates::wants_tool(i, state) => super::gates::follow_gate(c, state),
         Cmd::Create(i) => actions::add_operation(state, i),
         Cmd::Undo => actions::undo(state),
         Cmd::Redo => actions::redo(state),
@@ -40,41 +59,29 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
             // View state, like Paths: the cell arms or disarms the
             // transport. The playhead inside is immediate-mode by
             // AGENTS.md's explicit exemption - no command to route.
-            state.sim = if state.sim.is_some() { None } else { Some(Sim::new()) };
+            // The edits of the page first, and their new path (10.1).
+            if state.sim.is_some() {
+                state.sim = None;
+            } else if state.page_before_mode(Mode::Simulate) {
+                state.sim = Some(Sim::new());
+            }
         }
         Cmd::Deviate => {
             // View state like Simulate, with one difference the actions
             // layer holds: arming RUNS the program sim (a world read,
             // never a world write), so the effect lives in actions.
-            actions::toggle_deviate(state);
+            if state.program_sim.is_some() || state.page_before_mode(Mode::Deviate) {
+                actions::toggle_deviate(state);
+            }
         }
-        // Immediate-mode view state (the Paths law): which door stands
+        // Immediate-mode view state (the Paths law): which list stands
         // open is a frame fact, not a document fact - nothing to undo,
-        // and clicking the open door again closes it. One dropdown at
-        // a time: opening either closes the other.
-        Cmd::More(s) => {
-            state.ribbon_more = (state.ribbon_more != Some(s)).then_some(s);
-            state.ribbon_recent_open = None;
-            state.ribbon_view_open = false;
-            state.ribbon_theme_open = false;
-        }
-        // Same door law; the dock itself is the shell's (layout.rs).
-        Cmd::View => {
-            state.ribbon_view_open = !state.ribbon_view_open;
-            if state.ribbon_view_open {
-                state.ribbon_recent_open = None;
-                state.ribbon_more = None;
-                state.ribbon_theme_open = false;
-            }
-        }
-        Cmd::Theme => {
-            state.ribbon_theme_open = !state.ribbon_theme_open;
-            if state.ribbon_theme_open {
-                state.ribbon_recent_open = None;
-                state.ribbon_more = None;
-                state.ribbon_view_open = false;
-            }
-        }
+        // and a click on the button of the open list closes it.
+        Cmd::More(s) => state.ribbon_more = (state.ribbon_more != Some(s)).then_some(s),
+        // View > Panels and View > Theme are submenus; from the command
+        // search they open the windows that have the same choices.
+        Cmd::View => state.bar_menu_ask = Some("view"), // #9758: the View menu opens
+        Cmd::Theme => crate::egui_app::settings_window::open_at(state, crate::egui_app::settings_window::Section::Appearance),
         Cmd::Copy => {
             if let Some(name) = state.selected_operation() {
                 actions::copy_operation(state, &name);
@@ -95,18 +102,6 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
         Cmd::ApplyCutRecipe => state.cut_recipe_apply = true,
         // #5892: a view command; the viewport bar's act is its one effect.
         Cmd::Nav(kind) => crate::egui_app::viewport_bar::act(state, kind),
-    }
-}
-
-/// The menu bar's and the keyboard's path (#4484): the ribbon's
-/// `run_cmd`, except that Model and Open go straight to their file
-/// dialogs. The ribbon's recent-files list hangs under its own cell, so
-/// a menu row or a key press opens the dialog, as the keys always did.
-pub(super) fn run_direct(c: Cmd, state: &mut State) {
-    match c {
-        Cmd::Model => actions::open_model_dialog(state),
-        Cmd::Project => actions::open_project(state),
-        other => run_cmd(other, state),
     }
 }
 

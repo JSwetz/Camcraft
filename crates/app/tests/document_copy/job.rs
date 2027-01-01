@@ -67,7 +67,7 @@ fn names(dir: &Path) -> Vec<String> {
 
 /// A document of two mounts that posts: a face in each setup, on a box of
 /// its own; Setup2 has its own post.
-fn two_mounts() -> World {
+pub fn two_mounts() -> World {
     let (world, mut h) = (new_world(), History::default());
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
@@ -275,7 +275,7 @@ fn a_job_uses_the_captured_script_and_refuses_a_changed_script_at_publish() {
     let inputs = Inputs::capture(&live, &request);
     let staged = Staged::of(&live).unwrap();
     std::fs::write(&script, "invalid JavaScript @").unwrap();
-    let result = std::thread::spawn(move || check_with_inputs(staged, request, None, inputs)).join().unwrap();
+    let result = std::thread::spawn(move || check_with_inputs(staged, request, None, inputs, Default::default())).join().unwrap();
     let Checked::Passed(post) = result else { panic!("the worker must check the captured script: {result:?}") };
     let why = publish(post).unwrap_err();
     assert!(why.contains("external.cps changed while"), "{why}");

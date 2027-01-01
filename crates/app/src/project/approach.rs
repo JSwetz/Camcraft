@@ -306,8 +306,11 @@ pub fn approach_from_dto(d: Option<&ApproachDto>) -> Approach {
         stock_top: None,
         // #4131: runtime only - generation sets this for a tilted frame.
         rapid_at_stock_cap: false,
+        tab_lift_held: None,
         // #1559: runtime only - the generation lays the carried top over it.
         material_top: None,
         stay_down_closed: false,
+        // #7370: runtime only - the level read lays it over.
+        stay_down_top: None,
     }
 }

@@ -1,21 +1,16 @@
-//! #4513: the `doosan-dnm` post's non-RTCP indexing path writes the A
-//! word with the sign the machine travel check judges. The indexing
-//! arm used to ignore a lone rotary's stated direction. On a -X
-//! `tool_rh` rotary, the check approved A-20 but the program commanded
-//! A20. The G43.4 arm still refuses a reversed lone-X rotary.
-//!
-//! The four pins pair each direction (+1 and -1) with each sign
-//! convention (`tool_rh` and `table_rh`). The check and the post first
-//! account for the stated axis direction. An inherited `table_rh`
-//! convention reverses the sign again because the work turns relative
-//! to the tool. Each fixture's travel includes the expected sign and 0
-//! (the return at the program end, #6732), never the opposite sign.
+//! #9870 (was #4513): the `doosan-dnm` post on a control with no RTCP
+//! refuses a turning A by name, for each stated direction of a lone X
+//! rotary and each sign convention. The post used to index the table there
+//! and keep the positions of the part that is not turned; #4513 pinned the
+//! sign of that A word. Now no A word is written, so no sign is left to
+//! pin. The machine travel check still judges the pose, and it passes: the
+//! refusal is the post's own.
 //!
 //! Provenance: RS-274 / ISO 841 rotary lettering and our own pose law
 //! (`cl::pose`); our own synthetic streams and machine JSON.
 //!
-//! Gate map (M4.4): covers assets/posts/doosan-dnm.cps (the indexing
-//! arm of `tilt`), camcraft_post::machine::judge (`x_rotary_problem`),
+//! Gate map (M4.4): covers assets/posts/doosan-dnm.cps (the arm
+//! of `tilt` without RTCP), camcraft_post::machine::judge (`x_rotary_problem`),
 //! camcraft_post::post::engine.
 
 use camcraft_post::cl::{Move, MoveKind, Toolpath};
@@ -50,8 +45,7 @@ fn rotary_part(v: &mut serde_json::Value) -> Option<&mut serde_json::Value> {
     }
 }
 
-/// The parsed machine, the script's mirror of it, and the stated A
-/// travel. `direction` states the rotary's direction sense along X,
+/// The parsed machine and the script's mirror of it. `direction` states the rotary's direction sense along X,
 /// `conv` the machine's rotary sign convention. The travel holds the
 /// fixture's expected controller A word for the +20 degree tilt and 0
 /// (#6732: the program end returns A to 0 inside the travel), never the
@@ -60,7 +54,7 @@ fn machine(
     direction: f64,
     conv: &str,
     expected_a: f64,
-) -> (camcraft_post::machine::Machine, serde_json::Value, (f64, f64)) {
+) -> (camcraft_post::machine::Machine, serde_json::Value) {
     let mut raw: serde_json::Value = serde_json::from_str(&read(MCH)).expect("doosan machine json");
     // The one rotary part of the shipped tree (table > X > Y > A).
     let rot = rotary_part(&mut raw["kinematics"]["default"]["parts"]).expect("the shipped file's rotary moved");
@@ -73,7 +67,7 @@ fn machine(
     let m = parse_mch(&raw.to_string()).expect("the machine parses");
     let mirror = post::machine::mirror(&m);
     assert!(!mirror["rtcp"].as_bool().unwrap_or(true), "the machine posts non-RTCP");
-    (m, mirror, (lo, hi))
+    (m, mirror)
 }
 
 /// A tilted indexing path: upright approach, one feed leaned +20 degrees
@@ -92,8 +86,8 @@ fn tilted_path() -> Toolpath {
 }
 
 /// Check the fixture's travel and post its program.
-fn post_case(direction: f64, conv: &str, expected_a: f64) -> (engine::PostOutput, (f64, f64)) {
-    let (machine, mirror, travel) = machine(direction, conv, expected_a);
+fn post_case(direction: f64, conv: &str, expected_a: f64) -> engine::PostOutput {
+    let (machine, mirror) = machine(direction, conv, expected_a);
     let path = tilted_path();
 
     let mut check = MachineCheck::default();
@@ -118,9 +112,8 @@ fn post_case(direction: f64, conv: &str, expected_a: f64) -> (engine::PostOutput
             ..Default::default()
         },
     );
-    let out = engine::run_with(&read(POST), &mirror, &cnc::serialize(&dump), &json!({ "rotaryBrake": true }))
-        .unwrap_or_else(|e| panic!("the stream posts or refuses by warning: {e}"));
-    (out, travel)
+    engine::run_with(&read(POST), &mirror, &cnc::serialize(&dump), &json!({ "rotaryBrake": true }))
+        .unwrap_or_else(|e| panic!("the stream posts or refuses by warning: {e}"))
 }
 
 /// The program's A words, comments dropped.
@@ -141,41 +134,34 @@ fn a_words(program: &str) -> Vec<f64> {
         .collect()
 }
 
-fn assert_judged_sign_is_posted(direction: f64, conv: &str, expected_a: f64) {
-    let (out, travel) = post_case(direction, conv, expected_a);
+fn assert_tilt_is_refused(direction: f64, conv: &str, expected_a: f64) {
+    let out = post_case(direction, conv, expected_a);
     let prog = &out.program;
-    assert!(out.warnings.is_empty(), "{conv} direction {direction}: no refusal: {:?}\n{prog}", out.warnings);
-    let tilt_words: Vec<f64> = a_words(prog).into_iter().filter(|a| a.abs() > 1e-9).collect();
-    assert_eq!(tilt_words.len(), 1, "one tilt word:\n{prog}");
-    let a = tilt_words[0];
-    assert!(
-        (a - expected_a).abs() < 1e-9,
-        "{conv} direction {direction}: the posted A{a} must be the expected A{expected_a}:\n{prog}"
-    );
-    assert!(
-        a >= travel.0 - 1e-9 && a <= travel.1 + 1e-9,
-        "{conv} direction {direction}: A{a} leaves the stated travel {}..{}:\n{prog}",
-        travel.0,
-        travel.1
-    );
+    let who = format!("{conv} direction {direction}");
+    assert_eq!(out.warnings.len(), 1, "{who}: one refusal: {:?}\n{prog}", out.warnings);
+    for text in ["operation Tilt", "A20.", "no tool tip control"] {
+        assert!(out.warnings[0].contains(text), "{who}, {text}: {}", out.warnings[0]);
+    }
+    assert!(a_words(prog).iter().all(|a| a.abs() < 1e-9), "{who}: no turned A word:\n{prog}");
+    assert!(!prog.contains("G43.4"), "{who}:\n{prog}");
 }
 
 #[test]
-fn lone_x_along_plus_x_tool_rh_posts_the_judged_sign() {
-    assert_judged_sign_is_posted(1.0, "tool_rh", 20.0);
+fn lone_x_along_plus_x_tool_rh_is_refused_without_rtcp() {
+    assert_tilt_is_refused(1.0, "tool_rh", 20.0);
 }
 
 #[test]
-fn lone_x_along_plus_x_table_rh_posts_the_judged_sign() {
-    assert_judged_sign_is_posted(1.0, "table_rh", -20.0);
+fn lone_x_along_plus_x_table_rh_is_refused_without_rtcp() {
+    assert_tilt_is_refused(1.0, "table_rh", -20.0);
 }
 
 #[test]
-fn lone_x_along_minus_x_tool_rh_posts_the_judged_sign() {
-    assert_judged_sign_is_posted(-1.0, "tool_rh", -20.0);
+fn lone_x_along_minus_x_tool_rh_is_refused_without_rtcp() {
+    assert_tilt_is_refused(-1.0, "tool_rh", -20.0);
 }
 
 #[test]
-fn lone_x_along_minus_x_table_rh_posts_the_judged_sign() {
-    assert_judged_sign_is_posted(-1.0, "table_rh", 20.0);
+fn lone_x_along_minus_x_table_rh_is_refused_without_rtcp() {
+    assert_tilt_is_refused(-1.0, "table_rh", 20.0);
 }

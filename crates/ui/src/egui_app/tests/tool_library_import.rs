@@ -20,7 +20,7 @@ use egui_kittest::kittest::NodeT;
 
 const LABEL: &str = crate::egui_app::settings_moved::IMPORT_HOLDERS;
 const LINK: &str = crate::egui_app::settings_moved::LINK_HOLDERS;
-const IMPORT: &str = crate::egui_app::tool_library_dialog::list_header::IMPORT;
+const IMPORT: &str = crate::egui_app::tool_library_dialog::item_actions::IMPORT;
 const TOOL: &str = "Lib6";
 
 fn temp_dir(tag: &str) -> std::path::PathBuf {
@@ -187,11 +187,11 @@ fn state_imports_and_exports_pathpilot_csv_and_hurco_tcm_in_document_units() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// #8035: a Hurco export of tools whose drawn holders state no gauge
-/// length is written, and the status line names them: the first five,
-/// then how many more (MCP and scripts get the whole list).
+/// #8116: a Hurco export of tools whose drawn holders state no gauge
+/// length is refused, and the status line names the first tool of them.
+/// No file is written; `.camtools` is the way out the refusal names.
 #[test]
-fn a_hurco_export_names_the_tools_with_no_gauge_length_on_the_status_line() {
+fn a_hurco_export_refuses_a_drawn_holder_and_names_the_tool_on_the_status_line() {
     use camcraft_app::spun::SpunPoint;
     let dir = temp_dir("gauge");
     let tcm = dir.join("drawn.TCM");
@@ -211,11 +211,11 @@ fn a_hurco_export_names_the_tools_with_no_gauge_length_on_the_status_line() {
     }
     state.export_tool_library_to(&tcm);
     let status: String = state.status.to_string();
-    assert!(status.starts_with(&format!("tool library written to {}", tcm.display())), "{status}");
-    for name in &names[..5] {
-        assert!(status.contains(&format!("tool '{name}'")), "{name}: {status}");
-    }
-    assert!(!status.contains("tool 'Drawn 6'") && status.ends_with("; and 1 more"), "{status}");
-    assert!(!std::fs::read_to_string(&tcm).expect("written").contains("AbsoluteGaugeLength"));
+    assert!(
+        status.starts_with("tool library not exported: tool 'Drawn 1': its holder states no gauge length"),
+        "{status}"
+    );
+    assert!(status.contains(".camtools"), "{status}");
+    assert!(!tcm.exists(), "a refused export writes no file");
     let _ = std::fs::remove_dir_all(&dir);
 }

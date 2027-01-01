@@ -15,12 +15,13 @@ use flecs_ecs::prelude::World;
 /// One operation ahead of the consumer: name and the hash of its
 /// recorded path signature (both digest terms), its tool atom (the grid depends
 /// on it), and the cached moves themselves when it has cut anything.
+#[derive(Clone, PartialEq)]
 pub(super) struct Ahead {
     pub(super) name: String,
     /// The operation's kind: on a lathe only the Facing kind is read
     /// ([`super::prior_plan`], #89 review).
     pub(super) kind: crate::operation::OpType,
-    path: u64,
+    pub(super) path: u64,
     /// The surely removed radius ([`credit::of`]).
     pub(super) radius: f64,
     /// How far the surely removed column ends above the tool's tip (#7441);
@@ -59,6 +60,10 @@ pub(super) struct Ahead {
     /// finished (0 for none, or a number that is not one).
     pub(super) leave: f64,
     pub(super) cut: bool,
+    /// #9143: the program sim stops in its setup, also when `cut` is false.
+    pub(super) step: bool,
+    /// Out of the program (#110); its cut on record is still in `cut`.
+    pub(super) suppressed: bool,
     pub(super) moves: Vec<Move>,
     /// The operation's effective setup (#318: the chain across setups
     /// groups the program by it).
@@ -78,19 +83,26 @@ pub(super) struct Ahead {
 pub(super) fn ahead_of(world: &World, name: &str, consumer_setup: Option<&str>, with_moves: bool) -> Vec<Ahead> {
     let consumer = crate::setup::effective(world, consumer_setup);
     // another setup's cut is not this block's rest
-    collect(world, name, with_moves, |s| *s == consumer)
+    collect(world, name, with_moves, false, |s| *s == consumer)
 }
 
 /// Every operation ahead of `name` in program order, whatever its setup
 /// (#318): the chain across setups (`super::across`) cuts it into
 /// per-setup segments.
 pub(super) fn all_ahead(world: &World, name: &str, with_moves: bool) -> Vec<Ahead> {
-    collect(world, name, with_moves, |_| true)
+    collect(world, name, with_moves, false, |_| true)
+}
+
+/// Like [`all_ahead`], keeping pattern-folder members whose copy 1 is off so
+/// callers that expand active pattern copies (`placed_sections`) include them
+/// (#9266).
+pub(super) fn all_ahead_placed(world: &World, name: &str, with_moves: bool) -> Vec<Ahead> {
+    collect(world, name, with_moves, true, |_| true)
 }
 
 /// The walk both readings share: the program in order up to `name`,
 /// keeping the operations whose effective setup `keep` accepts.
-fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<String>) -> bool) -> Vec<Ahead> {
+fn collect(world: &World, name: &str, with_moves: bool, include_off: bool, keep: impl Fn(&Option<String>) -> bool) -> Vec<Ahead> {
     let ops = crate::setup::operation_order(world);
     let Some(self_ix) = ops
         .iter()
@@ -98,6 +110,9 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
     else {
         return Vec::new();
     };
+    // #9101: a member of a pattern folder with copy 1 off is posted at the
+    // other copies only. Its cached moves are at copy 1, so they prove no air.
+    let off = if include_off { std::collections::HashSet::new() } else { crate::pattern_folder::off_their_place(world, Some(name)) };
     let mut out = Vec::with_capacity(self_ix);
     for (n, e) in &ops[..self_ix] {
         let Some(op) = model::operation_of(world, e) else {
@@ -122,7 +137,7 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             None => Some(credit::Credit { radius: 0.0, lift: 0.0, flat_bottom: false, corner: None }),
         };
         let lift = credit.map_or(0.0, |c| c.lift);
-        let (cut, sig, moves) = if credit.is_none() {
+        let (cut, sig, moves) = if credit.is_none() || (!include_off && off.contains(n)) {
             (false, 0, Vec::new())
         } else {
             e.entity_view(world)
@@ -189,6 +204,8 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
                 .filter(|l| l.is_finite() && *l > 0.0)
                 .unwrap_or(0.0),
             cut,
+            suppressed: op.suppressed,
+            step: !op.suppressed && stock_sim::cut_of(world, &op) == stock_sim::Cut::Counted,
             moves,
             setup,
         });
@@ -266,7 +283,7 @@ pub use wall_passes::wall_passes;
 
 #[path = "prior_cuts.rs"]
 mod prior_cuts;
-pub use prior_cuts::{prior_cuts, stepdown_digest};
+pub use prior_cuts::{prior_cuts, stepdown_digest, FACE_FLOOR_NOTE};
 pub(crate) use prior_cuts::posted;
 
 #[cfg(test)]

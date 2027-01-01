@@ -20,6 +20,7 @@ use flecs_ecs::prelude::{Entity, World};
 
 use crate::active_program::OpList;
 use super::piece::Read;
+use crate::stock_sim::Body;
 use crate::geometry::Triangle;
 use crate::{model, setup};
 
@@ -28,11 +29,16 @@ const CAP: usize = 4;
 
 thread_local! {
     static LAST: RefCell<Vec<(Key, Read)>> = const { RefCell::new(Vec::new()) };
+    static BODIES: RefCell<Vec<(BodyKey, Arc<Body>)>> = const { RefCell::new(Vec::new()) };
 }
+
+/// The sum of a stock, the bits of the radius that sizes its grid, and [`super::begins::Start::whole`].
+pub(super) type BodyKey = (u64, u64, bool);
 
 /// Drop the kept stock (a document replaced or a new world made).
 pub fn clear() {
     LAST.with(|l| l.borrow_mut().clear());
+    BODIES.with(|l| l.borrow_mut().clear());
 }
 
 /// The meshes of the models in a document, the same ones only when they are the
@@ -44,6 +50,10 @@ impl Meshes {
     /// Of every model, the fixtures too.
     pub(crate) fn of(world: &World) -> Self {
         Self::those(world, |_| true)
+    }
+
+    pub(crate) fn has(&self, w: &std::sync::Weak<[Triangle]>) -> bool {
+        self.0.iter().any(|m| std::ptr::addr_eq(Arc::as_ptr(m), w.as_ptr()))
     }
 
     fn those(world: &World, of: impl Fn(&Entity) -> bool) -> Self {
@@ -65,6 +75,7 @@ impl Key {
     pub(super) fn of(world: &World, origin: &str, name: &str, ops: &OpList) -> Option<Self> {
         let mut h = std::hash::DefaultHasher::new();
         h.write_u64(sum(world, origin, name, ops)?);
+        h.write_u64(machines(world, origin, name));
         // The parts only: a vise that moves leaves the stock as it is.
         let part = |e: &Entity| crate::setup_align::is_part(world, e);
         for (n, e) in model::model_entities(world).into_iter().filter(|(_, e)| part(e)) {
@@ -72,6 +83,23 @@ impl Key {
         }
         Some(Self(h.finish(), Meshes::those(world, part)))
     }
+
+    /// The same on a grid for the radius `finest`, and from a start that is the block itself (`whole`).
+    pub(super) fn on(self, finest: f64, whole: bool) -> Self {
+        Self(self.0 ^ finest.to_bits().rotate_left(17) ^ u64::from(whole), self.1)
+    }
+}
+
+/// The machines of the setups from `origin` to `name`. A setup with none of its own has the one of the document,
+/// and the stock does not go from one machine to another. Not in [`sum`]: projects keep that number.
+pub(super) fn machines(world: &World, origin: &str, name: &str) -> u64 {
+    let mut h = std::hash::DefaultHasher::new();
+    let order = setup::names(world);
+    let span = setup::rank(&order, Some(origin))..=setup::rank(&order, Some(name));
+    for s in order.get(span).into_iter().flatten() {
+        h.write(format!("{:?}", crate::setup_mount::machine_of(world, Some(s))).as_bytes());
+    }
+    h.finish()
 }
 
 /// The sum of the stock that `ops` leave for `name`, from setup `origin` on.
@@ -111,4 +139,21 @@ pub(super) fn or_read(key: Option<Key>, read: impl FnOnce() -> Result<Read, Stri
         });
     }
     Ok(h)
+}
+
+/// The body kept under `key`, or `read`'s.
+pub(super) fn body_or(key: Option<BodyKey>, read: impl FnOnce() -> Result<Option<Arc<Body>>, String>) -> Result<Option<Arc<Body>>, String> {
+    let kept = key.and_then(|key| BODIES.with(|l| l.borrow().iter().find(|(k, _)| *k == key).map(|(_, b)| Arc::clone(b))));
+    if kept.is_some() {
+        return Ok(kept);
+    }
+    let body = read()?;
+    if let (Some(key), Some(body)) = (key, &body) {
+        BODIES.with(|l| {
+            let mut l = l.borrow_mut();
+            l.insert(0, (key, Arc::clone(body)));
+            l.truncate(CAP);
+        });
+    }
+    Ok(body)
 }

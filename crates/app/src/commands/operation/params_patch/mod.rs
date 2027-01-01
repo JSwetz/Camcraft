@@ -9,6 +9,7 @@
 //! Provenance: our own patch reader over this project's params encoding
 //! (moved from the MCP edit tools); RFC 7386 for the merge rule.
 
+mod bore_defaults;
 mod ctor;
 mod fields;
 mod links_stated;
@@ -49,6 +50,7 @@ fn merged(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
     project::migrate_legacy_patch(&key, &mut patch_owned);
     let patch = &patch_owned;
     fields::prepare_links_patch(base, patch, &mut fields)?;
+    fields::prepare_infeed_plan_patch(base, patch, &mut fields);
     probe_wcs::check(&key, patch)?;
     if patch.contains_key("pass_start") {
         let reason = match base {
@@ -94,7 +96,9 @@ fn merged(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
     if let OpParams::Probe { size, .. } = &next {
         back.insert("size".into(), json!(size));
     }
+    bore_defaults::check(&next, patch)?; // #9466
     fields::restore_override_defaults(&next, &mut back);
+    bore_defaults::restore(&next, &mut back);
     // Opt-in fields (`blend_turns`, `minimum_cone_radius`) are omitted at their false/zero
     // default, but a literal patch of that default is still a known field: it is kept when a
     // true/positive probe would have come back.
@@ -122,7 +126,9 @@ fn merged(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
     }
     // #4783: `lost` does not see into a list; a key there is probed.
     let reads = |probe: &Map<String, Value>| {
-        let mut fields = Value::Object(fields_of(base));
+        let mut base_fields = fields_of(base);
+        fields::prepare_infeed_plan_patch(base, probe, &mut base_fields);
+        let mut fields = Value::Object(base_fields);
         merge(&mut fields, &Value::Object(probe.clone()));
         project::params_from_json(&json!({ key.as_str(): fields })).is_ok()
     };

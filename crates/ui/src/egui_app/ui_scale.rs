@@ -35,6 +35,14 @@ pub(crate) fn frame(ctx: &Context, state: &mut State) {
         }
     }
     apply(ctx, state.ui_scale);
+    // A value under the caret lands before a Quit judges the document.
+    if state.caret_frame(super::fields::numeric::editing_ctx(ctx)) {
+        ctx.memory_mut(|m| {
+            if let Some(id) = m.focused() {
+                m.surrender_focus(id);
+            }
+        });
+    }
 }
 
 /// Give `scale` to egui. The native shell also calls this before it starts

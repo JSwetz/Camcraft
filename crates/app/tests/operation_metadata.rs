@@ -1,6 +1,6 @@
 //! Operation labels and explicit program order through commands and project files.
 //! Provenance: our own document and undo contract.
-//! Gate map: covers app::commands, app::model, app::project, app::schema, app::setup.
+//! Gate map: covers app::commands, app::model, app::project, app::row_names, app::schema, app::setup.
 
 use camcraft_app::commands::{
     AddTool, CreateOperation, CreateSetup, History, RenameOperation, ReorderOperation, SetStock,
@@ -14,6 +14,9 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
+
+#[path = "operation_metadata/shown_names.rs"]
+mod shown_names;
 
 fn params() -> OpParams {
     OpParams::Face {

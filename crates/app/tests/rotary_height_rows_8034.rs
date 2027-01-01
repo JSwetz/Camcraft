@@ -120,7 +120,7 @@ fn params(kind: Kind, row: Row, z: f64, radii: &[Row]) -> OpParams {
         Kind::Offset => OpParams::RotaryOffset {
             links: camcraft_app::links::Links::ROUGH3D,
             tolerance: 0.1,
-            stepover: 4.0,
+            stepover: 3.5,
             stock_to_leave: 0.5,
             clearance_z,
             top_z,
@@ -188,6 +188,14 @@ fn clearance_z_beside_its_radius_is_read_only_below_the_work_and_never_by_offset
     let clear = &[Row::Clearance];
     for kind in [Kind::Contour, Kind::Parallel, Kind::Offset] {
         for laid in [false, true] {
+            // Two equal refusals would read as two equal programs below.
+            let control = program(kind, laid, Row::Clearance, 25.0, clear);
+            if matches!(kind, Kind::Parallel) && !laid {
+                // No program to compare: this pair is refused by name.
+                assert!(control.contains("the work stands on its axis"), "Parallel standing: {control:.300}");
+                continue;
+            }
+            assert!(control.starts_with('['), "{kind:?} laid={laid}: the control has a path: {control:.300}");
             let same = |row, a, b, radii: &[Row]| program(kind, laid, row, a, radii) == program(kind, laid, row, b, radii);
             assert!(same(Row::Clearance, 25.0, 40.0, clear), "{kind:?} laid={laid}: a Clearance Z that clears the work is not read");
         }

@@ -13,6 +13,9 @@ use camcraft_app::geometry::source_faces::{FaceName, SourceFaces};
 
 use super::*;
 
+#[path = "edge_chain_walks.rs"]
+mod edge_chain_walks;
+
 #[path = "../feature_edge_g1_join/gentle_ring.rs"]
 mod gentle_ring;
 

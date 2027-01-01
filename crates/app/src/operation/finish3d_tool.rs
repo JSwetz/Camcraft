@@ -4,6 +4,9 @@
 //! edit the operation, by the tool problem the tree and the post read,
 //! and again by generation - a mismatch is refused by name, never cut.
 //!
+//! #8072: the text of the note on ground that takes the ball and not the
+//! ball with its stock to leave is here too ([`narrow_note`]).
+//!
 //! Provenance: Z-level finishing with flat and bull-nose cutters is
 //! general machining practice, read against our own generators (only
 //! the Waterline pattern plans with the cutter's own shape). No vendor
@@ -91,6 +94,37 @@ pub fn seed_finish3d_for_tool(params: &mut OpParams, kind: ToolKind) {
         *pattern = FinishPattern::Waterline;
         *waterlines = true;
     }
+}
+
+/// #8072: the note of a 3D Finish that leaves `leave` mm, for the place
+/// `spot` that takes the tool's ball and not the ball with that stock around
+/// it (the shank and the holder are not read). Lengths are in the document's
+/// unit, which is named; a zero is printed with no sign. The place is in
+/// model coordinates: those of the path before the work offset is taken off
+/// at the post. `turned` says that the operation was planned in a turned
+/// frame (a tilted plane, or a work offset rotated about Z); the place is
+/// then in that frame, and the note says so.
+///
+/// The amount is how far this pass stays off the model there. It is what
+/// stays only where no earlier operation took more.
+#[must_use]
+pub fn narrow_note(spot: &crate::finishing3d::TightSpot, leave: f64, unit: crate::units::Unit, turned: bool) -> String {
+    let len = |mm: f64, decimals: usize| {
+        let text = crate::units::len(mm, unit, decimals);
+        let zero = text.bytes().all(|b| matches!(b, b'-' | b'0' | b'.'));
+        if zero { text.replace('-', "") } else { text }
+    };
+    let u = unit.suffix();
+    let frame = if turned { "the turned frame of this operation" } else { "model coordinates" };
+    let alike = if spot.alike { "; one of the places that keep as much" } else { "" };
+    format!(
+        "3D Finish: narrow ground keeps more than the {} {u} stock to leave - the tool's ball fits at X{} Y{} Z{} ({u}, {frame}{alike}), but not with that stock around it: this pass stays {} {u} off the model there",
+        len(leave, 3),
+        len(spot.at.x, 2),
+        len(spot.at.y, 2),
+        len(spot.at.z, 2),
+        len(spot.kept, 3)
+    )
 }
 
 #[cfg(test)]

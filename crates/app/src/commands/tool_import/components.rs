@@ -23,7 +23,7 @@ pub(super) type TableChange = (Vec<DocumentComponent>, Vec<DocumentComponent>);
 
 /// The whole row except the library link: the comparison of a
 /// link-only edit (`EditDocumentComponent`).
-fn same_content(a: &DocumentComponent, b: &DocumentComponent) -> bool {
+pub(crate) fn same_content(a: &DocumentComponent, b: &DocumentComponent) -> bool {
     DocumentComponent { library_ref: None, ..a.clone() } == DocumentComponent { library_ref: None, ..b.clone() }
 }
 
@@ -62,7 +62,14 @@ pub(super) fn plan(world: &World, landing: &[&LibraryAssembly]) -> Result<TableP
     rows.sort_by_key(|(i, _)| *i);
     for (_, row) in rows {
         let id = row.component.id();
+        // Tools of one file share a row. Rows of two sources can have one id
+        // for two parts: the second one is never dropped without a word.
         if added.iter().any(|a| a == id) || reused.iter().any(|r| r == id) {
+            if next.iter().any(|r| r.component.id() == id && !same_content(r, row)) {
+                return Err(CommandError::Invalid(format!(
+                    "tool component '{id}' stands for two different parts in the tools to import; nothing imported"
+                )));
+            }
             continue;
         }
         match prev.iter().find(|r| r.component.id() == id) {

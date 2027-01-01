@@ -101,7 +101,7 @@ pub fn rotary_guided_shaped(
     // as stated all the same.
     let ball = guided(guides, (facets, ax), &q, (c, None), o.leave)?;
     let drop = ShapedDrop::new(facets, ax, cut)?;
-    let seat = Seat { drop: &drop, ax, r: cut.radius, budget, cut, rho: part_rho(facets, ax), depth: proof_depth(cut, p.tolerance, budget) };
+    let seat = Seat { drop: &drop, ax, r: cut.radius, budget, cut, rho: part_rho(facets, ax), depth: proof_depth(cut, p.tolerance, budget), kind: SEAT_KIND, law: None };
     let mut out = seat.path(&ball).map_err(in_this_kind)?;
     out.moves = held_to_letters(joined(out.moves), cut.radius.hypot(cut.flute_len), 0.5 * budget)?;
     out.notes.push(format!(

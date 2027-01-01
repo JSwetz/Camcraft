@@ -195,6 +195,34 @@ fn middle_click_closes_a_parked_clean_tab_without_activating_it() {
     assert!(h.state().state.unsaved_prompt.is_none());
 }
 
+/// The active document always keeps its tab when the strip overflows (#8630):
+/// at the reported narrow widths its long name is shortened, never replaced
+/// by a neighbour in the strip.
+#[test]
+fn the_narrow_tab_strip_keeps_the_active_documents_tab() {
+    for width in [720.0, 740.0, 760.0] {
+        let mut h = shell_harness();
+        h.set_size(egui::Vec2::new(width, 768.0));
+        h.run_steps(3);
+        for index in 0..4 {
+            h.state_mut().state.project_path =
+                Some(std::path::PathBuf::from(format!("document-{index}.camproj")));
+            create_setup(&mut h);
+            h.state_mut().state.pending.push_back(CommandKind::NewDocument);
+            h.run_steps(3);
+        }
+        h.state_mut().state.project_path =
+            Some("a-long-project-name-for-the-fixture-plate.camproj".into());
+        h.state_mut().state.history.mark_clean();
+        h.run_steps(3);
+        let active = panes::document_name(&h.state().state);
+        assert!(
+            h.query_by_role_and_label(Role::Tab, &active).is_some(),
+            "{width}px: the active document keeps its tab in the strip: {active}"
+        );
+    }
+}
+
 #[test]
 fn a_parked_read_only_tab_keeps_its_label() {
     let mut h = shell_harness();

@@ -101,8 +101,8 @@ fn a_picked_top_face_stands_under_the_cut_row_with_its_height_and_the_removal() 
     let pick = rows.get(at + 1).expect("a row under Cut");
     assert_eq!(pick.name, PICKED_FACE);
     assert!(pick.value.ends_with("(2.00 mm under the stock top)"), "{}", pick.value);
-    let cut: f64 = rows[at].value.split_whitespace().next().and_then(|v| v.parse().ok()).expect("a number");
-    let face: f64 = pick.value.split_whitespace().next().and_then(|v| v.parse().ok()).expect("a number");
+    let cut: f64 = rows[at].value.split_whitespace().nth(1).and_then(|v| v.parse().ok()).expect("a number");
+    let face: f64 = pick.value.split_whitespace().nth(1).and_then(|v| v.parse().ok()).expect("a number");
     assert!((cut - face - 2.0).abs() < 1e-9, "the cut reads the stock top, 2 mm over the face: {cut} vs {face}");
 }
 

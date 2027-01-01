@@ -17,11 +17,11 @@ use crate::model;
 fn applies(world: &World, tool_name: &str, params: &OpParams) -> bool {
     model::find_by_name(world, tool_name)
         .and_then(|e| model::tool_of(world, &e))
-        .is_some_and(|t| super::waterline_reach::too_wide(&t, params).is_some())
+        .is_some_and(|t| super::waterline_reach::rings_too_wide(&t, params))
 }
 
 /// Write the #8136 salt into `h` where [`applies`] holds.
-pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut std::hash::DefaultHasher) {
+pub(in crate::operation) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if !skip_salt() && applies(world, tool_name, params) {
         h.write(b"waterline-stepover-reach-8136");
     }

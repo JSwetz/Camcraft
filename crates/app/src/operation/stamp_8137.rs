@@ -22,7 +22,7 @@ fn applies(params: &OpParams) -> bool {
 }
 
 /// Write the #8137 salt into `h` where [`applies`] holds.
-pub(super) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
+pub(in crate::operation) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if !skip_salt() && applies(params) {
         h.write(b"trochoid-step-reach-8137");
     }

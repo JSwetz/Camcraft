@@ -7,6 +7,8 @@
 //! are named with their count. The post stays blocked in both forms.
 //! Provenance: our own wording over the post engine's warning lines.
 
+use crate::posting::Refusal;
+
 /// The longest warning list, in bytes, that a refusal gives line by line.
 /// A grouped list is cut at the same length (the first group always shows).
 pub const LIST_MAX: usize = 8 * 1024;
@@ -175,12 +177,12 @@ pub(crate) fn run_refusing_swallowed<'a>(
     stream: impl Into<crate::post::engine::Stream<'a>>,
     options: &serde_json::Value,
     id: &crate::post::ProgramId,
-) -> Result<crate::post::engine::PostOutput, String> {
+) -> Result<crate::post::engine::PostOutput, Refusal> {
     let prefix = if scope.is_empty() { String::new() } else { format!("{scope}: ") };
     let out = crate::post::engine::run_program_with(cps, mch, stream, options, id)
         .map_err(|e| format!("{prefix}post engine: {}", e.shown()))?;
     if out.swallowed > 0 {
-        return Err(block_swallowed(scope, &out));
+        return Err(Refusal::by_swallowed(scope, &out));
     }
     Ok(out)
 }

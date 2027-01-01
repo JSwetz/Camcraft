@@ -2,26 +2,29 @@
 //! window does not freeze while the program is checked. The worker writes
 //! nothing: the checked program comes back here, and this thread writes it,
 //! only if the document is still the one of the press. Cancel, a new
-//! document and a newer press drop the job, so nothing is written and the
+//! document and a newer press stop the job (#7054 S5: at its next stop
+//! point, also inside the script run), so nothing is written and the
 //! previous file stays. What the job cannot take posts in the window, as
 //! before (`posting::job::in_window`, `document_copy::NotCopyable`).
 //! Ephemeral UI state: never a command, never in the project file.
 //! Provenance: our own code over std's mpsc and threads, the pattern of
 //! `gen_worker`; no HSMWorks material.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 
 use camcraft_app::clock::Instant;
 use camcraft_app::document_copy::{DocumentPrint, Staged};
 use camcraft_app::jobs::BeforeRun;
-use camcraft_app::posting::job::{self, Checked, Inputs, PostRequest, Published};
+use camcraft_app::posting::job::{self, Checked, Inputs, PostRequest, Published, Reading, Watch};
 
 use crate::egui_app::post_dialog::PostDialogState;
 use crate::state::State;
 
 mod dispatch;
+mod hold;
 mod land;
 
 /// The status line while the job runs.
@@ -36,7 +39,7 @@ const SHOW_SECS: f64 = 8.0;
 
 /// The history's identity, top and length, the document version, and the
 /// session planner choice. [`DocumentPrint`] compares the document itself.
-type Stamp = (u64, Option<u64>, usize, u64, bool);
+pub(crate) type Stamp = (u64, Option<u64>, usize, u64, bool);
 
 /// One press of Post and the document it was made on.
 struct Asked {
@@ -55,6 +58,8 @@ struct Running {
     rx: Receiver<Checked>,
     ready: Option<Checked>,
     worker: JoinHandle<()>,
+    /// The stage of the check, and the stop that ends it.
+    watch: Arc<Watch>,
 }
 
 struct Queued {
@@ -68,8 +73,10 @@ enum Route {
 }
 
 struct Stopping {
-    target: PathBuf,
+    request: PostRequest,
+    since: Instant,
     worker: JoinHandle<()>,
+    watch: Arc<Watch>,
 }
 
 /// How a post of the job ended, for the Jobs tab.
@@ -89,11 +96,13 @@ pub struct PostJobs {
     pub background: bool,
     running: Option<Running>,
     queued: Option<Queued>,
-    /// A dropped check: it has no listener, and runs to its end.
+    /// A dropped check: it has no listener, and ends at its next stop point.
     stopping: Option<Stopping>,
     ended: Option<(PostEnd, Instant)>,
     /// For tests: runs on the next worker before its check.
     pub(crate) before: Option<BeforeRun>,
+    /// The Post dialog's hold (#7054 S4).
+    pub(crate) hold: hold::Hold,
 }
 
 /// What the card and the Jobs row show of the post.
@@ -103,7 +112,11 @@ pub struct PostProgress {
     pub name: String,
     /// It waits for the cancelled check to stop.
     pub waiting: bool,
+    /// It was cancelled, and its worker has not ended yet.
+    pub stopping: bool,
     pub secs: f64,
+    /// Where the check is.
+    pub reading: Reading,
 }
 
 impl PostJobs {
@@ -122,7 +135,7 @@ impl PostJobs {
     /// that still owns its worker.
     pub(crate) fn active_target(&self) -> Option<&Path> {
         self.running.as_ref().map(|run| run.asked.request.target())
-            .or_else(|| self.stopping.as_ref().filter(|stop| !stop.worker.is_finished()).map(|stop| stop.target.as_path()))
+            .or_else(|| self.stopping.as_ref().filter(|stop| !stop.worker.is_finished()).map(|stop| stop.request.target()))
             .or_else(|| self.queued.as_ref().map(|queued| queued.asked.request.target()))
     }
 
@@ -130,10 +143,12 @@ impl PostJobs {
     /// written. Returns whether there was one.
     pub(crate) fn stop(&mut self) -> bool {
         let was = self.busy();
+        self.hold.cancel(); // a press of Post, a new document or Quit drops the hold
         self.queued = None;
         self.ended = None;
         if let Some(run) = self.running.take() {
-            self.stopping = Some(Stopping { target: run.asked.request.target().to_path_buf(), worker: run.worker });
+            run.watch.stop();
+            self.stopping = Some(Stopping { request: run.asked.request, since: run.asked.since, worker: run.worker, watch: run.watch });
         }
         was
     }
@@ -177,6 +192,11 @@ impl PostJobs {
         }
     }
 
+    /// The watch of the running check.
+    pub(crate) fn watch(&self) -> Option<Arc<Watch>> {
+        self.running.as_ref().map(|run| Arc::clone(&run.watch))
+    }
+
     /// Wait until the running check has sent its answer, and keep it there.
     pub(crate) fn wait_checked(&self) {
         while self.running.as_ref().is_some_and(|r| !r.worker.is_finished()) {
@@ -197,19 +217,29 @@ impl PostJobs {
 }
 
 impl State {
-    /// The post in work, `None` while there is none.
+    /// The post in work, `None` while there is none. A cancelled post is
+    /// in work until its worker ends.
     #[must_use]
     pub fn post_progress(&self) -> Option<PostProgress> {
         let jobs = &self.post_jobs;
-        let asked = jobs.running.as_ref().map(|r| &r.asked).or(jobs.queued.as_ref().map(|q| &q.asked))?;
-        let what = match &asked.request {
+        let live = jobs.running.as_ref().map(|r| (&r.asked.request, r.asked.since, r.watch.reading()));
+        let queued = jobs.queued.as_ref().map(|q| (&q.asked.request, q.asked.since, Reading::default()));
+        let stopping = jobs.stopping.as_ref().filter(|s| !s.worker.is_finished()).map(|s| (&s.request, s.since, s.watch.reading()));
+        let (request, since, reading) = live.or(queued).or(stopping)?;
+        let what = match request {
             PostRequest::Program(path) => path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
             PostRequest::PerOp { program, .. } => program.clone(),
         };
-        Some(PostProgress { name: format!("Posting {what}"), waiting: jobs.running.is_none(), secs: asked.since.elapsed().as_secs_f64() })
+        Some(PostProgress {
+            name: format!("Posting {what}"),
+            waiting: jobs.running.is_none() && jobs.queued.is_some(),
+            stopping: !jobs.busy(),
+            secs: since.elapsed().as_secs_f64(),
+            reading,
+        })
     }
 
-    fn post_stamp(&self) -> Stamp {
+    pub(crate) fn post_stamp(&self) -> Stamp {
         // A queued window post can read this choice, which the project does not save.
         let planner = camcraft_app::operation::planner_choice::planner_choice(&self.world);
         (self.history.identity(), self.history.top_id(), self.history.done_len(), self.doc_version, planner)
@@ -246,17 +276,29 @@ impl State {
     /// The post timer preserves queued window commands without polling the
     /// generation, import or other frame services.
     pub(crate) fn drain_window_commands(&mut self) {
+        self.page_before_commands();
         self.sync_planner_choice();
-        while let Some(action) = self.pending.pop_front() {
-            let _span = crate::frame_cost::span("commands/run");
-            self.run(action);
+        // #8281: one watch over the frame's batch, so a click that queues
+        // two commands (the Stock page's Fit: the drafted pose, then the
+        // fit) names each origin it carried, from where it stood before
+        // the click, after the last command's status.
+        let watch = camcraft_app::wcs_origin_watch::OriginWatch::take(&self.world);
+        // The pages that the click left: their edits first. A refusal keeps
+        // the user there, and drops what the click queued.
+        self.settle_left_pages();
+        if !self.run_queue() {
+            // What waited for a field to commit goes after the edit that it made.
+            self.release_held_for_caret();
+            self.run_queue();
         }
+        self.tell_moved_origins(&watch);
     }
 
     /// The non-interactive drain also lands completed posts. Interactive
     /// shells split the drain around input processing.
     pub fn drain_actions(&mut self) {
         self.drain_frame_actions();
+        self.advance_hold();
         self.advance_post(false);
         self.resume_document_quit();
     }
@@ -269,7 +311,7 @@ impl State {
     /// Land only after the onscreen Cancel controls saw this frame's input.
     /// Returns whether another frame should show the outcome.
     pub(crate) fn finish_post_frame(&mut self) -> bool {
-        let advanced = self.advance_post(true);
+        let advanced = self.advance_hold() | self.advance_post(true);
         self.resume_document_quit();
         advanced
     }
@@ -279,6 +321,7 @@ impl State {
         if !self.pending.is_empty() {
             return false;
         }
+        let dropped = self.post_jobs.stopping.is_some();
         if let Some(run) = &mut self.post_jobs.running {
             let newly_ready = run.ready.is_none();
             if newly_ready {
@@ -306,7 +349,8 @@ impl State {
                 self.refuse_stale(queued.asked);
             }
         } else {
-            return false;
+            // The end of a cancelled worker takes its card away.
+            return dropped && self.post_jobs.stopping.is_none();
         }
         true
     }

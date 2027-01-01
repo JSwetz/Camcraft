@@ -17,6 +17,7 @@
 //!   may meet is no lead; with no lead on any edge the lap is
 //!   [`FINISH_NO_LEAD`].
 
+mod blend;
 mod grid;
 mod lap;
 mod lead;
@@ -29,6 +30,7 @@ use crate::{KERNEL_TOL, Loop, Point2, Region, finite, region_finite};
 use grid::Grid;
 use leave::{Bounds, Fail, Worst};
 
+pub use blend::{BAD_BLEND_INPUT, BLEND_AT_SEAM, BLEND_CUTS_WALL, BLEND_NO_FIT, BLEND_UNCLEARED, BlendReading, Blended, blend};
 pub use lead::{LEAD_OUT_SWEEP, LeadKind, straight};
 pub use leave::LEAVE_LOW_MARGIN;
 
@@ -157,7 +159,7 @@ pub struct FinishLap {
 }
 
 impl FinishLap {
-    /// True for the lap of an island (clockwise).
+    /// True for the lap of an island (clockwise for climb; the other way for conventional, #7775).
     #[must_use]
     pub fn island(&self) -> bool {
         self.island

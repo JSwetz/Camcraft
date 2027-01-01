@@ -11,6 +11,11 @@ use crate::stock_sim::{Dexel, SimOp, StockError};
 #[path = "nc_cut.rs"]
 mod nc_cut;
 use nc_cut::cut;
+#[path = "nc_plunge.rs"]
+mod nc_plunge;
+#[path = "nc_stair.rs"]
+mod nc_stair;
+pub use nc_plunge::{PlungeChain, PlungeFault, PlungeTool};
 
 /// Maximum 3D stations sampled along one rapid segment before failing closed,
 /// matching `verify::rapids::MAX_STATIONS`.
@@ -41,8 +46,13 @@ struct StationBudget {
 pub struct StockRapidSection<'a> {
     pub op: SimOp<'a>,
     pub cutter: Cutter,
+    /// What the straight plunge law reads (#7967); `None` does not judge it.
+    pub plunge: Option<PlungeTool>,
     /// Probe each feed, plunge and arc against the stock still standing (#7966).
     pub watch_spindle: bool,
+    /// True when this section continues an open straight plunge from the
+    /// preceding section (same tool, work offset, origin and A index, #7967).
+    pub continue_plunge: bool,
 }
 
 /// Rapid warnings, plus the non-rapid moves that met stock while [`StockRapidSection::watch_spindle`].
@@ -64,7 +74,9 @@ pub struct RapidStockOut {
 mod spindle;
 
 /// Simulate every section's cuts into `dex` in program order while checking
-/// each `MoveKind::Rapid` against the stock standing immediately before it.
+/// each `MoveKind::Rapid` against the stock standing immediately before it,
+/// and each straight feed plunge by the plunge law (`nc_plunge`, #7967): a
+/// plunge at a rim that the probe cannot read is [`Warning::PlungeNotJudged`].
 ///
 /// Validates all ops upfront before mutating `dex`, matching `stock_sim::simulate`.
 /// Uses lazy slice flushing per section: since cutting only lowers `dex`, a
@@ -267,7 +279,7 @@ mod tests {
     }
 
     fn run_one(dex: &mut Dexel, op: SimOp<'_>, cutter: Cutter) -> Result<Vec<(usize, Vec<Warning>)>, StockError> {
-        simulate_and_check_rapids(dex, &[StockRapidSection { op, cutter, watch_spindle: false }], 0.02, 1e-6)
+        simulate_and_check_rapids(dex, &[StockRapidSection { op, cutter, plunge: None, watch_spindle: false, continue_plunge: false }], 0.02, 1e-6)
     }
 
     #[test]

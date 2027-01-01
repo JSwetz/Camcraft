@@ -74,7 +74,10 @@ fn boss_job(climb_milling: bool) -> (World, History) {
     let round = StockShape::Cylinder { diameter: 40.0, height: TOP };
     h.execute(&world, SetStock::new(&world, round, Location::default()).expect("stock"));
     let mut p = operation::seed_params(OpType::Pocket.ordinal());
-    if let OpParams::Pocket { clearance_z, retract_z, top_z, bottom_z, stepdown, stock_to_leave, stepover, .. } = &mut p {
+    if let OpParams::Pocket { clearance_z, retract_z, top_z, bottom_z, stepdown, stock_to_leave, stepover, climb, .. } = &mut p {
+        // V2 refuses a conventional pocket (#7795), so this path of the old
+        // planner stays current when V2 is chosen (#8181, #7793).
+        *climb = false;
         (*clearance_z, *top_z, *bottom_z) = (Height::fixed(20.0), Height::fixed(TOP), Height::fixed(FLOOR));
         *retract_z = Some(Height::fixed(10.0));
         (*stepdown, *stock_to_leave, *stepover) = (5.0, 0.2, 2.0);

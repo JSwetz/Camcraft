@@ -352,6 +352,7 @@ fn live_env(world: &World, history: History, doc_path: Option<&Path>, options: &
         session,
         logs: Vec::new(),
         errors: Vec::new(),
+        refused: Vec::new(),
         doc_read_only: options.read_only,
         posted: None,
         last_value: Value::Null,

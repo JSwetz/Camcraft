@@ -227,7 +227,11 @@ function zWord(z) { return has(z) ? "Z" + fu(z - orgZ) : ""; }
 function feedWord(f) {
   if (!has(f) || f <= 0) return "";                                  // modal feed stands
   if (!(sRpm > 0)) { refuse("feed per revolution needs a spindle speed - none stated"); return ""; }
-  return "F" + fr(f / sRpm);
+  var w = fr(f / sRpm);
+  // #9426: a feed under the program's least increment writes F0 - refused
+  // by name, never posted (the fanuc-lathe and haas-lathe guards).
+  if (Number(w) === 0) { refuse("feed per revolution under the program's least increment (F0) - refused, never posted as no feed"); return ""; }
+  return "F" + w;
 }
 function posed(p) {
   if (has(p.A) || has(p.B) || has(p.C)) {
@@ -393,9 +397,19 @@ function onParameter(name, value) {
   else if (name === "OriginZ" && has(value)) orgZ = Number(value);
   else if (name === "SurfaceSpeed" && has(value)) sCss = Number(value);
   else if (name === "MaxSpindleSpeed" && has(value)) sMax = Number(value);
-  else if (name === "SpindleDirection") spinRev = String(value || "") === "reverse";
+  else if (name === "SpindleDirection") setDirection(String(value || "") === "reverse");
   else if (name === "ClearancePlane" && has(value)) clearZ = Number(value);
   else stockParam(name, value);
+}
+
+// #8549: M3 / M4 is written once, as the section opens. A change after
+// that would be lost, so it is refused and the running direction stands.
+function setDirection(rev) {
+  if (sectionOpen && rev !== spinRev) {
+    refuse("spindle direction change to " + (rev ? "M4" : "M3") + " inside an open section - the section's spindle runs " + (spinRev ? "M4" : "M3") + "; state the direction before the section");
+    return;
+  }
+  spinRev = rev;
 }
 
 function onSpindleSpeed() {

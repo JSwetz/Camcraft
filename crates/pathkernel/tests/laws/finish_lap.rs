@@ -144,8 +144,13 @@ fn bound_at(c: &Clearing, q: Point2) -> f64 {
     c.places.iter().filter(|pl| pl.place().contains(q)).map(corner).fold(LEAVE, f64::max) + FINISH_FIT_TOL
 }
 
-/// Each law of `finish_lap` on one finished plan.
+/// Each law of `finish_lap` on one finished plan (climb).
 pub(super) fn check_laps(lap: &KernelRegion, c: &Clearing, f: &Finish, overlap: f64, lift: f64) {
+    check_laps_way(lap, c, f, overlap, lift, false);
+}
+
+/// As [`check_laps`]; `conventional` (#7775, #8539) reverses the turn of each lap and of the lead out.
+pub(super) fn check_laps_way(lap: &KernelRegion, c: &Clearing, f: &Finish, overlap: f64, lift: f64, conventional: bool) {
     let loops = loops_of(center(lap));
     assert_eq!(f.laps.len(), loops.len(), "one lap for each wall loop");
     for l in &f.laps {
@@ -154,10 +159,10 @@ pub(super) fn check_laps(lap: &KernelRegion, c: &Clearing, f: &Finish, overlap: 
         // Coverage: 720 of 720 samples of the loop are on the lap.
         let covered = samples(home).iter().filter(|s| dist_to(**s, pts) <= TOL).count();
         assert_eq!(covered, 720, "the lap covers its loop");
-        // Direction: the outer lap CCW, the island lap CW.
+        // Direction: the outer lap CCW, the island lap CW (the other way for conventional).
         let back = pts.iter().skip(1).position(|q| (q.x - pts[0].x).hypot(q.y - pts[0].y) <= 1e-9).expect("the lap closes on itself") + 1;
         let a = signed_area(&pts[..=back]);
-        assert!(if l.island() { a < 0.0 } else { a > 0.0 }, "direction: island {} area {a}", l.island());
+        assert!(if l.island() != conventional { a < 0.0 } else { a > 0.0 }, "direction: island {} area {a}", l.island());
         let run_on: f64 = pts[back..].windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
         assert!((run_on - overlap).abs() <= 1e-9, "the lap runs on by the overlap: {run_on}");
         // Tangent leads: each joint breaks by less than 1 deg.
@@ -170,10 +175,10 @@ pub(super) fn check_laps(lap: &KernelRegion, c: &Clearing, f: &Finish, overlap: 
         for w in li.windows(3).chain(lo.windows(3)) {
             assert!(turn(w[0], w[1], w[2]) < 1.0, "a lead is smooth");
         }
-        // The lead out: an arc of R5 that turns left (G3) and rises by the lift.
+        // The lead out: an arc of R5 that turns left (G3; right, G2, for conventional) and rises by the lift.
         for w in lo.windows(3) {
             assert!((circumradius(w[0], w[1], w[2]) - OUT_R).abs() <= 1e-6, "lead out R5");
-            assert!((w[1].x - w[0].x) * (w[2].y - w[1].y) - (w[1].y - w[0].y) * (w[2].x - w[1].x) > 0.0, "lead out G3");
+            assert!(((w[1].x - w[0].x) * (w[2].y - w[1].y) - (w[1].y - w[0].y) * (w[2].x - w[1].x) > 0.0) != conventional, "lead out G3 (G2 conventional)");
         }
         let rise: Vec<f64> = l.lead_out().iter().map(|q| q.1).collect();
         assert!(rise[0] == 0.0 && (rise[rise.len() - 1] - lift).abs() <= 1e-12 && rise.windows(2).all(|w| w[1] >= w[0]), "lift {rise:?}");

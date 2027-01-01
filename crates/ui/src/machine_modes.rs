@@ -80,6 +80,18 @@ pub(crate) fn resolve_machine_mode(state: &mut State, switch: bool) {
         return;
     };
     if switch {
+        // The question named one setup. If the setup that the switch would edit is another one
+        // now (an undo, a click on another setup's radio, a setup that is gone), the answer is
+        // not for it: ask again about the one that it is (#9962).
+        let target = state.machine_target();
+        if target != held.facts.target
+            && let Some(kind) = MACHINE_MODES.iter().find(|(_, _, name)| *name == held.machine).map(|(kind, _, _)| *kind)
+        {
+            let facts = switch_findings(&state.world, kind, target.as_deref());
+            *state.status = format!("machine mode: {}? - the setup changed, asking again", held.caption);
+            state.mode_prompt = Some(ModeSwitch { caption: held.caption, machine: held.machine, facts });
+            return;
+        }
         mount(state, held.caption, held.machine);
     } else {
         *state.status = format!("cancelled - the machine stays; {} not mounted", held.machine);

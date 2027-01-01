@@ -4,7 +4,8 @@
 //! thread milling, ISO 724 / ISO 965-1 depths, RS-274 arc senses).
 //! Every arc is an XY arc with axial travel (a G2/G3 helix); the lead
 //! arcs are tangent to the centre circle and travel axially at the
-//! helix's own rate per unit of path.
+//! helix's own rate per unit of path, at the feed that keeps the tooth at
+//! the stated one there (#9391).
 
 use crate::cl::{lattice, MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::Point2;
@@ -89,14 +90,14 @@ fn ride(b: &mut PathBuilder, p: &ThreadParams, x: &ThreadHole, plan: &HolePlan, 
     b.push(MoveKind::Feed, pt(s_in.x, s_in.y, z0), Some(p.plunge_feed));
     let east = turn.about(x.xy, Point2::new(x.xy.x + q.rho, x.xy.y));
     let west = turn.about(x.xy, Point2::new(x.xy.x - q.rho, x.xy.y));
-    b.push_arc(MoveKind::Feed, pt(east.x, east.y, z1), Some(q.feed), lead_c, lead_ccw);
+    b.push_arc(MoveKind::Feed, pt(east.x, east.y, z1), Some(q.lead_feed), lead_c, lead_ccw);
     let halves = 2 * plan.turns;
     for j in 1..=halves {
         let z = z1 + (z2 - z1) * f64::from(j) / f64::from(halves);
         let to = if j % 2 == 1 { west } else { east };
         b.push_arc(MoveKind::Feed, pt(to.x, to.y, z), Some(q.feed), x.xy, ccw);
     }
-    b.push_arc(MoveKind::Feed, pt(s_out.x, s_out.y, z3), Some(q.feed), lead_c, lead_ccw);
+    b.push_arc(MoveKind::Feed, pt(s_out.x, s_out.y, z3), Some(q.lead_feed), lead_c, lead_ccw);
 }
 
 /// From the last station of one start to the first station of the next
@@ -157,9 +158,11 @@ pub fn thread_mill(p: &ThreadParams) -> Result<Toolpath, GenError> {
     }
     let end = b.at();
     b.push(MoveKind::Rapid, Point3::new(end.x, end.y, lattice(p.clearance_z)), None);
-    let path = b.finish();
+    let mut path = b.finish();
     if !path.all_finite() {
         return Err(GenError::Invalid("path left the finite horizon".into()));
     }
+    // #9122: a thread with less than one whole turn says so.
+    path.notes.extend(super::thread_depth_law::short_note(p));
     Ok(path)
 }

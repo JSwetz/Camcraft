@@ -1,684 +1,1422 @@
+# One area for each cut. Written by a tool from the version labels; the order of a group is kept.
+
 [roadmap]
 version = 1
-updated = "2026-12-22"
-rule = "Core issues of an area are the issues listed in its milestones (not parked, not in close) that carry label P1, P2, P3 or P4 when the board runs; if an area has fewer than 10 such issues, every issue listed in its milestones is a core issue. An issue counts as done when it is closed on GitHub (completed or not planned). Area percent = done core issues / all core issues x 100, rounded down. An area is 80% functional when (1) area percent >= its target_percent, (2) no open issue with label P1 is listed in its milestones, and (3) a person has checked its exit_criteria and at most two of them fail; the check is recorded, one line per criterion with pass or fail, in the roadmap PR that moves the area to status later and the next area by order to status active. The board computes (1) and (2); (3) is the only manual step. A new core issue filed into an active area lowers the percent; that is intended."
-open_areas = 1
+updated = "2027-01-01"
+rule = "Each area is one cut. The label vX.Y.0 decides which issues are in it, and its trains give the order: each milestone of a cut is one merge train, planned ahead. An issue counts as done when it is closed on GitHub. Core issues are the issues of the area with label P1, P2, P3 or P4; with fewer than 10 of them, every issue is a core issue. Percent = done core issues / all core issues x 100, rounded down. Any open P1 or P2 is picked first, of any area. After that the active cut is worked in train order. A cut closes when its tag is made: what is not finished moves to the next cut, with its label. The label is a plan and not an approval to merge; the maintainer names the final list (label cut-list)."
+open_areas = 2
 
 # ---------------------------------------------------------------- 1
 [[area]]
-id = "pathkernel-2d"
-name = "Path kernel and 2D milling"
+id = "cut-0-35-0"
+name = "Cut 0.35.0"
 order = 1
 status = "active"
-target_percent = 80
-labels = ["area:2d", "pathkernel.v2"]
-summary = "Correct, gouge-free toolpaths for the everyday 2D/2.5D jobs (Pocket, Contour, Face, Drill, Slot, Chamfer, Bore, Thread) on one path kernel (Pathplanner V2, #4023). Order since 2026-12-22: land the fixes in review, then the V2 steps 1 to 10 (land the V2 work in review, wire V2 through the application, give 2D Contour, 2D Pocket, 2D Adaptive and 2D Offset each feature of today, then the other phase-1 kinds, then each other family), then the open 2D safety defects and refusals of the old planners. Each open P1 and P2 is still picked first. A V2 path stays behind DEBUGGING V2 PATHS (off by default) and is not posted until the maintainer switches its kind. Since the maintainer's decision of 2026-12-22 (record on #4023), the V2 work of all families is in this area, in dependency order: step 1 in review; step 2 application wiring; step 3 the four kinds of #4895; step 4 the other 2D phase-1 kinds; step 5 3D Pocket; step 6 Drill, Probe, Center Punch and the sheet profiles; step 7 turning; step 8 3D Finish and Deburr; step 9 wire and sinker EDM; step 10 multi-axis and rotary."
-why_here = "A machinist buys a CAM program for 2D pockets, contours and holes first; a gouge or wrong plunge here hurts the most users.\nThe path kernel (4023, 4878-4881) blocks the 3D, lathe, multi-axis and sheet waves, so it must land before any of those areas."
+target_percent = 100
+labels = ["v0.35.0"]
+summary = "The open P1 and P2 defects, the pull requests that are already written, the P3 defects of wrong paths and missed checks, and 2D Contour complete on Pathplanner V2."
+why_here = "Safety first, then the work that is already written, so that the number of open pull requests goes down."
 exit_criteria = [
-  "A 2D pocket with two islands and a helix entry generates, simulates with zero gouge findings and posts for Haas, Fanuc and LinuxCNC without a manual edit.",
-  "A 2D contour with tabs and a stated start point generates, and the tabs stand at the stated height above Bottom Z.",
-  "Drilling top-face holes on a model whose top is below the stock top posts the correct R plane and depth.",
-  "Every pocket entry that has no room for a ramp or helix is refused or pre-drilled; no axial plunge into solid posts with only a note.",
-  "The fig8 and lobe pockets with Inside, Outside and Auto start generate a complete path on the kernel with no crossing warnings.",
-  "The path kernel side branch is merged to main behind the planner setting and the post-merge gate stays under its time limit.",
-  "Each 2D operation (Offset, Face, Contour, Circular, Bore, Thread, Trace, Engrave, Chamfer, Drill) can be planned on the kernel behind the setting and the four controls of #4895 pass as law tests on the kernel."
+  "Each issue with the label of the cut is closed, moved to a later cut, or stands under Known issues.",
+  "No open P1 is in the cut without a line under Known issues.",
+  "The release gate is green on the head of the release branch.",
+  "The release pull request has a clean counted review.",
+  "A person or the maintainer session opened the built web app in a real browser.",
 ]
 
 [[area.milestone]]
-id = "pathkernel-2d-m1"
-name = "In review: land kernel and 2D fixes"
-goal = "Merge the fixes that already wait on side branches, safety first; their merge is cheap."
-issues = [4555, 4615, 4636, 4556, 4557, 4629, 4648, 4652, 4800, 4619, 4679, 4745, 4852, 5003, 5608, 5611, 5612, 5641, 5671, 5781, 5826, 4879, 4714, 4715, 5603, 1449, 3325, 3868, 3933, 4308, 4444, 4718, 4878, 3753, 4634, 4801, 4819, 4881, 5035]
+id = "cut-0-35-0-t01"
+name = "Train 35-01 (safety): P1: unsafe or wrong output [3D, simulation, other, turning, 2D, G-code, MCP]"
+issues = [10184, 8395, 9056, 9729, 9059, 9266, 9331, 9067, 9585, 9590, 9618, 9631, 9632, 9696, 9769, 10002, 9809, 9814, 9881, 10015, 10018, 10111, 10144, 10060, 9966, 10057, 10061, 9984, 10134, 9854, 9884, 10006, 9360, 10211, 10170, 10166, 10171, 10182, 10199, 10213, 10102]
 
 [[area.milestone]]
-id = "pathkernel-2d-v2-s01"
-name = "Path kernel V2, step 1: land the V2 work that is in review"
-goal = "Merge the open V2 pull requests in the order of their stacks, each with its counted review: the guides and recipes of #4895 step c and the finish step (#7689, #7701, #7709, #7718); the kernel stage fixes; 2D Contour outside and conventional (#8051, #8176); then 2D Pocket (#7797) and 2D Adaptive (#7894) on V2 with their first feature slices (#7952, #7957). #5332 is closed without a merge; what is missing comes in small PRs."
-issues = [4895, 7613, 7378, 7646, 7656, 7753, 7783, 7941, 7990, 7944, 7775, 7786, 7798, 7796, 7793]
+id = "cut-0-35-0-t02"
+name = "Train 35-02 (safety): P1: unsafe or wrong output [simulation, 2D, G-code, multi-axis, build]"
+issues = [9365, 9351, 9377, 9395, 9400, 9581, 9592, 9636, 9642, 9675, 9661, 9716, 9459, 9722, 9754, 9767, 9793, 9822, 9833, 9842, 9871, 9920, 9921, 9963, 10010, 10000, 9404, 8587, 10163, 10187, 10203]
 
 [[area.milestone]]
-id = "pathkernel-2d-v2-s02"
-name = "Path kernel V2, step 2: V2 wired through the application"
-goal = "A V2 path is handled correctly in each layer, for each kind that V2 plans now or later: one parity table for the features of each kind (#8186), the experimental mark in the status line and the operation list (#8179), no path of the other planner shown as current (#8181), planner choice and planner report on MCP, CLI and script (#8180), one file set for each operation (#4880), and the post-merge gate inside its time limit with the kernel tests (#4883, #4743). The post hold on app, script, CLI and MCP is on main already; #8193 adds one test for each route. #8193, #8194 and #8195 come from the comparison of side/path-kernel with main (#5332 does not merge)."
-issues = [8186, 8179, 8193, 8181, 8180, 8194, 8195, 4880, 7710, 4883, 4743, 7382]
+id = "cut-0-35-0-t03"
+name = "Train 35-03 (safety): P1: unsafe or wrong output [simulation, 2D, G-code, multi-axis]"
+issues = [9406, 9415, 9432, 9433, 9434, 9445, 9447, 9460, 9505, 9569, 6545, 9402, 9835, 9837, 9827, 9840, 9841, 9847, 10026, 9864, 9914, 9993, 9950, 9658, 10142, 10164]
 
 [[area.milestone]]
-id = "pathkernel-2d-m4"
-name = "Path kernel V2, step 3: 2D Contour, 2D Pocket, 2D Adaptive and 2D Offset with each feature of today"
-goal = "Each feature that the old planner of these four kinds has works on V2 or is refused by name with an issue: first 2D Contour (#7778, #7780, #7782, #8182 to #8185, #7928, #7537), then 2D Pocket (#7790 to #7792, #7794, #7795, #7945, #7494, #7438), then 2D Adaptive (#7799 to #7802; the old-planner defects #7374 to #7376 close as fixed by the core, #7377 stays P1), then 2D Offset (#4884). The two-planner comparison test reads each feature. The three controls of #4895 pass as law tests. Then the maintainer has the readings to decide the switch of each kind."
-issues = [4023, 4886, 7778, 7780, 7782, 8182, 8183, 8184, 8185, 7928, 7537, 7790, 7791, 7792, 7794, 7795, 7945, 7494, 7438, 7799, 7800, 7801, 7802, 7377, 7374, 7375, 7376, 4884, 3750, 3752, 3754, 3756, 4574, 4610, 5356, 4558, 4241, 4260, 4236, 4760]
+id = "cut-0-35-0-t04"
+name = "Train 35-04 (safety): P1: unsafe or wrong output [simulation, G-code, 3D, 2D, other, multi-axis, turning]"
+issues = [9470, 9477, 6696, 9407, 7377, 7469, 9342, 9536, 9526, 9392, 9651, 9702, 9778, 9714, 9710, 9852, 9876, 9866, 9870, 9727, 9929, 9934, 10189, 10155, 10167, 10159, 10179]
 
 [[area.milestone]]
-id = "pathkernel-2d-v2-s04"
-name = "Path kernel V2, step 4: the other 2D phase-1 kinds"
-goal = "One kind at a time, in this order: Face, Circular, Bore, Thread, Trace, Engrave, 2D Chamfer, V-Carve, Slot, Trochoidal slot, Slot Undercut. Each kind: record the baseline (on main for each kind), add the recipe behind DEBUGGING V2 PATHS, add the kind to the two-planner comparison test, file one issue for each refused feature group. 3D Pocket (#4887) is step 5."
-issues = [4885, 4888, 4889, 4890, 4891, 4892, 4893, 4894, 4896, 4897, 4898]
+id = "cut-0-35-0-t05"
+name = "Train 35-05 (safety): P1: unsafe or wrong output [2D, other, simulation, multi-axis, G-code]"
+issues = [9310, 9441, 9077, 9092, 9499, 9556, 9574, 9580, 8844, 9863, 9941, 9577, 9909, 10070, 10101, 10191, 9846, 9954, 10196, 10214, 10168]
 
 [[area.milestone]]
-id = "pathkernel-2d-v2-s05"
-name = "Path kernel V2, step 5: 3D Pocket"
-goal = "3D Pocket planned on the kernel behind DEBUGGING V2 PATHS, with the reach judge of the old side, each feature of today or a refusal by name, and the two-planner comparison test."
-issues = [4887]
+id = "cut-0-35-0-t06"
+name = "Train 35-06 (safety): P2: main broken, or a regression with no workaround [simulation, G-code, multi-axis, 2D, MCP, app]"
+issues = [9421, 9426, 9670, 7372, 3325, 3753, 9539, 9418, 9674, 9733, 10017, 10022, 10007, 9823, 10008, 10046, 10034, 10065, 10009, 9946, 9887, 9989, 9604, 10200, 10215]
 
 [[area.milestone]]
-id = "pathkernel-2d-v2-s06a"
-name = "Path kernel V2, step 6a: Drill, Probe and Center Punch"
-goal = "Point sites, cycle steps and cycle linking in the kernel, then axial Drill, Probe and Center Punch behind the planner choice. The baseline and the safety matrix (#4946) come first."
-issues = [4946, 4947, 4948, 4949, 4950, 8187]
+id = "cut-0-35-0-t07"
+name = "Train 35-07 (safety): P2: main broken, or a regression with no workaround [2D, simulation]"
+issues = [4819, 7613, 9123, 9412]
 
 [[area.milestone]]
-id = "pathkernel-2d-v2-s06b"
-name = "Path kernel V2, step 6b: sheet profiles (plasma, waterjet, laser)"
-goal = "First the baseline and the safety matrix (#4907), then the kerf, containment, process-off travel and pierce stages (#4908 to #4911), then Plasma, Waterjet and Laser Profile behind the planner choice. #4914 (Laser Profile) waits for #4081 (the Laser Profile operation), which is in sheet-edm-m3."
-issues = [4907, 4908, 4909, 4910, 4911, 4912, 4913, 4914]
+id = "cut-0-35-0-t08"
+name = "Train 35-08: P2: main broken, or a regression with no workaround [build, app, other]"
+issues = [6112, 9760, 7698, 9761, 9962, 9743, 8967, 9506, 10205]
 
 [[area.milestone]]
-id = "pathkernel-2d-v2-s07"
-name = "Path kernel V2, step 7: turning"
-goal = "First the lathe Z-X plan and the list of the 12 turning kinds on the switch (#4934), then the nose offset (#4938), then one kind at a time, in the order of the blocked-by links: Profile Finish, Profile Rough, Facing, Groove, Chamfer, Taper and Multi-Pass, Parting, Boring, Threading, Form, the start and exit picks, and the live-tooling cross Drill."
-issues = [4934, 4938, 4936, 4935, 4937, 4939, 4940, 4941, 4942, 4944, 4945, 4943, 4951]
+id = "cut-0-35-0-t09"
+name = "Train 35-09 (safety): Open pull requests [simulation]"
+issues = [7575, 8510, 8418, 8737, 9061, 8932, 9069, 9148]
 
 [[area.milestone]]
-id = "pathkernel-2d-v2-s08"
-name = "Path kernel V2, step 8: 3D Finish and Deburr"
-goal = "First the baseline and the safety matrix (#4953), then the ball contact (#4954), then each guide stage with its recipes: Waterline, Parallel and its family, Pencil and Corner, Flow, Geodesic, then Deburr."
-issues = [4953, 4954, 4955, 4956, 4957, 4958, 4959, 4960, 4961, 4962, 4963, 4964, 4965, 4966, 4968, 4969, 4970, 4971, 4972]
+id = "cut-0-35-0-t10"
+name = "Train 35-10 (safety): Open pull requests [simulation, G-code, multi-axis]"
+issues = [9134, 9137, 6684, 8891, 8908, 5013, 8246, 9022]
 
 [[area.milestone]]
-id = "pathkernel-2d-v2-s09"
-name = "Path kernel V2, step 9: wire and sinker EDM"
-goal = "First the checked motion contracts for EDM and multi-axis (#4915), then vertical and tapered Wire Contour, Sinker Burn and Sinker Side Burn, off by default."
-issues = [4915, 4916, 4917, 4918, 4919]
+id = "cut-0-35-0-t11"
+name = "Train 35-11 (safety): Open pull requests [multi-axis, 3D, G-code]"
+issues = [8079, 6481, 8355, 8584, 8650, 8881, 9253, 7216]
 
 [[area.milestone]]
-id = "pathkernel-2d-v2-s10"
-name = "Path kernel V2, step 10: multi-axis and rotary"
-goal = "First the oriented links and tool sweeps (#4920), then 5-axis Contour, Parallel and Flow, Multi-Axis Contour, Swarf and Advanced Swarf, the rotary kinds with Rotary Guided (#8188), Multi-Axis Rough and Multi-Axis Deburr, off by default."
-issues = [4920, 4921, 4922, 4923, 4924, 4925, 4926, 4927, 4928, 4929, 4930, 4931, 4932, 8188]
+id = "cut-0-35-0-t12"
+name = "Train 35-12 (safety): Open pull requests [2D]"
+issues = [4725, 7782, 7780, 7712, 8172, 8664, 8658, 8782]
 
 [[area.milestone]]
-id = "pathkernel-2d-m2"
-name = "2D safety defects"
-goal = "No open 2D defect can post a gouge, a plunge into solid or a wrong depth."
-issues = [5640, 5730, 5784, 5821, 3323, 5619, 5613, 3926, 2032, 4559, 4570, 4272, 4300, 3292, 1929, 2269, 6233, 6234, 6382, 6780, 6853, 7840]
+id = "cut-0-35-0-t13"
+name = "Train 35-13 (safety): Open pull requests [2D]"
+issues = [8800, 4890, 8894, 8926, 9020, 8124, 9149, 7778]
 
 [[area.milestone]]
-id = "pathkernel-2d-m3"
-name = "2D jobs a user cannot finish"
-goal = "Legal 2D jobs that are refused today generate and post."
-issues = [5811, 4324, 2734, 5621, 2108, 3702, 2884, 2912, 987, 6869]
+id = "cut-0-35-0-t14"
+name = "Train 35-14 (safety): Open pull requests [2D]"
+issues = [9144, 4889, 8986, 8946, 8691, 9161, 9118]
 
 [[area.milestone]]
-id = "pathkernel-2d-m5"
-name = "2D quality and owed polish"
-goal = "Wrong-direction and wasteful paths fixed, owed review notes and tests closed."
-issues = [3237, 5605, 897, 5776, 5606, 2672, 2674, 3397, 4131, 5568, 3366, 2562, 3821, 3697, 2759, 1010, 1570, 1523, 2645, 3282, 4669, 2635, 2930, 4668, 2768, 4667, 2539, 2673, 4659, 2658, 2494, 1448, 3327, 3934, 2753, 3570, 3581, 3594, 3527, 3705, 3696, 3685, 3734, 3867, 4309, 4311, 3238, 1132, 2325, 3482, 2832, 4476, 4990, 5319, 5370, 5371, 3042, 3433, 3555, 4676, 2771, 5857, 5872, 6386, 7853, 7860, 7863, 7882]
+id = "cut-0-35-0-t15"
+name = "Train 35-15 (safety): Open pull requests [2D]"
+issues = [9345, 9307, 9261, 9238, 9224, 9462, 9219, 9241]
 
-[[area.parked]]
-issues = [5, 47, 220, 1587, 2849, 3932, 3373, 3375, 3198, 4284]
-reason = "later"
+[[area.milestone]]
+id = "cut-0-35-0-t16"
+name = "Train 35-16: The next UI pages, in this order: setup, vise, speeds and feeds, card groups [app]"
+issues = [8719, 9326, 9496, 9497, 9627, 9689, 9679]
 
-[[area.parked]]
-issues = [1590, 1763, 5799]
-reason = "needs-research"
+[[area.milestone]]
+id = "cut-0-35-0-t17"
+name = "Train 35-17: Open pull requests [app, MCP, build]"
+issues = [8812, 8745, 8814, 9179, 9230, 9288, 9287, 9180, 8862, 8609, 8595, 8886, 9699]
 
-[[area.parked]]
-issues = [3074, 3197, 3202, 3203, 4582]
-reason = "wanted-not-needed"
+[[area.milestone]]
+id = "cut-0-35-0-t18"
+name = "Train 35-18: Open pull requests [other, app]"
+issues = [6486, 7907, 8117, 8759, 8786, 8987, 8994, 9040, 9051, 9095, 8750]
+
+[[area.milestone]]
+id = "cut-0-35-0-t19"
+name = "Train 35-19: Open pull requests [other]"
+issues = [9124, 9150, 9184, 9325, 9476, 9055, 9685, 9491, 9692]
+
+[[area.milestone]]
+id = "cut-0-35-0-t20"
+name = "Train 35-20 (safety): Bugs without a pull request: wrong path, missed check, stale result [simulation]"
+issues = [8387, 8681, 8729, 8777, 9035, 9075, 9080, 9085]
+
+[[area.milestone]]
+id = "cut-0-35-0-t21"
+name = "Train 35-21 (safety): Bugs without a pull request: wrong path, missed check, stale result [simulation, G-code]"
+issues = [9091, 9102, 9146, 9147, 9337, 8945, 9103]
+
+[[area.milestone]]
+id = "cut-0-35-0-t22"
+name = "Train 35-22 (safety): Bugs without a pull request: wrong path, missed check, stale result [2D]"
+issues = [8692, 8831, 8896, 8924, 8954, 8978, 9021, 9114]
+
+[[area.milestone]]
+id = "cut-0-35-0-t23"
+name = "Train 35-23 (safety): Bugs without a pull request: wrong path, missed check, stale result [2D]"
+issues = [9257, 9352, 9437, 9439]
+
+[[area.milestone]]
+id = "cut-0-35-0-t24"
+name = "Train 35-24 (safety): Bugs without a pull request: a correct job is refused, does not end, or cannot be set up [simulation]"
+issues = [8165, 8210, 8773, 8921, 9916, 8922, 9181, 9463]
+
+[[area.milestone]]
+id = "cut-0-35-0-t25"
+name = "Train 35-25 (safety): Bugs without a pull request: a correct job is refused, does not end, or cannot be set up [G-code, multi-axis, 3D, 2D]"
+issues = [8430, 9435, 9436, 9098, 9327, 7121, 7370]
+
+[[area.milestone]]
+id = "cut-0-35-0-t26"
+name = "Train 35-26 (safety): Bugs without a pull request: a correct job is refused, does not end, or cannot be set up [2D]"
+issues = [8273, 9355, 9467]
+
+[[area.milestone]]
+id = "cut-0-35-0-t27"
+name = "Train 35-27: Bugs without a pull request: a correct job is refused, does not end, or cannot be set up [app, MCP]"
+issues = [8396, 8410, 9427, 9464, 9469, 9465, 9466]
+
+[[area.milestone]]
+id = "cut-0-35-0-t28"
+name = "Train 35-28 (safety): V2 path planner: complete 2D Contour [2D]"
+issues = [7928, 8185, 8310, 8324]
+
+[[area.milestone]]
+id = "cut-0-35-0-t29"
+name = "Train 35-29 (safety): Added after the plan [simulation, other]"
+issues = [9516, 9517, 9519, 9546, 9520, 9589, 9682, 9203, 9198, 8887, 3557]
+
+[[area.milestone]]
+id = "cut-0-35-0-t30"
+name = "Train 35-30: Added after the plan [other, simulation, app]"
+issues = [9579, 9518, 8404, 9667, 9678, 9695, 9712, 9720, 9758, 9752, 9999, 10141]
+
+[[area.milestone]]
+id = "cut-0-35-0-t31"
+name = "Train 35-31 (safety): Added after the plan [G-code, simulation, build, 2D, app, other]"
+issues = [9725, 9770, 9818, 9794, 9836, 9860, 9895, 10078]
+
+[[area.milestone]]
+id = "cut-0-35-0-t32"
+name = "Train 35-32: Added after the plan [other]"
+issues = [9756, 6717, 10136, 10180, 10274, 10195, 10212, 10328, 10330, 10394, 10339]
+
+[[area.milestone]]
+id = "cut-0-35-0-t33"
+name = "Train 35-33 (safety): Added after the plan [G-code]"
+issues = [9867, 9995, 10037, 10091, 10108, 10109, 10130, 8072]
+
+[[area.milestone]]
+id = "cut-0-35-0-t34"
+name = "Train 35-34 (safety): Added after the plan [multi-axis]"
+issues = [9868, 6483, 10140, 10157, 10162, 10176, 10156, 10160]
+
+[[area.milestone]]
+id = "cut-0-35-0-t35"
+name = "Train 35-35 (safety): Added after the plan [simulation]"
+issues = [10188]
 
 # ---------------------------------------------------------------- 2
 [[area]]
-id = "post-core"
-name = "Safe G-code for the common controls"
+id = "cut-0-36-0"
+name = "Cut 0.36.0"
 order = 2
 status = "next"
-target_percent = 80
-labels = ["area:post"]
-summary = "The posts that ship today (Haas, Fanuc, Mazak, Doosan, Heidenhain, Siemens, LinuxCNC/Tormach mill, Mach3/4) write correct, guarded G-code; the posted program is read back and checked against the toolpath; machine limits (tool numbers, slide stroke, feed) are enforced."
-why_here = "Correct toolpaths are worthless if the post writes a wrong cycle, a tool change without a retract or a move past the slide.\nThe read-back check (5761-5765) is the last line of defence for every later area, so it comes right after the 2D core."
+target_percent = 100
+labels = ["v0.36.0"]
+summary = "Pathplanner V2 for all 2D operations (2D Pocket, 2D Adaptive, 2D Offset and the other kinds), the P2 and P3 defects that are left, and safe G-code for the common controls. The defects of the old path planner are one group: what V2 replaces can be closed."
+why_here = "The 2D operations are the most used ones, and V2 (#4023) blocks the 3D, turning and multi-axis work."
 exit_criteria = [
-  "Every NC file saved from the app passes the post read-back check, or the save is refused with the failing line number.",
-  "A tool number above the machine's limit, a move past a stated slide stroke and a feed above the machine rating are refused at post time for every shipped machine file.",
-  "No shipped post changes tool without a Z retract (G49/G28 or equivalent) before the tool change.",
-  "Haas, Fanuc, Mazak and Doosan rigid tapping and canned cycles after a probe post in the order the maker manual states.",
-  "Heidenhain posts inch documents and writes no F0 or Q200=0.",
-  "Opening a saved project and posting again gives byte-identical output.",
-  "A fresh operation does not write M8 unless the user picked coolant."
+  "Each issue with the label of the cut is closed, moved to a later cut, or stands under Known issues.",
+  "No open P1 is in the cut without a line under Known issues.",
+  "The release gate is green on the head of the release branch.",
+  "The release pull request has a clean counted review.",
+  "A person or the maintainer session opened the built web app in a real browser.",
 ]
 
 [[area.milestone]]
-id = "post-core-m1"
-name = "In review: post guards and Haas fixes"
-goal = "Merge the post and machine-limit fixes that wait on side branches."
-issues = [5767, 5774, 5800, 5614, 5762, 1979, 5172, 5595, 5841, 7820]
+id = "cut-0-36-0-t01"
+name = "Train 36-01 (safety): V2 path planner: 2D Pocket, 2D Adaptive, 2D Offset and the other 2D kinds (steps 1 to 5) [2D, G-code, 3D, build]"
+issues = [4895, 4879, 4444, 1449, 4236, 4880, 4878, 4887]
 
 [[area.milestone]]
-id = "post-core-m2"
-name = "Post safety and read-back"
-goal = "Posted programs are checked against the toolpath and no shipped post writes an unsafe word."
-issues = [5594, 5763, 5764, 5765, 5761, 5749, 5817, 4372, 3364, 3321, 4225, 4095, 4344, 4531, 4661, 4350, 4663, 5674, 3491, 3463, 4675, 3063, 2603, 3095, 3498, 5852, 7821]
+id = "cut-0-36-0-t02"
+name = "Train 36-02 (safety): V2 path planner: 2D Pocket, 2D Adaptive, 2D Offset and the other 2D kinds (steps 1 to 5) [2D]"
+issues = [4619, 4648, 4652, 4679, 4714, 4715, 4745, 4760]
 
 [[area.milestone]]
-id = "post-core-m3"
-name = "Legal jobs the common posts refuse"
-goal = "Ordinary words and cycles that the shipped posts refuse today are written."
-issues = [4291, 976, 2886, 4345, 4519, 5315, 5320, 5855]
+id = "cut-0-36-0-t03"
+name = "Train 36-03 (safety): V2 path planner: 2D Pocket, 2D Adaptive, 2D Offset and the other 2D kinds (steps 1 to 5) [2D]"
+issues = [4801, 4852, 4884, 4885, 4886, 4888, 4891, 4241]
 
 [[area.milestone]]
-id = "post-core-m4"
-name = "Post quality and cleanup"
-goal = "Clean, stable output and the internal post cleanups."
-issues = [3124, 3454, 5790, 2520, 5367, 3565, 3530, 4313, 2725, 3291, 1978, 5801, 5215, 924, 2322, 2949, 4130, 5884, 6385, 7850, 7851, 7855, 7856]
+id = "cut-0-36-0-t04"
+name = "Train 36-04 (safety): V2 path planner: 2D Pocket, 2D Adaptive, 2D Offset and the other 2D kinds (steps 1 to 5) [2D]"
+issues = [4892, 4893, 4894, 4896, 4897, 4898, 5003, 5356]
 
-[[area.parked]]
-issues = [2070, 2071, 2072, 2073, 3372]
-reason = "later"
+[[area.milestone]]
+id = "cut-0-36-0-t05"
+name = "Train 36-05 (safety): V2 path planner: 2D Pocket, 2D Adaptive, 2D Offset and the other 2D kinds (steps 1 to 5) [2D]"
+issues = [7378, 7438, 7494, 7537, 7646, 7656, 7783, 7790]
 
-[[area.parked]]
-issues = [485]
-reason = "needs-research"
+[[area.milestone]]
+id = "cut-0-36-0-t06"
+name = "Train 36-06 (safety): V2 path planner: 2D Pocket, 2D Adaptive, 2D Offset and the other 2D kinds (steps 1 to 5) [2D]"
+issues = [7792, 7794, 7795, 7799, 7800, 7801, 7802, 7945]
 
-[[area.parked]]
-issues = [5272]
-reason = "wanted-not-needed"
+[[area.milestone]]
+id = "cut-0-36-0-t07"
+name = "Train 36-07 (safety): V2 path planner: 2D Pocket, 2D Adaptive, 2D Offset and the other 2D kinds (steps 1 to 5) [2D, build]"
+issues = [8195, 4883, 4308]
 
-[[area.parked]]
-issues = [5620]
-reason = "tracking"
+[[area.milestone]]
+id = "cut-0-36-0-t09"
+name = "Train 36-09 (safety): Safety gaps, other P2 and P3 work [build, 3D, 2D, simulation]"
+issues = [5153, 1448, 3327, 5449, 5645, 5690, 6555]
+
+[[area.milestone]]
+id = "cut-0-36-0-t10"
+name = "Train 36-10 (safety): Safety gaps, other P2 and P3 work [simulation]"
+issues = [7089, 8579, 9082, 9313]
+
+[[area.milestone]]
+id = "cut-0-36-0-t11"
+name = "Train 36-11 (safety): Safety gaps, other P2 and P3 work [simulation]"
+issues = [9348, 9386, 9394, 9398, 9401]
+
+[[area.milestone]]
+id = "cut-0-36-0-t12"
+name = "Train 36-12 (safety): Safety gaps, other P2 and P3 work [simulation, G-code, turning, multi-axis]"
+issues = [9438, 9044, 5637]
+
+[[area.milestone]]
+id = "cut-0-36-0-t13"
+name = "Train 36-13 (safety): Safety gaps, other P2 and P3 work [multi-axis, 3D]"
+issues = [5794, 7175, 7344, 3035, 5440]
+
+[[area.milestone]]
+id = "cut-0-36-0-t14"
+name = "Train 36-14 (safety): Safety gaps, other P2 and P3 work [3D, 2D]"
+issues = [7072, 7280, 8061, 6367]
+
+[[area.milestone]]
+id = "cut-0-36-0-t15"
+name = "Train 36-15 (safety): Safety gaps, other P2 and P3 work [2D, geometry]"
+issues = [9117, 9366, 9442, 5792, 6594]
+
+[[area.milestone]]
+id = "cut-0-36-0-t16"
+name = "Train 36-16: Safety gaps, other P2 and P3 work [app]"
+issues = [6622, 7030, 7528, 7688, 9388]
+
+[[area.milestone]]
+id = "cut-0-36-0-t17"
+name = "Train 36-17: Safety gaps, other P2 and P3 work [build]"
+issues = [7444, 7767, 8546]
+
+[[area.milestone]]
+id = "cut-0-36-0-t19"
+name = "Train 36-19 (safety): Safe G-code for the common controls [G-code]"
+issues = [4095, 5215]
+
+[[area.milestone]]
+id = "cut-0-36-0-t20"
+name = "Train 36-20 (safety): 2D quality [2D]"
+issues = [3237, 3238, 4300, 4570]
+
+[[area.milestone]]
+id = "cut-0-36-0-t21"
+name = "Train 36-21 (safety): 2D quality [2D]"
+issues = [6386, 7882]
+
+[[area.milestone]]
+id = "cut-0-36-0-t22"
+name = "Train 36-22 (safety): Old path planner: drop what V2 replaces [2D, 3D]"
+issues = [3934, 3754, 3933]
+
+[[area.milestone]]
+id = "cut-0-36-0-t26"
+name = "Train 36-26: More of the UI of #8719, one by one in this order [app]"
+issues = [9527, 9530, 9532, 9533, 9534, 9535, 9544, 9545, 9553]
+
+[[area.milestone]]
+id = "cut-0-36-0-t27"
+name = "Train 36-27 (safety): Added after the plan [simulation]"
+issues = [9623, 9660, 9630, 9522, 9523, 9456, 9578, 9656, 9687, 9750, 9745]
+
+[[area.milestone]]
+id = "cut-0-36-0-t28"
+name = "Train 36-28 (safety): Added after the plan [simulation, G-code, 2D, app, MCP, build]"
+issues = [9715, 9883, 9490, 9500, 9571, 9649, 9645, 10093, 10365]
+
+[[area.milestone]]
+id = "cut-0-36-0-t29"
+name = "Train 36-29 (safety): Added after the plan [simulation]"
+issues = [9650, 9709, 9765, 9768, 9787, 9789, 9908, 9910]
+
+[[area.milestone]]
+id = "cut-0-36-0-t30"
+name = "Train 36-30 (safety): Added after the plan [G-code, multi-axis, 2D]"
+issues = [9550, 9764, 9939, 9799, 9811, 9728, 9843, 10367]
+
+[[area.milestone]]
+id = "cut-0-36-0-t31"
+name = "Train 36-31: Added after the plan [other]"
+issues = [9684, 9826, 9968, 9991, 9717, 9747, 9925, 9815, 10178, 10181, 10228]
+
+[[area.milestone]]
+id = "cut-0-36-0-t32"
+name = "Train 36-32 (safety): P3: wrong or refused 2D paths and imports [2D, geometry]"
+issues = [9561]
+
+[[area.milestone]]
+id = "cut-0-36-0-t33"
+name = "Train 36-33: P3: wrong or refused 2D paths and imports [app]"
+issues = [9774]
+
+[[area.milestone]]
+id = "cut-0-36-0-t34"
+name = "Train 36-34 (safety): P3: verify holds a job that is clear [simulation]"
+issues = [10033, 10114]
+
+[[area.milestone]]
+id = "cut-0-36-0-t35"
+name = "Train 36-35 (safety): P3: rotary paths and posts, 3D Finish at 99%, app defects [G-code, multi-axis, 3D]"
+issues = [10121, 9979]
+
+[[area.milestone]]
+id = "cut-0-36-0-t36"
+name = "Train 36-36: P3: rotary paths and posts, 3D Finish at 99%, app defects [app]"
+issues = [10066, 9782, 10067]
+
+[[area.milestone]]
+id = "cut-0-36-0-t37"
+name = "Train 36-37 (safety): V2 path kernel: rows and load limit [2D]"
+issues = [8781, 8794, 8888]
+
+[[area.milestone]]
+id = "cut-0-36-0-t39"
+name = "Train 36-39 (safety): Added after the plan (P1) [2D, multi-axis, 3D, simulation]"
+issues = [10218, 10225, 10231, 10232, 10235, 10236, 10237, 10238]
+
+[[area.milestone]]
+id = "cut-0-36-0-t40"
+name = "Train 36-40 (safety): Added after the plan (P1) [simulation, multi-axis, 2D, G-code]"
+issues = [10239, 10244, 10245, 10247, 10249, 10259, 10260, 10261]
+
+[[area.milestone]]
+id = "cut-0-36-0-t41"
+name = "Train 36-41 (safety): Added after the plan (P3, P4) [2D, simulation, multi-axis]"
+issues = [10201, 10417]
+
+[[area.milestone]]
+id = "cut-0-36-0-t42"
+name = "Train 36-42 (safety): Added after the plan (P1, P2) [simulation, 2D, multi-axis, plasma, 3D, turning]"
+issues = [10265, 10266, 10267, 10286, 10288, 10293, 10294, 10298, 10299, 10321, 10324, 10333, 10340, 10351, 10273, 10281, 10282, 10285, 10320, 10337, 10357]
+
+[[area.milestone]]
+id = "cut-0-36-0-t43"
+name = "Train 36-43 (safety): Added after the plan (P3, P6) [turning, 2D, simulation, 3D, multi-axis, app]"
+issues = [10280, 10284, 10291, 10292, 10312, 10313, 10322, 10332, 10348]
+
+[[area.milestone]]
+id = "cut-0-36-0-t44"
+name = "Train 36-44 (safety): Added after the plan [simulation, multi-axis]"
+issues = [10360, 10361, 10366]
+
+[[area.milestone]]
+id = "cut-0-36-0-t45"
+name = "Train 36-45 (safety): Added after the plan [turning]"
+issues = [10381, 10382]
+
+[[area.milestone]]
+id = "cut-0-36-0-t46"
+name = "Train 36-46 (safety): Added after the plan [simulation, 3D]"
+issues = [10398, 10399, 10414, 10429, 10393]
 
 # ---------------------------------------------------------------- 3
 [[area]]
-id = "sim-verify"
-name = "Simulation and verify that tell the truth"
+id = "cut-0-37-0"
+name = "Cut 0.37.0"
 order = 3
 status = "later"
-target_percent = 80
-labels = ["area:sim"]
-summary = "Stock simulation, the gouge gate, the shank and holder law and the fixture check catch every real collision and stop refusing safe programs; then external NC files can be played and checked."
-why_here = "A machinist trusts the green verify light; a missed rapid through stock or a false refusal both break that trust.\nIt follows the posts because the read-back check feeds it, and it must be right before 3D and multi-axis add harder cases."
+target_percent = 100
+labels = ["v0.37.0"]
+summary = "Simulation and verify, import, setup and workspace, 3D quality, one command path for the app (Session API), and Pathplanner V2 for drilling, probing and sheet profiles."
+why_here = "With correct 2D paths and safe G-code, a user must next be able to trust the simulation and finish a job in the app."
 exit_criteria = [
-  "A rapid through remaining raw stock is flagged in both app and external NC simulation.",
-  "A shank or holder buried in stock above the flutes is flagged, and a leaning move that clears the part is not.",
-  "The fixture check includes the spindle housing and the Cycle 32 deviation, and its verdict updates when a fixture moves.",
-  "A drill after a Face, a tap into a gap under a lug and a G41/G42 program simulate without a false refusal.",
-  "A freed slug or core is reported instead of a silent ok.",
-  "An external G-code file from Haas or Fanuc can be loaded and played against the project stock."
+  "Each issue with the label of the cut is closed, moved to a later cut, or stands under Known issues.",
+  "No open P1 is in the cut without a line under Known issues.",
+  "The release gate is green on the head of the release branch.",
+  "The release pull request has a clean counted review.",
+  "A person or the maintainer session opened the built web app in a real browser.",
 ]
 
 [[area.milestone]]
-id = "sim-verify-m1"
-name = "In review: verify safety fixes"
-goal = "Merge the shank, ramp, crossing and clearance fixes that wait on side branches."
-issues = [5448, 5698, 5447, 4698, 2902, 5455, 5747, 5769, 5616, 5741, 4327, 5623]
+id = "cut-0-37-0-t01"
+name = "Train 37-01 (safety): V2 path planner: drilling, probing and sheet profiles (step 6) [2D]"
+issues = [4907, 4908, 4909, 4910, 4911, 4912, 4913]
 
 [[area.milestone]]
-id = "sim-verify-m2"
-name = "Missed collisions and gouges"
-goal = "Every open case where verify says ok on unsafe motion is closed."
-issues = [5770, 5773, 5775, 5449, 4855, 2153, 2846, 1565, 4124, 895, 3607, 3529, 5854, 5873]
+id = "cut-0-37-0-t02"
+name = "Train 37-02 (safety): V2 path planner: drilling, probing and sheet profiles (step 6) [2D]"
+issues = [4946, 4947, 4948, 4949, 4950, 8187]
 
 [[area.milestone]]
-id = "sim-verify-m3"
-name = "False refusals"
-goal = "Safe programs that verify refuses today pass."
-issues = [5645, 5622, 5766, 5798, 5695, 5637, 4784, 4785, 5082, 5365, 1041, 3919, 4465, 5878]
+id = "cut-0-37-0-t03"
+name = "Train 37-03 (safety): Simulation and verify [simulation, G-code]"
+issues = [2193, 2221, 2587, 2588, 2589, 2591, 2219, 2222]
 
 [[area.milestone]]
-id = "sim-verify-m4"
-name = "Clearer verdicts and speed"
-goal = "Messages name the operation and cause; playback and slicing stop stalling."
-issues = [5690, 4812, 5760, 2193, 3593, 3600, 3722, 808, 5859, 6716, 7858, 7861]
+id = "cut-0-37-0-t04"
+name = "Train 37-04 (safety): Simulation and verify [simulation]"
+issues = [3919, 4124, 4126, 4465, 4812, 5082, 5760, 5859]
 
 [[area.milestone]]
-id = "sim-verify-m5"
-name = "External NC playback and machine models"
-goal = "Read external G-code, check it against the toolpath and play it on the machine model."
-issues = [2219, 2222, 2223, 2225, 2221, 2591, 4126, 2587, 2588, 2589, 2220]
+id = "cut-0-37-0-t05"
+name = "Train 37-05 (safety): Simulation and verify [simulation]"
+issues = [8511, 8558, 8618, 9009, 3600]
 
-[[area.parked]]
-issues = [26, 586, 589, 637, 928, 896, 2622, 2630, 2631, 3534, 3370, 3371, 4125, 4127, 4128, 2227, 2228, 3013, 3014, 3017]
-reason = "later"
+[[area.milestone]]
+id = "cut-0-37-0-t06"
+name = "Train 37-06: Simulation and verify [MCP]"
+issues = [2220]
 
-[[area.parked]]
-issues = [3239, 5406]
-reason = "needs-research"
+[[area.milestone]]
+id = "cut-0-37-0-t07"
+name = "Train 37-07 (safety): Import, setup and workspace [simulation, 3D, 2D]"
+issues = [2721, 2722, 2723, 2733, 5861, 1592, 1875, 5144]
 
-[[area.parked]]
-issues = [832, 986]
-reason = "wanted-not-needed"
+[[area.milestone]]
+id = "cut-0-37-0-t08"
+name = "Train 37-08 (safety): Import, setup and workspace [2D, geometry]"
+issues = [5145, 5147, 5856, 5863, 6374, 8362]
+
+[[area.milestone]]
+id = "cut-0-37-0-t09"
+name = "Train 37-09: Import, setup and workspace [app]"
+issues = [1122, 1323, 1437, 1511, 1876, 2039, 2500, 2507, 3076, 4274, 4577, 4861]
+
+[[area.milestone]]
+id = "cut-0-37-0-t10"
+name = "Train 37-10: Import, setup and workspace [app]"
+issues = [5176, 5501, 5507, 5508, 5525, 5548, 5656, 5667, 5707, 5862, 5889, 6365]
+
+[[area.milestone]]
+id = "cut-0-37-0-t11"
+name = "Train 37-11: Import, setup and workspace [app]"
+issues = [6387, 7814, 7815]
+
+[[area.milestone]]
+id = "cut-0-37-0-t12"
+name = "Train 37-12 (safety): 3D quality [simulation, 3D]"
+issues = [1892, 5442, 5864, 5865, 1850, 1851, 2371, 2467]
+
+[[area.milestone]]
+id = "cut-0-37-0-t13"
+name = "Train 37-13 (safety): 3D quality [3D]"
+issues = [2743, 3621, 3624, 3760, 5591, 5875]
+
+[[area.milestone]]
+id = "cut-0-37-0-t14"
+name = "Train 37-14 (safety): One command path for the app (Session API) [app, MCP]"
+issues = [6875, 6892, 6897, 7219, 6898]
+
+[[area.milestone]]
+id = "cut-0-37-0-t15"
+name = "Train 37-15 (safety): Asked for by the maintainer, not on the roadmap yet [simulation, G-code, multi-axis]"
+issues = [6126, 8043, 8309, 9344, 6567, 7285, 6038, 7523]
+
+[[area.milestone]]
+id = "cut-0-37-0-t16"
+name = "Train 37-16 (safety): Asked for by the maintainer, not on the roadmap yet [2D]"
+issues = [7563, 7692]
+
+[[area.milestone]]
+id = "cut-0-37-0-t17"
+name = "Train 37-17: Asked for by the maintainer, not on the roadmap yet [app, build, other]"
+issues = [6442, 6595, 7969, 8985, 7959, 8003, 8175, 8700, 9004]
+
+[[area.milestone]]
+id = "cut-0-37-0-t18"
+name = "Train 37-18 (safety): Surface and tooling, not on the roadmap yet [simulation, G-code, 2D]"
+issues = [6129, 6136, 7516, 9450, 8721, 7711, 7714, 7715]
+
+[[area.milestone]]
+id = "cut-0-37-0-t19"
+name = "Train 37-19 (safety): Surface and tooling, not on the roadmap yet [2D, geometry, 3D]"
+issues = [5980, 7320, 8722, 6137]
+
+[[area.milestone]]
+id = "cut-0-37-0-t20"
+name = "Train 37-20: Surface and tooling, not on the roadmap yet [app]"
+issues = [31, 5954, 5957, 5958, 5959, 5960, 5962, 5964, 5984, 6300, 6301, 6570]
+
+[[area.milestone]]
+id = "cut-0-37-0-t21"
+name = "Train 37-21: Surface and tooling, not on the roadmap yet [app, MCP, build]"
+issues = [6571, 7535, 7555, 7556, 7560, 7736, 7224, 8757, 2251, 3269, 7536, 7713]
+
+[[area.milestone]]
+id = "cut-0-37-0-t22"
+name = "Train 37-22: Surface and tooling, not on the roadmap yet [build]"
+issues = [6063, 6251, 6256, 6359, 7406, 7905, 8717, 9083]
+
+[[area.milestone]]
+id = "cut-0-37-0-t23"
+name = "Train 37-23: The rest of the UI of #8719, one by one in this order [app]"
+issues = [9514, 9515, 9531, 9541, 9542, 9543, 9548, 9549]
+
+[[area.milestone]]
+id = "cut-0-37-0-t24"
+name = "Train 37-24: The later UI drafts of #8719, one by one in this order [app]"
+issues = [9595, 9596, 9597, 9607, 9608, 9609, 9611, 9612, 9613, 9614]
+
+[[area.milestone]]
+id = "cut-0-37-0-t25"
+name = "Train 37-25: The last UI drafts of #8719, one by one in this order [app]"
+issues = [9504, 9615, 9610]
+
+[[area.milestone]]
+id = "cut-0-37-0-t26"
+name = "Train 37-26 (safety): Added after the plan [G-code]"
+issues = [9295, 9524, 9576, 9746, 9772, 9800, 9955, 10194]
+
+[[area.milestone]]
+id = "cut-0-37-0-t27"
+name = "Train 37-27: Added after the plan [other, G-code]"
+issues = [9537, 9825, 9919, 9926, 9481, 9603, 9644, 9686, 10080, 10105, 10123, 10100]
+
+[[area.milestone]]
+id = "cut-0-37-0-t28"
+name = "Train 37-28: Added after the plan [other]"
+issues = [9638, 9640, 9762, 9796, 9803]
+
+[[area.milestone]]
+id = "cut-0-37-0-t29"
+name = "Train 37-29 (safety): Added after the plan [simulation, G-code]"
+issues = [9967, 10145, 9624, 9635, 9785, 9791, 9816, 9899]
+
+[[area.milestone]]
+id = "cut-0-37-0-t30"
+name = "Train 37-30 (safety): Added after the plan [G-code, 2D]"
+issues = [9560, 9784, 9907]
 
 # ---------------------------------------------------------------- 4
 [[area]]
-id = "workflow-ui"
-name = "Finish a job in the app: import, setup, workspace"
+id = "cut-0-38-0"
+name = "Cut 0.38.0"
 order = 4
 status = "later"
-target_percent = 80
-labels = ["area:ui", "area:geometry"]
-summary = "A user imports a STEP, DXF or native CAD model, sets up the machine and stock, and reaches Generate, Simulate and Post without a dead end; the revD workspace and the user guide describe what ships."
-why_here = "Once output is safe, the next loss is a user who cannot get a model in or cannot find a command.\nIt comes before the breadth areas because 3D, turning and sheet work all start with the same import and setup screens."
+target_percent = 100
+labels = ["v0.38.0"]
+summary = "Pathplanner V2 for turning, 3D Finish, EDM and multi-axis, then turning and mill-turn, sheet cutting and nesting, multi-axis, MCP, build and process."
+why_here = "These need the kernel stages of the cuts before."
 exit_criteria = [
-  "Changing the machine mode tab warns and replaces the post and the unfit operations, never silently.",
-  "Every ribbon command is reachable at 1024 px width.",
-  "A valid Fusion STEP, a degree 8x7 B-spline STEP and a 3.7 MB rotor STEP import as solids within the import bound.",
-  "A STEP with a units question imports after one answer, also when two files are dropped.",
-  "A project saved after Generate reopens with current, not stale, operations.",
-  "The browser build offers the same exports as the desktop.",
-  "Every feature merged since v0.28.0 has a user guide page."
+  "Each issue with the label of the cut is closed, moved to a later cut, or stands under Known issues.",
+  "No open P1 is in the cut without a line under Known issues.",
+  "The release gate is green on the head of the release branch.",
+  "The release pull request has a clean counted review.",
+  "A person or the maintainer session opened the built web app in a real browser.",
 ]
 
 [[area.milestone]]
-id = "workflow-ui-m1"
-name = "In review: workspace and guide pieces"
-goal = "Merge the revD pieces, measure tool, i18n parts and guide pages that wait on side branches."
-issues = [5176, 5502, 5504, 5506, 5545, 5547, 5706, 5707, 5553, 4255, 4256, 1511, 7822]
+id = "cut-0-38-0-t01"
+name = "Train 38-01 (safety): V2 path planner: steps 7 to 10 [2D, turning]"
+issues = [4023, 4934, 4937, 4938, 4936, 4935, 4939, 4940]
 
 [[area.milestone]]
-id = "workflow-ui-m2"
-name = "Dead ends and unsafe UI"
-goal = "No UI path loses the post, the file or the command a user needs."
-issues = [5489, 2909, 2903, 5493, 3252, 3659, 5792, 4200, 1437, 4274, 5787, 5866, 6077, 5886, 6366, 6629, 6520, 6877, 6878, 6880, 6881, 6882, 6884, 6885, 6887, 6888, 6889, 6890, 6891, 6892, 6893, 6894, 6896, 6897, 6875, 7002, 7859, 7862, 7864]
+id = "cut-0-38-0-t02"
+name = "Train 38-02 (safety): V2 path planner: steps 7 to 10 [turning, multi-axis]"
+issues = [4941, 4942, 4944, 4945, 4943, 4951, 4915, 4916]
 
 [[area.milestone]]
-id = "workflow-ui-m3"
-name = "Model import"
-goal = "STEP, DXF, SVG and native CAD files come in with clear refusals and one unit rule."
-issues = [1875, 1876, 4831, 1592, 2733, 2721, 2722, 2723, 5144, 5145, 5146, 5147, 5148, 5149, 5143, 5856, 5863, 6374]
+id = "cut-0-38-0-t03"
+name = "Train 38-03 (safety): V2 path planner: steps 7 to 10 [multi-axis]"
+issues = [4917, 4918, 4919, 4920, 4921, 4922, 4923, 4924]
 
 [[area.milestone]]
-id = "workflow-ui-m4"
-name = "revD workspace and theme"
-goal = "The redesigned workspace and theme tokens replace the old layout."
-issues = [4245, 655, 1122, 3393, 5501, 5507, 2514, 5508, 5525, 4577, 1677, 4209, 4485, 2039, 2067, 4479, 5574, 4566, 3025, 2500, 2501, 2507, 1998, 1323, 5548, 5860, 5861, 5862, 5867, 5933, 5889, 6387, 6365, 6367, 6369, 6370, 6371, 6372, 7814, 7815, 7817, 7841]
+id = "cut-0-38-0-t04"
+name = "Train 38-04 (safety): V2 path planner: steps 7 to 10 [multi-axis]"
+issues = [4925, 4926, 4927, 4928, 4929, 4930, 4931, 4932]
 
 [[area.milestone]]
-id = "workflow-ui-m5"
-name = "User guide current"
-goal = "The guide describes what ships and names no closed issue as open."
-issues = [5656, 4861, 5667, 3076, 6368]
+id = "cut-0-38-0-t05"
+name = "Train 38-05 (safety): V2 path planner: steps 7 to 10 [multi-axis, 3D]"
+issues = [8188, 4953, 4954, 4955, 4956, 4957, 4958, 4959]
 
-[[area.parked]]
-issues = [93, 661, 853, 4257, 1119, 1956, 1957, 2428, 3016, 4215, 4508, 4637, 4638, 4639, 4640, 4641, 4642, 5292, 4285, 5919, 5911, 7883]
-reason = "later"
+[[area.milestone]]
+id = "cut-0-38-0-t06"
+name = "Train 38-06 (safety): V2 path planner: steps 7 to 10 [3D]"
+issues = [4960, 4961, 4962, 4963, 4964, 4965, 4966, 4968]
 
-[[area.parked]]
-issues = [1118, 3677, 4525]
-reason = "needs-research"
+[[area.milestone]]
+id = "cut-0-38-0-t07"
+name = "Train 38-07 (safety): V2 path planner: steps 7 to 10 [3D]"
+issues = [4969, 4970, 4971, 4972]
 
-[[area.parked]]
-issues = [3075, 5596]
-reason = "wanted-not-needed"
+[[area.milestone]]
+id = "cut-0-38-0-t08"
+name = "Train 38-08 (safety): Turning and mill-turn [simulation, G-code, turning]"
+issues = [3643, 2226, 3407, 3409, 3481, 4229, 4599, 1468]
+
+[[area.milestone]]
+id = "cut-0-38-0-t09"
+name = "Train 38-09 (safety): Turning and mill-turn [turning]"
+issues = [1906, 3410, 3434, 5565]
+
+[[area.milestone]]
+id = "cut-0-38-0-t10"
+name = "Train 38-10 (safety): Sheet cutting, nesting and EDM [simulation, G-code, 2D]"
+issues = [1809, 1885, 2695, 1447, 1521, 1872, 2160, 2161]
+
+[[area.milestone]]
+id = "cut-0-38-0-t11"
+name = "Train 38-11 (safety): Sheet cutting, nesting and EDM [G-code]"
+issues = [2130, 2703, 2871, 3179, 3183, 4081, 4354, 4355]
+
+[[area.milestone]]
+id = "cut-0-38-0-t12"
+name = "Train 38-12 (safety): Sheet cutting, nesting and EDM [G-code, multi-axis, 2D]"
+issues = [4356, 4589, 4672, 5054, 2692, 2696, 3842, 1884]
+
+[[area.milestone]]
+id = "cut-0-38-0-t13"
+name = "Train 38-13 (safety): Sheet cutting, nesting and EDM [2D, G-code]"
+issues = [2163, 2166, 2398, 2873, 4578, 4579, 5052, 1905]
+
+[[area.milestone]]
+id = "cut-0-38-0-t14"
+name = "Train 38-14: Sheet cutting, nesting and EDM [MCP]"
+issues = [3218]
+
+[[area.milestone]]
+id = "cut-0-38-0-t15"
+name = "Train 38-15 (safety): Multi-axis [multi-axis, simulation, G-code]"
+issues = [3330, 904, 2224, 5435, 5436, 1969, 3591, 4618]
+
+[[area.milestone]]
+id = "cut-0-38-0-t16"
+name = "Train 38-16 (safety): Multi-axis [G-code, multi-axis]"
+issues = [4653, 5437, 763, 2495, 2772, 2851, 2852, 3568]
+
+[[area.milestone]]
+id = "cut-0-38-0-t17"
+name = "Train 38-17 (safety): Multi-axis [multi-axis]"
+issues = [3649, 5009, 5313, 5325, 5585, 5666, 7839]
+
+[[area.milestone]]
+id = "cut-0-38-0-t18"
+name = "Train 38-18: MCP, build and process [app, MCP]"
+issues = [3783, 3784, 3785, 3789, 3803, 3813, 1877, 1887, 3199, 3484, 3812, 3816]
+
+[[area.milestone]]
+id = "cut-0-38-0-t19"
+name = "Train 38-19: MCP, build and process [MCP, build]"
+issues = [3817, 5224, 900, 2908, 3163, 3190, 3191, 3320, 3400, 3427, 3429, 3432]
+
+[[area.milestone]]
+id = "cut-0-38-0-t20"
+name = "Train 38-20: MCP, build and process [build]"
+issues = [3436, 3461, 3493, 3601, 3764, 3835, 3836, 5133, 5207, 5249, 5276]
+
+[[area.milestone]]
+id = "cut-0-38-0-t21"
+name = "Train 38-21: MCP, build and process [build]"
+issues = [5277, 5278, 5282, 5303, 5345, 5416, 5420, 5835, 5839, 6084, 6638, 8594]
+
+[[area.milestone]]
+id = "cut-0-38-0-t22"
+name = "Train 38-22: MCP, build and process [build]"
+issues = [9228]
+
+[[area.milestone]]
+id = "cut-0-38-0-t23"
+name = "Train 38-23 (safety): Added after the plan [multi-axis, 2D, simulation, app, build]"
+issues = [5312, 4914, 9045, 9089, 9158, 9227, 9409, 9420]
+
+[[area.milestone]]
+id = "cut-0-38-0-t24"
+name = "Train 38-24 (safety): Added after the plan [simulation, G-code]"
+issues = [9646, 9828, 1964, 9129, 9182, 9538, 9081, 10028]
+
+[[area.milestone]]
+id = "cut-0-38-0-t25"
+name = "Train 38-25 (safety): Added after the plan [3D, 2D, G-code]"
+issues = [8975, 9251, 9254, 8689, 8690, 9197, 9225, 7094]
+
+[[area.milestone]]
+id = "cut-0-38-0-t26"
+name = "Train 38-26 (safety): Added after the plan [2D]"
+issues = [9468, 9902, 9911, 9912, 9898, 9751, 10152]
+
+[[area.milestone]]
+id = "cut-0-38-0-t27"
+name = "Train 38-27: Added after the plan [other]"
+issues = [6903, 7357, 9381, 6646, 8278, 10029, 9697, 9737, 10020]
 
 # ---------------------------------------------------------------- 5
 [[area]]
-id = "3d-milling"
-name = "3D pocket and finish"
+id = "cut-0-39-0"
+name = "Cut 0.39.0"
 order = 5
 status = "later"
-target_percent = 80
-labels = ["area:3d"]
-summary = "3D Pocket (rings and Adaptive) and 3D Finish (waterline, parallel, scallop and the other kinds) rough and finish mould and part surfaces without plunges, silent fallbacks or unreported rest stock. The path kernel work of this family is in area pathkernel-2d since 2026-12-22."
-why_here = "3D work is the first breadth step a mill shop needs after 2D, and it depends on the kernel, posts and verify being right."
+target_percent = 100
+labels = ["v0.39.0"]
+summary = "The defects of wrong or refused paths that are left, everyday 2D milling and drilling (Peck cycle, entries, Face and Contour passes, Do not touch), a verify that holds only a real strike, the check of a G-code file, and faster test gates."
+why_here = "These are the jobs of each day. The faster gates come here because they shorten each later cut."
 exit_criteria = [
-  "A mould core roughs with 3D Pocket Adaptive in under 2 minutes and reports any fallback to rings.",
-  "No 3D Pocket pass-end lift or first pass runs through stock, and verify catches it if it does.",
-  "Rest slivers the tool could reach are cut or reported.",
-  "A waterline finish with a refused ramp entry is refused, never plunged.",
-  "3D Finish with an area runs after drilling operations without running out of memory.",
-  "A flat-bottom drill and a fillet finish with a flat end mill can be defined and used."
+  "Each issue with the label of the cut is closed, moved to a later cut, or stands under Known issues.",
+  "No open P1 is in the cut without a line under Known issues.",
+  "The release gate is green on the head of the release branch.",
+  "The release pull request has a clean counted review.",
+  "A person or the maintainer session opened the built web app in a real browser.",
 ]
 
 [[area.milestone]]
-id = "3d-milling-m1"
-name = "In review: 3D fixes"
-goal = "Merge the 3D pocket and finish fixes that wait on side branches."
-issues = [5624, 5618, 1531, 3035, 5625, 5628, 3380, 5440, 5696, 5795, 5587]
+id = "cut-0-39-0-t01"
+name = "Train 39-01 (safety): Feeds, tabs, setup page and the Peck cycle [G-code, turning, 2D]"
+issues = [9296, 9297, 9298, 9723, 9483, 7107, 7553]
 
 [[area.milestone]]
-id = "3d-milling-m2"
-name = "3D safety defects"
-goal = "No 3D pass plunges, lifts or reaches through stock or a vise."
-issues = [5680, 5681, 2472, 4967, 5771, 1850]
+id = "cut-0-39-0-t02"
+name = "Train 39-02: Feeds, tabs, setup page and the Peck cycle [app]"
+issues = [9503]
 
 [[area.milestone]]
-id = "3d-milling-m3"
-name = "3D jobs a user cannot finish"
-goal = "Valid 3D finish and pocket jobs that are refused today generate."
-issues = [5617, 5678, 5442, 1950, 3902, 1892]
+id = "cut-0-39-0-t03"
+name = "Train 39-03 (safety): Entries, rest machining, Face and Contour passes [2D]"
+issues = [9201, 7466, 7486, 9704, 6689]
 
 [[area.milestone]]
-id = "3d-milling-m4"
-name = "3D quality"
-goal = "Fewer extra levels and laps, logged fallbacks, faster finishing."
-issues = [5445, 5446, 3621, 3877, 1851, 6, 3624, 3634, 2467, 5591, 3511, 3512, 4671, 2743, 3760, 2371, 5837, 5864, 5865, 5875, 5907, 7854]
+id = "cut-0-39-0-t04"
+name = "Train 39-04: Entries, rest machining, Face and Contour passes [other]"
+issues = [10081, 10090, 10082]
 
-[[area.parked]]
-issues = [27, 939, 2922, 1893, 3374]
-reason = "later"
+[[area.milestone]]
+id = "cut-0-39-0-t05"
+name = "Train 39-05 (safety): Do not touch, previews and laws that stay silent [simulation, 2D]"
+issues = [9159, 9079, 7602, 7020, 6806, 6807, 8125, 9160]
+
+[[area.milestone]]
+id = "cut-0-39-0-t06"
+name = "Train 39-06 (safety): Check of a G-code file (camcraft-sim check) and MCP answers [simulation]"
+issues = [9521, 9248]
+
+[[area.milestone]]
+id = "cut-0-39-0-t07"
+name = "Train 39-07: Check of a G-code file (camcraft-sim check) and MCP answers [MCP, other]"
+issues = [9362, 9598, 9602, 9647, 9648, 9625]
+
+[[area.milestone]]
+id = "cut-0-39-0-t08"
+name = "Train 39-08 (safety): Verify on pattern folders and carried stock [simulation]"
+issues = [9680, 9681, 9267, 9265, 9268, 9424, 7975, 8500]
+
+[[area.milestone]]
+id = "cut-0-39-0-t09"
+name = "Train 39-09 (safety): 3D Finish and 3D Pocket, with their tests [simulation, turning, 3D]"
+issues = [8109, 9448, 8126, 7079, 6133, 8686, 8688, 9423]
+
+[[area.milestone]]
+id = "cut-0-39-0-t10"
+name = "Train 39-10 (safety): Tests and records: simulation and 2D [simulation, 2D]"
+issues = [7598, 7599, 9011, 9121, 8939, 9323, 9191, 8791]
+
+[[area.milestone]]
+id = "cut-0-39-0-t11"
+name = "Train 39-11: Faster gates and merges (the impact tests in this order) [build, other]"
+issues = [3415, 3416, 3417, 3418, 3419, 3420, 6065, 7748, 8241, 6057, 6728]
+
+[[area.milestone]]
+id = "cut-0-39-0-t12"
+name = "Train 39-12 (safety): Verify: one export gate, reamer and spot drill [simulation, 2D]"
+issues = [5764, 897]
 
 # ---------------------------------------------------------------- 6
 [[area]]
-id = "turning"
-name = "Turning and mill-turn"
+id = "cut-0-40-0"
+name = "Cut 0.40.0"
 order = 6
 status = "later"
-target_percent = 80
-labels = ["area:turning"]
-summary = "Lathe jobs (face, turn, groove, bore, thread, part-off) post verified code for Tormach, LinuxCNC and Fanuc lathes; part-in-spindle and sub-spindle setups can be programmed without hand edits. The path kernel work of this family is in area pathkernel-2d since 2026-12-22."
-why_here = "Turning is the second machine family most shops own; it needs its own posts and tool models but reuses the core.\nIts unverified G76 and collet checks are safety items, so it comes before the advanced areas."
+target_percent = 100
+labels = ["v0.40.0"]
+summary = "A whole job in the app: help at each field, clearer pages, autosave, project files that open from the file manager, operation folders, patterns and mirror, the setup sheet, and a Post Editor for a user's own post."
+why_here = "With correct paths, a new user must next find the way through the app alone."
 exit_criteria = [
-  "A face, turn, drill and thread part on a Tormach 8L posts code that runs on PathPilot without a manual edit.",
-  "Fanuc G76 threading passes match the stated thread depth and stop clear of the shoulder.",
-  "The collet nose and gang tool blocks are checked for collisions in part-in-spindle setups.",
-  "A part-in-spindle setup is made from the UI, not by editing the project file.",
-  "A plain LinuxCNC lathe post exists and passes its air-cut test.",
-  "Tapered threads and oil grooves can be cut."
+  "Each issue with the label of the cut is closed, moved to a later cut, or stands under Known issues.",
+  "No open P1 is in the cut without a line under Known issues.",
+  "The release gate is green on the head of the release branch.",
+  "The release pull request has a clean counted review.",
+  "A person or the maintainer session opened the built web app in a real browser.",
 ]
 
 [[area.milestone]]
-id = "turning-m1"
-name = "Turning safety"
-goal = "Lathe threading and part-in-spindle collisions are verified."
-issues = [1842, 3408, 3409]
+id = "cut-0-40-0-t01"
+name = "Train 40-01: Field help (in this order) [app]"
+issues = [9301, 9302, 9303, 9304, 9305, 9306, 7631, 7529, 1119, 9300]
 
 [[area.milestone]]
-id = "turning-m2"
-name = "Lathe jobs a user cannot post"
-goal = "Lathe posts and setups that users need exist and accept ordinary words."
-issues = [4599, 3643, 612, 3481, 4229, 5555, 3410, 4487, 5566, 3407, 33, 8441]
+id = "cut-0-40-0-t02"
+name = "Train 40-02: Pages and fields [app]"
+issues = [7551, 7527, 7530, 7695, 7696, 8277, 8321, 8744, 8776, 7038, 7017, 7946]
 
 [[area.milestone]]
-id = "turning-m3"
-name = "Lathe tools and quality"
-goal = "Insert shapes, thread data and lathe examples."
-issues = [4351, 892, 893, 5564, 5565, 1039, 1468, 3201, 5828, 2470, 2226, 3434, 1906, 6383]
+id = "cut-0-40-0-t03"
+name = "Train 40-03: The app on your computer [app, other]"
+issues = [7550, 6106, 7165, 2428, 7562, 7561, 8640, 7391, 6360, 7738, 9510, 10133]
 
-[[area.parked]]
-issues = [3200, 4740]
-reason = "later"
+[[area.milestone]]
+id = "cut-0-40-0-t04"
+name = "Train 40-04 (safety): Models and the SolidCraft kit [geometry]"
+issues = [6518, 7700, 6587, 5292]
+
+[[area.milestone]]
+id = "cut-0-40-0-t05"
+name = "Train 40-05: Models and the SolidCraft kit [app, other]"
+issues = [661, 6302, 7171, 10106, 10107]
+
+[[area.milestone]]
+id = "cut-0-40-0-t06"
+name = "Train 40-06 (safety): Organise and post a job [G-code, 2D]"
+issues = [7756, 7050, 7144, 3198, 3197]
+
+[[area.milestone]]
+id = "cut-0-40-0-t07"
+name = "Train 40-07: Organise and post a job [app]"
+issues = [9708, 5911, 7883]
+
+[[area.milestone]]
+id = "cut-0-40-0-t08"
+name = "Train 40-08 (safety): Patterns and mirror (in this order), machine file facts [simulation, G-code, app]"
+issues = [3013, 3017, 3014, 3015, 3016, 7083, 7921, 8058]
+
+[[area.milestone]]
+id = "cut-0-40-0-t09"
+name = "Train 40-09 (safety): Your own post: the Post Editor (in this order), probe results [G-code, app]"
+issues = [2070, 2071, 2072, 2073, 7136, 7137, 7138, 7601]
 
 # ---------------------------------------------------------------- 7
 [[area]]
-id = "sheet-edm"
-name = "Sheet cutting, nesting and EDM"
+id = "cut-0-41-0"
+name = "Cut 0.41.0"
 order = 7
 status = "later"
-target_percent = 80
-labels = ["area:2d"]
-summary = "Plasma, laser and waterjet profiles, nesting of many parts on a sheet, and wire and sinker EDM posts that accept the ordinary words of their controls."
-why_here = "Profile cutting and EDM serve a separate set of shops; the mill core must be right first.\nIts kernel sheet recipes (4907-4914) are in area pathkernel-2d since 2026-12-22."
+target_percent = 100
+labels = ["v0.41.0"]
+summary = "Your machine and your tools: the shipped posts checked on real Fanuc, Sinumerik, Heidenhain and Haas controls, the first new machines that users own (Okuma, Brother, Hurco, routers), taper and form cutters, surface inspection with the probe, and simulation on the graphics card."
+why_here = "A new post needs safe shipped posts and a verify that holds. The cuts before give both."
 exit_criteria = [
-  "A DXF plate with holes cuts on plasma, laser and waterjet with pierce data for each process.",
-  "Rapids never cross freed parts on a nested sheet.",
-  "Twenty DXF parts with quantities nest on sheets and post as one job.",
-  "Waterjet profiles get a 2D verify before posting.",
-  "Sodick and Charmilles wire posts accept condition ids C1/C2 and wire offsets above G59.",
-  "Every EXAMPLE condition warning shows in the app, not only in a program comment."
+  "Each issue with the label of the cut is closed, moved to a later cut, or stands under Known issues.",
+  "No open P1 is in the cut without a line under Known issues.",
+  "The release gate is green on the head of the release branch.",
+  "The release pull request has a clean counted review.",
+  "A person or the maintainer session opened the built web app in a real browser.",
 ]
 
 [[area.milestone]]
-id = "sheet-edm-m1"
-name = "In review: sheet fixes"
-goal = "Merge the kerf and plasma chain fixes that wait on side branches."
-issues = [5450, 1870]
+id = "cut-0-41-0-t01"
+name = "Train 41-01 (safety): Shipped posts on real controls: Fanuc, Sinumerik, Heidenhain, Haas [G-code]"
+issues = [6317, 6984, 6985, 2603, 3498, 3095, 5315, 1981]
 
 [[area.milestone]]
-id = "sheet-edm-m2"
-name = "Sheet and EDM safety"
-goal = "Tip-up crashes, unverified waterjet cuts and unconfirmed control formats are closed."
-issues = [4591, 1885, 3596, 4672, 1872, 1500, 3281]
+id = "cut-0-41-0-t02"
+name = "Train 41-02 (safety): Okuma, Haas before NGC, Tormach I/O, Grbl rotary [G-code]"
+issues = [1967, 1971, 1972, 1975, 5410, 6671, 8076]
 
 [[area.milestone]]
-id = "sheet-edm-m3"
-name = "Profiles and EDM words a user needs"
-goal = "Laser profile, pierce data for each process and the wire control words."
-issues = [4081, 1521, 1447, 4357, 4358, 4662, 4355, 4356, 4354, 2130, 1809]
+id = "cut-0-41-0-t03"
+name = "Train 41-03 (safety): Brother (in this order), ProtoTRAK, SYIL [G-code]"
+issues = [1980, 1982, 1983, 1985, 1987, 6720, 5576, 9378]
 
 [[area.milestone]]
-id = "sheet-edm-m4"
-name = "Many parts and nesting"
-goal = "Many parts in one job, nested on sheets with grain."
-issues = [4578, 2160, 2163, 2161, 2166, 2398, 4579, 4725, 4987]
+id = "cut-0-41-0-t04"
+name = "Train 41-04 (safety): Hurco (in this order), Weihong and routers [G-code]"
+issues = [2573, 4113, 4647, 5200, 1915, 1916, 3071, 3101]
 
 [[area.milestone]]
-id = "sheet-edm-m5"
-name = "Sheet quality"
-goal = "Lead rules, job reports and wire healing. The sheet recipes on the path kernel (#4907 to #4914) are in area pathkernel-2d since 2026-12-22."
-issues = [4590, 1884, 3047, 4589, 4595, 5052, 5053, 5054, 5107, 5318, 5060, 5102, 1905, 2873, 2695, 2696, 2692, 3842, 2703, 3179, 3183, 3218, 3613, 3983, 2871, 5858, 6384, 7811]
+id = "cut-0-41-0-t05"
+name = "Train 41-05 (safety): Hobby machines and a plasma table [G-code]"
+issues = [3735, 4419, 4293, 4631]
 
-[[area.parked]]
-issues = [2164, 2399, 2402, 2404, 2405, 2406, 2408, 2409, 2613, 2614, 2615, 2616, 2617, 4580, 4592, 4593, 4594, 5101, 5103, 2702, 3941]
-reason = "later"
+[[area.milestone]]
+id = "cut-0-41-0-t06"
+name = "Train 41-06 (safety): Taper and form cutters (in this order) [simulation, 3D]"
+issues = [3371, 3373, 3374, 3375, 6509]
+
+[[area.milestone]]
+id = "cut-0-41-0-t07"
+name = "Train 41-07 (safety): Surface inspection with the probe (in this order) [geometry, G-code, app]"
+issues = [7726, 7727, 7728, 7730, 7731, 6075]
+
+[[area.milestone]]
+id = "cut-0-41-0-t08"
+name = "Train 41-08 (safety): Simulation on the graphics card [simulation]"
+issues = [2622, 2628, 2630, 2631, 3534]
+
+[[area.milestone]]
+id = "cut-0-41-0-t09"
+name = "Train 41-09: Simulation on the graphics card [app]"
+issues = [3677]
+
+[[area.milestone]]
+id = "cut-0-41-0-t10"
+name = "Train 41-10 (safety): Support tiers, vendor models, form cutters, Heidenhain inch [simulation, G-code]"
+issues = [3239, 896, 5157, 976]
 
 # ---------------------------------------------------------------- 8
 [[area]]
-id = "multiaxis"
-name = "Multi-axis and rotary"
+id = "cut-0-42-0"
+name = "Cut 0.42.0"
 order = 8
 status = "later"
-target_percent = 80
-labels = ["area:multiaxis"]
-summary = "3+2 indexing, 4th-axis rotary strategies, 5-axis contour and swarf, and multi-axis deburr generate, verify and post on the common trunnion and rotary machines. The path kernel work of this family is in area pathkernel-2d since 2026-12-22."
-why_here = "Multi-axis is the advanced tier: fewer buyers, the hardest checks, and it leans on every earlier area.\nIts open safety items (kinematics mismatch, deburr that cuts 28 percent and says ok) are taken at once through the P1 exception."
+target_percent = 100
+labels = ["v0.42.0"]
+summary = "Turning: a 2-axis lathe job from bar to part. Insert shapes, thread forms and starts, the direction of a roughing pass, lathe posts that run without a manual edit, and a simulation that shows the insert."
+why_here = "Turning is on Pathplanner V2 after 0.38.0, and mill-turn needs it complete."
 exit_criteria = [
-  "A 3+2 job on a Haas TR trunnion and on a non-RTCP AC trunnion posts and verifies.",
-  "Multi-axis deburr on a closed loop cuts the whole loop or reports what it skipped.",
-  "A 5-axis contour through a window cuts the window.",
-  "Rotary Offset and Rotary Contour accept picked faces and a drum with a wrapped pocket.",
-  "The same wrapped-catalog NC is byte-identical on two build hosts.",
-  "Simulated rotary moves follow the posted path, not a long swing."
+  "Each issue with the label of the cut is closed, moved to a later cut, or stands under Known issues.",
+  "No open P1 is in the cut without a line under Known issues.",
+  "The release gate is green on the head of the release branch.",
+  "The release pull request has a clean counted review.",
+  "A person or the maintainer session opened the built web app in a real browser.",
 ]
 
 [[area.milestone]]
-id = "multiaxis-m1"
-name = "In review: multi-axis fixes"
-goal = "Merge the rotary, trunnion and 5-axis fixes that wait on side branches."
-issues = [5643, 5584, 1973, 5330, 5313]
+id = "cut-0-42-0-t01"
+name = "Train 42-01 (safety): Turning: threads and direction [turning]"
+issues = [4740, 8707]
 
 [[area.milestone]]
-id = "multiaxis-m2"
-name = "Multi-axis safety"
-goal = "Kinematics, travel and read-back checks hold for rotary and 5-axis output."
-issues = [1969, 5636, 5013, 4604, 4665, 904, 1986, 4653, 7372]
-
-[[area.milestone]]
-id = "multiaxis-m3"
-name = "Multi-axis jobs a user cannot finish"
-goal = "Deburr, rotary and 3+2 jobs that are refused today generate and post."
-issues = [5602, 1984, 5777, 5312, 5823, 5810, 5635, 5638, 3568, 2851, 2852, 5794, 5793, 5797, 3330, 1052, 2772, 3649, 5325, 4597, 3591, 2224, 5435, 5436, 5437, 6076, 7522, 7839]
-
-[[area.milestone]]
-id = "multiaxis-m4"
-name = "Multi-axis quality"
-goal = "Fewer air cuts, clearer notes, pinned tests."
-issues = [5009, 3658, 763, 5216, 5585, 5465, 5666, 2495, 3067, 3123, 3580, 3794, 4618, 6919, 7852, 7857]
-
-[[area.parked]]
-issues = [821, 1955, 1974, 2592, 2628, 2824, 2826, 3015, 3376, 5116, 5314, 5557]
-reason = "later"
-
-[[area.parked]]
-issues = [5615]
-reason = "wanted-not-needed"
+id = "cut-0-42-0-t02"
+name = "Train 42-02 (safety): Turning: insert shapes and a LinuxCNC lathe post [G-code, turning]"
+issues = [5555, 892, 893]
 
 # ---------------------------------------------------------------- 9
 [[area]]
-id = "machine-breadth"
-name = "More machines and posts"
+id = "cut-0-43-0"
+name = "Cut 0.43.0"
 order = 9
 status = "later"
-target_percent = 80
-labels = ["area:post"]
-summary = "New posts and machine files for controls that have none today (Okuma, Brother, Hurco, Fagor, ProtoTRAK, routers and hobby machines), and air-cut test kits for shop checks."
-why_here = "Each new post widens the market but serves few users; the shipped posts must be safe first (area 2).\nA new post only makes sense on a toolpath and verify base that already holds."
+target_percent = 100
+labels = ["v0.43.0"]
+summary = "Sheet cutting and nesting: many parts with quantities on sheets and remnants, a faster nest search, cut order and pierce data for plasma, laser and waterjet, marking before the cut, and wire EDM with taper."
+why_here = "The sheet profiles are on Pathplanner V2 after 0.38.0. The posts for cutting tables in 0.46.0 need these operations."
 exit_criteria = [
-  "Okuma OSP, Brother Speedio, Hurco WinMax and Fagor 8055 mill posts exist and pass an air-cut kit.",
-  "UCCNC, WinCNC and Weihong NK105 router posts exist.",
-  "Every new post has a machine file with tool limit and slide stroke stated.",
-  "Each new post is listed with its support tier in the post picker."
+  "Each issue with the label of the cut is closed, moved to a later cut, or stands under Known issues.",
+  "No open P1 is in the cut without a line under Known issues.",
+  "The release gate is green on the head of the release branch.",
+  "The release pull request has a clean counted review.",
+  "A person or the maintainer session opened the built web app in a real browser.",
 ]
 
 [[area.milestone]]
-id = "machine-breadth-m1"
-name = "Posts for production controls"
-goal = "Okuma, Brother, Hurco, Haas pre-NGC, Fagor and ProtoTRAK users can post."
-issues = [1964, 1975, 1980, 2573, 4113, 4647, 5410, 5554, 5559, 5576, 7518]
+id = "cut-0-43-0-t01"
+name = "Train 43-01 (safety): Nesting (in this order) [2D, MCP]"
+issues = [2164, 2409, 4580, 5103, 2165, 4582]
 
 [[area.milestone]]
-id = "machine-breadth-m2"
-name = "Routers, hobby and sheet machines"
-goal = "Router and hobby controls and the missing sheet machines can post."
-issues = [3101, 1918, 1915, 3735, 4293, 4419, 5200, 4631, 1886, 3071]
+id = "cut-0-43-0-t02"
+name = "Train 43-02 (safety): Nesting raster (in this order), then the router umbrella [2D]"
+issues = [2613, 2614, 2615, 2616, 2617, 6034]
 
 [[area.milestone]]
-id = "machine-breadth-m3"
-name = "Machine files, options and test kits"
-goal = "Machine variants, maker options and air-cut kits for shop checks."
-issues = [1967, 1982, 1985, 1972, 1983, 5556, 1916, 1971, 1981, 1987]
+id = "cut-0-43-0-t03"
+name = "Train 43-03 (safety): Waterjet, marking and wire EDM [G-code]"
+issues = [1886, 5101, 2702, 1500]
 
-[[area.parked]]
-issues = [2401]
-reason = "later"
-
-[[area.parked]]
-issues = [5157]
-reason = "needs-research"
-
-[[area.parked]]
-issues = [5160, 5162, 5163]
-reason = "wanted-not-needed"
+[[area.milestone]]
+id = "cut-0-43-0-t04"
+name = "Train 43-04 (safety): Laser: engraving and multi-pass [G-code]"
+issues = [4593]
 
 # ---------------------------------------------------------------- 10
 [[area]]
-id = "mcp-agents"
-name = "MCP, scripting and AI"
+id = "cut-0-44-0"
+name = "Cut 0.44.0"
 order = 10
 status = "later"
-target_percent = 80
-labels = ["area:mcp"]
-summary = "Every shipped command has an MCP tool and a skill row, scripts drive the open window, and the in-app chat and external MCP client are safe to switch on."
-why_here = "The agent surface follows what shipped (P5); it adds no value to a machinist until the core is right.\nThe external MCP trust switch (5179) has no caller yet, so it is safe to leave until here."
+target_percent = 100
+labels = ["v0.44.0"]
+summary = "Multi-axis: 4-axis rotary work complete (Rotary Flow, Rotary Guided, Rotary Parallel), 3+2 on each machine that its machine file describes, and 5-axis programs played on the moving machine with a collision check."
+why_here = "It needs the multi-axis stage of Pathplanner V2 and the G-code reader for rotary words, both in 0.38.0."
 exit_criteria = [
-  "Every command in the ribbon has an MCP tool and a row in the agent skill.",
-  "An agent can import a native CAD file with units, set the post and pick the stock source.",
-  "Scripts run against the open window and can add optional stops.",
-  "External MCP servers run only after the user's approval, and the trust switches are enforced."
+  "Each issue with the label of the cut is closed, moved to a later cut, or stands under Known issues.",
+  "No open P1 is in the cut without a line under Known issues.",
+  "The release gate is green on the head of the release branch.",
+  "The release pull request has a clean counted review.",
+  "A person or the maintainer session opened the built web app in a real browser.",
 ]
 
 [[area.milestone]]
-id = "mcp-agents-m1"
-name = "In review: MCP tools"
-goal = "Merge the setup post and stock source tools."
-issues = [5409, 5772]
+id = "cut-0-44-0-t01"
+name = "Train 44-01 (safety): Rotary Flow (in this order) [multi-axis]"
+issues = [2824, 2826, 7511, 7574, 8166, 8169, 8249]
 
 [[area.milestone]]
-id = "mcp-agents-m2"
-name = "MCP parity with shipped commands"
-goal = "Agents can do what the UI does."
-issues = [1877, 1887, 3484, 3817, 5234, 5802, 5224, 5302, 3164, 6876, 6879, 6883, 6898, 7842]
+id = "cut-0-44-0-t02"
+name = "Train 44-02 (safety): Rotary Guided and Parallel, Swarf, 5-axis playback [simulation, multi-axis]"
+issues = [2592, 6467, 6460, 7407, 7479, 7565, 6022]
 
 [[area.milestone]]
-id = "mcp-agents-m3"
-name = "Scripting"
-goal = "Scripts drive the open window; DXF-to-project skill."
-issues = [3850, 3199]
-
-[[area.milestone]]
-id = "mcp-agents-m4"
-name = "External MCP client and AI chat"
-goal = "External tool servers with enforced trust, and a useful in-app assistant."
-issues = [3812, 5179, 3816, 3813, 3783, 3789, 3784, 3785, 3803]
-
-[[area.parked]]
-issues = [2165]
-reason = "later"
-
-[[area.parked]]
-issues = [3826, 4447]
-reason = "needs-research"
-
-[[area.parked]]
-issues = [1948, 4446]
-reason = "wanted-not-needed"
+id = "cut-0-44-0-t03"
+name = "Train 44-03 (safety): Multi-axis: rotary-chain solver and read-back [simulation, G-code]"
+issues = [5765, 4597]
 
 # ---------------------------------------------------------------- 11
 [[area]]
-id = "release-process"
-name = "Release, CI and process"
+id = "cut-0-45-0"
+name = "Cut 0.45.0"
 order = 11
 status = "later"
-target_percent = 80
-labels = ["area:build"]
-summary = "Release packaging that installs on every platform, gates that are fast and do not flake, cuts that take hours not days, and process rules that match the skills."
-why_here = "This area serves the team, not the machinist, so it is last as a planned area.\nA red main or a broken release is still taken at once through the exception in the triage rule, so it never waits for its turn."
+target_percent = 100
+labels = ["v0.45.0"]
+summary = "Mill-turn: lathes with driven tools. Milling with the C and Y axis on a turned part, a tilting B head, a second spindle with part transfer, and two turrets."
+why_here = "It joins turning (0.42.0) and multi-axis (0.44.0), so it comes after the two."
 exit_criteria = [
-  "Every file of a published release installs and starts, and the browser app at /app/ starts after each cut.",
-  "The Windows quick gate is green at clippy -D warnings.",
-  "The post-merge batch finishes under its time limit on the slowest runner.",
-  "A cut from cut line to tag takes under 3 hours.",
-  "No skill carries a copy of an AGENTS.md rule table."
+  "Each issue with the label of the cut is closed, moved to a later cut, or stands under Known issues.",
+  "No open P1 is in the cut without a line under Known issues.",
+  "The release gate is green on the head of the release branch.",
+  "The release pull request has a clean counted review.",
+  "A person or the maintainer session opened the built web app in a real browser.",
 ]
 
 [[area.milestone]]
-id = "release-process-m1"
-name = "In review: cut speed and process fixes"
-goal = "Merge the cut-speed, merge-train and process fixes that wait on side branches."
-issues = [5153, 5344, 5346, 5720, 5648, 5279, 5368, 5420, 5480, 5844]
+id = "cut-0-45-0-t01"
+name = "Train 45-01 (safety): Mill-turn: C axis, second spindle, two turrets [G-code, turning]"
+issues = [33, 8365, 8441]
+
+# ---------------------------------------------------------------- 12
+[[area]]
+id = "cut-0-46-0"
+name = "Cut 0.46.0"
+order = 12
+status = "later"
+target_percent = 100
+labels = ["v0.46.0"]
+summary = "More machines: a post and a machine file for each common control that has none (lathes, mills, routers, plasma, laser and waterjet tables, EDM), each with its support tier and an air-cut test."
+why_here = "A new post is only as good as the operations under it: turning, sheet cutting, multi-axis and mill-turn come first."
+exit_criteria = [
+  "Each issue with the label of the cut is closed, moved to a later cut, or stands under Known issues.",
+  "No open P1 is in the cut without a line under Known issues.",
+  "The release gate is green on the head of the release branch.",
+  "The release pull request has a clean counted review.",
+  "A person or the maintainer session opened the built web app in a real browser.",
+]
 
 [[area.milestone]]
-id = "release-process-m2"
-name = "Red gates and broken releases"
-goal = "Release files and gates are green and honest."
-issues = [5832, 5833, 4730, 5727, 5655, 3601, 1690, 3163, 5836, 6084, 7765, 7749, 7812, 7813, 7823, 7824, 7825, 7866]
+id = "cut-0-46-0-t01"
+name = "Train 46-01 (safety): New posts: lathes [G-code]"
+issues = [6315, 6333, 6352, 6516, 7093, 6499, 6504, 6506]
 
 [[area.milestone]]
-id = "release-process-m3"
-name = "Build and test speed"
-goal = "Shorter quick, batch and release gates."
-issues = [2908, 3557, 3320, 3427, 3429, 5263, 3430, 3432, 3493, 900, 3191, 3190, 925, 929, 5868, 7764]
+id = "cut-0-46-0-t02"
+name = "Train 46-02 (safety): New posts: controls for mill and lathe [G-code]"
+issues = [6318, 6340, 6392, 6393, 6395, 7101, 6341, 6396]
 
 [[area.milestone]]
-id = "release-process-m4"
-name = "Cut and process rules"
-goal = "Cuts reuse gate results; the review and merge rules match the skills."
-issues = [5345, 5347, 5133, 3835, 3836, 3764, 3400, 5249, 5207, 5416, 5280, 5282, 5276, 5277, 5278, 1414, 3461, 4678, 5303, 5630, 5740, 5744, 5780, 3436, 3437, 4660, 5835, 5839, 5851, 6886, 6895, 7348, 6638]
+id = "cut-0-46-0-t03"
+name = "Train 46-03 (safety): New posts: mills 1 [G-code]"
+issues = [6337, 6338, 6349, 6350, 6351, 6354]
+
+[[area.milestone]]
+id = "cut-0-46-0-t04"
+name = "Train 46-04 (safety): New posts: mills 2 [G-code]"
+issues = [6399, 6416, 6498, 6500, 6502, 6503]
+
+[[area.milestone]]
+id = "cut-0-46-0-t05"
+name = "Train 46-05 (safety): New posts: mills 3 [G-code]"
+issues = [6505, 6507, 7095, 7096, 7098, 7099]
+
+[[area.milestone]]
+id = "cut-0-46-0-t06"
+name = "Train 46-06 (safety): New posts: plasma, laser and waterjet tables [G-code]"
+issues = [6342, 6394, 6413, 6417, 6418, 6501, 6983]
+
+[[area.milestone]]
+id = "cut-0-46-0-t07"
+name = "Train 46-07 (safety): New posts: routers and EDM, then the umbrella [G-code]"
+issues = [6410, 6411, 6412, 6353, 7097, 6314]
+
+# ---------------------------------------------------------------- 13
+[[area]]
+id = "cut-0-47-0"
+name = "Cut 0.47.0"
+order = 13
+status = "later"
+target_percent = 100
+labels = ["v0.47.0"]
+summary = "MCP and scripting: each command of the app as an MCP tool, scripts that drive the open window, a script mode that needs fewer calls, and external agents behind a switch that the user sets."
+why_here = "The agent surface follows what shipped, so it comes when the operations stand."
+exit_criteria = [
+  "Each issue with the label of the cut is closed, moved to a later cut, or stands under Known issues.",
+  "No open P1 is in the cut without a line under Known issues.",
+  "The release gate is green on the head of the release branch.",
+  "The release pull request has a clean counted review.",
+  "A person or the maintainer session opened the built web app in a real browser.",
+]
+
+[[area.milestone]]
+id = "cut-0-47-0-t01"
+name = "Train 47-01: External agents and script mode [app, MCP]"
+issues = [1948, 3826]
+
+# ---------------------------------------------------------------- 14
+[[area]]
+id = "cut-0-48-0"
+name = "Cut 0.48.0"
+order = 14
+status = "later"
+target_percent = 100
+labels = ["v0.48.0"]
+summary = "Release and process: packages that install on each platform, a cut that takes hours from cut line to tag, the architecture migration closed, and the list of what is left before 1.0."
+why_here = "It serves the team and the first install of a new user. It is last because it collects what the cuts before changed."
+exit_criteria = [
+  "Each issue with the label of the cut is closed, moved to a later cut, or stands under Known issues.",
+  "No open P1 is in the cut without a line under Known issues.",
+  "The release gate is green on the head of the release branch.",
+  "The release pull request has a clean counted review.",
+  "A person or the maintainer session opened the built web app in a real browser.",
+]
+
+[[area.milestone]]
+id = "cut-0-48-0-t01"
+name = "Train 48-01: Packages for each platform, records, architecture tracker [build]"
+issues = [72, 2605, 3049, 8788, 6343, 4660, 5853]
+
+# ---------------------------------------------------------------- 15
+[[area]]
+id = "pathkernel-2d"
+name = "Later: Path kernel and 2D milling"
+order = 15
+status = "later"
+target_percent = 100
+labels = ["area:2d", "pathkernel.v2"]
+summary = "Open issues that no cut has, by subject, then by priority, then the oldest first. Parked issues are not worked."
+why_here = "An issue gets a cut when the plan of the next cut is written."
+exit_criteria = []
+
+[[area.milestone]]
+id = "later-pathkernel-2d"
+name = "Path kernel and 2D milling"
+issues = [1587, 2849, 3932, 5568, 6102, 6103, 6104, 7374, 7375, 7376, 7584, 7811, 8298, 9263, 9558, 9559, 9633, 9634, 9637, 9643, 9996, 10278, 10342, 10349, 10412, 10419, 4309, 8132, 10240, 10405, 47, 1010, 1570, 2645, 2753, 2759, 3282, 3734, 4610, 4669]
 
 [[area.parked]]
-issues = [72, 2582, 2590, 2605, 3049, 3415, 3416, 3417, 3418, 3419, 3420, 4304, 4305, 4306, 4307, 5433]
-reason = "later"
+issues = [3323, 5799]
+reason = "paused by the maintainer (P?)"
 
 [[area.parked]]
-issues = [2557]
-reason = "needs-research"
+issues = [5985]
+reason = "needs research"
+
+[[area.parked]]
+issues = [5, 220, 987, 1132, 1590, 1763, 2399, 2402, 2404, 2405, 2406, 2408, 3074, 3202, 3941, 4284, 4591, 4592, 4594, 4595, 4637, 4640, 4641, 6643, 6652, 7229, 7634]
+reason = "needs design first (P8, P9)"
+
+# ---------------------------------------------------------------- 16
+[[area]]
+id = "post-core"
+name = "Later: Safe G-code for the common controls"
+order = 16
+status = "later"
+target_percent = 100
+labels = ["area:post"]
+summary = "Open issues that no cut has, by subject, then by priority, then the oldest first. Parked issues are not worked."
+why_here = "An issue gets a cut when the plan of the next cut is written."
+exit_criteria = []
+
+[[area.milestone]]
+id = "later-post-core"
+name = "Safe G-code for the common controls"
+issues = [1842, 8930, 9090, 9890, 10174, 10395, 2949, 1979, 4130, 4345, 4519, 10323, 1978, 2322, 2725, 2886, 3063, 3291, 3565, 4313, 5620, 8443]
+
+[[area.parked]]
+issues = [5674, 10054]
+reason = "paused by the maintainer (P?)"
+
+[[area.parked]]
+issues = [485, 612, 924, 1918, 1984, 1986, 2228, 2401, 5162, 5272, 5554, 5556, 5559, 5761, 5884, 7669, 8167]
+reason = "needs design first (P8, P9)"
+
+# ---------------------------------------------------------------- 17
+[[area]]
+id = "sim-verify"
+name = "Later: Simulation and verify that tell the truth"
+order = 17
+status = "later"
+target_percent = 100
+labels = ["area:sim"]
+summary = "Open issues that no cut has, by subject, then by priority, then the oldest first. Parked issues are not worked."
+why_here = "An issue gets a cut when the plan of the next cut is written."
+exit_criteria = []
+
+[[area.milestone]]
+id = "later-sim-verify"
+name = "Simulation and verify that tell the truth"
+issues = [8536, 9024, 9141, 9278, 9314, 9339, 9393, 9551, 9821, 9853, 9896, 9969, 10143, 10154, 10175, 10229, 10234, 10241, 10250, 10302, 10304, 10305, 10310, 10315, 10338, 10372, 10385, 10388, 10389, 10390, 10392, 10406, 10423, 10428, 10370, 4125, 4128]
+
+[[area.parked]]
+issues = [5406]
+reason = "needs research"
+
+[[area.parked]]
+issues = [26, 586, 589, 637, 808, 832, 895, 928, 986, 1041, 1565, 1974, 3593, 7673, 7674]
+reason = "needs design first (P8, P9)"
+
+# ---------------------------------------------------------------- 18
+[[area]]
+id = "workflow-ui"
+name = "Later: Finish a job in the app: import, setup, workspace"
+order = 18
+status = "later"
+target_percent = 100
+labels = ["area:ui", "area:geometry"]
+summary = "Open issues that no cut has, by subject, then by priority, then the oldest first. Parked issues are not worked."
+why_here = "An issue gets a cut when the plan of the next cut is written."
+exit_criteria = []
+
+[[area.milestone]]
+id = "later-workflow-ui"
+name = "Finish a job in the app: import, setup, workspace"
+issues = [7629, 9071, 9093, 9094, 9204, 9557, 10400, 10410, 10413, 6159, 10319]
+
+[[area.parked]]
+issues = [853, 1956, 1957, 1998]
+reason = "paused by the maintainer (P?)"
+
+[[area.parked]]
+issues = [6292, 4245]
+reason = "needs research"
+
+[[area.parked]]
+issues = [93, 1039, 4257, 4285, 4479, 4639, 4642, 4831, 5163, 5234, 5596, 6109, 6119, 6574, 7630, 7632, 7633, 7635, 7636, 7637, 7638, 8155, 8308, 9047, 9178, 9234]
+reason = "needs design first (P8, P9)"
+
+# ---------------------------------------------------------------- 19
+[[area]]
+id = "3d-milling"
+name = "Later: 3D pocket and finish"
+order = 19
+status = "later"
+target_percent = 100
+labels = ["area:3d"]
+summary = "Open issues that no cut has, by subject, then by priority, then the oldest first. Parked issues are not worked."
+why_here = "An issue gets a cut when the plan of the next cut is written."
+exit_criteria = []
+
+[[area.milestone]]
+id = "later-3d-milling"
+name = "3D pocket and finish"
+issues = [1950, 7666, 8575, 8687, 10355, 939, 1893]
+
+[[area.parked]]
+issues = [6, 27, 2472, 2922, 3075, 4638, 6015, 8164]
+reason = "needs design first (P8, P9)"
+
+# ---------------------------------------------------------------- 20
+[[area]]
+id = "turning"
+name = "Later: Turning and mill-turn"
+order = 20
+status = "later"
+target_percent = 100
+labels = ["area:turning"]
+summary = "Open issues that no cut has, by subject, then by priority, then the oldest first. Parked issues are not worked."
+why_here = "An issue gets a cut when the plan of the next cut is written."
+exit_criteria = []
+
+[[area.milestone]]
+id = "later-turning"
+name = "Turning and mill-turn"
+issues = [10183, 10341, 10343, 10344, 10345, 10346, 10347, 10403, 3408, 10350]
+
+[[area.parked]]
+issues = [3200, 3201]
+reason = "needs design first (P8, P9)"
+
+# ---------------------------------------------------------------- 21
+[[area]]
+id = "multiaxis"
+name = "Later: Multi-axis and rotary"
+order = 21
+status = "later"
+target_percent = 100
+labels = ["area:multiaxis"]
+summary = "Open issues that no cut has, by subject, then by priority, then the oldest first. Parked issues are not worked."
+why_here = "An issue gets a cut when the plan of the next cut is written."
+exit_criteria = []
+
+[[area.milestone]]
+id = "later-multiaxis"
+name = "Multi-axis and rotary"
+issues = [6919, 9861, 10074, 10172, 10186, 10251, 10303]
+
+[[area.parked]]
+issues = [5797]
+reason = "paused by the maintainer (P?)"
+
+[[area.parked]]
+issues = [1052, 1955, 3376, 5116, 5314, 5557, 5602, 5615, 6465]
+reason = "needs design first (P8, P9)"
+
+# ---------------------------------------------------------------- 22
+[[area]]
+id = "mcp-agents"
+name = "Later: MCP, scripting and AI"
+order = 22
+status = "later"
+target_percent = 100
+labels = ["area:mcp"]
+summary = "Open issues that no cut has, by subject, then by priority, then the oldest first. Parked issues are not worked."
+why_here = "An issue gets a cut when the plan of the next cut is written."
+exit_criteria = []
+
+[[area.milestone]]
+id = "later-mcp-agents"
+name = "MCP, scripting and AI"
+issues = [10416]
+
+[[area.parked]]
+issues = [929, 4446, 4447, 6513]
+reason = "needs design first (P8, P9)"
+
+# ---------------------------------------------------------------- 23
+[[area]]
+id = "release-process"
+name = "Later: Release, CI and process"
+order = 23
+status = "later"
+target_percent = 100
+labels = ["area:build"]
+summary = "Open issues that no cut has, by subject, then by priority, then the oldest first. Parked issues are not worked."
+why_here = "An issue gets a cut when the plan of the next cut is written."
+exit_criteria = []
+
+[[area.milestone]]
+id = "later-release-process"
+name = "Release, CI and process"
+issues = [10396, 10408, 4743, 3437]
+
+[[area.parked]]
+issues = [7807]
+reason = "paused by the maintainer (P?)"
+
+[[area.parked]]
+issues = [2557, 4304]
+reason = "needs research"
+
+[[area.parked]]
+issues = [925, 1414, 2582, 4305, 4306, 4307, 5433, 8326]
+reason = "needs design first (P8, P9)"
+
+# ---------------------------------------------------------------- 24
+[[area]]
+id = "other"
+name = "Later: No subject yet"
+order = 24
+status = "later"
+target_percent = 100
+labels = []
+summary = "Open issues that no cut has, by subject, then by priority, then the oldest first. Parked issues are not worked."
+why_here = "An issue gets a cut when the plan of the next cut is written."
+exit_criteria = []
+
+[[area.milestone]]
+id = "later-other"
+name = "No subject yet"
+issues = [9659, 10359, 10378, 10380, 10427]
 
 [[area.parked]]
 issues = [681]
-reason = "pinned"
+reason = "paused by the maintainer (P?)"
 
 [[area.parked]]
-issues = [5853]
-reason = "tracking"
-
-# ---------------------------------------------------------------- close
-[[close]]
-issue = 31
-duplicate_of = 0
-reason = "Obsolete: a browser build ships today (#1437, #5832 track its gaps)."
-
-[[close]]
-issue = 2251
-duplicate_of = 5153
-reason = "Cut time is tracked by the umbrella #5153 and merge trains #5720."
-
-[[close]]
-issue = 2634
-duplicate_of = 2635
-reason = "Same question (chamfer with no picks); #2635 carries the chosen answer."
-
-[[close]]
-issue = 3269
-duplicate_of = 0
-reason = "Obsolete: cut.yml runs on camcraft-cut (#3254); the remaining label gap is #3400."
+issues = [9005]
+reason = "needs design first (P8, P9)"
 
 [[close]]
 issue = 3528
@@ -694,8 +1432,3 @@ reason = "Bundle of #1592 and #2733 with one wording fix; both stay open in work
 issue = 5203
 duplicate_of = 5200
 reason = "Same Weihong NK105 request; #5200 covers post and machine file."
-
-[[close]]
-issue = 5687
-duplicate_of = 0
-reason = "Obsolete: the v0.30.0 cut list; the cut has happened."

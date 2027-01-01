@@ -132,7 +132,7 @@ fn a_turning_tool_is_assembled_from_linked_lathe_components_in_one_undo_step() {
     assert!(library_window(&h).query_all_by_label_contains(&corner).next().is_none(), "a lathe stack shows no corner radius");
     let before = tool(&h, TURNING);
     let steps = done(&h);
-    click_window_button(&mut h, stack::APPLY);
+    click_window_button(&mut h, "Apply stack");
     assert_eq!(done(&h), steps + 1, "Apply stack is one undo step");
     let ids: Vec<String> = assembly(&h, TURNING).unwrap_or_default().into_iter().map(|l| l.component).collect();
     assert_eq!(ids, [HOLDER_M, CNMG], "the stack is stored");
@@ -167,7 +167,7 @@ fn a_lathe_stack_the_resolver_refuses_shows_the_refusal_by_name() {
     assert!(library_window(&h).query_all_by_label_contains(stack::DOES_NOT_RESOLVE).next().is_some(), "the page shows the state word");
     assert!(super::tool_library_assembly::reasons::posted_has(&h, "assembly is not resolved yet"), "the hover text carries the whole reason");
     let steps = done(&h);
-    click_window_button(&mut h, stack::APPLY);
+    click_window_button(&mut h, "Apply stack");
     assert_eq!(done(&h), steps, "a refused stack adds no undo step");
     assert_eq!(assembly(&h, GROOVE), None, "and stores nothing");
 }

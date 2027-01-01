@@ -16,15 +16,51 @@ use crate::geometry::{Point3, Triangle};
 const FACE_EPS: f64 = 1e-6;
 
 impl Body {
+    /// Material that is not thicker than this is a film, mm: nothing is held by
+    /// it, and it gives a box no size. It is over the rounding of a carried
+    /// height, and under each floor that a program leaves on purpose. Only for
+    /// sizes: what a tool or a holder may touch reads every column.
+    pub const FILM: f64 = 0.02;
+
+    /// Is column `k` thicker than a film?
+    fn stands_at(&self, k: usize) -> bool {
+        !self.empty_at(k) && self.dex.top_at(k) - self.floor_at(k) > Self::FILM
+    }
+
     /// The box that holds every bit of material standing in the body:
     /// [`Body::bounds`], with each side face widened past any material
     /// between a column's centre and its empty neighbour's (the top and
-    /// floor heights are read per column, as in `bounds`). Assumes the
+    /// floor heights are read per column, as in `bounds`). A film
+    /// ([`Body::FILM`]) is no material here: a contour that ends exactly on the
+    /// stock's bottom leaves columns of no height round the part, and
+    /// [`Body::bounds`] counts those. Assumes the
     /// material on a line runs unbroken from its outermost column out to
     /// the face. `None` if there is no material.
     #[must_use]
     pub fn holding_bounds(&self) -> Option<(Point3, Point3)> {
-        let (mut lo, mut hi) = self.bounds()?;
+        let (mut lo, mut hi) = self.bounds_of(|k| self.stands_at(k))?;
+        self.widen_xy_on_lines(&mut lo, &mut hi);
+        if self.has_continuous_history() {
+            if let Some((slo, shi)) = self.side_reach_solid() {
+                lo.x = lo.x.min(slo.x);
+                hi.x = hi.x.max(shi.x);
+                lo.y = lo.y.min(slo.y);
+                hi.y = hi.y.max(shi.y);
+            }
+            if let Some(b) = self.continuous_bounds() {
+                super::carry_bounds_z::widen_z(self, b, &mut lo.z, &mut hi.z);
+            }
+        }
+        if let Some((bx0, bx1, by0, by1)) = self.history_xy_bounds() {
+            lo.x = lo.x.max(bx0);
+            hi.x = hi.x.min(bx1);
+            lo.y = lo.y.max(by0);
+            hi.y = hi.y.min(by1);
+        }
+        Some((lo, hi))
+    }
+
+    fn widen_xy_on_lines(&self, lo: &mut Point3, hi: &mut Point3) {
         for along_x in [true, false] {
             for outward in [-1.0, 1.0] {
                 let mut bound = match (along_x, outward < 0.0) {
@@ -47,13 +83,17 @@ impl Body {
                 }
             }
         }
-        if let Some((bx0, bx1, by0, by1)) = self.history_xy_bounds() {
-            lo.x = lo.x.max(bx0);
-            hi.x = hi.x.min(bx1);
-            lo.y = lo.y.max(by0);
-            hi.y = hi.y.min(by1);
+    }
+
+    /// [`Body::display`] for a picture that goes with [`Body::holding_bounds`]: a
+    /// film is air there too.
+    #[must_use]
+    pub fn display_standing(&self) -> super::Dexel {
+        let mut d = self.display();
+        for k in (0..d.nx * d.ny).filter(|&k| !self.stands_at(k)) {
+            d.set(k, f64::NEG_INFINITY);
         }
-        Some((lo, hi))
+        d
     }
 
     /// Finite XY bounds of this body's `History` blank, if finite and ordered.
@@ -122,7 +162,7 @@ impl Body {
         let cell = |s: usize| if along_x { (s, line) } else { (line, s) };
         let filled = |s: usize| {
             let (ix, iy) = cell(s);
-            !self.empty_at(ix + iy * d.nx)
+            self.stands_at(ix + iy * d.nx)
         };
         let outer = if outward < 0.0 { (0..steps).find(|&s| filled(s))? } else { (0..steps).rev().find(|&s| filled(s))? };
         let beyond = if outward < 0.0 { outer.checked_sub(1)? } else { Some(outer + 1).filter(|&s| s < steps)? };
@@ -135,7 +175,7 @@ impl Body {
         let at = |t: f64| if along_x { (t, fixed) } else { (fixed, t) };
         let has = |t: f64| {
             let (x, y) = at(t);
-            self.continuous_spans_at(x, y).map_or(true, |s| !s.is_empty())
+            self.continuous_spans_at(x, y).map_or(true, |s| s.iter().any(|(lo, hi)| hi - lo > Self::FILM))
         };
         if self.dex.history.is_none() {
             return Some(empty);
@@ -255,6 +295,20 @@ mod tests {
         let (hlo, hhi) = body.holding_bounds().expect("holding bounds");
         assert!(hlo.x >= 0.8 && hhi.x <= 3.2, "bisected edge must clamp to blank [0.8, 3.2]: {hlo:?}..{hhi:?}");
         assert!((hlo.x - 0.8).abs() < 1e-12 && (hhi.x - 3.2).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_side_turn_past_the_exact_read_leaves_a_hull() {
+        let mut dex = Dexel::block(0.0, 0.0, 4.0, 4.0, 2.0, 1.0).expect("block");
+        dex.history = Some(std::sync::Arc::new(History::block(0.0, 0.0, 4.0, 4.0, 2.0, 1.0)));
+        let n = dex.nx * dex.ny;
+        let mut body = Body::from_parts(dex, vec![0.0; n], false).expect("body");
+        assert!(!body.is_hull(), "with its history");
+        let side = crate::stock_sim::SideTurn::from_matrix([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]], [0.0; 3]);
+        body.dex.history = body.history_through(&side.expect("a side turn"));
+        assert!(body.is_hull(), "the history rides along unread");
+        body.dex.history = None;
+        assert!(body.is_hull(), "no history");
     }
 
     #[test]

@@ -202,6 +202,17 @@ pub fn nothing_judged(world: &World) -> Option<String> {
     ))
 }
 
+/// Whether a cut has a part to be compared with: a non-fixture model
+/// with a body, other than a raw-stock-only source the verdict already
+/// leaves out. A document with none has no gouge check (#8772).
+#[must_use]
+pub fn has_judged_part(world: &World) -> bool {
+    let skip = stock_only_model(world);
+    model::model_entities(world)
+        .into_iter()
+        .any(|(_, entity)| judged(world, &entity, skip) && has_body(world, &entity))
+}
+
 /// Is `at` inside the model's world bounds (1 mm slack)?
 fn near(world: &World, entity: &Entity, at: Point3) -> bool {
     let Some(tris) = model::world_facets(world, entity) else { return false };

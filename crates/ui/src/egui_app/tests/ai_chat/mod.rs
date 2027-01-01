@@ -10,6 +10,8 @@ mod key_window;
 #[cfg(not(target_arch = "wasm32"))]
 mod live_ai;
 mod model_defaults;
+// #8281: an AI turn and its Undo Turn name the anchored origin they carried.
+mod origin_watch;
 mod provider_list;
 mod regressions;
 mod replay;
@@ -38,12 +40,9 @@ pub(super) fn blank_harness() -> Harness<'static, ShellUi> {
         .build_ui_state(frame, ShellUi::blank())
 }
 
-/// Toggle AI Chat through the ribbon's View ("Panels") door just like a user.
+/// Toggle AI Chat through View > Panels just like a user.
 pub(super) fn toggle_ai_chat_via_view_door(h: &mut Harness<'static, ShellUi>) {
-    h.get_by_role_and_label(Role::Button, "Panels").click();
-    h.run_steps(2);
-    h.get_by_role_and_label(Role::MenuItem, "AI Chat").click();
-    h.run_steps(2);
+    super::menu_acts::pick_panel(h, "AI Chat");
 }
 
 pub(super) fn select_provider(h: &mut Harness<'static, ShellUi>, preset_label: &str) {

@@ -67,6 +67,20 @@ fn an_empty_drill_shows_a_zero_count_and_one_detect_holes_beside_it() {
     assert!(h.query_by_label_contains("Deepest tip Z").is_none(), "no summary without holes");
 }
 
+/// The walk of 22 Dec: a hole kind's Geometry is its holes; the model-pick
+/// rows and the boundary line that do not apply to it are not drawn, and
+/// Issues carries no boundary note for it.
+#[test]
+fn a_drill_geometry_shows_its_holes_not_the_model_pick_rows() {
+    let h = drill_page();
+    assert!(h.query_by_label("Detect holes").is_some(), "the holes are on the page");
+    assert!(h.query_by_label("Click selects:").is_none(), "no model-pick selector");
+    assert!(h.query_by_label(crate::egui_app::boundary::NOT_USED).is_none(), "no boundary line");
+    assert!(h.query_by_label_contains("Whole stock contour").is_none() && h.query_by_label_contains("the first pick replaces").is_none());
+    let rows = crate::egui_app::issues_card::rows::collect(h.state());
+    assert!(!rows.iter().any(|r| r.cause.contains("boundary settings do not apply")), "no boundary note");
+}
+
 fn draft(h: &mut Harness<'static, State>) -> (Vec<camcraft_app::drilling::Hole>, camcraft_app::schema::Operation) {
     let st = h.state();
     let op = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("Op");
@@ -124,7 +138,7 @@ fn draft_of(h: &Harness<'static, State>) -> String {
 fn set_params(st: &mut State, edit: impl FnOnce(&mut OpParams)) {
     let mut params = st.op_ui.params.clone();
     edit(&mut params);
-    st.pending.push_back(CommandKind::DetectedHoles { name: "Op".into(), params, notes: Vec::new() });
+    st.pending.push_back(CommandKind::DetectedHoles { name: "Op".into(), params, notes: Vec::new(), page: Box::default() });
     st.drain_actions();
     st.sync_ops_ui();
 }

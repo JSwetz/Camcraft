@@ -43,7 +43,7 @@ fn block_with_face(cut_z: Option<Height>) -> State {
 fn face_word_and_rows(state: &State) -> (Word, Vec<String>) {
     let e = model::find_by_name(&state.world, "Face1").expect("op");
     let word = OperationState::of(&state.world, &e).word;
-    let rows = rows::collect(state).into_iter().filter(|r| r.subject() == Some("Face1")).map(|r| r.cause).collect();
+    let rows = rows::collect(state).into_iter().filter(|r| r.subject() == Some("Face1") && !r.say.quiet).map(|r| r.cause).collect();
     (word, rows)
 }
 

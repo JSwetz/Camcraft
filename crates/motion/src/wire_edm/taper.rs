@@ -200,7 +200,7 @@ pub fn wire_contour_tapered(loops: &[Loop], chains: &[Vec<Point2>], p: &WirePara
 fn side_normal(a: Point2, b: Point2) -> Option<(f64, f64)> {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l = dx.hypot(dy);
-    (l > 0.0).then(|| (dy / l, -dx / l))
+    (l > 0.0).then_some((dy / l, -dx / l))
 }
 
 /// The cone rule's moves (#1164): the lower point and pose of every
@@ -260,7 +260,7 @@ fn leans(ring: &[Point2], d: f64, h: f64, t: &WireTaper) -> Result<Vec<(Point2, 
     let normal = |a: Point2, b: Point2| {
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let l = dx.hypot(dy);
-        (l > 0.0).then(|| (dy / l, -dx / l))
+        (l > 0.0).then_some((dy / l, -dx / l))
     };
     let at = |q: Point2| Point3::new(q.x, q.y, t.top_z);
     let mut out = Vec::with_capacity(n);

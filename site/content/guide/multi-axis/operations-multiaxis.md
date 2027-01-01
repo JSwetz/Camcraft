@@ -16,7 +16,7 @@ means in general, see [Reading a refusal](@/guide/reference/refusals.md).
 
 Lengths are in mm (inches in an inch document), feeds in mm/min (in/min),
 angles in degrees. The defaults below are what a freshly created operation
-starts with: feed 1200, plunge feed 300, climb milling on, clearance 25
+starts with: a feed and plunge feed from its tool ([Feeds and speeds](@/guide/fundamentals/feeds-and-speeds.md)), climb milling on, clearance 25
 above the stock top, top at the model top, bottom at the model bottom,
 stepdown 5, stepover 3 and tolerance 0.05. A retyped operation keeps the
 numbers it already had; a retype from an indexed (3+2) operation drops
@@ -27,9 +27,9 @@ Blue shows the operation travel; dashed orange shows approach and retract; gray 
 ## What every multi-axis kind shares
 
 **The tool.** The finishing and roughing kinds below use a ball-nose tool.
-Rotary Parallel and Rotary Guided also take a flat end mill or a
-bull-nose tool, but a program with one of these cannot post
-yet (see [Rotary Parallel](#rotary-parallel) and
+Rotary Parallel, Rotary Flow and Rotary Guided also take a flat end mill
+or a bull-nose tool, but a program with one of these cannot post yet (see
+[Rotary Parallel](#rotary-parallel), [Rotary Flow](#rotary-flow) and
 [Rotary Guided](#rotary-guided)).
 Multi-Axis Deburr uses a chamfer mill instead. A wrong tool is refused by name.
 
@@ -117,7 +117,7 @@ open only from below) is not refused.
 | Passes | Lead / side tilt / max tilt | 0 / 0 / 90 |
 | Passes | Avoid shank collisions | off |
 | Passes | Cusp height | 0.05: levels drop by 2 x sqrt(tool radius x cusp height) |
-| Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+| Feeds | Feed / Plunge feed / Climb milling | from the tool / a quarter of the feed / on |
 
 ## 5-Axis Parallel
 
@@ -141,7 +141,7 @@ the ball off its dead centre on flat-ish ground.
 | Passes | Lead / side tilt / max tilt | 0 / 0 / 90 |
 | Passes | Avoid shank collisions | off |
 | Passes | Cusp height | 0.05 |
-| Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+| Feeds | Feed / Plunge feed / Climb milling | from the tool / a quarter of the feed / on |
 
 A stated stepover is the flat-ground spacing; on a slope it follows the
 terrain's cosine.
@@ -191,7 +191,7 @@ picked edge chain of two distinct points".
 | Passes | Lead / side tilt / max tilt | 0 / 0 / 90 |
 | Passes | Avoid shank collisions | off |
 | Passes | Tolerance | 0.05 (the verify budget only; it authors nothing) |
-| Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+| Feeds | Feed / Plunge feed / Climb milling | from the tool / a quarter of the feed / on |
 
 **Common refusals:** "Multi-Axis Contour needs a ball-nose tool, '...' is
 a ..."; "picked chain ... stands at z ..., outside the window [..., ...]
@@ -220,12 +220,12 @@ walls; doubly-curved ground is 5-Axis Parallel work.
 | Passes | Stepover | Auto: by the scallop law, across the ruling |
 | Passes | Lead / side tilt / max tilt | 0 / 0 / 90 |
 | Passes | Cusp height | 0.05 |
-| Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+| Feeds | Feed / Plunge feed / Climb milling | from the tool / a quarter of the feed / on |
 
 ![Unsafe CamCraft five-axis swarf example with red collision paths along a cylindrical blade](../../../images/guide/op-multiaxis-swarf.png)
 
 **Unsafe example — do not post or machine.** In
-`examples/guide-multiaxis.camproj`, `Swarf1` has **1197 shank-hit warnings**
+`examples/guide-multiaxis.camproj`, `Swarf1` has **1221 shank-hit warnings**
 (the shank or holder intersects material), **19 sweep-hit warnings**
 (the tool assembly intersects material during a pose change),
 **9 rapid-in-stock warnings** (rapid moves enter remaining material), and
@@ -299,7 +299,7 @@ an upright Z part axis and a horizontal X part axis.
 | Passes | Lead / side tilt / max tilt | 0 / 0 / 90, off the radial |
 | Passes | Cusp height | 0.05: stations drop by the scallop law |
 | Lead in / Lead out | Lead in/out / Lead arc radius | None: a radial plunge in and a radial lift out (Tangential seeds a 2 mm radius) |
-| Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+| Feeds | Feed / Plunge feed / Climb milling | from the tool / a quarter of the feed / on |
 
 **Lead in / Lead out.** With **Lead in/out** set to **Tangential**, each
 pass (each ring on Rotary Contour) that a radial plunge enters runs onto
@@ -656,6 +656,28 @@ set through MCP) shows the choice as needing a fix, with both methods' rows
 open, and generate refuses it: "Rotary Flow: lead/side tilt and shift both
 set; pick one". Set one of them to 0, or pick the method to keep.
 
+**The tool.** A ball-nose tool, a flat end mill or a bull-nose tool. The
+last two follow the ball's flow passes: each point is moved out along the
+tool axis until the real cutter rests on the part. On a flat face the tool
+stands square to the flat, as the ball's pose does, and crosses it in one
+move.
+
+> A program with a flat end mill or a bull-nose tool **cannot post yet**.
+> The check finds a gouge of the real cutter, but it does not measure the
+> stock that the cutter leaves, so the post is refused. Use a ball-nose
+> tool for a part that you want to cut.
+
+With these two tools, the operation refuses by name:
+
+- a stock to leave;
+- a stepdown;
+- a pass lead: "Rotary Flow with ...: a pass lead (its moves are
+  planned and proved for a ball) is not proved for a flat or bull-nose tool
+  yet - set the pass lead to none";
+- a lead or lag angle;
+- a lateral shift;
+- the **Spiral** and **Spiral lap** link styles (use **Lift**).
+
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis; it shows as a [cylinder](#height-cylinders-of-the-rotary-kinds) |
@@ -671,7 +693,7 @@ set; pick one". Set one of them to 0, or pick the method to keep.
 | Passes | Lateral shift (Shift) | 0 |
 | Passes | Cusp height | 0.05: the scallop budget between passes |
 | Lead in / Lead out | Tangential lead | off: the radial plunge onto each pass and the radial lift off it; on, a radius in mm (2 when armed) |
-| Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+| Feeds | Feed / Plunge feed / Climb milling | from the tool / a quarter of the feed / on |
 
 ### Stock to leave on the rotary ball kinds
 
@@ -897,7 +919,14 @@ bound the band"; "Rotary Flow: the bands between chains ... advance in
 opposite directions - pick the guide chains in band order along the
 surface";
 "Rotary Flow reads its clearance height as a ball-center radius about the
-stated ... - raise it"; "Rotary Flow needs a ball-nose tool, ...";
+stated ... - raise it"; "Rotary Flow needs a ball-nose, flat end mill or
+bull-nose tool, ..."; "Rotary Flow with a flat end mill: ... is not proved
+for a flat or bull-nose tool yet - ...";
+"Rotary Flow: move N turns the tool from ... to ... on a path the
+controller's letters do not follow (B wraps through 180 degrees) - turn the
+part about X, or use a ball-nose tool" (a flat or bull-nose tool on a part
+turned about Y, where a turn of the tool would wrap `B` through 180
+degrees);
 "Rotary Flow: a stepdown needs the setup's stock ..."; "Rotary Flow: ...
 needs N levels, but max passes is M - raise max passes or the stepdown"; "max_passes caps
 the stepdown's levels - set stepdown, or clear max_passes"; "Rotary Flow: a
@@ -995,7 +1024,7 @@ the same way.
 | Passes | Cusp height | 0.05: the scallop budget between passes |
 | Passes | Axial window | off: the whole part along the axis; from and to in mm along the axis from the work offset origin |
 | Lead in / Lead out | Tangential lead | off: the radial plunge onto each pass and the radial lift off it; on, a radius in mm (2 when armed) |
-| Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+| Feeds | Feed / Plunge feed / Climb milling | from the tool / a quarter of the feed / on |
 
 **The tool.** A ball-nose tool, a flat end mill or a bull-nose tool. The
 flat end mill and the bull nose follow the ball's passes, each point

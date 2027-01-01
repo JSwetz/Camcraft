@@ -16,9 +16,11 @@ use crate::state::State;
 pub(crate) const MAX_ITEMS: usize = 12;
 
 /// The default set: view and orientation controls first (the standard
-/// views, the isometric, orbit, pan, zoom, fit to view).
-pub(crate) const DEFAULT: [Nav; 8] =
-    [Nav::Front, Nav::Top, Nav::Right, Nav::Iso, Nav::Orbit, Nav::Pan, Nav::Zoom, Nav::Frame];
+/// views, the isometric, orbit, pan, zoom, fit to view), then the switch of
+/// all toolpaths (#9962: it had no other place than the Browser's View
+/// drop-down and the command search).
+pub(crate) const DEFAULT: [Nav; 9] =
+    [Nav::Front, Nav::Top, Nav::Right, Nav::Iso, Nav::Orbit, Nav::Pan, Nav::Zoom, Nav::Frame, Nav::Paths];
 
 /// Every button a person may put on the bar, in the order the settings
 /// page offers them: views, then tools, then display, then job commands.

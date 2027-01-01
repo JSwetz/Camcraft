@@ -233,3 +233,19 @@ fn auto_requires_flutes_to_reach_from_every_material_ceiling() {
         assert_keeps_clearance(&region, case);
     }
 }
+
+/// #7370: where the levels start from a lower read along the path, the
+/// stay-down proof takes its own top, and the levels do not move with it.
+#[test]
+fn the_stay_down_top_judges_the_flutes_in_place_of_the_stock_top() {
+    let region = rect();
+    let mut p = params(true);
+    let reach = p.top_z - p.bottom_z;
+    p.links.approach.tool_flute = reach;
+    p.links.approach.stock_top = Some(p.top_z);
+    p.links.approach.stay_down_top = Some(p.top_z);
+    let stays = contour(&region, &p).expect("the flutes reach from the stay-down top");
+    assert_eq!(lifts_between_levels(&stays), 0);
+    p.links.approach.stay_down_top = Some(p.top_z + 0.5);
+    assert_keeps_clearance(&region, p);
+}

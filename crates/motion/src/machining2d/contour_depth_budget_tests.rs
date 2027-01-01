@@ -37,7 +37,7 @@ fn dense_box(w: f64, d: f64, h: f64, strips: usize) -> Vec<Triangle> {
     f
 }
 
-fn params(side: Side, top_z: f64, bottom_z: f64) -> ContourParams {
+pub(super) fn params(side: Side, top_z: f64, bottom_z: f64) -> ContourParams {
     ContourParams {
         tool_diameter: 6.0,
         stock_to_leave: 0.0,
@@ -90,7 +90,9 @@ fn whole_model_outside_ring_clear_of_a_dense_mesh_reads_a_bounded_number_of_plan
 #[test]
 fn plane_work_budget_refuses_by_name() {
     let facets = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets.to_vec();
-    let mut sec = Sections::with_budget(&facets, &[], 2 * facets.len());
+    // #8524: only the 8 side-wall triangles reach interior planes (z = 3, 4, 5).
+    let reach = 8;
+    let mut sec = Sections::with_budget(&facets, &[], 2 * reach);
     assert!(sec.read(3.0, true).is_ok());
     assert!(sec.read(4.0, true).is_ok());
     let why = sec.read(5.0, true).err().expect("the third fresh plane is over budget").to_string();
@@ -103,7 +105,9 @@ fn plane_work_budget_refuses_by_name() {
 #[test]
 fn flank_to_tip_reuses_the_section_and_charges_only_the_full_allowance() {
     let facets = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets.to_vec();
-    let mut sec = Sections::with_budget(&facets, &[], facets.len() + facets.len() / READ_ONLY_DIVISOR);
+    // #8524: only the 8 side-wall triangles reach interior planes (z = 3, 4).
+    let reach = 8;
+    let mut sec = Sections::with_budget(&facets, &[], reach + reach / READ_ONLY_DIVISOR);
     FRESH_READS.with(|c| c.set(0));
     assert!(sec.read(3.0, false).is_ok());
     assert!(sec.read(3.0, true).is_ok());
@@ -112,6 +116,27 @@ fn flank_to_tip_reuses_the_section_and_charges_only_the_full_allowance() {
     assert_eq!(FRESH_READS.with(std::cell::Cell::get), 2);
     let why = sec.read(4.0, true).err().expect("the next upgrade exceeds the budget");
     assert!(why.contains("work budget"), "{why}");
+}
+
+#[test]
+fn planes_only_count_and_read_triangles_that_reach_them() {
+    // A main plate (0..20 mm, 12 facets) plus 400 thin disconnected bands in 10..12 mm
+    // (simulating fine modeled threads that do not touch the lower plane z = 3.0).
+    let mut facets = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 40.0, 20.0)).facets.to_vec();
+    for i in 0..400 {
+        let z0 = 10.0 + f64::from(i) * 0.005;
+        let z1 = z0 + 0.002;
+        facets.extend(cube(Point3::new(15.0, 15.0, z0), Point3::new(25.0, 25.0, z1)).facets.iter().copied());
+    }
+    let total = facets.len();
+    assert!(total > 4_800, "fixture carries thousands of thin-band facets: {total}");
+    {
+        let _scope = Scope::enter();
+        // Budget is far below `total`: charging all facets for z = 3.0 would fail.
+        let mut sec = Sections::with_budget(&facets, &[], 100);
+        assert!(sec.read(3.0, true).is_ok(), "plane z = 3.0 only reads the 8 plate wall facets");
+    }
+    assert_eq!(LAST_SCOPE_WORK.with(std::cell::Cell::get), 8);
 }
 
 #[test]
@@ -162,7 +187,7 @@ fn spent_plane_budget_refuses_by_name_through_the_ladder_for_proven_and_unproven
         let mut notes = Vec::new();
         let _scope = Scope::enter();
         exhaust_scope_for_test();
-        let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &zs, 10.0, 3.0, 0.0, &mut notes);
+        let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &zs, 10.0, 3.0, 0.0, &mut notes).expect("not cancelled");
         let why = lad.unread[0].as_deref().expect("a spent budget is an unreadable plane, not a dropped level");
         assert!(why.contains("work budget"), "named refusal: {why}");
         assert!(lad.per_ring[0].is_empty(), "no level is walked: {:?}", lad.per_ring[0]);
@@ -185,11 +210,11 @@ fn the_plane_budget_is_per_generate_and_clears_with_its_scope() {
         exhaust_scope_for_test();
         let _inner = Scope::enter(); // a nested scope joins the spent budget
         let mut notes = Vec::new();
-        let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes);
+        let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes).expect("not cancelled");
         assert!(lad.unread[0].is_some(), "the nested scope shares the spent budget");
     }
     let mut notes = Vec::new();
-    let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes);
+    let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes).expect("not cancelled");
     assert!(lad.unread[0].is_none(), "the next generate starts from zero: {:?}", lad.unread);
     assert_eq!(lad.per_ring[0], vec![8.0]);
 }
@@ -201,7 +226,7 @@ fn a_shadow_failure_at_a_tip_plane_still_refuses_for_a_hull_clear_ring() {
     let ring = ring_outside();
     SHADOW_FAULT.with(|f| f.set(Some(8.0)));
     let mut notes = Vec::new();
-    let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes);
+    let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes).expect("not cancelled");
     SHADOW_FAULT.with(|f| f.set(None));
     let why = lad.unread[0].as_deref().expect("a shadow failure at the tip is an unreadable plane");
     assert!(why.contains("injected shadow failure"), "{why}");
@@ -214,7 +239,7 @@ fn a_shadow_failure_at_a_sampled_flank_refuses_for_a_hull_clear_ring() {
     let ring = ring_outside();
     SHADOW_FAULT.with(|f| f.set(Some(facets[14].a.z)));
     let mut notes = Vec::new();
-    let lad = ladder(&[ring], &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes);
+    let lad = ladder(&[ring], &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes).expect("not cancelled");
     SHADOW_FAULT.with(|f| f.set(None));
     let why = lad.unread[0].as_deref().expect("a shadow failure at a sampled flank refuses");
     assert!(why.contains("injected shadow failure"), "{why}");
@@ -227,7 +252,7 @@ fn shadow_failure_in_floor_search_is_an_unreadable_plane() {
     let ring = ring_inside();
     SHADOW_FAULT.with(|f| f.set(Some(facets[14].a.z)));
     let mut notes = Vec::new();
-    let lad = ladder(&[ring], &facets, &[], &[10.0, 5.0], 11.0, 3.0, 0.0, &mut notes);
+    let lad = ladder(&[ring], &facets, &[], &[10.0, 5.0], 11.0, 3.0, 0.0, &mut notes).expect("not cancelled");
     SHADOW_FAULT.with(|f| f.set(None));
     let why = lad.unread[0].as_deref().expect("an unreadable floor must refuse by name");
     assert!(why.contains("injected shadow failure"), "{why}");
@@ -330,8 +355,8 @@ fn ladders_of_one_generate_read_each_plane_of_the_part_once() {
         Sections::new(&other, &[]).read(3.0, true).expect("another part reads its own plane");
         assert_eq!(FRESH_READS.with(std::cell::Cell::get), 2);
     }
-    // Charged once: the full allowance of the one plane, plus the other part's plane.
-    assert_eq!(LAST_SCOPE_WORK.with(std::cell::Cell::get), 2 * facets.len());
+    // Charged once: the full allowance of the reaching (8 side-wall) facets for each part.
+    assert_eq!(LAST_SCOPE_WORK.with(std::cell::Cell::get), 16);
     let _next = Scope::enter();
     Sections::new(&facets, &[]).read(3.0, true).expect("reads");
     assert_eq!(FRESH_READS.with(std::cell::Cell::get), 3, "the next generate reads its part afresh");

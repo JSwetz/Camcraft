@@ -162,9 +162,10 @@ fn with_no_stock_the_rough_is_the_part_based_path_and_says_so() {
         picks: Default::default(),
     };
     let (_, _, moves, notes) = run(flanged(), None, "TN-1600-0R8", params);
-    // The kernel's stock-blind entry point is the pre-#130 path.
+    // The kernel's stock-blind entry is the pre-#130 path, cut toward
+    // the chuck as the default insert leads (#8351).
     let nose = catalog().into_iter().find(|(n, _)| *n == "TN-1600-0R8").map(|(_, t)| t.nose_radius).expect("catalog");
-    let blind = camcraft_app::turning::profile_rough(
+    let blind = camcraft_app::turning::profile_rough_way(
         &flanged(),
         &camcraft_app::turning::ProfileRoughParams {
             clearance_z: 25.0,
@@ -177,6 +178,8 @@ fn with_no_stock_the_rough_is_the_part_based_path_and_says_so() {
             nose_radius: nose,
             tolerance: 0.05,
         },
+        None,
+        camcraft_app::turning::CutWay::TowardChuck,
     )
     .expect("the part-based rough");
     assert_eq!(moves.len(), blind.moves.len(), "the move count changed");

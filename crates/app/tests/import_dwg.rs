@@ -51,6 +51,59 @@ fn target_relative_dir(scratch: &Scratch) -> PathBuf {
     rel_dir
 }
 
+/// A script that the test just wrote may be open for writing in a child that a
+/// different test thread forked; Linux then refuses to start it ("Text file busy",
+/// os error 26, #8991). It ends by itself: try again, as `job_project.rs` does
+/// (100 tries, 20 ms). Any other answer, a real refusal too, is returned at once.
+fn again_while_busy<T, E: std::fmt::Display>(start: impl FnMut() -> Result<T, E>) -> Result<T, E> {
+    again_while_busy_with(100, Duration::from_millis(20), start)
+}
+
+fn again_while_busy_with<T, E: std::fmt::Display>(
+    tries: u32,
+    wait: Duration,
+    mut start: impl FnMut() -> Result<T, E>,
+) -> Result<T, E> {
+    let mut done = 0;
+    loop {
+        let answer = start();
+        done += 1;
+        let busy = answer.as_ref().err().is_some_and(|e| {
+            let text = e.to_string();
+            text.contains("Text file busy") || text.contains("(os error 26)")
+        });
+        if !busy || done == tries {
+            return answer;
+        }
+        std::thread::sleep(wait);
+    }
+}
+
+#[test]
+fn again_while_busy_retries_only_a_busy_start() {
+    let wait = Duration::from_millis(1);
+    let mut calls = 0;
+    let answer = again_while_busy_with(100, wait, || {
+        calls += 1;
+        if calls < 3 { Err("failed to launch x: Text file busy (os error 26)".to_owned()) } else { Ok(calls) }
+    });
+    assert_eq!(answer, Ok(3), "a busy start is tried again until it runs");
+
+    let mut calls = 0;
+    let answer: Result<(), String> = again_while_busy_with(100, wait, || {
+        calls += 1;
+        Err("dwg2dxf failed: exit 2".to_owned())
+    });
+    assert_eq!((calls, answer.is_err()), (1, true), "a real refusal is returned at once");
+
+    let mut calls = 0;
+    let answer: Result<(), String> = again_while_busy_with(100, wait, || {
+        calls += 1;
+        Err("Text file busy (os error 26)".to_owned())
+    });
+    assert_eq!((calls, answer.is_err()), (100, true), "the retry is bounded, then the last refusal fails the test");
+}
+
 fn write_mock_converter(dir: &Path, name: &str, dxf_body: Option<&str>, exit_code: i32, sleep_secs: u64) -> PathBuf {
     #[cfg(windows)]
     {
@@ -125,20 +178,15 @@ fn dwg_import_refuses_non_zero_exit_and_timeout() {
     std::fs::write(&dwg, b"AC1032").expect("dwg");
 
     let fail_cmd = write_mock_converter(dir.path(), "fail", None, 2, 0);
-    let err = ImportDwg::new(&world, None, &dwg, Some(&fail_cmd), &DxfOptions::default())
+    let err = again_while_busy(|| ImportDwg::new(&world, None, &dwg, Some(&fail_cmd), &DxfOptions::default()))
         .err()
         .expect("non-zero exit must refuse");
     assert!(err.to_string().contains("dwg2dxf failed"), "{err}");
 
     let slow_cmd = write_mock_converter(dir.path(), "slow", None, 0, 5);
-    let err = ImportDwg::with_timeout(
-        &world,
-        None,
-        &dwg,
-        Some(&slow_cmd),
-        &DxfOptions::default(),
-        Duration::from_millis(50),
-    )
+    let err = again_while_busy(|| {
+        ImportDwg::with_timeout(&world, None, &dwg, Some(&slow_cmd), &DxfOptions::default(), Duration::from_millis(50))
+    })
     .err()
     .expect("timeout must refuse");
     assert!(err.to_string().contains("timed out"), "{err}");
@@ -159,7 +207,7 @@ fn dwg_import_routes_mock_converter_output_through_import_dxf_and_undoes() {
     let ok_cmd = write_mock_converter(dir.path(), "ok", Some(RECT_DXF), 0, 0);
 
     let opts = DxfOptions { units: Some(Unit::Millimeters), ..Default::default() };
-    let cmd = ImportDwg::new(&world, None, &dwg, Some(&ok_cmd), &opts).expect("import dwg");
+    let cmd = again_while_busy(|| ImportDwg::new(&world, None, &dwg, Some(&ok_cmd), &opts)).expect("import dwg");
     assert_eq!(cmd.name(), "bracket");
     assert!(cmd.warning().is_some_and(|w| w.contains("mock warning")), "{:?}", cmd.warning());
 
@@ -193,7 +241,7 @@ fn dwg_import_resolves_a_relative_input_against_the_caller_directory() {
         RECT_DXF,
     );
     let opts = DxfOptions { units: Some(Unit::Millimeters), ..Default::default() };
-    ImportDwg::new(&world, None, &rel, Some(&conv), &opts)
+    again_while_busy(|| ImportDwg::new(&world, None, &rel, Some(&conv), &opts))
         .expect("a relative input must reach the converter");
 }
 
@@ -233,7 +281,7 @@ fn dwg_import_warning_carries_the_skipped_entity_counts() {
     let dxf = RECT_DXF.replace("0\nENDSEC", "0\nHATCH\n8\n0\n0\nENDSEC");
     let conv = write_mock_converter(dir.path(), "skip", Some(&dxf), 0, 0);
     let opts = DxfOptions { units: Some(Unit::Millimeters), ..Default::default() };
-    let cmd = ImportDwg::new(&world, None, &dwg, Some(&conv), &opts).expect("import dwg");
+    let cmd = again_while_busy(|| ImportDwg::new(&world, None, &dwg, Some(&conv), &opts)).expect("import dwg");
     let w = cmd.warning().expect("a warning");
     assert!(w.contains("skipped 1 unsupported entities") && w.contains("HATCH x1"), "{w}");
 }
@@ -276,7 +324,9 @@ fn dwg_import_survives_a_flooding_converter_and_caps_the_warning() {
         RECT_DXF,
     );
     let opts = DxfOptions { units: Some(Unit::Millimeters), ..Default::default() };
-    let cmd = ImportDwg::with_timeout(&world, None, &dwg, Some(&flood), &opts, Duration::from_millis(5000))
+    let cmd = again_while_busy(|| {
+        ImportDwg::with_timeout(&world, None, &dwg, Some(&flood), &opts, Duration::from_millis(5000))
+    })
         .expect("a flooding converter must not deadlock the import");
     let w = cmd.warning().expect("the converter noise becomes a warning");
     assert!(w.len() < 8192, "the warning text is capped, got {} bytes", w.len());
@@ -306,9 +356,13 @@ fn dwg_import_does_not_wait_for_a_background_child() {
         RECT_DXF,
     );
     let opts = DxfOptions { units: Some(Unit::Millimeters), ..Default::default() };
-    let start = std::time::Instant::now();
-    let cmd = ImportDwg::with_timeout(&world, None, &dwg, Some(&bg), &opts, Duration::from_millis(500))
-        .expect("a background child must not hold the import");
+    // The clock starts at each try: waits for a busy start do not count against the limit.
+    let mut start = std::time::Instant::now();
+    let cmd = again_while_busy(|| {
+        start = std::time::Instant::now();
+        ImportDwg::with_timeout(&world, None, &dwg, Some(&bg), &opts, Duration::from_millis(500))
+    })
+    .expect("a background child must not hold the import");
     let elapsed = start.elapsed();
     assert!(elapsed < Duration::from_millis(1500), "returned after {elapsed:?}, the background sleep held it");
     let _ = cmd;

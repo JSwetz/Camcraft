@@ -72,6 +72,14 @@ fn posted_header(env: &mut Env, items: &[(&std::path::Path, &crate::posting::Pos
     if !warnings.is_empty() {
         out["warning"] = json!(warnings.join("; "));
     }
+    // #5859: the same warnings as verify findings, each once.
+    let mut findings: Vec<Value> = Vec::new();
+    for f in items.iter().flat_map(|(_, p)| p.warning_findings()) {
+        if !findings.contains(&f) {
+            findings.push(f);
+        }
+    }
+    out["findings"] = Value::Array(findings);
     out
 }
 
@@ -100,6 +108,9 @@ fn append_warning(out: &mut Value, warning: Option<&str>) {
             _ => w.to_owned(),
         };
         out["warning"] = json!(combined);
+        if let Some(findings) = out["findings"].as_array_mut() {
+            findings.push(crate::posting::warning_finding(None, w));
+        }
     }
 }
 

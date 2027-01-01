@@ -166,3 +166,7 @@ fn finish3d_names_a_pick_that_cannot_limit_the_path() {
     let worst = feeds(&path).iter().map(off_slot).fold(0.0, f64::max);
     assert!(worst <= BALL_R + EPS, "a feed point stands {worst:.3} mm off the picked floor");
 }
+
+// #8105: the clip of an area keeps the arcs of the rings on their circles.
+#[path = "finish3d_clip_arcs.rs"]
+mod finish3d_clip_arcs;

@@ -8,13 +8,16 @@
 //! code); no vendor material consulted.
 //!
 //! Gate map: covers app::operation::vcarve_op, app::operation::kinds
-//! (the V-Carve row), app::operation::generate (the V-Carve arm,
+//! (the V-Carve row), app::operation::stamp_9123,
+//! motion::machining2d::vcarve::land, app::operation::generate (the V-Carve arm,
 //! depth_law_of), app::operation::mark_law, app::project (the VCarve
 //! arm), app::operation::kept_rejudge, app::stock_sim, app::posting, app::mcp (list_operation_types,
 //! add_operation, generate, verify).
 
 mod common;
 mod pocket_support;
+#[path = "v_carve_op/picked_face.rs"]
+mod picked_face; // #9123
 
 use flecs_ecs::prelude::World;
 use serde_json::{json, Value};

@@ -2,9 +2,10 @@
 //! must not pass as contact, while true contact within tolerance holds.
 //! Provenance: our own box, cylinder, model, flipped-hat, and side-turned
 //! fixtures across sub-pitch grid phases.
-//! Gate map (#1580): covers app::fixture_carried (penetration, mesh_penetration,
-//! carried_fixture_problems), sim::stock_sim (carry_history, carry_exact, carry),
-//! sim::fixture_mesh (prism, column).
+//! Gate map (#1580, #8432): covers app::fixture_carried (penetration,
+//! mesh_penetration, carried_fixture_problems), app::fixture_carried_mesh
+//! (mesh_penetration, mesh_penetration_within), sim::stock_sim
+//! (carry_history, carry_exact, carry), sim::fixture_mesh (prism, column).
 
 use flecs_ecs::prelude::World;
 

@@ -7,8 +7,8 @@ Read first: `docs/process/review.md`, `docs/process/pull-requests.md` (AGENTS.md
 
 You audit one counted review. The order, or your own take, names the PR,
 the review and the full head of that review (**Audit order**). A session with
-`coor` that has no order takes its next job from the list (`coor` skill,
-"Take the next review or audit yourself"). You check the review. You do
+`coor` that has no order picks its next job in the order of the `agent-startup`
+skill, step 8 (`coor` skill, "Take the next review or audit yourself"). You check the review. You do
 not review the PR again, and you do not write the change. AGENTS.md is the
 law where this file differs. The `PR-reviewer` file has the form of a review
 table.
@@ -29,6 +29,11 @@ name (**Review audit**).
 3. **Read the review against the standard.** Does its table name the class,
    the tests, the laws and the safety floor? Does it say what it read and
    what it ran (**Review tier**, **A review runs each test one time**)?
+   Then ask: did the reviewer try a case that is not in the PR (**What a
+   review is for**)? Write the answer as one row of your table: the case, or
+   "none". It is a remark for the reviewer. "None" alone does not fail the
+   review. A missing named probe row still fails (**Probe row for pool
+   reviews**).
 4. **Run one row again.** Take one row of the review table: a pinning test,
    and on the safety floor the named mutation. Run it once, on the exact
    head, with the narrowest gate (`gate` skill). Do not run the other rows.

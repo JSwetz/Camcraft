@@ -30,7 +30,7 @@ pub(super) fn header(ui: &mut Ui, state: &mut State, target: &str, label: &str, 
             let resp = kit_button(ui, true, true, "\u{b7}\u{b7}\u{b7}");
             resp.ctx.accesskit_node_builder(resp.id, |b| b.set_label(MENU_NAME));
             let resp = resp.on_hover_text(MENU_NAME);
-            let items = items(exists, has_path);
+            let items = items(exists, has_path, state.has_page_edits());
             if let Some(item) = solidcraft_ui_kit::Menu::button_items(&resp, &items) {
                 pick(state, target, label, &item.id);
             }
@@ -46,17 +46,19 @@ pub(super) fn header(ui: &mut Ui, state: &mut State, target: &str, label: &str, 
 
 /// The ids of the more-menu's items.
 const RENAME: &str = "operation-rename";
+const DISCARD: &str = "operation-discard-edits";
 const CLEAR: &str = "operation-clear-toolpath";
 const DELETE: &str = "operation-delete";
 
-/// The more-menu as kit items (#5959): Rename, Clear toolpath, a separator
+/// The more-menu as kit items (#5959): Rename, Clear toolpath, Discard edits, a separator
 /// and Delete operation. A greyed item says why on hover.
-fn items(exists: bool, has_path: bool) -> Vec<Item> {
+fn items(exists: bool, has_path: bool, edited: bool) -> Vec<Item> {
     vec![
         Item::action(RENAME, "Rename", "").on_if(exists).off_because((!exists).then(|| "The operation is gone".to_owned())),
         Item::action(CLEAR, "Clear toolpath", "")
             .on_if(has_path)
             .off_because((!has_path).then(|| "Nothing generated yet - there is no toolpath to clear".to_owned())),
+        Item::action(DISCARD, "Discard edits", "").on_if(edited).off_because((!edited).then(|| "No edits to discard".to_owned())),
         Item::sep(),
         Item { danger: true, ..Item::action(DELETE, "Delete operation", "") }
             .on_if(exists)
@@ -69,8 +71,9 @@ fn items(exists: bool, has_path: bool) -> Vec<Item> {
 fn pick(state: &mut State, target: &str, label: &str, id: &str) {
     match id {
         RENAME => state.rename_draft = Some((target.to_owned(), label.to_owned())),
+        DISCARD => state.discard_page_edits(),
         CLEAR => state.pending.push_back(CommandKind::ClearToolpath(target.to_owned())),
-        DELETE => state.pending.push_back(CommandKind::DeleteOperation(target.to_owned())),
+        DELETE => state.queue(CommandKind::DeleteOperation(target.to_owned())),
         _ => {}
     }
 }

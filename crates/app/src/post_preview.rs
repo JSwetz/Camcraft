@@ -20,7 +20,8 @@ use crate::post::options::OptionValue;
 use crate::post::preview::{PreviewSample, DEFAULT_VMC_JSON};
 use crate::post::engine;
 use crate::schema::PostRef;
-use crate::{posting, setup};
+use crate::posting::{self, PostWarningKind, Refusal};
+use crate::setup;
 
 /// What to preview.
 #[derive(Clone, Default)]
@@ -71,6 +72,12 @@ pub struct ScriptPreview {
     /// Records the script swallowed by returning false from `onCommand`.
     pub swallowed: usize,
     pub errors: Vec<ScriptError>,
+    /// #5859: each of `warnings` as a verify finding, in the same order,
+    /// but for the not-judged line, which is in `not_judged`.
+    pub findings: Vec<Value>,
+    /// The part of the program that the stock simulation did not judge, as
+    /// the post answer names it. It is the last of `warnings` too.
+    pub not_judged: Option<String>,
 }
 
 impl ScriptPreview {
@@ -134,16 +141,23 @@ fn number(text: &str) -> (Option<u64>, &str) {
 /// reads, so a program that the post blocks is refused here by the same
 /// text (`Err`). A script that does not run is an `Ok` with its errors.
 pub fn preview(world: &World, req: PreviewRequest<'_>) -> Result<ScriptPreview, String> {
+    Ok(preview_or_refused(world, req)?)
+}
+
+/// [`preview`] with the findings of a refusal (#5859).
+pub(crate) fn preview_or_refused(world: &World, req: PreviewRequest<'_>) -> Result<ScriptPreview, Refusal> {
     let file = req.path.map(|p| PostRef::File(p.to_owned()));
     let document = req.sample.is_none();
-    let (stream, id, post, mch, setup, setups, not_judged) = match req.sample {
+    let mut records = Vec::new();
+    let (mut text, mut one_piece) = (None, Vec::new());
+    let (id, post, mch, setup, setups, not_judged) = match req.sample {
         Some(s) => {
             let mch = match req.machine {
                 Some(m) => m,
                 None => serde_json::from_str(DEFAULT_VMC_JSON).map_err(|e| format!("machine file: {e}"))?,
             };
+            text = Some(s.stream().map_err(|e| format!("sample {}: {e}", s.name))?);
             (
-                s.stream().map_err(|e| format!("sample {}: {e}", s.name))?,
                 Default::default(),
                 None,
                 mch,
@@ -158,26 +172,33 @@ pub fn preview(world: &World, req: PreviewRequest<'_>) -> Result<ScriptPreview, 
             if req.machine.is_some() {
                 return Err("\"machine\" applies to a sample only; the document uses the machine of its mount".into());
             }
-            let context = posting::program_context(world, req.cps, req.path)?;
-            let stream = crate::post::cnc_line::text(&context.records).map_err(|e| e.to_string())?;
+            let context = posting::context_or_refused(world, req.cps, req.path)?;
+            records = context.records;
+            crate::post::cnc_line::check(&records).map_err(|e| e.to_string())?;
             let setups = crate::setup_mount::program_mounts(world, file.is_none())
                 .into_iter()
                 .next()
                 .map(|m| m.setups)
                 .unwrap_or_else(|| vec![context.setup.clone().unwrap_or_default()]);
             let id = posting::document_program_id_for_setups(world, 1, &setups)?;
-            (stream, id, file.as_ref(), context.machine, context.setup, setups, context.not_judged)
+            one_piece = context.one_piece;
+            (id, file.as_ref(), context.machine, context.setup, setups, context.not_judged)
         }
     };
     let opts = match posting::program_options_for_script(world, req.cps, post, setup.as_deref(), req.options) {
         Ok(o) => o,
         Err(why) => return Ok(ScriptPreview::failed(why)),
     };
-    Ok(match engine::run_program_with(req.cps, &mch, &stream, &opts, &id) {
+    // #5859: the document's records keep the data of their warnings.
+    let stream = text.as_ref().map_or(engine::Stream::from(&records), engine::Stream::from);
+    let found = |out: &engine::PostOutput| -> Vec<Value> { posting::shown_findings(out).iter().map(|w| posting::warning_json(world, w)).collect() };
+    Ok(match engine::run_program_with(req.cps, &mch, stream, &opts, &id) {
         // The post writes no program with engine warnings, or with a
         // record onCommand swallowed (#7820); neither does a document
         // preview. A sample keeps its program for the author.
         Ok(out) if document && out.swallowed > 0 => ScriptPreview {
+            findings: found(&out),
+            not_judged: None,
             errors: vec![ScriptError {
                 message: crate::post_refusal_groups::block_swallowed("", &out),
                 line: None,
@@ -191,6 +212,8 @@ pub fn preview(world: &World, req: PreviewRequest<'_>) -> Result<ScriptPreview, 
         Ok(out) if document && !out.warnings.is_empty() => {
             let formatted = out.formatted_warnings();
             ScriptPreview {
+                findings: found(&out),
+                not_judged: None,
                 errors: vec![ScriptError {
                     message: format!("post blocked - {}", crate::post_refusal_groups::warning_list(&formatted)),
                     line: None,
@@ -203,16 +226,24 @@ pub fn preview(world: &World, req: PreviewRequest<'_>) -> Result<ScriptPreview, 
             }
         }
         Ok(mut out) => {
+            let mut findings = found(&out);
             let range = out.script_warning_range.clone();
-            out.warnings.extend(out.notices); // #3596: shown, never blocking
-            out.warnings.extend(posting::bake_yaw_warnings_for_setups(
-                world,
-                &setups,
-                post,
-                Some(req.cps),
-            ));
-            out.warnings.extend(not_judged);
-            ScriptPreview { program: Some(out.program), warnings: out.warnings, script_warning_range: range, swallowed: out.swallowed, errors: Vec::new() }
+            // #3596: notices and baked yaws are shown, never blocking.
+            let bake = posting::bake_yaw_warnings_for_setups(world, &setups, post, Some(req.cps));
+            for (kind, texts) in [(PostWarningKind::ExampleCondition, out.notices), (PostWarningKind::YawBake, bake), (PostWarningKind::OnePieceNoMaterial, one_piece)] {
+                findings.extend(texts.iter().map(|t| posting::warning_finding(Some(kind), t)));
+                out.warnings.extend(texts);
+            }
+            out.warnings.extend(not_judged.clone());
+            ScriptPreview {
+                program: Some(out.program),
+                warnings: out.warnings,
+                script_warning_range: range,
+                swallowed: out.swallowed,
+                errors: Vec::new(),
+                findings,
+                not_judged,
+            }
         }
         Err(e) => {
             // The place comes from the full text; the text itself is marked and bounded.

@@ -101,7 +101,34 @@ fn a_kernel_or_workspace_change_reaches_every_heavy_lane() {
         assert_eq!(heavy_plan(&[f]).steps, all, "{f}");
     }
     // Geometry reaches its own lanes and its dependents, but not kernel.
-    assert_eq!(built(&heavy_plan(&["crates/geometry/src/lib.rs"])), ["camcraft-geometry", "camcraft-motion", "camcraft-app"]);
+    assert_eq!(
+        built(&heavy_plan(&["crates/geometry/src/lib.rs"])),
+        ["camcraft-geometry", "camcraft-pathkernel", "camcraft-post", "camcraft-sim", "camcraft-motion", "camcraft-app"]
+    );
+    let pathkernel = heavy_plan(&["crates/pathkernel/src/lib.rs"]);
+    assert_eq!(built(&pathkernel), ["camcraft-pathkernel", "camcraft-motion", "camcraft-app"]);
+    assert!(names(&pathkernel).contains(&"pathkernel heavy: lib"), "{:?}", names(&pathkernel));
+}
+
+#[test]
+fn sim_and_post_changes_reach_their_heavy_lanes() {
+    let post = heavy_plan(&["crates/post/src/lib.rs"]);
+    assert_eq!(built(&post), ["camcraft-post", "camcraft-app"]);
+    assert!(names(&post).contains(&"post heavy: script_probe"), "{:?}", names(&post));
+    assert_eq!(
+        names(&heavy_plan(&["crates/post/tests/script_probe/mazak_probe_guards.rs"])),
+        ["heavy build (release --no-run)", "post heavy: script_probe"]
+    );
+
+    let sim = heavy_plan(&["crates/sim/src/lib.rs"]);
+    assert_eq!(built(&sim), ["camcraft-sim", "camcraft-motion", "camcraft-app"]);
+    for want in ["sim heavy: fixture_laws", "sim heavy: gouge_laws", "sim heavy: rest_credit", "sim heavy: stock_field"] {
+        assert!(names(&sim).contains(&want), "{want} missing in {:?}", names(&sim));
+    }
+    assert_eq!(
+        names(&heavy_plan(&["crates/sim/tests/gouge_laws/envelope_unjudged.rs"])),
+        ["heavy build (release --no-run)", "sim heavy: gouge_laws"]
+    );
 }
 
 #[test]

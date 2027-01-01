@@ -340,6 +340,8 @@ fn the_mode_and_stations_round_trip_in_the_project_file() {
 #[path = "part_in_spindle/review_pins.rs"]
 mod review_pins;
 
+#[path = "part_in_spindle/drill_traverse.rs"]
+mod drill_traverse;
 #[path = "part_in_spindle/post_section.rs"]
 mod post_section;
 

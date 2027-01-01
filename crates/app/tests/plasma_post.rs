@@ -18,6 +18,8 @@
 //! app::operation (plasma_op chain overrides), app::commands (ImportDxf,
 //! SetOperationGeometry, generate), app::sketch, app::posting (fixture
 //! gate), app::project (plasma_dto), motion::plasma, cl torch records.
+//! Module `dxf_broken_outline` (#9556) covers app::operation
+//! (plasma_sketch, stamp) and geometry::sketch_chains (faults).
 
 mod common;
 
@@ -337,3 +339,9 @@ mod corner_dwell;
 
 #[path = "plasma_post/dxf_sketch.rs"]
 mod dxf_sketch;
+
+#[path = "plasma_post/dxf_broken_outline.rs"]
+mod dxf_broken_outline;
+// #9675: each way out of the text, followed up to the post.
+#[path = "plasma_post/dxf_way_out.rs"]
+mod dxf_way_out;

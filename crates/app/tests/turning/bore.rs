@@ -55,7 +55,10 @@ fn a_bored_op_runs_clean_in_the_document() {
     for m in t.moves.iter().filter(|m| m.kind == camcraft_app::cl::MoveKind::Rapid) {
         assert!((rho(m.to) - (5.0 - D * 0.5)).abs() < 1e-6, "a boring rapid off the bar's centred line: {:?}", m.to);
     }
-    assert!((feeds.last().unwrap().to.z - 40.0).abs() < 0.05, "the ride spends the window's top");
+    // #8351: the default bar (orientation 3) leads with -Z: it rides
+    // from the window's top toward the chuck and spends its bottom.
+    assert!((feeds[0].to.z - 40.0).abs() < 0.05, "the ride starts at the window's top: {:?}", feeds[0]);
+    assert!((feeds.last().unwrap().to.z + 10.0).abs() < 0.05, "the ride spends the window's bottom");
     assert!(t.is_chained(), "the chain holds");
 }
 
@@ -131,7 +134,66 @@ fn a_bar_whose_shank_outgrows_its_head_is_judged_by_its_full_shank() {
     let c = cache(&world, "BR1").expect("cached");
     let r0 = rho(c.path.moves[0].to);
     assert!((r0 - 5.0).abs() < 1e-6, "the kernel centres the whole bar, nose r 5: {r0}");
-    assert!(c.warnings.contains(&camcraft_app::verify::Warning::RapidInStock { at: 0 }), "the shank rode through the pilot wall: {:?}", c.warnings);
+    // #8351: the default bar rapids in only to the window's top, so the
+    // shank meets the pilot wall on the ride down: convicted either way.
+    let convicted = c.warnings.iter().any(|w| {
+        matches!(w, camcraft_app::verify::Warning::RapidInStock { at: 0 })
+            || matches!(w, camcraft_app::verify::Warning::ShankHit { part: true, .. })
+    });
+    assert!(convicted, "the shank rode through the pilot wall: {:?}", c.warnings);
+}
+
+#[test]
+fn a_pilot_too_narrow_for_the_centred_bar_is_refused_both_ways() {
+    // #8351 pre-review: head Ø8, shank Ø6, nose 0.4 - the kernel centres the bar with its nose at r 3.8,
+    // the nose disc reaching r 4.2 - over a Ø8.2 pilot (r 4.1) in the Ø15 bore. On main the bar's axial
+    // rapid down the pilot is convicted (`RapidInStock`, a blocking word at the post). Both ways must name it: the default bar
+    // (orientation 3, toward the chuck) and orientation 4 (away from it, main's walk).
+    for q in [None, Some(4)] {
+        let (world, mut history) = bore_world();
+        let wide = revolve(&[(0.0, -50.0), (BLANK, -50.0), (BLANK, 50.0), (7.5, 50.0), (7.5, FLOOR), (0.0, FLOOR)]);
+        history.execute(&world, ImportModel::from_mesh("wide", wide));
+        let mut bar = catalog_tool("BR-1000");
+        bar.diameter = 8.0;
+        bar.shank_d = 6.0;
+        history.execute(&world, AddTool::new(&world, "BR-0806", bar).expect("a sane bar"));
+        if let Some(q) = q {
+            set_orientation(&world, &mut history, "BR-0806", q);
+        }
+        let mut drill = catalog_tool("DR-0400");
+        drill.flute_len = 70.0;
+        drill.diameter = 8.2;
+        drill.shank_d = 8.2;
+        history.execute(&world, AddTool::new(&world, "DR-0820-L", drill).expect("a sane drill"));
+        let hole = Hole { xy: Point2::new(0.0, 0.0), radius: 4.1, entry_z: 50.0, floor_z: -16.0, through: false, stepped: false };
+        let drill_params = OpParams::Drill {
+            break_through: None,
+            break_through_from: Default::default(),
+            clearance_z: Height::fixed(60.0),
+            retract_z: None,
+            top_z: Height::fixed(50.0),
+            bottom_z: None,
+            cycle: CycleChoice::Auto,
+            peck: 0.0,
+            dwell: 0.0,
+            feed: 120.0,
+            plunge_feed: 80.0,
+            holes: vec![hole],
+            cross: vec![],
+            picks: Default::default(), deep_peck: None,
+        };
+        create_on(&world, &mut history, "AX0", "DR-0820-L", "wide", drill_params);
+        assert_eq!(status(&world, "AX0"), OpStatus::Ok, "the pilot drills");
+        create_on(&world, &mut history, "BR1", "BR-0806", "wide", bore_params());
+        let c = cache(&world, "BR1").expect("cached");
+        let r0 = rho(c.path.moves[0].to);
+        assert!((r0 - 3.8).abs() < 1e-6, "orientation {q:?}: the kernel centres the whole bar, nose r 3.8: {r0}");
+        assert!(
+            c.warnings.iter().any(|w| matches!(w, camcraft_app::verify::Warning::RapidInStock { .. })),
+            "orientation {q:?}: the centred bar's rapid through the pilot went unnamed: {:?}",
+            c.warnings
+        );
+    }
 }
 
 #[test]

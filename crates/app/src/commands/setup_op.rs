@@ -30,7 +30,7 @@ impl SetOperationSetup {
     ) -> Result<Self, CommandError> {
         let entity = model::find_by_name(world, op_name)
             .ok_or_else(|| CommandError::NotFound(op_name.to_string()))?;
-        let prev = model::operation_of(world, &entity)
+        let prev = model::stored_operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{op_name}' is not an operation")))?;
         if let Some(why) = prev.params.face_floor_stock_refusal() {
             return Err(CommandError::Invalid(why.into()));
@@ -52,12 +52,20 @@ impl SetOperationSetup {
         // does not move to a different one, and a 3D kind does not move
         // into a setup whose model is virtual.
         crate::commands::operation::sketch_gate(world, target, &prev.src, &prev.params)?;
-        let next = Operation {
+        let mut next = Operation {
             setup: target.map(str::to_string),
             ..prev.clone()
         };
         let prev_meta = model::operation_meta_of(world, &entity);
+        if prev_meta.setup_work_offset_probe
+            && setup::effective(world, prev.setup.as_deref()) != setup::effective(world, target)
+        {
+            return Err(CommandError::Invalid(format!(
+                "'{op_name}' is the setup's work-offset probe operation - disable 'Probe work offset' instead of moving it"
+            )));
+        }
         let mut next_meta = prev_meta.clone();
+        crate::commands::turn_places::Places::copy(world, &prev).place(world, op_name, &mut next, &mut next_meta.needs_review)?;
         // #3022: the program order is the user's. A move that keeps the
         // effective setup (implicit `None` <-> the first setup) keeps its
         // position. A real move lands LAST in the target, as a new op

@@ -113,7 +113,7 @@ impl State {
         let declared = (!setup.is_empty()).then_some(setup.as_str());
         let vises: Vec<String> = fixture::tagged(&self.world, declared)
             .into_iter()
-            .filter(|(_, e)| fixture::def_of(&self.world, e).is_some_and(|d| d.vise.is_some()))
+            .filter(|(_, e)| fixture::def_of(&self.world, e).is_some_and(|d| d.vise.is_some()) && camcraft_app::vise_print::built_in(&self.world, e))
             .map(|(n, _)| n)
             .collect();
         let Some(params) = Accessory::default_of(kind) else {
@@ -121,7 +121,11 @@ impl State {
             return;
         };
         let in_vise = vises.first().cloned();
-        let on_stock = model::stock_world_aabb_for(&self.world, declared).is_some_and(|b| accessory::chuck::stock_is_round(&b));
+        // The block that the setup takes over, not its own old copy; where the carry
+        // is refused (a lathe) there is the copy only.
+        let on_stock = camcraft_app::setup_stock::effective_stock_aabb(&self.world, declared)
+            .or_else(|| model::stock_world_aabb_for(&self.world, declared))
+            .is_some_and(|b| accessory::chuck::stock_is_round(&b));
         self.fixture_lib = Some(FixtureLibDialog::Accessory(AccessoryDraft {
             setup,
             params,
@@ -192,5 +196,44 @@ impl State {
                 .and_then(|e| fixture::def_of(world, &e))
                 .is_some_and(|d| d.accessory.is_some())
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use camcraft_app::commands::SetStock;
+    use camcraft_app::schema::Location;
+    use camcraft_app::stock::StockShape;
+
+    /// #8682: a new chuck is closed on the stock when that is round. In a setup that takes
+    /// over the stock this is the block of the setup before it, not the old copy.
+    #[test]
+    fn the_round_tick_reads_the_stock_that_the_setup_takes_over() {
+        use camcraft_app::commands::{ActivateSetup, CreateSetup, SetSetupStockSource};
+        use camcraft_app::setup_stock::StockSource;
+        let bar = StockShape::Cylinder { diameter: 60.0, height: 20.0 };
+        let plate = StockShape::Box { dx: 90.0, dy: 40.0, dz: 20.0 };
+        for (first, then, source, round) in [
+            (&plate, &bar, StockSource::FromPrevious, true),
+            (&bar, &plate, StockSource::FromPrevious, false),
+            (&bar, &plate, StockSource::Own, true),
+        ] {
+            let mut st = State::new();
+            let w = &st.world;
+            let h = &mut st.history;
+            h.execute(w, SetStock::new(w, first.clone(), Location::default()).expect("stock"));
+            h.execute(w, CreateSetup::new(w, Some("Setup1"), None).expect("Setup1"));
+            h.execute(w, CreateSetup::new(w, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+            // A copy starts from its own stock until the user says otherwise.
+            if source == StockSource::FromPrevious {
+                h.execute(w, SetSetupStockSource::new(w, "Setup2", source).expect("source"));
+            }
+            h.execute(w, ActivateSetup::new(w, Some("Setup1")).expect("activate"));
+            h.execute(w, SetStock::new(w, then.clone(), Location::default()).expect("changed"));
+            st.open_accessory_dialog("Setup2".into());
+            let Some(FixtureLibDialog::Accessory(d)) = st.fixture_lib.as_ref() else { panic!("open") };
+            assert_eq!(d.on_stock, round, "{first:?}, then {then:?}, {source:?}");
+        }
     }
 }

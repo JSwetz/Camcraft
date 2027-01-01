@@ -1,7 +1,8 @@
 //! Wording of a [`super::warning::Warning`]. Provenance: our own names for the verify laws.
 
+use super::first_traverse::{STEP_OVER_TOP, is_on_top};
 use super::types::{FallbackCause, FixturePart};
-use super::warning::{EnvelopeOver, EnvelopeUnjudgedWhy, Warning};
+use super::warning::{EnvelopeOver, EnvelopeUnjudgedWhy, InTheWay, Warning};
 
 impl core::fmt::Display for Warning {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -22,6 +23,9 @@ impl core::fmt::Display for Warning {
             }
             Warning::StockDeburrGouge { at } => {
                 write!(f, "move {at} cuts past the finish surface (stock-source deburr breaks into a part; use the part as source)")
+            }
+            Warning::ThreadBreakThroughGouge { at } => {
+                write!(f, "move {at} cuts past the finish surface (through-hole break-through enters a feature below the exit; set Break-through to 0)")
             }
             Warning::HolderHit { at, part, short_mm } => write!(
                 f,
@@ -68,10 +72,52 @@ impl core::fmt::Display for Warning {
             Warning::RapidNotJudged { at } => {
                 write!(f, "rapid move {at} was not judged (station budget spent)")
             }
+            Warning::PlungeNotJudged { at } => write!(
+                f,
+                "move {at}: the feed down into stock was not judged (a straight plunge where stock stands only at \
+                 the rim of the tool, thinner than the stock probe can read; or a feed that is not straight and is \
+                 steeper than a ramp, by a tool that is not centre-cutting)"
+            ),
             Warning::RapidInPart { at } => {
                 write!(f, "tool meets the part on rapid move {at}")
             }
-            Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, tilted: false } => write!(
+            // #9272: a start on the top of the stock that stands: the raise
+            // is a step over it, because the same height again is no remedy.
+            Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, lathe: true, .. } if is_on_top(*height_mm, *top_mm) => {
+                let what = if *fixture { "fixture" } else { "stock" };
+                write!(
+                    f,
+                    "the first rapid (move {at}) moves directly to X0 Z{height_mm:.3} from the standing tool position, on the {what} \
+                     top at Z{top_mm:.3} - raise the R plane above Z{top_mm:.3}"
+                )
+            }
+            Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, tilted, .. } if is_on_top(*height_mm, *top_mm) => {
+                let what = if *fixture { "fixture" } else { "stock" };
+                let why = "the posted number is rounded and can go under it";
+                if *tilted {
+                    write!(
+                        f,
+                        "the first rapid (move {at}) comes from an unknown position at the clearance height {height_mm:.3} \
+                         mm, on the {what} top at {top_mm:.3} mm (both measured along the tilted tool axis), and {why} - raise the \
+                         clearance height by at least {:.3} mm",
+                        top_mm + STEP_OVER_TOP - height_mm
+                    )
+                } else {
+                    write!(
+                        f,
+                        "the first rapid (move {at}) comes from an unknown X/Y at the clearance height Z{height_mm:.3}, on the \
+                         {what} top at Z{top_mm:.3}, and {why} - raise the clearance height to Z{:.3} or over",
+                        top_mm + STEP_OVER_TOP
+                    )
+                }
+            }
+            Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, lathe: true, .. } => write!(
+                f,
+                "the first rapid (move {at}) moves directly to X0 Z{height_mm:.3} from the standing tool position, under the {} \
+                 top at Z{top_mm:.3} - raise the R plane above Z{top_mm:.3}",
+                if *fixture { "fixture" } else { "stock" }
+            ),
+            Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, tilted: false, .. } => write!(
                 f,
                 "the first rapid (move {at}) comes from an unknown X/Y at the clearance height Z{height_mm:.3}, under the {} \
                  top at Z{top_mm:.3} - raise the clearance height above Z{top_mm:.3}",
@@ -80,7 +126,7 @@ impl core::fmt::Display for Warning {
             // #2991: a 3+2 plane measures its heights along the tilted
             // tool axis, so a Z value would not be one the user can find.
             // The raise is the same in each frame.
-            Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, tilted: true } => write!(
+            Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, tilted: true, .. } => write!(
                 f,
                 "the first rapid (move {at}) comes from an unknown position at the clearance height {height_mm:.3} \
                  mm, under the {} top at {top_mm:.3} mm (both measured along the tilted tool axis) - raise the clearance height by at least {:.3} mm",
@@ -95,6 +141,18 @@ impl core::fmt::Display for Warning {
                  machine table; to the clearance plane at {height_mm:.3} mm it can go under the table top - lower the \
                  clearance plane to {limit_mm:.3} mm or under it (both measured along the tilted tool axis)"
             ),
+            Warning::HeadTurnHit { at, height_mm, fixture, clear_mm } => {
+                write!(
+                    f,
+                    "the first rapid (move {at}) goes from the upright tool at Z{height_mm:.3} to the tilted start and turns the head \
+                     on the way, and the tool or its holder can go through the {} - ",
+                    if *fixture { "fixture" } else { "stock" }
+                )?;
+                match clear_mm {
+                    Some(z) => write!(f, "raise the clearance height to {z:.3} mm, at which this turn is clear"),
+                    None => write!(f, "no higher clearance that the machine can reach is clear: use a different setup or tool"),
+                }
+            }
             Warning::FixtureHit { at, fixture_part } => write!(
                 f,
                 "{} at move {at} strikes a fixture",
@@ -225,6 +283,12 @@ impl core::fmt::Display for Warning {
                  stepdown ({limit_mm:.3} mm) - cut the levels above first, or plunge in pecks of one stepdown (the post is \
                  not held: the risk is the tool load)"
             ),
+            Warning::RampTooSteep { at, deg, limit_deg, mm } => write!(
+                f,
+                "feed move {at} goes down at {deg:.1} deg into stock, {mm:.3} mm under the cutter's flat, steeper than the \
+                 tool's maximum ramp angle ({limit_deg:.1} deg) - set the entry's ramp or helix angle to the tool's limit or \
+                 less, or clear the stock under the entry first (the post is not held: the risk is the tool)"
+            ),
             Warning::EntryNotRecommended { at, entry, inside } => write!(
                 f,
                 "{}, from move {at} (the post is not held: the cut is verified)",
@@ -235,7 +299,7 @@ impl core::fmt::Display for Warning {
             Warning::CenterCutPlunge { at } => write!(
                 f,
                 "move {at}: a tool that is not centre-cutting plunges into stock that the cuts before it left standing - \
-                 use a ramp or helix entry, or a centre-cutting tool"
+                 use a ramp or helix entry, a centre-cutting tool, or a pre-drilled hole"
             ),
             Warning::PlungeIntoStock { at } => write!(
                 f,
@@ -257,32 +321,55 @@ impl core::fmt::Display for Warning {
                 "rest Adaptive leaves {area_mm2:.2} mm2 of rest material near move {at} where no pass holds the optimal \
                  load: a finishing pass takes it (the post is not held)"
             ),
+            Warning::CarvesRoundRecess { at } => write!(
+                f,
+                "the V-Carve goes round a shape that is lower than the picked face, from move {at}: it cuts the face and not \
+                 the shape - to carve the shape, pick its edges and not the face (the post is not held)"
+            ),
+            Warning::TiltedRetract { at, what, tilt_deg, raise_clears } => {
+                // Where nothing was read, no clearance height is a way out.
+                let met = match what {
+                    InTheWay::Part => "goes through the part",
+                    InTheWay::Stock => "goes through the stock that stands",
+                    InTheWay::Fixture => "strikes a fixture",
+                    InTheWay::NotJudged => {
+                        return write!(
+                            f,
+                            "the Z retract after move {at} goes straight up with the head still at {tilt_deg:.1} degrees, and it cannot be \
+                             judged, because the tool, the part, the stock or a fixture cannot be read: check them, then generate again"
+                        );
+                    }
+                    InTheWay::PoseNotRead => {
+                        return write!(
+                            f,
+                            "the Z retract after move {at} goes straight up while the head still leans, and it cannot be judged, because the \
+                             machine does not say in full what its rotaries turn: load the machine again, or correct its machine file"
+                        );
+                    }
+                    InTheWay::LineNotRead => {
+                        return write!(
+                            f,
+                            "the Z retract after move {at} goes straight up while the head still leans, and it cannot be judged, because this \
+                             check does not read the line that the table of this machine turns about: give the operation a direction that \
+                             the head reaches with the table at 0"
+                        );
+                    }
+                };
+                let below = if *tilt_deg > 90.0 { ", past upright, so the tool comes from below" } else { "" };
+                write!(
+                    f,
+                    "the Z retract after move {at} goes straight up with the head still at {tilt_deg:.1} degrees{below}, and it {met}: {}",
+                    if *raise_clears {
+                        "raise the clearance height, so that the tool goes further out along its axis first"
+                    } else {
+                        "a clearance height that is larger by the size of the work does not clear it, so end the operation at a smaller head angle, or turn the part with a table"
+                    }
+                )
+            }
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// #6716: where a law reads the spot and the shortfall, the finding
-    /// names them - the point on the standing material, the depth the
-    /// flute's reach ends short, and the fix. Where it does not (an axial
-    /// law, a cache saved before #6716), the text is the bare one, byte
-    /// for byte - the pane's and the post's exact-string pins rest on it.
-    #[test]
-    fn the_named_finding_names_the_spot_the_cause_and_the_fix() {
-        let bare = Warning::ShankHit { at: 1, part: false, point: None, short_mm: 0.0 }.to_string();
-        assert_eq!(bare, "shank/holder at move 1 collides with the uncut stock");
-        let bare_part = Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 }.to_string();
-        assert_eq!(bare_part, "shank/holder at move 1 collides with the part or an island");
-        let named = Warning::ShankHit { at: 4, part: false, point: Some([1.0, 2.0, 3.0]), short_mm: 0.132 }.to_string();
-        assert!(named.contains("at X1.000 Y2.000 Z3.000"), "{named}");
-        assert!(named.contains("0.132 mm short of the standing stock"), "{named}");
-        assert!(named.contains("rough it below flute reach first, or use a tool with a longer flute"), "{named}");
-        let on_part = Warning::ShankHit { at: 4, part: true, point: Some([0.0, 0.0, 0.0]), short_mm: 2.5 }.to_string();
-        assert!(on_part.contains("part or an island"), "{on_part}");
-        assert!(on_part.contains("2.500 mm short of the part"), "{on_part}");
-        assert!(on_part.contains("use a tool with a longer flute, or cut less deep"), "{on_part}");
-    }
-}
+#[path = "warning_text_tests.rs"]
+mod tests;

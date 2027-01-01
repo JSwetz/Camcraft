@@ -20,7 +20,7 @@ use crate::geometry::Point3;
 /// to the column hull on it, as on [`super::carry_exact::READ_BUDGET`].
 pub(super) const RAY_SPENT: &str = "exact side-on carry exhausted its ray budget";
 
-pub(super) use super::carry_cut::{Cut, Shape};
+pub(super) use super::carry_cut::{Cut, RAY_EPS, Shape};
 
 /// A stock mesh is read along an axis only (`steel_on_axis_line`): a
 /// slanted line is refused by name, and the tilted carry takes the
@@ -30,6 +30,25 @@ pub(super) const SLANTED_MESH: &str = "exact carry reads a stock mesh along an a
 pub(super) type Span = (f64, f64);
 const RAY_BUDGET: usize = 100_000;
 const MESH_RAY_BUDGET: u64 = 1_000_000;
+
+/// What one ray can still spend: on the cuts and the clips, and on the stock mesh.
+pub(super) struct Purse {
+    ray: usize,
+    mesh: u64,
+    /// The work that is done, with the price of each piece ([`Cut::price`]).
+    work: usize,
+}
+
+impl Purse {
+    pub(super) const fn full() -> Self {
+        Self { ray: RAY_BUDGET, mesh: MESH_RAY_BUDGET, work: 0 }
+    }
+
+    /// The work of the ray on the cuts and on the mesh (#9408).
+    fn done(&self) -> usize {
+        self.work.saturating_add(usize::try_from(MESH_RAY_BUDGET - self.mesh).unwrap_or(usize::MAX))
+    }
+}
 
 #[cfg(test)]
 #[path = "carry_history_tests.rs"]
@@ -47,6 +66,10 @@ pub(super) struct History {
     pub(super) lo: Point3,
     pub(super) hi: Point3,
     pub(super) cylinder: Option<(f64, f64, f64)>,
+    /// A laid bar's analytic section, in stock coordinates (#8363): the
+    /// round side of a lying bar stays exact for a later setup, as a
+    /// standing bar's does. The frame carries any turn.
+    pub(super) laid: Option<super::laid_cylinder::LaidCylinder>,
     pub(super) mesh: Option<Arc<FixtureMesh>>,
     pub(super) cell: f64,
     pub(super) cuts: Vec<Cut>,
@@ -58,6 +81,11 @@ pub(super) struct History {
     pub(super) entry: Option<Arc<History>>,
     /// XY reach index of `cuts`. Empty after a clone and after each change of `cuts`.
     pub(super) reach_cache: ReachCache,
+    /// A same-setup prior keeps no cut records (#8212): its grid tiles carry
+    /// the result of each cut. A history without records answers no exact
+    /// read - it acts as no history, and the readers fall back to the column
+    /// tops. `add_ops` still runs every refusal, but stores no cut.
+    pub(super) record: bool,
 }
 
 impl History {
@@ -67,6 +95,7 @@ impl History {
             lo: Point3::new(x0, y0, f64::NEG_INFINITY),
             hi: Point3::new(x1, y1, top),
             cylinder: None,
+            laid: None,
             mesh: None,
             cell,
             cuts: Vec::new(),
@@ -75,6 +104,7 @@ impl History {
             side_hull: false,
             entry: None,
             reach_cache: ReachCache::default(),
+            record: true,
         }
     }
 
@@ -84,6 +114,7 @@ impl History {
             lo,
             hi,
             cylinder: None,
+            laid: None,
             mesh: Some(mesh),
             cell,
             cuts: Vec::new(),
@@ -92,7 +123,17 @@ impl History {
             side_hull: false,
             entry: None,
             reach_cache: ReachCache::default(),
+            record: true,
         }
+    }
+
+    /// True only while this history is still recording and has neither
+    /// cuts, clips nor an active carry state: a grid whose records were
+    /// dropped (#8212) has an empty `cuts` list even after cuts, so it
+    /// is never treated as uncut.
+    #[must_use]
+    pub(super) fn is_uncut(&self) -> bool {
+        self.record && !self.active && self.cuts.is_empty() && self.clips.is_empty()
     }
 
     pub(super) fn add_ops(&mut self, ops: &[SimOp]) -> Result<(), String> {
@@ -116,6 +157,11 @@ impl History {
                 let length = (m.to.x - m.from.x).hypot(m.to.y - m.from.y).hypot(m.to.z - m.from.z);
                 if !(op.radius * op.radius).is_finite() || !(length * length).is_finite() {
                     return Err("exact side-on carry tool coordinates exceed finite geometric arithmetic".into());
+                }
+                // A record-free prior (#8212) validates each move and stores
+                // nothing: its tiles already carry the cut result.
+                if !self.record {
+                    continue;
                 }
                 let profile = Arc::new(Profile::new(op, *m, chord_tol));
                 if let Some(cot) = op.cone {
@@ -157,13 +203,28 @@ impl History {
     }
 
     pub(super) fn spans(&self, x: f64, y: f64) -> Result<Vec<Span>, String> {
-        super::cut_reach_index::spans_reaching(self, x, y)
+        super::cut_reach_index::spans_reaching(self, x, y, RAY_EPS, &mut Purse::full())
+    }
+
+    /// [`History::spans`] with intervals of `eps` at the least (#9392): what a
+    /// shorter one leaves open stays material, so no end is short. `work` counts what
+    /// the ray spends, also where it is refused.
+    pub(super) fn coarse_spans(&self, x: f64, y: f64, eps: f64, work: &std::cell::Cell<usize>) -> Result<Vec<Span>, String> {
+        let mut purse = Purse::full();
+        let spans = super::cut_reach_index::spans_reaching(self, x, y, eps.max(RAY_EPS), &mut purse);
+        work.set(work.get().saturating_add(1).saturating_add(purse.done()));
+        spans
     }
 
     /// `spans` over `among` only: cut indices in their order, with every
     /// cut's reach ([`Cut::reach`]). A cut whose reach misses the column
     /// is skipped: it removes nothing from it.
     pub(super) fn spans_among(&self, x: f64, y: f64, among: Option<(&[usize], &[[f64; 4]])>) -> Result<Vec<Span>, String> {
+        self.spans_to(x, y, among, RAY_EPS, &mut Purse::full())
+    }
+
+    /// `spans_among` down to intervals of `eps` ([`Cut::keep`]).
+    pub(super) fn spans_to(&self, x: f64, y: f64, among: Option<(&[usize], &[[f64; 4]])>, eps: f64, purse: &mut Purse) -> Result<Vec<Span>, String> {
         let Some((mut lo, mut hi)) = box_span(self.frame, self.lo, self.hi, x, y) else {
             return Ok(Vec::new());
         };
@@ -180,29 +241,39 @@ impl History {
                 return Ok(Vec::new());
             }
         }
+        if let Some(laid) = &self.laid {
+            let Some((cl, ch)) = laid.ray_span(self.frame, x, y) else {
+                return Ok(Vec::new());
+            };
+            lo = lo.max(cl);
+            hi = hi.min(ch);
+            if lo > hi {
+                return Ok(Vec::new());
+            }
+        }
         let mut spans = if let Some(mesh) = &self.mesh {
             let (a, d) = self.frame.ray(x, y);
             if d.iter().filter(|v| **v != 0.0).count() != 1 {
                 return Err(SLANTED_MESH.into());
             }
-            let mut mesh_budget = MESH_RAY_BUDGET;
             let raw = mesh
-                .steel_on_axis_line(a, d, &mut mesh_budget)
+                .steel_on_axis_line(a, d, &mut purse.mesh)
                 .ok_or_else(|| "exact side-on carry exhausted its stock mesh ray budget".to_owned())?;
             intersect_with_span(&raw, (lo, hi))
         } else {
             vec![(lo, hi)]
         };
-        let mut budget = RAY_BUDGET;
+        let (budget, work) = (&mut purse.ray, &mut purse.work);
         let mut step = |cut: &Cut, spans: Vec<Span>| -> Result<Vec<Span>, String> {
-            if budget == 0 {
+            if *budget == 0 {
                 return Err(RAY_SPENT.into());
             }
-            budget -= 1;
+            let before = *budget;
+            *budget -= 1;
             let mut kept = Vec::new();
-            for span in spans {
-                cut.keep(x, y, span, &mut budget, &mut kept)?;
-            }
+            let read = spans.into_iter().try_for_each(|span| cut.keep(x, y, span, eps, budget, &mut kept));
+            *work = work.saturating_add((before - *budget).saturating_mul(cut.price()));
+            read?;
             Ok(joined(kept))
         };
         match among {
@@ -243,10 +314,10 @@ impl History {
                     if spans.is_empty() {
                         return Ok(spans);
                     }
-                    if budget == 0 {
+                    if *budget == 0 {
                         return Err(RAY_SPENT.into());
                     }
-                    budget -= 1;
+                    *budget -= 1;
                     let top = clip.grid.top_at(ix + iy * clip.grid.nx);
                     if !top.is_finite() {
                         continue;
@@ -261,5 +332,49 @@ impl History {
             }
         }
         Ok(spans)
+    }
+
+    /// Attach `mesh` (`mlo..=mhi`) to `prior` without discarding recorded cuts,
+    /// clips or a `!record` state (#9266).
+    pub(super) fn attach_mesh(
+        prior: Option<std::sync::Arc<Self>>,
+        mlo: Point3,
+        mhi: Point3,
+        cell: f64,
+        mesh: std::sync::Arc<crate::fixture_mesh::FixtureMesh>,
+    ) -> Self {
+        let intersect = |h: &Self| {
+            (
+                Point3::new(
+                    h.lo.x.max(mlo.x),
+                    h.lo.y.max(mlo.y),
+                    if h.lo.z.is_finite() { h.lo.z.max(mlo.z) } else { mlo.z },
+                ),
+                Point3::new(h.hi.x.min(mhi.x), h.hi.y.min(mhi.y), h.hi.z.min(mhi.z)),
+            )
+        };
+        match prior {
+            Some(arc) if arc.is_uncut() => {
+                let (lo, hi) = intersect(&arc);
+                Self::with_mesh(lo, hi, cell, mesh)
+            }
+            Some(arc)
+                if arc.record
+                    && arc.frame.is_identity()
+                    && !arc.active
+                    && arc.cylinder.is_none()
+                    && arc.laid.is_none() =>
+            {
+                let (lo, hi) = intersect(&arc);
+                let mut h = std::sync::Arc::try_unwrap(arc).unwrap_or_else(|a| (*a).clone());
+                h.lo = lo;
+                h.hi = hi;
+                h.cell = cell;
+                h.mesh = Some(mesh);
+                h
+            }
+            Some(_) => Self { record: false, ..Self::with_mesh(mlo, mhi, cell, mesh) },
+            None => Self::with_mesh(mlo, mhi, cell, mesh),
+        }
     }
 }

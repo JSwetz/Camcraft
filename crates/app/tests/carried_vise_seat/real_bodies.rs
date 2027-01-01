@@ -137,3 +137,26 @@ fn the_kept_answer_follows_each_input() {
         same(&world, what);
     }
 }
+
+/// A wedge under the round side of a bar that lies: its slope is clear of the bar,
+/// and the block round it is not. Nearer to the axis it stands in the bar.
+#[test]
+fn a_wedge_is_judged_by_its_own_sides() {
+    for (nearer, held) in [(0.0, false), (5.0, true)] {
+        let (world, mut h, all) = uncut::lying(60.0, 120.0);
+        let mid = Point3::new(0.5 * (all.min.x + all.max.x), 0.5 * (all.min.y + all.max.y), 0.0);
+        let p = |x: f64, k: usize| {
+            let (y, z) = [(15.0, 0.0), (35.0, 0.0), (35.0, 20.0)][k % 3];
+            Point3::new(mid.x + x, mid.y + y - nearer, all.min.z + z)
+        };
+        let mut t = vec![Triangle::new(p(20.0, 0), p(20.0, 1), p(20.0, 2)), Triangle::new(p(-20.0, 0), p(-20.0, 2), p(-20.0, 1))];
+        for k in 0..3 {
+            t.push(Triangle::new(p(-20.0, k), p(-20.0, k + 1), p(20.0, k + 1)));
+            t.push(Triangle::new(p(-20.0, k), p(20.0, k + 1), p(20.0, k)));
+        }
+        h.execute(&world, ImportModel::from_mesh("Wedge", Mesh::from_facets(t)));
+        h.execute(&world, TagFixture::new(&world, "Wedge", Some("Setup2")).expect("tag"));
+        let found = seat_check::findings(&world);
+        assert_eq!(found.iter().any(|f| f.what.contains("a part of it stands inside")), held, "{nearer}: {found:?}");
+    }
+}

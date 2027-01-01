@@ -1,8 +1,9 @@
 //! The Checks tab of the Issues card (#5504, revD slice 10b): one row for
 //! each check of the program - collision (tool, holder and rapids against
 //! the part and the stock), machine travel, and fixture - with its result
-//! as a glyph and a word: passed, failed, did not run, or (Fixture only) partly
-//! checked, when a body was skipped (#6372). "Did not run" and "partly checked" are
+//! as a glyph and a word: passed, failed, did not run, or partly
+//! checked, when a body was skipped (#6372) or the gouge check had no
+//! part (#8772). "Did not run" and "partly checked" are
 //! never shown as passed: a check passes only when it judged every
 //! operation (each has a current toolpath) and found nothing. The results
 //! read live warnings (the same laws the post gate runs), the gate's
@@ -111,7 +112,7 @@ fn paths(state: &State) -> Paths {
         } else {
             p.ops += 1;
         }
-        let word = OperationState::read(state, &e).word;
+        let word = OperationState::read(state, &e).path;
         if !matches!(word, Word::UpToDate | Word::Review | Word::PostRefused | Word::Incomplete) {
             continue;
         }
@@ -180,23 +181,35 @@ fn from_hits(check: Check, hits: &[String], p: &Paths, what: &str) -> CheckRow {
 /// The sim runs only when every operation is judged and clean, and only
 /// when the cached rows' inputs change: its one reading is shared with the
 /// Issues card's sim rows (`sim_rows`).
-fn with_sim(state: &State, row: CheckRow) -> CheckRow {
+fn apply_sim(row: CheckRow, sim: camcraft_app::posting::SimClause) -> CheckRow {
     if row.verdict != Verdict::Passed {
         return row;
     }
     let check = row.check;
-    let sim = super::sim_rows::clause(state).unwrap_or_else(|| std::sync::Arc::new(camcraft_app::posting::sim_clause(&state.world)));
-    let sim = camcraft_app::posting::SimClause::clone(&sim);
     match sim.problem {
         Some(p) if p.starts_with(camcraft_app::posting::NOT_JUDGED) => {
             CheckRow { check, verdict: Verdict::DidNotRun, cause: format!("The post gate refuses: {p}.") }
         }
         Some(p) => CheckRow { check, verdict: Verdict::Failed, cause: format!("The post gate refuses: {p}.") },
         None => match sim.not_judged {
+            // #8772: no part. "Passed" would say the gouge check ran.
+            // The whole line: a turned stock or a field-carry note on the
+            // same clause stays in the Checks cause (#8772).
+            Some(line) if line.contains(camcraft_app::posting::NO_PART) => {
+                CheckRow { check, verdict: Verdict::Partial, cause: line }
+            }
             Some(line) => CheckRow { cause: format!("{} Note: {line}.", row.cause), ..row },
             None => row,
         },
     }
+}
+
+fn with_sim(state: &State, row: CheckRow) -> CheckRow {
+    if row.verdict != Verdict::Passed {
+        return row;
+    }
+    let sim = super::sim_rows::clause(state).unwrap_or_else(|| std::sync::Arc::new(camcraft_app::posting::sim_clause(&state.world)));
+    apply_sim(row, camcraft_app::posting::SimClause::clone(&sim))
 }
 
 /// #7058: a passing collision row names the housing gaps the source
@@ -206,7 +219,7 @@ fn with_sim(state: &State, row: CheckRow) -> CheckRow {
 /// the same line the post verdict shows), appended as a note; the verdict
 /// stays the row's own.
 fn with_housing(state: &State, row: CheckRow) -> CheckRow {
-    if row.verdict != Verdict::Passed {
+    if !matches!(row.verdict, Verdict::Passed | Verdict::Partial) {
         return row;
     }
     match camcraft_app::fixture_housing::housing_not_judged(&state.world) {
@@ -299,6 +312,7 @@ pub(crate) fn collect_covered(state: &State) -> (Vec<CheckRow>, super::fixture_c
         _ => fixture,
     };
     let fixture = super::seat_rows::judged(state, fixture); // #8305
+    let fixture = super::gap_rows::judged(state, fixture); // #8329
     (vec![collision, travel, fixture], cover)
 }
 
@@ -346,5 +360,37 @@ mod tests {
         let hit = from_hits(Check::Collision, &["Pocket1".to_owned()], &some, "collision");
         assert_eq!(hit.verdict, Verdict::Failed, "a hit fails the check even when others did not run");
         assert!(hit.cause.contains("Pocket1"), "{hit:?}");
+    }
+
+    /// #8772: a collision row that would pass, with no part, is partly checked.
+    #[test]
+    fn a_clean_sim_with_no_part_is_partly_checked() {
+        let row = CheckRow {
+            check: Check::Collision,
+            verdict: Verdict::Passed,
+            cause: "Every operation judged; no collision.".into(),
+        };
+        let sim = camcraft_app::posting::SimClause {
+            not_judged: Some(camcraft_app::posting::NO_PART.to_owned()),
+            ..camcraft_app::posting::SimClause::default()
+        };
+        let got = apply_sim(row, sim);
+        assert_eq!(got.verdict, Verdict::Partial);
+        assert_eq!(got.verdict.word(), "partly checked");
+        assert_eq!(got.cause, camcraft_app::posting::NO_PART);
+    }
+
+    /// #8772: the Collision cause keeps the other notes on the same line.
+    #[test]
+    fn a_missing_part_keeps_the_other_sim_notes() {
+        let row = CheckRow {
+            check: Check::Collision,
+            verdict: Verdict::Passed,
+            cause: "Every operation judged; no collision.".into(),
+        };
+        let line = format!("{}; note: the stock was turned between setups", camcraft_app::posting::NO_PART);
+        let got = apply_sim(row, camcraft_app::posting::SimClause { not_judged: Some(line.clone()), ..Default::default() });
+        assert_eq!(got.verdict, Verdict::Partial);
+        assert_eq!(got.cause, line);
     }
 }

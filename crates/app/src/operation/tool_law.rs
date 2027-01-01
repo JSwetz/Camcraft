@@ -128,9 +128,25 @@ pub(super) fn rotary_twin_cutter(
     }
 }
 
+/// Rotary Flow (#7523, the rotary half's second slice): the ball, and a
+/// flat end mill or a bull nose seated on the ball's flow passes along
+/// each pose (`multiaxis::rotary_flow_shaped`).
+pub const ROTARY_FLOW: &[ToolKind] = ROTARY_PARALLEL;
+
+/// The generator door of Rotary Flow (#7523): None for a ball (the kind
+/// as it was), the cutter for a flat end mill or a bull nose, and a
+/// refusal by name for anything else.
+pub(super) fn rotary_flow_cutter(tool: &crate::tools::Tool, tool_name: &str) -> Result<Option<crate::multiaxis::ShapedCutter>, crate::machining2d::GenError> {
+    match tool.kind {
+        ToolKind::BallNose => Ok(None),
+        ToolKind::EndMill | ToolKind::BullNose => crate::multiaxis::ShapedCutter::of("Rotary Flow", tool).map(Some),
+        _ => Err(crate::machining2d::GenError::Invalid(format!("Rotary Flow needs a ball-nose, flat end mill or bull-nose tool, '{tool_name}' is a {}", tool.kind))),
+    }
+}
+
 #[path = "tool_law_shaped.rs"]
 mod shaped;
-pub(super) use shaped::shaped_options;
+pub(super) use shaped::{flow_options, shaped_options};
 
 /// Rotary Guided (#7523, the rotary half's third slice): the ball, and a
 /// flat end mill or a bull nose seated on the ball's passes by slice 1's
@@ -272,5 +288,19 @@ mod rotary_twin_tests {
         drill.kind = ToolKind::Drill;
         let e = rotary_twin_cutter(false, &drill, "d").expect_err("a drill");
         assert!(e.to_string().contains("Rotary Parallel needs a ball-nose, flat end mill or bull-nose tool"), "{e}");
+    }
+
+    /// #7523 slice 2: Rotary Flow keeps the ball as it was and seats a flat
+    /// end mill or a bull nose; any other cutter is refused by name.
+    #[test]
+    fn rotary_flow_opens_to_a_flat_tool_and_a_bull_nose() {
+        assert_eq!(rotary_flow_cutter(&tool("BN-0600"), "b").ok(), Some(None));
+        for name in ["EM-0600-4FL", "BB-0600-R1"] {
+            assert!(rotary_flow_cutter(&tool(name), name).is_ok_and(|c| c.is_some()), "{name}");
+        }
+        let mut drill = tool("EM-0600-4FL");
+        drill.kind = ToolKind::Drill;
+        let e = rotary_flow_cutter(&drill, "d").expect_err("a drill");
+        assert!(e.to_string().contains("Rotary Flow needs a ball-nose, flat end mill or bull-nose tool"), "{e}");
     }
 }

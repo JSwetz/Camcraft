@@ -268,7 +268,7 @@ fn moved(v: f64, v0: f64) -> bool {
 /// that sets it - is judged as it stands: the rpm, the feed and the chip
 /// load it gives against the stated limits, the same `apply` check as an
 /// rpm edit. Nothing is held (the feed is the input); the refusal, if any.
-fn entered_feed(rpm: f64, feed: f64, z: Option<u32>, lim: Limits) -> Option<String> {
+pub(crate) fn entered_feed(rpm: f64, feed: f64, z: Option<u32>, lim: Limits) -> Option<String> {
     match apply(Held::Feed, (rpm, feed, z), rpm, z, lim) {
         Outcome::Refused(why) => Some(why),
         Outcome::Done { .. } => None,

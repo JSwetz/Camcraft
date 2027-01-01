@@ -35,16 +35,9 @@ fn shows(h: &H, text: &str) -> bool {
     library_window(h).query_all_by_label_contains(text).next().is_some()
 }
 
-fn apply_disabled(h: &H) -> bool {
-    library_window(h).get_by_label("Apply holder").accesskit_node().is_disabled()
-}
-
-/// Click the window's "Apply holder" (its own draft and tool).
+/// The footer's one Apply (#8275: the holder had a button of its own).
 fn click_apply_holder(h: &mut H) {
-    library_window(h).get_by_label("Apply holder").scroll_to_me();
-    h.run();
-    library_window(h).get_by_label("Apply holder").click();
-    h.run_steps(3);
+    super::tool_library_editor::click_window_button(h, crate::egui_app::tool_library_dialog::frame::APPLY);
 }
 
 /// #3930: the holder library heads the window's assembly group, and the
@@ -55,20 +48,18 @@ fn the_holder_library_heads_the_assembly_group_not_the_shape_window() {
     let mut h = editor();
     // #4336: the pick is the group's "Holder" row; the group's heading
     // says what it is for.
-    for label in ["Holder", "Apply holder"] {
-        assert!(library_window(&h).query_all_by_label(label).next().is_some(), "{label} stands in the window's assembly group");
-    }
-    let heading = library_window(&h).get_by_label(crate::egui_app::tool_library_dialog::assembly_group::HEADING).rect();
+    assert!(library_window(&h).query_all_by_label("Holder").next().is_some(), "the pick stands in the window's section");
+    assert!(library_window(&h).query_by_label("Apply holder").is_none(), "one Apply for the whole tool (#8275)");
+    let heading = library_window(&h).get_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, crate::egui_app::tool_library_dialog::assembly_group::HEADING).rect();
     let pick = library_window(&h).query_all_by_label("Holder").map(|n| n.rect()).find(|r| r.top() > heading.top());
     assert!(pick.is_some(), "the picker is under the group heading");
-    assert!(apply_disabled(&h), "nothing picked yet");
     crate::actions::open_tool_shape_editor(&mut h.state_mut().state, TOOL);
     h.run_steps(3);
     let win = h
         .query_all_by_role(egui::accesskit::Role::Window)
         .find(|n| n.accesskit_node().label().as_deref() == Some("Tool shape: EM-0600-4FL"))
         .expect("shape window");
-    for label in ["Stick-out", "Holder gauge length", "Apply holder"] {
+    for label in ["Stick-out (tip to holder)", "Holder gauge length", "Apply holder"] {
         assert!(win.query_by_label(label).is_none(), "the shape window has no {label}");
     }
     assert!(win.query_by_label("Body").is_some(), "the Body tab is the default");
@@ -83,7 +74,6 @@ fn apply_holder_lands_the_bt30_er20_and_undo_restores() {
     assert_eq!(holder(&mut harness).gauge, 60.0, "the entry's own gauge length");
     assert!(shows(&harness, "BT30 flange Ø46"), "the pick names its flange");
     assert!(shows(&harness, "ER20 nut Ø35"), "and its nut");
-    assert!(!apply_disabled(&harness));
     click_apply_holder(&mut harness);
     let want = holder_library::find("BT30 ER20").and_then(|e| e.points(55.0, 60.0)).expect("draws");
     assert_eq!(
@@ -125,14 +115,14 @@ fn a_shank_the_holder_cannot_take_is_refused_by_name() {
 fn the_projection_lands_through_apply_holder_and_undoes() {
     let mut harness = editor();
     pick(&mut harness, "ER20 chuck");
-    assert!(shows(&harness, "Stick-out"), "the projection (stick-out) field stands");
+    assert!(shows(&harness, "Stick-out (tip to holder)"), "the projection (stick-out) field stands");
     assert!(shows(&harness, "straight-shank chuck"), "the pick says what it is");
     let d = holder(&mut harness).clone();
     assert_eq!((d.gauge, d.projection), (45.0, 55.0), "entry gauge, tool stickout");
-    holder(&mut harness).projection = 70.0;
+    holder(&mut harness).projection = 50.0;
     harness.run_steps(2);
     click_apply_holder(&mut harness);
-    let want = holder_library::find("ER20 chuck").and_then(|e| e.points(70.0, 45.0)).expect("draws");
+    let want = holder_library::find("ER20 chuck").and_then(|e| e.points(50.0, 45.0)).expect("draws");
     assert_eq!(
         drawn(&harness.state().state),
         Some(want.iter().map(|p| (p.z, p.r)).collect()),

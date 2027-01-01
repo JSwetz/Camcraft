@@ -222,3 +222,179 @@ fn a_masked_pocket_names_the_sliver_and_never_calls_it_machined() {
     let e = pocket3d_prev(&f, &region, &pp, Some(&Columns::of_grid(&mask))).unwrap_err();
     assert!(matches!(masked_empty(e, true), GenError::Empty(why) if why == MACHINED_AHEAD));
 }
+
+/// #8610: 30 mm cube (-15..15, Z 0..30) with R3.125 edges and open quadrant
+/// (X>0, Y>0) 15 mm deep, height-field mesh (0.508 mm grid, 0.25 mm steps).
+fn cube_with_open_quadrant() -> Vec<Triangle> {
+    let step = 0.508_f64;
+    let r = 3.125_f64;
+    let nx = (30.0 / step).ceil() as usize;
+    let h_at = |x: f64, y: f64| -> f64 {
+        let mut h = if x > 0.0 && y > 0.0 { 15.0 } else { 30.0 };
+        // Simple R3.125 rounding along the outer edges of the block.
+        let dx = (x.abs() - (15.0 - r)).max(0.0);
+        let dy = (y.abs() - (15.0 - r)).max(0.0);
+        let d = dx.max(dy);
+        if d > 0.0 && d <= r {
+            let dz = r - (r * r - d * d).sqrt();
+            h = (h - dz).max(15.0);
+        }
+        (h / 0.25).round() * 0.25
+    };
+    let mut tris = Vec::new();
+    let xs = |i: usize| (-15.0 + i as f64 * step).min(15.0);
+    let ys = |j: usize| (-15.0 + j as f64 * step).min(15.0);
+    for j in 0..nx {
+        for i in 0..nx {
+            let (x0, x1) = (xs(i), xs(i + 1));
+            let (y0, y1) = (ys(j), ys(j + 1));
+            let p00 = p(x0, y0, h_at(x0, y0));
+            let p10 = p(x1, y0, h_at(x1, y0));
+            let p11 = p(x1, y1, h_at(x1, y1));
+            let p01 = p(x0, y1, h_at(x0, y1));
+            tris.push(Triangle::new(p00, p10, p11));
+            tris.push(Triangle::new(p00, p11, p01));
+        }
+    }
+    // Close bottom and sides so material_above slices cleanly.
+    let q = |a: Point3, b: Point3, c: Point3, d: Point3| [Triangle::new(a, b, c), Triangle::new(a, c, d)];
+    let (b00, b10, b11, b01) = (p(-15.0, -15.0, 0.0), p(15.0, -15.0, 0.0), p(15.0, 15.0, 0.0), p(-15.0, 15.0, 0.0));
+    tris.extend(q(b00, b01, b11, b10));
+    for i in 0..nx {
+        let (x0, x1) = (xs(i), xs(i + 1));
+        tris.extend(q(p(x0, -15.0, 0.0), p(x1, -15.0, 0.0), p(x1, -15.0, h_at(x1, -15.0)), p(x0, -15.0, h_at(x0, -15.0))));
+        tris.extend(q(p(x1, 15.0, 0.0), p(x0, 15.0, 0.0), p(x0, 15.0, h_at(x0, 15.0)), p(x1, 15.0, h_at(x1, 15.0))));
+    }
+    for j in 0..nx {
+        let (y0, y1) = (ys(j), ys(j + 1));
+        tris.extend(q(p(-15.0, y1, 0.0), p(-15.0, y0, 0.0), p(-15.0, y0, h_at(-15.0, y0)), p(-15.0, y1, h_at(-15.0, y1))));
+        tris.extend(q(p(15.0, y0, 0.0), p(15.0, y1, 0.0), p(15.0, y1, h_at(15.0, y1)), p(15.0, y0, h_at(15.0, y0))));
+    }
+    tris
+}
+
+#[test]
+fn adaptive_rough_then_rest_pocket_does_not_rapid_or_plunge_deep_into_corner() {
+    use camcraft_motion::cl::MoveKind;
+    use camcraft_motion::machining3d::pocket3d_with_rest_prev;
+    use camcraft_motion::stock_sim::{Backend, Stock};
+    use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, acquit_by_prior, acquit_plunge_by_prior, verify};
+
+    let facets = cube_with_open_quadrant();
+    let stock_box = Region::new(vec![Loop::new(vec![
+        Point2::new(-18.0, -18.0),
+        Point2::new(18.0, -18.0),
+        Point2::new(18.0, 18.0),
+        Point2::new(-18.0, 18.0),
+    ]).unwrap()]).unwrap();
+
+    let rough_p = Pocket3DParams {
+        pass_start: Default::default(),
+        links: camcraft_motion::links::Links::ROUGH3D,
+        tool_diameter: 12.7,
+        stepover: 3.81,
+        stock_to_leave: 0.3,
+        clearance_z: 45.0,
+        top_z: 30.0,
+        bottom_z: 12.0,
+        stepdown: 4.5,
+        feed: 1000.0,
+        plunge_feed: 300.0,
+        climb: true,
+        strategy: PocketStrategy::Adaptive,
+        retract_z: None,
+        entry: Entry3D::Helix,
+        helix_radius: 2.0,
+        optimal_load: 0.3,
+    };
+    let rough = pocket3d(&facets, &stock_box, &rough_p).expect("rough");
+    let cell = 0.5;
+    let mut st = Stock::block(Backend::Column, -18.0, -18.0, 18.0, 18.0, 30.0, cell).unwrap();
+    // Conservative sure prior grid (#6224, `prior_reread::acquit_dives`):
+    // shrink the roughing radius by a cell half-diagonal so each column is an
+    // upper bound of its whole cell.
+    let mut st_sure = Stock::block(Backend::Column, -18.0, -18.0, 18.0, 18.0, 30.0, cell).unwrap();
+    let r_sure = 6.35 - cell * std::f64::consts::FRAC_1_SQRT_2;
+    for m in &rough.moves {
+        if m.kind != MoveKind::Rapid {
+            st.subtract_flat(m, 6.35, 0.01).unwrap();
+            st_sure.subtract_flat(m, r_sure, 0.01).unwrap();
+        }
+    }
+    let mask_cols = st.columns().unwrap();
+    let sure_cols = st_sure.columns().unwrap();
+
+    for (strat, load, step, entry) in [
+        (PocketStrategy::OffsetRings, 0.2, 1.5, Entry3D::Helix),
+        (PocketStrategy::OffsetRings, 0.2, 1.5, Entry3D::Arc),
+        (PocketStrategy::OffsetRings, 0.2, 1.5, Entry3D::Ramp),
+        (PocketStrategy::OffsetRings, 0.2, 1.5, Entry3D::Plunge),
+        (PocketStrategy::OffsetRings, 0.3, 1.5, Entry3D::Arc),
+        (PocketStrategy::Adaptive, 0.3, 1.0, Entry3D::Helix),
+        (PocketStrategy::Adaptive, 0.3, 1.0, Entry3D::Arc),
+    ] {
+        let mut rest_p = Pocket3DParams {
+            pass_start: Default::default(),
+            links: camcraft_motion::links::Links::ROUGH3D,
+            tool_diameter: 6.35, stepover: 1.27, stock_to_leave: 0.15,
+            clearance_z: 45.0, top_z: 30.0, bottom_z: 12.0,
+            stepdown: step, feed: 800.0, plunge_feed: 200.0,
+            climb: true,
+            strategy: strat,
+            retract_z: None,
+            entry,
+            helix_radius: 1.0,
+            optimal_load: load,
+        };
+        // #10184: with no angle the Ramp is refused by name; a stated angle keeps the named dive.
+        if entry == Entry3D::Ramp {
+            let none = pocket3d_with_rest_prev(&facets, &stock_box, &rest_p, Some(&mask_cols)).expect_err("a dive into stock");
+            assert!(none.to_string().contains(camcraft_motion::approach::NO_RAMP_NO_HELIX), "{none}");
+            rest_p.links.approach.ramp_angle = 3.0;
+        }
+        let (rest, _) = pocket3d_with_rest_prev(&facets, &stock_box, &rest_p, Some(&mask_cols)).expect("rest");
+        let tool = ToolGeom {
+            radius: 3.175,
+            nose_radius: 0.0,
+            flute_len: 30.0,
+            shank_radius: 3.175,
+            shank_len: 40.0,
+            holder_radius: 20.0,
+            holder_len: 60.0,
+        };
+        let cx = VerifyContext {
+            region: &stock_box,
+            stock: Some(&stock_box),
+            model: Some(&facets),
+            tool: &tool,
+            cutter: None,
+            mode: Mode::Area,
+            stock_top_z: 30.0,
+            clearance_z: 45.0,
+            stock_to_leave: 0.15,
+            gouge_tol: 0.01,
+            z_tol: 1e-6,
+            finish_tol: None,
+            fixtures: &[],
+            spindle: None,
+            plunge_stepdown: Some(step),
+            ..Default::default()
+        };
+        // Verify the rest op alone with its own 6.35 mm tool, then re-read
+        // dives and plunges against the conservative sure prior grid of the
+        // 12.7 mm rough, matching `crates/app::operation::prior_reread::acquit_dives`
+        // (#8866: combining rough and rest under the 6.35 mm radius shrank the
+        // rough's cuts by 3.175 mm and flagged air as RapidInStock).
+        let mut warns = verify(&rest, &cx);
+        acquit_by_prior(&rest, &sure_cols, tool.radius, cx.z_tol, &mut warns);
+        acquit_plunge_by_prior(&rest, &mask_cols, tool.radius, cx.z_tol, &mut warns);
+        let named = |hit: fn(&Warning) -> Option<usize>| -> Vec<_> {
+            warns.iter().filter_map(|w| hit(w).map(|at| (w, rest.moves.get(at)))).collect()
+        };
+        let rapids = named(|w| if let Warning::RapidInStock { at } = w { Some(*at) } else { None });
+        let plunges = named(|w| if let Warning::PlungeTooDeep { at, .. } = w { Some(*at) } else { None });
+        let case = format!("strat={strat:?} load={load} step={step} entry={entry:?}");
+        assert!(rapids.is_empty(), "{case}: rapid into standing rest stock: {rapids:?}");
+        assert!(plunges.is_empty(), "{case}: a straight feed through more than one stepdown: {plunges:?}");
+    }
+}

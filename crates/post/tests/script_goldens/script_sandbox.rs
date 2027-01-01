@@ -161,6 +161,105 @@ fn nested_calls_at_top_level_are_stopped_at_the_step_budget() {
     assert_eq!(run("for (var i = 0; i < 900000; i++) {}").1, first, "the count does not depend on the computer");
 }
 
+/// #8430: nested loops inside Array built-in callbacks (`forEach`, `map`,
+/// `sort`, `reduce`, `Array.from`, etc.) must be counted against the same
+/// top-level step budget as direct calls.
+#[test]
+fn array_callback_built_ins_count_against_the_step_budget() {
+    use camcraft_post::post::js::limits::TOP_LEVEL_STEPS;
+    let run = |cps: &str| {
+        let mut spent = 0;
+        let got = Script::load_metered(cps, &mut spent).map(|_| ()).map_err(|e| e.to_string());
+        (got, spent)
+    };
+    let head = "function f() { for (var i = 0; i < 900000; i++) {} }\n";
+    let body = "for (var j = 0; j < 1000; j++) f();";
+    for (name, expr) in [
+        ("forEach", format!("[0].forEach(function () {{ {body} }});")),
+        ("map", format!("[0].map(function () {{ {body} }});")),
+        ("filter", format!("[0].filter(function () {{ {body} }});")),
+        ("reduce", format!("[0].reduce(function () {{ {body} }}, 0);")),
+        ("sort", format!("[0, 1].sort(function () {{ {body} return 0; }});")),
+        ("from", format!("Array.from([0], function () {{ {body} }});")),
+    ] {
+        let (got, spent) = run(&format!("{head}{expr}"));
+        let err = got.expect_err(&format!("{name} callback hang must be refused"));
+        assert!(err.contains("evaluation limit"), "{name}: {err}");
+        assert!(
+            (TOP_LEVEL_STEPS..TOP_LEVEL_STEPS + 1_000_000).contains(&spent),
+            "{name}: stopped at the budget, got {spent}"
+        );
+    }
+    // Sanity checks for sparse holes, ordering, and return values.
+    Script::load(
+        "var out = []; [1, , 3].forEach(function (v, i) { out.push(i + ':' + v); }); \
+         if (out.join(',') !== '0:1,2:3') throw new Error('forEach:' + out); \
+         if ([3, 1, 2].sort().join(',') !== '1,2,3') throw new Error('sort'); \
+         if ([1, 2, 3].reduce(function (a, b) { return a + b; }, 0) !== 6) throw new Error('reduce'); \
+         if (Array.from([1, 2], function (x) { return x * 2; }).join(',') !== '2,4') throw new Error('from');",
+    )
+    .expect("normal array callbacks still behave per ES spec");
+}
+
+/// #8430: each wrapper counts the steps of its callback, with and without a
+/// `thisArg`: one slow function gives the same count as a direct call.
+#[test]
+fn each_array_wrapper_counts_the_steps_of_its_callback() {
+    let run = |call: &str| {
+        let mut spent = 0;
+        let cps = format!("function f() {{ for (var i = 0; i < 900000; i++) {{}} return 0; }}\n{call}");
+        Script::load_metered(&cps, &mut spent).unwrap_or_else(|e| panic!("{call}: {e}"));
+        spent
+    };
+    let direct = run("f();");
+    assert!(direct > 1_000_000, "the function is slow enough to measure: {direct}");
+    let with_this = ["forEach", "map", "filter", "some", "every", "find", "findIndex", "findLast", "findLastIndex", "flatMap"];
+    let mut calls: Vec<String> = with_this
+        .iter()
+        .flat_map(|name| [format!("[0].{name}(f);"), format!("[0].{name}(f, Object.freeze({{z: 5}}));")])
+        .collect();
+    calls.extend(["[0].reduce(f, 0);", "[0].reduceRight(f, 0);", "[0, 1].sort(f);", "[0, 1].toSorted(f);"].map(String::from));
+    calls.extend(["Array.from([0], f);", "Array.from({length: 1}, f, {z: 5});"].map(String::from));
+    for call in &calls {
+        let spent = run(call);
+        assert!(spent.abs_diff(direct) <= 65_536, "{call}: {spent} steps, a direct call uses {direct}");
+    }
+}
+
+/// #8430: a frozen, sealed or usual `thisArg` reaches the callback, so the
+/// posted block keeps its Z word.
+#[test]
+fn a_frozen_this_of_a_callback_keeps_the_z_word() {
+    for level in ["Object.freeze({z: 5})", "Object.seal({z: 5})", "{z: 5}"] {
+        let cps = format!(
+            "var level = {level};\nfunction onOpen() {{\n  [10, 20].forEach(function (x) {{\n    \
+             writeBlock('G0 X' + x + (this.z === undefined ? '' : ' Z' + this.z));\n  }}, level);\n}}\n"
+        );
+        let nc = camcraft_post::post::post(&cps, &serde_json::json!({}), "").expect("the post runs").program;
+        assert!(nc.contains("G0 X10 Z5") && nc.contains("G0 X20 Z5"), "{level}: {nc}");
+    }
+}
+
+/// #8430: a wrapper is one more script call for each level. This pins the
+/// depth that a post can walk with a recursive `forEach` (recursion limit 64).
+#[test]
+fn a_recursive_for_each_walks_thirty_levels_and_then_is_refused() {
+    let walk = |levels: usize, this_arg: &str| {
+        Script::load(&format!(
+            "var tree = []; for (var i = 1; i < {levels}; i++) tree = [tree];\n\
+             var seen = 0; function walk(t) {{ seen++; t.forEach(walk{this_arg}); }} walk(tree);\n\
+             if (seen !== {levels}) throw new Error('seen ' + seen);"
+        ))
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+    };
+    for this_arg in ["", ", {}"] {
+        walk(30, this_arg).expect("30 levels are walked");
+        let err = walk(40, this_arg).expect_err("40 levels are over the recursion limit");
+        assert!(err.contains("recursive calls"), "{err}");
+    }
+}
+
 #[test]
 fn output_and_message_byte_limits_refuse_giant_lines_and_messages() {
     // 1) writeln byte limit (giant lines under line-count limit)

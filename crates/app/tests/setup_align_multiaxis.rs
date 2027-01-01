@@ -392,7 +392,7 @@ fn turned_rotary_parallel_cuts_posts_and_fits_axis_like_the_baked_part() {
 #[test]
 fn turned_rotary_offset_cuts_posts_and_fits_axis_like_the_baked_part() {
     let ro = OpParams::RotaryOffset {
-        links: Links::ROUGH3D, tolerance: 0.1, stepover: 4.0, stock_to_leave: 0.5,
+        links: Links::ROUGH3D, tolerance: 0.1, stepover: 3.5, stock_to_leave: 0.5,
         clearance_z: Height::fixed(20.0), top_z: Height::fixed(14.0), bottom_z: Height::fixed(4.0),
         clearance_r: None,
         top_r: None,

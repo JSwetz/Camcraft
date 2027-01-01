@@ -6,6 +6,8 @@
 //! app::pick::tilt_face (#6918).
 
 #[path = "commands_undo/model_groups.rs"] mod model_groups;
+#[path = "commands_undo/model_groups_transform.rs"]
+mod model_groups_transform;
 // #5985: shared geometries (named pick lists).
 #[path = "commands_undo/shared_geometry.rs"]
 mod shared_geometry;
@@ -18,6 +20,9 @@ mod model_duplicate;
 // #4565: the same, as the one undoable `AlignModelToZPlane`.
 #[path = "commands_undo/model_z_align.rs"]
 mod model_z_align;
+// #8725: undo of a deleted stock, WCS or setup keeps the pose bits.
+#[path = "commands_undo/delete_pose.rs"]
+mod delete_pose;
 // #6918: a 3+2 tilt from a picked face - the solve.
 #[path = "commands_undo/tilt_face_solve.rs"]
 mod tilt_face_solve;

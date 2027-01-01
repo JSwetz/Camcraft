@@ -65,7 +65,7 @@ fn a_new_path_ahead_reads_check_to_rerun_and_an_own_edit_reads_stale() {
     h.state_mut().state.pending.push_back(CommandKind::EditOperationParams { name: ROUGH.into(), params: face_params(8.5) });
     h.run_steps(3);
     let own = row_of(&h, ROUGH).expect("the edited operation is stale");
-    assert!(own.cause.contains("is stale") && own.cause.contains("Generate it again"), "{}", own.cause);
+    assert!(own.cause.contains("needs regenerate") && own.cause.contains("Generate it again"), "{}", own.cause);
     assert!(!own.cause.contains("only the earlier operations changed"), "{}", own.cause);
     assert!(row_of(&h, FINISH).is_none(), "no new path ahead yet");
 
@@ -77,13 +77,13 @@ fn a_new_path_ahead_reads_check_to_rerun_and_an_own_edit_reads_stale() {
     assert!(row.cause.contains("only the earlier operations changed"), "{}", row.cause);
     assert!(row.cause.contains("stock check is out of date"), "{}", row.cause);
     assert!(row.cause.contains("Typed heights stay as set: Z 30 mm, Z 7 mm"), "{}", row.cause);
-    assert!(!row.cause.contains("is stale"), "{}", row.cause);
+    assert!(!row.cause.contains("needs regenerate"), "{}", row.cause);
 
     // Another input moves too: the word is the stricter "stale" again.
     h.state_mut().state.pending.push_back(CommandKind::EditOperationParams { name: FINISH.into(), params: face_params(6.5) });
     h.run_steps(3);
     let row = row_of(&h, FINISH).expect("still stale");
-    assert!(row.cause.contains("is stale") && !row.cause.contains("only the earlier"), "{}", row.cause);
+    assert!(row.cause.contains("needs regenerate") && !row.cause.contains("only the earlier"), "{}", row.cause);
 
     h.state_mut().state.pending.push_back(CommandKind::GenerateOperation(FINISH.into()));
     h.run_steps(4);

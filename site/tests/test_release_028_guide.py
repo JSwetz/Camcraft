@@ -33,14 +33,14 @@ class Release028Guide(unittest.TestCase):
                    "**Search tools**", "N of M tools", "**in document**",
                    "part number and vendor", "helix angle", "stick-out",
                    "clamping range", "to scale", "**My library**",
-                   "**Left-hand cutter (spindle reverse, M4)**",
+                   "**Left-hand cutter (M4)**",
                    "cannot reverse the spindle", "reserved pockets",
                    "outside the spindle range")
 
-    # Recipes tab (#4385) and copper (#4188).
+    # Recipes (#4385) and copper (#4188).
     def test_recipes_tab_and_copper(self):
-        self.facts("set-up/tools.md", "Recipes tab",
-                   "**Recipes** tab", "star", "surface speed", "chip load",
+        self.facts("set-up/tools.md", "Recipes",
+                   "**Cutting data** section", "star", "surface speed", "chip load",
                    "**Add material…**", "**Suggest feeds and speeds**",
                    "**Copy recipes from tool…**")
         self.facts("set-up/tools.md", "Cutting data for wood and plastics",

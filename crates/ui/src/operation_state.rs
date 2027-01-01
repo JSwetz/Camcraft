@@ -36,12 +36,40 @@ pub enum Word {
     Review,
     /// Current, no warnings.
     UpToDate,
+    /// Left out of the program (#110): it is not judged and not posted,
+    /// whatever its path says (`OperationState::path`).
+    Suppressed,
+}
+
+impl Word {
+    /// The state word, in the one vocabulary of the screen: the Browser row,
+    /// the operation page's band, the Properties chip and the Post window
+    /// all write this text and no other. `Blocked` (nothing can run it) and
+    /// `PostRefused` (the post stops it) are one word for the user; the
+    /// reason that tells them apart is in the Issues card.
+    #[must_use]
+    pub const fn text(self) -> &'static str {
+        match self {
+            Word::Never => "Never generated",
+            Word::UpToDate => "Up to date",
+            Word::Stale => "Needs regenerate",
+            Word::Review => "Review",
+            Word::PostRefused | Word::Blocked => "Refused",
+            Word::Incomplete => "Incomplete",
+            Word::Failed => "Failed",
+            Word::Suppressed => "Suppressed",
+        }
+    }
 }
 
 /// The one reading of an operation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OperationState {
     pub word: Word,
+    /// What the path itself says, also while the operation is suppressed
+    /// (then `word` is `Suppressed`); else the same as `word`. A check that
+    /// judges a suppressed path and a generation's own report read this.
+    pub path: Word,
     /// The reason, when `word` is `Blocked`: the tool law's, or the
     /// machine's (`misfit`).
     pub blocked: Option<String>,
@@ -52,9 +80,12 @@ pub struct OperationState {
     pub failure: Option<String>,
     /// The label of the page field that the failure names (#6442).
     pub failure_field: Option<std::sync::Arc<str>>,
+    /// The failure was about the operations ahead, which were not ready
+    /// (`GenFailure::ahead`): the same inputs can pass later.
+    pub failure_ahead: bool,
     /// Moves of the cached toolpath.
     pub moves: usize,
-    /// All live warnings (the cached ones plus the first-traverse recheck,
+    /// All live warnings but a lone flute note (the cached ones plus the first-traverse recheck,
     /// as verify, MCP and the post read them): the one count of every surface.
     pub warnings: usize,
     /// How many of them stop the post.
@@ -86,23 +117,21 @@ impl OperationState {
     }
 
     fn with_hold(w: &World, e: &Entity, hold: PostHold) -> Self {
-        let (moves, notes, skipped, lost) = model::with_toolpath(w, e, |tp| {
-            (
-                tp.path.len(),
-                crate::egui_app::approach_page::entry_status_lines(&tp.path.notes).len(),
-                tp.path.skipped,
-                tp.path.lost.clone(),
-            )
-        })
-        .unwrap_or_default();
+        let (moves, skipped, lost) = model::with_toolpath(w, e, |tp| (tp.path.len(), tp.path.skipped, tp.path.lost.clone())).unwrap_or_default();
+        let notes = crate::path_notes::of(w, e).0.len();
         // #6123: the live hold, the one predicate of MCP, verify and the post.
-        let (warnings, refusing, review) = (hold.warnings, hold.blocking, hold.review);
+        // A cut deeper than the flutes is a normal way to work (owner, 21 Dec):
+        // the note asks for no review. Beside a finding that stops the post it
+        // stays in the count, which is the post's own.
+        let quiet = if hold.blocking == 0 { hold.flute_notes } else { 0 };
+        let (warnings, refusing, review) = (hold.warnings.saturating_sub(quiet), hold.blocking, hold.review);
         let misfit_why = posting_family::misfit(w, e);
         let misfit = misfit_why.is_some();
         let blocked = misfit_why.or_else(|| operation::tool_gate::tool_problem_of(w, e));
         let mut failure = None;
         let mut failure_field = None;
-        let word = if blocked.is_some() {
+        let mut failure_ahead = false;
+        let path = if blocked.is_some() {
             Word::Blocked
         } else {
             match operation::status_of(w, e) {
@@ -112,6 +141,7 @@ impl OperationState {
                     if let Some(f) = operation::failure_of(w, e) {
                         failure = Some(f.message);
                         failure_field = f.field;
+                        failure_ahead = f.ahead;
                     }
                     Word::Failed
                 }
@@ -121,7 +151,8 @@ impl OperationState {
                 OpStatus::Ok => Word::UpToDate,
             }
         };
-        Self { word, blocked, misfit, failure, failure_field, moves, warnings, refusing, review, notes, skipped, lost }
+        let word = if camcraft_app::active_program::is_suppressed(w, e) { Word::Suppressed } else { path };
+        Self { word, path, blocked, misfit, failure, failure_field, failure_ahead, moves, warnings, refusing, review, notes, skipped, lost }
     }
 
     /// "93 warnings", "1 warning", or empty without any.
@@ -134,29 +165,55 @@ impl OperationState {
         }
     }
 
-    /// The warning part of the status line after a generation, built from the
-    /// fields: "93 warning(s)", or "93 warning(s), 92 stop the post".
+    /// The status line after a generation, in shop words, from the state word
+    /// and the facts of the path (`facts`: what main tells, "105 moves (7
+    /// plunge(s) @ 300 mm/min, 7 level(s), 35 arc(s))"): "Face1 is ready:
+    /// 0:29, 105 moves (...), no warnings" only when the word is Up to date;
+    /// any other word says itself and why: "Face1: Review - 2 warnings (see
+    /// Issues)", "Face1 is refused: 27 of 27 warnings stop the post - see Issues".
     #[must_use]
-    pub fn status_warnings_text(&self) -> String {
-        let count = format!("{} warning(s)", self.warnings);
-        if self.refusing > 0 { format!("{count}, {} stop the post", self.refusing) } else { count }
+    pub fn generated_text(&self, name: &str, est: Option<&str>, facts: &str) -> String {
+        let time = est.map(|t| format!("{}, ", t.trim_start_matches("est "))).unwrap_or_default();
+        let tail = match (time.trim_end_matches(", "), facts) {
+            ("", "") => String::new(),
+            (t, "") => format!(" ({t})"),
+            ("", f) => format!(" ({f})"),
+            (t, f) => format!(" ({t}, {f})"),
+        };
+        let facts = if facts.is_empty() { String::new() } else { format!("{facts}, ") };
+        match self.word {
+            Word::UpToDate => format!("{name} is ready: {time}{facts}no warnings"),
+            Word::PostRefused => {
+                let why = self.refusal_line().unwrap_or_default();
+                format!("{name} is refused: {why} - see Issues{tail}")
+            }
+            Word::Suppressed => format!("{name} is suppressed: {time}{facts}its path stays out of the program"),
+            Word::Incomplete => {
+                let line = self.incomplete_detail().unwrap_or_default();
+                let short = line.strip_prefix("Incomplete: ").unwrap_or(&line).to_owned();
+                format!("{name}: {} - {short} - see Issues{tail}", self.headline())
+            }
+            Word::Review => {
+                let mut why: Vec<String> = Vec::new();
+                if self.warnings > 0 {
+                    why.push(self.warning_count_text());
+                }
+                if self.notes > 0 {
+                    why.push(if self.notes == 1 { "1 note to look at".to_owned() } else { format!("{} notes to look at", self.notes) });
+                }
+                if why.is_empty() {
+                    why.push("it asks for a look".to_owned());
+                }
+                format!("{name}: {} - {} - see Issues{tail}", self.headline(), why.join(", "))
+            }
+            _ => format!("{name}: {} - see Issues{tail}", self.headline()),
+        }
     }
 
-    /// The one state word of the operation page's status band (#5502):
-    /// "Never generated", "Up to date", "Needs regenerate", "Review", "Post
-    /// refused", "Incomplete", "Failed" or "Blocked".
+    /// The one state word (`Word::text`) of this operation.
     #[must_use]
     pub fn headline(&self) -> &'static str {
-        match self.word {
-            Word::Never => "Never generated",
-            Word::UpToDate => "Up to date",
-            Word::Stale => "Needs regenerate",
-            Word::Review => "Review",
-            Word::PostRefused => "Post refused",
-            Word::Incomplete => "Incomplete",
-            Word::Failed => "Failed",
-            Word::Blocked => "Blocked",
-        }
+        self.word.text()
     }
 
     /// The explanation of a refusal: how many of the warnings stop the post.
@@ -239,7 +296,11 @@ impl PostHoldCache {
         // #8143: the chip pair clones the operation and the tool, so it is judged here, on a miss
         // only: the edit revision above is its key (every edit of its inputs is a command).
         let hold = operation::post_hold(w, e);
-        let phrase = camcraft_app::chip_pair::of_entity(w, e).map(|f| f.phrase);
+        let mut phrase = camcraft_app::chip_pair::of_entity(w, e).map(|f| f.phrase);
+        if camcraft_app::tool_body::drill_chuck::side_load(w, e) {
+            let warning = camcraft_app::tool_body::drill_chuck::SIDE_LOAD;
+            phrase = Some(phrase.map_or_else(|| warning.to_owned(), |chip| format!("{chip}. {warning}")));
+        }
         self.computed.set(self.computed.get() + 1);
         self.holds.borrow_mut().insert(*e, (inputs, hold, phrase));
         hold
@@ -274,14 +335,27 @@ pub(crate) fn chip_tail(state: &crate::state::State, e: &Entity) -> String {
     })
 }
 
+/// Short tag appended to UI time estimates when a cutting move turns a
+/// rotary axis whose rate is not stated in the machine file (#9207).
+pub const ROTARY_RATE_MISSING_TAG: &str = "rotary rate not stated";
+
 /// #6108: the operation's estimated time, "est 0:48", by the tool list's
 /// law (`camcraft_app::op_time`). Only a current word (up to date, review,
 /// post refused) shows one; a stale, failed, blocked or never-generated
-/// operation shows no time, not 0.
+/// operation shows no time, not 0. When a rotary has no stated rate
+/// (#9207), appends [`ROTARY_RATE_MISSING_TAG`] instead of a silent short
+/// time.
 #[must_use]
 pub fn estimate_text(w: &World, e: &Entity, word: Word) -> Option<String> {
     if !matches!(word, Word::UpToDate | Word::Review | Word::PostRefused) {
         return None;
     }
-    camcraft_app::op_time::estimate(w, e).map(|t| format!("est {}", camcraft_app::op_time::clock(t.secs())))
+    camcraft_app::op_time::estimate(w, e).map(|t| {
+        let clock = camcraft_app::op_time::clock(t.secs());
+        if t.rotary_rate_missing {
+            format!("est {clock} ({ROTARY_RATE_MISSING_TAG})")
+        } else {
+            format!("est {clock}")
+        }
+    })
 }

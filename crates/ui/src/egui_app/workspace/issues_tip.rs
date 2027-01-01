@@ -1,6 +1,6 @@
 //! The hover tooltip of the Issues pill (#6185, owner decision of #6176):
 //! the pill counts the issues, and its tooltip says why, with the same
-//! words that the Issues card shows for each row (`IssueRow::cause`), so a
+//! words that the Issues card shows for each row (`IssueRow::title`), so a
 //! reason never has a second text. The kit's status pill has no tooltip
 //! of its own, so a hover-only overlay stands over the pill's rectangle.
 //! It is click-through (the pill keeps every click) and reads the hover from the pointer, it is a keyboard stop that
@@ -15,10 +15,10 @@ use crate::egui_app::issues_card::rows::IssueRow;
 /// The name of the overlay's AccessKit node.
 pub(crate) const NAME: &str = "What the Issues pill counts";
 
-/// The tooltip text: the cause of each row of the card, one to a line.
+/// The tooltip text: the title of each row of the card, one to a line.
 /// Empty when the card has no row.
 pub(crate) fn text(rows: &[IssueRow]) -> String {
-    rows.iter().map(|r| r.cause.as_str()).collect::<Vec<_>>().join("\n")
+    rows.iter().map(IssueRow::title).collect::<Vec<_>>().join("\n")
 }
 
 /// The most lines that the hover tooltip shows (#6185): a project with many

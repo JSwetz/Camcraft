@@ -7,6 +7,7 @@ mod turning_bore;
 mod turning_coarse;
 mod turning_contour;
 mod turning_contour_stock;
+mod turning_cut_way;
 mod turning_face;
 mod turning_form;
 mod turning_g76_clearance;

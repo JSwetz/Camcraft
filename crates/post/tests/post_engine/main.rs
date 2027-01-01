@@ -28,6 +28,7 @@ mod machine_tree;
 mod machine_urdf;
 mod mch_head_search;
 mod one_line;
+mod pallet;
 mod post_engine;
 mod post_output_budget;
 mod post_preview;

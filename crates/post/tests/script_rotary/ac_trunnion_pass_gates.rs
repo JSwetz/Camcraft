@@ -101,7 +101,7 @@ fn a_machine_that_is_not_an_ac_table_table_is_refused_by_name() {
         x.axes.iter_mut().filter(|a| a.name == name).for_each(f);
     };
     type Edit<'e> = &'e dyn Fn(&mut Machine);
-    let cases: [(Edit<'_>, &str); 6] = [
+    let cases: [(Edit<'_>, &str); 7] = [
         (
             &|x| {
                 let mut b = x.axes.iter().find(|a| a.name == "A").cloned().expect("A");
@@ -113,6 +113,7 @@ fn a_machine_that_is_not_an_ac_table_table_is_refused_by_name() {
         (&|x| on(x, "C", &|a| a.parent = None), "rotary C must ride on rotary A"),
         (&|x| on(x, "A", &|a| a.parent = Some("C".into())), "rotary C must ride on rotary A"),
         (&|x| on(x, "C", &|a| a.turns_part = Some(false)), "rotary C turns the head"),
+        (&|x| on(x, "C", &|a| a.turns_part = None), "states no turnsPart"),
         (&|x| on(x, "A", &|a| a.axis = None), "rotary A states no axis vector"),
         (&|x| on(x, "C", &|a| a.axis = None), "rotary C states no axis vector"),
     ];
@@ -120,6 +121,22 @@ fn a_machine_that_is_not_an_ac_table_table_is_refused_by_name() {
         let why = refused(edit);
         assert!(why.contains(want), "want {want:?}: {why}");
     }
+}
+
+/// #10157: a trunnion machine whose mirror states no turnsPart is refused by name through the engine door:
+/// the pass cannot read whether a rotary turns the part or the head, and a silent guess would post the
+/// program on the wrong way.
+#[test]
+fn a_trunnion_mirror_that_states_no_turns_part_is_refused_by_name() {
+    let mut m = mirror(Some(false));
+    let rotaries = m.pointer_mut("/kinematics/static/rotaries").and_then(Value::as_array_mut).expect("the rotaries");
+    for e in rotaries {
+        e.as_object_mut().expect("an entry").remove("turnsPart");
+    }
+    let why = refusal(&m, &stream("simultaneous 5-axis"));
+    assert!(why.contains("states no turnsPart"), "{why}");
+    // The stated machine posts, as before.
+    assert!(post(OPT_IN, &mirror(Some(false)), &stream("simultaneous 5-axis")).is_ok());
 }
 
 #[test]

@@ -150,5 +150,6 @@ AGENTS.md takes precedence. This procedure grants no repository permissions.
 - Original commits remain; no force-push or competing branch was used.
 - The result comment traces commits, reasons, checks and any refused push.
 - Remote publication or the patch was read back; ownership was released.
-- For an outside-PR takeover: the maintainer's hand-off comment names
-  this agent, and the agent reviews and merges nothing of the PR.
+- The agent that took over reviews and merges nothing of the PR.
+- For a maintainer-hand-off takeover of an outside PR: the maintainer's
+  hand-off comment names this agent.

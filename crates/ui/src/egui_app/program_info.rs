@@ -57,7 +57,7 @@ pub(super) fn program_rows(ui: &mut Ui, state: &mut State) {
     row(ui, "Program comment", |ui| {
         let hover = "the program's comment - the program name on Heidenhain ISO and SINUMERIK, but not on Heidenhain Klartext; \
                      the machine's name when blank. At most 40 characters, no ( ) % ; *";
-        if let Some(text) = field(ui, "program_comment", &shown_comment, 180.0, "machine name", hover) {
+        if let Some(text) = field(ui, "program_comment", &shown_comment, 180.0, super::post_dialog_tabs::COMMENT_PLACEHOLDER, hover) {
             state.pending.push_back(CommandKind::SetProgramComment(text));
         }
     });

@@ -214,14 +214,24 @@ pub fn wall_passes(world: &World, name: &str, setup: Option<&str>) -> Vec<WallPa
         }
     }
 
+    // #9212: a pass that not each copy of a pattern folder has clears no wall.
+    let placing = super::super::copies::Placing::of(world, name);
+    let turns_after: Vec<Vec<CarryTurn>> = if placing.is_some() {
+        (0..segments.len())
+            .map(|i| segments[i + 1..].iter().filter_map(|s| s.turn).collect())
+            .collect()
+    } else {
+        vec![Vec::new(); segments.len()]
+    };
+
     let mut out = Vec::new();
-    for (seg, frame) in segments.into_iter().zip(frames) {
+    for ((seg, frame), turns) in segments.into_iter().zip(frames).zip(turns_after) {
         if !frame.preserves_upright() {
             continue;
         }
         let ident = frame.is_identity();
         for a in seg.ops {
-            if !a.cut {
+            if !a.cut || placing.as_ref().is_some_and(|p| p.lacks(&a, &turns).is_some()) {
                 continue;
             }
             let Some(tool) = crate::model::find_by_name(world, &a.name)
@@ -265,6 +275,8 @@ mod tests {
             band: 0.0,
             leave: 0.2,
             cut: true,
+            step: true,
+            suppressed: false,
             moves: Vec::new(),
             setup: None,
         }

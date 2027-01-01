@@ -12,8 +12,13 @@ use crate::viewer::{Job, Model, State};
 use crate::{EXIT_BAD_INPUT, EXIT_FAILED, EXIT_NOT_JUDGED};
 
 mod findings;
+pub mod look;
 mod program;
 mod scene;
+
+use look::ink;
+/// The colours of the machine's edges: the spindle side, the work side.
+pub use scene::{HEAD as MACHINE_HEAD, WORK as MACHINE_WORK};
 
 pub struct Window {
     path: String,
@@ -115,18 +120,6 @@ impl Window {
     }
 }
 
-/// The colour of a kind. egui's stock red, orange and weak grey read under
-/// 4.5:1 (WCAG 2.x) on its panels, so those are ours, for each theme.
-fn ink(visuals: &Visuals, kind: Kind) -> Color32 {
-    let pick = |dark, light| if visuals.dark_mode { dark } else { light };
-    match kind {
-        Kind::Fail => pick(Color32::from_rgb(0xFF, 0x50, 0x50), Color32::from_rgb(0xB0, 0, 0)),
-        Kind::NotJudged => pick(Color32::from_rgb(0xFF, 0x8F, 0), Color32::from_rgb(0x9A, 0x4A, 0)),
-        Kind::Pass => visuals.text_color(),
-        Kind::Note => pick(Color32::from_gray(135), Color32::from_gray(100)),
-    }
-}
-
 /// The colour of a text that steps back: a note, a line number, a hint.
 fn weak(visuals: &Visuals) -> Color32 {
     ink(visuals, Kind::Note)
@@ -176,10 +169,10 @@ fn follow(model: &Model, view: &mut View) {
     }
 }
 
-/// The colour of a text in a row: on a selected row, egui's ink for a
+/// The colour of a text in a row: on a selected row, the ink of a
 /// selection, since a kind colour or a weak one does not read there.
 fn on_row(visuals: &Visuals, selected: bool, colour: Color32) -> Color32 {
-    if selected { visuals.selection.stroke.color } else { colour }
+    if selected { look::on_selection(visuals) } else { colour }
 }
 
 /// Scroll `area` so that `row` of `rows` rows, `pitch` high, is in the middle.

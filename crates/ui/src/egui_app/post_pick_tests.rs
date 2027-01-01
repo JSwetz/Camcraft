@@ -100,7 +100,17 @@ fn filters_by_machine_kind() {
 
     let lathe = builtin_machine("Lathe");
     let lathe_posts = entry_names(&choose(&PostRef::Named("Fanuc Lathe".into()), &scan, Some(&lathe), false));
-    assert_eq!(lathe_posts, vec!["Centroid CNC12 Lathe", "Fanuc Lathe", "Haas Lathe", "Tormach PathPilot Lathe"]);
+    assert_eq!(
+        lathe_posts,
+        vec![
+            "Centroid CNC12 Lathe",
+            "Doosan Puma Lathe",
+            "Fanuc Lathe",
+            "Haas Lathe",
+            "Siemens Sinumerik Lathe",
+            "Tormach PathPilot Lathe",
+        ]
+    );
 
     let plasma = builtin_machine("Tormach 1300PL");
     assert_eq!(entry_names(&choose(&PostRef::Named("Tormach PathPilot Plasma".into()), &scan, Some(&plasma), false)), vec!["Tormach PathPilot Plasma"]);

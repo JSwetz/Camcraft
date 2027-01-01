@@ -5,6 +5,10 @@
 
 use super::*;
 
+#[path = "alone.rs"]
+mod alone;
+#[path = "dovetail.rs"]
+mod dovetail;
 #[path = "law.rs"]
 mod law;
 #[path = "once.rs"]
@@ -13,10 +17,18 @@ mod once;
 mod real_bodies;
 #[path = "seen.rs"]
 mod seen;
+#[path = "skin.rs"]
+mod skin;
+#[path = "spare.rs"]
+mod spare;
 #[path = "table.rs"]
 mod table;
 #[path = "uncut.rs"]
 mod uncut;
+#[path = "parallels_rows.rs"]
+mod parallels_rows;
+#[path = "usual_jobs.rs"]
+mod usual_jobs;
 
 use camcraft_app::accessory::jaw::JawSpec;
 use camcraft_app::accessory::nest::{Nest, NestShape};

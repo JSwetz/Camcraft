@@ -1,8 +1,10 @@
-//! #8035: a row whose holder states no gauge length (a drawn profile, an
-//! imported body, a component stack) writes no `AbsoluteGaugeLength`,
-//! and the Hurco import of that file gives the tool no holder: it never
-//! reads back a length that nobody stated. The holder diameter refusal
-//! is the same as for a row with a length.
+//! #8116: a row whose holder states no gauge length (a drawn profile, an
+//! imported body, a component stack) is refused by the Hurco export: what
+//! a WinMax control does with a tool that lacks `AbsoluteGaugeLength` is
+//! not known, and the file states no length a machine could run at the
+//! wrong gauge on. Such a tool exports to `.camtools`, which keeps the
+//! holder whole. A row that states a length writes as before (#8035), and
+//! a file without the element still reads back as a tool with no holder.
 //!
 //! Provenance: our own tests over the Hurco writer and reader.
 
@@ -30,19 +32,14 @@ fn export(tool: &Tool, gauge: RowGauge, unit: Unit) -> Result<String, String> {
 }
 
 #[test]
-fn an_unknown_gauge_writes_no_element_and_the_import_gives_no_holder() {
-    let tool = held();
-    let stored = export(&tool, RowGauge::Stored, Unit::Millimeters).expect("the record's length");
-    assert!(stored.contains(GAUGE_LINE), "{stored}");
-    let unknown = export(&tool, RowGauge::Unknown, Unit::Millimeters).expect("no length");
-    // The same file, byte for byte, without the one element.
-    assert_eq!(unknown, stored.replace(GAUGE_LINE, ""));
+fn an_unknown_gauge_is_refused_by_name() {
+    // #8116: the row is refused before any file is written, in every unit.
     for unit in [Unit::Millimeters, Unit::Inches] {
-        let text = export(&tool, RowGauge::Unknown, unit).expect("no length");
-        assert!(!text.contains("AbsoluteGaugeLength"), "{unit:?}: {text}");
-        let back = parse_controller_table(ToolTableFormat::Hurco, &text, unit).expect("re-parse").remove(0).tool;
-        assert_eq!((back.holder_d, back.holder_len), (0.0, 0.0), "{unit:?}: no holder is invented");
-        assert!((back.diameter - 10.0).abs() < 1e-4 && (back.flute_len - 22.0).abs() < 1e-4, "{unit:?}: the cutter is kept");
+        let err = export(&held(), RowGauge::Unknown, unit).expect_err("a holder that states no gauge length");
+        assert!(
+            err.contains("Drawn EM") && err.contains("states no gauge length") && err.contains(".camtools"),
+            "{unit:?}: {err}"
+        );
     }
 }
 
@@ -53,11 +50,25 @@ fn a_known_gauge_is_written_as_before() {
 }
 
 #[test]
-fn an_unknown_gauge_keeps_the_holder_diameter_refusal() {
+fn a_stored_gauge_writes_the_record_and_a_wide_holder_is_still_refused() {
+    // The record's own length writes as it did before #8035.
+    let text = export(&held(), RowGauge::Stored, Unit::Millimeters).expect("the record's length");
+    assert!(text.contains(GAUGE_LINE), "{text}");
     // A 40 mm wide holder was refused before #8035; it still is.
     let wide = Tool { holder_d: 40.0, ..held() };
-    for gauge in [RowGauge::Stored, RowGauge::Unknown] {
-        let err = export(&wide, gauge, Unit::Millimeters).expect_err("a holder the file cannot carry");
-        assert!(err.contains("Drawn EM") && err.contains("40 mm holder diameter"), "{gauge:?}: {err}");
-    }
+    let err = export(&wide, RowGauge::Stored, Unit::Millimeters).expect_err("a holder the file cannot carry");
+    assert!(err.contains("Drawn EM") && err.contains("40 mm holder diameter"), "{err}");
+}
+
+#[test]
+fn an_import_of_a_file_without_the_element_gives_the_tool_no_holder() {
+    // Our writer refuses such a row now (#8116), but a file from another
+    // source may lack the element: the reader takes it as "no holder" and
+    // keeps the cutter, and never invents a length.
+    let xml = "<Hurco_Document><Tools><Tool><Name>EM</Name><Number>4</Number><Diameter>10</Diameter>\
+<ShankDiameter>10</ShankDiameter><FluteLength>22</FluteLength><ToolLength>62</ToolLength>\
+<ToolType>14</ToolType></Tool></Tools></Hurco_Document>";
+    let back = parse_controller_table(ToolTableFormat::Hurco, xml, Unit::Millimeters).expect("re-parse").remove(0).tool;
+    assert_eq!((back.holder_d, back.holder_len), (0.0, 0.0), "no holder is invented");
+    assert!((back.diameter - 10.0).abs() < 1e-4 && (back.flute_len - 22.0).abs() < 1e-4, "the cutter is kept");
 }

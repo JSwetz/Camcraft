@@ -100,10 +100,10 @@ impl ChamferParams {
             return Err(GenError::Invalid("feeds must be positive".into()));
         }
         if self.clearance_z < self.top_z {
-            return Err(GenError::Invalid("clearance plane below the chamfer's top plane".into()));
+            return Err(GenError::invalid_field("clearance plane below the chamfer's top plane", GenError::CLEARANCE_FIELD));
         }
         if self.retract_z.is_some_and(|rz| rz < self.top_z) {
-            return Err(GenError::Invalid("retract plane sits inside the material".into()));
+            return Err(GenError::invalid_field("retract plane sits inside the material", GenError::RETRACT_FIELD));
         }
         Ok(())
     }

@@ -58,13 +58,13 @@ pub struct ToolUi {
     /// #630: the lathe tool orientation (LinuxCNC 1-9), None = the
     /// kind's default - carried so an Apply never rewrites it.
     pub orientation: Option<u8>,
-    /// #898 catalog facts as typed: blank = not stated. The helix is
-    /// text so a half-typed number is refused by name at Apply, not
-    /// silently dropped.
+    /// #898 catalog facts as typed: blank = not stated. The helix and the maximum ramp angle (#5447) are
+    /// text so a half-typed number is refused by name at Apply, not silently dropped.
     pub part_number: String,
     pub vendor: String,
     pub coating: String,
     pub helix_deg: String,
+    pub max_ramp_deg: String,
     pub notes: String,
     /// #890 cutting data per workpiece material, as edited; Apply / Add
     /// carry it through `ChangeTool` / `AddTool`, which refuse a bad row
@@ -91,8 +91,7 @@ pub struct ToolUi {
 
 impl Default for ToolUi {
     fn default() -> Self {
-        // An unnamed copy of the catalog's smallest mill: plausible
-        // starting numbers beat zeros the commands would only refuse.
+        // An unnamed copy of the catalog's smallest mill: plausible starting numbers beat zeros the commands would only refuse.
         let starter = catalog().remove(0);
         ToolUi::from_tool("", &starter.1, false)
     }
@@ -160,6 +159,7 @@ impl ToolUi {
             vendor: t.catalog.vendor.clone().unwrap_or_default(),
             coating: t.catalog.coating.clone().unwrap_or_default(),
             helix_deg: t.catalog.helix_deg.map(|h| h.to_string()).unwrap_or_default(),
+            max_ramp_deg: t.catalog.max_ramp_deg.map(|a| a.to_string()).unwrap_or_default(),
             notes: t.catalog.notes.clone().unwrap_or_default(),
             cutting: t.cutting.clone(),
             turning: t.turning,
@@ -207,18 +207,18 @@ impl ToolUi {
         }
     }
 
-    /// The catalog facts the draft states: trimmed, blank = not stated.
-    /// A helix that is not a number reads as NaN, which the tool
-    /// commands refuse by name.
+    /// The catalog facts the draft states: trimmed, blank = not stated. A helix or a
+    /// ramp angle that is not a number reads as NaN, which the tool commands refuse by name.
     #[must_use]
     pub fn catalog(&self) -> camcraft_app::catalog_fields::ToolCatalog {
         let some = |s: &str| Some(s.to_owned());
-        let helix = self.helix_deg.trim();
+        let num = |s: &str| (!s.trim().is_empty()).then(|| s.trim().parse::<f64>().unwrap_or(f64::NAN));
         camcraft_app::catalog_fields::ToolCatalog {
             part_number: some(&self.part_number),
             vendor: some(&self.vendor),
             coating: some(&self.coating),
-            helix_deg: (!helix.is_empty()).then(|| helix.parse::<f64>().unwrap_or(f64::NAN)),
+            helix_deg: num(&self.helix_deg),
+            max_ramp_deg: num(&self.max_ramp_deg),
             notes: some(&self.notes),
         }
         .normalized()

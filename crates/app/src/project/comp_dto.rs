@@ -45,7 +45,7 @@ impl CompSpanDto {
         }
     }
 
-    pub(super) fn to_span(&self) -> crate::cl::CompSpan {
+    pub(in crate::project) fn to_span(&self) -> crate::cl::CompSpan {
         crate::cl::CompSpan {
             side: match self.side {
                 CompSideDto::Left => crate::cl::CompSide::Left,

@@ -167,7 +167,7 @@ fn a_job_with_one_setup_has_no_playing_setup() {
 /// in both cases.
 #[test]
 fn the_results_do_not_read_the_active_setup() {
-    use camcraft_app::commands::{ImportFixture, SetSetupStockSource};
+    use camcraft_app::commands::{ImportFixture, MarkOperationReviewed, SetSetupStockSource};
     let read = |state: &State| {
         let of = |active: &str| {
             setup::set_active(&state.world, Some(active.to_owned()));
@@ -204,6 +204,10 @@ fn the_results_do_not_read_the_active_setup() {
             // A clamp of Setup1 in the way of Face1; Setup2 does not have it.
             let clamp = ImportModel::from_mesh("Clamp", cube(Point3::new(45.0, 25.0, 38.0), Point3::new(55.0, 35.0, 55.0)));
             state.history.execute(&state.world, ImportFixture::new(&state.world, clamp, Some("Setup1")).expect("a clamp"));
+            // #10018: the clamp stands in the block that both setups cut, so its import asks each Face one time.
+            for face in ["Face1", "Face2"] {
+                state.history.execute(&state.world, MarkOperationReviewed::new(&state.world, face).expect("review of the import"));
+            }
             let (_, _, hits, _) = read(&state);
             assert!(!hits.is_empty() && hits.iter().all(|h| h.starts_with("Face1: ")), "only Setup1 strikes it: {hits:?}");
         }
@@ -220,7 +224,7 @@ fn the_view_of_another_setup_takes_no_pick_and_no_drag() {
     state.drain_actions();
     state.move_handles = true;
     let end = play(&mut state, 0.0).total;
-    let drag = || crate::move_drag::BodyDrag { name: "part".into(), axis: 2, origin: [0.0; 3], start_t: 0.0, raw_delta: 5.0, delta: 5.0 };
+    let drag = || crate::move_drag::BodyDrag { name: "part".into(), group: None, axis: 2, origin: [0.0; 3], start_t: 0.0, raw_delta: 5.0, delta: 5.0 };
     let look = |state: &mut State| {
         state.body_drag = Some(drag());
         super::seen_mut(state, |state| {

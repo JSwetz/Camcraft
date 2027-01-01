@@ -160,6 +160,8 @@ pub(super) fn book_hints(ctx: &egui::Context) -> Vec<Arc<str>> {
 /// to right, with the seam's fields filling it (`kit_fill`, #5962 slice 2).
 /// Gives `add`'s answer and the control column's rect.
 pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
+    // The number field that this row holds names itself by it (`fields_numeric`).
+    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("row_label"), label.to_owned()));
     // This row keeps to the visible pane, also when a wider row widened the page.
     let room = super::pane_cut(ui);
     ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| row_in(ui, label, label_w, tip, add)).inner
@@ -307,6 +309,13 @@ fn link_names(ui: &Ui, start: usize, label: &str, control: Rect) {
             }
         });
     }
+}
+
+/// The rows drawn so far this frame take no more help: a note that follows
+/// stands on the page ([`super::hint`] draws it) and not in the hover of a
+/// row that it does not speak of.
+pub fn end_rows(ui: &Ui) {
+    ui.ctx().data_mut(|d| d.remove::<(u64, Id)>(last_row_id()));
 }
 
 /// Give `help` to the row drawn last this frame, as its label's hover

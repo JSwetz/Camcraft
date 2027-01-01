@@ -12,7 +12,7 @@ use crate::Point2;
 
 mod finish;
 
-pub use finish::{BAD_FINISH_RUN, FINISH_RUNS_APART, FinishRun, FinishStep};
+pub use finish::{BAD_FINISH_RUN, FINISH_LINE_NOT_FLAT, FINISH_RUNS_APART, FinishRun, FinishStep};
 
 /// One cut along a curve, with an optional tool axis (none = the plane
 /// normal of the recipe).
@@ -136,6 +136,7 @@ impl Plan {
     /// stay-down link. The plan ends clear. An empty plan is legal (nothing
     /// to cut at this level).
     pub fn new(steps: Vec<Step>) -> Result<Self, Refusal> {
+        crate::host::check()?;
         let mut at = At::Clear;
         for s in &steps {
             at = match (at, s) {

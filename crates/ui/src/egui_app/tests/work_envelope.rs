@@ -9,7 +9,7 @@ use super::*;
 use camcraft_app::machine::{self, AxisLimits, Machine};
 use egui_kittest::kittest::NodeT;
 
-const LABEL: &str = "Show work envelope";
+const LABEL: &str = "Work envelope";
 
 fn ax(name: &str, travel: Option<(f64, f64)>) -> AxisLimits {
     AxisLimits { name: name.into(), travel, ..AxisLimits::default() }
@@ -25,11 +25,12 @@ fn mill(travel: bool) -> Machine {
 }
 
 fn click_box(harness: &mut Harness<'static, ShellUi>) {
-    if harness.query_by_label(LABEL).is_none() {
+    if super::try_view_row(harness, LABEL).is_none() {
         open_view_menu(harness);
     }
-    harness.get_by_label(LABEL).click();
-    harness.run();
+    super::view_row(harness, LABEL).click();
+    // The open menu keeps repainting: fixed frames, not `run`.
+    harness.run_steps(3);
 }
 
 #[test]
@@ -37,7 +38,7 @@ fn the_box_is_disabled_without_a_machine() {
     let mut h = shell_harness();
     testkit::machine(&h.state().state.world, "", None);
     open_view_menu(&mut h);
-    assert!(h.get_by_label(LABEL).accesskit_node().is_disabled());
+    assert!(super::view_row(&h, LABEL).accesskit_node().is_disabled());
     assert!(!h.state().state.show_work_envelope);
     assert!(crate::work_envelope::envelope_lines(&h.state().state).is_empty());
 }
@@ -49,7 +50,7 @@ fn a_mill_with_travel_draws_its_box_and_toggling_is_view_state() {
     let before = machine::of(&h.state().state.world);
     let undo_before = h.state().state.history.can_undo();
     open_view_menu(&mut h);
-    assert!(!h.get_by_label(LABEL).accesskit_node().is_disabled());
+    assert!(!super::view_row(&h, LABEL).accesskit_node().is_disabled());
     assert!(crate::work_envelope::envelope_lines(&h.state().state).is_empty(), "off by default");
     click_box(&mut h);
     let st = &h.state().state;

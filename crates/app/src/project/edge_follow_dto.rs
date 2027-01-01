@@ -87,14 +87,6 @@ impl From<&EdgeFollowDto> for EdgeFollow {
     }
 }
 
-/// Whether any operation of the file states an edge-follow record.
-pub(super) fn holds_edge_follow(entities: &[EntityDto]) -> bool {
-    entities
-        .iter()
-        .filter_map(|entity| entity.operation.as_ref())
-        .any(|op| matches!(&op.params, ParamsDto::Trace { edge: Some(_), .. }))
-}
-
 /// The newest version a file can carry over `geometry`: the floor-stock
 /// and WCS-from-pivot steps, #6132's document work-offset step, then the
 /// edge-follow step above them (`NEWEST_PROJECT_VERSION`; kept out of

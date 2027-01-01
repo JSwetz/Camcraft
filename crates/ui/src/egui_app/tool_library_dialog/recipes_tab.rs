@@ -35,8 +35,8 @@ use super::recipes_fill::{is_marked, names_material, rotating};
 use crate::state::{State, ToolUi};
 
 
-/// The tab's name, and its AccessKit label.
-pub(crate) const TAB: &str = "Recipes";
+/// The section's heading (flow v2 slice 36), and its AccessKit label.
+pub(crate) const TAB: &str = "Cutting data";
 /// The mark on the row of the stock material in force.
 pub(crate) const STAR: &str = "★";
 
@@ -141,7 +141,6 @@ fn rows(ui: &mut Ui, state: &mut State, lim: Limits) {
     cutting_rows_with(ui, &mut state.tool_ui, u, false, Some(&extra));
     super::recipes_actions::buttons(ui, state, stock);
     note(ui, &units_note(u));
-    edge_rows(ui, &mut state.tool_ui, u, lim);
 }
 
 /// The tab's first line: what a recipe is, and which row operations take.
@@ -210,14 +209,7 @@ fn note(ui: &mut Ui, text: &str) {
     ui.add(egui::Label::new(RichText::new(text).weak()).wrap());
 }
 
-/// The tool's edge material and flute count: the inputs of the feed per
-/// tooth and of "Suggest". Draft fields; Apply lands them.
-fn edge_rows(ui: &mut Ui, t: &mut ToolUi, u: Unit, lim: Limits) {
-    tool_material_row(ui, t);
-    flutes_row(ui, t, u, lim);
-}
-
-/// The edge material combo. #4336: the Tool tab's CUTTER group draws it too.
+/// The edge material combo. The section Geometry draws it (#4336).
 pub(super) fn tool_material_row(ui: &mut Ui, t: &mut ToolUi) {
     let tm_names = ["Not stated", ToolMaterial::Hss.label(), ToolMaterial::Carbide.label()];
     let mut tm = t.tool_material.map_or(0, |m| m as usize + 1);
@@ -227,7 +219,7 @@ pub(super) fn tool_material_row(ui: &mut Ui, t: &mut ToolUi) {
     t.tool_material = tm.checked_sub(1).and_then(|i| ToolMaterial::ALL.get(i).copied());
 }
 
-/// The flute count combo. #4336: the Tool tab's CUTTER group draws it too.
+/// The flute count combo. The section Geometry draws it (#4336).
 /// #6137: a new count keeps the held value on every row, on both tabs.
 pub(super) fn flutes_row(ui: &mut Ui, t: &mut ToolUi, u: Unit, lim: Limits) {
     let odd = t.flutes.filter(|z| !FLUTES.contains(z));

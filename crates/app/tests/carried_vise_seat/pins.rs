@@ -1,9 +1,10 @@
 //! #8305: jobs that posted in silence with a cut into the real steel, through
 //! the public fit and post only, so that they build on older code too.
+//! The row R3 of #9447 rides here: a pair in a jaw on a carried stock.
 //! Provenance: our own fixtures over plain vise and clamping practice.
 
 use super::*;
-use camcraft_app::commands::MoveFixture;
+use camcraft_app::commands::{DeleteFixture, MoveFixture};
 
 fn blocked(world: &World) -> bool {
     posting::post_setup_unwritten(world).is_err()
@@ -80,4 +81,39 @@ fn pin_d_carriers_at_the_raw_floor_without_a_vise() {
         op(&world, &mut h, "Outline", part(), contour(27.0, -1.0));
         assert!(blocked(&world), "{steel:?}: posted");
     }
+}
+
+/// #9447 row R3: the pair whose bar stands in a jaw holds a setup that takes
+/// over the faced stock, not only the setup's own stock. The old place of a
+/// self-centring vise is its jaw face; one micron inside reads as inside.
+#[test]
+fn r3_a_pair_in_a_jaw_holds_a_setup_that_takes_over_the_faced_stock() {
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let mut p = vise::size("125 mm self-centering").expect("125 mm self-centering").half_open();
+    p.jaw_height = 25.0;
+    p.housing_height = p.housing_height.min(25.0);
+    let cmd = InsertVise::new(&world, &p, Some("Setup2"), VisePlacement::FitStock).expect("vise");
+    let vise = cmd.name().to_owned();
+    h.execute(&world, cmd);
+    let par = Accessory::default_of("parallels").expect("parallels");
+    let place = AccessoryPlacement::UnderStockInVise { vise: vise.clone(), above: 8.0 };
+    let cmd = InsertAccessory::new(&world, &par, Some("Setup2"), place).expect("fits");
+    let pair = cmd.name().to_owned();
+    h.execute(&world, cmd);
+    let e = model::find_by_name(&world, &pair).expect("pair");
+    let def = fixture::def_of(&world, &e).expect("fixture").accessory.expect("parallels");
+    let at = model::transform_of(&world, &e).unwrap_or_default();
+    // Half the opening off the middle of a self-centring vise is its jaw face,
+    // one micron inside here (row R2 of the scope).
+    let old = Location { pos: Point3::new(at.pos.x, at.pos.y - 0.5 * opening(&world, &vise) + 0.001, at.pos.z), rot: at.rot };
+    h.execute(&world, DeleteFixture::new(&world, &pair).expect("delete"));
+    let cmd = InsertAccessory::new(&world, &def, Some("Setup2"), AccessoryPlacement::At(old)).expect("as it was saved");
+    let name = cmd.name().to_owned();
+    h.execute(&world, cmd);
+    let holds: Vec<String> = seat_check::findings(&world)
+        .into_iter()
+        .filter(|f| f.level == Level::Hold && f.what.contains("in a jaw"))
+        .map(|f| f.what)
+        .collect();
+    assert!(holds.iter().any(|w| w.contains(&name)), "R3: {holds:?}");
 }

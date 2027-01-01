@@ -37,8 +37,9 @@ account sets `clean-head` for a contributor's review (AGENTS.md
 **Label for a contributor's review**). Verify a label setter against the
 base repository's collaborators with `permissions.push` (use the
 paginated collaborator API from AGENTS.md).
-The dispatcher must use a collaborator account to post a counted review
-record. A fork owner is not a base collaborator by owning the fork.
+A dispatcher of any account can post a counted review record when it names
+the worker and its identity. A fork owner is not a base collaborator by
+owning the fork, so it cannot set a review label.
 A plain pre-check without the marker uses no reviewer record, no counted
 review marker and no review labels. A known non-collaborator pre-check
 record does not block a collaborator review, whatever its stated role or

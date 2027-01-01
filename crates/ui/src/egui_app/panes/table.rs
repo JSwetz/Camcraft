@@ -188,7 +188,7 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
     // #4493: the top band's Settings button is its ribbon entry.
     row(Cmd::Settings, "file.settings", "Settings…", None, Some(Menu::File), None).group(4),
     row(Cmd::Quit, "file.quit", "Quit", None, Some(Menu::File), ctrl(Key::Q, None, "Q")).group(5),
-    row(Cmd::Setups, "setup.setups", "Setups", Some(SETUP), Some(Menu::Operation), None),
+    row(Cmd::Setups, "setup.setups", "Setup", Some(SETUP), Some(Menu::Operation), None),
     row(Cmd::Stock, "setup.stock", "Stock", Some(SETUP), Some(Menu::Operation), None),
     row(Cmd::Origin, "setup.origin", "Origin", Some(SETUP), Some(Menu::Operation), None),
     row(Cmd::Tools, "setup.tools", "Tools", Some(SETUP), Some(Menu::Window), None),
@@ -232,7 +232,7 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
     .group(1),
     // #4498: Frame fits the view, so it is a View row (group 1).
     row(Cmd::Frame, "inspect.frame", "Frame", Some(INSPECT), Some(Menu::View), bare(Key::F, "F")).group(1),
-    row(Cmd::Paths, "inspect.paths", "Paths", Some(INSPECT), Some(Menu::Operation), None).group(2).order(1),
+    row(Cmd::Paths, "inspect.paths", "Toolpaths", Some(INSPECT), Some(Menu::View), None).group(4).order(1),
     row(Cmd::Simulate, "inspect.simulate", "Simulate", Some(INSPECT), Some(Menu::Operation), ctrl(Key::M, Some(false), "M")).group(2),
     row(Cmd::Deviate, "inspect.deviate", "Deviate", Some(INSPECT), Some(Menu::Operation), None).group(2).order(2),
     row(Cmd::View, "view.panels", "Panels", Some(VIEW), Some(Menu::View), None),

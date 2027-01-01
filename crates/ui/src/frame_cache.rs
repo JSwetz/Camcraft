@@ -49,6 +49,13 @@ struct FrameCacheInner {
 #[derive(Default)]
 pub(crate) struct FrameCache {
     inner: Mutex<FrameCacheInner>,
+    /// The candidates of a large mesh are being prepared on a worker.
+    pub(crate) preparing_picks: std::sync::atomic::AtomicBool,
+    /// Since when the hover waits for them.
+    pub(crate) preparing_since: Option<camcraft_app::clock::Instant>,
+    /// For tests: as if the worker still runs.
+    #[cfg(test)]
+    pub(crate) hold_picks: bool,
     /// The path lines turned by the playhead's work turn (#4266).
     pub(crate) turned_lines: TurnedCache<[f32; 6]>,
     /// The model, stock and fill vertices turned by it.

@@ -14,6 +14,8 @@
 //! curve" is the B-rep textbook definition, approximated on a mesh by the
 //! chord-length test above. No vendor material consulted.
 
+use std::collections::HashMap;
+
 use super::*;
 
 /// Neighbouring straight stretches whose lengths differ by more than this
@@ -144,7 +146,7 @@ fn split_into(features: &Features, lattice: &[Pos], c: &Chain, out: &mut Vec<Cha
     let mut run: Vec<u32> = Vec::new();
     for step in 0..n {
         let k = (start + step) % n;
-        if step > 0 && splits.contains(&k) && !run.is_empty() {
+        if step > 0 && splits.binary_search(&k).is_ok() && !run.is_empty() {
             if let Some(r) = run_with(features, lattice, &run) {
                 out.push(r);
             }
@@ -192,6 +194,43 @@ pub fn lone_edge_runs(features: &Features) -> Vec<Chain> {
         .filter_map(|i| u32::try_from(i).ok())
         .filter_map(|i| run_with(features, &lattice, &[i]))
         .collect()
+}
+
+/// Every resolvable chain of `features` indexed by its [`ChainId`]:
+/// tangent chains first, then runs, then lone feature edges - the exact
+/// tier order of [`resolve_chain`], built in one walk.
+#[must_use]
+pub fn chain_index(features: &Features) -> HashMap<ChainId, Chain> {
+    chain_index_in(features, None)
+}
+
+/// [`chain_index`] over [`chains_in`] (#6930: with the source sides).
+/// Built in one walk so resolving many picks against the same model
+/// does not re-walk all chains per pick (#8522).
+#[must_use]
+pub fn chain_index_in(features: &Features, sides: Option<&[SourceSides]>) -> HashMap<ChainId, Chain> {
+    let cs = chains_in(features, sides);
+    let lattice = lattice_of(features);
+    let mut index = HashMap::with_capacity(cs.len() + features.edges.len());
+    for c in &cs {
+        index.entry(c.id).or_insert_with(|| c.clone());
+    }
+    let mut runs = Vec::new();
+    for c in &cs {
+        runs.clear();
+        split_into(features, &lattice, c, &mut runs);
+        for r in runs.drain(..) {
+            index.entry(r.id).or_insert(r);
+        }
+    }
+    for i in 0..features.edges.len() {
+        if let Ok(ei) = u32::try_from(i)
+            && let Some(r) = run_with(features, &lattice, &[ei])
+        {
+            index.entry(r.id).or_insert(r);
+        }
+    }
+    index
 }
 
 /// Resolve a picked chain id: a tangent chain first (every pick made
@@ -324,5 +363,22 @@ mod law {
         assert!(run_of_edges(&f, &[0, 2]).is_none(), "not end to end");
         assert!(resolve_chain(&f, 12345).is_none());
         assert!(run_of_edges(&f, &[0, 1, 2]).is_some_and(|c| !c.closed));
+    }
+
+    #[test]
+    fn chain_index_matches_resolve_chain_across_all_tiers() {
+        let f = polyline(&line_arc_line(), false);
+        let idx = chain_index(&f);
+        let key = |c: &Chain| (c.id, c.closed, c.edges.clone());
+        for c in chains(&f) {
+            assert_eq!(idx.get(&c.id).map(key), resolve_chain(&f, c.id).as_ref().map(key));
+        }
+        for r in edge_runs(&f) {
+            assert_eq!(idx.get(&r.id).map(key), resolve_chain(&f, r.id).as_ref().map(key));
+        }
+        for l in lone_edge_runs(&f) {
+            assert_eq!(idx.get(&l.id).map(key), resolve_chain(&f, l.id).as_ref().map(key));
+        }
+        assert!(!idx.contains_key(&12345));
     }
 }

@@ -115,6 +115,13 @@ pub(super) fn thread_rows(ui: &mut Ui, u: Unit, pitch: &mut Option<f64>, hand: &
     hint(ui, "climb milling winds a right-hand thread up from the bottom of a hole, a left-hand one down from the top; on a boss the other way round");
 }
 
+/// The default break-through of a through hole in words (#9142): the
+/// kernel's `ThreadParams::run_past`, one pitch or a quarter of the lead,
+/// whichever is more.
+pub(super) fn exit_default(starts: u8) -> &'static str {
+    if starts > 4 { "a quarter of the lead" } else { "one pitch" }
+}
+
 /// The start count row (#4740) of the thread milling and threading pages.
 pub(super) fn starts_row(ui: &mut Ui, starts: &mut u8) {
     let mut n = u32::from(*starts);

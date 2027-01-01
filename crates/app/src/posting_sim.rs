@@ -55,6 +55,11 @@ mod named;
 /// The prefix every not-judged line carries, said once.
 pub const NOT_JUDGED: &str = "stock sim did not judge this program";
 
+/// #8772: a program with no part. The gouge check did not run. The post
+/// still goes out (facing plain stock is normal); this line is the check
+/// that did not run.
+pub const NO_PART: &str = "No part to check against: the gouge check did not run";
+
 /// The stock-sim clause's two possible outputs: a blocking problem
 /// (a located gouge, or a not-judged program with an op no generator
 /// verdict covers), and a visible, non-blocking note or reason a
@@ -133,11 +138,23 @@ fn judge_clause(world: &World) -> (SimClause, Vec<String>) {
             let at = worst_at.map_or_else(
                 || "?".to_owned(),
                 |q| {
+                    // #6545: the worst point can sit in a departed setup's
+                    // frame (the left-wins reach reads the departed lattice),
+                    // so the text says which setup the point belongs to; the
+                    // cell carries the frame of its own point.
+                    let setup = if reach.at.is_some() {
+                        gouge.cell.as_ref().and_then(|cell| cell.frame.as_deref())
+                    } else {
+                        None
+                    };
                     format!(
-                        " at ({}, {}, z {})",
+                        " at ({}, {}, z {}){}",
                         crate::units::len(q.x, u, 2),
                         crate::units::len(q.y, u, 2),
-                        crate::units::len(q.z, u, 2)
+                        crate::units::len(q.z, u, 2),
+                        setup.map_or_else(String::new, |name| {
+                            format!(" in setup {}", name.replace("; ", ";\u{a0}"))
+                        })
                     )
                 },
             );
@@ -182,19 +199,53 @@ fn judge_clause(world: &World) -> (SimClause, Vec<String>) {
         // verdict covers an op, as when the sim cannot run at all.
         Ok((_, inherited, _, Some(refusal))) => {
             let line = unrefined_line(&refusal);
-            (SimClause { problem: not_judged_problem(world, &line), not_judged: joined(inherited, Some(line)), operation: None }, Vec::new())
+            // #8772: a refused wall refinement with no part still names
+            // the check. The sim line stays; the missing part is beside it.
+            (
+                SimClause {
+                    problem: not_judged_problem(world, &line),
+                    not_judged: with_no_part(world, joined(inherited, Some(line))),
+                    operation: None,
+                },
+                Vec::new(),
+            )
         }
         // #2308: a cut too shallow for the sim's lattice (a part added
         // after generation under a stock-source chamfer, by 0.05 mm) reads
         // clean, so the kept parts are judged again live here too - once
         // every op is covered, as in the not-judged arm.
-        Ok((_, inherited, _, None)) => (
-            SimClause { problem: if uncovered(world).is_none() { kept_moved(world) } else { None }, not_judged: inherited, operation: None },
-            Vec::new(),
-        ),
+        Ok((_, inherited, _, None)) => {
+            // #8772: a clean reading with no part is not a gouge verdict.
+            // The check had nothing to compare with. The post still goes
+            // out; the line names the check that did not run.
+            (
+                SimClause {
+                    problem: if uncovered(world).is_none() { kept_moved(world) } else { None },
+                    not_judged: with_no_part(world, inherited),
+                    operation: None,
+                },
+                Vec::new(),
+            )
+        }
+        // #7054: a stopped walk judged nothing. It blocks: read as a
+        // program that the sim cannot model, it would post with a note.
+        Err(_) if camcraft_post::watch::stopped() => {
+            (SimClause { problem: Some(camcraft_post::watch::STOPPED.to_owned()), ..SimClause::default() }, Vec::new())
+        }
         Err(reason) => {
+            // #8772: a tilted, rotary, turning or wire program the column
+            // engine cannot judge still has no part. The sim's own line
+            // stays. Without the missing-part sentence the Collision row
+            // reads "passed".
             let line = format!("{NOT_JUDGED}: {reason}");
-            (SimClause { problem: not_judged_problem(world, &line), not_judged: Some(line), operation: None }, Vec::new())
+            (
+                SimClause {
+                    problem: not_judged_problem(world, &line),
+                    not_judged: with_no_part(world, Some(line)),
+                    operation: None,
+                },
+                Vec::new(),
+            )
         }
     }
 }
@@ -202,6 +253,12 @@ fn judge_clause(world: &World) -> (SimClause, Vec<String>) {
 /// The not-judged line of a wall refinement that could not run (#2846).
 fn unrefined_line(refusal: &str) -> String {
     format!("{NOT_JUDGED} below one stock-sim cell: {refusal}")
+}
+
+/// #8772: no judged part. The sentence is added beside whatever the sim
+/// already said. A part leaves the line unchanged.
+fn with_no_part(world: &World, line: Option<String>) -> Option<String> {
+    if crate::stock_source::has_judged_part(world) { line } else { joined(line, Some(NO_PART.to_owned())) }
 }
 
 /// Two visible lines as one, in order.

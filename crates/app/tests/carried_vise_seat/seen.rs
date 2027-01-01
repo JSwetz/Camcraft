@@ -40,7 +40,7 @@ fn an_imported_vise_is_quiet_after_a_look_until_something_changes() {
 
 /// A bar of 60 that lies, a flat 5 deep cut in Setup1, turned over: the flat is
 /// at Z -11.5 and the raw bar ended at Z -16.5. A vise `open` wide at `z`.
-fn flat_on_a_bar(z: f64, open: f64) -> (World, History, String) {
+pub(super) fn flat_on_a_bar(z: f64, open: f64) -> (World, History, String) {
     let (world, mut h, _) = uncut::lying(60.0, 120.0);
     activate(&world, &mut h, "Setup1");
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
@@ -54,15 +54,19 @@ fn flat_on_a_bar(z: f64, open: f64) -> (World, History, String) {
     (world, h, name)
 }
 
+/// #8305's cycle under #8363's law: the lying bar is judged exactly, so a vise
+/// that stands wrong is held with its exact measurement, the word covers it,
+/// and a look answers. A change asks again.
 #[test]
-fn a_lying_bar_that_was_cut_is_held_until_a_look_at_the_machine() {
-    let (world, mut h, name) = flat_on_a_bar(-11.5, 60.0);
+fn a_vise_that_stands_wrong_is_held_with_its_exact_measurement_until_a_look() {
+    let (world, mut h, name) = flat_on_a_bar(-16.5, 60.0);
     let found = of(&world, Level::Hold);
-    assert!(found.len() == 1 && found[0].fixture == name && found[0].what.contains("side faces of that stock are read to"), "{found:?}");
-    assert!(found[0].by_eye() && !found[0].seats() && found[0].text().contains("stands at Z -11.500 mm"), "{found:?}");
+    assert!(found.len() == 1 && found[0].fixture == name && found[0].what.contains("starts 5.000 mm over its floor"), "{found:?}");
+    assert!(!found[0].by_eye(), "the measurement is exact, not a look: {found:?}");
+    assert!(posting::post_setup_unwritten(&world).is_err(), "held at the post");
     confirm(&world, &mut h, &name);
     assert!(seat_check::findings(&world).is_empty(), "{:?}", seat_check::findings(&world));
-    assert!(posting::post_setup_unwritten(&world).is_ok(), "the right job posts");
+    assert!(posting::post_setup_unwritten(&world).is_ok(), "the word made the line go");
     // Its own sizes, and a deeper flat ahead: it asks again.
     let mut narrow = low_vise(36.0).with_opening(60.0);
     narrow.jaw_width *= 0.5;
@@ -74,35 +78,73 @@ fn a_lying_bar_that_was_cut_is_held_until_a_look_at_the_machine() {
     assert_eq!(of(&world, Level::Hold).len(), 1, "a deeper flat asks again");
 }
 
+/// #8363: the lying bar keeps its exact round shape for the later setup, as a
+/// standing bar does, and the flat milled on it is exact too. The vise of the
+/// issue's Input stands right at the flat and its jaws reach over the axis of
+/// the bar; the document judges it, and the post goes through with no question
+/// to the user. (The issue's Input is a bar of 40 by 100 with a flat 6 deep;
+/// the law is the same for the bar of this suite.)
 #[test]
-fn what_is_further_off_than_a_cell_is_measured_and_has_no_word() {
-    for (what, z, open, words) in [
-        ("at the raw bar", -16.5, 60.0, "starts 5.000 mm over its floor"),
-        ("30 low", -41.5, 60.0, "starts 30.000 mm over its floor"),
-        ("in the flat", -8.5, 60.0, "reaches 3.000 mm under the top of its floor"),
-        ("jaws 20 off", -11.5, 100.0, "off the stock"),
+fn a_vise_at_the_flat_of_a_cut_lying_bar_is_judged_and_the_post_goes_through() {
+    let (world, _, _) = flat_on_a_bar(-11.5, 60.0);
+    let found = of(&world, Level::Hold);
+    assert!(found.is_empty(), "the stock is exact: {:?}", seat_check::findings(&world));
+    let post = posting::post_setup_unwritten(&world);
+    assert!(post.is_ok(), "the right job posts with no question: {post:?}");
+}
+
+/// #8363: what is further off is measured exactly. The word covers the seat
+/// only where a gap is under the part and the jaws touch it: there the look
+/// at the machine answers it, and the seated vise is judged - no cell reading
+/// and no by-eye finding is left for a lying bar. Where the jaws stand off
+/// the stock, or the part has no gap under it, the app refuses the word by
+/// name and the post stays held: a word there would let a wrong seat post.
+#[test]
+fn what_is_further_off_is_measured_and_a_word_covers_it() {
+    for (what, z, open, words, word) in [
+        ("at the raw bar", -16.5, 60.0, "starts 5.000 mm over its floor", true),
+        ("30 low", -41.5, 60.0, "starts 30.000 mm over its floor", false),
+        ("in the flat", -8.5, 60.0, "reaches 3.000 mm under the top of its floor", false),
+        ("jaws 20 off", -11.5, 100.0, "off the stock", false),
     ] {
         let (world, mut h, name) = flat_on_a_bar(z, open);
         let found = of(&world, Level::Hold);
         assert!(found.len() == 1 && found[0].what.contains(words) && !found[0].by_eye(), "{what}: {found:?}");
-        assert!(ConfirmHang::new(&world, &name).is_err(), "{what}: no word covers it");
-        assert!(posting::post_setup_unwritten(&world).is_err(), "{what}: held at the post");
-        // Seated again it fits within the cell, and only then a look can answer.
-        let cmd = SeatFixture::new(&world, &name).expect("seats");
-        h.execute(&world, cmd);
-        assert!((pose(&world, &name).z + 11.5).abs() < 0.7, "{what}: {:?}", pose(&world, &name));
-        let left = of(&world, Level::Hold);
-        assert!(left.len() == 1 && left[0].by_eye(), "{what}: {left:?}");
+        if word {
+            assert!(found[0].hang.is_some(), "{what}: the word covers it: {found:?}");
+            assert!(ConfirmHang::new(&world, &name).is_ok(), "{what}: a word covers it");
+            assert!(posting::post_setup_unwritten(&world).is_err(), "{what}: held at the post");
+            // Seated, the document judges the seat exactly: no look is needed.
+            let cmd = SeatFixture::new(&world, &name).expect("seats");
+            h.execute(&world, cmd);
+            assert!((pose(&world, &name).z + 11.5).abs() < 0.7, "{what}: {:?}", pose(&world, &name));
+            let left = of(&world, Level::Hold);
+            assert!(left.is_empty(), "{what}: the seat is judged exactly: {left:?}");
+        } else {
+            assert!(found[0].hang.is_none(), "{what}: no word covers it: {found:?}");
+            assert!(ConfirmHang::new(&world, &name).is_err(), "{what}: the word is refused by name");
+            assert!(posting::post_setup_unwritten(&world).is_err(), "{what}: held at the post");
+        }
     }
 }
 
+/// #8363: a difference far below a grid cell is judged exactly too: the
+/// measurement is the exact one, with no cell estimate and no "Measured:"
+/// prefix. The word covers the seat where a gap is under the part and the
+/// jaws touch it; where the jaws stand off the stock the app refuses it.
 #[test]
-fn the_difference_within_a_cell_is_named_before_the_word() {
-    for (z, open, words) in [(-11.9, 60.0, "starts 0.400 mm over its floor"), (-11.5, 61.0, "off the stock")] {
-        let (world, _, _) = flat_on_a_bar(z, open);
+fn a_difference_far_below_a_cell_is_judged_exactly() {
+    for (z, open, words, word) in [(-11.9, 60.0, "starts 0.400 mm over its floor", true), (-11.5, 61.0, "off the stock", false)] {
+        let (world, _, name) = flat_on_a_bar(z, open);
         let found = of(&world, Level::Hold);
-        assert!(found.len() == 1 && found[0].by_eye() && found[0].what.contains("Measured: "), "{found:?}");
+        assert!(found.len() == 1 && !found[0].by_eye() && !found[0].what.contains("Measured: "), "{found:?}");
         assert!(found[0].what.contains(words), "{words}: {found:?}");
+        if word {
+            assert!(ConfirmHang::new(&world, &name).is_ok(), "{words}: a word covers it");
+        } else {
+            assert!(found[0].hang.is_none(), "{words}: no word covers it: {found:?}");
+            assert!(ConfirmHang::new(&world, &name).is_err(), "{words}: the word is refused by name");
+        }
     }
 }
 
@@ -137,7 +179,9 @@ fn another_mesh_with_the_same_box_asks_again() {
 
 #[test]
 fn a_change_over_mcp_asks_again() {
-    let (world, _, name) = flat_on_a_bar(-11.5, 60.0);
+    // #8363: a vise that stands right has nothing to answer; the word covers a
+    // vise that stands wrong, and the MCP gives it.
+    let (world, _, name) = flat_on_a_bar(-16.5, 60.0);
     let file = std::env::temp_dir().join(format!("seen-8305-{}.camproj", std::process::id()));
     std::fs::write(&file, project::save_text(&world).expect("save")).expect("write");
     let mut server = camcraft_app::mcp::Server::new();
@@ -191,10 +235,12 @@ fn warn(world: &World, h: &mut History, what: &str, floor: f64) {
 }
 
 /// A finding that does not hold the post never replaces one that does: each
-/// warning together with each hold.
+/// warning together with each hold. #8363: a hold whose part has a gap under
+/// it and touching jaws has a word, and the word answers the hold, and only
+/// the hold; a hold the app refuses a word for stays held.
 #[test]
 fn a_warning_never_takes_a_hold_away() {
-    for (hold, z, open) in [("fits within a cell", -11.5, 60.0), ("5 mm low", -16.5, 60.0), ("in the flat", -8.5, 60.0), ("jaws 20 off", -11.5, 100.0)] {
+    for (hold, z, open, word) in [("5 mm low", -16.5, 60.0, true), ("in the flat", -8.5, 60.0, false), ("jaws 20 off", -11.5, 100.0, false)] {
         let kinds = |w: &World, vise: &str| -> Vec<&'static str> {
             of(w, Level::Hold).into_iter().filter(|f| f.fixture == vise).map(|f| f.kind).collect()
         };
@@ -207,13 +253,16 @@ fn a_warning_never_takes_a_hold_away() {
             let all = seat_check::findings(&world);
             assert_eq!(kinds(&world, &vise), alone, "{hold}, {what}: {all:?}");
             assert!(posting::post_setup_unwritten(&world).is_err(), "{hold}, {what}: held at the post");
-            if hold == "fits within a cell" {
+            if word {
                 // The word still answers the hold, and only the hold.
                 let said = all.iter().filter(|f| f.level != Level::Hold).count();
                 assert!(said > 0, "{what}: a warning is there: {all:?}");
                 confirm(&world, &mut h, &vise);
                 assert!(kinds(&world, &vise).is_empty(), "{what}: {:?}", seat_check::findings(&world));
                 assert_eq!(seat_check::findings(&world).len(), said, "{what}: the warnings stay");
+            } else {
+                // The app refuses the word by name: the hold stays held.
+                assert!(ConfirmHang::new(&world, &vise).is_err(), "{hold}, {what}: the word is refused");
             }
         }
     }

@@ -97,9 +97,8 @@ pub fn seed(state: &mut State) {
     // (an ungenerated seed still shows every panel mechanism, minus the
     // green path - the honest degraded case).
     state.pending.push_back(CommandKind::GenerateOperation("Contour1".into()));
-    state.pending.push_back(CommandKind::Select(Some("Contour1".into())));
     state.settle();
-    state.ui_target = UiTarget::Operation("Contour1".into());
+    state.land_on(UiTarget::Operation("Contour1".into()));
     state.sync_ops_ui();
 }
 
@@ -154,10 +153,7 @@ fn contour_params() -> OpParams {
     }
 }
 
-/// Rebuild the frame's scene from the world. Mirrors `App::sync_gpu`'s
-/// per-frame work: parts from the document, overlay from selection and
-/// draft. Returns BOTH and lets the caller's digest gate decide what to
-/// upload.
+/// Collect parts and overlays together. The caller's gate decides what to upload.
 #[must_use]
 pub fn collect(state: &State) -> Scene {
     // #2235: one region build per operation for the whole scene. #8304: of the setup that plays.
@@ -195,6 +191,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
     let work_view = crate::work_turn::play_view(state);
     let mut bodies = Vec::new();
     let mut sources = Vec::new();
+    let mut preparing = false;
     let mut parts: Vec<GpuPart> = model::model_entities(&state.world)
         .into_iter()
         .filter(|(name, _)| !state.hidden_in_view(name))
@@ -208,21 +205,22 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
                 Some(s) => {
                     let turned = turned_cached(state, &s.verts, view);
                     sources.push((at, Arc::clone(&turned)));
-                    // The shadow and the occlusion read the body's
-                    // source: the shadow mesh is built from the TURNED
-                    // vertices (one display frame), the occlusion from
-                    // the facets (turn-invariant, same vertex order).
+                    // Shadows read turned vertices, occlusion the original facets.
                     (turned.as_ref().clone(), Some(ModelSrc { view: view_bits(view), verts: turned, ..s }))
                 }
                 None => (Vec::new(), None),
             };
-            bodies.extend(body);
             let classes =
                 if struck.contains(&name) { vec![crate::viewport::STRUCK_CLASS; verts.len()] } else { Vec::new() };
             let source = camcraft_app::pick::source_partition(&state.world, &entity); // #6582: the wire's source faces
-            GpuPart { source, verts, selected: state.selection.is_selected(&state.world, &entity), stock: false, fill: false, classes }
+            if let Some(body) = body {
+                preparing |= state.gen_jobs.background && camcraft_app::pick::prepare_picks(&body.facets, source.as_ref());
+                bodies.push(body);
+            }
+            GpuPart { source, verts, selected: state.selection().is_selected(&state.world, &entity), stock: false, fill: false, classes }
         })
         .collect();
+    state.frame_cache.preparing_picks.store(preparing, std::sync::atomic::Ordering::Relaxed);
     drop(models);
     parts.extend(crate::frame_cost::time("scene/parts.sim_body", || sim_body_part(state)));
     let stock = crate::frame_cost::span("scene/parts.stock");
@@ -286,7 +284,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
                     parts.push(GpuPart {
                         source: None,
                         verts,
-                        selected: state.selection.is_selected(&state.world, &entity),
+                        selected: state.selection().is_selected(&state.world, &entity),
                         stock: true,
                         fill: false,
                         classes: Vec::new(),

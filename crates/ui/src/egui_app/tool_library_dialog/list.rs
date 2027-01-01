@@ -1,93 +1,25 @@
-//! #3892 (U1 of #3663): the tools list of the tool library window. Moved
-//! here from the retired dock tab (#2002, #2029).
-//! #3897 (U6): the tool categories stand on the left of the rows
-//! (`categories`), and each Document row starts with a small drawing of
-//! the tool (`thumbs`, cached) and has a Gauge column: the holder's gauge
-//! length plus the stick-out, for a tool in a library holder. #7024: the
-//! Holder and Gauge texts and their hovers are in `list_holder`.
-//! #3898 (U7): a third source, "My library", shows the component library
-//! (`components`).
-//! #4335 (U9): one header row (`list_header`) with the source tabs, the
-//! one search box and the file buttons. The search matches the name, the
-//! type, the diameters, the holder, the tool number, the part number and
-//! the vendor (`search`); State keeps the rows and the hits
-//! (`state_tool_list`), so a still frame builds nothing. "N of M tools"
-//! heads the rows; the rail lists every category with its count. Document
-//! and Catalog rows have the same columns, with the Recipes count and, on
-//! a Catalog row, the "in document" mark. A click on a Document row's name
-//! opens the tool in the editor.
-//! #5960: the rows are the SolidCraft kit's table (`table_custom`, its
-//! heads, rows and cells); a head sorts the rows (`list_sort`).
-//! Provenance: our own catalog and library controls in the SolidCraft
-//! kit's table; no HSMWorks material involved.
+//! #3892 (U1 of #3663), flow v2 slice 34a: the two list pages of the tool
+//! library on the shared library scaffold. "This document" lists the tools
+//! of the document, T1 first; "Library" lists the tools that can be added,
+//! grouped by category, with the sources and the check "Fits <setup>". The
+//! whole row is the click target; a double click or Enter opens the editor
+//! on "This document" and adds the tool on "Library". The detail card shows
+//! the selected tool (`tool_card`); the item actions are in the footer
+//! (`item_actions`). The search matches the name, the type, the diameters,
+//! the holder, the tool number, the part number and the vendor (`search`).
+//! Provenance: our own pages over the SolidCraft kit's public controls
+//! (flow v2 design 2.1); no HSMWorks material involved.
 
-use super::super::browser_tree::kind_name;
-use super::super::tool_icons;
-use crate::state::{CommandKind, State, ToolRow, ToolSource};
-use camcraft_app::tools::Tool;
+use std::rc::Rc;
+
+use egui::{Rect, Ui, pos2};
+use solidcraft_theme::Tokens;
+use solidcraft_ui_kit::{Column, StatusTone, catalog_footer, checkbox, icon_label_button, scope, status_line};
+
 use camcraft_app::units::{self, Unit};
-use camcraft_app::model;
-use egui::Ui;
-use solidcraft_ui_kit::{Button, Column, Text, TableRow, table_custom};
-use super::super::kit_table::revealed;
 
-#[path = "list_sort.rs"]
-mod sort;
 #[path = "list_holder.rs"]
 pub(crate) mod holder;
-
-/// The text when no row matches the search and the category.
-pub(crate) const NO_MATCH: &str = "No tools match the filters.";
-/// The Recipes column's head.
-pub(crate) const RECIPES: &str = "Recipes";
-/// The mark of a Catalog row whose name the document has.
-pub(crate) const IN_DOCUMENT: &str = "in document";
-/// The button of a Catalog row that the document does not have.
-pub(crate) const ADD: &str = "Add";
-/// The width of the category column.
-const CATEGORY_W: f32 = 140.0;
-/// The least width of a name, type or holder column when the width is short.
-const FLEX_FLOOR: f32 = 44.0;
-/// The kit table's id (its handles are `dialog:table:{id}:{tool name}`).
-const TABLE: &str = "tool_library_rows";
-/// The names of the two columns without a visible head.
-const DRAWING: &str = "Drawing";
-const MARK: &str = "Mark";
-/// The tooltip of a Document row's name.
-const EDIT_HINT: &str = "edit this tool in this window";
-
-/// The Gauge column's head in the document's unit.
-#[must_use]
-pub(crate) fn gauge_head(u: Unit) -> String {
-    format!("Gauge {}", u.suffix())
-}
-
-/// The column heads in the document's unit (#3663 section 1): the
-/// drawing, T, Name, Type, Ø, Flute, Flutes, Holder, Gauge, Recipes and
-/// the mark.
-#[must_use]
-pub(crate) fn heads(u: Unit) -> [String; 11] {
-    let s = u.suffix();
-    [
-        String::new(),
-        "T".into(),
-        "Name".into(),
-        "Type".into(),
-        format!("Ø {s}"),
-        format!("Flute {s}"),
-        "Flutes".into(),
-        "Holder".into(),
-        gauge_head(u),
-        RECIPES.into(),
-        String::new(),
-    ]
-}
-
-/// "N of M tools".
-#[must_use]
-pub(crate) fn count_text(shown: usize, total: usize) -> String {
-    format!("{shown} of {total} tools")
-}
 
 /// A length in the document's unit, without the zeros at the end.
 #[must_use]
@@ -98,246 +30,248 @@ pub(crate) fn compact(v_mm: f64, u: Unit) -> String {
     if s.is_empty() || s == "-" { "0".to_owned() } else { s.to_owned() }
 }
 
-pub(super) fn draw(ui: &mut Ui, state: &mut State) {
-    super::list_header::draw(ui, state);
-    ui.separator();
-    let Some(source) = state.tool_library.as_ref().map(|v| v.source) else {
-        return;
+/// #7024: what the card says of the row's holder: its text with what the
+/// collision checks read for it, and its gauge length with why it is unknown.
+pub(super) fn holder_words(r: &ToolRow, u: Unit) -> [(String, String); 2] {
+    let h = r.holder.as_ref();
+    let mut gauge = holder::gauge(h, u);
+    if h.is_some_and(|h| h.gauge.is_some()) {
+        gauge = format!("{gauge} {}", u.suffix());
+    }
+    [(holder::cell(h, u), holder::cell_hint(h, &r.tool, u)), (gauge, holder::gauge_hint(h).to_owned())]
+}
+
+use super::shelf_rows::{self as rows, DIAMETER, FLUTE, FLUTES, KIND, MATERIAL, NAME, SOURCES, STAR, STATE, T, USED, View};
+use crate::egui_app::library_view::list::{self, Hit, ListGroup, Marks};
+use crate::egui_app::library_view::{self, Head};
+use crate::state::{State, ToolHits, ToolRow, ToolSource};
+
+/// The search box's hint, and its accessible name.
+pub(crate) const SEARCH: &str = "Search tools";
+/// The text when no row matches.
+pub(crate) const NO_MATCH: &str = "No tool matches.";
+/// The text of "This document" while the document has no tool.
+pub(crate) const NO_TOOL: &str = "The document has no tool yet. Add one from the Library page.";
+/// The mark of a library component that the document holds.
+pub(crate) const IN_DOCUMENT: &str = "in document";
+/// The check of the page "This document" (flow v2 design 4.6).
+pub(crate) const GROUP: &str = "Group by machine";
+/// The primary action of the Library page.
+pub(crate) const ADD: &str = "Add to document";
+const PICK_FIRST: &str = "Select a tool first";
+const HOST: &str = "tool-library";
+
+/// The list page that the window shows now: its rows and its view.
+pub(super) fn shown(state: &mut State) -> Option<(ToolSource, Rc<ToolHits>, Rc<View>)> {
+    let v = state.tool_library.as_ref()?;
+    let source = v.source;
+    let mut browse = v.shelf.of(source).browse.clone();
+    browse.query.clone_from(&state.tool_search);
+    let fits = v.shelf.fits;
+    let (hits, view) = rows::view(state, source, &browse, fits);
+    Some((source, hits, view))
+}
+
+/// The selected row of the page that the window shows.
+pub(super) fn selected(state: &mut State) -> Option<ToolRow> {
+    let (source, hits, view) = shown(state)?;
+    let name = state.tool_library.as_ref()?.shelf.of(source).selected.clone()?;
+    view.row(&name).and_then(|(_, r)| hits.rows.get(r.index)).cloned()
+}
+
+/// The primary action: its words, and why it is shut. "Add to document" on the
+/// Library page; "Use for <operation>" on both pages of a window that was
+/// opened for an operation.
+pub(super) fn gate(state: &mut State) -> (String, Option<String>) {
+    let picked = selected(state);
+    if let Some((info, words)) = state.tool_use() {
+        let why = match &picked {
+            None => Some(PICK_FIRST.to_owned()),
+            Some(r) if !info.accepts(r.tool.kind) => Some(format!("A {} operation does not cut with this kind of tool", info.label)),
+            Some(_) => None,
+        };
+        return (format!("Use for {words}"), why);
+    }
+    let why = match picked {
+        None => Some(PICK_FIRST.to_owned()),
+        Some(r) if r.same => Some(match r.number {
+            Some(n) => format!("The document has this tool as T{n}"),
+            None => "The document has this tool".to_owned(),
+        }),
+        Some(_) => None,
     };
-    if source == ToolSource::Library {
-        super::components::draw(ui, state);
+    (ADD.to_owned(), why)
+}
+
+/// The primary action on the selected tool. "Add to document" is one undo step
+/// and the window stays open: a user adds several tools. "Use for" closes it.
+pub(super) fn add(state: &mut State) {
+    if gate(state).1.is_some() {
         return;
     }
-    let query = state.tool_search.clone();
-    let hits = state.tool_hits(source, &query);
-    let category = state.tool_library.as_ref().and_then(|v| v.category);
-    ui.horizontal_top(|ui| {
-        let pick = ui
-            .vertical(|ui| {
-                ui.set_width(CATEGORY_W);
-                egui::ScrollArea::vertical()
-                    .id_salt("tool_library_categories")
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| super::categories::draw(ui, &hits.counts, hits.hits.len(), category))
-                    .inner
-            })
-            .inner;
-        if let Some(pick) = pick
-            && let Some(view) = state.tool_library.as_mut()
-        {
-            view.category = pick;
+    let Some(r) = selected(state) else { return };
+    super::pick::choose(state, r);
+}
+
+/// Open the tool of a row that the user sees. The list comes back at the scroll
+/// place that it has now, so nothing is to be scrolled into view.
+pub(super) fn open_row(state: &mut State, name: &str) {
+    state.open_tool_in_library(name);
+    if let Some(v) = state.tool_library.as_mut() {
+        v.shelf.document.reveal = None;
+    }
+}
+
+/// Draw the page in the room that `ui` has left.
+pub(super) fn draw(ui: &mut Ui, state: &mut State) {
+    let _s = crate::frame_cost::span("ui/tool_library.list");
+    let Some(source) = state.tool_library.as_ref().map(|v| v.source) else { return };
+    let mut refresh = false;
+    scope(ui, |ui| {
+        header(ui, state, source, &mut refresh);
+        crate::egui_app::issues_card::tool_library_reasons::refusal_word(ui, state);
+        if let Some(note) = state.tool_library.as_ref().and_then(|v| v.shelf.note.as_deref()) {
+            status_line(ui, note, StatusTone::Dim);
+        } else if let Some(why) = state.tool_list.mine.error.as_deref().filter(|_| source == ToolSource::Catalog) {
+            crate::egui_app::unread_file::line(ui, "My tools", state.tool_list.mine.file.as_deref(), why);
         }
-        ui.separator();
-        ui.vertical(|ui| {
-            let mut shown: Vec<&ToolRow> = hits
-                .hits
-                .iter()
-                .filter_map(|i| hits.rows.get(*i))
-                .filter(|r| super::categories::passes(category, &r.tool))
-                .collect();
-            sort::apply(&mut shown, sort::current(ui.ctx()));
-            ui.weak(count_text(shown.len(), hits.rows.len()));
-            egui::ScrollArea::vertical()
-                .id_salt("tool_library_rows")
-                .auto_shrink([false, false])
-                .show(ui, |ui| rows(ui, state, source, &shown));
+    });
+    let top = ui.cursor().top() + Tokens::get().space_4;
+    let room = ui.available_rect_before_wrap();
+    let parts = library_view::split(ui, Rect::from_min_max(pos2(room.left(), top), pos2(room.right(), room.bottom().max(top))));
+    let Some((_, hits, view)) = shown(state) else { return };
+    drop_hidden(state, source, &view);
+    library_view::place(ui, "tools-list", parts.list, |ui| scope(ui, |ui| table(ui, state, source, &view, &parts)));
+    library_view::place(ui, "tools-count", parts.count, |ui| scope(ui, |ui| catalog_footer(ui, &view.count)));
+    library_view::place(ui, "tools-detail", parts.detail, |ui| {
+        scope(ui, |ui| {
+            let name = state.tool_library.as_ref().and_then(|v| v.shelf.of(source).selected.clone());
+            let row = name.and_then(|n| view.row(&n)).and_then(|(_, r)| hits.rows.get(r.index)).cloned();
+            super::tool_card::draw(ui, state, source, row.as_ref());
         });
     });
-}
-
-/// The document's tools, by name, in document order (the editor's rail).
-pub(super) fn document_tools(state: &State) -> Vec<(String, Tool)> {
-    state
-        .tool_names()
-        .into_iter()
-        .filter_map(|name| {
-            let tool = model::find_by_name(&state.world, &name).and_then(|e| model::tool_of(&state.world, &e))?;
-            Some((name, tool))
-        })
-        .collect()
-}
-
-/// The kit table's columns (#5960): the drawing and the mark keep their
-/// names for automation and show no head; the name, the type and the
-/// holder share the width left by the number columns. #7023: when the
-/// columns do not fit the width, the three sharing columns give up room
-/// (not under [`FLEX_FLOOR`]) so the mark column, with Add, stays in view.
-fn columns<'a>(ui: &Ui, heads: &'a [String; 11], source: ToolSource) -> Vec<Column<'a>> {
-    let fixed = |i: usize, head: &str| match i {
-        // A Catalog or library row draws no thumbnail: its drawing column
-        // takes no room, which keeps the mark column in view (#7023).
-        0 if source != ToolSource::Document => 0.0,
-        0 => super::thumbs::CELL.x,
-        10 => mark_width(ui),
-        _ => head_width(ui, head),
-    };
-    let wanted = |i: usize| match i {
-        2 => 120.0,
-        3 => 70.0,
-        _ => 60.0,
-    };
-    let flex_ix = [2_usize, 3, 7];
-    let fixed_sum: f32 = heads.iter().enumerate().filter(|(i, _)| !flex_ix.contains(i)).map(|(i, h)| fixed(i, h)).sum();
-    // The kit's gaps between the columns (8 pt each and 2 at the edges), and
-    // room for the table's frame margins, the scroll bar and a spare.
-    let t = solidcraft_theme::Tokens::get();
-    let gaps = t.space_8 * (heads.len() + 1) as f32 + t.space_4 * 2.0;
-    let room = ui.available_width() - fixed_sum - gaps - t.space_14 * 5.0;
-    // A head keeps its whole text, so the floor is the head's own width.
-    let floor = |i: usize| head_width(ui, heads.get(i).map_or("", String::as_str)).max(FLEX_FLOOR);
-    let mins = flex_mins(room, flex_ix.map(floor), flex_ix.map(wanted));
-    let mut slots = [0.0_f32; 11];
-    for (i, m) in flex_ix.into_iter().zip(mins) {
-        if let Some(slot) = slots.get_mut(i) {
-            *slot = m;
-        }
-    }
-    let flex_min = |i: usize| slots.get(i).copied().unwrap_or(0.0);
-    heads
-        .iter()
-        .enumerate()
-        .map(|(i, head)| match i {
-            0 => Column::new(DRAWING, 0.0).icon_only().min_content_width(fixed(i, head)),
-            2 => Column::new(head, 2.0).flex().min_content_width(flex_min(i)),
-            3 => Column::new(head, 1.0).flex().min_content_width(flex_min(i)),
-            7 => Column::new(head, 1.5).flex().min_content_width(flex_min(i)),
-            10 => Column::new(MARK, 0.0).icon_only().min_content_width(fixed(i, head)),
-            _ => Column::new(head, 0.0).min_content_width(fixed(i, head)),
-        })
-        .collect()
-}
-
-/// The minimum widths of the name, type and holder columns (#7023): each
-/// is its floor (the head's own width) and never less, and the room above
-/// the floors goes to the name first, then the type, then the holder, up to
-/// the width each column wants. A floor above its wish stays the floor.
-#[must_use]
-pub(crate) fn flex_mins(room: f32, floors: [f32; 3], wanted: [f32; 3]) -> [f32; 3] {
-    let mut extra = (room - floors.iter().sum::<f32>()).max(0.0);
-    let mut out = floors;
-    for (m, w) in out.iter_mut().zip(wanted) {
-        let give = extra.min((w - *m).max(0.0));
-        *m += give;
-        extra -= give;
-    }
-    out
-}
-
-/// The room of the mark column: the "in document" text in the kit's cell
-/// face (the Add button is narrower).
-fn mark_width(ui: &Ui) -> f32 {
-    let t = solidcraft_theme::Tokens::get();
-    let font = egui::FontId::proportional(t.font_label);
-    (ui.painter().layout_no_wrap(IN_DOCUMENT.to_owned(), font, t.form_ink).size().x + t.space_4).ceil()
-}
-
-/// The room a sorting head needs: its text in the kit's heading face and
-/// the kit's sort chevron beside it, so the head is not cut.
-fn head_width(ui: &Ui, head: &str) -> f32 {
-    let t = solidcraft_theme::Tokens::get();
-    let font = solidcraft_ui_kit::type_face::semibold(t.font_small);
-    let text = ui.painter().layout_no_wrap(head.to_owned(), font, t.form_dim).size().x;
-    (text + t.space_14 + t.space_4 * 2.0).ceil()
-}
-
-/// One cell's text in the kit's cell style.
-fn text(ui: &mut Ui, value: &str) -> egui::Response {
-    solidcraft_ui_kit::text(ui, value, Text::Cell)
-}
-
-/// The rows. A Document row's name opens the tool in this window's editor
-/// (#3893: view state; the Properties subject and the selection do not
-/// change). A Catalog row ends with the "in document" mark or Add (the
-/// `AddTool` command). No rows: the kit table says `NO_MATCH`.
-fn rows(ui: &mut Ui, state: &mut State, source: ToolSource, rows: &[&ToolRow]) {
-    let u = state.units();
-    let heads = heads(u);
-    let layout = columns(ui, &heads, source);
-    let mut picked = Picked::default();
-    // The kit table scrolls sideways; the list's area scrolls the rows.
-    table_custom(ui, TABLE, &layout, NO_MATCH, |ui, table| {
-        table.headers(ui, |ui, col| sort::header(ui, col, heads.get(col).map_or("", String::as_str)));
-        for r in rows {
-            let row = table.row(ui, &r.name, false, |row| cells(row, r, source, u, &mut picked));
-            // The row itself takes the keyboard on Tab (it is the kit's
-            // row button); a cell asks through `revealed`.
-            if std::mem::take(&mut picked.reveal) || row.gained_focus() {
-                table.reveal_row(row.rect);
-            }
-        }
-    });
-    if let Some(name) = picked.edit {
-        super::leave_prompt::open_tool(state, &name);
-    }
-    if let Some((name, tool)) = picked.add {
-        state.pending.push_back(CommandKind::AddCatalogTool { name, tool });
+    if refresh {
+        state.reload_component_library();
+        state.reload_my_tools();
     }
 }
 
-/// What a click in the rows asks for: open a tool, or add a catalog tool;
-/// and whether the row is to scroll into view.
-#[derive(Default)]
-struct Picked {
-    edit: Option<String>,
-    add: Option<(String, Tool)>,
-    reveal: bool,
-}
-
-fn cells(row: &mut TableRow<'_>, r: &ToolRow, source: ToolSource, u: Unit, picked: &mut Picked) {
-    let t = &r.tool;
-    row.cell(|ui| {
-        if source == ToolSource::Document {
-            super::thumbs::draw(ui, &r.name, t, r.holder.is_some());
-        }
-    });
-    row.cell(|ui| text(ui, &r.number.map_or_else(|| "-".to_owned(), |n| n.to_string())));
-    row.cell(|ui| {
-        if source == ToolSource::Document {
-            let name = revealed(ui, &mut picked.reveal, |ui| solidcraft_ui_kit::name_cell_with_hint(ui, &r.name, false, EDIT_HINT));
-            if name.clicked() {
-                picked.edit = Some(r.name.clone());
-            }
+/// The header row: the search, and on the Library page the sources, the
+/// check "Fits <setup>" and Refresh.
+fn header(ui: &mut Ui, state: &mut State, source: ToolSource, refresh: &mut bool) {
+    let setup = rows::target(state).words;
+    let Some(v) = state.tool_library.as_mut() else { return };
+    let mut fits = v.shelf.fits;
+    let mut by_machine = v.shelf.by_machine;
+    let mut browse = std::mem::take(&mut v.shelf.of_mut(source).browse);
+    browse.query = std::mem::take(&mut state.tool_search);
+    let library = source == ToolSource::Catalog;
+    if !library {
+        // Each machine of the job shows its tools at the start.
+        browse.open.get_or_insert_with(|| (0..64).collect());
+    }
+    let sources: &[&str] = if library { &SOURCES } else { &[] };
+    library_view::header(ui, HOST, SEARCH, sources, &mut browse, |ui| {
+        if library {
+            *refresh = icon_label_button(ui, "Refresh", "refresh", true, false).on_hover_text("Read the library again").clicked();
+            checkbox(ui, &format!("Fits {setup}"), &mut fits)
+                .on_hover_text("Show only the tools of a kind that can be used here. It compares the kind only, never a length or a reach");
         } else {
-            // The kind's glyph and the name share one cell (#661).
-            tool_icons::glyph(ui, tool_icons::catalog_row_icon(t));
-            revealed(ui, &mut picked.reveal, |ui| text(ui, &r.name));
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                checkbox(ui, GROUP, &mut by_machine).on_hover_text("Show the tools under the machine whose setups use them");
+            });
         }
     });
-    row.cell(|ui| text(ui, kind_name(t.kind)));
-    row.cell(|ui| text(ui, &compact(t.diameter, u)));
-    row.cell(|ui| text(ui, &compact(t.flute_len, u)));
-    row.cell(|ui| text(ui, &t.flutes.map_or_else(|| "-".to_owned(), |z| z.to_string())));
-    // #7024: a catalog tool states no holder; a document tool says which
-    // holder it has, or that it has none.
-    let held = r.holder.as_ref();
-    row.cell(|ui| match source {
-        ToolSource::Document => {
-            text(ui, &holder::cell(held, u)).on_hover_text(holder::cell_hint(held, t, u));
-        }
-        _ => {
-            text(ui, "-");
-        }
+    state.tool_search.clone_from(&browse.query);
+    if let Some(v) = state.tool_library.as_mut() {
+        v.shelf.of_mut(source).browse = browse;
+        v.shelf.fits = fits;
+        v.shelf.by_machine = by_machine;
+    }
+}
+
+/// A selection that no row shows is dropped, so no hidden tool stays the
+/// target of an action.
+fn drop_hidden(state: &mut State, source: ToolSource, view: &View) {
+    let query = !state.tool_search.trim().is_empty();
+    let Some(page) = state.tool_library.as_mut().map(|v| v.shelf.of_mut(source)) else { return };
+    let Some(name) = page.selected.clone() else { return };
+    let open = view.row(&name).is_some_and(|(slot, _)| {
+        // The search text is State's, so the page's own copy may be empty.
+        let one = view.groups.first().is_some_and(|g| g.label.is_empty());
+        one || if query { !page.browse.closed.contains(&slot) } else { page.browse.is_open(slot, view.first) }
     });
-    row.cell(|ui| match source {
-        ToolSource::Document => {
-            text(ui, &holder::gauge(held, u)).on_hover_text(holder::gauge_hint(held));
-        }
-        _ => {
-            text(ui, "-").on_hover_text("a catalog tool states no holder");
-        }
+    if !open {
+        page.selected = None;
+    }
+}
+
+fn table(ui: &mut Ui, state: &mut State, source: ToolSource, view: &View, parts: &library_view::Split) {
+    let u = state.units();
+    let (d_head, flute_head) = (format!("Ø {}", u.suffix()), format!("Flute {}", u.suffix()));
+    let (heads, shown) = columns(source, parts.wide, &d_head, &flute_head);
+    let empty = if source == ToolSource::Document && state.tool_search.trim().is_empty() { NO_TOOL } else { NO_MATCH };
+    let query = state.tool_search.clone();
+    let Some(page) = state.tool_library.as_mut().map(|v| v.shelf.of_mut(source)) else { return };
+    let index = |n: Option<&str>| n.and_then(|n| view.row(n)).map(|(_, r)| r.index);
+    let (selected, reveal) = (index(page.selected.as_deref()), index(page.reveal.take().as_deref()));
+    let mut order = page.browse.order;
+    // The search text lives in State; the shared list reads it from the page.
+    page.browse.query = query;
+    let browse = &mut page.browse;
+    let mut hit = Hit::default();
+    let marks = Marks { star: STAR, name: NAME, state: STATE };
+    let host = if source == ToolSource::Document { "tools-document" } else { "tools-library" };
+    library_view::table(ui, (host, parts.list), heads, &mut order, (!view.groups.is_empty(), empty), |ui, table| {
+        let groups = view.groups.iter().map(|g| ListGroup { slot: g.slot, label: &g.label, rows: g.rows.as_slice() });
+        hit = list::rows(ui, table, groups, (browse, view.first), (&shown, marks), (selected, reveal));
     });
-    row.cell(|ui| text(ui, &t.cutting.len().to_string()).on_hover_text("the cutting data rows: one for each workpiece material"));
-    row.cell(|ui| match source {
-        ToolSource::Catalog if r.in_document => {
-            text(ui, IN_DOCUMENT).on_hover_text("the document has a tool of this name");
+    page.browse.order = order;
+    if let Some(id) = hit.star.take() {
+        super::my_tools::toggle(state, &id);
+        return;
+    }
+    let row_at = |i: usize| view.groups.iter().flat_map(|g| &g.rows).find(|r| r.index == i);
+    if let Some(row) = hit.chose.or(hit.assign).and_then(row_at) {
+        page.selected = Some(row.pick.clone());
+        if let Some(v) = state.tool_library.as_mut() {
+            v.shelf.note = None;
         }
-        ToolSource::Catalog => {
-            let add = revealed(ui, &mut picked.reveal, |ui| solidcraft_ui_kit::button(ui, ADD, Button::Small))
-                .on_hover_text("put this catalog tool into the document (one undo step)");
-            if add.clicked() {
-                picked.add = Some((r.name.clone(), t.clone()));
+        if hit.assign.is_some() {
+            match source {
+                ToolSource::Document if state.tool_use().is_none() => open_row(state, &row.name),
+                _ => add(state),
             }
         }
-        _ => {}
-    });
+    }
+}
+
+/// The heads of a page and the columns that it shows.
+fn columns<'a>(source: ToolSource, wide: bool, d_head: &'a str, flute_head: &'a str) -> (Vec<Head<'a>>, Vec<usize>) {
+    let head = |number: usize, label: &'a str, column: Column<'a>| Head { number, label, column };
+    let fixed = |number: usize, label: &'a str, w: f32| head(number, label, Column::new(label, 0.0).min_content_width(w));
+    let t = || fixed(T, "T", 30.0);
+    let name = |w: f32| head(NAME, "Name", Column::new("Name", 2.0).flex().min_content_width(w));
+    let state = || fixed(STATE, "State", 74.0);
+    let (heads, shown): (Vec<Head<'a>>, Vec<usize>) = match (source, wide) {
+        (ToolSource::Document, true) => (
+            vec![t(), name(170.0), head(KIND, "Kind", Column::new("Kind", 1.0).flex().min_content_width(96.0)), fixed(DIAMETER, d_head, 58.0), fixed(USED, "Used by", 86.0), state()],
+            vec![T, NAME, KIND, DIAMETER, USED, STATE],
+        ),
+        (_, true) => (
+            vec![
+                fixed(STAR, "Fav", 40.0),
+                name(150.0),
+                fixed(DIAMETER, d_head, 58.0),
+                fixed(FLUTE, flute_head, 74.0),
+                fixed(FLUTES, "Fl.", 30.0),
+                fixed(MATERIAL, "Material", 66.0),
+                t(),
+                state(),
+            ],
+            vec![STAR, NAME, DIAMETER, FLUTE, FLUTES, MATERIAL, T, STATE],
+        ),
+        (_, false) => (vec![t(), name(130.0), fixed(DIAMETER, d_head, 58.0), state()], vec![T, NAME, DIAMETER, STATE]),
+    };
+    (heads, shown)
 }

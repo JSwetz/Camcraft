@@ -92,6 +92,7 @@ fn a_refusal_that_no_warning_made_has_no_findings_and_a_script_warning_no_data()
     let cps = format!("{LINEAR_CPS}function onClose() {{ message(\"{SCRIPT}\"); }}\n");
     let (world, _) = two_contours("carry-script", &cps);
     let refused = refusal::post_setup_unwritten(&world).expect_err("the script holds the post");
-    assert_eq!(refused.findings, [SCRIPT.into()]);
+    // #8341: marked as the reason marks it.
+    assert_eq!(refused.findings, [format!("[script message] {SCRIPT}").into()]);
     assert_eq!(finding_of(&refused.findings[0]), None, "a script's warning is its text");
 }

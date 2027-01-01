@@ -25,6 +25,7 @@ use crate::tools::Tool;
 
 pub use report::{ImportMode, ImportReport, NumberAssignment};
 mod components;
+pub(crate) use components::same_content;
 mod helpers;
 use helpers::{change_refusal, collect_replace_removals, put, put_body, put_cutter, report_has};
 mod numbers;

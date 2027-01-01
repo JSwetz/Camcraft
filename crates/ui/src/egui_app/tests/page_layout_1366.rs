@@ -2,7 +2,7 @@
 //! group captions and the 2D Pocket page's first section header in view
 //! at the SolidCraft type sizes. Coarse layout only: a text is painted,
 //! not elided, and inside its clip rect - no position, size or colour.
-//! Gate map: covers ui::egui_app::panes::ribbon_layout, ui::egui_app::painted,
+//! Gate map: covers ui::egui_app::panes::ribbon_strip, ui::egui_app::painted,
 //! ui::egui_app::op_page and ui::egui_app::feeds_page.
 //! Provenance: our own layout tests (#1953) and the PR 4 screenshots.
 
@@ -24,7 +24,7 @@ fn laptop() -> H {
 
 /// Each painted text of the last frame: its rect, its clip rect and
 /// whether egui elided it.
-fn texts(h: &H) -> Vec<(String, egui::Rect, egui::Rect, bool)> {
+pub(super) fn texts(h: &H) -> Vec<(String, egui::Rect, egui::Rect, bool)> {
     fn walk(
         shape: &egui::Shape,
         clip: egui::Rect,
@@ -71,25 +71,15 @@ fn assert_whole(h: &H, want: &str, what: &str) {
 #[test]
 fn layout_shell_ribbon_captions_at_1366() {
     let _g = snapshot_guard();
-    let mut h = laptop();
-    // #5500: the 2D tab's groups, their names whole under the buttons.
-    panes::select_tab(&mut h.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Mill2D));
-    h.run_steps(2);
-    for caption in ["Create", "Toolpath", "Inspect", "Output"] {
+    let h = laptop();
+    for caption in ["Setup", "2D", "Drill", "3D", "Probe", "Run"] {
         assert_whole(&h, caption, "ribbon at 1366x768");
     }
-    // The group label names its group: Create stands under the kinds.
+    // The group label names its group: 2D stands under the kinds.
     let face = h.get_by_role_and_label(Role::Button, "Face").rect();
-    let pocket = h.get_by_role_and_label(Role::Button, "Pocket").rect();
     let all = texts(&h);
-    let (_, cap, ..) = all
-        .iter()
-        .find(|(t, ..)| t == "Create")
-        .expect("Create painted");
-    assert!(
-        cap.top() >= face.bottom() - 1.0 && cap.center().x > face.left() && cap.center().x > pocket.left(),
-        "Create {cap:?} stands under the kinds from {face:?}"
-    );
+    let (_, cap, ..) = all.iter().find(|(t, ..)| t == "2D").expect("2D painted");
+    assert!(cap.top() >= face.bottom() - 1.0 && cap.center().x > face.left(), "2D {cap:?} stands under the kinds from {face:?}");
 }
 
 /// A new 2D Pocket on the seeded part carries the pocket-fit note under
@@ -99,11 +89,6 @@ fn layout_shell_ribbon_captions_at_1366() {
 fn layout_page_operation_pocket_at_1366() {
     let _g = snapshot_guard();
     let mut h = laptop();
-    panes::select_tab(
-        &mut h.state_mut().state,
-        crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Mill2D),
-    );
-    h.run_steps(2);
     h.get_by_role_and_label(Role::Button, "Pocket").click();
     h.run_steps(4);
     let all = texts(&h);
@@ -111,7 +96,7 @@ fn layout_page_operation_pocket_at_1366() {
         all.iter().any(|(t, ..)| t.contains("has no position inside the pocket")),
         "the fixture shows the pocket-fit note"
     );
-    for anchor in ["SELECTION", "BOUNDARY"] {
+    for anchor in ["Click selects:", "BOUNDARY"] {
         assert_whole(&h, anchor, "2D Pocket page at 1366x768");
     }
 }
@@ -132,7 +117,7 @@ fn layout_page_feeds_suggestion_at_1366() {
     let steel = Some(camcraft_app::tools::WorkMaterial::MildSteel);
     h.state_mut().state.pending.push_back(crate::state::CommandKind::SetWorkMaterial(steel));
     h.run_steps(3);
-    h.get_by_label("Tool and cutting data").click();
+    h.get_by_label("Tool group").click();
     // A wrapped read-out grows its row on the next frame.
     h.run_steps(4);
     let all = texts(&h);

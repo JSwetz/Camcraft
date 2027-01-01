@@ -1,11 +1,11 @@
 //! The stock check of `camcraft-sim check` (#2586): the program cuts a
 //! stock box move by move, and before each move is cut it is judged
-//! against the material that is left: a rapid through material, and
-//! the holder law (the shank and holder
-//! bands over the flute must not meet material). A drill is cut with its point cone, and a
-//! rapid that goes straight up reads it with that cone too (`cutter`). A section cut at an A
-//! index (#5120) is cut and judged in the part frame, with the disc and the
-//! bands square to its tool axis (`posed`).
+//! against the material that is left: a rapid through material, and the holder law (the
+//! shank and holder bands over the flute must not meet material). A drill is cut with its
+//! point cone, and a rapid that goes straight up reads it with that cone too (`cutter`). A
+//! section cut at an A index (#5120) is cut and judged in the part frame, with the disc and
+//! the bands square to its tool axis (`posed`). A tool that is no cylinder (`form`, #9577) cuts
+//! nothing here: its feeds are named as not judged, and all their material stays.
 //! Provenance: height-field and distance-field stock removal is general
 //! CAM verification practice from published literature (the `stock_sim`
 //! module states its sources); the band stack over the flute is the
@@ -19,12 +19,14 @@ use camcraft_sim::geometry::Point3;
 use camcraft_sim::stock_sim::{auto_cell, Stock, FIELD_BAND};
 
 use super::args::ToolSpec;
-use super::cutter::{bands, cut, point_in_material, straight_up, Cutter};
+use super::cutter::{bands, cut, point_in_material, straight_up, uncut_feeds, Cutter};
+use super::{entry::Entry, entry_feed::Feed};
 use super::frames::{shifted, span};
 use super::job::{round_stock, Shapes};
 use super::posed::{ring_disc, Column};
 use super::program::Program;
 use super::report::{Frame, Position, Report};
+use super::samples::{samples, MAX_SAMPLES};
 use super::stopped::Cut;
 
 const CHECK: &str = "stock";
@@ -35,37 +37,12 @@ const SPINDLE: &str = "spindle";
 fn spindle_gap(report: &mut Report, why: &str) {
     report.not_judged(SPINDLE, &format!("{why}: the spindle state is not judged"));
 }
-/// The most sample points along one move.
-const MAX_SAMPLES: usize = 20_000;
 /// Stock-distance reads allowed in one pass over a move, across both probes.
 const MAX_DISC_READS: usize = 2_000_000;
 
-/// The sample points of the tool tip along `mv`, about `step` apart,
-/// the two ends exact. `false`: the limit is reached, and the points
-/// stop before the end of the move or are more than `step` apart.
-pub fn samples(mv: &Move, step: f64) -> (Vec<Point3>, bool) {
-    let mut out = vec![mv.from];
-    let mut whole = true;
-    let mut segments = mv.segments3(step * 0.25).into_iter().peekable();
-    while let Some((a, b)) = segments.next() {
-        let len = ((b.x - a.x).powi(2) + (b.y - a.y).powi(2) + (b.z - a.z).powi(2)).sqrt();
-        let need = (len / step).ceil();
-        whole &= need <= MAX_SAMPLES as f64;
-        let n = need.clamp(1.0, MAX_SAMPLES as f64) as usize;
-        for k in 1..=n {
-            let f = k as f64 / n as f64;
-            out.push(Point3::new(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f));
-        }
-        if out.len() > MAX_SAMPLES && segments.peek().is_some() {
-            return (out, false);
-        }
-    }
-    (out, whole)
-}
-
 /// Whether the disc of radius `r` about `(x, y)` at height `z` holds
 /// material deeper than `thr`: the ring disc in the X-Y plane.
-fn disc_in_material(stock: &Stock, p: Point3, r: f64, thr: f64, reads: &mut usize) -> Result<bool, ()> {
+pub(super) fn disc_in_material(stock: &Stock, p: Point3, r: f64, thr: f64, reads: &mut usize) -> Result<bool, ()> {
     ring_disc(stock, p, ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), r, thr, reads)
 }
 
@@ -160,8 +137,8 @@ impl Probe {
     }
 }
 
-/// Judge and cut each section in order. `tools` is the T map; `shapes` is what a sim job
-/// states beyond it (#2588): a round stock, bull corners and holder segments.
+/// Judge and cut each section in order. `tools` is the T map, with the end of each cutter;
+/// `shapes` is what a sim job states beyond it (#2588): a round stock and holder segments.
 pub fn check(
     program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolSpec>, cell: Option<f64>, shapes: &Shapes,
     report: &mut Report,
@@ -200,8 +177,19 @@ pub fn check(
     // Whether a move with a tool axis (#5120) has been cut: then material can stand past air
     // on any column, and each probe reads its whole column.
     let mut posed_cut = false;
+    // Whether a `form` tool feeds (#9577): the check then gives no PASS.
+    let mut uncut = false;
+    let mut entry = Entry::default();
     for s in &program.sections {
-        let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
+        // #7967: also the moves that this check skips, and the sections that it leaves out.
+        s.lines.iter().zip(&s.blind).filter(|(_, blind)| **blind).for_each(|(line, _)| entry.blind(*line));
+        let Some((first, last)) = span(&s.lines, &s.skip) else {
+            if !s.moves.is_empty() {
+                entry.unread();
+            }
+            continue;
+        };
+        entry.arrive((first, last));
         let Some(shift) = base.and_then(|b| super::frames::shift(b, (s.offset, s.origin))) else {
             let why = format!("lines {first}-{last} (G{}): the machine positions of this work offset and the stock's are not both given (--wcs)", 53 + s.offset);
             report.not_judged(CHECK, &why);
@@ -242,7 +230,7 @@ pub fn check(
         let watch = s.spindle_dir == SpindleDir::Off && !tool.probe;
         let t_no = s.tool.unwrap_or_default();
         let r = 0.5 * tool.diameter;
-        let shape = Cutter { r, ball: tool.ball, corner: shapes.corner.get(&t_no).copied(), point: shapes.point.get(&t_no).copied() };
+        let shape = Cutter::of(&tool);
         // The segments of a job's holder stand in place of the one holder band.
         let stack = bands(&tool).map(|mut stack| {
             if let Some(segments) = shapes.holder.get(&t_no) {
@@ -255,8 +243,10 @@ pub fn check(
             holder_unstated.push(t_no);
         }
         let mut pending: Vec<Move> = Vec::new();
-        for ((mv, line), skip) in s.moves.iter().zip(&s.lines).zip(&s.skip) {
+        entry.section(t_no, &tool, s.offset, s.origin, s.index_a);
+        for (((mv, line), skip), blind) in s.moves.iter().zip(&s.lines).zip(&s.skip).zip(&s.blind) {
             if *skip {
+                entry.unread();
                 continue;
             }
             let mv = shifted(mv, shift);
@@ -277,7 +267,7 @@ pub fn check(
             let mode = match (mv.kind == MoveKind::Rapid, watch) {
                 (true, _) => ProbeMode::Rapid { point: shape.point.filter(|_| straight_up(&mv)) },
                 (false, true) => ProbeMode::WatchedFeed {
-                    core: if tool.ball || shape.point.is_some() { 0.0 } else { r - shape.corner.unwrap_or(0.0) },
+                    core: if tool.ball || tool.form || shape.point.is_some() { 0.0 } else { r - shape.corner.unwrap_or(0.0) },
                 },
                 (false, false) => ProbeMode::Other,
             };
@@ -293,6 +283,12 @@ pub fn check(
                     return spindle_gap(report, &why);
                 }
                 hit = probe(&stock);
+            }
+            // #7967: the entry check reads the move on the stock before it is cut (`entry_feed`).
+            let posed = mv.axis.is_some() || posed_cut;
+            let feed = Feed { mv: &mv, pts: (&pts, whole), line: *line, blind: *blind, posed, t_no, tool: &tool, shape, z: [z0, z1], cell };
+            if let Err(e) = entry.visit(&feed, &mut stock, &mut pending, report) {
+                return report.not_judged(CHECK, &format!("line {line}: the stock engine refuses a move: {e}; later moves are not judged"));
             }
             if mv.kind == MoveKind::Rapid {
                 rapids += 1;
@@ -349,9 +345,12 @@ pub fn check(
                 }
             }
             posed_cut |= mv.axis.is_some();
-            pending.push(mv);
+            if !tool.form {
+                pending.push(mv);
+            }
             judged += 1;
         }
+        uncut |= tool.form && uncut_feeds(s, t_no, CHECK, report);
         if let Err(e) = cut(&mut stock, &mut pending, shape) {
             let why = format!("lines {first}-{last}: the stock engine refuses a move: {e}; later moves are not judged");
             report.not_judged(CHECK, &why);
@@ -366,7 +365,7 @@ pub fn check(
         }
         return;
     }
-    if found == 0 && stock_part.is_none() {
+    if found == 0 && stock_part.is_none() && !uncut {
         report.pass(CHECK, &format!("{judged} moves cut, {rapids} rapids clear of material (cell {cell:.4} mm)"));
     }
     if spindle_found == 0 && !spindle_open {
@@ -379,4 +378,5 @@ pub fn check(
     if holder_found == 0 && judged > 0 && holder_unstated.is_empty() && holder_part.is_none() {
         report.pass(HOLDER, "no shank or holder band meets material");
     }
+    entry.close(cell, report);
 }

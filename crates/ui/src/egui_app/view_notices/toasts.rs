@@ -5,7 +5,9 @@
 //! and no lifetime for a refusal, and no lifetime for a warning, until it
 //! is closed or replaced; else [`STATUS_SECONDS`] with the kit's countdown
 //! ring, paused while the pointer is on it), and an available update
-//! (Release notes, closed for this session by its close). While an import
+//! (Release notes, closed for this session by its close). Above the status,
+//! the last anchored origin a command carried (#8281), until its close.
+//! While an import
 //! runs, its progress row says what an ordinary status would, and the
 //! standing post refusal's own status is told by its toast. A status
 //! longer than [`STATUS_CHARS`] is cut, with the whole text on hover and in
@@ -30,6 +32,8 @@ pub(crate) const STATUS_CHARS: usize = 240;
 pub(crate) const DETAILS: &str = "Details";
 /// The update toast's button.
 pub(crate) const RELEASE_NOTES: &str = "Release notes";
+/// The origin notice's close, where the kit publishes it.
+pub(crate) const ORIGIN_CLOSE: &str = "toast:origin:close";
 
 /// The status toast's view state, kept in egui's memory: the text it
 /// shows, whether that is a refusal, its lifetime and whether it was
@@ -59,6 +63,8 @@ pub(super) fn paint(ui: &Ui, free: Rect, state: &mut State) -> Vec<Rect> {
     let mut rects = Vec::new();
     let mut free = free;
     let shown = refusal(ui, free, state);
+    stack(shown, &mut rects, &mut free);
+    let shown = origin(ui, free, state);
     stack(shown, &mut rects, &mut free);
     let shown = status(ui, free, state);
     stack(shown, &mut rects, &mut free);
@@ -131,6 +137,28 @@ fn status(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
         st.closed = true;
     }
     ui.ctx().data_mut(|d| d.insert_temp(id, st));
+    shown
+}
+
+/// #8281: the last anchored origin a command carried, from and to, on its
+/// own: no lifetime, until its close is clicked or a later move replaces it
+/// (the status line's note goes at the next write of the status).
+fn origin(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
+    let text = state.origin_notice.text();
+    if text.is_empty() {
+        return None;
+    }
+    let id = Id::unique("view-notices-origin-closed");
+    let serial = state.origin_notice.serial();
+    if ui.ctx().data(|d| d.get_temp::<u64>(id)) == Some(serial) {
+        return None;
+    }
+    let extras = Extras { close: Some(ORIGIN_CLOSE), ..Extras::default() };
+    let shown = toast::show(ui, free, Place::Corner, text.to_owned(), Lead::Dot(false), &[], extras);
+    announce(ui, shown.as_ref(), text, "origin");
+    if shown.as_ref().is_some_and(|s| s.closed) {
+        ui.ctx().data_mut(|d| d.insert_temp(id, serial));
+    }
     shown
 }
 

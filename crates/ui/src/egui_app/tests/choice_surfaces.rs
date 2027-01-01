@@ -49,13 +49,11 @@ fn a_stock_shape_that_matches_no_option_shows_none_chosen_and_is_kept() {
     assert_eq!(h.state().state.stock_ui.shape, 9, "a draw never writes the first option");
 }
 
-/// #7696: the document's unit is not a stock setting. The Stock page has no
-/// Units line; the Post page keeps the one choice ("Program units").
+/// D38 (owner, 21 Dec): the Stock group has no unit control; the unit is a
+/// preference of new projects (Settings), and a project keeps its own.
 #[test]
-fn the_stock_page_has_no_units_line() {
+fn the_stock_page_has_no_unit_control() {
     let h = stock_page();
-    assert!(h.query_by_label("Units").is_none(), "no Units label on the Stock page");
-    assert!(h.query_by_role_and_label(Role::Button, "Inches").is_none(), "no unit segment on the Stock page");
-    assert!(h.query_by_role_and_label(Role::Button, "Millimeters").is_none());
-    assert!(h.query_by_role_and_label(Role::Button, "Box").is_some(), "the shape choice is still there");
+    assert!(h.query_by_label("Units").is_none(), "no Units row on the stock page");
+    assert!(h.query_by_label("Millimeters").is_none() && h.query_by_label("Inches").is_none());
 }

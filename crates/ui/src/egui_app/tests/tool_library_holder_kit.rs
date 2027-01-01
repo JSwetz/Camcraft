@@ -30,7 +30,7 @@ fn open_shrink20(name: &str) -> H {
     holder_shop(&mut h);
     open_holders(&mut h);
     set_filter(&mut h, "shrink 20");
-    click_window_button(&mut h, "Shrink 20");
+    super::tool_library_holders_ui::edit_holder(&mut h, "Shrink 20");
     assert!(shows(&h, holder_form::TAPER) && shows(&h, holder_form::CLAMP), "the rows keep their labels");
     h
 }

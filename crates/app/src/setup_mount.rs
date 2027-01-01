@@ -60,6 +60,21 @@ pub fn machine_of(world: &World, declared: Option<&str>) -> (String, Option<Mach
     }
 }
 
+/// Borrow the machine a declared setup context mounts without cloning
+/// the document singleton on the common path.
+pub fn with_machine_of<R>(
+    world: &World,
+    declared: Option<&str>,
+    mut f: impl FnMut(Option<&Machine>) -> R,
+) -> R {
+    if let Some(own) = own_machine(world, declared) {
+        return f(own.machine.as_ref());
+    }
+    world
+        .try_get::<&MachineDef>(|d| f(d.machine.as_ref()))
+        .unwrap_or_else(|| f(None))
+}
+
 /// The post a declared setup context runs: its own, else the document's.
 #[must_use]
 pub fn post_of(world: &World, declared: Option<&str>) -> PostRef {
@@ -78,6 +93,19 @@ pub fn kind_of_setup(world: &World, declared: Option<&str>) -> crate::machine::K
     world
         .try_get::<&MachineDef>(|d| crate::machine::kind(d.machine.as_ref()))
         .unwrap_or(crate::machine::Kind::Mill)
+}
+
+/// Whether the machine of a declared setup context states a rotary axis:
+/// only then can it turn the part or lean the tool, which the multi-axis
+/// kinds need. No machine states none. Reads the singleton without a clone,
+/// as [`kind_of_setup`] does; the ribbon asks on each frame.
+#[must_use]
+pub fn has_rotary(world: &World, declared: Option<&str>) -> bool {
+    let turns = |m: Option<&Machine>| m.is_some_and(|m| m.axes.iter().any(|a| a.rotary));
+    if let Some(own) = own_machine(world, declared) {
+        return turns(own.machine.as_ref());
+    }
+    world.try_get::<&MachineDef>(|d| turns(d.machine.as_ref())).unwrap_or(false)
 }
 
 /// The setup's own machine, `None` when it follows the document.

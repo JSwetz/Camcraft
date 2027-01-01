@@ -14,7 +14,7 @@ use crate::state::State;
 
 use super::super::layout::{consequence, hint};
 use super::super::op_tabs::SEC_PASSES;
-use super::super::pick_button::pick_button;
+use super::super::pick_button::collect_button;
 
 /// Draw the row on the Passes tab of a sheet profile with tabs on; other
 /// tabs and kinds draw nothing and disarm the pick.
@@ -31,7 +31,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, tab: usize) {
     let armed = state.op_ui.picks.sheet_tabs;
     let label = if armed { STOP_PICKING_TABS } else { PICK_TABS };
     let help = "click an automatic tab in the viewport to suppress it, or the profile's edge to place a manual tab there - one undo step each";
-    if pick_button(ui, armed, label).on_hover_text(help).clicked() {
+    if collect_button(ui, crate::pick_collectors::Collector::SheetTabs, armed, label).on_hover_text(help).clicked() {
         crate::sheet_tab_pick::toggle(state);
     }
     if armed {

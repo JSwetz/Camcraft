@@ -14,6 +14,10 @@ use camcraft_app::verify::Warning;
 #[path = "refusal_findings.rs"]
 mod refusal_findings;
 
+/// #5859 I3 and I4: what the window reads and what the clients get.
+#[path = "refusal_union.rs"]
+mod refusal_union;
+
 /// An operation name with the join separator and the count words of the
 /// refusal text in it.
 const HOSTILE: &str = "Contour; 2 warning(s): Plain";
@@ -120,5 +124,30 @@ fn a_script_warning_has_no_data_and_still_holds_the_post_at_each_entry_point() {
     let dir = tempfile::tempdir().expect("temp dir");
     let refused = posting::post_per_op(&world, dir.path(), "prog").expect_err("the script holds the post");
     assert_eq!(refused, format!("post blocked - {HOSTILE}: {one}"));
+    assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 0, "a refused post writes nothing");
+}
+
+/// #5859 I4: the refusal itself carries the findings at each writer, in
+/// verify's shape, with the hostile operation name whole in `op`.
+#[test]
+fn a_refusal_carries_each_finding_through_each_writer() {
+    let (world, cps) = two_contours("refusal", LINEAR_CPS);
+    hold(&world, HOSTILE, &[Warning::RapidInPart { at: 5 }]);
+    hold(&world, PLAIN, &[Warning::RapidInPart { at: 5 }]);
+    let of = |op: &str| {
+        let text = format!("{op}: {}", Warning::RapidInPart { at: 5 });
+        serde_json::json!({ "op": op, "move": 5, "kind": "rapid_in_part", "message": text, "blocks_post": true })
+    };
+    let post = posting::document_post_of(&world);
+    let dir = tempfile::tempdir().expect("temp dir");
+    let nc = dir.path().join("prog.nc");
+    for explicit in [None, Some((&post, cps.as_str()))] {
+        let refused = posting::refusal::post_mounts_through(&world, &nc, explicit, None).expect_err("held");
+        assert_eq!(refused.to_json(&world), [of(HOSTILE), of(PLAIN)]);
+        assert_eq!(refused.reason, posting::post_setup(&world, &nc).expect_err("held"), "the same words");
+        let refused = posting::refusal::post_per_op_through(&world, dir.path(), "prog", explicit, None).expect_err("held");
+        assert_eq!(refused.to_json(&world), [of(HOSTILE)], "the first file that is held");
+        assert_eq!(refused.reason, posting::post_per_op(&world, dir.path(), "prog").expect_err("held"));
+    }
     assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 0, "a refused post writes nothing");
 }

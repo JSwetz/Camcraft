@@ -2,7 +2,7 @@
 //! Gate map (M4.4): covers app::machine, app::posting, app::project.
 
 use camcraft_app::{
-    commands::{History, LoadMachine},
+    commands::{CommandError, CreateSetup, History, LoadMachine, SetSetupMachine},
     machine::{
         self,
         library::{MachineEntry, MachineSource},
@@ -189,4 +189,83 @@ fn a_face_wider_than_the_picomax_x_stroke_is_refused_naming_the_op_and_the_strok
         c.problems.iter().any(|p| p.starts_with("Face1:") && p.contains("in X") && p.contains("the stroke is -500.000..500.000")),
         "{:?}", c.problems
     );
+}
+
+/// The Picomax with its highest spindle speed written as a text (#9770).
+fn picomax_with_a_text_speed() -> String {
+    let mut file: Value = serde_json::from_str(PICOMAX).unwrap();
+    file["kinematics"]["default"]["parts"][1]["parts"][0]["spindle"]["max_speed"] = json!("4500");
+    file.to_string()
+}
+
+fn refusal<C>(made: Result<C, CommandError>) -> String {
+    match made {
+        Err(CommandError::Invalid(why)) => why,
+        Err(other) => panic!("expected an Invalid refusal, got {other:?}"),
+        Ok(_) => panic!("the file mounted with its limit dropped"),
+    }
+}
+
+/// #9770: a file loaded by its path is judged as the machine list judges it.
+#[test]
+fn a_spindle_limit_that_is_a_text_refuses_the_file_by_path_and_by_field() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("text-speed.mch");
+    std::fs::write(&path, picomax_with_a_text_speed()).unwrap();
+    let world = new_world();
+    History::default().execute(&world, CreateSetup::new(&world, Some("Setup1"), None).unwrap());
+    let before = machine::of(&world);
+    for why in [
+        refusal(LoadMachine::from_file(&world, &path)),
+        refusal(SetSetupMachine::from_file(&world, "Setup1", &path)),
+    ] {
+        assert!(why.contains("text-speed.mch"), "names the file: {why}");
+        assert!(why.contains("spindle max_speed: \"4500\" must be a number above 0"), "names the value: {why}");
+    }
+    assert_eq!(machine::of(&world), before, "nothing mounted");
+}
+
+/// #9770: the check that a path load now runs refuses no shipped machine.
+#[test]
+fn each_shipped_machine_loads_by_its_path() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines");
+    for (name, file) in camcraft_app::posting::MACHINES {
+        let path = folder.join(file.0);
+        let world = new_world();
+        let mount = LoadMachine::from_file(&world, &path).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        History::default().execute(&world, mount);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let (at, mounted) = machine::of(&world);
+        assert_eq!(at, path.display().to_string());
+        assert_eq!(mounted, Some(machine::parse_mch(&text).unwrap()), "{name}");
+    }
+}
+
+/// #9770: a project saved while the limit was dropped still opens, and the
+/// open says which machine has no highest spindle speed.
+#[test]
+fn a_project_whose_machine_lost_its_spindle_limit_opens_and_names_the_machine() {
+    let lost = machine::parse_mch(&picomax_with_a_text_speed()).unwrap();
+    assert_eq!(lost.spindle_max, None, "the forgiving reader drops the text");
+    let good = machine::parse_mch(PICOMAX).unwrap();
+    let open = |document: &machine::Machine, own: &machine::Machine| {
+        let world = new_world();
+        let mut history = History::default();
+        history.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).unwrap());
+        history.execute(&world, LoadMachine::new(&world, "doc.mch".into(), Some(document.clone())).unwrap());
+        let own = Some(("own.mch".to_owned(), Some(own.clone())));
+        history.execute(&world, SetSetupMachine::new(&world, "Setup1", own).unwrap());
+        let saved = serde_json::to_string(&project::collect(&world)).unwrap();
+        let reopened = new_world();
+        let notes = project::open_noted(&reopened, &saved).expect("the project opens");
+        assert_eq!(machine::document_of(&reopened).1.as_ref(), Some(document));
+        notes.into_iter().filter(|n| n.contains("no highest spindle speed")).collect::<Vec<_>>()
+    };
+    let notes = open(&lost, &good);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].contains("the document") && notes[0].contains(&lost.model), "{notes:?}");
+    let notes = open(&good, &lost);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].contains("setup 'Setup1'"), "{notes:?}");
+    assert_eq!(open(&good, &good), Vec::<String>::new(), "a stated limit gives no note");
 }

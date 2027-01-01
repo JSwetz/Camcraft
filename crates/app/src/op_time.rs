@@ -14,8 +14,14 @@
 use flecs_ecs::prelude::{Entity, World};
 use serde_json::{json, Value};
 
+use crate::machine::Machine;
 use crate::model;
 use crate::operation::{self, OpStatus};
+
+/// Note emitted when a cutting move turns a rotary axis whose rate is
+/// not stated in the machine file (#9099).
+pub const ROTARY_RATE_MISSING_NOTE: &str =
+    "Rotary axis rate is not stated in the machine file; rotary turn time is not counted.";
 
 /// One operation's estimate: travel in mm, time in seconds.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -30,6 +36,9 @@ pub struct OpTime {
     pub rapid_s: f64,
     /// The drill-cycle dwells, seconds: a part of `cut_s` (#7222).
     pub dwell_s: f64,
+    /// True when at least one cutting move turns a rotary axis whose rate
+    /// is not stated in the machine file (#9099).
+    pub rotary_rate_missing: bool,
 }
 
 impl OpTime {
@@ -46,21 +55,26 @@ impl OpTime {
 /// per-frame caller walks each path's moves once, not once a frame.
 #[must_use]
 pub fn cached(world: &World, e: &Entity) -> Option<OpTime> {
-    model::with_toolpath(world, e, |tp| crate::op_time_memo::of(tp, tally))
+    let setup = model::operation_of(world, e).and_then(|op| op.setup);
+    crate::setup_mount::with_machine_of(world, setup.as_deref(), |machine| {
+        let digest = crate::tool_list::rotary::machine_rotary_digest(machine);
+        model::with_toolpath(world, e, |tp| crate::op_time_memo::of(tp, digest, |tp| tally(tp, machine)))
+    })
 }
 
 /// The walk itself: every move and cycle of one path.
-fn tally(tp: &crate::schema::Toolpath) -> OpTime {
-    let (cut_mm, rapid_mm, cut_s, rapid_s) = crate::tool_list::tally(&tp.path.moves, &tp.path.cycles);
+fn tally(tp: &crate::schema::Toolpath, machine: Option<&Machine>) -> OpTime {
+    let t = crate::tool_list::tally_with_machine(&tp.path.moves, &tp.path.cycles, machine);
     // #7222: the dwells `tally` adds into `cut_s`, by its own filter
     // (a fold from +0.0: an empty f64 `sum` is -0.0).
     let dwell_s = tp.path.cycles.iter().map(|c| c.dwell).filter(|d| d.is_finite() && *d > 0.0).fold(0.0, |a, d| a + d);
     OpTime {
-        cut_mm: finite(cut_mm),
-        rapid_mm: finite(rapid_mm),
-        cut_s: finite(cut_s),
-        rapid_s: finite(rapid_s),
+        cut_mm: finite(t.cut_mm),
+        rapid_mm: finite(t.rapid_mm),
+        cut_s: finite(t.cut_s),
+        rapid_s: finite(t.rapid_s),
         dwell_s: finite(dwell_s),
+        rotary_rate_missing: t.rotary_rate_missing,
     }
 }
 
@@ -99,6 +113,9 @@ pub(crate) fn with_json(mut v: Value, world: &World, e: &Entity) -> Value {
         v["est_dwell_s"] = json!(t.dwell_s);
         v["est_feed_mm"] = json!(t.cut_mm);
         v["est_rapid_mm"] = json!(t.rapid_mm);
+        if t.rotary_rate_missing {
+            v["est_note"] = json!(ROTARY_RATE_MISSING_NOTE);
+        }
     }
     v
 }

@@ -17,7 +17,7 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 /// The unit word of a DXF unit: `mm`, `in`, else its lower-case name.
-fn unit_word(unit: drawing::Unit) -> String {
+pub(crate) fn unit_word(unit: drawing::Unit) -> String {
     match unit {
         drawing::Unit::Millimeters => "mm".into(),
         drawing::Unit::Inches => "in".into(),

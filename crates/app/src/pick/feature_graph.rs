@@ -258,8 +258,8 @@ fn is_feature_edge(f: &Features, tris: &[Triangle], part: Option<&SourcePartitio
 
 /// The indexes into `features.edges` that are feature edges, ascending:
 /// [`FeatureGraph::edges`] for features the caller built from `tris`
-/// itself. The re-import follow (#4215) builds its own features, never
-/// from the digest caches, whose facet order can be another mesh's.
+/// itself, as the re-import follow (#4215) does: the facets of `features`
+/// must stand in the order of `tris`.
 #[must_use]
 pub fn feature_edges_of(features: &Features, tris: &[Triangle]) -> Vec<u32> {
     feature_edges_in(features, tris, None)

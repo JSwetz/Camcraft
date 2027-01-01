@@ -101,23 +101,38 @@ fn the_rest_beyond_the_allowance_is_read_inside_the_scope_only() {
 /// not held. A body that ends lower keeps it as rest, as at 0.
 #[test]
 fn a_strip_beyond_the_real_balls_reach_is_named_and_a_reachable_one_is_held() {
+    assert_eq!(under_roof(30.0, 0.0), (false, true), "beyond the real ball's reach: named, not held");
+    assert_eq!(under_roof(24.0, 0.0), (true, false), "the body fits under the roof: held as rest");
+}
+
+/// The reach is an upright ball's: a pass that leans by one degree reads
+/// none, so the same strip under the same long body stays held as rest.
+#[test]
+fn a_leaning_pass_with_an_allowance_reads_no_upright_reach() {
+    assert_eq!(under_roof(30.0, 1.0), (true, false), "a leaning pass is not judged by the upright reach");
+}
+
+/// Whether the two passes under the roof (20 over the strip) hold the post,
+/// and whether the strip reads beyond reach, for a body of length `body`
+/// with the tool axis leaning `lean` degrees towards +Y. The real ball
+/// (radius 3) reads the strip beyond a body longer than 26; the ball grown
+/// to 6 only past 32.
+fn under_roof(body: f64, lean: f64) -> (bool, bool) {
     let p = Point3::new;
     let mut part = crate::geometry::cube(p(-10.0, -40.0, -1.0), p(10.0, 0.0, 0.0)).facets.to_vec();
     part.extend(crate::geometry::cube(p(-10.0, -23.25, 20.0), p(10.0, -16.75, 21.0)).facets.iter().copied());
-    let pass = |y: f64| Move::new(MoveKind::Feed, p(-10.0, y, 3.0), p(10.0, y, 3.0), Some(500.0));
-    let path = Toolpath::new(vec![pass(-23.25), pass(-16.75)]);
-    // The roof stands 20 over the strip. The real ball (radius 3) reads it
-    // beyond a body longer than 26; the ball grown to 6 only past 32.
-    let read = |body: f64| {
-        let tool = ToolGeom { flute_len: 10.0, shank_len: body - 10.0, holder_radius: 1.0, ..BALL };
-        let ball = Cutter { corner_r: 3.0, ..Cutter::flat(&tool) };
-        let cx = VerifyContext { model: Some(&part), tool: &tool, cutter: Some(ball), mode: Mode::Envelope, finish_tol: Some(1.1), gouge_tol: 0.01, z_tol: 1e-6, ball_leave: 3.0, ..Default::default() };
-        let mut w = Vec::new();
-        finish_envelope(&path, &cx, 0.01, &mut w);
-        (w.iter().any(Warning::blocks_post), w.iter().any(|x| matches!(x, Warning::BeyondReach { mm, .. } if *mm > 1.1)))
+    let (s, c) = lean.to_radians().sin_cos();
+    let pass = |y: f64| {
+        let m = Move::new(MoveKind::Feed, p(-10.0, y, 3.0), p(10.0, y, 3.0), Some(500.0));
+        if lean == 0.0 { m } else { m.with_axis([0.0, s, c]) }
     };
-    assert_eq!(read(30.0), (false, true), "beyond the real ball's reach: named, not held");
-    assert_eq!(read(24.0), (true, false), "the body fits under the roof: held as rest");
+    let path = Toolpath::new(vec![pass(-23.25), pass(-16.75)]);
+    let tool = ToolGeom { flute_len: 10.0, shank_len: body - 10.0, holder_radius: 1.0, ..BALL };
+    let ball = Cutter { corner_r: 3.0, ..Cutter::flat(&tool) };
+    let cx = VerifyContext { model: Some(&part), tool: &tool, cutter: Some(ball), mode: Mode::Envelope, finish_tol: Some(1.1), gouge_tol: 0.01, z_tol: 1e-6, ball_leave: 3.0, ..Default::default() };
+    let mut w = Vec::new();
+    finish_envelope(&path, &cx, 0.01, &mut w);
+    (w.iter().any(Warning::blocks_post), w.iter().any(|x| matches!(x, Warning::BeyondReach { mm, .. } if *mm > 1.1)))
 }
 
 /// The rotary law beside this one is untouched by the upright reach: the

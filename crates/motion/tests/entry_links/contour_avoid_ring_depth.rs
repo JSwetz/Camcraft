@@ -297,6 +297,22 @@ fn a_stepped_item_stays_within_the_stepdown() {
     }
 }
 
+/// #8472: a level with tabs is cut in pieces between two tabs, and an item
+/// trims those pieces. A piece that runs over standing stock steps down too.
+#[test]
+fn a_tabbed_ring_beside_the_item_stays_within_the_stepdown() {
+    for item in [avoid_box(), avoid_tall(), avoid_triangle()] {
+        for pass in [Link::KeepDown, Link::Retract] {
+            for entry in ENTRIES {
+                let mut p = ContourParams { tab_count: 3, tab_width: 4.0, tab_height: 6.0, ..params(entry, LEAD) };
+                p.links.pass = pass;
+                let t = contour_avoid(&part(), &p, &item).expect("tabs beside an item");
+                assert_within_step(&t, &format!("3 tabs, {entry:?}, pass link {pass:?}"));
+            }
+        }
+    }
+}
+
 #[test]
 fn a_keep_down_pass_link_stays_within_the_stepdown() {
     for item in [avoid_box(), avoid_triangle()] {

@@ -206,3 +206,87 @@ fn the_stated_bore_turns_with_the_hole_in_a_wcs_yaw() {
     assert_eq!(loops(Some(yaw)), 2, "the outer square and the major circle: the rim gave way");
     assert_eq!(loops(None), 3, "the bore at the old place states nothing for the turned hole: the rim stays a wall");
 }
+
+#[test]
+fn note_thread_break_through_gouges_matches_hole_xy_and_skips_stated_bottom() {
+    use crate::cl::{Move, MoveKind, Toolpath};
+    use crate::geometry::Point3;
+    use crate::verify::Warning;
+    let mut params = thread(vec![
+        hole(20.0, 1.5),
+        Hole { xy: Point2::new(50.0, 12.0), radius: 1.5, entry_z: 5.0, floor_z: -5.0, through: false, stepped: false },
+    ]);
+    let mv = |x: f64, z: f64| Move::new(MoveKind::Feed, Point3::new(x, 12.0, z), Point3::new(x + 0.2, 12.0, z), Some(100.0));
+    let path = Toolpath { moves: vec![mv(20.0, -0.5), mv(50.0, -0.5), mv(85.0, -0.5)], ..Toolpath::default() };
+
+    let mut w = [Warning::Gouge { at: 0 }, Warning::Gouge { at: 1 }, Warning::Gouge { at: 2 }];
+    super::note_thread_break_through_gouges(&params, false, &path, &mut w);
+    assert_eq!(w, [Warning::ThreadBreakThroughGouge { at: 0 }, Warning::Gouge { at: 1 }, Warning::Gouge { at: 2 }]);
+
+    if let OpParams::Thread { bottom_z, .. } = &mut params {
+        *bottom_z = Some(Height::fixed(-1.0));
+    }
+    let mut w_bottom = [Warning::Gouge { at: 0 }, Warning::Gouge { at: 1 }, Warning::Gouge { at: 2 }];
+    super::note_thread_break_through_gouges(&params, true, &path, &mut w_bottom);
+    assert_eq!(w_bottom, [Warning::Gouge { at: 0 }, Warning::Gouge { at: 1 }, Warning::Gouge { at: 2 }]);
+}
+
+#[test]
+fn tilted_part_source_thread_break_through_names_set_break_through_to_zero() {
+    use crate::geometry::{Point3, Triangle};
+    let (world, mut h) = plate();
+    let mut call = |name: &str, args: Value| {
+        let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } }).to_string();
+        let reply: Value = serde_json::from_str(&crate::mcp::answer_live(&world, &mut h, None, &line).reply.expect("a reply")).expect("json");
+        assert_eq!(reply["result"]["isError"].as_bool(), Some(false), "{name}: {reply}");
+    };
+    call("set_stock", json!({ "from_model": "part" }));
+    for (kind, tool, name) in [("Drill", "DR-0680", "Open"), ("Thread", "TM-0600-P125", "Mill")] {
+        call("add_tool", json!({ "catalog": tool }));
+        call("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name }));
+        call("add_picked_hole", json!({ "name": name, "at": [26.0 + BORE, 12.0, 2.5] }));
+    }
+    call("generate", json!({}));
+    let mut op = model::operation_of(&world, &model::find_by_name(&world, "Mill").expect("the operation")).expect("the operation");
+    let OpParams::Thread { holes, bottom_z, .. } = &mut op.params else { panic!("a Thread") };
+    holes[0].radius = 3.25;
+    holes[0].through = true;
+    *bottom_z = None;
+    let listed = holes[0];
+    let mut job = collect_job(&world, &op, "Mill").expect("a job");
+    assert_eq!(job.hs.bottom, None);
+    job.thread_walls = ThreadWalls(vec![(listed, BORE)]);
+    // Place a watertight lower block strictly below Z0 under the hole (walls well outside major + WALL_SAG)
+    // on the part mesh only, then lift the job into a tilted 3+2 frame so `generate` runs the tilted part-source arm.
+    let p = Point3::new;
+    let (x0, x1, y0, y1, z0, z1) = (20.0, 32.0, 6.0, 18.0, -2.0, -0.2);
+    job.material.facets.extend([
+        Triangle::new(p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1)),
+        Triangle::new(p(x0, y0, z1), p(x1, y1, z1), p(x0, y1, z1)),
+        Triangle::new(p(x0, y0, z0), p(x1, y1, z0), p(x1, y0, z0)),
+        Triangle::new(p(x0, y0, z0), p(x0, y1, z0), p(x1, y1, z0)),
+        Triangle::new(p(x0, y0, z0), p(x0, y0, z1), p(x0, y1, z1)),
+        Triangle::new(p(x0, y0, z0), p(x0, y1, z1), p(x0, y1, z0)),
+        Triangle::new(p(x1, y0, z0), p(x1, y1, z1), p(x1, y0, z1)),
+        Triangle::new(p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1)),
+        Triangle::new(p(x0, y0, z0), p(x1, y0, z0), p(x1, y0, z1)),
+        Triangle::new(p(x0, y0, z0), p(x1, y0, z1), p(x0, y0, z1)),
+        Triangle::new(p(x0, y1, z0), p(x1, y1, z1), p(x1, y1, z0)),
+        Triangle::new(p(x0, y1, z0), p(x0, y1, z1), p(x1, y1, z1)),
+    ]);
+    let f = crate::cl::TiltedFrame::from_angles(Point3::ZERO, 25.0, 0.0).expect("tilted frame");
+    let turn = |tris: &mut Vec<Triangle>| {
+        for t in tris.iter_mut() {
+            *t = Triangle::new(f.to_world(t.a), f.to_world(t.b), f.to_world(t.c));
+        }
+    };
+    turn(&mut job.material.facets);
+    if let Some(st) = &mut job.stock_facets {
+        turn(st);
+    }
+    job.frame = Some(f);
+    let (_, warns) = run_job(job).expect("tilted run_job");
+    let bt: Vec<_> = warns.iter().filter(|w| matches!(w, crate::verify::Warning::ThreadBreakThroughGouge { .. })).collect();
+    assert!(!bt.is_empty(), "tilted part-source break-through must rewrite Warning::Gouge: {warns:?}");
+    assert!(bt[0].to_string().contains("set Break-through to 0"), "{bt:?}");
+}

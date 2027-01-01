@@ -72,6 +72,7 @@ var opName = "", opKind = "", setupName = "";
 var condition = "", side = "", afterOp = "";
 var inSection = false;
 var threaded = false;
+var threadOutside = false;  // the section starts outside the stock (PARAM WireThreadOutside)
 var started = false;       // the G92 start point is written
 var cutZ = null;
 var skim = 0;
@@ -223,6 +224,7 @@ function onParameter(name, value) {
     if (threaded) skimPending = true;
   }
   else if (name === "WireSide") side = String(value).toLowerCase();
+  else if (name === "WireThreadOutside") threadOutside = value === true || value === "true";
   else if (name === "AfterOperation") afterOp = String(value);
   else if (name === "WireTaper" && has(value)) taper = Number(value);
   else if (name === "WireFourAxis") fourAxis = String(value);
@@ -301,7 +303,7 @@ function startCut(p) {
     block(["G0", wo("X", p.StartX, orgX), wo("Y", p.StartY, orgY)]);
   }
   started = true;
-  note(openRun() ? "THREAD THE WIRE AT THE RUN-IN POINT" : "THREAD THE WIRE AT THE START HOLE");
+  note(openRun() ? "THREAD THE WIRE AT THE RUN-IN POINT" : (threadOutside ? "THREAD THE WIRE OUTSIDE THE STOCK AT " + at(p.StartX, p.StartY) : "THREAD THE WIRE AT THE START HOLE"));
   conditionNote();
   block(["M00"]);
   conditionBlock();
@@ -442,6 +444,7 @@ function onSectionEnd() {
   skimPending = false;
   condition = "";
   side = "";
+  threadOutside = false;
   afterOp = "";
   taper = 0;
   fourAxis = "";

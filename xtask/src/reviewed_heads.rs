@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 use crate::reviewed_heads_graphql::PR_QUERY;
-pub use crate::reviewed_heads_graphql::parse_pr_json;
+pub use crate::reviewed_heads_graphql::{parse_pr, parse_pr_json};
 
 /// One review or PR comment record fetched for a PR head.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +41,8 @@ pub struct ReadyPr {
     pub closing_issues: Vec<u32>,
     pub commit_messages: Vec<String>,
     pub records: Vec<ReviewRecord>,
+    /// What the lists of GitHub left out, in words; empty when all of the PR was read.
+    pub unread: Vec<String>,
 }
 
 /// Result of counting valid reviews on `pr`.
@@ -100,7 +102,7 @@ pub fn linked_issues(body: &str) -> Vec<u32> {
     out
 }
 
-fn pr_linked_issues(pr: &ReadyPr) -> Vec<u32> {
+pub(crate) fn pr_linked_issues(pr: &ReadyPr) -> Vec<u32> {
     let mut out = pr.closing_issues.clone();
     out.extend(linked_issues(&pr.body));
     for msg in &pr.commit_messages {
@@ -292,6 +294,31 @@ pub fn issue_is_p1_for_pr(events: &[(String, String, String)], pr_created_at: &s
     at_open || now
 }
 
+/// The logins with push access and the time from which a review needs its `Agent:` line.
+pub(crate) fn counting_rule(repo: &str, gh: &mut impl FnMut(&[&str]) -> Result<String, String>) -> Result<(BTreeSet<String>, String), String> {
+    let collabs_raw = gh(&["api", &format!("repos/{repo}/collaborators"), "--paginate", "--jq", ".[] | select(.permissions.push) | .login"])?;
+    let collaborators = collabs_raw.lines().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect();
+    let rule_from = gh(&["pr", "view", "5253", "--repo", repo, "--json", "mergedAt", "--jq", ".mergedAt // \"9999\""])?.trim().to_string();
+    Ok((collaborators, rule_from))
+}
+
+/// The answer of GitHub to `PR_QUERY` for one PR.
+pub(crate) fn fetch_pr(owner: &str, name: &str, num: u32, gh: &mut impl FnMut(&[&str]) -> Result<String, String>) -> Result<String, String> {
+    gh(&["api", "graphql", "-f", &format!("query={PR_QUERY}"), "-F", &format!("owner={owner}"), "-F", &format!("name={name}"), "-F", &format!("number={num}")])
+}
+
+/// The label events of an issue: (event, label, time).
+pub(crate) fn label_events(repo: &str, iss: u32, gh: &mut impl FnMut(&[&str]) -> Result<String, String>) -> Result<Vec<(String, String, String)>, String> {
+    let raw = gh(&["api", &format!("repos/{repo}/issues/{iss}/events"), "--paginate", "--jq", ".[] | select(.event==\"labeled\" or .event==\"unlabeled\") | [.event, .label.name, .created_at] | @tsv"])?;
+    Ok(raw
+        .lines()
+        .filter_map(|l| {
+            let mut it = l.split('\t');
+            Some((it.next()?.to_string(), it.next()?.to_string(), it.next()?.to_string()))
+        })
+        .collect())
+}
+
 /// Query GitHub via `gh` and print reviewed-head counts for open ready PRs (or `filter_pr`).
 pub fn run(repo: Option<&str>, filter_pr: Option<u32>, mut gh: impl FnMut(&[&str]) -> Result<String, String>) -> Result<String, String> {
     let repo = match repo {
@@ -299,9 +326,7 @@ pub fn run(repo: Option<&str>, filter_pr: Option<u32>, mut gh: impl FnMut(&[&str
         None => gh(&["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"])?.trim().to_string(),
     };
     let (owner, name) = repo.split_once('/').ok_or_else(|| format!("bad repo '{repo}'"))?;
-    let collabs_raw = gh(&["api", &format!("repos/{repo}/collaborators"), "--paginate", "--jq", ".[] | select(.permissions.push) | .login"])?;
-    let collaborators: BTreeSet<String> = collabs_raw.lines().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect();
-    let rule_from = gh(&["pr", "view", "5253", "--repo", &repo, "--json", "mergedAt", "--jq", ".mergedAt // \"9999\""])?.trim().to_string();
+    let (collaborators, rule_from) = counting_rule(&repo, &mut gh)?;
     let p1_raw = gh(&["issue", "list", "--repo", &repo, "--label", "P1", "--state", "open", "--limit", "200", "--json", "number", "--jq", ".[].number"])?;
     let open_p1: BTreeSet<u32> = p1_raw.lines().filter_map(|s| s.trim().parse().ok()).collect();
 
@@ -315,8 +340,7 @@ pub fn run(repo: Option<&str>, filter_pr: Option<u32>, mut gh: impl FnMut(&[&str
     let mut counts = Vec::new();
     let mut timeline_cache: BTreeMap<u32, Vec<(String, String, String)>> = BTreeMap::new();
     for num in pr_numbers {
-        let num_s = num.to_string();
-        let raw = gh(&["api", "graphql", "-f", &format!("query={PR_QUERY}"), "-F", &format!("owner={owner}"), "-F", &format!("name={name}"), "-F", &format!("number={num_s}")])?;
+        let raw = fetch_pr(owner, name, num, &mut gh)?;
         let Some(pr) = parse_pr_json(&raw, owner, name, num, &mut gh)? else {
             if filter_pr.is_some() {
                 return Err(format!("PR #{num} is not open or is a draft"));
@@ -329,12 +353,8 @@ pub fn run(repo: Option<&str>, filter_pr: Option<u32>, mut gh: impl FnMut(&[&str
                 let evs = match timeline_cache.get(&iss) {
                     Some(v) => v,
                     None => {
-                        let raw_evs = gh(&["api", &format!("repos/{repo}/issues/{iss}/events"), "--paginate", "--jq", ".[] | select(.event==\"labeled\" or .event==\"unlabeled\") | [.event, .label.name, .created_at] | @tsv"])?;
-                        let parsed = raw_evs.lines().filter_map(|l| {
-                            let mut it = l.split('\t');
-                            Some((it.next()?.to_string(), it.next()?.to_string(), it.next()?.to_string()))
-                        }).collect();
-                        timeline_cache.entry(iss).or_insert(parsed)
+                        let events = label_events(&repo, iss, &mut gh)?;
+                        timeline_cache.entry(iss).or_insert(events)
                     }
                 };
                 if issue_is_p1_for_pr(evs, &pr.created_at) {

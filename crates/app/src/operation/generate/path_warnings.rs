@@ -28,6 +28,21 @@ pub fn strategy_fallback(path: &Toolpath) -> Option<Warning> {
     Some(Warning::StrategyFallback { at, areas, cause })
 }
 
+/// #9123: the V-Carve of a picked face that goes round a lower shape and
+/// does not cut it - one advisory warning, read off the note that
+/// `vcarve_op::carve` writes.
+#[must_use]
+fn carves_round_recess(path: &Toolpath) -> Option<Warning> {
+    let at = path.moves.iter().position(|m| m.kind != crate::cl::MoveKind::Rapid).unwrap_or(0);
+    crate::machining2d::goes_round_recess(&path.notes).then_some(Warning::CarvesRoundRecess { at })
+}
+
+/// The warnings that only a note of the path carries: the rings fallback
+/// and the carve round a lower shape.
+pub(super) fn noted(path: &Toolpath) -> impl Iterator<Item = Warning> {
+    strategy_fallback(path).into_iter().chain(carves_round_recess(path))
+}
+
 /// #3748: the start-side pass whose user selected a Helix, Ramp or Plunge
 /// lead-in where the Arc entry from the air applies - one advisory
 /// warning that names the selected type, the recommended Arc and the

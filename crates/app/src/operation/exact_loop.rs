@@ -179,9 +179,8 @@ fn exact_chain(table: &BrepFaces, mesh: (&Features, &[Triangle]), c: &Chain, ids
 /// segment. Each segment must also lie between two facets that the table
 /// gives to the two faces of its edge: a place is not enough, because the
 /// chain must be the crease of that edge and of no other surface. The table
-/// names facets by number, and the features can come from a cache that does
-/// not look at the order of the facets (`model::features_of_local`), so each
-/// number must also be a facet on that segment.
+/// names facets by number, so each number must also be a facet on that
+/// segment.
 fn directions(
     table: &BrepFaces,
     (features, facets): (&Features, &[Triangle]),

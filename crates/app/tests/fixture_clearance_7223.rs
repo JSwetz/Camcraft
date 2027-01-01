@@ -323,6 +323,9 @@ fn mcp_tools_catalog_and_roundtrip_work_end_to_end() {
     let expected = 25.4_f64.hypot(12.0);
     assert!((f["min_distance_mm"].as_f64().unwrap() - expected).abs() < 0.01, "expected {expected:.3} mm: {f}");
 
+    // The bars stand past the 50.8 mm wide stock, so nothing carries it (#8378):
+    // the post needs the user's word.
+    let _ = call("seat_fixture", json!({ "name": "Parallels", "hangs": true }));
     // Post includes fixture_clearance in its JSON response.
     let out_nc = std::env::temp_dir().join("camcraft_7223_mcp_post.nc");
     let posted = call("post", json!({ "output": out_nc.display().to_string() }));

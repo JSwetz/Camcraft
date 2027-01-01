@@ -237,6 +237,16 @@ impl FlatLaw {
     }
 }
 
+/// The frame Rotary Flow plans in: the lateral shift of `p`, and the
+/// flat-face law of a ball of radius `r` when `flats` (a floored level
+/// plans on the radial, `rotary_ladder`). The flat-tool seat (#7523)
+/// reads the poses of this same law.
+pub(super) fn planned_basis(facets: &[Triangle], ax: &Axis, p: &super::RotaryFlowParams<'_>, r: f64, c: &AxisControl, flats: bool) -> Result<Basis, crate::machining2d::GenError> {
+    let mut basis = Basis { shift: p.lateral_shift, ..super::rotary_flow_unwrap::basis(ax)? };
+    basis.flats = FlatLaw::of(facets, ax, &basis, r, crate::machining2d::ARC_FIT_TOL.min(p.tolerance), c).filter(|_| flats);
+    Ok(basis)
+}
+
 /// The unit direction at azimuth `a` in the basis plane.
 fn radial(b: &Basis, a: f64) -> Option<[f64; 3]> {
     let (s, c) = crate::det_trig::sin_cos(a);

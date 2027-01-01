@@ -3,6 +3,7 @@
 //! region, read over the disc swept by the tool (the Minkowski sum of `Region::sweep`).
 
 use super::super::{GenError, Point2, Region};
+use super::face_floor::{Floors, FLANK};
 use crate::cl::{MoveKind, Toolpath};
 
 /// How many times the Face is staged again before it refuses.
@@ -51,20 +52,56 @@ fn swept(path: &Toolpath, r: f64) -> Result<Option<Region>, GenError> {
 /// when that stands higher, the Face is staged again from it. So no level
 /// bites deeper than the stepdown into stock that the tool meets, and
 /// stock beside the path that the tool never meets refuses nothing (#8152).
+///
+/// When that refuses the Face and `floors` (the floors the cuts ahead
+/// cleared) are given, the Face is staged again from the floor under
+/// `seed`, and kept only when the floors prove every stock top under the
+/// final path that the grid read put over its top ([`Floors::proved`]).
+/// Otherwise the first refusal stands. A Face that the grid read stages
+/// keeps its path byte for byte.
 pub(in crate::operation) fn settle(
     seed: &Region,
     r: f64,
     raw: Option<f64>,
     mut read: impl FnMut(&Region) -> Option<f64>,
+    floors: Option<&Floors>,
     mut face: impl FnMut(Option<f64>) -> Result<Toolpath, GenError>,
 ) -> Result<Toolpath, GenError> {
-    let mut top = read(seed).or(raw);
+    let refused = match stage(read(seed).or(raw), r, raw, &mut read, None, &mut face) {
+        Ok(path) => return Ok(path),
+        Err(e) => e,
+    };
+    let Some(floors) = floors else { return Err(refused) };
+    let first = match seed.offset(-FLANK).map(|inner| floors.under(&inner)) {
+        Ok(Ok(Some(z))) => read(seed).or(raw).map_or(z, |top| top.min(z)),
+        _ => return Err(refused),
+    };
+    let mut path = stage(Some(first), r, raw, &mut read, Some(floors), &mut face).map_err(|_| refused)?;
+    path.notes.push(crate::rest::ahead::FACE_FLOOR_NOTE.to_owned());
+    Ok(path)
+}
+
+/// [`settle`] from the stock top `top`, the floors read only by a retry.
+fn stage(
+    mut top: Option<f64>,
+    r: f64,
+    raw: Option<f64>,
+    read: &mut impl FnMut(&Region) -> Option<f64>,
+    floors: Option<&Floors>,
+    face: &mut impl FnMut(Option<f64>) -> Result<Toolpath, GenError>,
+) -> Result<Toolpath, GenError> {
     for _ in 0..SETTLE_TRIES {
         let path = face(top)?;
         let Some(cut) = swept(&path, r)? else { return Ok(path) };
-        let over = read(&cut).or(raw);
+        let mut over = read(&cut).or(raw);
         if over.is_none() && top.is_some() {
             return Err(GenError::Invalid("Face cannot read the stock top under its entry run-on".into()));
+        }
+        if over > top
+            && let Some(f) = floors
+            && let Some(z) = f.proved(&path, r, raw, read)?
+        {
+            over = over.map(|o| o.min(z));
         }
         // `None` (no stock top known) is the lowest: a known top restages.
         if over <= top {

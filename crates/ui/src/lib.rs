@@ -18,6 +18,7 @@
 pub mod diag;
 pub mod status_reasons;
 pub mod status_text;
+pub mod origin_notice;
 pub mod display_mode;
 pub mod display_quality;
 pub mod draw_list;
@@ -82,12 +83,16 @@ pub(crate) mod hidden_poll;
 mod hidden_poll_tests;
 pub mod operation_state;
 pub mod issues_view;
+pub mod op_draft;
 pub mod op_groups;
+pub mod setup_groups;
 pub mod file_dialog;
 pub mod file_pick;
 pub mod frame_cost;
 pub mod frame_memo;
 pub mod incoming_view;
+// #8438: the stock-corner read, once per change of its inputs.
+pub mod stock_corner_cache;
 pub mod headless_gpu;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless_open;
@@ -95,7 +100,10 @@ pub mod interact;
 mod interact_heights;
 mod state_history;
 mod selection_undo;
-mod state_selection;
+mod lathe_zero;
+mod path_notes;
+mod path_notes_known;
+mod state_delete; // #5860
 mod state_closed_document;
 pub(crate) mod sketch_overlay;
 mod height_display;
@@ -108,7 +116,9 @@ mod radial_view_fixture;
 pub mod locate_pick;
 pub mod model_align_pick;
 pub(crate) mod pick_collectors;
+pub(crate) mod pick_home;
 pub mod move_drag;
+pub(crate) mod transform_target;
 pub mod turn_drag;
 pub mod machined;
 pub(crate) mod sim_readout;
@@ -179,6 +189,12 @@ pub mod wcs_circle_pick;
 pub(crate) mod wcs_anchor_z;
 #[cfg(test)]
 mod wcs_anchor_z_tests;
+#[cfg(test)]
+mod wcs_anchor_carried_tests;
+#[cfg(test)]
+mod wcs_origin_proposal_tests;
+#[cfg(test)]
+mod wcs_origin_watch_tests;
 
 #[cfg(test)]
 mod file_pick_tests;
@@ -226,6 +242,8 @@ mod gizmo_label_tests;
 mod wcs_gizmo_tests;
 #[cfg(test)]
 mod move_drag_tests;
+#[cfg(test)]
+mod move_drag_group_tests;
 #[cfg(test)]
 mod turn_drag_tests;
 #[cfg(test)]

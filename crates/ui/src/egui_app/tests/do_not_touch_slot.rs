@@ -1,5 +1,5 @@
 //! #5370: a Slot's Geometry tab shows "Do not touch" ("Clearance" and
-//! "Pick protected") under the Boundary note, with the Boundary
+//! "Pick protected"), with the Boundary
 //! containment and offset controls still hidden; real viewport clicks add
 //! a face and an edge row, and Apply saves only the protection.
 //! Provenance: our own pick-route test over our own shell; no vendor
@@ -29,7 +29,7 @@ fn armed_slot() -> Harness<'static, ShellUi> {
         crate::actions::target(st, UiTarget::Operation("Slot9".into()));
     }
     h.run_steps(3);
-    assert!(h.query_by_label(crate::egui_app::boundary::NOT_USED).is_some(), "the Boundary note stays");
+    assert!(h.query_by_label(crate::egui_app::boundary::NOT_USED).is_none(), "no word about settings that nobody made");
     for hidden in ["Containment", "Inside boundary offset", "Outside boundary offset", "+ Pick a boundary"] {
         assert!(h.query_by_label(hidden).is_none(), "a Slot hides '{hidden}'");
     }

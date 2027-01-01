@@ -39,6 +39,13 @@ mod sketch_threads;
 mod svg_contour_golden;
 
 mod common;
+// #9675: drawings with a ring in an open contour.
+#[path = "common/open_contours.rs"]
+mod open_contours;
+// #9675: the drawings in which each way out of a text is followed.
+#[path = "common/dxf_layouts.rs"]
+mod layouts;
+use open_contours::stated_sides;
 
 use flecs_ecs::prelude::World;
 use serde_json::{Value, json};
@@ -174,10 +181,17 @@ fn plate_ids(world: &World) -> PlateIds {
 }
 
 #[test]
-fn whole_plate_auto_nesting_cuts_outer_outside_holes_inside_and_preserves_g2_g3_arcs() {
+fn whole_plate_with_stated_sides_cuts_outer_outside_holes_inside_and_preserves_g2_g3_arcs() {
     let (dir, world, mut history) = sheet_world("plate-auto");
-    let params = stock_contour_params();
-    run(&world, &mut history, CreateOperation::new(&world, "Cut", TOOL, SrcRef::Entity("plate".into()), params), "create contour");
+    let mut params = stock_contour_params();
+    // #9675: beside the open line, Auto asks. The rows state the sides of the nesting.
+    if let OpParams::Contour { chain_overrides, .. } = &mut params { *chain_overrides = stated_sides(&world, "plate"); }
+    // The outlines by layer; the open line is picked by itself (#9574).
+    let pick = |feature| GeoSel { entity: "plate".into(), feature };
+    let layers = ["cut", "holes"].map(|l| pick(FeatureSel::SketchLayer(l.into())));
+    let open_line = pick(FeatureSel::SketchChain(plate_ids(&world).open_line));
+    let source = SrcRef::Selection(layers.into_iter().chain([open_line]).collect());
+    run(&world, &mut history, CreateOperation::new(&world, "Cut", TOOL, source, params), "create contour");
     run(&world, &mut history, GenerateOperation::new(&world, "Cut"), "generate contour on plate");
 
     let op_entity = model::find_by_name(&world, "Cut").expect("Cut op");
@@ -258,6 +272,8 @@ fn layer_and_chain_picks_per_chain_overrides_undo_and_project_v74_roundtrip() {
         GeoSel { entity: "plate".into(), feature: FeatureSel::SketchChain(ids.open_line) },
     ];
     let mut params = stock_contour_params();
+    let stated: Vec<_> = stated_sides(&world, "plate").into_iter().filter(|row| row.chain != ids.outer).collect();
+    if let OpParams::Contour { chain_overrides, .. } = &mut params { chain_overrides.clone_from(&stated); }
     run(&world, &mut history, CreateOperation::new(&world, "Cut", TOOL, SrcRef::Selection(picks), params.clone()), "create");
     run(&world, &mut history, GenerateOperation::new(&world, "Cut"), "initial gen");
     let op_e = model::find_by_name(&world, "Cut").expect("op");
@@ -286,6 +302,8 @@ fn layer_and_chain_picks_per_chain_overrides_undo_and_project_v74_roundtrip() {
                 reverse: true,
             },
         ];
+        // The slot keeps its stated side.
+        chain_overrides.extend(stated.into_iter().filter(|row| row.chain != ids.big_circle && row.chain != ids.small_circle));
     }
     run(&world, &mut history, EditOperationParams::new(&world, "Cut", params.clone()), "edit overrides");
     assert_eq!(operation::status_of(&world, &op_e), OpStatus::Stale, "editing chain_overrides turns op Stale");
@@ -329,7 +347,7 @@ fn layer_and_chain_picks_per_chain_overrides_undo_and_project_v74_roundtrip() {
     assert_eq!(operation::status_of(&fresh, &op_fresh_e), OpStatus::Ok, "saved toolpath stamp stays fresh on reopen");
     let op_fresh = model::operation_of(&fresh, &op_fresh_e).expect("op component");
     let OpParams::Contour { chain_overrides, .. } = op_fresh.params else { panic!("Contour") };
-    assert_eq!(chain_overrides.len(), 3);
+    assert_eq!(chain_overrides.len(), 4);
 }
 
 #[test]
@@ -422,3 +440,17 @@ mod open_chain_side;
 mod open_chain_comp;
 #[path = "contour_dxf_sketch/open_side_json_contract.rs"]
 mod open_side_json_contract;
+// #9574, #9580: a drawing whose outline is open or lost.
+#[path = "contour_dxf_sketch/broken_outline.rs"]
+mod broken_outline;
+// #9675: broken outlines that read as good ones.
+#[path = "contour_dxf_sketch/broken_outline_far.rs"]
+mod broken_outline_far;
+#[path = "contour_dxf_sketch/hatch_outline.rs"]
+mod hatch_outline;
+// #9675: each way out that the refusal names, in a job that needs both sides.
+#[path = "contour_dxf_sketch/way_out.rs"]
+mod way_out;
+// #10214: the entry of a closed chain stays clear of the other contours.
+#[path = "contour_dxf_sketch/clear_of_islands.rs"]
+mod clear_of_islands;

@@ -8,12 +8,15 @@
 //! Provenance: our own pick-mode law test over our own shell; no vendor
 //! material consulted.
 
+#[path = "armed_picks.rs"]
+mod armed_picks;
+
 use super::*;
 use crate::interact::Mods;
 use camcraft_app::operation::GeoSel;
 
 const OFF: &str = "Picking off - selection locked";
-const ON: &str = "Picking on - clicks edit the selection";
+const ON: &str = crate::egui_app::geo_page::PICKING_ON;
 
 fn picks(h: &Harness<'static, ShellUi>) -> Vec<GeoSel> {
     let st = &h.state().state;
@@ -248,13 +251,15 @@ fn the_dialog_says_whether_picking_is_on_or_off() {
 }
 
 #[test]
-fn an_armed_boundary_row_keeps_the_picking_on_line() {
+fn an_armed_pick_row_keeps_the_picking_on_line() {
     let (mut h, _, _) = open_with_other_face();
+    let tilt = camcraft_app::operation::Tilt { basis_version: 1, a_deg: 0.0, b_deg: 15.0, origin: [30.0, 30.0, 30.0] };
+    *h.state_mut().state.op_ui.params.tilt_slot().expect("a contour can be tilted") = Some(tilt);
     show_only(&mut h, super::super::op_tabs::SEC_HEIGHTS);
     h.run_steps(2);
     assert!(!painted_has(&h, ON), "Heights starts with no picking line");
-    h.state_mut().state.boundary_pick = Some(crate::state::BoundaryPick::Open);
-    h.run_steps(2);
+    crate::pick_collectors::Collector::TiltFace.arm_as_its_button(&mut h.state_mut().state);
+    h.run_steps(3);
     assert!(!interact::op_pick_locked(&h.state().state), "an armed pick row unlocks picking");
     assert!(painted_has(&h, ON), "an armed pick row keeps the picking-on line");
     assert!(!painted_has(&h, OFF));
@@ -313,7 +318,7 @@ fn a_start_exit_pick_owns_a_modified_box_drag() {
             assert_eq!(h.state().state.pick_box, None, "Start/Exit owns the drag: {mode:?}, {mods:?}");
             release_drag(&mut h, mods);
             let geometry_cmd = h.state().state.pending.iter()
-                .any(|c| matches!(c, crate::state::CommandKind::SetOperationGeometry { .. }));
+                .any(|c| matches!(c.act(), crate::state::CommandKind::SetOperationGeometry { .. }));
             assert!(!geometry_cmd, "no geometry command queued: {mode:?}, {mods:?}");
             assert_eq!(picks(&h), before, "the machining geometry stays: {mode:?}, {mods:?}");
             assert!(h.state().state.op_ui.start_exit_pick.is_some(), "the Start/Exit pick stays armed");

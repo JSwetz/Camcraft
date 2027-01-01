@@ -75,6 +75,7 @@ fn reads(world: &World, name: &str) -> String {
 /// A shank the entry clamps.
 fn shank_for(e: &HolderEntry) -> f64 {
     match e.clamp {
+        Clamp::DrillChuck { min_shank, max_shank, .. } => (min_shank + max_shank) * 0.5,
         Clamp::Er(er) => er.max_bore.min(er.min_bore.max(6.0)),
         Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => bore,
     }

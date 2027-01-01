@@ -40,7 +40,7 @@ pub(super) fn keep_cut(
     // #7026: a seam inside an arc run keeps that run's circle across it;
     // the leads then see the tangent of that arc at the seam.
     let mut walk = super::seam_arc::wrap_seam(&poly, fit, p.tolerance, legal.air_left);
-    if p.blend_turns {
+    if super::tab_round::each_cut(p) {
         // #1759: the radius asked for; `validate` held it to the door,
         // and a radius the door refuses rounds nothing here.
         let rho = corner_arc_radius(p.blend_radius, p.tool_diameter).unwrap_or(0.0);

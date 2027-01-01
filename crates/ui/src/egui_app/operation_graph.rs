@@ -1,8 +1,7 @@
 //! The "Operation graph" panel (#7534): the selected operation as a graph
 //! of its stages. A normal dock panel (dock, resize, float, tab
-//! like the other panels), toggled from View > Panels. Its row is listed and
-//! the panel is built only while the "DEBUG Operation graph" setting is on;
-//! it is closed on a fresh State.
+//! like the other panels), toggled from View > Debug (#9758: no setting stands
+//! between the row and the card). It is closed on a fresh State.
 //!
 //! It draws the [`StageTrace`] that the app crate builds from a
 //! [`StageProvider`] in an egui-snarl node editor (the maintainer's word on
@@ -36,7 +35,7 @@ pub(crate) const NOTE: &str = "Edit a value to change the operation, as in Prope
 #[cfg(test)]
 pub(crate) use view::{StageView, port as port_of, snarl_of};
 
-/// The exact label of the View > Panels row and the panel's card title.
+/// The exact label of the View > Debug row and the panel's card title.
 pub(crate) const ROW: &str = "Operation graph";
 
 /// The step between two columns and two rows of the first layout, in graph
@@ -78,15 +77,14 @@ impl Layout {
     }
 }
 
-/// Whether the panel is built: the setting is on and the panel is open.
-/// With the setting off the workspace closes the panel, so nothing below
-/// this runs.
+/// Whether the panel is built: its card is open (#9758: no setting stands
+/// between View > Debug and the card).
 pub(crate) fn built(state: &State) -> bool {
-    state.debug_op_graph && state.panels_open.operation_graph
+    state.panels_open.operation_graph
 }
 
 /// The panel body (called by the shell's dock bridge while the panel is
-/// shown). It draws nothing while the setting is off.
+/// shown). It draws nothing while its card is closed.
 pub(crate) fn draw(ui: &mut Ui, state: &mut State) {
     if !built(state) {
         return;
@@ -114,14 +112,24 @@ pub(crate) fn body(ui: &mut Ui, state: &mut State, provider: &dyn StageProvider)
     });
     let op = camcraft_app::model::find_by_name(&state.world, &name).and_then(|e| camcraft_app::model::operation_of(&state.world, &e));
     let Some(op) = op else { return };
+    let open = camcraft_app::model::find_by_name(&state.world, &name).map(|e| camcraft_app::open_feeds::of(&state.world, &e)).unwrap_or_default();
+    // A Face stays as #9636 has it: an edit here gives both.
+    let open = if matches!(op.params, camcraft_app::operation::OpParams::Face { .. }) { Default::default() } else { open };
     let unit = camcraft_app::units::of(&state.world);
     let world = &state.world;
     let check = |p: &camcraft_app::operation::OpParams| {
         camcraft_app::commands::EditOperationParams::new(world, &name, p.clone()).map(|_| ()).map_err(|e| edit::refusal_text(&e))
     };
-    let cx = edit::EditCx { check: &check, operation: &name, params: &op.params, unit, commit: None };
-    if let Some(params) = view::show(ui, &trace, &mut state.op_graph_layout, Some(cx)) {
-        state.pending.push_back(CommandKind::EditOperationParams { name, params });
+    let cx = edit::EditCx { check: &check, operation: &name, params: &op.params, unit, commit: None, open };
+    // #8935: a number belongs to the operation that it was typed for.
+    let id = super::pages::page_id::named(state, &name);
+    let layout = &mut state.op_graph_layout;
+    if let Some((params, port)) = super::fields::owner::owned(ui, &id, &name, |ui| view::show(ui, &trace, layout, Some(cx))) {
+        state.pending.push_back(if open.any() {
+            CommandKind::EditOperationPort { name, params, given: edit::feed_of_port(port) }
+        } else {
+            CommandKind::EditOperationParams { name, params }
+        });
     }
 }
 

@@ -258,3 +258,26 @@ pub(super) fn base64(bytes: &[u8]) -> String {
     }
     s
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #8962: a stock column cut to or below the floor is air, not a flat
+    /// sheet clamped up to the floor.
+    #[test]
+    fn scene_drops_columns_at_or_below_floor() {
+        let quad = |z: f64| SimSurface {
+            verts: vec![
+                Point3::new(0.0, 0.0, z),
+                Point3::new(1.0, 0.0, z),
+                Point3::new(1.0, 1.0, z),
+                Point3::new(0.0, 1.0, z),
+            ],
+            vcls: vec![0.0; 4],
+            tris: vec![[0, 1, 2], [0, 2, 3]],
+        };
+        assert!(scene(&quad(-2.0), Some(0.0), 1.0).is_empty());
+        assert!(scene(&quad(0.0), Some(0.0), 1.0).is_empty());
+    }
+}

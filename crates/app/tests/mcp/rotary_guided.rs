@@ -18,6 +18,18 @@ use super::{Client, tmp_dir};
 // set_fixture_fixed: a rotary job whose block stands still beside the work.
 #[path = "fixture_fixed.rs"]
 mod fixture_fixed;
+// The same on a tilting head: a saved job whose machine does not state what a rotary turns.
+#[path = "fixture_fixed_saved.rs"]
+mod fixture_fixed_saved;
+// #9847: the way up of Z while the head still has the angle of the operation.
+#[path = "tilted_way_out.rs"]
+mod tilted_way_out;
+// The same on a machine with one rotary only, a table, under a 3+2 operation.
+#[path = "fixture_fixed_lone.rs"]
+mod fixture_fixed_lone;
+
+#[path = "fixture_table_way.rs"]
+mod fixture_table_way;
 
 /// The twisted bar (laid on X) as ASCII STL.
 fn write_bar_stl(path: &std::path::Path) {
@@ -35,9 +47,14 @@ fn write_bar_stl(path: &std::path::Path) {
 
 /// Whether a listed point stands on corner 0's helix.
 fn on_corner(p: &Value) -> bool {
+    on_corner_k(p, 0)
+}
+
+/// Whether a listed point stands on the helix of corner `k` (0..6).
+fn on_corner_k(p: &Value, k: u32) -> bool {
     let q: Vec<f64> = p.as_array().map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
     let [x, y, z] = q[..] else { return false };
-    let d = (z.atan2(y) - hand_change(x)).rem_euclid(std::f64::consts::TAU);
+    let d = (z.atan2(y) - hand_change(x) - f64::from(k) * std::f64::consts::FRAC_PI_3).rem_euclid(std::f64::consts::TAU);
     d.min(std::f64::consts::TAU - d) < 1e-3 && (y.hypot(z) - twisted_bar::CORNER_R).abs() < 1e-3
 }
 
@@ -173,4 +190,62 @@ fn rotary_guided_takes_the_radial_stepdown_and_refuses_no_depth() {
         "params": { "max_passes": 3 } }));
     assert!(add.contains("max_passes caps the stepdown's levels"), "add: {add}");
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// #9847: the bar's corner `k` as the guide on a machine whose head does the
+/// whole turn (B -185..185 carries A -95..275, the machine of the issue).
+/// The window is at the end of the bar, where corner 4 has turned to stand straight under it.
+/// Answers the findings that hold the post, and the post's error if any.
+fn guided_by_a_head(tag: &str, k: u32) -> (Vec<Value>, Option<String>) {
+    let dir = tmp_dir(tag);
+    let (stl, mch) = (dir.join("bar.stl"), dir.join("head.mch"));
+    write_bar_stl(&stl);
+    let mut m: Value = serde_json::from_str(include_str!("../../../../assets/machines/tilthead.mch")).expect("mch");
+    let z = &mut m["kinematics"]["default"]["parts"][0]["parts"][1];
+    let mut a = z["parts"][0].take();
+    let mut b = a["parts"][0].take();
+    a["parts"] = b["parts"].take();
+    a["travel"] = json!({ "min": -95.0, "max": 275.0 });
+    b["travel"] = json!({ "min": -185.0, "max": 185.0 });
+    b["parts"] = json!([a]);
+    z["parts"] = json!([b]);
+    m["general"]["model"] = json!("HEAD B OVER A");
+    std::fs::write(&mch, m.to_string()).expect("write mch");
+
+    let mut c = Client::new();
+    c.ok("load_machine", json!({ "path": mch.display().to_string() }));
+    c.ok("import_model", json!({ "path": stl.display().to_string() }));
+    c.ok("fit_stock", json!({ "margin": 0.0 }));
+    c.ok("add_tool", json!({ "catalog": "BN-0600" }));
+    c.ok("add_operation", json!({ "kind": "rotary_guided", "tool": "BN-0600", "name": "G1", "source": "bar", "params": { "stepover": 2.0, "tolerance": 0.1, "axial_window": [10.0, 15.0], "stated_axis": [1.0, 0.0, 0.0] } }));
+    let f = c.ok("list_features", json!({ "model": "bar", "kinds": ["chains"], "limit": 500 }));
+    let on = |p: &Value| on_corner_k(p, k);
+    let chains = f["chains"].as_array().expect("chains").iter().filter(|ch| on(&ch["start"]) && on(&ch["end"]));
+    let picks: Vec<Value> = chains.map(|ch| json!({ "model": "bar", "id": ch["id"] })).collect();
+    assert!(!picks.is_empty(), "corner {k} lists as chains: {f}");
+    c.ok("set_operation_geometry", json!({ "operation": "G1", "picks": picks }));
+    c.ok("generate", json!({ "name": "G1" }));
+    let v = c.ok("verify", json!({}));
+    let held = v["findings"].as_array().expect("findings").iter().filter(|f| f["blocks_post"] == json!(true)).cloned().collect();
+    let nc = dir.join("job.nc");
+    let (err, body) = c.call("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+    assert_eq!(nc.exists(), !err, "a refused post writes nothing: {body}");
+    let _ = std::fs::remove_dir_all(&dir);
+    (held, err.then(|| body.to_string()))
+}
+
+/// #9847: a pass that ends with the tool under the bar is held on its way up.
+/// It also starts there, so the turn to its first pose is held too (#9914).
+/// A pass along the top corner posts.
+#[test]
+fn a_bar_that_the_head_walks_from_below_is_held() {
+    let (held, why) = guided_by_a_head("rotary-guided-below", 4);
+    let [up, turn] = &held[..] else { panic!("two holds: {held:?}") };
+    assert!(up["kind"] == json!("tilted_retract") && turn["gate_kind"] == json!("rotary_turn"), "{held:?}");
+    let text = up["message"].as_str().unwrap_or_default();
+    assert!(text.contains("past upright") && text.contains("through the part"), "{text}");
+    let why = why.expect("the post is refused");
+    // The post names the turn first; `verify` names the two.
+    assert!(why.contains("G1") && why.contains("goes through the part on that turn"), "{why}");
+    assert_eq!(guided_by_a_head("rotary-guided-above", 1), (Vec::new(), None));
 }

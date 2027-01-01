@@ -75,7 +75,7 @@ fn a_pitch_the_insert_is_wider_than_shows_the_word_then_the_reason_on_the_card()
     assert_eq!(found[0].level, Level::Review);
     assert_eq!(found[0].fix, Fix::ChooseTool("Op".into()), "the link is the tool choice");
     assert!(found[0].cause.contains("Generate refuses"), "{}", found[0].cause);
-    assert!(found[0].key().starts_with("Choose tool:Op:review:"), "the shared key shape: {}", found[0].key());
+    assert!(found[0].key().starts_with("Choose tool:Op:Review:"), "the shared key shape: {}", found[0].key());
     assert!(h.query_by_label(WORD).is_some(), "the word stays after Apply");
     // Fix the pitch: the word and the row both go, and the cache drops the row.
     edit_number(&mut h, "Pitch", "2.0");
@@ -207,7 +207,8 @@ fn picking_another_insert_moves_the_word() {
     h.run();
     h.get_by_label("TD-0866-60").click();
     h.run();
-    // A pick on an existing operation commits the tool at once (EditOperationLinks).
+    // The pick is an edit of the page (flow slice 19); Apply commits it.
+    apply(&mut h);
     h.state_mut().drain_actions();
     h.run();
     assert!(h.query_by_label(WORD).is_none(), "the narrow insert fits: the word follows the picked tool");

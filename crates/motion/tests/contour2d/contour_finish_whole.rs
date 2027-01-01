@@ -13,6 +13,7 @@ use camcraft_motion::machining2d::{
     ContourFinish, ContourParams, GenError, Lead, Side, contour_finish_whole, contour_whole_bodies_with,
 };
 use camcraft_motion::machining3d::Entry3D;
+use camcraft_motion::verify::crossed_pairs;
 
 const R: f64 = 3.0;
 const CLEAR: f64 = 20.0;
@@ -185,4 +186,19 @@ fn inside_and_bad_values_are_refused_by_name() {
     assert!(err.to_string().contains("finish allowance"), "{err}");
     let err = banded(&params(0.0), &ContourFinish::DEFAULT, Some(0.0)).expect_err("zero feed");
     assert!(err.to_string().contains("finish feed"), "{err}");
+}
+
+/// #9439: radial bands 0.1 mm apart or less had no fence, and the lead of a
+/// later band crossed the ring of an earlier one, on the whole model too.
+#[test]
+fn close_radial_bands_of_the_whole_model_cross_nowhere() {
+    for lead in [Lead::Linear { length: 8.0 }, Lead::Arc { radius: 1.0 }] {
+        for (allowance, passes) in [(0.2, 2), (0.2, 3), (0.05, 1)] {
+            let mut p = params(0.0);
+            p.lead = lead;
+            let path = banded(&p, &ContourFinish { allowance, passes, spring_passes: 1 }, None).expect("bands");
+            let pairs = crossed_pairs(&path, 0.01);
+            assert!(pairs.is_empty(), "{lead:?}, allowance {allowance}, {passes} passes: {pairs:?}, {:?}", path.notes);
+        }
+    }
 }

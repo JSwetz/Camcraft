@@ -194,6 +194,10 @@ mod f0_stage_trace;
 mod f0_stock_axis;
 #[path = "../stock_copy_hole.rs"]
 mod f0_stock_copy_hole;
+#[path = "../stock_corner_left.rs"]
+mod f0_stock_corner_left;
+#[path = "../stock_corner_left_cmd.rs"]
+mod f0_stock_corner_left_cmd;
 #[path = "../stock_engine_agreement.rs"]
 mod f0_stock_engine_agreement;
 #[path = "../stock_export.rs"]
@@ -202,6 +206,8 @@ mod f0_stock_export;
 mod f0_stock_fit_fixtures;
 #[path = "../stock_in_vise_sim.rs"]
 mod f0_stock_in_vise_sim;
+#[path = "../stock_one_piece.rs"]
+mod f0_stock_one_piece;
 #[path = "../stock_play_cost_bench.rs"]
 mod f0_stock_play_cost_bench;
 #[path = "../stock_play_picture.rs"]

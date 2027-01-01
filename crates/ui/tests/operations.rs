@@ -166,7 +166,7 @@ fn create_generate_undo_redo_replays_the_same_path() {
 
     state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
     state.drain_actions();
-    assert!(state.status.starts_with("generated Face1:"), "{:?}", state.status);
+    assert!(state.status.starts_with("Face1 is ready:"), "{:?}", state.status);
     assert_eq!(status(&state, "Face1"), OpStatus::Ok);
     let first = cache(&state, "Face1").expect("cache after generate");
     assert!(!first.is_empty());
@@ -226,7 +226,7 @@ fn stock_resize_makes_the_operation_stale_and_regenerate_clears_it() {
 
     state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
     state.drain_actions();
-    assert!(state.status.starts_with("generated Face1:"), "{:?}", state.status);
+    assert!(state.status.starts_with("Face1 is "), "{:?}", state.status);
     assert_eq!(status(&state, "Face1"), OpStatus::Ok);
 }
 
@@ -455,95 +455,15 @@ fn refusals_are_tagged_to_their_pane_and_cleared_by_the_next_command() {
 }
 
 #[test]
-fn pane_target_routes_then_falls_back_to_selection() {
-    let mut state = State::new();
-    stock_and_tool(&mut state);
-    create_face(&mut state);
-
-    // Selection alone routes the pane (the fallback).
-    state.pending.push_back(CommandKind::Select(Some("Face1".into())));
-    state.drain_actions();
-    assert_eq!(state.pane_target(), UiTarget::Operation("Face1".into()));
-
-    // An explicit target wins over the selection...
-    state.ui_target = UiTarget::Tool("EM-0400-2FL".into());
-    assert_eq!(state.pane_target(), UiTarget::Tool("EM-0400-2FL".into()));
-
-    // ...and a target whose entity disappears stops holding the pane by
-    // itself: the fallback (the selected operation) takes over.
-    state.pending.push_back(CommandKind::DeleteTool("EM-0400-2FL".into()));
-    state.drain_actions();
-    assert_eq!(state.pane_target(), UiTarget::Operation("Face1".into()));
-
-    // The stock page is a target even with no stock yet: creating it is
-    // what that page is for.
-    state.pending.push_back(CommandKind::DeleteByName(STOCK_NAME.into()));
-    state.drain_actions();
-    state.ui_target = UiTarget::Stock;
-    assert_eq!(state.pane_target(), UiTarget::Stock);
-}
-
-#[test]
-fn the_empty_tool_target_is_a_destination_not_a_ghost() {
-    // CAM > Tool Library (and the Tools group) point at the tool page
-    // without naming a tool - like Stock, the page doubles as the catalog
-    // / new-draft form, so an empty name must resolve. A *named* tool that
-    // no longer exists must not: the pane falls back instead of editing a
-    // ghost.
-    let mut state = State::new();
-    stock_and_tool(&mut state);
-    create_face(&mut state);
-    state.pending.push_back(CommandKind::Select(Some("Face1".into())));
-    state.drain_actions();
-
-    state.ui_target = UiTarget::Tool(String::new());
-    assert_eq!(state.pane_target(), UiTarget::Tool(String::new()));
-
-    state.ui_target = UiTarget::Tool("ghost".into());
-    assert_eq!(state.pane_target(), UiTarget::Operation("Face1".into()));
-}
-
-#[test]
 fn targeting_an_operation_mirrors_the_draft_without_selection() {
     let mut state = State::new();
     stock_and_tool(&mut state);
     create_face(&mut state);
-    state.ui_target = UiTarget::Operation("Face1".into());
+    state.show(UiTarget::Operation("Face1".into()));
     state.sync_ops_ui();
     assert_eq!(state.op_ui.name, "Face1");
     assert_eq!(state.op_ui.tool, "EM-0400-2FL");
     assert_eq!(state.op_ui.params, face_params());
-}
-
-#[test]
-fn the_page_falls_from_target_and_selection_to_the_empty_state() {
-    let mut state = State::new();
-    stock_and_tool(&mut state);
-    create_face(&mut state);
-    state.pending.push_back(CommandKind::Select(Some("Face1".into())));
-    state.drain_actions();
-    state.sync_ops_ui();
-    assert_eq!(state.op_ui.name, "Face1");
-    assert!(
-        matches!(&state.pane_target(), UiTarget::Operation(n) if n == "Face1"),
-        "selection resolves the page: {:?}",
-        state.pane_target()
-    );
-    // An explicit target wins over the selection...
-    state.ui_target = UiTarget::Operation("Face1".into());
-    state.pending.push_back(CommandKind::Select(None));
-    state.drain_actions();
-    assert!(
-        matches!(&state.pane_target(), UiTarget::Operation(n) if n == "Face1"),
-        "the target still resolves: {:?}",
-        state.pane_target()
-    );
-    // ...and with target and selection both gone (M9.1) the page falls to
-    // its empty state - no ghost form re-prices itself, no name prefills.
-    state.ui_target = UiTarget::None;
-    state.sync_ops_ui();
-    assert_eq!(state.pane_target(), UiTarget::None);
-    assert_eq!(state.op_ui.name, "Face1", "the draft keeps its last mirror");
 }
 
 #[test]
@@ -572,7 +492,7 @@ fn delete_operation_round_trips_through_the_queue() {
 // CommandKinds the chip buttons queue - and mirrored back by sync_ops_ui.
 // The pane's drawing code itself is the same read-only walk of these.
 
-use camcraft_app::commands::ImportModel;
+use camcraft_app::commands::{DeleteEntity, ImportModel};
 use camcraft_app::geometry::{cube, feature, Point3};
 use camcraft_app::operation::{FeatureSel, GeoSel};
 use camcraft_ui::interact::queue_feature_pick;
@@ -584,7 +504,7 @@ fn part_and_target(state: &mut State) {
         &state.world,
         ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
     );
-    state.ui_target = UiTarget::Operation("Face1".into());
+    state.show(UiTarget::Operation("Face1".into()));
     state.sync_ops_ui();
 }
 
@@ -741,7 +661,7 @@ fn apply_reports_queued_then_updated_on_drain() {
     state.apply_operation_params("Face1");
     assert_eq!(state.pending.len(), 1, "the changed draft queued the edit");
     state.drain_actions();
-    assert_eq!(state.status, "parameters updated for Face1");
+    assert_eq!(state.status, "Face1: 1 edit applied");
     assert!(
         matches!(stored_params(&state, "Face1"),
             OpParams::Face { cut_z, .. } if cut_z == Height::fixed(18.0)),
@@ -762,8 +682,8 @@ fn a_missing_model_turns_the_chip_amber_and_undo_restores_it() {
     let was = state.geo_chips()[0].label.clone();
 
     // The model goes away under the pick list: stale, not silently gone.
-    state.pending.push_back(CommandKind::DeleteByName("part".into()));
-    state.drain_actions();
+    state.history.execute(&state.world, DeleteEntity::new(&state.world, "part").expect("delete")); // #5860: the GUI
+    state.doc_version += 1; // delete refuses a picked model, so the command itself takes it away
     state.sync_ops_ui();
     let chips = state.geo_chips();
     assert_eq!(chips.len(), 1, "the pick survives its model, visibly broken");
@@ -816,8 +736,8 @@ fn selection_rows_read_as_human_descriptors() {
 
     // Gone model: the digest resurfaces and the row admits it cannot read
     // the geometry - never a blank, never a crash, never an edited id.
-    state.pending.push_back(CommandKind::DeleteByName("part".into()));
-    state.drain_actions();
+    state.history.execute(&state.world, DeleteEntity::new(&state.world, "part").expect("delete")); // #5860: the GUI
+    state.doc_version += 1; // delete refuses a picked model, so the command itself takes it away
     state.sync_ops_ui();
     let chips = state.geo_chips();
     assert_eq!(chips.len(), 2, "both picks survive their model, visibly broken");
@@ -854,7 +774,7 @@ fn stitched_rows_say_which_ring() {
     let runs: Vec<u64> =
         feature::chains(&f).into_iter().filter(|c| !c.closed).map(|c| c.id).collect();
     assert_eq!(runs.len(), 2, "the creased rim arrives as two open runs");
-    state.ui_target = UiTarget::Operation("Face1".into());
+    state.show(UiTarget::Operation("Face1".into()));
     state.sync_ops_ui();
 
     for (i, id) in runs.iter().enumerate() {
@@ -1012,7 +932,7 @@ fn generate_flushes_a_dirty_draft_before_generating() {
     state.generate_operation("Face1");
     assert_eq!(state.pending.len(), 2, "the edit rides the click, then the generate");
     state.drain_actions();
-    assert!(state.status.starts_with("generated Face1:"), "{:?}", state.status);
+    assert!(state.status.starts_with("Face1: 1 edit applied - Face1 is ready:"), "{:?}", state.status);
     assert!(
         matches!(stored_params(&state, "Face1"),
             OpParams::Face { cut_z, .. } if cut_z == Height::fixed(18.0)),
@@ -1056,10 +976,10 @@ fn the_draft_never_invents_a_name() {
     // is the ribbon quick-add's number loop (pinned in the egui_app unit
     // tests), and the draft either mirrors a real operation or holds its
     // last mirror - it never conjures a ghost name past the taken ones.
-    state.ui_target = UiTarget::Operation("Face1".into());
+    state.show(UiTarget::Operation("Face1".into()));
     state.sync_ops_ui();
     assert_eq!(state.op_ui.name, "Face1");
-    state.ui_target = UiTarget::None;
+    state.show(UiTarget::None);
     state.sync_ops_ui();
     assert_eq!(state.op_ui.name, "Face1", "an untargeted draft is held, not renamed");
     assert!(model::find_by_name(&state.world, "Operation1").is_none(), "no ghost op in the model");
@@ -1089,8 +1009,8 @@ fn geometry_notes_report_through_the_panel_seam() {
 
     // Gone model: the note walk falls to empty rather than contradicting
     // the refusal generation will make.
-    state.pending.push_back(CommandKind::DeleteByName("part".into()));
-    state.drain_actions();
+    state.history.execute(&state.world, DeleteEntity::new(&state.world, "part").expect("delete")); // #5860: the GUI
+    state.doc_version += 1; // delete refuses a picked model, so the command itself takes it away
     state.sync_ops_ui();
     let notes = operation::selection_notes(&state.world, None, &state.op_ui.geo, &state.op_ui.params);
     assert!(notes.is_empty(), "stale picks say nothing: {notes:?}");

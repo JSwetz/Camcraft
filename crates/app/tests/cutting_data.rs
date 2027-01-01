@@ -28,6 +28,9 @@ mod drill_897;
 // #6981: the suggested feed posts on the shipped Grbl machine; Z past its limit is still refused.
 #[path = "cutting_data/feed_per_axis_6981.rs"]
 mod feed_per_axis_6981;
+// #8535: a tilted (3+2) Slot, Pocket or Contour is held to Z so the machine check accepts it.
+#[path = "cutting_data/tilted_feed_8535.rs"]
+mod tilted_feed_8535;
 
 fn catalog_tool(name: &str) -> Tool {
     catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog entry")

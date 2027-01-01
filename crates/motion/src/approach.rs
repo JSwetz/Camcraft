@@ -68,9 +68,10 @@ impl Compensation {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Approach {
     // --- B: entry shapes ---
-    /// Maximum descent angle (degrees) of the entry Ramp; `0` keeps the
-    /// one straight chord every pre-M11.3 ramp posted. Set, the ramp
-    /// zig-zags along the first cut at no more than this angle.
+    /// Maximum descent angle (degrees) of the entry Ramp: the ramp zig-zags
+    /// along the first cut at no more than this angle. `0` sets none: the
+    /// pockets then go down at the default ramp angle or less
+    /// (`links::DEFAULT_RAMP_ANGLE`; #5612 in 2-D, #10184 in 3-D).
     pub ramp_angle: f64,
     /// Longest leg (mm, XY) of any ramp - the chord or each zig-zag leg;
     /// `0` is no limit.
@@ -149,6 +150,12 @@ pub struct Approach {
     /// job — keeps the scalar entry stop. `stock_top` is still set on that
     /// job (#2004); it must not move the rapid.
     pub rapid_at_stock_cap: bool,
+    /// #8648: the caller raises the rapids beside the tabbed levels itself
+    /// (`machining2d::TabLift`), after its own links over the fixtures. The
+    /// number is how many cuts, from the first one, are of closed loops. The
+    /// height is the highest stock that can stand in the box round the path.
+    /// Generation sets it for a 2D Contour with tabs. `None`: the kernel raises.
+    pub tab_lift_held: Option<(usize, Option<f64>)>,
     /// The depth ladder's mode (#2012): `true` cuts the same number of
     /// levels in equal steps (`machining2d::equal_stepdown`); `false` -
     /// the default, every earlier file - steps by the full stepdown and
@@ -234,6 +241,12 @@ pub struct Approach {
     /// the link as `Clearance`. `false` - every other op - keeps the level
     /// link as stated.
     pub stay_down_closed: bool,
+    /// #7370: the stock top that the stay-down proof reads in place of
+    /// [`Self::stock_top`], laid over by the application where the level
+    /// list starts from a read along the path. Stock beside the path does
+    /// not set a level, but a lead-out may still cut under it, so the link
+    /// keeps the read over the path's whole box. `None`: `stock_top`.
+    pub stay_down_top: Option<f64>,
 }
 
 /// The note prefix of a non-centre-cutting fallback.
@@ -250,6 +263,11 @@ pub const CENTER_CUT_REFUSAL: &str = "entry refused: the tool is not centre-cutt
 /// helix still takes the old named plunge until #5730 lands.
 pub const RAMP_ENTRY_REFUSAL: &str =
     "entry refused: no ramp at the default ramp angle and no helix fits; try a smaller helix radius or another entry";
+
+/// The first words of [`RAMP_ENTRY_REFUSAL`], which 2-D and 3-D share. The
+/// 3-D ladder puts its own way out behind them (`machining3d::descent_ramp`):
+/// there "another entry" leads to the dive that was refused (#10184).
+pub const NO_RAMP_NO_HELIX: &str = "entry refused: no ramp at the default ramp angle and no helix fits";
 
 /// A low return crossed an earlier feed and has no proved rapid landing.
 pub const MICROLIFT_REFUSAL: &str = "entry refused: a crossing microlift has no proved rapid landing; use another entry or pocket strategy";
@@ -268,6 +286,26 @@ pub const OUTSIDE_AIR_REFUSAL: &str =
 /// proved hole to go down.
 pub const PREDRILLED_ONLY_REFUSAL: &str = "entry refused: pre-drilled only is on";
 
+/// #8368: a 2D Contour keep-down ring-to-ring link that lifted for stock
+/// the level above did not cut, with no column at the next ring's lead-in
+/// that the level above opened.
+pub const KEEP_DOWN_DIVE_REFUSAL: &str = "entry refused: the keep-down ring-to-ring dive has no opened column";
+
+/// #8368: a 2D Contour bore-side level whose asked entry did not fit and
+/// whose stand-in axial dive finds no point (its own, nor the lead-in's
+/// start) where the level above cleared the tool disc.
+pub const CONTOUR_DIVE_REFUSAL: &str = "entry refused: the stand-in axial dive has no column the level above opened";
+
+/// #8610: a 3-D rough's straight feed would take more than one stepdown of
+/// the stock that stands there now, no helix or ramp stands in, and the tool
+/// is not centre-cutting, so it may not go down in steps.
+pub const DEEP_PLUNGE_REFUSAL: &str = "entry refused: a straight plunge would take more than one stepdown of standing stock";
+
+/// #9269: a vault helix over a steeper turn or a standing core needs more turns
+/// of one stepdown than one helix may take. The steep helix would cut deep.
+pub const HELIX_TURNS_REFUSAL: &str =
+    "entry refused: the helix needs too many turns; use a larger stepdown, a smaller plunge height or another entry";
+
 /// The refusal a ladder raises for an unsafe entry or return.
 #[must_use]
 pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
@@ -277,10 +315,14 @@ pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
             [
                 CENTER_CUT_REFUSAL,
                 MICROLIFT_REFUSAL,
-                RAMP_ENTRY_REFUSAL,
+                NO_RAMP_NO_HELIX,
                 AIR_ENTRY_REFUSAL,
                 OUTSIDE_AIR_REFUSAL,
                 PREDRILLED_ONLY_REFUSAL,
+                KEEP_DOWN_DIVE_REFUSAL,
+                CONTOUR_DIVE_REFUSAL,
+                DEEP_PLUNGE_REFUSAL,
+                HELIX_TURNS_REFUSAL,
                 crate::feed_start::FEED_START_REFUSAL,
             ]
             .iter()

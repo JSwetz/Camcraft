@@ -51,11 +51,15 @@ fn legacy_cache_stamps_and_programs_reopen_current() {
         // Captured again at the #5781 bump of GENERATOR_OUTPUT_VERSION (3 -> 4),
         // and at the #5640 bump (4 -> 5), and at the #6048 bump (5 -> 6),
         // and at the #6138 bump (6 -> 7), and at the #6555 bump (7 -> 8),
-        // and at the #7026 scoped salt.
+        // and at the #7026 scoped salt, and at the #8368, #8444, and #8810 ones
+        // (the operation's side is Auto in all three), and at the #9318 one, and at the
+        // #9581 one (the two that have a cut ahead), and at the #10214 one (LegacyInside:
+        // the holes that it does not pick stand in the air of its cut; LegacyOutside has no
+        // salt of its own, and moves because LegacyInside is the cut ahead of it).
         let baseline = match name {
-            "LegacyOpen" => 6_686_241_047_192_516_844,
-            "LegacyInside" => 3_484_348_075_746_809_543,
-            "LegacyOutside" => 3_517_591_408_337_102_437,
+            "LegacyOpen" => 8_966_498_125_949_510_349,
+            "LegacyInside" => 126_280_322_619_066_416,
+            "LegacyOutside" => 3_782_281_559_068_965_024,
             _ => unreachable!("the fixture lists only the three legacy cases"),
         };
         assert_eq!(

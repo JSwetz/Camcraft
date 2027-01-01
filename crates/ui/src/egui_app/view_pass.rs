@@ -198,7 +198,8 @@ pub(crate) fn encode(
         }
     }
     // M13.4: both verdict painters wear the viewer's palette.
-    let pal = super::colorvision::palette_of(&state.session_prefs);
+    let live = super::colorvision::palette_live(&state.session_prefs);
+    let pal = &live;
     view.set_palette(pal);
     view.set_effects(state.effects());
     if let Some(se) = stock_eye.as_mut() {
@@ -266,11 +267,15 @@ pub(crate) fn state_redraw_delay(
     redraw_delay(
         egui_delay,
         followup || !state.pending.is_empty() || state.layout_request.is_some(),
-        state.import_in_progress() || state.gen_jobs.busy() || state.post_jobs.busy(),
+        state.import_in_progress() || state.gen_jobs.busy() || state.post_jobs.needs_poll() || state.post_jobs.hold.busy(),
         state.sim.is_some_and(|sim| sim.playing),
         state.field_play.as_ref().is_some_and(|play| play.needs_poll()),
     )
 }
+
+#[cfg(test)]
+#[path = "view_pass_selection_tests.rs"]
+mod selection_tests;
 
 #[cfg(test)]
 mod tests {

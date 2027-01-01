@@ -68,6 +68,7 @@ fn has_foreign_payload(dto: &EntityDto) -> bool {
         || dto.raw_stock_only
         || dto.raw_stock_print.is_some()
         || dto.stock_material.is_some()
+        || dto.stock_proposed
         || dto.tool.is_some()
         || dto.operation.is_some()
         || dto.setup.is_some()

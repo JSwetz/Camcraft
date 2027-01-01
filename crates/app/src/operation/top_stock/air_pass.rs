@@ -1,4 +1,4 @@
-//! #6555 (S2): the note of a Contour whose first pass at Top Z runs in air. The level read looks over the box of the path, so stock at a corner of that box keeps the level at Top although the tool meets none of it; with a stay-down level link the pass takes the only lead-in. Our own design notes, no vendor material consulted.
+//! #6555 (S2): the note of a Contour whose first pass at Top Z runs in air. The level read looks over the sweep of the whole plan (#7370), so stock that only one move meets (a ramp, a link, a lower level's lead) keeps the level at Top although the pass at Top meets none of it; with a stay-down level link the pass takes the only lead-in. Our own design notes, no vendor material consulted.
 
 use super::super::super::drill_prior::PriorCell;
 use super::super::Z_TOL;

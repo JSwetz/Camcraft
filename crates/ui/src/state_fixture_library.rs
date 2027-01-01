@@ -72,6 +72,32 @@ pub enum FixtureLibDialog {
     Profile(super::FixtureProfileDraft),
 }
 
+impl FixtureLibDialog {
+    /// The setup that the dialog was opened for (`""`: the unnamed one). Every variant holds one.
+    pub fn setup(&self) -> &str {
+        match self {
+            Self::Save(d) => &d.setup,
+            Self::Insert(d) => &d.setup,
+            Self::Vise(d) => &d.setup,
+            Self::Plate(d) => &d.setup,
+            Self::Accessory(d) => &d.setup,
+            Self::Profile(d) => &d.setup,
+        }
+    }
+
+    /// [`Self::setup`], to write.
+    pub fn setup_mut(&mut self) -> &mut String {
+        match self {
+            Self::Save(d) => &mut d.setup,
+            Self::Insert(d) => &mut d.setup,
+            Self::Vise(d) => &mut d.setup,
+            Self::Plate(d) => &mut d.setup,
+            Self::Accessory(d) => &mut d.setup,
+            Self::Profile(d) => &mut d.setup,
+        }
+    }
+}
+
 fn declared(setup: &str) -> Option<&str> {
     (!setup.is_empty()).then_some(setup)
 }

@@ -7,7 +7,7 @@
 //! prove each check (`standins`), and the registry of the 16 phase-1 kinds
 //! (`registry`).
 //!
-//! Gate map: covers pathkernel::{boundary, boundary::corners, boundary::rays, catalogue, catalogue::specs, distance, distance::branches, distance::fronts, distance::walls, frame, hairpin, hairpin::path, hairpin::fit, hairpin::check, verdict, region, region_build, region_check, region_chain, selection, guide, guide::choice, guide::rings, guide::parts, guide::rows, guide::spiral, guide::cover, guide::mark, guide::all, guide::medial, guide::trace, guide::helix, guide::lead, order, order::branch, order::side, order::chain, order::stage, load, load::limit, load::width, link, link::proof, link::route, link::approach, entry, entry::air, entry::column, entry::exit, entry::helix_exact, entry::hole, entry::level, entry::material, entry::proof, entry::room, entry::seed, entry::stage, finish, finish::grid, finish::lap, finish::lead, finish::leave, fit, fit::arc, plan, recipe, recipe_spiral, recipe_spiral::carry, recipe_contour, recipe_contour::carry, guide::rings_limit, guide::rings_limit::reading, guide::rows_limit, guide::rows_limit::reading, recipe_pocket, recipe_pocket::carry, recipe_pocket::chain, recipe_pocket::stock}.
+//! Gate map: covers pathkernel::{boundary, boundary::corners, boundary::rays, catalogue, catalogue::specs, distance, distance::branches, distance::fronts, distance::walls, frame, hairpin, hairpin::path, hairpin::fit, hairpin::check, verdict, region, region_build, region_check, region_chain, selection, guide, guide::choice, guide::rings, guide::parts, guide::rows, guide::spiral, guide::cover, guide::mark, guide::all, guide::medial, guide::trace, guide::helix, guide::lead, order, order::branch, order::side, order::chain, order::stage, load, load::limit, load::width, link, link::proof, link::route, link::approach, entry, entry::air, entry::column, entry::exit, entry::helix_exact, entry::hole, entry::level, entry::material, entry::proof, entry::room, entry::seed, entry::stage, finish, finish::blend, finish::grid, finish::lap, finish::lead, finish::leave, fit, fit::arc, plan, recipe, recipe_spiral, recipe_spiral::carry, recipe_contour, recipe_contour::carry, guide::rings_limit, guide::rings_limit::reading, guide::rows_limit, guide::rows_limit::reading, recipe_pocket, recipe_pocket::carry, recipe_pocket::chain, recipe_pocket::stock, recipe_trochoidal}.
 //! Provenance: our own design record, RECOMMENDED.md heading "#4024 - Path
 //! kernel K0" (the laws as checks), and the delivery plan
 //! docs/decisions/4325-path-kernel-delivery.md.
@@ -24,6 +24,10 @@ mod air_approach;
 mod branch_order;
 #[path = "laws/common.rs"]
 mod common;
+#[path = "laws/contour_blend.rs"]
+mod contour_blend;
+#[path = "laws/contour_blend_walls.rs"]
+mod contour_blend_walls;
 #[path = "laws/contour_entry.rs"]
 mod contour_entry;
 #[path = "laws/contour_recipe.rs"]

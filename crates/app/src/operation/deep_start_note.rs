@@ -14,7 +14,7 @@ use crate::cl::{DeepPeck, Toolpath};
 use crate::drilling::Hole;
 use crate::geometry::Triangle;
 use crate::machining2d::GenError;
-use crate::rest::DrillAhead;
+use crate::rest::DrillsAhead;
 use crate::units::{self, Unit};
 
 /// One note for each hole whose deepened start is not open (the first
@@ -31,7 +31,7 @@ pub(super) fn notes(
     stock: Option<&[Triangle]>,
     prior: &mut PriorCell,
     revolved: bool,
-    drills: &[DrillAhead],
+    drills: &DrillsAhead,
     unit: Unit,
     plunge_feed: f64,
 ) -> Result<Vec<String>, GenError> {

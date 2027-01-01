@@ -155,7 +155,7 @@ fn a_selection_change_or_a_landing_is_a_new_answer() {
     assert_eq!(outline.len(), 4, "the outline rim is four runs");
     select(&mut h, &name, outline);
     let after = counts();
-    assert!(after.walks > before.walks, "a new selection walks its chains");
+    assert_eq!(after.walks, before.walks, "another selection on the same model reuses its chain index");
     assert!(after.slices > before.slices, "a new selection slices the part");
     assert_ne!(drawn_is_fresh(&h.state().state, &name), cavity, "the region follows the selection");
 

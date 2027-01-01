@@ -13,6 +13,7 @@ mod checks;
 #[cfg(test)]
 mod checks_tests;
 mod comp;
+mod entry;
 mod frame;
 mod fidelity;
 mod spindle;
@@ -247,6 +248,7 @@ fn planned(sections: &[Section<'_>], setup: Option<&str>) -> Result<Vec<Planned>
                 undercut: None,
                 corner_reliefs: Vec::new(),
                 insert_bores: Vec::new(),
+                tap_bores: Vec::new(),
             })
         })
         .collect()
@@ -288,8 +290,8 @@ pub fn simulate_nc_text(world: &World, text: &str, parse: &ParseOptions, opts: &
 }
 
 /// Cut the program from the setup's stock, measure the deviation from the
-/// target model, and judge each rapid against the remaining stock plus the
-/// solid law, the fixture laws and the machine limits on every move.
+/// target model, judge each rapid and each straight plunge against the remaining
+/// stock, and judge every move by the solid law, the fixture laws and the machine.
 ///
 /// # Errors
 /// Refuses an unknown initial position, unsupported tools, missing stock,

@@ -10,6 +10,8 @@
 mod common;
 #[path = "cut_recipe/floor_stock.rs"]
 mod floor_stock;
+#[path = "cut_recipe/params_steps.rs"]
+mod params_steps;
 #[path = "cut_recipe/live_gate.rs"]
 mod live_gate;
 #[path = "cut_recipe/picks.rs"]

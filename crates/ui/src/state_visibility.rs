@@ -54,8 +54,8 @@ impl State {
         }
     }
 
-    /// Is there anything to simulate: an operation carrying a cached
-    /// path. The walk mirrors the post gate's exactly
+    /// Is there anything to simulate: an operation of the program
+    /// carrying a cached path (a suppressed one is out of it). The walk mirrors the post gate's exactly
     /// (`posting::stream_records`: `named_entities` filtered by
     /// `is_operation`) - and display-hidden paths are included, by
     /// the same law that keeps them posted: hidden is display, not
@@ -63,10 +63,7 @@ impl State {
     /// program, not the picture.
     #[must_use]
     pub fn has_toolpaths(&self) -> bool {
-        model::named_entities(&self.world)
-            .into_iter()
-            .filter(|(_, e)| model::is_operation(&self.world, e))
-            .any(|(_, e)| model::has_toolpath(&self.world, &e))
+        crate::path_overlay::has_paths(self)
     }
 
     /// Center the orbit camera on the document's bounding sphere.

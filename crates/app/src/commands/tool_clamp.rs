@@ -17,6 +17,11 @@ use crate::tools::Tool;
 /// when the tool is inside the limit or the clamp cannot hold (a turning
 /// tool states its speed by cutting speed, no spindle for a torch or wire).
 fn clamped(tool: &Tool, name: &str, model: &str, hi: f64) -> Option<(Tool, String)> {
+    clamped_from("catalog", tool, name, model, hi)
+}
+
+/// [`clamped`], with the word for where the speed comes from.
+fn clamped_from(whose: &str, tool: &Tool, name: &str, model: &str, hi: f64) -> Option<(Tool, String)> {
     let rpm = crate::posting::posted_rpm(tool);
     let top = hi.floor();
     if tool.turning.is_some() || !(rpm.is_finite() && top.is_finite() && top > 0.0 && rpm > top) {
@@ -35,10 +40,17 @@ fn clamped(tool: &Tool, name: &str, model: &str, hi: f64) -> Option<(Tool, Strin
     cutting_rows::canonical(&mut next);
     next.why_not_sane().is_none().then_some(())?;
     let said = format!(
-        "{name}: catalog speed {rpm:.0} rpm held to the {model}'s {top:.0}; feed {:.0} -> {feed:.0} mm/min (chip load kept)",
+        "{name}: {whose} speed {rpm:.0} rpm held to the {model}'s {top:.0}; feed {:.0} -> {feed:.0} mm/min (chip load kept)",
         tool.feed
     );
     Some((next, said))
+}
+
+/// A tool of the user's own library (#7637), held to the active machine's
+/// spindle limit as a catalog tool is, with the line that says so.
+pub(crate) fn hold_saved(world: &World, name: &str, tool: &Tool) -> Option<(Tool, String)> {
+    let m = crate::machine::of(world).1?;
+    clamped_from("saved", tool, name, &m.model, m.spindle_max?)
 }
 
 impl AddTool {
@@ -53,6 +65,12 @@ impl AddTool {
         self.clamp = Some(said.clone());
         self.warning = crate::machine::spindle_range_warning(&m, &self.name, crate::posting::posted_rpm(&self.tool));
         Some(said)
+    }
+
+    /// The holder body that this add lands on the tool, if any.
+    #[must_use]
+    pub fn holder_body(&self) -> Option<&crate::schema::ToolBody> {
+        self.holder.as_ref().map(|(_, body)| body)
     }
 
     /// The clamp line of this add, for the status line, if it clamped.

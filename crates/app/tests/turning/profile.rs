@@ -159,45 +159,41 @@ fn rough_params(bottom: f64, top: f64, stepdown: f64, leave: f64) -> OpParams {
     }
 }
 
-/// The ride's own skyline: the largest radius a FEED ends at. A
-/// radial LEAD starts above it, at the clearance radius; every
-/// other same-station move is the ride stepping over a shoulder's
-/// shadow, which is lawful - the classifier the motion suite
-/// argues with, ported to read world points.
-fn skyline(path: &camcraft_app::cl::Toolpath) -> f64 {
+/// The radius the rapids ride at: the largest radius a rapid ends on.
+fn clear_radius(path: &camcraft_app::cl::Toolpath) -> f64 {
     use camcraft_app::cl::MoveKind;
     let rho = |q: Point3| (q.x * q.x + q.y * q.y).sqrt();
-    path.moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed)
-        .fold(0.0f64, |acc, m| acc.max(rho(m.to)))
+    path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).fold(0.0f64, |acc, m| acc.max(rho(m.to)))
 }
 
-/// (plunges, descending-stations-ok, min/max feed radius) read
-/// through the world - the rides' signature: a plunge is a FEED at
-/// one station starting above the skyline; everything else must
-/// GAIN station.
-fn ride_signature(path: &camcraft_app::cl::Toolpath) -> (usize, bool, f64, f64) {
+/// (leads, stations-only-fall, min/max ride radius): the default insert cuts toward the chuck (#8351) - a
+/// lead is a FEED from free air in front of the free end at `top`, the exit a feed out to the rapids
+/// radius; everything else must LOSE station.
+fn ride_signature(path: &camcraft_app::cl::Toolpath, top: f64) -> (usize, bool, f64, f64) {
     use camcraft_app::cl::MoveKind;
     let rho = |q: Point3| (q.x * q.x + q.y * q.y).sqrt();
-    let sky = skyline(path);
-    let mut plunges = 0;
-    let mut ascending = true;
+    let clear = clear_radius(path);
+    let mut leads = 0;
+    let mut falling = true;
     let (mut r_min, mut r_max) = (f64::INFINITY, 0.0f64);
     for m in &path.moves {
         if m.kind != MoveKind::Feed {
             continue;
         }
+        if m.from.z > top + 1e-6 {
+            leads += 1;
+            continue;
+        }
+        if rho(m.to) >= clear - 1e-6 {
+            continue; // the exit out to the rapids radius
+        }
         r_min = r_min.min(rho(m.to));
         r_max = r_max.max(rho(m.from).max(rho(m.to)));
-        let plunge = (m.to.z - m.from.z).abs() <= 1e-6 && rho(m.from) > sky + 1e-3;
-        if plunge {
-            plunges += 1;
-        } else if m.to.z < m.from.z - 1e-6 {
-            ascending = false;
+        if m.to.z > m.from.z + 1e-6 {
+            falling = false;
         }
     }
-    (plunges, ascending, r_min, r_max)
+    (leads, falling, r_min, r_max)
 }
 
 #[test]
@@ -256,7 +252,7 @@ fn profile_rough_generates_on_a_cone_with_square_shoulders() {
 
 #[test]
 fn a_profile_finish_ride_generates_and_verifies_clean() {
-    // The neck window of the stage-A bar: one ride, bottom-up, and
+    // The neck window of the stage-A bar: one ride toward the chuck, and
     // the envelope verdict - the same judge facing stands before -
     // comes back Ok over the turned skin.
     let (world, mut history) = bar_world_with(bar_mesh());
@@ -275,9 +271,9 @@ fn a_profile_finish_ride_generates_and_verifies_clean() {
     history.execute(&world, GenerateOperation::new(&world, "PF1").expect("generate"));
     assert_eq!(status(&world, "PF1"), OpStatus::Ok, "the ride's envelope verdict came back inside the gate");
     let t = cache(&world, "PF1").expect("cached").path;
-    let (plunges, ascending, r_min, r_max) = ride_signature(&t);
-    assert_eq!(plunges, 1, "one radial plunge in at the window's bottom");
-    assert!(ascending, "feeds never run the station down");
+    let (leads, falling, r_min, r_max) = ride_signature(&t, 16.0);
+    assert_eq!(leads, 1, "one lead in front of the free end");
+    assert!(falling, "feeds never run the station up: the default insert cuts toward the chuck");
     // The neck wall is r5: the ride's center stands nose off the
     // axis there, and the step's circle claim at the window's foot
     // is the max it ever reaches - the plunge coming in from a
@@ -313,26 +309,30 @@ fn a_profile_ladder_runs_its_rungs_outermost_first() {
     let t = cache(&world, "PR1").expect("cached").path;
     use camcraft_app::cl::MoveKind;
     let rho = |q: Point3| (q.x * q.x + q.y * q.y).sqrt();
-    let sky = skyline(&t);
+    let clear = clear_radius(&t);
     let mut rung_peaks: Vec<f64> = Vec::new();
     for m in &t.moves {
         if m.kind != MoveKind::Feed {
             continue;
         }
-        if (m.to.z - m.from.z).abs() <= 1e-6 && rho(m.from) > sky + 1e-3 {
-            rung_peaks.push(0.0); // a plunge from the clear radius: a rung begins
+        if m.from.z > 16.0 + 1e-6 {
+            rung_peaks.push(0.0); // a lead in front of the free end: a rung begins
+        }
+        if rho(m.to) >= clear - 1e-6 {
+            continue; // the exit out to the rapids radius
         }
         let p = rung_peaks.last_mut().expect("a rung begins before its first cut");
-        *p = (*p).max(rho(m.to)); // the ride's own reach, not the lead above it
+        *p = (*p).max(rho(m.to)); // the ride's own reach, not the exit above it
     }
     assert_eq!(rung_peaks.len(), 2, "e_max 2.5 past reach 1.85 at stepdown 0.8 is two rungs");
-    // The outer rung's skyline is the wall plus its distance - the
+    // The outer rung's reach is the wall plus its distance - the
     // deepest d the ladder rides at; the ladder then steps in by
     // exactly the stepdown.
     // The ride never crosses the bottom's flat - that is facing's
     // ground - so the deepest cut anywhere in the ladder is the
     // last rung's leave wall off the neck: 3.5 + nose + leave.
-    let (_, _, r_min, _) = ride_signature(&t);
+    let (_, falling, r_min, _) = ride_signature(&t, 16.0);
+    assert!(falling, "the rungs ride toward the chuck");
     assert!(r_min >= 3.5 + NOSE + 0.25 - 1e-3, "a rung bit past its leave wall: {r_min}");
     assert!(
         (rung_peaks[0] - (6.0 + NOSE + 0.25 + 0.8)).abs() < 0.05,

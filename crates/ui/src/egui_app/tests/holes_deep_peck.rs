@@ -56,6 +56,29 @@ fn the_group_shows_for_the_deep_cycle_only_folded_and_off() {
 }
 
 #[test]
+fn the_pre_positioning_row_asks_the_seed_law_and_seeds_200_mm_per_min() {
+    // #6888: the row's number comes from the app's law, for its own kind and field.
+    use camcraft_app::operation::{AutoField, OpType};
+    let _g = snapshot_guard();
+    let mut h = page();
+    set_cycle(&mut h, CycleChoice::Deep);
+    if let OpParams::Drill { deep_peck, .. } = &mut h.state_mut().state.op_ui.params {
+        *deep_peck = Some(super::super::holes_page::deep_peck::SEED);
+    }
+    h.run_steps(3);
+    if h.query_by_label("Decrement per peck").is_none() {
+        h.get_by_label(TITLE).click();
+        h.run_steps(3);
+    }
+    super::super::layout::auto_probe::start();
+    h.run_steps(1);
+    let rows = super::super::layout::auto_probe::take();
+    let seed = &rows.iter().find(|(l, _)| l == "Pre-positioning feed").expect("the row is drawn").1;
+    assert_eq!((seed.kind(), seed.field()), (OpType::Drill, AutoField::PrepositionFeed));
+    assert_eq!(seed.number().ok(), Some(200.0));
+}
+
+#[test]
 fn the_header_switch_writes_the_seeds_and_off_writes_none() {
     let _g = snapshot_guard();
     let mut h = page();

@@ -356,10 +356,18 @@ fn circular_vault_inside_cuts_full_ladders_to_the_existing_ring_floors() {
             let last = ring.last().expect("floor pass");
             assert!((first.radius - radius).abs() < EPS, "expected R{radius}, found {ring:?}");
             assert!((last.z - bowl_at(radius + 3.0)).abs() < EPS, "the ring must reach its band's floor: {ring:?}");
-            if start == Some("inside") {
-                // The full stock includes the axis and the material
-                // outside every previously cut smaller ring.
+            if start.is_none() || start == Some("inside") {
+                // #9237: Auto and Inside meet uncut stock, so the first pass stays within one stepdown.
                 assert!((0.0..=STEPDOWN + EPS).contains(&(TOP - first.z)), "first cut into uncut stock: {first:?}");
+            }
+            if start.is_none() {
+                let opening = bowl_at((radius + 5.0).min(10.0));
+                if opening < TOP - EPS {
+                    assert!(
+                        ring.iter().any(|p| (p.z - opening).abs() < EPS),
+                        "the outer neighbor's floor stays a level: {ring:?}"
+                    );
+                }
             }
             for levels in ring.windows(2) {
                 let step = levels[0].z - levels[1].z;
@@ -374,14 +382,7 @@ fn circular_vault_inside_cuts_full_ladders_to_the_existing_ring_floors() {
             }
         }
         assert!(!t.warnings.iter().any(|w| w.blocks_post()), "{entry}/{start:?}: {:?}", t.warnings);
-        if start.is_none() {
-            // Auto retains its former opening at the outer neighbor's floor.
-            assert_passes(&actual, &[
-                (5.0, 18.0), (5.0, 16.0), (5.0, 14.0), (5.0, 12.8),
-                (3.0, 12.8), (3.0, 10.8), (3.0, 8.8), (3.0, 7.2),
-                (1.0, 7.2), (1.0, 5.2), (1.0, 3.2),
-            ]);
-        } else if start == Some("inside") && entry == "plunge" {
+        if start == Some("inside") && entry == "plunge" {
             assert_posts(&world, &t);
         }
     }

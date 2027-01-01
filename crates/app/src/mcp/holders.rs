@@ -104,6 +104,10 @@ pub(super) fn list_holder_library(_env: &mut Env, _a: &Map<String, Value>) -> Re
         .iter()
         .map(|e| {
             let takes = match e.clamp {
+                Clamp::DrillChuck { min_shank, max_shank, nose_d, body_d } => json!({
+                    "kind": holder_library::DRILL_CHUCK, "min_shank": min_shank, "max_shank": max_shank,
+                    "nose_d": nose_d, "body_d": body_d,
+                }),
                 Clamp::Er(er) => json!({ "kind": "ER", "min_shank": er.min_bore, "max_shank": er.max_bore, "nut_d": er.nut_d, "nut_len": er.nut_len }),
                 Clamp::Weldon { bore, body_d } => json!({ "kind": "Weldon", "shank": bore, "body_d": body_d }),
                 Clamp::Shrink { bore, nose_d, body_d } => {

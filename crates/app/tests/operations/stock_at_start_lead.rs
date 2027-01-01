@@ -1,5 +1,5 @@
 //! #6555 (S2) with #7205: picked 2D Contour rings read the stock at the
-//! start over the band or box of their plan. The band proof includes
+//! start over the band or the sweep of their plan. The band proof includes
 //! each lead, including any sweep into stock outside the band.
 //! Provenance: original synthetic block (the fixture of
 //! `stock_at_start_levels`).
@@ -9,6 +9,9 @@
 use super::*;
 use camcraft_app::links::Link;
 use camcraft_app::operation::AIR_PASS_NOTE;
+
+#[path = "stock_at_start_link.rs"]
+mod link;
 
 fn ring_after_band(part: Mesh, lead: Lead) -> ClPath {
     linked_ring_after_band(part, lead, Link::Clearance)
@@ -114,31 +117,27 @@ fn air_pass_notes(path: &ClPath) -> usize {
     path.notes.iter().filter(|n| n.starts_with(AIR_PASS_NOTE)).count()
 }
 
-/// A ramp entry uses the box proof. Its pass at Top runs in air. With a link
-/// that stays down the tool then goes down at the wall with no lead-in,
-/// and the path says so. With the link Clearance the next level has its own
-/// lead-in, and with no lead there is none to lose: no note.
+/// #7370: a ramp entry takes the read over the plan, not the band proof.
+/// The sweep of the ring and of its 5 mm lead stays in the cleared band, so
+/// the stock at the corner of the plan's box (R50.9, Z47) keeps no level at
+/// Top. With each level link the first cut is on Z36 and has its lead-in.
 #[test]
-fn an_air_pass_that_takes_the_lead_in_is_named() {
-    let lead = Lead::Linear { length: 5.0 };
-    for (lead, level, noted) in [
-        (lead, Link::Auto, 1),
-        (lead, Link::KeepDown, 1),
-        (lead, Link::Clearance, 0),
-    ] {
-        let mut params = ring_params(0.0, lead, level);
+fn a_ramp_ring_in_the_cleared_band_has_no_air_level_at_top() {
+    for level in [Link::Auto, Link::KeepDown, Link::Clearance] {
+        let mut params = ring_params(0.0, Lead::Linear { length: 5.0 }, level);
         if let OpParams::Contour { entry, links, .. } = &mut params {
             *entry = Entry3D::Ramp;
             links.transition = Some(Entry3D::Plunge);
         }
         let path = after_band(round_boss(), 4.0, params);
-        assert_eq!(levels(&path), vec![36.5, 36.0], "{lead:?} {level:?}");
-        assert_eq!(air_pass_notes(&path), noted, "{lead:?} {level:?}: {:?}", path.notes);
-        // The move that reaches the first cutting level, then the next one.
-        let k = path.moves.iter().position(|m| m.to.z < 36.5 - 1e-6).expect("a descent under Top");
-        let at = |m: &camcraft_app::cl::Move| m.to.x.hypot(m.to.y);
-        assert!((path.moves[k].from.z < 36.5 + 1e-6) == (level != Link::Clearance), "{level:?}: {:?}", path.moves[k]);
-        assert_eq!(at(&path.moves[k]) > 33.1, level == Link::Clearance, "{level:?}: only Clearance starts off the wall");
+        let head: Vec<_> = path.moves.iter().take(14).map(|m| (m.kind, m.from, m.to)).collect();
+        assert_eq!((levels(&path), air_pass_notes(&path)), (vec![36.0], 0), "{level:?}: {:?} {head:?}", path.notes);
+        assert!(reach_past_wall(&path) < 7.0, "{level:?}: the sweep stays in the band: {}", reach_past_wall(&path));
+        // The ramp runs on the lead; the first flat cut on Z36 starts at the
+        // lead's start, off the wall, not at the wall.
+        let first = path.moves.iter().find(|m| m.kind == MoveKind::Feed && m.from.z == 36.0 && m.to.z == 36.0
+            && (m.from.x - m.to.x).hypot(m.from.y - m.to.y) > 1e-6).expect("a first cut on Z36");
+        assert!(first.from.x.hypot(first.from.y) > 33.1, "{level:?}: the first cut starts on the lead: {head:?}");
     }
     let plain = linked_ring_after_band(round_boss(), Lead::None, Link::Auto);
     assert_eq!((levels(&plain), air_pass_notes(&plain)), (vec![36.0], 0), "{:?}", plain.notes);

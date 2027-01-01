@@ -66,6 +66,17 @@ pub(crate) fn clause(state: &State) -> Option<Arc<SimClause>> {
     }
 }
 
+/// The operation whose cut the stock simulation refuses: its path can be up
+/// to date, and it stops the post all the same.
+pub(crate) fn held_operation(state: &State) -> Option<String> {
+    clause(state).filter(|sim| sim.problem.is_some()).and_then(|sim| sim.operation.clone())
+}
+
+/// Whether a row of the stock simulation says the reason `why`.
+pub(super) fn says(state: &State, why: &str) -> bool {
+    clause(state).is_some_and(|sim| [&sim.problem, &sim.not_judged].into_iter().flatten().any(|line| line.contains(why)))
+}
+
 /// The rows of one clause: the gate's refusal fails, a line the sim did
 /// not judge is a note (said once, where the refusal does not already say it).
 /// `taken` are the carry reasons that the stock row of a setup (#6300,
@@ -80,17 +91,35 @@ fn rows_of(sim: &SimClause, taken: &[String]) -> Vec<IssueRow> {
             None => format!("The post gate refuses: {p}. Nothing can be posted until it is fixed."),
         };
         let fix = sim.operation.clone().map_or(Fix::ShowChecks, Fix::Open);
-        out.push(IssueRow { level: Level::Failed, cause, fix, op: None });
+        out.push(IssueRow { level: Level::Failed, cause, fix, op: None, say: super::rows::Say::stops() });
     }
-    if let Some(line) = &sim.not_judged
-        && !sim.problem.as_deref().is_some_and(|p| p.contains(line.as_str()))
-    {
-        let line = line.strip_prefix(NOT_JUDGED).map_or(line.as_str(), |rest| rest.trim_start_matches(':').trim());
+    if let Some(raw) = &sim.not_judged {
+        // #8772: peel the missing-part sentence before asking whether the
+        // refusal already says the rest. The refusal is the sim line alone,
+        // so a contains of the joined line is always false, and the reason
+        // was said twice.
+        let mentions_no_part = raw.contains(posting::NO_PART);
+        let rest = if mentions_no_part {
+            raw.split("; ").filter(|part| *part != posting::NO_PART && !part.is_empty()).collect::<Vec<_>>().join("; ")
+        } else {
+            raw.clone()
+        };
+        let reason_already_in_the_refusal = sim.problem.as_deref().is_some_and(|p| {
+            let probe = if rest.is_empty() { raw.as_str() } else { rest.as_str() };
+            !probe.is_empty() && p.contains(probe)
+        });
+        if mentions_no_part {
+            out.push(IssueRow { level: Level::Note, cause: posting::NO_PART.to_owned(), fix: Fix::ShowChecks, op: None, say: Default::default() });
+        }
+        if reason_already_in_the_refusal || rest.is_empty() {
+            return out;
+        }
+        let line = rest.strip_prefix(NOT_JUDGED).map_or(rest.as_str(), |tail| tail.trim_start_matches(':').trim());
         let only_said_by_the_stock_row =
             taken.iter().any(|w| line.contains(w.as_str()) && !line.replace(w.as_str(), "").chars().any(char::is_alphanumeric));
         if !only_said_by_the_stock_row {
             let cause = format!("The stock simulation did not judge every line: {line}.");
-            out.push(IssueRow { level: Level::Note, cause, fix: Fix::ShowChecks, op: None });
+            out.push(IssueRow { level: Level::Note, cause, fix: Fix::ShowChecks, op: None, say: Default::default() });
         }
     }
     out
@@ -131,6 +160,37 @@ mod tests {
         assert_eq!(note[0].level, Level::Note);
         assert_eq!(note[0].cause, "The stock simulation did not judge every line: no stock.");
         assert!(rows_of(&SimClause::default(), &[]).is_empty());
+    }
+
+    /// #8772: the Issues row is the same sentence the post carries.
+    #[test]
+    fn a_program_with_no_part_names_that_line_in_issues() {
+        let note = rows_of(
+            &SimClause { not_judged: Some(posting::NO_PART.to_owned()), ..SimClause::default() },
+            &[],
+        );
+        assert_eq!(note.len(), 1, "{note:?}");
+        assert_eq!(note[0].level, Level::Note);
+        assert_eq!(note[0].cause, posting::NO_PART);
+        assert!(!note[0].say.stops, "a missing part is a note, it stops no post: {note:?}");
+    }
+
+    /// #8772: a refusal that already quotes the sim line names the missing
+    /// part once. The reason is not a second note.
+    #[test]
+    fn a_refusal_that_already_says_the_reason_names_the_missing_part_once() {
+        let line = format!("{NOT_JUDGED}: no stock");
+        let rows = rows_of(
+            &SimClause {
+                problem: Some(format!("{line} - and Pocket1 is stale; refusing")),
+                not_judged: Some(format!("{line}; {}", posting::NO_PART)),
+                operation: None,
+            },
+            &[],
+        );
+        assert_eq!(rows.iter().map(|r| r.level).collect::<Vec<_>>(), [Level::Failed, Level::Note], "{rows:?}");
+        assert_eq!(rows[1].cause, posting::NO_PART);
+        assert_eq!(rows.iter().filter(|r| r.cause.contains("no stock")).count(), 1, "{rows:?}");
     }
 
     /// #6300: a refusal that the stock row of a setup says is not said twice;

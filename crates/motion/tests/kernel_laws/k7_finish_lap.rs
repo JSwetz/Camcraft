@@ -65,7 +65,7 @@ fn recipe_step() -> FinishStep {
     let rising: Vec<PlanePoint> = lap.lead_out().iter().map(|(q, z)| PlanePoint::new(*q, *z).unwrap()).collect();
     FinishStep::new(
         FinishRun::new(flat(lap.lead_in()), arcs.lead_in.clone()).unwrap(),
-        FinishRun::new(flat(lap.lap()), arcs.lap.clone()).unwrap(),
+        FinishRun::with_parts(flat(lap.lap()), arcs.lap.clone()).unwrap(),
         FinishRun::new(rising, arcs.lead_out.clone()).unwrap(),
     )
     .unwrap()
@@ -83,8 +83,8 @@ fn the_finish_lap_of_the_spiral_recipe_is_held_in_a_plan_and_written_as_arcs() {
     let feeds = EmitFeeds::new(1000.0, 300.0, 500.0).unwrap();
     let out = emit_plan(&plan, WorkPlane::setup_xy(FLOOR).unwrap(), EmitHeights::new(10.0, 0.0).unwrap(), feeds).unwrap();
     let moves = &out.path.moves[out.finish_moves[0].clone()];
-    let arcs = f.lead_in().arcs().len() + f.lap().arcs().len() + f.lead_out().arcs().len();
-    assert_eq!(moves.len(), arcs, "one move for each fit arc of the recipe");
+    let arcs = f.lead_in().parts().len() + f.lap().parts().len() + f.lead_out().parts().len();
+    assert_eq!(moves.len(), arcs, "one move for each fit part of the recipe");
     assert!(moves.iter().all(|m| m.arc.is_some() && m.feed == Some(1000.0)), "G2/G3 at the cut feed, no line move");
     assert!((moves.last().unwrap().to.z - (FLOOR + LIFT)).abs() < 1e-9, "the lead out rises by the lift");
 }

@@ -1,20 +1,24 @@
 //! The one dispatch point of the V2 path planner (#7754): a job whose
 //! effective engine is v2 sends a phase-1 kind here, never to the old
-//! planners. 2D Contour (#7774) and 2D Pocket (#7786) have a v2 path; each other kind is refused
-//! by name.
+//! planners. 2D Contour (#7774), 2D Pocket (#7786), 2D Adaptive (#7798), 2D Offset (#4884), Trochoidal Slot (#4897), Face (#4885),
+//! Circular (#4888) and Bore (#4889) have a v2 path; each other kind is refused by name.
 //! Provenance: our own design record (`RECOMMENDED.md`, `## #4024`)
 //! "The one switch"; issue #7754.
 
 use camcraft_motion::pathkernel::PlannerEngine;
 
+pub(in crate::operation) mod bore;
+pub(in crate::operation) mod circular;
 pub(super) mod contour;
+pub(super) mod face;
 pub(in crate::operation) mod pocket;
+pub(in crate::operation) mod trochoid;
 
 use super::run_job::pocket_reach;
 use super::*;
 
 /// The phase-1 kinds, one variant each. A later slice gives a variant its
-/// own arm in [`plan`]; 2D Contour (#7774) and 2D Pocket (#7786) have one.
+/// own arm in [`plan`]; 2D Contour (#7774), 2D Pocket (#7786), 2D Adaptive (#7798) and 2D Offset (#4884) have one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum V2Kind {
     Face,
@@ -41,20 +45,14 @@ impl V2Kind {
     /// (#8181); a unit test holds the two equal.
     const fn has_arm(self) -> bool {
         match self {
-            Self::Contour | Self::Pocket => true,
-            Self::Face
-            | Self::Adaptive2D
-            | Self::Offset2D
-            | Self::Engrave
+            Self::Contour | Self::Pocket | Self::Adaptive2D | Self::Offset2D | Self::TrochoidalSlot | Self::Face | Self::Circular | Self::Bore => true,
+            Self::Engrave
             | Self::VCarve
             | Self::Chamfer2D
-            | Self::Circular
             | Self::Slot
-            | Self::TrochoidalSlot
             | Self::Trace
             | Self::SlotUndercut
             | Self::Thread
-            | Self::Bore
             | Self::Pocket3D => false,
         }
     }
@@ -113,7 +111,9 @@ fn plan(job: GenJob, kind: OpType) -> Result<(Toolpath, Vec<Warning>), GenError>
         // #7774: the Contour arm of `run_job_arms` reads the engine and
         // plans with `contour`, so that each verification of the old
         // path runs on the V2 path too. It calls no old planner.
-        // #7786: so does the Pocket arm, with `v2_pocket`.
+        // #7786, #7798, #4884: so do the Pocket, Adaptive and Offset arms, with `pocket`,
+        // the Trochoidal Slot arm (#4897), with `trochoid`, the Face arm (#4885), with `face`, the Circular arm (#4888), with `circular`, and the Bore arm (#4889), with `bore`.
+        // Each of these arms (`OpParams::<Kind> .. if planner.engine() == New`) joins the checks of the old arms after the match.
         Some(v) if v.has_arm() => run_job_arms(job),
         // A kind added to `PHASE1_KINDS` alone is refused too.
         Some(_) | None => not_yet(),

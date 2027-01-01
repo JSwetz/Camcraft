@@ -28,7 +28,7 @@ pub use camera::{Camera, ProjectionMode};
 
 pub use wide::{
     GUARANTEED_SAMPLES, LIFT_WIDTHS, MAX_LINE_PX, MIN_LINE_PX, SEGMENT_BYTES, effective_samples, line_px,
-    offered_samples, segment_bytes,
+    offered_samples, segment_bytes, dashed, ink_of, is_dashed,
 };
 
 /// vec3 position + f32 selection flag + f32 deviation class. Like `sel`,

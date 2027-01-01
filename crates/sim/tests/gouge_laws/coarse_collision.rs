@@ -24,7 +24,8 @@
 use camcraft_sim::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::{cube, Point3, Triangle};
-use camcraft_sim::verify::{verify, Mode, ToolGeom, VerifyContext, Warning};
+use camcraft_sim::stock_sim::{Columns, Dexel, Stock};
+use camcraft_sim::verify::{verify, verify_bodies_with_prior, Mode, ToolGeom, VerifyContext, Warning};
 
 /// The importer's promise, the gouge tolerance, and an excess that
 /// leaves 0.003 mm of it (a 0.012 mm mesh).
@@ -68,6 +69,9 @@ fn tip_x(gap: f64) -> f64 {
     40.0 - 0.05 - 10.0 - gap
 }
 
+/// The verdict after a program ahead cut the ground under the holder to
+/// Z 0, up to the wall's sample, the column centred at X 39.95 (#9000:
+/// in the raw block the holder is in open stock, whatever its gap).
 fn block_verdict(p: &Toolpath, excess: f64) -> Vec<Warning> {
     let (block, tool) = (square(40.0), held());
     let cx = VerifyContext {
@@ -82,7 +86,10 @@ fn block_verdict(p: &Toolpath, excess: f64) -> Vec<Warning> {
         model_excess: excess,
         ..Default::default()
     };
-    verify(p, &cx)
+    let mut stock = Stock::Column(Dexel::block(19.0, -0.5, 40.0, 0.5, 25.0, 0.02).expect("grid"));
+    stock.set_tops(|_, c, _| if c.x > 39.94 { 25.0 } else { 0.0 }).expect("a column stock");
+    let Stock::Column(dex) = stock else { panic!("a column stock") };
+    verify_bodies_with_prior(p, &cx, &[], || Some(Columns::of_grid(&dex)), 1e-6)
 }
 
 #[test]

@@ -7,15 +7,16 @@
 //! the initial level of G98 come from the first block of the series. Q and P carry
 //! over between cycle codes that use them.
 
-use camcraft_cl::cl::{ArcPlane, PathBuilder};
+use camcraft_cl::cl::ArcPlane;
 use camcraft_geometry::geometry::Point3;
 
 use crate::block::DecodedBlock;
 use crate::block_codes::check_unused_words;
-use crate::cycle_expand::{expand_hole, moves_per_hole, peck_count, Hole};
+use crate::cycle_expand::{expand_hole, moves_per_hole, peck_count, Hole, Nose};
 use crate::domain::{check_len, check_point};
 use crate::interp::{Interpreter, check_move_budget};
 use crate::motion::dwell_to_seconds;
+use crate::section::SectionBuilder;
 use crate::types::{CycleReturnMode, CycleType, DistanceMode, GcodeError, SpindleDir};
 
 /// Most moves that one cycle block (all holes of its `L` repeats) can emit.
@@ -26,8 +27,13 @@ pub const MAX_BLOCK_MOVES: usize = 100_000;
 pub struct ActiveCycle {
     pub kind: CycleType,
     pub initial_z: f64,
+    /// Whether `initial_z` is a machine Z (#9060, `SectionBuilder::z_is_machine`).
+    pub machine_z: bool,
     pub r_z: f64,
     pub bottom_z: f64,
+    /// The same for `r_z` and `bottom_z`: a `G91` level is an increment from a machine Z.
+    pub machine_r: bool,
+    pub machine_bottom: bool,
     pub peck_mm: f64,
     pub dwell_s: f64,
 }
@@ -50,6 +56,8 @@ pub struct CycleBlockInput {
     pub chip_break_retract_mm: f64,
     /// `Dialect::tap_dwell` (#5072).
     pub tap_dwell: bool,
+    /// Whether the block starts at a machine Z (#9060).
+    pub machine_z: bool,
 }
 
 fn invalid(line: usize, message: String) -> GcodeError {
@@ -73,26 +81,26 @@ fn execute_cycle_block(
     input: CycleBlockInput,
     active: &mut Option<ActiveCycle>,
     cur: &mut Point3,
-    builder: &mut PathBuilder,
-    move_lines: &mut Vec<usize>,
+    section: &mut SectionBuilder,
     check_budget: impl FnOnce(usize) -> Result<(), GcodeError>,
 ) -> Result<usize, GcodeError> {
     let line = input.line;
     let prev = *active;
     let initial_z = prev.map_or(cur.z, |a| a.initial_z);
-    let r_z = match (input.r_mm, input.distance) {
-        (Some(r), DistanceMode::Absolute) => r,
-        (Some(r), DistanceMode::Incremental) => initial_z + r,
+    let machine_z = prev.map_or(input.machine_z, |a| a.machine_z);
+    let (r_z, machine_r) = match (input.r_mm, input.distance) {
+        (Some(r), DistanceMode::Absolute) => (r, false),
+        (Some(r), DistanceMode::Incremental) => (initial_z + r, machine_z),
         (None, _) => prev
-            .map(|a| a.r_z)
+            .map(|a| (a.r_z, a.machine_r))
             .ok_or_else(|| invalid(line, format!("canned cycle {:?} requires R retract plane", input.kind)))?,
     };
     let r_z = check_len(line, "cycle R level", r_z)?;
-    let bottom_z = match (input.z_mm, input.distance) {
-        (Some(z), DistanceMode::Absolute) => z,
-        (Some(z), DistanceMode::Incremental) => r_z + z,
+    let (bottom_z, machine_bottom) = match (input.z_mm, input.distance) {
+        (Some(z), DistanceMode::Absolute) => (z, false),
+        (Some(z), DistanceMode::Incremental) => (r_z + z, machine_r),
         (None, _) => prev
-            .map(|a| a.bottom_z)
+            .map(|a| (a.bottom_z, a.machine_bottom))
             .ok_or_else(|| invalid(line, format!("canned cycle {:?} requires Z depth", input.kind)))?,
     };
     let bottom_z = check_len(line, "cycle Z depth", bottom_z)?;
@@ -119,12 +127,13 @@ fn execute_cycle_block(
     }
     check_budget(total)?;
 
-    *active = Some(ActiveCycle { kind: input.kind, initial_z, r_z, bottom_z, peck_mm, dwell_s });
+    *active = Some(ActiveCycle { kind: input.kind, initial_z, machine_z, r_z, bottom_z, machine_r, machine_bottom, peck_mm, dwell_s });
 
-    let clear_z = match input.return_mode {
-        CycleReturnMode::InitialZ => initial_z.max(r_z),
-        CycleReturnMode::RPlane => r_z,
+    let (clear_z, clear) = match input.return_mode {
+        CycleReturnMode::InitialZ if initial_z >= r_z => (initial_z, machine_z),
+        _ => (r_z, machine_r),
     };
+    let nose = Nose { r: machine_r, bottom: machine_bottom, clear };
     for _ in 0..input.repeat {
         let (hx, hy) = match input.distance {
             DistanceMode::Absolute => (input.x_mm.unwrap_or(cur.x), input.y_mm.unwrap_or(cur.y)),
@@ -139,12 +148,13 @@ fn execute_cycle_block(
             r_z,
             bottom_z,
             clear_z,
+            nose,
             peck_mm,
             dwell_s,
             feed: input.feed_mm_min,
             chip_break_retract_mm: input.chip_break_retract_mm,
         };
-        expand_hole(&hole, cur, builder, move_lines)?;
+        expand_hole(&hole, cur, section)?;
     }
     Ok(total)
 }
@@ -268,6 +278,7 @@ impl<'a> Interpreter<'a> {
             feed_mm_min: feed,
             chip_break_retract_mm: self.options.dialect.chip_break_retract_mm,
             tap_dwell: self.options.dialect.tap_dwell,
+            machine_z: self.current.z_is_machine,
         };
         // #8015: on a control whose `G84` starts a stopped spindle (`Dialect::tap_starts_spindle`),
         // the cycle's moves run in a section turning clockwise; the spindle is stopped again
@@ -287,14 +298,14 @@ impl<'a> Interpreter<'a> {
                 self.sync_section();
             }
         }
+        self.current.hold_axis();
         let before = self.current.move_lines.len();
         let budget = self.max_moves.map(|limit| (self.move_work(), limit));
         let expanded = execute_cycle_block(
             input,
             &mut self.active_cycle,
             &mut self.pos,
-            &mut self.current.builder,
-            &mut self.current.move_lines,
+            &mut self.current,
             |total| match budget {
                 Some((used, limit)) => check_move_budget(line, used.saturating_add(total), limit),
                 None => Ok(()),
@@ -304,6 +315,7 @@ impl<'a> Interpreter<'a> {
             self.modal.spindle_dir = SpindleDir::Off;
         }
         let estimated_moves = expanded?;
+        self.current.angles_of_cycle();
         if budget.is_some() {
             // Charge the estimate even when the builder elides positioning moves.
             let emitted = self.current.move_lines.len() - before;

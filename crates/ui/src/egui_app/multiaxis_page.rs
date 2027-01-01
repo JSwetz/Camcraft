@@ -14,6 +14,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     let _ = (u, tab, op_ctx);
     #[allow(unused_variables)]
     let (side_note, auto_note, cycle_note, engrave) = (cx.side_note, cx.auto_note, cx.cycle_note, cx.engrave);
+    let kind = params.kind();
     match params {
         // The 5-axis twins (M5.1 stage C). The heights, feeds and the
         // scallop law are the finish's words verbatim - the paths ARE
@@ -65,7 +66,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
                 hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Levels drop by 2 x sqrt(tool radius x cusp height), so the cusp under the ball is about the cusp height (a little more at a coarse cusp height)");
                 hint(ui, "the rings are the waterline's; the leaning spindle is what makes this a 5-axis op");
-                auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", *tolerance * 0.25, |ui, c| num(ui, u, c));
+                auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", auto_seed(kind, AutoField::ChordTolerance, SeedInputs::new().tolerance(*tolerance)), |ui, c| num(ui, u, c));
                 hint(ui, "chord fit: the allowed chord error when fitted lines and arcs follow the model. Auto: a quarter of the cusp height, what every program posted before this field existed");
             }
             if tab == SEC_FEEDS {
@@ -114,7 +115,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 });
             }
             if tab == SEC_PASSES {
-                auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", (24.0 * tolerance.max(1e-9)).sqrt(), |ui, s| {
+                auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", auto_seed(kind, AutoField::Stepover, SeedInputs::new().tolerance(*tolerance)), |ui, s| {
                     num(ui, u, s)
                 });
                 hint(ui, "Auto: from cusp height and tool by the scallop law, times the slope's cosine. Stated: flat-ground spacing; on a slope it follows the terrain's cosine");
@@ -122,7 +123,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 shank_avoid_editor(ui, shank_avoid);
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
                 hint(ui, "the finish budget: lines are spaced and levels drop from the cusp height, so the cusp under the ball is about the cusp height (a little more at a coarse cusp height)");
-                auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", *tolerance * 0.25, |ui, c| num(ui, u, c));
+                auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", auto_seed(kind, AutoField::ChordTolerance, SeedInputs::new().tolerance(*tolerance)), |ui, c| num(ui, u, c));
                 hint(ui, "chord fit: the allowed chord error when fitted lines and arcs follow the model. Auto: a quarter of the cusp height, what every program posted before this field existed");
             }
             if tab == SEC_FEEDS {
@@ -174,7 +175,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 });
             }
             if tab == SEC_PASSES {
-                auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", (24.0 * tolerance.max(1e-9)).sqrt(), |ui, s| {
+                auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", auto_seed(kind, AutoField::Stepover, SeedInputs::new().tolerance(*tolerance)), |ui, s| {
                     num(ui, u, s)
                 });
                 hint(ui, "Auto: from cusp height and tool by the scallop law, times the slope's cosine. Stated: flat-ground spacing; on a slope it follows the terrain's cosine");
@@ -183,7 +184,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
                 hint(ui, "the finish budget: lines are spaced and levels drop from the cusp height, so the cusp under the ball is about the cusp height (a little more at a coarse cusp height)");
                 hint(ui, "the lines follow the surface's own least-curving direction; flat ground is cut in straight passes");
-                auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", *tolerance * 0.25, |ui, c| num(ui, u, c));
+                auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", auto_seed(kind, AutoField::ChordTolerance, SeedInputs::new().tolerance(*tolerance)), |ui, c| num(ui, u, c));
                 hint(ui, "chord fit: the allowed chord error when fitted lines and arcs follow the model. Auto: a quarter of the cusp height, what every program posted before this field existed");
             }
             if tab == SEC_FEEDS {
@@ -295,12 +296,12 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // #8249: one choice - off, tilt or shift - never both (#7342).
                 let r = super::off_tip::Rows { lead: lead_deg, lag: lag_deg, max_tilt: Some(max_tilt_deg), shift: lateral_shift };
                 super::off_tip::rows(ui, u, "rf_offtip", r, None);
-                auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", (24.0 * tolerance.max(1e-9)).sqrt(), |ui, s| {
+                auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", auto_seed(kind, AutoField::Stepover, SeedInputs::new().tolerance(*tolerance)), |ui, s| {
                     num(ui, u, s)
                 });
                 hint(ui, "Auto: from cusp height and tool by the scallop law. Stated: developed spacing at the band's outermost radius");
                 super::rotary_page::leave_row(ui, u, stock_to_leave);
-                super::rotary_page::stepdown_rows(ui, u, stepdown, max_passes, super::rotary_page::FLOW_NEEDS);
+                super::rotary_page::stepdown_rows(ui, u, kind, stepdown, max_passes, super::rotary_page::FLOW_NEEDS);
                 super::rotary_guided_page::link_style_row(ui, link_style);
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
                 hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. The flow passes blend between the picked chains and the cusps between them are about the cusp height (a little more at a coarse cusp height)");
@@ -333,6 +334,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             max_tilt_deg, picks: _,
         } => swarf_editor(
             ui,
+            kind,
             world,
             op_ctx.as_deref(),
             u,
@@ -369,6 +371,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             passes, picks: _,
         } => swarf_editor(
             ui,
+            kind,
             world,
             op_ctx.as_deref(),
             u,

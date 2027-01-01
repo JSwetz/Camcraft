@@ -64,23 +64,18 @@ impl PostedFiles {
 /// Post the program to `target`. `script` is a named post with its text
 /// (`None`: each mount's own post, #388); `extra` holds per-run script
 /// option overrides (#258). A refusal is the writer's own words; nothing
-/// is written on refusal (posting's own law). With neither a named post
-/// nor overrides (the window's post) it keeps its findings (#5859).
+/// is written on refusal (posting's own law). It keeps its findings, for
+/// the window and the clients (#5859).
 pub fn run_post(
     world: &World,
     target: PostTarget<'_>,
     script: Option<&(PostRef, String)>,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<PostRun, Refusal> {
+    let explicit = script.map(|(post_ref, text)| (post_ref, text.as_str()));
     match target {
         PostTarget::PerOp { dir, program } => {
-            let files = match script {
-                None if extra.is_none() => posting::refusal::post_per_op(world, dir, program)?,
-                None => posting::post_per_op_with_script_options(world, dir, program, extra)?,
-                Some((post_ref, text)) => {
-                    posting::post_per_op_for_post_with_options(world, dir, program, post_ref, text, extra)?
-                }
-            };
+            let files = posting::refusal::post_per_op_through(world, dir, program, explicit, extra)?;
             let warning = script.and_then(|(post_ref, _)| {
                 let mut setups: Vec<Vec<String>> = Vec::new();
                 for file in &files {
@@ -97,13 +92,7 @@ pub fn run_post(
             Ok(PostRun { files: PostedFiles::PerOp(files), warning })
         }
         PostTarget::Mounts(to) => {
-            let files = match script {
-                None if extra.is_none() => posting::refusal::post_mounts(world, to)?,
-                None => posting::post_mounts_with_script_options(world, to, extra)?,
-                Some((post_ref, text)) => {
-                    posting::post_mounts_for_post_with_options(world, to, post_ref, text, extra)?
-                }
-            };
+            let files = posting::refusal::post_mounts_through(world, to, explicit, extra)?;
             let warning = script.and_then(|(post_ref, _)| {
                 let setups: Vec<Vec<String>> = files.iter().map(|f| f.mount.setups.clone()).collect();
                 crate::setup_post_options::unapplied_script_warning(world, &setups, post_ref)

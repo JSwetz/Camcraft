@@ -13,11 +13,14 @@
 use crate::geometry::{Point3, Triangle};
 
 use super::probe::Atom;
+use super::RoundBar;
 use super::rotary::RotaryAxis;
 use super::rotary_geom::{add_s, cross, dot, p3, ray_tri, shapes, sub, unit, Shape, V3};
 
 /// Field size cap: the cell grows until the grid fits.
 const MAX_CELLS: usize = 2_000_000;
+/// Two stations nearer than this (mm) are one.
+const SAME: f64 = 1e-6;
 
 /// A convicted cell's reading, named for the finding (#6716): the point
 /// on the struck material's surface at the cell's ray, and the radial
@@ -90,7 +93,9 @@ pub(super) struct Field {
 }
 
 impl Field {
-    pub(super) fn build(ax: &RotaryAxis, stock: Option<&[Triangle]>, part: &[Triangle], cell: f64) -> Option<Self> {
+    /// `round`: the bar that `stock` is the mesh of, where it is declared as a
+    /// round (#9852). Its mesh is inside it, so the field reads the round.
+    pub(super) fn build(ax: &RotaryAxis, stock: Option<&[Triangle]>, round: Option<RoundBar>, part: &[Triangle], cell: f64) -> Option<Self> {
         let u = unit(ax.dir)?;
         let o = p3(ax.origin);
         if !o.iter().all(|x| x.is_finite()) || !(cell.is_finite() && cell > 0.0) {
@@ -113,6 +118,15 @@ impl Field {
                 rmax = rmax.max(dot(add_s(d, u, -v), add_s(d, u, -v)).sqrt());
             }
         }
+        // A round that is not on the axis goes out over its mesh along it too.
+        // The ends of one that is are the ends of its mesh: float noise.
+        if let Some((lo, hi)) = round.map(|b| b.along(o, u)) {
+            if !(lo.is_finite() && hi.is_finite()) {
+                return None;
+            }
+            vlo = if lo < vlo - SAME { lo } else { vlo };
+            vhi = if hi > vhi + SAME { hi } else { vhi };
+        }
         let mut f = Field { o, u, e1, e2, v0: 0.0, dv: 1.0, nv: 0, dth: 1.0, nth: 0, cs: Vec::new(), m: Vec::new(), p: Vec::new(), top: 0.0 };
         if vhi < vlo || rmax <= 0.0 {
             return Some(f); // no material: nothing to meet
@@ -132,7 +146,7 @@ impl Field {
         f.nth = nth;
         f.dth = std::f64::consts::TAU / nth as f64;
         f.cs = (0..nth).map(|j| ((j as f64 + 0.5) * f.dth).sin_cos()).collect();
-        let stock_m = stock.map(|s| f.cast(s));
+        let stock_m = round.map(|b| f.cast_round(&b)).or_else(|| stock.map(|s| f.cast(s)));
         f.p = f.cast(part);
         f.m = match stock_m {
             Some(s) => s.iter().zip(&f.p).map(|(a, b)| a.max(*b)).collect(),
@@ -175,6 +189,17 @@ impl Field {
             }
         }
         out
+    }
+
+    /// [`Self::cast`] for a round bar: the radius where each ray leaves it. The
+    /// reading is exact, so no flat side of a mesh hides metal.
+    fn cast_round(&self, bar: &RoundBar) -> Vec<f64> {
+        let solid = bar.shape();
+        let cell = |k: usize| {
+            let (o, d) = self.ray(k / self.nth, k % self.nth);
+            solid.interval(o, d).map_or(0.0, |(_, out)| out)
+        };
+        (0..self.nv * self.nth).map(cell).collect()
     }
 
     fn row(&self, v: f64) -> usize {
@@ -239,9 +264,9 @@ impl Field {
     /// The flute's pieces (ball, flute cylinder) are one solid: per ray
     /// their intervals are merged before the carve rule reads them, so
     /// the ball's reach below the cylinder is never lost.
-    pub(super) fn carve(&mut self, atoms: &[Atom], tip: Point3, a: V3, fl: f64) {
+    pub(super) fn carve(&mut self, atoms: &[Atom], tip: Point3, a: V3, fl: f64, pilot: f64) {
         let mut per: std::collections::HashMap<usize, Vec<(f64, f64)>> = std::collections::HashMap::new();
-        for (s, flute, carve) in shapes(atoms, tip, a, fl) {
+        for (s, flute, carve) in shapes(atoms, tip, a, fl, pilot) {
             if !(flute && carve) {
                 continue;
             }
@@ -275,12 +300,12 @@ impl Field {
     /// inside it, and, where the part was touched, the same read on the
     /// part's own surface `P`. The part-hit stop can cut a worse cell
     /// off; the stock readings are exact.
-    pub(super) fn check(&self, atoms: &[Atom], tip: Point3, a: V3, from_z: f64, allow: f64) -> Option<Hit> {
+    pub(super) fn check(&self, atoms: &[Atom], tip: Point3, a: V3, from_z: f64, pilot: f64, allow: f64) -> Option<Hit> {
         let mut part = false;
         let mut convicted = false;
         let mut worst: Option<Spot> = None;
         let mut worst_part: Option<Spot> = None;
-        for (s, flute, _) in shapes(atoms, tip, a, from_z.max(1e-12)) {
+        for (s, flute, _) in shapes(atoms, tip, a, from_z.max(1e-12), pilot) {
             if from_z > 0.0 && flute {
                 continue; // a cut's flute is the cut itself
             }
@@ -317,5 +342,17 @@ impl Field {
             (true, Some(spot)) => Some(Hit { part, spot, part_spot: worst_part }),
             _ => None,
         }
+    }
+
+    /// The least and the largest standing radius.
+    #[cfg(test)]
+    pub(super) fn standing(&self) -> (f64, f64) {
+        self.m.iter().fold((f64::INFINITY, 0.0), |(lo, hi), &m| (m.min(lo), m.max(hi)))
+    }
+
+    /// The first and the last station.
+    #[cfg(test)]
+    pub(super) fn ends(&self) -> (f64, f64) {
+        (self.v0, self.v0 + self.dv * self.nv as f64)
     }
 }

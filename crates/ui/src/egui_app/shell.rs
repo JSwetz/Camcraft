@@ -32,9 +32,8 @@ use super::theme;
 use super::viewport_hud;
 
 pub(crate) const VIEW3D_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-/// Ribbon strip height: the rows and gaps of the theme plus its cell box
-/// (`theme::ribbon_h`) - 88 at the dark defaults. The panel sizes it live
-/// from `theme::current()`; this const is the test fixture's number.
+/// The ribbon row's height in the theme's terms (`theme::ribbon_h`): 86 at
+/// the dark defaults, the kit's labelled group. A test fixture's number.
 #[cfg(test)]
 pub(crate) const RIBBON_H: f32 = theme::ribbon_h(&theme::Tokens::DARK);
 
@@ -53,8 +52,8 @@ pub(crate) enum Tab {
     /// #5503: the Issues card (revD slice 10), the bottom card under the
     /// view; folded, it is the Issues pill at the view's lower left.
     Issues,
-    /// #7534: the read-only Operation graph panel (View > Panels, listed
-    /// while the "DEBUG Operation graph" setting is on).
+    /// #7534: the read-only Operation graph panel (View > Debug; #9758: no
+    /// setting stands behind it).
     OperationGraph,
 }
 
@@ -95,6 +94,10 @@ pub(crate) fn shell_layout(
     // clone and an equality test; the parse and the style swap happen
     // only on the change edge, before `current()` is read below.
     state.sync_theme(ui.ctx());
+    // #853 Part 2: put the CJK fallback back on the frame edge if a re-theme
+    // (`set_fonts`) dropped it. `add` is idempotent, so this only pays when
+    // the definitions changed.
+    super::workspace::cjk_fonts::sync(ui.ctx());
     // #5268: the kit's widget registry holds one frame (no growth).
     super::layout::kit_frame_start();
     // Ephemeral hover clears every frame before anything recomputes it (the
@@ -103,6 +106,8 @@ pub(crate) fn shell_layout(
     state.geo_hover_drawn = state.geo_hover.take();
     state.geo_row_marked.clear();
     super::ui_scale::frame(ui.ctx(), state);
+    super::fields::typed_first::install(ui.ctx());
+    let esc = super::op_page::keys::before(ui.ctx(), state);
     panes::shortcuts(ui, state);
     // #1450: a model file dropped on the window goes through Model's import;
     // #2950: a drop with a machine or post file goes to those lists instead.
@@ -111,10 +116,10 @@ pub(crate) fn shell_layout(
     }
     // The live theme, read once per pass: the strips and every pane below
     // share one token table, so the widget path and the painted ink cannot
-    // disagree on a retheme (M6.1 A). `ribbon_h` tracks the cell box.
+    // disagree on a retheme (M6.1 A).
     let pal = theme::current();
-    // The View door's checkmarks read the dock as it stands; a toggle the
-    // door files lands right after the ribbon, before the dock lays out.
+    // The checkmarks of View > Panels read the dock as it stands; a toggle
+    // lands right after the ribbon, before the dock lays out.
     dock.settle(state);
     // The menus, ribbon and status strip share the same operation counts.
     state.refresh_generation_counts();
@@ -122,14 +127,12 @@ pub(crate) fn shell_layout(
         .frame(egui::Frame::NONE)
         .exact_size(panes::menu_bar_h(&pal))
         .show(ui, |ui| panes::app_bar(ui, &mut *state, &pal, icons));
-    // #5889: one window height decides the panel and the labels.
-    let window_h = ui.max_rect().height();
     egui::Panel::top("ribbon")
         .frame(egui::Frame::NONE)
-        .exact_size(panes::ribbon_panel_h_for(&pal, window_h, state.ribbon_view.folded))
+        .exact_size(panes::ribbon_panel_h(&pal, state.ribbon_view.folded))
         .show(ui, |ui| {
             let _s = crate::frame_cost::span("ui/ribbon");
-            panes::ribbon(ui, &mut *state, &pal, icons, panes::ribbon_labels(window_h));
+            panes::ribbon(ui, &mut *state, &pal, icons);
         });
     dock.settle(state);
     egui::Panel::bottom("status")
@@ -188,8 +191,8 @@ pub(crate) fn shell_layout(
     crate::locate_pick::sweep(state);
     // #5958: an API key entry that no pane drew drops the typed key.
     state.ai_chat.settings.sweep_editor();
-    state.sweep_text_profile();
-    crate::axis_pick::disarm_hidden(state); // #664/#667: undrawn rows' picks stop
+    state.sweep_text_profile(); panes::library_menu::close_gone_owners(state); // #9962: a window of a setup that is gone closes
+    crate::pick_home::end_undrawn(ui.ctx(), state); crate::axis_pick::disarm_hidden(state); // #664, #667, #9162
     // Last, so it floats over the dock: the #2397 tool shape editor - the
     // body, the profile and the holder in their own window, with the
     // settings in Properties. An in-app egui::Window - this is the shell's
@@ -229,10 +232,9 @@ pub(crate) fn shell_layout(
     // #3393: the cut recipe kit window, drawn here and not in the browser
     // pane, so the kit reads its words from the catalog.
     super::browser_pane::cut_recipe_dialog::window(ui.ctx(), state);
-    super::guided_setup::window(ui.ctx(), state);
     super::step_units_prompt::window(ui.ctx(), state); // #1874: the length unit of a STEP file that states none.
-    // #1863: the DXF units prompt (None on a fresh State).
-    super::dxf_units_dialog::window(ui.ctx(), state);
+    super::dxf_units_dialog::window(ui.ctx(), state); // #1863: the DXF units prompt (None on a fresh State).
+    super::fields::owner::say_left_behind(ui.ctx(), state); // #8935
     // #3608: the changed-on-disk prompt of a held Save (None on a fresh State).
     super::overwrite_prompt::window(ui.ctx(), state);
     // #5489: the machine-mode prompt (None on a fresh State).
@@ -241,6 +243,7 @@ pub(crate) fn shell_layout(
     // #107: the unsaved-changes prompt, last so it sits over everything.
     unsaved_prompt::window(ui.ctx(), state);
     drop(windows);
+    super::op_page::keys::after(ui.ctx(), state, esc);
     // #1507: the panes set the row hover after the viewport drew; a change
     // needs one more frame for the highlight to follow (or clear).
     if state.geo_hover != state.geo_hover_drawn {
@@ -689,7 +692,7 @@ fn viewport_panel(
             }
         }
     }
-    if !touch_frame.active && let Some(p) = pos {
+    if super::world_verts::hover_ready(ui.ctx(), state) && !touch_frame.active && let Some(p) = pos {
         crate::frame_cost::time("ui/viewport.hover", || interact::update_hover(state, parr(p), left_press.is_some() || state.body_drag.is_some() || state.body_turn.is_some()));
     }
 
@@ -969,7 +972,7 @@ fn viewport_panel(
         // and it lights the feature a click would command.
         if let Some(h) = &hud {
             let hp = if state.drag.is_none() {
-                pos.filter(|p| hot && h.contains(*p))
+                pos.filter(|p| h.contains(*p) && (hot || h.on_turn_button(*p)))
             } else {
                 None
             };
@@ -991,95 +994,11 @@ fn viewport_panel(
 }
 
 mod simulation;
+mod height_labels;
+use height_labels::paint_height_labels;
 pub(crate) use simulation::{cached_script, gcode_segment, sim_marker_pose, sim_place};
 #[cfg(test)]
 pub(crate) use simulation::sim_script;
-
-fn paint_height_labels(
-    painter: &egui::Painter,
-    pane: egui::Rect,
-    font: &egui::FontId,
-    furniture: [Option<egui::Rect>; 2],
-    labels: impl Iterator<Item = (egui::Pos2, egui::Color32, &'static str)>,
-) {
-    const MARGIN: f32 = 4.0;
-    const GAP: f32 = 2.0;
-    let mut labels: Vec<_> = labels
-        .map(|(at, color, name)| {
-            let galley = painter.layout_no_wrap(name.to_owned(), font.clone(), color);
-            (at, color, galley)
-        })
-        .collect();
-    labels.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
-
-    let line_height = labels
-        .iter()
-        .map(|(_, _, galley)| galley.size().y)
-        .fold(0.0, f32::max);
-    let row_step = line_height + GAP;
-    let mut first_y = pane.top() + MARGIN;
-    let last_start = pane.bottom() - MARGIN - line_height
-        - row_step * labels.len().saturating_sub(1) as f32;
-    if first_y > last_start {
-        return;
-    }
-    for (index, (at, color, galley)) in labels.into_iter().enumerate() {
-        let size = galley.size();
-        // Use the same range for all rows before adding their spacing.
-        let offset = row_step * index as f32;
-        first_y = (at.y - size.y * 0.5 - offset).clamp(first_y, last_start);
-        let y = first_y + offset;
-        let right = (pane.right() - MARGIN - size.x).max(pane.left());
-        let x = (at.x + MARGIN).clamp(pane.left(), right);
-        let clear = |x| {
-            let bounds = egui::Rect::from_min_size(egui::pos2(x, y), size);
-            (pane.left()..=right).contains(&x)
-                && furniture.iter().flatten().all(|rect| !rect.intersects(bounds))
-        };
-        let beside_furniture = furniture.iter().flatten().flat_map(|rect| {
-            [rect.left() - MARGIN - size.x, rect.right() + MARGIN]
-        });
-        let Some(x) = std::iter::once(x)
-            .chain(beside_furniture)
-            .filter(|x| clear(*x))
-            .min_by(|a, b| (*a - x).abs().total_cmp(&(*b - x).abs()))
-        else {
-            continue;
-        };
-        painter.galley(egui::pos2(x, y), galley, color);
-    }
-}
-
-#[test]
-fn height_labels_fit_near_the_bottom_at_fractional_scale() {
-    use egui::{FontId, Rect, Shape, pos2};
-
-    let ctx = egui::Context::default();
-    ctx.set_pixels_per_point(1.25);
-    let pane = Rect::from_min_max(pos2(0.0, 0.0), pos2(500.0, 500.0));
-    let blocker = Rect::from_min_max(pos2(10.0, 400.0), pos2(150.0, 500.0));
-    let names = ["Clearance", "Retract", "Top", "Bottom"];
-    let input = egui::RawInput { screen_rect: Some(pane), ..Default::default() };
-    let mut output = ctx.run_ui(input, |ui| {
-        let text_color = ui.visuals().text_color();
-        let labels = names.into_iter().map(|name| (pos2(25.0, 500.0), text_color, name));
-        let painter = ui.ctx().layer_painter(egui::LayerId::background());
-        paint_height_labels(&painter, pane, &FontId::proportional(11.25), [Some(blocker), None], labels);
-    });
-    output.textures_delta.clear();
-    let bounds: Vec<_> = output.shapes.iter().filter_map(|shape| match &shape.shape {
-        Shape::Text(text) if names.contains(&text.galley.text()) => {
-            Some(Rect::from_min_size(text.pos, text.galley.size()))
-        }
-        _ => None,
-    }).collect();
-    assert_eq!(bounds.len(), names.len());
-    for bounds in &bounds {
-        assert!(pane.contains_rect(*bounds));
-        assert!(!blocker.intersects(*bounds));
-    }
-    assert!(bounds.windows(2).all(|pair| pair[0].bottom() < pair[1].top()));
-}
 
 /// egui Pos2 -> the `[f32; 2]` convention interact.rs speaks (0.36 has no
 /// `to_array` on Pos2).

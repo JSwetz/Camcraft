@@ -4,11 +4,10 @@
 use camcraft_app::{posting, project, setup, setup_mount};
 
 use super::{
-    assignment_rows, blank_harness, create, fresh_state, implicit_face, CommandKind,
+    assignment_rows, unnamed_harness, create, fresh_state, implicit_face, CommandKind,
     EditOperationParams, State, MACHINE, SKIP_STATUS,
 };
 use crate::egui_app::issues_card::rows::{self, IssueRow, Level};
-use crate::unsaved::UnsavedChoice;
 
 const MISSING: &str = "missing-default-lifecycle.mch";
 
@@ -17,6 +16,13 @@ fn missing_default() -> State {
     state.session_prefs.library.default_machine = Some(MISSING.into());
     create(&mut state);
     state
+}
+
+/// The window keeps one setup (flow slice 5); a script can delete it.
+fn delete_as_a_script(state: &mut State) {
+    let delete = camcraft_app::commands::DeleteSetup::new(&state.world, "Setup1").expect("Setup1 can go");
+    state.history.execute(&state.world, delete);
+    state.doc_version += 1;
 }
 
 #[test]
@@ -55,7 +61,7 @@ fn a_deleted_setup_does_not_leave_its_refusal_on_a_new_setup_of_the_same_name() 
         let mut state = missing_default();
         assert_eq!(assignment_rows(&state, MISSING).len(), 1);
 
-        state.run(CommandKind::DeleteSetup("Setup1".into()));
+        delete_as_a_script(&mut state);
         assert!(setup::names(&state.world).is_empty());
         if recreate {
             state.session_prefs.library.default_machine = None;
@@ -117,9 +123,9 @@ fn a_new_project_clears_the_refusal_and_skip_note() {
     assert_one_skip_note(&state);
     assert_eq!(assignment_rows(&state, MISSING).len(), 1);
 
+    state.session_prefs.library.default_machine = None;
     state.run(CommandKind::NewDocument);
-    state.run(CommandKind::ResolveUnsaved(UnsavedChoice::DontSave));
-    assert!(setup::names(&state.world).is_empty());
+    assert_eq!(setup::names(&state.world), ["Setup1"], "the setup of the new document");
     assert!(assignment_rows(&state, MISSING).is_empty());
     assert!(note_rows(&state).is_empty());
     assert_eq!(state.issues_view.reasons.default_machine_notice_stats(), (0, 0));
@@ -162,7 +168,7 @@ fn assert_one_skip_note(state: &State) {
 
 #[test]
 fn the_skip_note_survives_two_queued_setups_with_a_suppressed_operation() {
-    let mut h = blank_harness();
+    let mut h = unnamed_harness();
     let state = &mut h.state_mut().state;
     set_default_with_implicit_face(state);
     let suppress = EditOperationParams::with_suppressed(&state.world, "Face1", true).expect("suppress Face1");
@@ -182,7 +188,7 @@ fn the_skip_note_survives_two_queued_setups_with_a_suppressed_operation() {
 
 #[test]
 fn a_skip_note_stands_during_import_progress_until_a_machine_is_chosen() {
-    let mut h = blank_harness();
+    let mut h = unnamed_harness();
     let state = &mut h.state_mut().state;
     set_default_with_implicit_face(state);
     create(state);
@@ -210,14 +216,14 @@ fn the_skip_note_goes_when_its_setup_is_deleted() {
     assert_one_skip_note(&state);
 
     state.run(CommandKind::DeleteOperation("Face1".into()));
-    state.run(CommandKind::DeleteSetup("Setup1".into()));
+    delete_as_a_script(&mut state);
     assert!(setup::names(&state.world).is_empty());
     assert!(note_rows(&state).is_empty(), "deletion resolves the note");
 }
 
 #[test]
 fn the_default_is_skipped_when_the_only_implicit_operation_failed() {
-    let mut h = blank_harness();
+    let mut h = unnamed_harness();
     let state = &mut h.state_mut().state;
     set_default_with_implicit_face(state);
     let (tx, rx) = std::sync::mpsc::channel();

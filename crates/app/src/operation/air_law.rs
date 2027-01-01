@@ -1,4 +1,4 @@
-//! The all-air finish note (M13.8) and the all-air Face note (#7910): our own wiring of the sim crate's `verify::cuts_no_material` verdict onto a generated 3D finish or Face; no vendor material consulted.
+//! The all-air finish note (M13.8), the all-air Face note (#7910) and the all-air note of the other milling kinds (ops proposal C5): our own wiring of the sim crate's `verify::cuts_no_material` verdict onto a generated 3D finish or Face; no vendor material consulted.
 
 use crate::cl::Toolpath;
 use crate::geometry::Triangle;
@@ -31,6 +31,31 @@ pub const FACE_AIR_NOTE: &str = "Face cuts no material: every cut stands at or a
 /// for the whole note of today.
 pub const FACE_AIR_LEAD: &str = "Face cuts no material:";
 
+/// The words every all-air note of a milling kind ends with (ops proposal
+/// C5, provisional): "<kind> cuts no material: every cut stands at or above
+/// the stock top - check its heights".
+pub const CUTS_AIR_TAIL: &str = "cuts no material: every cut stands at or above the stock top - check its heights";
+
+/// Whether `note` says that an operation removes nothing: [`AIR_NOTE`],
+/// [`FACE_AIR_NOTE`] or a C5 note of another milling kind.
+#[must_use]
+pub fn is_air_note(note: &str) -> bool {
+    note == AIR_NOTE || note == FACE_AIR_NOTE || note.ends_with(CUTS_AIR_TAIL)
+}
+
+/// C5 (provisional): the milling kinds that cut material with every cutting
+/// move, so a path whose every cut stands over the material removes
+/// nothing. Face has its own words; the 3D finish its envelope proof. Not a
+/// probe (it touches), nor a sheet, wire or turning kind (other heights).
+fn reads_air(params: &OpParams) -> bool {
+    use super::OpType as K;
+    matches!(
+        params.kind(),
+        K::Contour | K::Pocket | K::Slot | K::Trace | K::Adaptive2D | K::Offset2D | K::Engrave | K::Chamfer2D | K::Circular | K::Thread
+            | K::Drill | K::Bore | K::Pocket3D | K::Deburr | K::TrochoidalSlot | K::SlotUndercut | K::VCarve
+    )
+}
+
 /// `path` with [`AIR_NOTE`] added when it is an Envelope (3D finish)
 /// path that `verify::cuts_no_material` proves clean of all material:
 /// the stock top and the part's highest vertex, plus the gouge
@@ -55,6 +80,10 @@ pub(super) fn air_noted(
     }
     if matches!(params, OpParams::Face { .. }) && face_cuts_air(&path, solids, stock_top_z, geom) && !path.notes.iter().any(|n| n == FACE_AIR_NOTE) {
         path.notes.push(FACE_AIR_NOTE.to_owned());
+    }
+    if reads_air(params) && face_cuts_air(&path, solids, stock_top_z, geom) && !path.notes.iter().any(|n| is_air_note(n)) {
+        let kind = super::KindInfo::ALL.get(params.kind().ordinal()).map_or("Operation", |k| k.label);
+        path.notes.push(format!("{kind} {CUTS_AIR_TAIL}"));
     }
     path
 }
@@ -143,5 +172,21 @@ mod tests {
         assert!(noted(13.0, &tall).is_empty(), "the tall part is cut");
         // Another kind never gets the Face note.
         assert!(air_noted(pass(15.0), (Mode::Boundary, &finish()), [&f, &[], &[]], 12.0, &geom()).notes.is_empty());
+    }
+
+    /// C5 (provisional): a milling kind whose every cut stands over the
+    /// material says it removes nothing, once; a cutting one and a probe do not.
+    #[test]
+    fn a_milling_kind_over_the_material_says_it_removes_nothing() {
+        let f = part();
+        let of = |k: super::super::OpType| super::super::seed_params(k.ordinal());
+        for kind in [super::super::OpType::Pocket, super::super::OpType::Contour, super::super::OpType::Drill] {
+            let t = air_noted(pass(13.0), (Mode::Boundary, &of(kind)), [&f, &[], &[]], 12.0, &geom());
+            assert_eq!(t.notes.len(), 1, "{kind:?}: {:?}", t.notes);
+            assert!(t.notes[0].ends_with(CUTS_AIR_TAIL) && is_air_note(&t.notes[0]), "{:?}", t.notes);
+            assert_eq!(air_noted(t, (Mode::Boundary, &of(kind)), [&f, &[], &[]], 12.0, &geom()).notes.len(), 1, "once");
+            assert!(air_noted(pass(5.0), (Mode::Boundary, &of(kind)), [&f, &[], &[]], 12.0, &geom()).notes.is_empty(), "{kind:?} cuts");
+        }
+        assert!(air_noted(pass(13.0), (Mode::Boundary, &of(super::super::OpType::Probe)), [&f, &[], &[]], 12.0, &geom()).notes.is_empty(), "a probe touches");
     }
 }

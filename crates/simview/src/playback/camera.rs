@@ -89,4 +89,29 @@ impl Camera {
         let up = dot(eye.up) / (depth * eye.tan_half_fov);
         Some((0.5 * (u + 1.0) * w, 0.5 * (1.0 - up) * h))
     }
+
+    /// The pixels of the ends of the line `a`-`b`, cut off just in front of
+    /// the eye; `None` for a line that is all behind it. An edge of the
+    /// machine is long, and one that passes the eye must not vanish.
+    #[must_use]
+    pub fn project_line(&self, [a, b]: [Point3; 2], w: f64, h: f64) -> Option<[(f64, f64); 2]> {
+        let eye = self.preview()?;
+        let depth = |p: Point3| {
+            let v = p - eye.eye;
+            eye.fwd.x * v.x + eye.fwd.y * v.y + eye.fwd.z * v.z
+        };
+        let near = 1e-3 * self.distance;
+        let (da, db) = (depth(a), depth(b));
+        let cut = |p: Point3, q: Point3, dp: f64, dq: f64| {
+            if dp >= near {
+                return p;
+            }
+            let f = (near - dp) / (dq - dp);
+            Point3::new(p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f, p.z + (q.z - p.z) * f)
+        };
+        if !(da >= near || db >= near) {
+            return None;
+        }
+        Some([self.project(cut(a, b, da, db), w, h)?, self.project(cut(b, a, db, da), w, h)?])
+    }
 }

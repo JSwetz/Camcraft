@@ -28,6 +28,7 @@ pub mod post;
 pub mod post_library;
 pub mod session_files;
 pub mod text_pdf;
+pub mod watch;
 
 pub use camcraft_cl::cl;
 pub use camcraft_geometry::{geo2d, geometry};

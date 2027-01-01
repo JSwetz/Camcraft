@@ -14,6 +14,7 @@ use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::sketch_chains::ChainId;
 use crate::machining2d::{self, ContourParams, GenError, Side};
 
+use super::contour_sketch_clear::Walls;
 use super::contour_sketch_pick::collect_chains;
 use super::wcs_yaw::Rot2;
 use super::{AreaCtx, OpParams, SrcRef, apply_area_controls, stitch};
@@ -44,15 +45,14 @@ pub(super) struct SketchContourPlan {
     pub(super) items: Vec<ResolvedSketchChain>,
     pub(super) region_loops: Vec<Loop>,
     pub(super) notes: Vec<String>,
+    /// #10214: the closed contours of the drawings that are not picked.
+    pub(super) others: Vec<super::contour_sketch_clear::Unpicked>,
 }
 
 impl SketchContourPlan {
     pub(super) fn rotate_xy(&mut self, rot: &Rot2) -> Result<(), GenError> {
-        for item in &mut self.items {
-            for p in &mut item.pts {
-                *p = rot.p2(*p);
-            }
-        }
+        self.items.iter_mut().flat_map(|item| &mut item.pts).for_each(|p| *p = rot.p2(*p));
+        super::contour_sketch_clear::rotate(&mut self.others, rot);
         self.region_loops = self
             .region_loops
             .iter()
@@ -100,6 +100,7 @@ pub(super) fn resolve_plan(
         return Err(GenError::Invalid("not a 2D Contour operation".into()));
     };
     super::contour_chain_rows::generation_check(world, src, params)?;
+    super::dxf_outline::refuse_broken_outline(world, src, super::dxf_outline::Cut::Contour(chain_overrides))?;
     let items = collect_chains(world, src, *tolerance, *side, *climb, chain_overrides)?;
     let mut region_loops = Vec::new();
     let mut closed_outer = 0usize;
@@ -117,11 +118,8 @@ pub(super) fn resolve_plan(
         }
     }
     let notes = super::contour_sketch_open::notes(&items, closed_outer, closed_inside, open_count);
-    Ok(SketchContourPlan {
-        items,
-        region_loops,
-        notes,
-    })
+    let others = super::contour_sketch_clear::unpicked(world, &items, *tolerance)?;
+    Ok(SketchContourPlan { items, region_loops, notes, others })
 }
 
 pub(super) fn validate_plan(plan: &SketchContourPlan, control_comp: bool, comp_name: &str) -> Result<(), GenError> {
@@ -218,8 +216,8 @@ pub(super) fn is_avoid_empty_room(err: &GenError, avoid: Option<&crate::verify::
         )
 }
 
-/// The `2D Contour` toolpath of a validated `SketchContourPlan`, its verification region, its carried top, and whether
-/// its closed chains cut a tab, read from the path before the open chains join it (`tab_stock::cuts_tabs`).
+/// The `2D Contour` toolpath of a validated `SketchContourPlan`, its verification region, its carried top, and
+/// how many cuts its closed chains have where they cut a tab (`None`: no tab), read from the path before the open chains join it (`tab_stock::cuts_tabs`).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn generate_plan(
     plan: SketchContourPlan,
@@ -231,7 +229,7 @@ pub(super) fn generate_plan(
     comp_name: &str,
     avoid: Option<&crate::verify::AvoidSpec>,
     carried_top: &mut dyn FnMut(&Region, &Toolpath) -> Option<f64>,
-) -> Result<(Region, Toolpath, Option<f64>, bool), GenError> {
+) -> Result<(Region, Toolpath, Option<f64>, Option<usize>), GenError> {
     let control_comp = cp.links.approach.compensation.in_control();
     validate_plan(&plan, control_comp, comp_name)?;
     machining2d::tab_positions_not_here(cp, "on a DXF sketch source")?; // #7882: slice 2
@@ -284,12 +282,14 @@ pub(super) fn generate_plan(
                 c.contour_side(false);
             }
             let reg = apply_area_controls(verify_region.clone(), ctx.as_ref())?;
-            match machining2d::closed_contour(&reg, &g_cp, spec_opt) {
+            let around = Walls::group(&plan.others);
+            let keep = closed_items.first().map(|c| around.of(c, Side::Outside)).unwrap_or_default();
+            match machining2d::closed_contour_clear(&reg, &g_cp, spec_opt, keep) {
                 Ok(mut sub) => {
                     if let Some(m) = carried_top(&super::contour_travel::reach(&reg, false, d, &sub), &sub) {
                         g_cp.links.approach.material_top = Some(m);
                         max_carried = Some(max_carried.map_or(m, |p| p.max(m)));
-                        sub = machining2d::closed_contour(&reg, &g_cp, spec_opt)?;
+                        sub = machining2d::closed_contour_clear(&reg, &g_cp, spec_opt, keep)?;
                     }
                     let only = closed_items.first().copied().filter(|_| closed_items.len() == 1);
                     super::contour_sketch_open::check_closed_path(&walls, only, &sub, &g_cp)
@@ -315,7 +315,8 @@ pub(super) fn generate_plan(
             ordered.sort_by_key(|c| usize::from(c.eff_side != Some(Side::Inside)));
             let area_ctx = area.take();
             let sides: Vec<Side> = ordered.iter().map(|i| i.eff_side.unwrap_or(match op_side { Side::Inside => Side::Inside, _ => Side::Outside })).collect();
-            let chains: Vec<machining2d::ClosedChain<'_>> = ordered.iter().zip(&sides).map(|(i, &side)| machining2d::ClosedChain { pts: &i.pts, side, climb: i.eff_climb }).collect();
+            let around = Walls::each(&plan.items, &plan.others);
+            let chains: Vec<machining2d::ClosedChain<'_>> = ordered.iter().zip(&sides).map(|(i, &side)| machining2d::ClosedChain { pts: &i.pts, side, climb: i.eff_climb, keep: around.of(i, side) }).collect();
             let area_of = |raw: Region, side: Side| apply_area_controls(raw, area_ctx.clone().map(|mut c| { c.contour_side(side == Side::Inside); c }).as_ref());
             let passes = machining2d::closed_first_passes(&chains, cp, spec_opt, area_of)?;
             for ((item, eff_side), pass) in ordered.into_iter().zip(sides).zip(passes) {
@@ -328,8 +329,9 @@ pub(super) fn generate_plan(
                         ) {
                             c_cp.links.approach.material_top = Some(m);
                             max_carried = Some(max_carried.map_or(m, |p| p.max(m)));
-                            sub = machining2d::closed_contour(&reg, &c_cp, spec_opt)?;
+                            sub = machining2d::closed_contour_clear(&reg, &c_cp, spec_opt, around.of(item, eff_side))?;
                         }
+                        sub = machining2d::clear_of_cuts(sub, &reg, &c_cp, spec_opt, around.of(item, eff_side), &path.moves)?;
                         super::contour_sketch_open::check_closed_path(&walls, Some(item), &sub, &c_cp)
                             .map_err(|error| error.after_moves(&path.moves))?;
                         let notes = std::mem::take(&mut sub.notes);

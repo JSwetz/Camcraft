@@ -76,7 +76,7 @@ fn has_area(r: &Region) -> bool {
 
 /// The area that the closed chains of `sel` enclose. Nested chains are
 /// holes; chains that do not nest add up.
-fn enclosed(sel: &Selection) -> Result<Region, Refusal> {
+pub(crate) fn enclosed(sel: &Selection) -> Result<Region, Refusal> {
     let loops: Vec<Loop> = sel.chains().iter().map(|c| geo(Loop::new(c.points().to_vec()))).collect::<Result<_, _>>()?;
     geo(Region::new(loops))
 }
@@ -107,6 +107,7 @@ pub fn region(
     tool: ToolShape,
     leave: f64,
 ) -> Result<KernelRegion, Refusal> {
+    crate::host::check()?;
     if let Some(c) = sel.first_open() {
         let r = Refusal::new(Stage::Region, OPEN_NEEDS_SIDE).fix("pick a closed chain, or join the points back to the first one");
         return Err(match c.points().first() {

@@ -97,11 +97,30 @@ interface PostOptions {
   options?: Record<string, boolean | number | string>;
 }
 
+/** One finding of verify, of a refused post or of a written one. A refused
+ *  post throws an Error whose `findings` lists them (absent when the
+ *  refusal has only its text). */
+interface PostFinding {
+  /** The operation's label; null for the whole program or a script's own text. */
+  op: string | null;
+  move: number | null;
+  /** The stable kind name; null for a text with no known kind. */
+  kind: string | null;
+  message: string;
+  blocks_post: boolean;
+  /** With kind "post_gate": the gate clause that found it. */
+  gate_kind?: string | null;
+  /** The operations that a gate problem names. */
+  ops?: string[];
+}
+
 interface PostResult {
   path: string;
   ops: number;
   lines: number;
   warning?: string;
+  /** The warnings in `warning`, one each; they block nothing. */
+  findings: PostFinding[];
   program?: string;
   /** Setups on different machines or posts, or per-op output: every file written. */
   files?: string[];
@@ -155,7 +174,7 @@ interface CamApi {
   importDxf(path: string, options?: { setup?: string; units?: "mm" | "in"; join_tol?: number; name?: string }): DxfProfile;  // variadic
   importSvg(path: string, options?: { setup?: string; units?: "mm" | "in"; join_tol?: number; name?: string }): DxfProfile;  // variadic
   insertText(text: string, options: { height: number; position?: [number, number]; angle?: number; letter_spacing?: number; setup?: string; name?: string }): TextProfile;  // variadic
-  exportTools(path: string, format?: "auto" | "camtools" | "pathpilot" | "hurco", units?: "mm" | "inch"): { path: string; tools: number; format: string; warnings: string[] };  // variadic
+  exportTools(path: string, format?: "auto" | "camtools" | "pathpilot" | "hurco", units?: "mm" | "inch"): { path: string; tools: number; format: string };  // variadic
   importTools(path: string, mode?: "add" | "update" | "replace", holders?: boolean, format?: "auto" | "camtools" | "pathpilot" | "hurco", units?: "mm" | "inch"): { path: string; format: string; mode: string; added: string[]; renamed: { from: string; to: string }[]; skipped: string[]; updated: string[]; replaced: string[]; removed: string[]; holders: number; holders_left_out: number; summary: string };  // variadic
   operations(): OperationInfo[];  // arity 0
   generate(...names: string[]): OperationInfo[];  // variadic

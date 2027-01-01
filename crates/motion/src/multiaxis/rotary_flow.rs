@@ -67,7 +67,7 @@ use super::rotary_flow_set::{
     band_shape, lap_of, meet_or_cross, normalize_set, refuse_backtrack, refuse_ring_lap,
 };
 use super::rotary_flow_spiral::{EdgeRings, band_is_full, spiral_range};
-use super::rotary_flow_unwrap::{self, Basis, TAU, Unwrapped};
+use super::rotary_flow_unwrap::{self, TAU, Unwrapped};
 use super::rotary_flow_wind::{emit_lap_wind, emit_wind};
 use super::rotary_ladder::{Air, AirSpec};
 use super::rotary_lead::{Body, RotaryLead};
@@ -193,8 +193,7 @@ pub(super) fn flow_core(
                 .into(),
         ));
     }
-    let mut basis = Basis { shift: p.lateral_shift, ..rotary_flow_unwrap::basis(ax)? };
-    basis.flats = super::rotary_flow_flat::FlatLaw::of(facets, ax, &basis, r, ARC_FIT_TOL.min(p.tolerance), c).filter(|_| air.as_ref().is_none_or(|a| a.floor.is_none())); // #7380: a floored level plans on the radial (rotary_ladder)
+    let basis = super::rotary_flow_flat::planned_basis(facets, ax, p, r, c, air.as_ref().is_none_or(|a| a.floor.is_none()))?; // #7380: a floored level plans on the radial (rotary_ladder)
     let boxes = boxes_of(facets);
     let rho_mesh = rotary_flow_unwrap::mesh_radius(ax, facets);
     let hop = p.retract.unwrap_or(p.clearance);

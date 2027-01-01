@@ -237,9 +237,11 @@ impl Body {
     }
 
     /// The retained history read through `frame` along the new tool axis
-    /// (a side-on turn, #874; any rigid turn, #5435).
+    /// (a side-on turn, #874; any rigid turn, #5435). A record-free
+    /// prior (#8212) answers no exact read: it acts as no history, and
+    /// the caller takes the column hull.
     pub(super) fn exact_turned(&self, frame: Frame) -> Option<Result<Body, String>> {
-        self.dex.history.as_ref().map(|h| {
+        self.dex.history.as_ref().filter(|h| h.record).map(|h| {
             let mut h = h.turned(frame);
             h.active = true;
             h.entry = None;
@@ -250,9 +252,10 @@ impl Body {
 
     /// The retained cuts seen through a side-on turn, unread: the column
     /// hull keeps them ([`Body::carry_side`]), so the next turn reads them
-    /// again and a cavity the hull filled comes back.
+    /// again and a cavity the hull filled comes back. A record-free prior
+    /// (#8212) carries no receipts through: the hull stays without one.
     pub(super) fn history_through(&self, turn: &SideTurn) -> Option<Arc<History>> {
-        self.dex.history.as_ref().map(|h| {
+        self.dex.history.as_ref().filter(|h| h.record).map(|h| {
             let mut h = h.turned(Frame::side(turn));
             h.active = false;
             h.side_hull = true;
@@ -265,7 +268,7 @@ impl Body {
         self.dex
             .history
             .as_ref()
-            .filter(|h| h.active)
+            .filter(|h| h.active && h.record)
             .map(|h| h.turned(Frame::lattice(turn)).read(self.floor_judged() || turn.flips()))
     }
 
@@ -276,7 +279,7 @@ impl Body {
     /// An exact ray that exceeds its budget, an invalid column index,
     /// or a non-finite geometric reading.
     pub fn material_spans_at(&self, k: usize) -> Result<Vec<Span>, String> {
-        if let Some(h) = self.dex.history.as_ref().filter(|h| h.active) {
+        if let Some(h) = self.dex.history.as_ref().filter(|h| h.active && h.record) {
             if k >= self.dex.cells() {
                 return Err("stock column index is outside the lattice".into());
             }
@@ -293,10 +296,12 @@ impl Dexel {
     /// undercut air gap or cut-through overhang is seen as air (#5622).
     ///
     /// Returns `None` when this grid has no finite continuous history (e.g. a
-    /// plain single-setup block) or invalid disk inputs, `Some(Ok(top))` when
-    /// every covered column was read (`None` if no column is covered, `-inf`
-    /// if every covered column is air), and `Some(Err(_))` when a ray failed
-    /// or hit its budget so callers fail closed to the conservative column top.
+    /// plain single-setup block), a record-free prior (#8212: its receipts
+    /// were dropped, so the column tops are the only honest read) or invalid
+    /// disk inputs, `Some(Ok(top))` when every covered column was read
+    /// (`None` if no column is covered, `-inf` if every covered column is
+    /// air), and `Some(Err(_))` when a ray failed or hit its budget so
+    /// callers fail closed to the conservative column top.
     pub(crate) fn carried_top_in_disk(
         &self,
         q: crate::geo2d::Point2,
@@ -314,7 +319,7 @@ impl Dexel {
         {
             return None;
         }
-        let h = self.history.as_deref()?;
+        let h = self.history.as_deref().filter(|h| h.record)?;
         let (lo, hi) = h.bounds();
         if !(lo.is_finite() && hi.is_finite()) {
             return None;

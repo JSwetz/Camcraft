@@ -51,15 +51,18 @@ struct Edit {
     update: UpdateModel,
     prev: FixtureDef,
     next: FixtureDef,
-    moves: Vec<RiderMove>,
+    moves: super::turn_places::BodyMoves,
+    /// What the new mesh asks at the new pose (#9842).
+    asked: super::turn_places::Placed,
 }
 
 impl Edit {
     fn new(world: &World, name: &str, facets: Vec<Triangle>, prev: FixtureDef, next: FixtureDef, before: Location, after: Location) -> Result<Self, CommandError> {
         let mut moves = mount::carry(world, name, mount::delta(before, after), &[]);
         moves.push(RiderMove { name: name.to_owned(), before, after });
+        let asked = super::turn_places::placed_at(world, name, &facets, after);
         let update = UpdateModel::new(world, name, Mesh::from_facets(facets))?;
-        Ok(Self { name: name.to_owned(), update, prev, next, moves })
+        Ok(Self { name: name.to_owned(), update, prev, next, moves: super::turn_places::BodyMoves::new(world, moves)?, asked })
     }
 
     fn write(&self, world: &World, forward: bool) {
@@ -71,7 +74,9 @@ impl Edit {
         if let Some(e) = model::find_by_name(world, &self.name) {
             e.entity_view(world).set(if forward { self.next.clone() } else { self.prev.clone() });
         }
-        mount::write(world, &self.moves, forward);
+        self.moves.write(world, forward);
+        // Last: the moves write the whole list of notes.
+        super::turn_places::write_placed(world, &self.asked, forward);
     }
 }
 
@@ -211,7 +216,7 @@ impl RefitModVise {
     /// Where the adjustable block lands (world).
     #[must_use]
     pub fn location(&self) -> Location {
-        self.edit.moves.last().map_or_else(Location::default, |m| m.after)
+        self.edit.moves.list().last().map_or_else(Location::default, |m| m.after)
     }
 
     /// A warning when the re-fitted steel sits in a part or the stock.

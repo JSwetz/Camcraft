@@ -15,6 +15,7 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     let mut out: Vec<IssueRow> = state
         .issues_view.reasons
         .iter()
+        .filter(|(area, _)| *area != "Post warning" || state.post_warning_current())
         .map(|(area, reason)| {
             let reason = reason.trim_end_matches('.');
             let (level, cause) = if area == "Post warning" {
@@ -22,7 +23,7 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
             } else {
                 (Level::Failed, format!("{area}: {reason}."))
             };
-            IssueRow { level, cause, fix: Fix::Dismiss(ReasonId::Area(area)), op: None }
+            IssueRow { level, cause, fix: Fix::Dismiss(ReasonId::Area(area)), op: None, say: Default::default() }
         })
         .collect();
     out.extend(state.issues_view.reasons.default_machine_notices(state).iter().map(|(&id, notice)| {
@@ -30,7 +31,7 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
             DefaultMachineReason::Refused(_) => Level::Failed,
             DefaultMachineReason::ExistingOperations => Level::Note,
         };
-        IssueRow { level, cause: notice.message(), fix: Fix::Dismiss(ReasonId::DefaultMachine(id)), op: None }
+        IssueRow { level, cause: notice.message(), fix: Fix::Dismiss(ReasonId::DefaultMachine(id)), op: None, say: Default::default() }
     }));
     // #6300 slice B3: the open EDM operation page's refusals.
     out.extend(super::edm_reasons::rows(state));

@@ -306,7 +306,7 @@ fn walk_open_chain_avoid(
                 let end = sub[sub.len() - 1];
                 let [p_in, p_walk, p_out] = [flatten(entry, &lead), flatten(sub[0], &walk), flatten(end, &lead_off)];
                 opened.read(b.moves());
-                let (top, tool_r) = (p.entry_top(), p.tool_diameter * 0.5);
+                let (top, tool_r) = (super::contour_arc_lane::stock_ceiling(p), p.tool_diameter * 0.5);
                 // #8499: a trimmed open piece or its leads at a lower level can land over stock
                 // that earlier levels left uncut; step down one stepdown at a time there.
                 let planes = stock_planes(&opened, top, p.stepdown, tool_r, &[&p_in, &p_walk, &p_out], z);

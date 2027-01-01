@@ -37,7 +37,7 @@
 //! app::commands (tool_duplicate), app::mcp (tool_duplicate),
 //! app::commands (tool_rename), app::mcp (tool_rename),
 //! app::commands (holder_file), app::mcp (holder_file_tools),
-//! app::tool_convert, app::commands (tool_convert), app::mcp (convert_tools).
+//! app::tool_convert, app::commands (tool_convert), app::mcp (convert_tools), app::my_tools.
 
 use camcraft_app::commands::{
     AddTool, CreateOperation, GenerateOperation, History, ImportMode, ImportReport, ImportTools, SetStock, SetToolBody,

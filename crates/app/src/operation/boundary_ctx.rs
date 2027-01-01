@@ -260,7 +260,7 @@ fn op_stamp_salted(world: &World, op: &Operation, op_name: &str, version: u64, s
     let mut h = std::hash::DefaultHasher::new();
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     h.write_u64(base.0);
-    h.write(b"camcraft-area-v1");
+    h.write(b"camcraft-area-v1"); super::stamp_8105::write_area(&op.params, &mut h);
     h.write_u8(match a.containment {
         None => 0,
         Some(Containment::Inside) => 1,
@@ -382,6 +382,7 @@ fn op_stamp_salted(world: &World, op: &Operation, op_name: &str, version: u64, s
             }
             h.write_u64(model::geometry_signature(world, &e)?);
         }
+        super::stamp_8488::write_protected(&a.do_not_touch.picks, &mut h); super::stamp_8648::write_housing(world, op, &mut h);
     }
     salts::write(op, salt_5678, salt_5998, salt_8063, &mut h);
     Some(GenStamp(h.finish()))

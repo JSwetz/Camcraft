@@ -6,6 +6,9 @@
 
 use super::*;
 
+#[path = "sheet_block.rs"]
+mod sheet_block;
+
 /// #7859: the same class one hop earlier - a `FromPrevious` setup that still
 /// holds an unused saved stock block must not read its own block for its
 /// heights: the sim ignores that block, so the carried origin box is the
@@ -45,19 +48,19 @@ fn from_previous_setup_with_unused_saved_stock_reads_the_carried_origin_box() {
     assert!(near(lo.z, -2.0, 1e-6), "simulator incoming bottom is -2.0: {lo:?}");
 }
 
-/// #7859 review fix (SHOULD-FIX 1, the stamp): the stock-sourced stamp
-/// term mirrors the resolution - a resolved carry digests the carried
-/// stock, own block or not. Editing the unused own block therefore does
-/// not move the stamp: the heights stand on the carried box, and moving
-/// the carried stock does move it. Without the mirror the own-block
-/// digest moves the stamp and the first assertion reads `!fresh`.
+/// #9091 (updating #7859): a `FromPrevious` setup whose own `Stock` was
+/// explicitly declared (`SetStock`, `!CopiedStock`) now treats that declared
+/// block as an input to `SrcRef::Stock` operations alongside `write_setup_stock`,
+/// so editing it invalidates `Face2`; regenerating and moving the carried stock
+/// in `Setup1` also invalidates it. A carried setup without a declared block
+/// (`CopiedStock`) stands solely on the carried origin box.
 #[test]
-fn an_unused_own_block_edit_does_not_move_a_carried_stock_op() {
+fn a_declared_own_block_edit_moves_a_carried_stock_op() {
     let (world, mut h) = document(17.5);
-    // Setup2 carries from Setup1 (Z -2..18) but keeps an unused saved block Z -1..18.
+    // Setup2 carries from Setup1 (Z -2..18) and declares an own block Z -1..18.
     h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate Setup2"));
-    let unused = Location { pos: Point3::new(0.0, 0.0, -1.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 19.0 }, unused).expect("Setup2 stock"));
+    let declared = Location { pos: Point3::new(0.0, 0.0, -1.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 19.0 }, declared).expect("Setup2 stock"));
     pick(&world, &mut h, StockSource::FromPrevious);
 
     let mut op2 = face(0.0);
@@ -68,12 +71,16 @@ fn an_unused_own_block_edit_does_not_move_a_carried_stock_op() {
     h.execute(&world, GenerateOperation::new(&world, "Face2").expect("generate Face2"));
     assert!(fresh(&world, "Face2"), "the generated op reads fresh");
 
-    // The unused own block is not an input of the op: editing it must not
-    // move the stamp.
-    let moved = Location { pos: Point3::new(0.0, 0.0, -3.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 25.0 }, moved).expect("move the unused block"));
-    assert!(fresh(&world, "Face2"),
-        "an unused own block edit must not move a carried stock op: the heights stand on the carried box");
+    // #9091: any edit to Setup2's declared block (not only taller #9073 or
+    // deeper #9199) moves the stamp.
+    let moved = Location { pos: Point3::new(0.0, 0.0, -1.5), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 19.0 }, moved).expect("move the declared block"));
+    assert!(!fresh(&world, "Face2"),
+        "a declared own block edit moves a carried stock op (#9091)");
+
+    // Regenerate on the edited declared block, then move Setup1's carried stock.
+    h.execute(&world, GenerateOperation::new(&world, "Face2").expect("re-generate Face2"));
+    assert!(fresh(&world, "Face2"), "the regenerated op reads fresh");
 
     // The carried stock is an input: moving Setup1's stock reads Stale.
     h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate Setup1"));

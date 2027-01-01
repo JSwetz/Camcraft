@@ -32,6 +32,10 @@ use crate::setup;
 use crate::setup_align;
 use crate::setup_relative;
 
+#[path = "setup_stock_stop.rs"]
+mod stop;
+pub(crate) use stop::{entering, passes, stop_before, way};
+
 /// The stock a setup starts from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StockSource {
@@ -119,16 +123,15 @@ pub fn effective(world: &World, name: &str) -> Option<StockSource> {
     Some(between(world, &prev, name))
 }
 
-/// Why `name` cannot take the stock the setup before it leaves, if it
-/// cannot: the first setup, or a carry the sim refuses (a turn the
-/// lattice cannot carry exactly, or a machine that is not a mill, named by
-/// its kind) - named with both setups.
+/// Why `name` cannot take the stock the setup before it leaves, if it cannot: the
+/// first setup, or a carry the sim refuses (a turn the lattice cannot carry exactly,
+/// or a machine that is not a mill, by its kind) - named with both setups.
 #[must_use]
 pub fn carry_refusal(world: &World, name: &str) -> Option<String> {
     let limit = setup::names(world).len().max(1);
     let mut cur = name.to_string();
     for _ in 0..limit {
-        let Some(prev) = previous(world, &cur) else {
+        let Some(prev) = stop_before(world, &cur) else {
             return Some(format!(
                 "'{cur}' is the first setup - there is no setup before it to take stock from"
             ));
@@ -155,7 +158,7 @@ pub fn describe(world: &World, name: &str) -> Option<String> {
     })
 }
 
-fn walk_carried_origin(
+pub(crate) fn walk_carried_origin(
     world: &World,
     setup: Option<&str>,
     require_valid_carry: bool,
@@ -167,12 +170,10 @@ fn walk_carried_origin(
     let limit = setup::names(world).len();
     let mut cur = target.clone();
     for _ in 0..limit {
-        let prev = previous(world, &cur)?;
-        if require_valid_carry {
-            match crate::stock_sim::carry::entry(world, Some(&prev), Some(&cur)) {
-                Ok(crate::stock_sim::carry::Entry::Carry(_)) => {}
-                _ => return None,
-            }
+        let prev = stop_before(world, &cur)?;
+        // `cur` takes its stock over (`effective`), so only the turn can refuse.
+        if require_valid_carry && crate::stock_sim::carry::carry_turn(world, &prev, &cur).is_err() {
+            return None;
         }
         cur = prev;
         if effective(world, &cur) != Some(StockSource::FromPrevious) {

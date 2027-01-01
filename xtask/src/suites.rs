@@ -33,14 +33,14 @@ struct Module {
 }
 
 /// Inline module prefixes for each line, out-of-line module declarations, and `true` when the code holds
-/// a `mod` token the line scan did not read as a declaration (`mod a; mod b;` on one line,
+/// a `mod` token the line scan did not read as a declaration (`mod a { mod b; }` on one line,
 /// `#[cfg(test)] mod b;`, a declaration split over lines). A caller that must not miss a module file
 /// (`sources_and_missing`, #3706) then counts the file as unknown.
 fn modules(text: &str) -> Result<(Vec<String>, Vec<Module>, bool), String> {
     let declaration = re(r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*([;{])")?;
     let token = re(r"\bmod\b")?;
     let mut unsure = false;
-    let path_attr = re(r#"^\s*#\[path\s*=\s*"([^"]+)"\s*\]"#)?;
+    let path_attr = re(r#"^\s*#\[\s*path\s*=\s*"([^"]+)"\s*\]"#)?;
     let any_path_attr = re(r"#\s*!?\s*\[\s*path\b")?;
     let mut stack: Vec<(String, i64)> = Vec::new();
     let (mut depth, mut lex) = (0, Lex::default());
@@ -50,44 +50,58 @@ fn modules(text: &str) -> Result<(Vec<String>, Vec<Module>, bool), String> {
     for line in text.lines() {
         let parents: Vec<String> = stack.iter().map(|(n, _)| n.clone()).collect();
         prefixes.push(parents.join("::"));
-        let mut read = false;
-        let mut matched_path = false;
+        let mut read = 0usize;
+        let mut matched_path = 0usize;
         if lex == Lex::Code {
-            if let Some(c) = path_attr.captures(line) {
-                if path.is_some() {
-                    unsure = true;
-                }
-                path = Some(c[1].to_string());
-                matched_path = true;
-            } else if let Some(c) = declaration.captures(line) {
-                read = true;
-                let name = c[1].to_string();
-                if &c[2] == ";" {
-                    external.push(Module {
-                        name,
-                        parents,
-                        path: path.take(),
-                    });
-                } else {
-                    stack.push((name, depth + 1));
-                    if path.take().is_some() {
+            let mut rest = line;
+            loop {
+                let mut progressed = false;
+                if let Some(c) = path_attr.captures(rest) {
+                    if path.is_some() {
                         unsure = true;
                     }
+                    path = Some(c[1].to_string());
+                    matched_path += 1;
+                    rest = &rest[c.get(0).map_or(0, |m| m.end())..];
+                    progressed = true;
                 }
-            } else if !line.trim().is_empty()
-                && !line.trim_start().starts_with('#')
-                && !line.trim_start().starts_with("//")
-                && !line.trim_start().starts_with("/*")
-                && path.take().is_some()
-            {
-                unsure = true;
+                if let Some(c) = declaration.captures(rest) {
+                    read += 1;
+                    let name = c[1].to_string();
+                    if &c[2] == ";" {
+                        external.push(Module {
+                            name,
+                            parents: parents.clone(),
+                            path: path.take(),
+                        });
+                        rest = &rest[c.get(0).map_or(0, |m| m.end())..];
+                        progressed = true;
+                    } else {
+                        stack.push((name, depth + 1));
+                        if path.take().is_some() {
+                            unsure = true;
+                        }
+                        break;
+                    }
+                } else if !rest.trim().is_empty()
+                    && !rest.trim_start().starts_with('#')
+                    && !rest.trim_start().starts_with("//")
+                    && !rest.trim_start().starts_with("/*")
+                    && path.take().is_some()
+                {
+                    unsure = true;
+                    break;
+                }
+                if !progressed {
+                    break;
+                }
             }
         }
         let code = braces::code(line, &mut lex);
-        if !matched_path && any_path_attr.is_match(&code) {
+        if any_path_attr.find_iter(&code).count() != matched_path {
             unsure = true;
         }
-        if token.find_iter(&code).count() != usize::from(read) {
+        if token.find_iter(&code).count() != read {
             unsure = true;
         }
         let open = code.chars().filter(|&c| c == '{').count() as i64;

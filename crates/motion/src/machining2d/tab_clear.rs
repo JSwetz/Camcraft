@@ -37,7 +37,7 @@ pub(super) fn fit_loops(
         .iter()
         .enumerate()
         .map(|(li, l)| {
-            let pts = walked(l.points(), p.climb == legal.inside, legal.inside);
+            let (pts, _) = super::tab_round::ring(walked(l.points(), p.climb == legal.inside, legal.inside), p, legal);
             let picked = pick.filter(|&(pi, _)| pi == li).map(|(_, q)| q);
             Ring::new(seat(pts, picked, true, false, p, legal, &mut scratch))
         })

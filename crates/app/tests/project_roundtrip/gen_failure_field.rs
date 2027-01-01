@@ -119,3 +119,63 @@ fn the_command_keeps_only_a_field_that_loads_again() {
         assert_eq!(field_of(&loaded), field_of(&world), "{} bytes", field.len());
     }
 }
+
+/// A pocket whose clearance or whose top is set wrong, and the refusal of
+/// its real generation.
+fn refused_pocket(edit: impl FnOnce(&mut Height, &mut Height)) -> (World, CommandError) {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
+    let kind = operation::KindInfo::ALL.iter().position(|k| k.ty == operation::OpType::Pocket).expect("the kind");
+    let mut params = operation::seed_params(kind);
+    let OpParams::Pocket { clearance_z, top_z, bottom_z, .. } = &mut params else { panic!("a pocket") };
+    *top_z = Height::fixed(20.0);
+    *bottom_z = Height::fixed(15.0);
+    edit(clearance_z, top_z);
+    h.execute(&world, CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, params).expect("op"));
+    let err = GenerateOperation::new(&world, "Face1").err().expect("the generator refuses it");
+    h.execute(&world, RecordGenerationFailure::new(&world, "Face1", &err).expect("record"));
+    (world, err)
+}
+
+/// Flow design 2.7: the cause of a refused generation is saved with the
+/// operation. A clearance plane below the cut names "Clearance Z", through
+/// the generator, the command, the record, the file and a second open.
+#[test]
+fn the_generators_own_refusal_of_a_height_keeps_its_field_in_the_file() {
+    let (world, err) = refused_pocket(|clearance, _| *clearance = Height::fixed(3.0));
+    assert_eq!(err.field(), Some("Clearance Z"), "{err}");
+    assert_eq!(field_of(&world).as_deref(), Some("Clearance Z"));
+    let text = project::save_text(&world).expect("save");
+    let loaded = new_world();
+    project::open(&loaded, &text).expect("load");
+    assert_eq!(field_of(&loaded).as_deref(), Some("Clearance Z"));
+    assert_eq!(project::save_text(&loaded).expect("resave"), text, "byte-identical round trip");
+}
+
+/// A project saved before a refusal named its field has the record without
+/// the key: it opens, and the refusal stands with its reason.
+#[test]
+fn a_record_saved_before_the_field_still_opens() {
+    let (world, _) = refused_pocket(|clearance, _| *clearance = Height::fixed(3.0));
+    let text = project::save_text(&world).expect("save");
+    let mut file: serde_json::Value = serde_json::from_str(&text).expect("a project is JSON");
+    fn drop_field(v: &mut serde_json::Value) -> usize {
+        match v {
+            serde_json::Value::Object(map) => {
+                let own = map.get_mut("failure").and_then(|f| f.as_object_mut()).and_then(|f| f.remove("field")).map_or(0, |_| 1);
+                own + map.values_mut().map(drop_field).sum::<usize>()
+            }
+            serde_json::Value::Array(list) => list.iter_mut().map(drop_field).sum(),
+            _ => 0,
+        }
+    }
+    assert_eq!(drop_field(&mut file), 1, "the one record loses its key");
+    let loaded = new_world();
+    project::open(&loaded, &file.to_string()).expect("the older file opens");
+    let e = model::find_by_name(&loaded, "Face1").expect("op");
+    let record = operation::failure_of(&loaded, &e).expect("the refusal stands");
+    assert_eq!((record.field, record.message.is_empty()), (None, false));
+}

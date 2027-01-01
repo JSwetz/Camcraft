@@ -113,6 +113,8 @@ pub enum Warning {
         fixture: bool,
         #[serde(default)]
         tilted: bool,
+        #[serde(default)]
+        lathe: bool,
     },
     /// #3081: a 3+2 plane whose tool axis points down toward the machine
     /// table (a head tilt past 90 degrees). The path starts at `height_mm`
@@ -122,6 +124,15 @@ pub enum Warning {
     /// `limit_mm` or under it - never a raise. The operation layer gives
     /// the two heights in the frame the user sets them in (#3148).
     FirstTraverseUnderTable { at: usize, height_mm: f64, limit_mm: f64 },
+    /// #9727: a 3+2 plane on a machine whose head tilts. The first rapid
+    /// goes from the upright tool at Z `height_mm` to the tilted start in
+    /// one block, and the head turns on the way. The tool, its shank, its
+    /// holder or the spindle housing meets the start stock or a fixture
+    /// (`fixture`) on that way, or can meet it where the same block also
+    /// crosses X and Y from an unknown place. `clear_mm` is a clearance height
+    /// at which the first rapids were read and are clear; `None` where none was
+    /// found.
+    HeadTurnHit { at: usize, height_mm: f64, fixture: bool, clear_mm: Option<f64> },
     /// Move `move` carries a modelled lathe holder body (#369) through
     /// material standing about the spindle: `part` as ShankHit reads
     /// it, `short_mm` the clearance shortfall - the radial depth the
@@ -229,6 +240,9 @@ pub enum Warning {
     /// The same for a stock-source Deburr (#2313): it breaks the stock's
     /// edge, and the part under that edge is cut. Blocking like `Gouge`.
     StockDeburrGouge { at: usize },
+    /// An internal through-hole Thread whose break-through enters a feature
+    /// below the hole's exit (#10101). Blocking like `Gouge`.
+    ThreadBreakThroughGouge { at: usize },
     /// A hole wider than its drill (#2496): the hole at move `at` is
     /// modelled `hole_mm` across, and the Drill-kind tool drills it at
     /// its own `drill_mm`, so the finished hole is undersize. Advisory: a
@@ -267,6 +281,14 @@ pub enum Warning {
     /// is shown and named everywhere a warning is and the post is not
     /// held.
     PlungeTooDeep { at: usize, mm: f64, limit_mm: f64 },
+    /// #5447: the feed move `at` goes down at `deg` degrees, steeper
+    /// than the tool's maximum ramp angle `limit_deg`, while stock
+    /// stands `mm` above the cutter's flat - a ramp, a helix or a
+    /// plunge into stock past what the tool is made for. Always
+    /// advisory (the #3525 pattern): nothing gouges and nothing
+    /// collides, the risk is the tool, so the finding is shown and
+    /// named everywhere a warning is and the post is not held.
+    RampTooSteep { at: usize, deg: f64, limit_deg: f64, mm: f64 },
     /// #3748: a start-side pass ("Pass starts at" Inside, or Outside when
     /// `inside` is false) round a part that the user set to the `entry`
     /// lead-in, where Arc from the air is the recommended one. The entry
@@ -291,6 +313,15 @@ pub enum Warning {
     /// standing (law (d4), [`super::thin_stock`]). It holds the post: the
     /// tool has no edge at its centre to cut that metal.
     CenterCutPlunge { at: usize },
+    /// #7967: the straight feed plunge at move `at` of an NC program takes
+    /// stock only in the rim band of the tool, where the stock probe cannot
+    /// tell a thin rim from the edge of a wall that a tool already cut
+    /// (`nc_plunge`). This is not a conviction that the tool cannot make the
+    /// plunge. It holds the post: an unjudged plunge is never clean.
+    /// Also: the feed down at move `at` is not straight, is steeper than a
+    /// ramp (`PlungeChain::RAMP_LIMIT_DEG`) and takes stock, by a tool that
+    /// is not centre-cutting.
+    PlungeNotJudged { at: usize },
     /// #3849: a trochoidal clean-up pass measured `measured_deg` of radial
     /// engagement, above the operation's `limit_deg` ceiling, even after
     /// reducing the clean-up peel step. Advisory (tool load risk, not a
@@ -306,13 +337,40 @@ pub enum Warning {
     /// material near move `at` where no pass held the optimal load.
     /// Advisory: a finishing pass takes it; does not hold the post.
     RestMaterialLeft { at: usize, area_mm2: f64 },
+    /// #9123: a V-Carve of a picked face goes round a shape that is lower
+    /// than that face (an engraved letter, a pocket), from the first cut at
+    /// `at`, and does not cut the shape. Advisory: the pick is the user's
+    /// choice, and the ground round a hole can be the job.
+    CarvesRoundRecess { at: usize },
+    /// #9847: after move `at`, the last one of the operation, the post sends
+    /// Z home while the head still stands `tilt_deg` off the upright, and
+    /// that straight way up meets `what`. It holds the post: no move of the
+    /// path shows the way, and past 90 degrees the tool comes from below.
+    /// `raise_clears`: a larger clearance height was read, and it is a way
+    /// round. Near 180 degrees it only takes the tool further down.
+    TiltedRetract { at: usize, what: InTheWay, tilt_deg: f64, raise_clears: bool },
+}
+
+/// What the straight way up of a tilted tool meets (#9847).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum InTheWay {
+    Part,
+    Stock,
+    Fixture,
+    /// The tool or a shape cannot be read: never taken as clear.
+    NotJudged,
+    /// What the rotaries of the machine turn cannot be read, so up is not known.
+    PoseNotRead,
+    /// The machine says it, and this check does not read a rotary on that line.
+    LineNotRead,
 }
 
 impl Warning {
     /// Whether this warning holds the post: every kind but the advisory
     /// readings - the scallop (M13.9), the probe search, the sinker
     /// order, the undersize drill, the strategy fallback, the flute
-    /// reach (#3525) and the plunge depth (#3679) - which name a risk
+    /// reach (#3525), the plunge depth (#3679), the ramp limit (#5447)
+    /// and the carve round a recess (#9123) - which name a risk
     /// the collision laws alone decide.
     #[must_use]
     pub fn blocks_post(&self) -> bool {
@@ -324,13 +382,15 @@ impl Warning {
                 | Warning::StrategyFallback { .. }
                 | Warning::FluteShort { .. }
                 | Warning::PlungeTooDeep { .. }
+                | Warning::RampTooSteep { .. }
                 | Warning::EntryNotRecommended { .. }
                 | Warning::EntryStandIn { .. }
                 | Warning::PlungeIntoStock { .. }
                 | Warning::StandInDive { .. }
                 | Warning::EngagementExceeded { .. }
                 | Warning::GrooveThreadPattern { .. }
-                | Warning::RestMaterialLeft { .. })
+                | Warning::RestMaterialLeft { .. }
+                | Warning::CarvesRoundRecess { .. })
     }
 
     /// The envelope report's unjudged hidden half, as the warning that

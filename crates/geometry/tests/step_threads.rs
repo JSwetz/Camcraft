@@ -14,6 +14,7 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use std::path::Path;
+use std::sync::LazyLock;
 
 use camcraft_geometry::geometry::Point3;
 use camcraft_geometry::step::{self, StepMesh};
@@ -81,6 +82,9 @@ fn parse(text: &str, budget: usize) -> StepMesh {
     step::parse_open(text.as_bytes(), budget, CHORD).expect("the file imports")
 }
 
+/// The plate with the wide budget, read once for the tests that only look at it.
+static PLATE: LazyLock<StepMesh> = LazyLock::new(|| parse(&plate_text(), BUDGET));
+
 /// The distance of `p` from the axis line, and its place along the axis.
 fn about_axis(f: &FoundThread, p: Point3) -> (f64, f64) {
     let (o, u) = (f.axis_origin, f.axis_dir);
@@ -110,7 +114,7 @@ fn assert_on_the_thread(read: &StepMesh, f: &FoundThread) {
 
 #[test]
 fn the_plate_gives_two_m8x1_25_finds_cut_by_a_counterbore() {
-    let read = parse(&plate_text(), BUDGET);
+    let read = &*PLATE;
     let scan = read.threads.as_ref().expect("a STEP import is scanned");
     assert_eq!(scan.state, ScanState::Complete, "{:?}", read.notes);
     assert_eq!(scan.assumed_mm, None, "the file states its unit");
@@ -131,7 +135,7 @@ fn the_plate_gives_two_m8x1_25_finds_cut_by_a_counterbore() {
         // The counterbore cuts the thread root: class B2, no bore can be built.
         assert_eq!(f.not_replaceable.as_deref(), Some("cut by another feature"), "{:?}", f.causes);
         assert!(f.causes.contains(&"not full circle".to_owned()), "{:?}", f.causes);
-        assert_on_the_thread(&read, f);
+        assert_on_the_thread(read, f);
         assert!(!f.end_facets.is_empty());
     }
     let (a, b) = (&scan.finds[0], &scan.finds[1]);
@@ -145,7 +149,7 @@ fn the_facets_are_the_kernels_own_with_the_scan_or_without_it() {
     use camcraft_kernel::solidcore_impl::SolidcoreKernel;
     use camcraft_kernel::solidcore_step::import_step_model_assuming;
     let text = plate_text();
-    let read = parse(&text, BUDGET);
+    let read = &*PLATE;
     let stop = camcraft_kernel::CancelToken::new();
     let import = import_step_model_assuming(&mut SolidcoreKernel::default(), text.as_bytes(), &stop, None).expect("the kernel reads it");
     assert_eq!(import.solids.len(), 1);
@@ -183,7 +187,7 @@ fn a_file_with_two_solids_gives_each_find_the_facet_offset_of_its_solid() {
 #[test]
 fn a_file_that_needs_a_budget_retry_gives_finds_for_the_final_mesh() {
     let text = plate_text();
-    let fine = parse(&text, BUDGET);
+    let fine = &*PLATE;
     let budget = fine.mesh.facets.len() * 2 / 3;
     let read = parse(&text, budget);
     assert!(read.chord_mm > fine.chord_mm, "the retry made the chord coarser: {} then {}", fine.chord_mm, read.chord_mm);

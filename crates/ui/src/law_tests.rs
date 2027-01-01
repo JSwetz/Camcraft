@@ -419,10 +419,11 @@ mod anchor_tests {
         state.wcs_ui.pick_anchor = true;
         let lines = collect_overlay(&state);
         assert_eq!(lines.len(), 6 + 9 * 6, "nine crosses plus the axes");
-        assert!(
-            lines[6..].iter().any(|v| v[3] > 0.9 && v[4] > 0.9),
-            "the pane-highlighted anchor (center, draft default) is brightest"
-        );
+        assert!(!lines[6..].iter().any(|v| v[3] > 0.9 && v[4] > 0.9), "#8281: no cell placed the origin, none is lit");
+        let c = anchor_points(&state)[4].0;
+        crate::wcs_anchor_z::place_cell(&mut state, 4, c);
+        state.drain_actions();
+        assert!(collect_overlay(&state)[6..].iter().any(|v| v[3] > 0.9 && v[4] > 0.9), "the live cell (C, placed) is brightest");
         assert!(
             lines[6..].iter().any(|v| (v[3] - 0.82).abs() < 0.01),
             "the others are yellow"
@@ -572,10 +573,10 @@ mod path_tests {
         let ink = crate::egui_app::colorvision::palette_of(&state.session_prefs).arrow;
         assert!(arrows.iter().all(|v| v[3..6] == ink), "every arrow wears the arrow colour");
         // One vertex pair per move minimum: every move's own segment made it.
-        assert!(lines.iter().all(|v| v[3] <= 1.0 && v[4] <= 1.0 && v[5] <= 1.0));
-        let green = lines.iter().any(|v| v[3..6] == FEED_RGB);
-        let blue = lines.iter().any(|v| v[3..6] == RAPID_RGB);
-        let red = lines.iter().any(|v| v[3..6] == PLUNGE_RGB);
+        assert!(lines.iter().all(|v| crate::viewport::ink_of(v).iter().all(|c| *c <= 1.0)));
+        let green = lines.iter().any(|v| crate::viewport::ink_of(v) == FEED_RGB);
+        let blue = lines.iter().any(|v| crate::viewport::ink_of(v) == RAPID_RGB);
+        let red = lines.iter().any(|v| crate::viewport::ink_of(v) == PLUNGE_RGB);
         assert!(green && blue && red, "feed, rapid and plunge each show: {green} {blue} {red}");
     }
 
@@ -588,7 +589,7 @@ mod path_tests {
         use camcraft_app::schema::ColorVision;
         let mut state = state_with_generated_path();
         select(&mut state, Some("Face1"));
-        let has = |state: &State, c: [f32; 3]| toolpath_lines(state).iter().any(|v| v[3..6] == c);
+        let has = |state: &State, c: [f32; 3]| toolpath_lines(state).iter().any(|v| crate::viewport::ink_of(v) == c);
         assert!(has(&state, FEED_RGB) && has(&state, PLUNGE_RGB), "Off: the house colours");
         state.pending.push_back(CommandKind::SelectColorVision(ColorVision::Deutan));
         state.drain_actions();
@@ -616,13 +617,13 @@ mod path_tests {
         let lines = toolpath_lines(&state);
         assert!(!lines.is_empty(), "the toggle draws unselected paths");
         assert!(
-            lines.iter().all(|v| v[3] < 0.5 && v[4] < 0.5 && v[5] < 0.5),
+            lines.iter().all(|v| crate::viewport::ink_of(v).iter().all(|c| *c < 0.5)),
             "everything behind the selection is dimmed"
         );
         select(&mut state, Some("Face1"));
         let bright = toolpath_lines(&state)
             .iter()
-            .any(|v| v[3..6] == FEED_RGB || v[3..6] == RAPID_RGB || v[3..6] == PLUNGE_RGB);
+            .any(|v| [FEED_RGB, RAPID_RGB, PLUNGE_RGB].contains(&crate::viewport::ink_of(v)));
         assert!(bright, "the selected one draws at full strength");
     }
 
@@ -1205,7 +1206,7 @@ mod feature_pick_tests {
             )
             .expect("operation"),
         );
-        state.op_ui.name = "G1".into();
+        state.op_ui.name = "G1".into(); state.ui_target = crate::state::UiTarget::Operation("G1".into());
         state
     }
 
@@ -1805,7 +1806,7 @@ mod height_plane_tests {
         });
         state.drain_actions();
         let rows = crate::egui_app::heights_key::rows(&state);
-        for (name, value) in [("Clearance", "22.00 mm"), ("Bottom", "-1.00 mm"), ("Top", "7.00 mm")] {
+        for (name, value) in [("Clearance", "Z +22.000 mm"), ("Bottom", "Z -1.000 mm"), ("Top", "Z +7.000 mm")] {
             assert!(rows.iter().any(|row| row.name == name && row.value == value), "{name} {value}: {rows:?}");
         }
         // Slide G54 up: the stock-referenced Clearance reads 3 mm lower in G54.
@@ -1817,7 +1818,7 @@ mod height_plane_tests {
         });
         state.drain_actions();
         let rows = crate::egui_app::heights_key::rows(&state);
-        assert!(rows.iter().any(|row| row.name == "Clearance" && row.value == "19.00 mm"), "{rows:?}");
+        assert!(rows.iter().any(|row| row.name == "Clearance" && row.value == "Z +19.000 mm"), "{rows:?}");
     }
 
     #[test]

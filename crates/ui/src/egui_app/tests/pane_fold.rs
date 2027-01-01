@@ -258,7 +258,7 @@ pub(super) fn seeded() -> H {
     h
 }
 
-/// Make the seed's Contour1 stale through the command queue (an edit
+/// Make the seed's Contour1 to regenerate through the command queue (an edit
 /// that changes what generation read).
 pub(super) fn make_stale(h: &mut H) {
     let edited = {
@@ -307,11 +307,11 @@ fn a_stale_operation_shows_on_the_folded_browser_chip() {
     let texts = chip_texts(&h, &Tab::Browser);
     // The seed's toolpath has warnings, which the chip counts (#4503), so
     // it is not "Up to date" and it is not stale either.
-    let want = format!("\u{26A0} 1 post refused \u{b7} {} warnings", seed_warnings(&h));
+    let want = format!("\u{26A0} 1 refused \u{b7} {} warnings", seed_warnings(&h));
     assert!(texts.contains(&want), "a current job: {texts:?}");
     make_stale(&mut h);
     let texts = chip_texts(&h, &Tab::Browser);
-    let want = format!("\u{26A0} 1 stale \u{b7} {} warnings", seed_warnings(&h));
+    let want = format!("\u{26A0} 1 to regenerate \u{b7} {} warnings", seed_warnings(&h));
     assert!(texts.contains(&want), "the stale count stays on screen: {texts:?}");
 }
 
@@ -324,10 +324,10 @@ fn the_folded_properties_chip_names_the_operation_state() {
     h.run_steps(3);
     let texts = chip_texts(&h, &Tab::Properties);
     // The seed's current toolpath is refused by the post (#5488).
-    assert!(texts.iter().any(|t| t.starts_with("\u{26A0} Post refused")), "the open operation is refused: {texts:?}");
+    assert!(texts.iter().any(|t| t.starts_with("\u{26A0} Refused")), "the open operation is refused: {texts:?}");
     make_stale(&mut h);
     let texts = chip_texts(&h, &Tab::Properties);
-    assert!(texts.iter().any(|t| t == "\u{26A0} Stale"), "the open operation needs work: {texts:?}");
+    assert!(texts.iter().any(|t| t == "\u{26A0} Needs regenerate"), "the open operation needs work: {texts:?}");
 }
 
 #[test]
@@ -381,10 +381,10 @@ fn a_never_generated_operation_shows_on_both_folded_chips() {
     }
     h.run_steps(3);
     let browser = chip_texts(&h, &Tab::Browser);
-    let want = format!("\u{26A0} 1 post refused \u{b7} 1 not generated \u{b7} {} warnings", seed_warnings(&h));
+    let want = format!("\u{26A0} 1 refused \u{b7} 1 never generated \u{b7} {} warnings", seed_warnings(&h));
     assert!(browser.contains(&want), "Browser: {browser:?}");
     let props = chip_texts(&h, &Tab::Properties);
-    assert!(props.iter().any(|t| t == "\u{26A0} Not generated"), "Properties: {props:?}");
+    assert!(props.iter().any(|t| t == "\u{26A0} Never generated"), "Properties: {props:?}");
 }
 
 #[test]
@@ -400,8 +400,8 @@ fn a_blocked_operation_shows_on_both_folded_chips() {
     }
     h.run_steps(3);
     let browser = chip_texts(&h, &Tab::Browser);
-    let want = format!("\u{26A0} 1 blocked \u{b7} {} warnings", seed_warnings(&h));
+    let want = format!("\u{26A0} 1 refused \u{b7} {} warnings", seed_warnings(&h));
     assert!(browser.contains(&want), "Browser: {browser:?} ({})", h.state().state.status);
     let props = chip_texts(&h, &Tab::Properties);
-    assert!(props.iter().any(|t| t == "\u{26A0} Blocked"), "Properties: {props:?}");
+    assert!(props.iter().any(|t| t == "\u{26A0} Refused"), "Properties: {props:?}");
 }

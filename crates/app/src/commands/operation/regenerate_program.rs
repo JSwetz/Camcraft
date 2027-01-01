@@ -248,6 +248,12 @@ impl ProgramBatch {
                 self.command.paths.push(path);
                 Landing::Path(self.command.paths.len() - 1)
             }
+            Err(err) if crate::stock_proposal::operation_waits_for_stock(world, &name) => {
+                // A stock that nobody stated is a question to the user, not a
+                // failure of the operation (`record_refusal` says the same).
+                self.command.refusals.push((name.clone(), err.to_string()));
+                Landing::Refused
+            }
             Err(err) => {
                 // Invalidate a previously clean result. Keep the text even for
                 // incomplete inputs and failures already recorded in the world.

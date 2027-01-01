@@ -28,7 +28,7 @@ fn before_8397(world: &World, op: &Operation) -> Option<GenStamp> {
 }
 
 /// Every face of the item, 1 mm clear.
-fn beside_item(world: &World) -> AreaControls {
+pub(super) fn beside_item(world: &World) -> AreaControls {
     let e = model::find_by_name(world, "item").expect("item");
     let features = model::features_of(world, &e).expect("features");
     let picks = features.faces.iter().map(|f| GeoSel { entity: "item".into(), feature: FeatureSel::Face(f.id) }).collect();
@@ -37,7 +37,7 @@ fn beside_item(world: &World) -> AreaControls {
 
 /// The issue's part and stock, a box beside the part from Z20 to Z30, and a
 /// 2D Contour down to Z24 in steps of 4 mm.
-fn scene() -> (World, History) {
+pub(super) fn scene() -> (World, History) {
     let world = crate::world::new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 36.5))));

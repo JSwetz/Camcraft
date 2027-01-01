@@ -9,9 +9,11 @@
 //! these. Enabling/disabling stays with the surface (it knows what the
 //! user can act on), but the effect lives here exactly once.
 
-use crate::operations::quick_params;
-use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
+use crate::state::{CommandKind, State, UiTarget};
 use crate::viewport::ProjectionMode;
+
+mod new_operation;
+pub(crate) use new_operation::add_operation_with;
 
 /// File menu: ask for a mesh to import (the dialog itself runs in
 /// `State::run`, never mid-frame).
@@ -47,7 +49,9 @@ pub(crate) fn save_project_as(state: &mut State) {
 /// the path; the gate itself - generated, fresh, warning-free or refused
 /// by name - lives once in the app layer (camcraft_app::posting).
 pub(crate) fn post_program(state: &mut State) {
-    state.pending.push_back(CommandKind::PostProgramDialog);
+    if state.apply_open_page("not posted") {
+        state.pending.push_back(CommandKind::PostProgramDialog);
+    }
 }
 
 /// Close the app through the same queue as everything else (the window
@@ -75,7 +79,7 @@ pub(crate) fn redo(state: &mut State) {
 }
 
 pub(crate) fn delete_selected(state: &mut State) {
-    state.pending.push_back(CommandKind::DeleteSelected);
+    state.queue_delete_of_picks();
 }
 
 pub(crate) fn copy_operation(state: &mut State, name: &str) {
@@ -253,49 +257,7 @@ pub fn machine_vote(world: &flecs_ecs::prelude::World) -> Option<String> {
     })
 }
 
-/// The Deviate verdict in one line: the clean program says so; a
-/// judged-worse program names both truths with their counts, volumes,
-/// worst depth and located XY + sim Z - the sentence a user acts on,
-/// and the test-pinned string law (`sim_place`'s sibling). Pure, so
-/// the ui tests keep its shape without a window.
-#[must_use]
-pub fn deviate_readout(dev: &camcraft_app::stock_sim::Deviation, unit: camcraft_app::units::Unit) -> String {
-    use camcraft_app::geometry::Point3;
-    use camcraft_app::units::{len, vol};
-    if dev.is_clean() {
-        return String::from("deviate: clean - the program meets the model everywhere");
-    }
-    let at = |p: Option<Point3>| -> String {
-        p.map_or_else(
-            || "?".to_owned(),
-            |q| format!(" at ({}, {}, z {})", len(q.x, unit, 2), len(q.y, unit, 2), len(q.z, unit, 2)),
-        )
-    };
-    let mut s = String::from("deviate:");
-    if dev.rest_cells > 0 {
-        s += &format!(
-            " REST {} cells ({} {}, worst {} {}{})",
-            dev.rest_cells,
-            vol(dev.rest_volume, unit, 2),
-            unit.vol_suffix(),
-            len(dev.max_rest, unit, 2),
-            unit.suffix(),
-            at(dev.max_rest_at)
-        );
-    }
-    if dev.gouge_cells > 0 {
-        s += &format!(
-            " GOUGE {} cells ({} {}, worst {} {}{})",
-            dev.gouge_cells,
-            vol(dev.gouge_volume, unit, 2),
-            unit.vol_suffix(),
-            len(dev.max_gouge, unit, 2),
-            unit.suffix(),
-            at(dev.max_gouge_at)
-        );
-    }
-    s
-}
+pub use crate::program_readout::deviate_readout; // moved: this file stays within its length
 
 /// View: look at the current target along a world direction - the
 /// view cube's face/edge/corner law resolving to `Camera::toward`
@@ -305,10 +267,10 @@ pub(crate) fn orient_view(state: &mut State, d: [f64; 3]) {
     state.cam = state.cam.toward(d);
 }
 
-/// View: the house isometric (yaw 0.9, pitch 0.5) - what `FrameAll`
+/// View: the true isometric (`ISO_YAW`, `ISO_PITCH`) - what `FrameAll`
 /// lands on, spelled as an orientation for the nav bar.
 pub(crate) fn view_iso(state: &mut State) {
-    state.cam = state.cam.oriented(-0.9, 0.5);
+    state.cam = state.cam.oriented(crate::view_frame::ISO_YAW, crate::view_frame::ISO_PITCH);
 }
 
 /// View: flip perspective and orthographic (parallel) projection
@@ -327,45 +289,17 @@ pub(crate) fn toggle_projection(state: &mut State) {
     };
 }
 
-/// Point the context panes at `t`. Pure view state: the panes read it through
-/// `State::pane_target`, which validates it each frame. A surface that also changes
-/// what the world highlights (tree nodes, viewport picks) pushes a `Select`.
+/// The user goes to `t`: its page, its mark in the Browser and what Delete acts on, in
+/// one step (`State::show`).
 pub(crate) fn target(state: &mut State, t: UiTarget) {
-    // A retarget ends the blank new-tool form (#2397).
-    state.new_tool_form = false;
-    // #6571: the Post node opens the Post process window.
-    if state.post_node_opens_window(&t) {
-        return;
-    }
-    if state.machine_node_opens_window(&t) {
-        return;
-    }
-    if let UiTarget::Tool(name) = &t {
-        // #3892: the empty name is the tool library: every door opens its window.
-        if name.is_empty() {
-            state.open_tool_library();
-            return;
-        }
-        if state.tool_shape_editor.is_some() {
-            state.close_tool_shape_editor();
-        }
-        state.layout_request = Some(LayoutRequest::Show(Panel::Properties));
-    }
-    if matches!(&t, UiTarget::ModelGroup(_)) {
-        state.layout_request = Some(LayoutRequest::Show(Panel::Properties));
-    }
-    state.ui_target = t;
+    state.show(t);
 }
 
-/// #2397: start a blank numbered tool in Properties. The empty Tool target
-/// is the destination; `new_tool_form` says which face of it shows.
+/// #2397, flow v2 slice 36b: start a numbered draft of a new tool in the tool
+/// library's editor.
 pub(crate) fn begin_new_tool(state: &mut State) {
-    let draft = state.new_tool_draft();
-    state.tool_ui = draft;
     state.close_tool_shape_editor();
-    state.new_tool_form = true;
-    state.layout_request = Some(LayoutRequest::Show(Panel::Properties));
-    state.ui_target = UiTarget::Tool(String::new());
+    state.new_tool_in_library();
 }
 
 /// #2397: open the tool shape editor window on `name` - the body, the
@@ -376,7 +310,6 @@ pub(crate) fn open_tool_shape_editor(state: &mut State, name: &str) {
     state.tool_ui.name = name.to_owned();
     state.sync_tool_ui();
     state.tool_shape_editor = Some(name.to_owned());
-    state.new_tool_form = false;
     // #371: a fresh body draft per opening; it mirrors the tool's body.
     state.tool_body_ui = crate::state::ToolBodyUi::default();
     state.tool_profile_ui = crate::state::ToolProfileUi::default();
@@ -394,6 +327,11 @@ pub(crate) fn open_tool_shape_editor(state: &mut State, name: &str) {
 /// surface shares this one effect. With tools but none that fit, the
 /// newest one is handed on so `CreateOperation` refuses by name.
 pub(crate) fn add_operation(state: &mut State, kind: usize) {
+    // Leaving the open page for a new operation applies its edits first; the
+    // new operation is not made where the document refuses them.
+    if !state.flush_open_page("operation not added") {
+        return;
+    }
     let fitting = camcraft_app::operation::KindInfo::ALL
         .get(kind)
         .map(|k| camcraft_app::operation::tool_gate::fitting_tools(&state.world, k))
@@ -406,38 +344,7 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
         *state.status = String::from("cannot add an operation: no tool in the document");
         return;
     };
-    let label = camcraft_app::operation::KindInfo::ALL
-        .get(kind)
-        .map_or("Operation", |k| k.label);
-    let Some(name) = state.next_operation_name(label) else {
-        *state.status = format!("cannot add an operation: no free name for {label}");
-        return;
-    };
-    let mut params = quick_params(kind);
-    // #6882: the one seed chain and the one wire condition seed, through
-    // the app's doors - MCP `add_operation` applies the same two, so both
-    // doors give the same operation for the same request. (#535 / #2011:
-    // a quick-add wire contour picks the first condition compatible with
-    // its mounted wire tool, falling back to the first stated condition so
-    // the command refuses with a helpful message if none match; M11.3,
-    // #3475, #1531 and #890: each seed acts only on the kinds it speaks
-    // to.)
-    if let Some(t) = camcraft_app::model::find_by_name(&state.world, &tool)
-        .and_then(|e| camcraft_app::model::tool_of(&state.world, &e))
-    {
-        camcraft_app::operation::seed_for_tool(&state.world, &mut params, &t);
-    }
-    camcraft_app::operation::seed_condition(&state.world, &tool, &mut params);
-    // #8332: a turning kind takes the one part as its source, as MCP's does.
-    let src = camcraft_app::operation::seed_source(&state.world, kind);
-    state.pending.push_back(CommandKind::CreateOperation {
-        name: name.clone(),
-        tool,
-        src,
-        params,
-    });
-    state.pending.push_back(CommandKind::Select(Some(name.clone())));
-    state.ui_target = UiTarget::Operation(name);
+    add_operation_with(state, kind, &tool);
 }
 
 /// Generate the selected operation, if any - surfaces gate the menu item

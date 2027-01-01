@@ -60,9 +60,10 @@ offset G54 is at the free end of the bar, on the A centreline.
 
 ## Machine, post and unit
 
-1. **Mount the machine.** In the browser, click the **Machine** row. In the
+1. **Mount the machine.** In the browser, click the setup. In the
+   **Machine** group, click `Change...` beside the machine. In the
    **Library** list, pick `Tormach 770MX + microARC 4`.
-2. **Pick the post.** In the browser, click the **Post** row and pick
+2. **Pick the post.** In the same group, click `Change...` beside the post and pick
    `Tormach PathPilot` in the list.
 3. **Set the unit.** On the same page, in the **Program units** row,
    choose **Inches**. This program starts with `G20`.
@@ -86,16 +87,16 @@ other values, edit a copy of the machine file: see
 
 ## Model, stock and work offset
 
-1. **Import the model.** Click {{ <icon name="folder-open" /> }} **Model** and pick
+1. **Import the model.** Choose **File** > **Import model…** and pick
    `examples/models/first-continuous-4axis-part.obj`. An OBJ file has no
    unit and CamCraft reads its numbers as millimetres. The model's axis is
    the X axis. Its free end is at X 0 and the axis goes through Y 0, Z 0.
-2. **Set the stock.** Click {{ <icon name="tree-stock" /> }} **Stock** in the ribbon. Choose **Box**. Type
-   **Length (X)** 2, **Width (Y)** 0.75 and **Height (Z)** 0.75, then
-   **X center** -1, **Y center** 0 and **Z bottom** -0.375. Click
-   **Apply**. The box is the 2 in of bar that is out of the jaws. A
+2. **Set the stock.** In the Browser, click {{ <icon name="tree-stock" /> }} **Stock** under the setup. Choose **Box** and **Fixed size**. Type
+   **Length (X)** 2, **Width (Y)** 0.75 and **Height (Z)** 0.75, then,
+   under **Position and rotation**, **X center** -1, **Y center** 0 and **Z bottom** -0.375.
+   Each value applies when you leave its field. The box is the 2 in of bar that is out of the jaws. A
    Cylinder stock always stands along Z, so it cannot be a bar along X.
-3. **Check the work offset.** Click {{ <icon name="tree-wcs" /> }} **Origin**. Keep **X origin**,
+3. **Check the work offset.** In the Browser, click {{ <icon name="tree-wcs" /> }} **Work zero** under the setup. Keep **X origin**,
    **Y origin** and **Z origin** at 0.
 
 You do not tell CamCraft where the rotary is. A rotary operation fits the
@@ -123,7 +124,7 @@ points of the pass. Rotary Parallel also plans with a flat end mill or a
 bull-nose tool, but such a program cannot post yet: the stock it leaves is
 not measured. For a part that you want to cut, use the ball-nose tool.
 
-Click {{ <icon name="tools" /> }} **Tools**, then **New tool…**. Set **Type** to **Ball nose** and
+Open {{ <icon name="tools" /> }} **Library** > **Tools**, then **New...** and **New tool…**. Set **Type** to **Ball nose** and
 type these values:
 
 | Field | T1 |
@@ -145,7 +146,7 @@ goes down the free end face to the A centreline. See
 
 ## The operation
 
-Add a {{ <icon name="op-rotary-parallel" /> }} **Rotary Parallel** from the **Multi-axis** workflow tab. Set its
+Add a {{ <icon name="op-rotary-parallel" /> }} **Rotary Parallel** from the **Multi-axis** group of the ribbon. Set its
 **Tool** to `BN 1/8`, the ball-nose end mill, and its **Source** to the model,
 `first-continuous-4axis-part`. Click **Rename**, type `Journal` and choose
 **Apply name**. Then set these values:
@@ -192,7 +193,7 @@ These points distinguish the other continuous operations:
 
 ## Check it
 
-Click {{ <icon name="act-show-paths" /> }} **Paths** and look at the toolpath. The picture below shows each
+Click {{ <icon name="act-show-paths" /> }} **All toolpaths** and look at the toolpath. The picture below shows each
 move of the posted program, with X along the bar and the A angle up the
 page.
 

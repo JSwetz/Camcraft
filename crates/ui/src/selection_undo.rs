@@ -35,10 +35,10 @@ impl State {
     /// to `next`: remember the old one. A click that changes nothing keeps
     /// the memory as it is.
     pub(crate) fn remember_selection_for_undo(&mut self, next: Option<&str>) {
-        if self.op_ui.name.is_empty() {
+        if self.open_operation().is_none() {
             return;
         }
-        let prev = self.selection.first_name(&self.world);
+        let prev = self.selection().first_name(&self.world);
         if prev.as_deref() != next {
             let first = match self.selection_undo.take() {
                 Some(m) if m.op == self.op_ui.name => m.first,
@@ -68,7 +68,7 @@ impl State {
             self.selection_undo = Some(mem);
             return false;
         }
-        let now = self.selection.first_name(&self.world);
+        let now = self.selection().first_name(&self.world);
         if self.op_ui.name != mem.op || now != mem.set {
             return false;
         }
@@ -100,7 +100,7 @@ impl State {
         let Some(mem) = self.selection_undo.take() else {
             return;
         };
-        if self.selection.first_name(&self.world) == mem.set {
+        if self.selection().first_name(&self.world) == mem.set {
             self.select(mem.first.as_deref());
         }
     }

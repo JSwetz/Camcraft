@@ -18,7 +18,7 @@ use crate::cl::{MoveKind, Toolpath};
 use crate::drilling::Hole;
 use crate::geometry::Triangle;
 use crate::machining2d::GenError;
-use crate::rest::DrillAhead;
+use crate::rest::{DrillAhead, DrillsAhead};
 
 /// Float slack on the grid's stored heights, mm: a column cut exactly to
 /// the tool's lowest point is air there.
@@ -39,6 +39,7 @@ const BORE_MARGIN: f64 = 0.10;
 const SAME_HOLE: f64 = 1e-3;
 
 /// Why a hole is not open, when it is not.
+#[derive(Clone, Copy)]
 pub(super) enum Shut {
     /// Nothing ahead cut, or the program ahead cannot be read; the raw
     /// stock's height inside the bore, if the setup has a stock.
@@ -71,7 +72,7 @@ pub(super) fn open_to(
     stock: Option<&[Triangle]>,
     prior: &mut PriorCell,
     revolved: bool,
-    drills: &[DrillAhead],
+    drills: &DrillsAhead,
 ) -> Result<(), Shut> {
     let (x, y) = (hole.xy.x, hole.xy.y);
     let open = |top: Option<f64>| top.is_none_or(|t| t <= low + Z_SLACK);
@@ -79,8 +80,6 @@ pub(super) fn open_to(
     if raw.is_some_and(open) {
         return Ok(());
     }
-    // A lathe hole is read in the meridian; this credit is the mill's XY.
-    let credited = (!revolved).then(|| drilled_radius(drills, hole, low)).flatten();
     let grid = (|| -> Result<(), Shut> {
         let Some(dex) = prior.get() else { return Err(Shut::NothingAhead(raw.flatten())) };
         let read = PriorRead { dex, revolved };
@@ -97,6 +96,16 @@ pub(super) fn open_to(
         let through = stock.and_then(lowest).is_some_and(|b| ahead <= b + Z_SLACK);
         if open(top) || through { Ok(()) } else { Err(Shut::Stands(top.unwrap_or(ahead))) }
     })();
+    // A lathe hole is read in the meridian; this credit is the mill's XY.
+    // #9212: the hole must be right at each place of a pattern folder.
+    drills.each().try_for_each(|drills| {
+        let credited = (!revolved).then(|| drilled_radius(drills, hole, low)).flatten();
+        answer(grid, credited, r, || Shut::Stands(raw.flatten().unwrap_or(low)))
+    })
+}
+
+/// What the grid says, and the widest drill that is `credited` at the centre.
+fn answer(grid: Result<(), Shut>, credited: Option<f64>, r: f64, narrow: impl Fn() -> Shut) -> Result<(), Shut> {
     // The diameter answers a cell. It does not invent a program ahead
     // the column grid could not read (#1631, a turned stock).
     let Some(open_r) = credited else { return grid };
@@ -107,7 +116,7 @@ pub(super) fn open_to(
         };
     }
     if grid.is_ok() {
-        return Err(Shut::Stands(raw.flatten().unwrap_or(low)));
+        return Err(narrow());
     }
     grid
 }
@@ -116,7 +125,7 @@ pub(super) fn open_to(
 /// centre, or `None` when none did. A point is full width only above
 /// `tip + radius * cot`; a flat drill (`cone: None`) is full width at
 /// the tip.
-fn drilled_radius(drills: &[DrillAhead], hole: &Hole, low: f64) -> Option<f64> {
+pub(super) fn drilled_radius(drills: &[DrillAhead], hole: &Hole, low: f64) -> Option<f64> {
     let mut best: Option<f64> = None;
     for d in drills {
         let cot = d.cone.unwrap_or(0.0).max(0.0);
@@ -164,7 +173,7 @@ pub(super) fn judge(
     stock: Option<&[Triangle]>,
     prior: &mut PriorCell,
     revolved: bool,
-    drills: &[DrillAhead],
+    drills: &DrillsAhead,
 ) -> Result<(), GenError> {
     if taps {
         super::tap_entry::judge(holes, path, tool, stock, prior, revolved, drills)?;
@@ -196,7 +205,7 @@ fn bar(
     stock: Option<&[Triangle]>,
     prior: &mut PriorCell,
     revolved: bool,
-    drills: &[DrillAhead],
+    drills: &DrillsAhead,
 ) -> Result<(), GenError> {
     if tool.kind != crate::tools::ToolKind::Bore {
         return Ok(());
@@ -242,7 +251,7 @@ fn pilot(
     stock: Option<&[Triangle]>,
     prior: &mut PriorCell,
     revolved: bool,
-    drills: &[DrillAhead],
+    drills: &DrillsAhead,
 ) -> Result<(), GenError> {
     let Some((pr, _)) = camcraft_tools::hole_kinds::pilot(tool) else { return Ok(()) };
     let d = 2.0 * pr;

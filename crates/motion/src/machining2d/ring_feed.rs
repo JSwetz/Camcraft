@@ -12,6 +12,11 @@ use crate::cl::PathBuilder;
 
 use super::pocket::{PocketParams, PocketStrategy};
 
+/// The words of the note that the rings run slower than the feed of the page.
+/// The operation page reads them: the number that it shows is not the number
+/// that cuts.
+pub const RING_FEED_WORDS: &str = "so they run at";
+
 /// The cutting feed for passes that `actual` planned in an op of
 /// `p.strategy`: `p.feed`, except an Adaptive op whose passes are the
 /// Offset rings, which runs without the chip thinning of its load (said
@@ -20,16 +25,22 @@ pub(super) fn ring_feed(b: &mut PathBuilder, p: &PocketParams, actual: PocketStr
     if p.strategy != PocketStrategy::Adaptive || actual != PocketStrategy::OffsetRings {
         return p.feed;
     }
-    let factor = camcraft_tools::cutting::thinning_factor(p.optimal_load);
+    rings_feed(b, p.feed, p.optimal_load)
+}
+
+/// The feed of Offset rings in an Adaptive op of the feed `op_feed` and the
+/// optimal load `load`: the 2D fallback above, and each 3D level that the HSM
+/// plan did not plan (`machining3d::ring_feed3d`, #8611). Said once on the path.
+pub(crate) fn rings_feed(b: &mut PathBuilder, op_feed: f64, load: f64) -> f64 {
+    let factor = camcraft_tools::cutting::thinning_factor(load);
     if !(factor.is_finite() && factor > 0.0 && factor < 1.0) {
-        return p.feed;
+        return op_feed;
     }
-    let feed = p.feed * factor;
+    let feed = op_feed * factor;
     b.note_once(&format!(
-        "adaptive: the op feed {:.0} mm/min holds chip thinning for an optimal load of {:.0}% of D; \
-         the Offset rings cut up to the full tool width, so they run at {feed:.0} mm/min",
-        p.feed,
-        p.optimal_load * 100.0
+        "adaptive: the op feed {op_feed:.0} mm/min holds chip thinning for an optimal load of {:.0}% of D; \
+         the Offset rings cut up to the full tool width, {RING_FEED_WORDS} {feed:.0} mm/min",
+        load * 100.0
     ));
     feed
 }

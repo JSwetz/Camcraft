@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        If you do not have a GitHub account, post the same facts on the [CamCraft Discord](https://discord.gg/bBWjkAgX5). A maintainer will file the issue.
+        If you do not have a GitHub account, post the same facts on the [CamCraft Discord](https://discord.gg/XFPrDqday4). A maintainer will file the issue.
 
         If the program can gouge, collide, or move the wrong way, also [file a bug](https://github.com/NeoTech/Camcraft/issues/new?template=blank-issue.md). On the first line of the bug description, write "The output is unsafe."
 

@@ -15,7 +15,7 @@ use super::super::{ContourJob, V2_NOT_ROUGHED, WallPass, WallTool, contour_v2};
 use super::flattened;
 
 fn inside<'a>(walls: &'a Region, passes: &'a [WallPass]) -> ContourJob<'a> {
-    ContourJob { walls, stock: None, passes }
+    ContourJob { walls, stock: None, passes, corner: 0.0 }
 }
 
 const R_WALL: f64 = 20.0;

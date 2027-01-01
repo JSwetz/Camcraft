@@ -91,7 +91,7 @@ fn profile_row(ui: &mut Ui, state: &mut State, name: &str) {
             State::toggle_visibility(&mut state.hidden_models, name);
         }
         if ui.button("Delete profile").clicked() {
-            state.pending.push_back(CommandKind::DeleteByName(name.to_owned()));
+            state.queue(CommandKind::DeleteByName(name.to_owned()));
         }
     });
     // #4476: this profile's circles as the hole pattern's points.

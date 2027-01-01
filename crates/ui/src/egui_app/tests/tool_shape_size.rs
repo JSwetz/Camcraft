@@ -52,7 +52,7 @@ fn window(h: &H) -> Rect {
 
 /// Each painted text of the last frame: its text, rect, clip rect and
 /// whether egui elided it.
-fn texts(h: &H) -> Vec<(String, Rect, Rect, bool)> {
+pub(super) fn texts(h: &H) -> Vec<(String, Rect, Rect, bool)> {
     fn walk(shape: &egui::Shape, clip: Rect, out: &mut Vec<(String, Rect, Rect, bool)>) {
         match shape {
             egui::Shape::Text(t) => out.push((t.galley.text().to_owned(), t.visual_bounding_rect(), clip, t.galley.elided)),

@@ -1,5 +1,5 @@
 //! The workspace layout seam (#5228, UI revD slice 3). The shell, the
-//! View door and the tests call only this module to open, close, fold,
+//! View > Panels and the tests call only this module to open, close, fold,
 //! reset, measure, save, load and draw the panes. The seam's types are our
 //! own (`Workspace`, `Tab`, `PaneBody`, `PaneRect`, egui's `Rect`); no
 //! file outside it names the panel engine.
@@ -19,11 +19,14 @@ mod cards;
 mod convert;
 mod engine;
 mod fonts;
+// #853 Part 2: bundled CJK face on the SolidCraft UI kit.
+pub(crate) mod cjk_fonts;
 pub(crate) use engine::{bind_weights, weights_bound};
 mod fold;
+mod float_room;
 mod fold_header;
 pub(crate) mod fold_state;
-mod issues_fold;
+mod issues_fold; mod issues_height;
 pub(crate) mod issues_tip;
 mod measure;
 mod places;
@@ -54,11 +57,6 @@ use crate::state::{LayoutRequest, State};
 use super::shell::Tab;
 use super::theme::Tokens;
 use engine::Engine;
-
-/// What the default Properties card takes at the right of the window: its
-/// width and the workspace's edge (the central panel's margin and inset),
-/// for a window that opens beside it (#3897).
-pub(crate) const PROPERTIES_ROOM: f32 = engine::PROPERTIES_WIDTH + 16.0;
 
 /// The shell's pane bodies, as the seam asks for them: one call for each
 /// pane that draws this frame, inside that pane's card (the view in its
@@ -104,12 +102,14 @@ pub(crate) struct Workspace {
     refusal: Option<String>,
     /// A refusal not yet on the status line.
     tell: Option<String>,
-    /// Whether the last settle saw the Simulate tab (#5506).
+    /// Whether the last settle saw a simulation (#5506).
     on_simulate: bool,
     /// The Issues pill's kit state (#5953): view state, never saved.
     issues_pill: solidcraft_ui_kit::StatusPresentation,
     /// The card below the view (#7534): frame memory, never saved.
     zone: below_view::BelowView,
+    /// What the user gave each free card (`float_room`): frame memory, never saved as it is.
+    wish: float_room::Wish,
 }
 
 impl Workspace {
@@ -123,6 +123,7 @@ impl Workspace {
                 None
             }
         };
+        let wish = engine.as_ref().map(|e| float_room::Wish::of(e.layout())).unwrap_or_default();
         Self {
             engine,
             folds: Vec::new(),
@@ -131,6 +132,7 @@ impl Workspace {
             refusal,
             on_simulate: false,
             issues_pill: Default::default(),
+            wish,
             zone: Default::default(),
         }
     }
@@ -173,6 +175,7 @@ impl Workspace {
     fn replace(&mut self, layout: Layout) -> Result<(), String> {
         self.folds.clear();
         self.zone.forget();
+        self.wish = float_room::Wish::of(&layout);
         match self.engine.as_mut() {
             Some(e) => e.replace(layout),
             None => {
@@ -186,6 +189,7 @@ impl Workspace {
     fn reset(&mut self) {
         self.folds.clear();
         self.zone.forget();
+        self.wish = Default::default();
         let result = places::default_layout().and_then(|l| match self.engine.as_mut() {
             Some(e) => e.replace(l),
             None => Err(String::from("no panel engine")),
@@ -265,13 +269,8 @@ impl Workspace {
         // "failed" word, opens the Issues card at that operation's row. The
         // card is a layout change: it takes no focus from a text field.
         if let Some(name) = state.issues_view.reveal.take() {
-            self.unfold(&Tab::Issues);
+            self.show_issues_fitted(state);
             state.issues_view.arrive(name);
-        }
-        // #7534: the Operation graph panel is not built while its setting
-        // is off: a saved panel setup or a stale ask cannot keep it open.
-        if !state.debug_op_graph && self.is_open(&Tab::OperationGraph) {
-            self.close(&Tab::OperationGraph);
         }
         state.panels_open = self.panels_open();
         // #2262: the card's own close takes the panel away too, so the
@@ -281,12 +280,11 @@ impl Workspace {
 
     /// #5506 (`docs/decisions/5506-playback-card.md`; the pill is
     /// `docs/decisions/5503-issues-card.md`): the Issues card folds to its pill
-    /// when the Simulate tab opens, so the playback card has the bottom of
+    /// when a simulation starts, so the playback card has the bottom of
     /// the view. Only on the switch: a click on the pill brings the card
-    /// back on the Simulate tab, and the counts stay on the pill.
+    /// back during the simulation, and the counts stay on the pill.
     fn fold_issues_on_simulate(&mut self, state: &State) {
-        let machine = camcraft_app::machine::kind_of(&state.world);
-        let on = state.ribbon_view.active(machine) == crate::ribbon_tabs::WorkTab::Simulate;
+        let on = state.sim.is_some();
         if on && !self.on_simulate && self.engine.as_ref().is_some_and(|e| !issues_fold::is_pilled(e)) {
             // Fold, not close: the card keeps its place and size for the pill.
             self.fold(&Tab::Issues);
@@ -372,7 +370,7 @@ impl Workspace {
             body.draw(ui, &Tab::Viewport);
             return;
         };
-        let (room, painted) = cards::show(ui, engine, pal, body, &mut self.zone);
+        let (room, painted) = cards::show(ui, engine, pal, body, &mut self.zone, &mut self.wish);
         self.view = room;
         self.note(painted);
     }

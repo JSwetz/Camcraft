@@ -22,8 +22,8 @@ macro_rules! fields {
 }
 
 /// The kinds whose table has one row for each field.
-fn field_kinds() -> [(OpType, &'static [&'static str]); 3] {
-    [
+fn field_kinds() -> [(OpType, &'static [&'static str]); 8] {
+    [(OpType::Bore, fields!(Bore { clearance_z, retract_z, top_z, bottom_z, stock_to_leave, stepdown, feed, plunge_feed, climb, tolerance, holes, links, break_through, strategy, pass_start, entry, picks })), (OpType::Circular, fields!(Circular { center, radius, vault, pass_start, stepover, stock_to_leave, clearance_z, retract_z, top_z, bottom_z, stepdown, feed, plunge_feed, climb, entry, helix_radius, links, tilt, picks })), (OpType::Face, fields!(Face { floor_stock, stepover, clearance_z, cut_z, top_z, stepdown, feed, plunge_feed, climb, blend_turns, blend_radius, holes, tilt, picks })),
         (
             OpType::Contour,
             fields!(Contour {
@@ -111,6 +111,54 @@ fn field_kinds() -> [(OpType, &'static [&'static str]); 3] {
                 picks,
             }),
         ),
+        (
+            OpType::Offset2D,
+            fields!(Offset2D {
+                stepover,
+                stock_to_leave,
+                clearance_z,
+                retract_z,
+                top_z,
+                bottom_z,
+                stepdown,
+                feed,
+                plunge_feed,
+                climb,
+                entry,
+                helix_radius,
+                links,
+                blend_turns,
+                blend_radius,
+                corner_relief,
+                tilt,
+                pass_start,
+                picks,
+            }),
+        ),
+        (
+            OpType::TrochoidalSlot,
+            fields!(TrochoidalSlot {
+                a,
+                b,
+                width,
+                loop_width,
+                step,
+                max_engagement,
+                ret,
+                smoothing,
+                stock_to_leave,
+                clearance_z,
+                retract_z,
+                top_z,
+                bottom_z,
+                stepdown,
+                feed,
+                return_feed,
+                plunge_feed,
+                climb,
+                picks,
+            }),
+        ),
     ]
 }
 
@@ -142,6 +190,7 @@ fn v2_module_kind(stem: &str) -> Option<OpType> {
         "contour" => Some(OpType::Contour),
         "pocket" => Some(OpType::Pocket),
         "adaptive" | "adaptive2d" => Some(OpType::Adaptive2D),
+        "trochoid" => Some(OpType::TrochoidalSlot), "face" => Some(OpType::Face), "circular" => Some(OpType::Circular), "bore" => Some(OpType::Bore),
         _ => None,
     }
 }
@@ -212,11 +261,11 @@ fn check_range(range: &str, len: usize) -> Result<(), String> {
     Ok(())
 }
 
-/// Checks a test `module::name`: a `fn name(` in the file of the module.
+/// Checks a test or a function `module::name` (`v2::face::check` in the application): a `fn name(` in its file.
 fn check_test(test: &str) -> Result<(), String> {
     let (module, name) = test.rsplit_once("::").ok_or_else(|| format!("{test:?} is not module::name"))?;
-    let dirs = ["crates/motion/src/machining2d", "crates/app/tests/view_prefs", "crates/app/src/operation/generate/v2"];
-    let file = dirs.iter().map(|d| root().join(d).join(format!("{module}.rs"))).find(|f| f.is_file()).ok_or_else(|| format!("no file of the test module {module}"))?;
+    let dirs = ["crates/motion/src/machining2d", "crates/app/tests/view_prefs", "crates/app/src/operation/generate"];
+    let file = dirs.iter().map(|d| root().join(d).join(format!("{}.rs", module.replace("::", "/")))).find(|f| f.is_file()).ok_or_else(|| format!("no file of the test module {module}"))?;
     let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
     if text.contains(&format!("fn {name}(")) { Ok(()) } else { Err(format!("{} has no fn {name}", file.display())) }
 }

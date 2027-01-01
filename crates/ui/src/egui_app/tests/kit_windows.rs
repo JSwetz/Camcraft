@@ -28,7 +28,7 @@ impl Win {
         match self {
             Win::Tips => "Tips",
             Win::Shortcuts => "Keyboard shortcuts",
-            Win::PanelSetups => "Panel setups",
+            Win::PanelSetups => "Save current setup",
         }
     }
 

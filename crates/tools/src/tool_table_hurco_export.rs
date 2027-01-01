@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use camcraft_geometry::geometry::units::Unit;
 
 use crate::tool_table::{RowGauge, ToolTableExportRow, from_mm};
-use crate::tool_table_hurco::{inferred_holder_d, parse_tool_node};
+use crate::tool_table_hurco::parse_tool_node;
 use crate::tool_table_xml::{escape_xml, parse_xml};
 use crate::tools::{Tool, ToolKind};
 
@@ -75,6 +75,18 @@ fn build_tool_xml(row: &ToolTableExportRow<'_>, unit: Unit) -> Result<String, St
     if !row.tool.holder_len.is_finite() || row.tool.holder_len < 0.0 {
         return Err(format!("tool '{}': invalid holder length", row.name));
     }
+    // #8116: a holder whose gauge length nobody states (a drawn profile,
+    // an imported body, a component stack) refuses the row: what a WinMax
+    // control does with a tool that lacks AbsoluteGaugeLength is not
+    // known, and the file states no length a machine could run at the
+    // wrong gauge on. Such a tool exports to .camtools, which keeps the
+    // holder whole.
+    if matches!(row.gauge, RowGauge::Unknown) {
+        return Err(format!(
+            "tool '{}': its holder states no gauge length (a drawn profile, an imported body or a component stack); use .camtools",
+            row.name
+        ));
+    }
     if let RowGauge::Known(g) = row.gauge
         && (!g.is_finite() || g < 0.0)
     {
@@ -87,10 +99,10 @@ fn build_tool_xml(row: &ToolTableExportRow<'_>, unit: Unit) -> Result<String, St
     let flute_len = from_mm(row.tool.flute_len, unit);
     let tool_len = from_mm(row.tool.flute_len + row.tool.shank_len, unit);
     let shank_d = from_mm(row.tool.shank_d, unit);
-    // #8035: a holder whose gauge length is unknown writes no element.
     let gauge_len = match row.gauge {
         RowGauge::Stored => row.tool.holder_len,
         RowGauge::Known(g) => g,
+        // Refused above (#8116); the arm keeps the match total.
         RowGauge::Unknown => 0.0,
     }
     .max(0.0);
@@ -146,19 +158,16 @@ fn build_tool_xml(row: &ToolTableExportRow<'_>, unit: Unit) -> Result<String, St
 }
 
 fn verify_roundtrip(row: &ToolTableExportRow<'_>, gauge_len: f64, back: &Tool) -> Result<(), String> {
-    // #8035: with no gauge length the file states no holder, and the
-    // import gives the tool none. The diameter refusal stays as it was:
-    // a holder above the shank must be the cylinder the import infers
-    // with a length; a body that ends inside the shank (no holder above
-    // it, 0 by 0) is what the import reads, as on main.
-    let unknown_above = row.gauge == RowGauge::Unknown && row.tool.holder_len > ROUNDTRIP_TOL_MM;
-    let inferred_d = if unknown_above { inferred_holder_d(back.shank_d) } else { back.holder_d };
-    if (inferred_d - row.tool.holder_d).abs() > ROUNDTRIP_TOL_MM {
+    // #8116: a row that states no gauge length is refused before the file
+    // is written, so a row that reaches here states one (or a zero length,
+    // which writes no element). The import reads back the holder the file
+    // states, and both of its numbers must be the row's.
+    if (back.holder_d - row.tool.holder_d).abs() > ROUNDTRIP_TOL_MM {
         return Err(format!(
             "tool '{}': Hurco .TCM cannot preserve the {} mm holder diameter (import infers {} mm); use .camtools",
             row.name,
             fmt_num(row.tool.holder_d),
-            fmt_num(inferred_d),
+            fmt_num(back.holder_d),
         ));
     }
     if (back.holder_len - gauge_len).abs() > ROUNDTRIP_TOL_MM

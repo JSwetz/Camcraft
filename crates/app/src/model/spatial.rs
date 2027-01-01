@@ -121,17 +121,29 @@ pub fn stock_world_aabb(world: &World) -> Option<Aabb> {
 /// implicit-setup law makes `None` byte-identical to the function above).
 #[must_use]
 pub fn stock_world_aabb_for(world: &World, setup: Option<&str>) -> Option<Aabb> {
-    let name = crate::setup::stock_entity_name(world, setup);
-    let entity = find_by_name(world, &name)?;
+    stock_world_aabb_named(world, &crate::setup::stock_entity_name(world, setup))
+}
+
+/// The same box for the stock entity `name` (#8281: `SetStock` holds the
+/// name, not the setup).
+#[must_use]
+pub fn stock_world_aabb_named(world: &World, name: &str) -> Option<Aabb> {
+    let entity = find_by_name(world, name)?;
     if !is_stock(world, &entity) {
         return None;
     }
     let tris = facets_of(world, &entity)?;
-    let loc = transform_of(world, &entity).unwrap_or_default();
+    placed_facets_aabb(&tris, transform_of(world, &entity).unwrap_or_default())
+}
+
+/// The world box of `tris` placed at `loc`; `None` when no vertex is
+/// finite. `SetStock` reads its new box here before it lands (#8281).
+#[must_use]
+pub fn placed_facets_aabb(tris: &[Triangle], loc: crate::schema::Location) -> Option<Aabb> {
     let mut min = [f64::MAX; 3];
     let mut max = [f64::MIN; 3];
     let mut any = false;
-    for t in tris.iter() {
+    for t in tris {
         for p in [t.a, t.b, t.c] {
             let p = transform_point(p, loc.pos, loc.rot);
             for axis in 0..3 {

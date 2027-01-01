@@ -17,14 +17,18 @@ pub(super) struct Pilot {
 
 impl Pilot {
     pub(super) fn removed(&self, s: f64, r: f64) -> bool {
+        r < self.radius(s)
+    }
+
+    /// The radius of the hole at station `s`; 0 off its ends.
+    pub(super) fn radius(&self, s: f64) -> f64 {
         if s < self.lo || s > self.hi {
-            return false;
+            return 0.0;
         }
-        let wide = match self.cot {
+        match self.cot {
             Some(k) if k > 0.0 => ((s - self.lo) / k).min(self.r),
             _ => self.r,
-        };
-        r < wide
+        }
     }
 }
 

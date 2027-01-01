@@ -3,7 +3,7 @@
 //! Provenance: our own design split from `post_dialog` at the 400-line law.
 
 use camcraft_app::schema::{BetweenSetups, EndUnits, ThreadingOutput};
-use camcraft_app::{model, operation, posting, setup, setup_post_options};
+use camcraft_app::{model, posting, setup, setup_post_options};
 use egui::{RichText, Role, TextEdit, Ui, WidgetInfo};
 
 use super::kit_rows::{self, Row, Section, Spec};
@@ -11,10 +11,10 @@ use super::fields;
 use super::layout::{Look, Seg, button, check_row, group, kit_segments, prop_row, prop_row_hint, text_field};
 use super::post_dialog::PostDialogState;
 use post_verdict::Verdict;
-use crate::operation_state::{OperationState, Word};
+use crate::operation_state::OperationState;
 use crate::state::State;
 
-pub(super) mod post_verdict;
+pub(crate) mod post_verdict;
 
 /// The header's scope. One file per setup names every file in this post
 /// (#7053). Any other choice keeps the active setup's line (#2292).
@@ -81,6 +81,20 @@ pub(super) fn draw_output_section(ui: &mut Ui, dlg: &mut PostDialogState) {
 const NAME_HINT: &str = "What the post writes after BEGIN PGM and END PGM: the program number, or CAMCRAFT when blank. Not the file name and not the comment. With one file per setup or per operation: the first program; later ones count up (CAMCRAFT2, CAMCRAFT3 when blank)";
 const COMMENT_HINT: &str = "A header comment. The Heidenhain ISO and SINUMERIK posts also use it as the program name; Heidenhain Klartext does not";
 
+/// The Program comment's empty-field hint (the walk of 22 Dec: "machine
+/// name" read as a field for the machine). Blank, the post writes the
+/// machine's name there.
+pub(crate) const COMMENT_PLACEHOLDER: &str = "shown at the top of the program";
+
+/// The walk of 22 Dec: one line that says which of the file name, the
+/// program name and the comment the control shows.
+pub(crate) fn lands_line(begin_pgm: Option<&str>) -> String {
+    match begin_pgm {
+        Some(name) => format!("On the control: listed by its file name; BEGIN PGM writes {name} inside it; the comment is a note at the top."),
+        None => "The file name names the file on disk; the program number and the comment are written inside the program.".to_owned(),
+    }
+}
+
 /// #7014: the `BEGIN PGM` name of the Klartext post for the typed number; `None` for another post or a
 /// number the rules refuse (the Apply button refuses it by name).
 fn klartext_name_text(dlg: &PostDialogState) -> Option<String> {
@@ -90,13 +104,18 @@ fn klartext_name_text(dlg: &PostDialogState) -> Option<String> {
 
 pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
     group(ui, "Program", None, |ui| {
-        prop_row_hint(ui, "Program number", "O0001 when blank (1 to 9999)", |ui| {
+        let default_name = posting::posted_program_name(&dlg.post, &Default::default(), 1).ok().flatten();
+        let number_hint = match &default_name {
+            Some(name) => format!("{name} when blank (1 to 9999)."),
+            None => "The post uses its own default when blank (1 to 9999).".to_owned(),
+        };
+        prop_row_hint(ui, "Program number", &number_hint, |ui| {
             fields::named(
                 text_field(
                     ui,
                     TextEdit::singleline(&mut dlg.program_number)
                         .desired_width(90.0)
-                        .hint_text("1"),
+                        .hint_text(default_name.as_deref().unwrap_or("Post default")),
                 ),
                 "Program number",
             );
@@ -116,12 +135,25 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
                         ui,
                         TextEdit::singleline(&mut dlg.program_comment)
                             .desired_width(210.0)
-                            .hint_text("machine name"),
+                            .hint_text(COMMENT_PLACEHOLDER),
                     ),
                     "Program comment",
                 );
             },
         );
+        ui.label(RichText::new(lands_line(klartext_name_text(dlg).as_deref())).weak());
+        if default_name.is_some() {
+            let info = camcraft_app::schema::ProgramInfo {
+                number: None,
+                comment: Some(dlg.program_comment.clone()),
+            };
+            if let Ok(Some(comment)) = posting::klartext_program_comment(&info) {
+                let shown = if comment.is_empty() { "(empty comment)" } else { &comment };
+                prop_row(ui, "Program comment on control", |ui| {
+                    super::layout::list_row_wrapped(ui, format!("Will post: {shown}"));
+                });
+            }
+        }
         prop_row(ui, "Output", |ui| {
             let opts = [Seg::new(false, "One program"), Seg::new(true, "One file per operation")];
             kit_segments(ui, "Output", &mut dlg.options.per_op, &opts, Look::Menu);
@@ -190,7 +222,7 @@ pub(super) fn draw_operations_tab(ui: &mut Ui, state: &mut State, verdict: &Verd
     // #5960: the kit rows. A row is read-only: a click, Enter or Space
     // on it picks nothing (the kit row is a button and a Tab stop).
     let spec = Spec { id: "post_dlg_ops", heads: &OPS_HEADS, selected: None, hint: "", empty: NO_OPS };
-    let _ = kit_rows::rows(ui, &spec, &[Section::plain(op_rows(state, verdict))]);
+    let _ = kit_rows::rows(ui, &spec, &[Section::plain(op_rows(state))]);
 }
 
 /// The heads of the Operations tab's table; the operation's name heads
@@ -200,50 +232,71 @@ pub(super) const OPS_HEADS: [&str; 4] = ["Operation", "Setup", "Kind", "Status"]
 pub(super) const NO_OPS: &str = "No operations in the program.";
 
 /// One row for each operation, in program order.
-fn op_rows(state: &State, verdict: &Verdict) -> Vec<Row> {
+fn op_rows(state: &State) -> Vec<Row> {
     setup::operation_order(&state.world)
         .into_iter()
         .filter_map(|(name, e)| {
             let op = model::operation_of(&state.world, &e)?;
             let setup_name = setup::effective(&state.world, op.setup.as_deref()).unwrap_or_else(|| "Default".to_owned());
-            let status = op_status_label(state, &e, op.suppressed, verdict.passed());
+            let status = op_status_label(state, &e);
             Some(Row { id: name.clone(), cells: vec![name, setup_name, op.params.kind().to_string(), status.to_owned()] })
         })
         .collect()
 }
 
-/// The Status cell: a suppressed operation says so whatever its path.
-/// A current path (`OpStatus::Ok`) says Ready only when the program's
-/// verification passed (#7037); until then it says Generated, a word that
-/// claims no check. The other words are the path's own status.
-pub(super) fn status_word(suppressed: bool, status: operation::OpStatus, program_passed: bool) -> &'static str {
-    if suppressed {
-        return "Suppressed";
-    }
-    match status {
-        operation::OpStatus::Ok if program_passed => "Ready",
-        operation::OpStatus::Ok => "Generated",
-        operation::OpStatus::Stale => "Stale",
-        operation::OpStatus::Never => "Ungenerated",
-        operation::OpStatus::Failed => "Failed",
+/// The Status column of one operation (#6123): the state word of the shared
+/// `OperationState` (the per-change hold cache), the same word as on the
+/// Browser row and the operation page. It claims no check: whether the
+/// program passed its verification is the line above the table (#7037).
+pub(super) fn op_status_label(state: &State, e: &flecs_ecs::prelude::Entity) -> &'static str {
+    OperationState::read(state, e).headline()
+}
+
+#[cfg(test)]
+mod lands_tests {
+    use super::{COMMENT_PLACEHOLDER, lands_line};
+
+    /// The walk of 22 Dec: the Program group says what the control shows,
+    /// and the comment's hint is not a machine field.
+    #[test]
+    fn the_program_group_says_what_lands_on_the_control() {
+        assert!(lands_line(Some("CAMCRAFT")).contains("BEGIN PGM writes CAMCRAFT"));
+        assert!(lands_line(None).contains("file name names the file on disk"));
+        assert!(!COMMENT_PLACEHOLDER.contains("machine"));
     }
 }
 
-/// The Status column of one operation (#6123): the word of the shared
-/// `OperationState` (the per-change hold cache, one truth with the Browser
-/// and the op page). A path the post refuses reads "Post refused" and a
-/// blocked operation (a machine that cannot run it, a tool problem)
-/// reads "Blocked", and a path that skipped stretches reads "Incomplete",
-/// never "Ready". A current path says "Ready" only when the program's
-/// verification passed (`program_passed`, #7037); see `status_word`.
-pub(super) fn op_status_label(state: &State, e: &flecs_ecs::prelude::Entity, suppressed: bool, program_passed: bool) -> &'static str {
-    if suppressed {
-        return "Suppressed";
+#[cfg(test)]
+mod program_group_tests {
+    use super::{draw_program_section, PostDialogState};
+    use crate::{egui_app::test_harness::Harness, state::State};
+    use camcraft_app::schema::PostRef;
+    use egui::{Vec2, accesskit::Role};
+    use egui_kittest::kittest::{NodeT, Queryable};
+
+    fn klartext_program(comment: &str) -> Harness<'static, PostDialogState> {
+        let mut dlg = PostDialogState::open(&State::new());
+        dlg.post = PostRef::Named("Heidenhain Klartext".to_owned());
+        dlg.program_number.clear();
+        dlg.program_comment = comment.to_owned();
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(700.0, 900.0))
+            .build_ui_state(draw_program_section, dlg);
+        h.run();
+        h
     }
-    match OperationState::read(state, e).word {
-        Word::PostRefused => "Post refused",
-        Word::Blocked => "Blocked",
-        Word::Incomplete => "Incomplete",
-        _ => status_word(false, operation::status_of(&state.world, e), program_passed),
+
+    #[test]
+    fn fix_page_n1_blank_klartext_number_names_the_actual_default() {
+        let h = klartext_program("");
+        let number = h.get_by_role_and_label(Role::TextInput, "Program number");
+        assert_eq!(number.accesskit_node().placeholder(), Some("CAMCRAFT"));
+    }
+
+    #[test]
+    fn fix_page_s5_klartext_comment_previews_the_written_text() {
+        let h = klartext_program("ALLOWANCE 0,5 MM");
+        assert!(h.query_by_label_contains("Will post: ALLOWANCE 0 5 MM").is_some());
+        assert_eq!(h.state().program_comment, "ALLOWANCE 0,5 MM");
     }
 }

@@ -70,6 +70,14 @@ impl IndexedSlice {
         Self { region, index }
     }
 
+    /// A section that is read for its loops only (#7121: law (c)'s own
+    /// section of a plane in a shared slab, read once for its samples and
+    /// not cached). Building an index for it cost more than its one read.
+    /// A point query reads the region itself: the same answer.
+    pub(super) fn unindexed(region: Region) -> Self {
+        Self { region, index: None }
+    }
+
     pub(super) fn region(&self) -> &Region {
         &self.region
     }
@@ -78,9 +86,26 @@ impl IndexedSlice {
     pub(super) fn contains(&self, q: Point2) -> bool {
         match &self.index {
             Some(ix) => ix.contains(&self.region, q),
-            None => self.region.contains(q),
+            None => {
+                #[cfg(test)]
+                read_edges(self.region.loops().iter().map(|l| l.points().len()).sum());
+                self.region.contains(q)
+            }
         }
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Edges that the point queries on this thread read (#7121): an index
+    /// query counts the edges of its bucket and its long list, a query
+    /// without an index every edge of the region. The tests read it.
+    pub(super) static EDGE_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+fn read_edges(n: usize) {
+    EDGE_READS.with(|c| c.set(c.get() + n));
 }
 
 #[cfg(test)]
@@ -125,6 +150,8 @@ fn edges(region: &Region) -> impl Iterator<Item = (usize, usize, Point2, Point2)
 /// `q`: the source's half-open test and `x_at`, with the same operands in
 /// the same order.
 fn crosses(pts: &[Point2], i: usize, q: Point2) -> bool {
+    #[cfg(test)]
+    read_edges(1);
     let j = if i + 1 < pts.len() { i + 1 } else { 0 };
     let (Some(&a), Some(&b)) = (pts.get(i), pts.get(j)) else {
         return false;

@@ -11,11 +11,17 @@ pub enum Mode {
     /// Contour/face: the path trims the region's boundary.
     Boundary,
     /// Trace: the cutter center runs on the boundary itself; laws that
-    /// assume tangency do not apply.
+    /// assume tangency do not apply. The neck, the shank and the holder
+    /// answer to the reach laws (c), (c4) and (c5), as in a slot (#9814).
     Engrave,
+    /// [`Self::Engrave`] on a drawn line, or on a part with no stock to
+    /// read (#9814, #9822): the mark law of the operation judges the whole
+    /// stack against that solid alone, so the reach laws (c), (c4) and
+    /// (c5) stand down.
+    Mark,
     /// V-carve (#1443): a cone's tip rides the medial axis of the
     /// region, and each branch of the axis is ridden two times, one
-    /// time from each wall. Engrave's stand-downs apply (the cut is a
+    /// time from each wall. The stand-downs of a mark apply (the cut is a
     /// mark inside the region, proved by the generator), and the
     /// crossing law (a) stands down too: the second ride of a branch
     /// lies on the first within the chord tolerance, so their chords
@@ -29,7 +35,7 @@ pub enum Mode {
     /// within one break width, is the burr: the cut's promise, not a
     /// collision). Law (b)'s tangency reading convicts both facts, so
     /// it stands down - Engrave's words, written from the cone side.
-    /// Unlike Engrave the shank law KEEPS its voice: a leaning-edge
+    /// Unlike a mark the shank law KEEPS its voice: a leaning-edge
     /// ride straddles a wall with a cylinder wider than the cone ever
     /// opens, and the column beside it is real steel the way an
     /// engraver's air never is. The kernel's reach doors (the cone's
@@ -106,6 +112,11 @@ pub struct VerifyContext<'a> {
     /// The stock prism footprint; pass it when part islands must be
     /// checked too - otherwise the region stands in for it.
     pub stock: Option<&'a Region>,
+    /// The footprint of the stock where `stock` is `None` and `region` may
+    /// be less than it: a Slot off the stock has its own channel for a
+    /// region, and material stands beside it (#9000). Law (c5) alone reads
+    /// it ([`super::wide_reach`]); `None` leaves `region` in its place.
+    pub stock_outline: Option<&'a Region>,
     /// The mesh a model-driven op cuts to (M2.1's 3-D pocket): the cut
     /// target changes with depth, so the static region cannot be the
     /// whole law. Given, the gouge law checks each move against the
@@ -231,6 +242,13 @@ pub struct VerifyContext<'a> {
     /// law silent and every stored verdict byte-identical, the same
     /// discipline as `finish_tol` and `model`.
     pub plunge_stepdown: Option<f64>,
+    /// The tool's maximum ramp angle in degrees (#5447), the steepest a
+    /// feed may go down into stock: the ramp law (d5) judges every
+    /// descending feed against it. `None` - a tool that states no
+    /// limit, and every context that reads none - keeps the law silent
+    /// and every stored verdict byte-identical, the same discipline as
+    /// `plunge_stepdown`.
+    pub max_ramp_deg: Option<f64>,
     /// #5811: the op's source is open drawn centre-line chains, so the
     /// path runs the drawing's own centre-lines. Two runs may cross each
     /// other - a plus-shaped slot, a grid of oil grooves, a slot with a
@@ -259,6 +277,19 @@ pub struct VerifyContext<'a> {
     /// is a closed shell. A miss of that reading keeps the hit. Empty
     /// keeps the corner cap, the reading every upright call already had.
     pub cap_solids: &'a [&'a [crate::geometry::Triangle]],
+    /// The stock is a declared box or cylinder, no model (#9289): an outline
+    /// that is a polygon of many sides is then the mesh of a circle, and law
+    /// (d) reads that circle ([`super::RoundStock`]). `false` reads the outline
+    /// alone.
+    pub analytic_stock: bool,
+    /// The declared round stock as a bar in the frame of the path (#9335): law
+    /// (d) reads it where the outline is no [`super::RoundStock`]. `None` reads
+    /// the outline alone.
+    pub round_bar: Option<super::RoundBar>,
+    /// The facets of the raw stock, in the path's frame (#9360): law (d) reads
+    /// their metal where [`Self::stock`], joined from slices, has none. `None`
+    /// reads the outline alone.
+    pub stock_facets: Option<&'a [crate::geometry::Triangle]>,
 }
 
 /// The inert tool of [`VerifyContext::default`].
@@ -282,6 +313,7 @@ impl Default for VerifyContext<'_> {
         VerifyContext {
             region: &NO_REGION,
             stock: None,
+            stock_outline: None,
             model: None,
             stock_model: None,
             finish_scope: None,
@@ -305,10 +337,14 @@ impl Default for VerifyContext<'_> {
             lathe_axis: None,
             corner_reliefs: &[],
             plunge_stepdown: None,
+            max_ramp_deg: None,
             open_centerline: false,
             level_stepdown: None,
             thin_stock: None,
             cap_solids: &[],
+            analytic_stock: false,
+            round_bar: None,
+            stock_facets: None,
         }
     }
 }

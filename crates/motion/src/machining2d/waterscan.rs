@@ -1,10 +1,10 @@
 //! Split from `machining2d.rs` by M5.0.1; structure only.
 
-use crate::geo2d::{Loop, Point2, Region};
+use crate::geo2d::{Point2, Region};
 
 use super::face::GenError;
-use super::ring::dist;
-use super::slots::chord_clears;
+use super::ring_chain::{Piece, chain_pass, chain_pieces, interior_out, ring_family};
+
 /// Does the open chord `a -> b` properly cross the path through `pts`
 /// (closed by a final segment back to `pts[0]` when `closed`)? Proper
 /// means strictly inside both segments - a chord meeting the path at a
@@ -41,9 +41,7 @@ pub(crate) fn chord_crosses_path(a: Point2, b: Point2, pts: &[Point2], closed: b
 }
 
 /// Concentric rings marching inward: ring k is the cutter-center area
-/// eroded by `k * stepover`, travelled closed. Offsets are taken from
-/// `center` at absolute distances (never buffer-of-buffer), so micron
-/// quantization cannot compound across rings.
+/// eroded by `k * stepover`, travelled closed (`ring_chain::ring_family`).
 ///
 /// Chaining the rings into as few passes as the floor allows is a
 /// two-phase business. `chord_clears` proves a join chord stays inside
@@ -55,7 +53,7 @@ pub(crate) fn chord_crosses_path(a: Point2, b: Point2, pts: &[Point2], closed: b
 /// chains rings only along chords that clear the area AND cross none of
 /// the level's planned rings nor any other join chord (chords built by
 /// different chains can cross without touching any loop - the sweep in
-/// phase 2 cuts such pairs into separate passes). Rings that cannot be
+/// `ring_chain::chain_pieces` cuts such pairs into separate passes). Rings that cannot be
 /// joined honestly run as separate passes, and the caller hops them
 /// with rapids and a plunge - the same fallback `chord_clears` alone
 /// already forced.
@@ -68,55 +66,12 @@ pub(super) fn waterline_passes(center: &Region, stepover: f64, climb: bool) -> R
     // refuse a plan past the pass budget by name, as the face, levels
     // and circular ladders do, before the loop allocates.
     ring_budget(center, lo, hi, stepover)?;
-    // Erosion by more than the diagonal can never be non-empty; the cap
-    // only fires if some Clipper path stops shrinking.
-    let cap = (dist(lo, hi) / stepover + 10.0).max(16.0) as u32;
-    // Phase 1: every loop of every ring, in (offset, |area| descending)
-    // order - the nesting order, so a chain step's honest candidates
-    // (the adjacent ring of the same family) come first.
-    let mut loops: Vec<(u32, Vec<Point2>)> = Vec::new();
-    let mut converged = false;
-    for k in 0..=cap {
-        let ring = if k == 0 {
-            center.clone()
-        } else {
-            center.offset(-f64::from(k) * stepover)?
-        };
-        if ring.is_empty() {
-            converged = true;
-            break;
-        }
-        let mut ls: Vec<&Loop> = ring.loops().iter().collect();
-        ls.sort_by(|a, b| b.area().abs().total_cmp(&a.area().abs()));
-        for l in ls {
-            let pts: Vec<Point2> = if climb {
-                l.points().to_vec()
-            } else {
-                l.points().iter().rev().copied().collect()
-            };
-            if pts.len() >= 2 {
-                loops.push((k, pts));
-            }
-        }
-    }
-    if !converged {
-        return Err(GenError::Invalid(
-            "waterline rings did not converge; check the stepover".into(),
-        ));
-    }
-    // M8.1: roughing order, interior-out. Rings were listed wall-first
-    // (k ascending), which made `passes[0]` the OUTERMOST loop - every
-    // level's first contact a dive onto the finished wall, and the
-    // entry family's links starting from the worst spot the floor has.
-    // Reversing the listing (a stable sort on descending offset, so
-    // same-ring families keep their area order) seeds every chain in
-    // the core and walks it outward: the first dive lands where the
-    // disc has room, the wall pass comes last, earned, over floor its
-    // neighbours already cleared. Ring geometry and the chaining laws
-    // are direction-blind - a chord between adjacent offsets is the
-    // same chord either way; only the walking order differs. FINISH
-    // waterline lives in `machining3d::rings` and is not touched here.
-    loops.sort_by_key(|(k, _)| std::cmp::Reverse(*k));
+    // Phase 1: every loop of every ring, then interior-out.
+    let mut pieces: Vec<Piece> = ring_family(center, stepover, climb)?
+        .into_iter()
+        .map(|(k, pts)| Piece { k, pts, closed: true })
+        .collect();
+    interior_out(&mut pieces);
     // #7121: a shattered letter center is hundreds of separate pieces.
     // A chord from one piece to another leaves the material, and
     // `chord_clears` refuses it after walking every edge. Doing that
@@ -125,107 +80,10 @@ pub(super) fn waterline_passes(center: &Region, stepover: f64, climb: bool) -> R
     // one level, debug). Pieces that are not the same one are skipped
     // before that walk. The chains stay the same: a skipped candidate
     // would have failed `chord_clears`.
-    let homes = loop_homes(center, &loops)?;
-    // Phase 2: chain. A chord to a loop's entry point must clear the
-    // region and properly cross neither any ring of the level nor any
-    // chord of its own chain (earlier join chords are real cut paths
-    // too; chords against loops is the global test, so the chain's
-    // loops need no separate pass). Candidates are pruned to the
-    // neighbouring offsets: a valid chord reaches only the adjacent
-    // ring of its family, and anything farther would cross a ring in
-    // between - refusing those by geometry, not by search, keeps the
-    // level quadratic in rings, not cubic.
-    //
-    // One pair class cannot be judged at acceptance time: a chord built
-    // by a chain seeded later may cross a chord of a finished chain
-    // without touching any loop. On a boss, a ring family that shatters
-    // into slivers links its entries with chords running along the
-    // shattered ring's wall, and those cross the spiral's closing
-    // chords - neither chord meets a loop edge anywhere, so acceptance
-    // sees nothing. Hence chains are built first, every pair of
-    // chords from different chains is then tested, and a crossing is
-    // resolved by cutting the later-listed chord: the two loops it
-    // linked end up in separate passes and the caller hops between
-    // them with a rapid, which cuts nothing. Cutting cannot create a
-    // crossing (chord sets only shrink), so this converges.
-    let mut used = vec![false; loops.len()];
-    let mut chains: Vec<Vec<usize>> = Vec::new();
-    for i in 0..loops.len() {
-        if used[i] {
-            continue;
-        }
-        used[i] = true;
-        let mut chain = vec![i];
-        while let Some(&last) = chain.last() {
-            let prev = loops[last].1[0];
-            let last_k = loops[last].0;
-            let mine = chain_chords(&loops, &chain);
-            let mut next = None;
-            for j in 0..loops.len() {
-                if used[j] || loops[j].0.abs_diff(last_k) > 1 {
-                    continue;
-                }
-                if let (Some(a), Some(b)) = (homes[last], homes[j])
-                    && a != b
-                {
-                    continue;
-                }
-                let entry = loops[j].1[0];
-                if !chord_clears(center, prev, entry)
-                    || loops
-                        .iter()
-                        .any(|(_, l)| chord_crosses_path(prev, entry, l, true))
-                    || mine.iter().any(|&(a, b)| chord_crosses_path(prev, entry, &[a, b], false))
-                {
-                    continue;
-                }
-                next = Some(j);
-                break;
-            }
-            let Some(j) = next else { break };
-            used[j] = true;
-            chain.push(j);
-        }
-        chains.push(chain);
-    }
-    loop {
-        let mut victim = None;
-        let mut chords: Vec<(usize, usize, Point2, Point2)> = Vec::new();
-        for (ci, ch) in chains.iter().enumerate() {
-            for (w, &(a, b)) in chain_chords(&loops, ch).iter().enumerate() {
-                chords.push((ci, w, a, b));
-            }
-        }
-        'sweep: for x in 0..chords.len() {
-            for y in x + 1..chords.len() {
-                if chords[x].0 == chords[y].0 {
-                    continue;
-                }
-                if chord_crosses_path(chords[x].2, chords[x].3, &[chords[y].2, chords[y].3], false) {
-                    // Cut the later-listed chord: x < y in chain-then-
-                    // join order, and chords inside one chain cannot
-                    // cross by the acceptance test above.
-                    victim = Some((chords[y].0, chords[y].1));
-                    break 'sweep;
-                }
-            }
-        }
-        let Some((ci, w)) = victim else { break };
-        let tail: Vec<usize> = chains[ci].split_off(w + 1);
-        chains.push(tail);
-    }
-    let mut passes: Vec<Vec<Point2>> = Vec::new();
-    for chain in &chains {
-        let mut cur: Vec<Point2> = Vec::new();
-        for &l in chain {
-            cur.extend_from_slice(&loops[l].1);
-            cur.push(loops[l].1[0]);
-        }
-        if cur.len() >= 2 {
-            passes.push(cur);
-        }
-    }
-    Ok(passes)
+    let homes = loop_homes(center, &pieces)?;
+    // Phase 2: chain.
+    let chains = chain_pieces(&pieces, center, &homes);
+    Ok(chains.iter().map(|chain| chain_pass(&pieces, chain)).collect())
 }
 
 /// The connected piece of `center` that holds each planned loop, or
@@ -233,7 +91,7 @@ pub(super) fn waterline_passes(center: &Region, stepover: f64, climb: bool) -> R
 /// between two pieces leaves the material, so the chain search skips
 /// that pair (#7121). One piece - a plain pocket, or a pocket and its
 /// holes - keeps every candidate, and the chains are unchanged.
-fn loop_homes(center: &Region, loops: &[(u32, Vec<Point2>)]) -> Result<Vec<Option<u32>>, GenError> {
+fn loop_homes(center: &Region, loops: &[Piece]) -> Result<Vec<Option<u32>>, GenError> {
     let pieces = center.loops().iter().filter(|l| l.area() > 0.0).count();
     if pieces <= 1 {
         return Ok(vec![Some(0); loops.len()]);
@@ -243,8 +101,8 @@ fn loop_homes(center: &Region, loops: &[(u32, Vec<Point2>)]) -> Result<Vec<Optio
         return Ok(vec![Some(0); loops.len()]);
     }
     let mut homes = Vec::with_capacity(loops.len());
-    for (_, pts) in loops {
-        let p = pts[0];
+    for l in loops {
+        let p = l.start();
         let mut home = None;
         for (i, part) in parts.iter().enumerate() {
             if part.contains(p) || super::ring::on_boundary(part, p) {
@@ -272,17 +130,6 @@ pub(super) fn ring_budget(center: &Region, lo: Point2, hi: Point2, stepover: f64
     let boxed = 0.5 * (hi.x - lo.x).min(hi.y - lo.y);
     let disc = (center.area().abs() / std::f64::consts::PI).sqrt();
     super::face::pass_budget("stepover", boxed.min(disc), stepover)
-}
-
-/// The join chords of a chain: one per consecutive loop pair, running
-/// from the closing point of the earlier loop - its entry point - to
-/// the entry point of the next. These are cut paths exactly like the
-/// ring walks between them.
-pub(super) fn chain_chords(loops: &[(u32, Vec<Point2>)], chain: &[usize]) -> Vec<(Point2, Point2)> {
-    chain
-        .windows(2)
-        .map(|w| (loops[w[0]].1[0], loops[w[1]].1[0]))
-        .collect()
 }
 
 /// Intersect the horizontal line `y` with `region`'s loops and pair the
@@ -326,6 +173,7 @@ pub(super) fn scan_row(region: &Region, y: f64, upper_inclusive: bool) -> Vec<(f
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geo2d::Loop;
 
     fn rect(pts: [(f64, f64); 4]) -> Region {
         let l = Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("loop");

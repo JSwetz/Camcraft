@@ -121,7 +121,7 @@ impl Command for SetOperationDoNotTouch {
         let Some(entity) = model::find_by_name(world, &self.name) else {
             return;
         };
-        let Some(mut op) = model::operation_of(world, &entity) else {
+        let Some(mut op) = model::stored_operation_of(world, &entity) else {
             return;
         };
         op.area.do_not_touch = self.after.clone();
@@ -133,7 +133,7 @@ impl Command for SetOperationDoNotTouch {
         let Some(entity) = model::find_by_name(world, &self.name) else {
             return;
         };
-        let Some(mut op) = model::operation_of(world, &entity) else {
+        let Some(mut op) = model::stored_operation_of(world, &entity) else {
             return;
         };
         op.area.do_not_touch = self.before.clone();

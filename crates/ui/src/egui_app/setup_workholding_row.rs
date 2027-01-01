@@ -37,7 +37,13 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
         let lab = ui.label(ROW_LABEL);
         // #5038: the seam's commit policy - focus without typing writes nothing.
         let field = super::fields::numeric::Field { suffix: " rpm", ..super::fields::numeric::Field::new(10.0) };
+        super::fields::numeric::take_text_commit(ui);
         super::fields::numeric::add(ui, &mut draft, 1.0..=setup_workholding::MAX_STATED_RPM, field).labelled_by(lab.id);
+        // A number that is typed and ended is stated, as in the other fields of the page: a
+        // Save or a Post that ends the field takes it.
+        if super::fields::numeric::take_text_commit(ui) && held != Some(draft) {
+            queued = Some(Some(draft));
+        }
         let hover = "The chuck's or collet's rated maximum rpm. Constant surface speed is clamped to it \
                      (with the machine's and the tool's), and a constant-rpm turning operation over it is \
                      refused at the post.";

@@ -51,3 +51,7 @@ fn without_the_drill_a_tool_that_is_not_centre_cutting_never_plunges() {
     assert!(helix_moves(&t) > 0, "{:?}", t.notes);
     assert!(noted(&t, "no drilling operation ahead"), "{:?}", t.notes);
 }
+
+/// #9224: the pins of the carried-stock gate of the proved-holes staging.
+#[path = "carried_gate.rs"]
+mod carried_gate;

@@ -61,7 +61,9 @@ pub(crate) fn verdict(state: &State) -> Option<&ProgramSim> {
 /// the shown setup and land in the active one.
 pub(crate) fn pick_at(state: &mut State, p: [f32; 2], mods: crate::interact::Mods) {
     if !state.play_elsewhere {
+        let from = state.pending.len();
         crate::interact::pick_at(state, p, mods);
+        state.hold_picks_from(from);
     } else if let Some((_, of)) = playing(state) {
         *state.status = format!("nothing picked: the simulation shows {of}, which is not the active setup - stop it, or make {of} active");
     }

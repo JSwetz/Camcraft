@@ -25,3 +25,7 @@ thiserror = { workspace = true }
 rayon = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+
+[dev-dependencies]
+# The kernel works in CamCraft and in tests only (pathkernel `src/host.rs`).
+camcraft-pathkernel = { workspace = true, features = ["tests"] }

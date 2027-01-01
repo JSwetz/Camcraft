@@ -134,7 +134,7 @@ pub(super) fn reach_up(
             continue;
         }
         let mut why = Vec::new();
-        let up = ladder(std::slice::from_ref(ring), part, bodies, &upper, p.top_z, r, p.stock_to_leave, &mut why);
+        let up = ladder(std::slice::from_ref(ring), part, bodies, &upper, p.top_z, r, p.stock_to_leave, &mut why)?;
         let unread = up.unread.first().cloned().flatten();
         if let Some(reason) = unread {
             let at = l.points().first().map_or((0.0, 0.0), |q| (q.x, q.y));

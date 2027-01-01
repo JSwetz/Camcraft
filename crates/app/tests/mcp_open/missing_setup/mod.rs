@@ -7,7 +7,9 @@
 //! operation opens on purpose (#342, `one_wcs.rs`), and the app then saves
 //! it in the current format with the reference in it.
 //! Gate map: covers app::posting (review), app::commands::operation and
-//! app::project (what opens).
+//! app::project (what opens); #8206 point 2 (refs.rs) adds
+//! app::program_entry, app::posting_pattern and app::sketch; verify_door.rs is #8551, verify_post.rs is
+//! #8606, and #8552 (way_out.rs) the step that each refusal names.
 //! Provenance: our own block, our own numbers.
 
 use crate::{Client, tmp_dir, write_box_stl};
@@ -16,6 +18,10 @@ use std::path::{Path, PathBuf};
 
 mod legacy;
 mod post_gate;
+mod refs;
+mod verify_door;
+mod verify_post;
+mod way_out;
 
 /// The issue's text: a setup that is not there, then records of the post's
 /// stream (microns). They posted `G1 X999 Y888 Z-77`.
@@ -64,7 +70,9 @@ fn write(dir: &Path, name: &str, doc: &Value) -> PathBuf {
 }
 
 /// Open the file, generate and post it: the lowest and the highest feed Z
-/// of the program and its text, or the refusal of the generation.
+/// of the program and its text, or the refusal of the generation or of the
+/// post - a #8206 point-2 door (an entry, a folder, a profile) refuses at
+/// the post, after a generation that succeeds.
 fn open_and_post(dir: &Path, doc: &Value) -> Result<(f64, f64, String), String> {
     let mut c = Client::new();
     c.ok("open_project", json!({ "path": write(dir, "edited.camproj", doc) }));
@@ -75,7 +83,11 @@ fn open_and_post(dir: &Path, doc: &Value) -> Result<(f64, f64, String), String> 
         assert!(!nc.exists(), "nothing is written");
         return Err(body.as_str().unwrap_or_default().to_owned());
     }
-    c.ok("post", json!({ "output": nc, "post": "Grbl 1.1" }));
+    let (refused, body) = c.call("post", json!({ "output": nc, "post": "Grbl 1.1" }));
+    if refused {
+        assert!(!nc.exists(), "nothing is written");
+        return Err(body.as_str().unwrap_or_default().to_owned());
+    }
     let text = std::fs::read_to_string(&nc).expect("the program");
     let z: Vec<f64> = text
         .lines()

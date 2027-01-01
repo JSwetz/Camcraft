@@ -325,21 +325,36 @@ fn two_mounts_round_trip_byte_identical_and_undo_redo_restores_each_output() {
 }
 
 /// Row 7: both setups owning the same machine and post are one mount -
-/// one file through post B for machine B, both work offsets in it - as
+/// one file through that post for machine B, both work offsets in it - as
 /// `program_mounts` groups (same machine, same post); an own machine
-/// with a followed post, and the reverse, are two files each.
+/// with a followed post, and the reverse, are two files each. The post is
+/// Haas, which writes the lift at an offset change; Siemens 840D writes
+/// none and refuses the one file (#10000).
 #[test]
 fn the_same_own_mount_is_one_file_and_half_a_mount_is_two() {
     let (world, mut h) = doc_with(SLOW, SLOW);
-    own_b(&world, &mut h, "Setup1");
-    own_b(&world, &mut h, "Setup2");
+    for setup in ["Setup1", "Setup2"] {
+        own_b(&world, &mut h, setup);
+        let haas = SetSetupPost::new(&world, setup, Some(PostRef::Named("Haas".into())));
+        h.execute(&world, haas.expect("own post Haas"));
+    }
     generate(&world, &mut h, &OPS);
     let one = post(&world, "row7-same").expect("posts");
     assert_eq!(one.len(), 1, "one machine, one post: one file");
     assert!(one[0].0.ends_with(&format!("row7-same-{}.nc", std::process::id())), "at the path asked: {}", one[0].0);
     assert_eq!(one[0].2, vec!["Setup1".to_owned(), "Setup2".to_owned()]);
     let t = &one[0].1;
-    assert!(is_siemens_on(t, MACHINE_B) && t.contains("G90 G94 G54") && t.contains("G90 G94 G55"), "{t}");
+    assert!(t.starts_with("%\n(Tormach 770M)") && !t.contains("G710"), "Haas for machine B:\n{t}");
+    assert!(index_of(t, "Face1b - FACE - G54") < index_of(t, "Face2 - FACE - G55"), "{t}");
+    // The blocks the control runs, not only the comments.
+    assert!(index_of(t, "G17 G90 G94 G54") < index_of(t, "G17 G90 G94 G55"), "{t}");
+
+    for setup in ["Setup1", "Setup2"] {
+        let siemens = SetSetupPost::new(&world, setup, Some(PostRef::Named(POST_B.into())));
+        h.execute(&world, siemens.expect("own post B"));
+    }
+    let why = post(&world, "row7-same").expect_err("840D writes no lift at an offset change");
+    assert!(why.contains("One file per setup"), "{why}");
 
     // Own machine, followed post: two machines, both Fanuc. #6542: machine B names
     // its own post, so the user picks the document post: that pick is kept.

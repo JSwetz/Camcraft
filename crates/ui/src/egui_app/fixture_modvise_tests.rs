@@ -28,7 +28,7 @@ fn page(state: State) -> Harness<'static, State> {
     Harness::builder().with_size(Vec2::new(700.0, 1600.0)).build_ui_state(
         |ui, st: &mut State| {
             st.drain_actions();
-            egui::ScrollArea::vertical().show(ui, |ui| super::pages::fixtures_section(ui, st, None));
+            egui::ScrollArea::vertical().show(ui, |ui| super::fixtures_page::fixtures_section(ui, st, None));
         },
         state,
     )
