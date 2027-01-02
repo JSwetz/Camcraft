@@ -155,3 +155,99 @@ fn retry_stock_guards_pin_n03_n06_n08_n09_and_rim_sliver() {
     let rim_sliver = vec![feed(2.0, 0.07, -7.0, 8.0, 0.07, -7.0)];
     assert!(!accept_band_retry(&flat_prior, &main_crossed, &rim_sliver, &p), "0.07 mm rim sliver must be rejected");
 }
+
+/// Pin `standing_sound` at the sloped-feed check (`contour_helix_retry.rs`):
+/// a 0.01 mm shift (< `OPEN_INSET` 0.02 mm, > `CHORD` 0.005 mm) off a prior cut at Z-4
+/// leaves a narrow rim sliver of uncut stock at Z 0. `standing` ignores it and accepts,
+/// whereas `standing_sound(..., SLOPED_STOCK_ERODE)` MUST reject it.
+#[test]
+fn sloped_standing_sound_rejects_narrow_rim_sliver() {
+    let p = helix_params();
+    let feed = |x0, y0, z0, x1, y1, z1| {
+        Move::new(MoveKind::Feed, Point3::new(x0, y0, z0), Point3::new(x1, y1, z1), Some(800.0))
+    };
+    let main_crossed = vec![
+        feed(0.0, 0.0, -2.0, 10.0, 0.0, -2.0),
+        feed(5.0, -5.0, -2.0, 5.0, 5.0, -2.0),
+    ];
+    let flat_prior = vec![feed(0.0, 0.0, -4.0, 10.0, 0.0, -4.0)];
+    let sloped_sliver = vec![feed(2.0, 0.01, -5.0, 8.0, 0.01, -7.0)];
+    assert!(
+        !accept_band_retry(&flat_prior, &main_crossed, &sloped_sliver, &p),
+        "sloped 0.01 mm rim sliver must be rejected by standing_sound"
+    );
+}
+
+/// Pin `standing_sound` at the plunge check (`contour_helix_retry.rs`):
+/// a plunge shifted 0.01 mm (< `OPEN_INSET` 0.02 mm, > `CHORD` 0.005 mm) off a prior cut
+/// at Z-4 hits uncut rim stock at Z 0. `standing` ignores it and accepts,
+/// whereas `standing_sound(..., SLOPED_STOCK_ERODE)` MUST reject it.
+#[test]
+fn plunge_standing_sound_rejects_narrow_rim_sliver() {
+    let p = helix_params();
+    let feed = |x0, y0, z0, x1, y1, z1| {
+        Move::new(MoveKind::Feed, Point3::new(x0, y0, z0), Point3::new(x1, y1, z1), Some(800.0))
+    };
+    let main_plunge = vec![Move::new(MoveKind::Plunge, Point3::new(0.0, 0.0, 1.0), Point3::new(0.0, 0.0, -2.0), Some(200.0))];
+    let flat_prior = vec![feed(0.0, 0.0, -4.0, 10.0, 0.0, -4.0)];
+    let plunge_sliver = vec![Move::new(MoveKind::Plunge, Point3::new(5.0, 0.01, 0.0), Point3::new(5.0, 0.01, -7.0), Some(200.0))];
+    assert!(
+        !accept_band_retry(&flat_prior, &main_plunge, &plunge_sliver, &p),
+        "plunge 0.01 mm rim sliver must be rejected by standing_sound"
+    );
+}
+
+/// Pin deterministic step-budget exhaustion (`SHOULD-FIX 1`):
+/// a stock-safe retry that passes under the full budget MUST be rejected cleanly
+/// when the step budget runs out, preserving `main`'s path.
+#[test]
+fn exhausted_retry_budget_rejects_retry_and_preserves_main_path() {
+    let p = helix_params();
+    let feed = |x0, y0, z0, x1, y1, z1| {
+        Move::new(MoveKind::Feed, Point3::new(x0, y0, z0), Point3::new(x1, y1, z1), Some(800.0))
+    };
+    let main_crossed = vec![
+        feed(0.0, 0.0, -2.0, 10.0, 0.0, -2.0),
+        feed(5.0, -5.0, -2.0, 5.0, 5.0, -2.0),
+    ];
+    let flat_prior = vec![feed(0.0, 0.0, -4.0, 10.0, 0.0, -4.0)];
+    let cut_over_prior = vec![feed(0.0, 0.0, -6.0, 10.0, 0.0, -6.0)];
+    assert!(accept_band_retry(&flat_prior, &main_crossed, &cut_over_prior, &p), "full budget must accept");
+    assert!(
+        !accept_band_retry_with_budget(&flat_prior, &main_crossed, &cut_over_prior, &p, 2),
+        "exhausted step budget must reject retry"
+    );
+}
+
+/// Deep multi-level job (D10, stepdown 1 mm, bottom -60 mm, two islands = 60 levels)
+/// must stay bounded by the deterministic step budget instead of stalling (#9118).
+#[test]
+fn deep_two_island_job_stays_bounded_by_step_budget() {
+    let outer = Loop::new(
+        [(-50.0, -50.0), (50.0, -50.0), (50.0, 50.0), (-50.0, 50.0)]
+            .map(|(x, y)| Point2::new(x, y))
+            .to_vec(),
+    )
+    .unwrap();
+    let island1 = Loop::new(
+        [(-22.0, -10.0), (-22.0, 10.0), (-6.0, 10.0), (-6.0, -10.0)]
+            .map(|(x, y)| Point2::new(x, y))
+            .to_vec(),
+    )
+    .unwrap();
+    let island2 = Loop::new(
+        [(6.0, -10.0), (6.0, 10.0), (22.0, 10.0), (22.0, -10.0)]
+            .map(|(x, y)| Point2::new(x, y))
+            .to_vec(),
+    )
+    .unwrap();
+    let region = Region::new(vec![outer, island1, island2]).unwrap();
+    let mut p = helix_params();
+    p.tool_diameter = 10.0;
+    p.stepdown = 1.0;
+    p.bottom_z = -60.0;
+    p.helix_radius = 5.0;
+    p.links.approach.helix_min_radius = 2.0;
+    let t = crate::machining2d::contour(&region, &p).expect("deep two-island contour");
+    assert!(t.is_chained() && t.all_finite(), "deep job must remain chained and finite");
+}

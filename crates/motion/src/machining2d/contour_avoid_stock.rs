@@ -43,6 +43,7 @@ struct Cut {
 #[derive(Clone, Default)]
 pub(super) struct Opened {
     cuts: Vec<Cut>,
+    segs: usize,
     read: usize,
 }
 
@@ -80,6 +81,7 @@ impl Opened {
         }
         if let Some(c) = self.cuts.last_mut() {
             c.path.push(b);
+            self.segs += 1;
             c.min = Point2::new(c.min.x.min(b.x), c.min.y.min(b.y));
             c.max = Point2::new(c.max.x.max(b.x), c.max.y.max(b.y));
         }
@@ -131,12 +133,18 @@ impl Disc<'_> {
     }
 
     /// The highest standing stock in the cell at `c` of half side `h`, or
-    /// `known` when that is not lower.
-    fn highest(&self, c: Point2, h: f64, known: f64) -> f64 {
+    /// `known` when that is not lower. When `budget` is `Some`, consumes
+    /// primitive cut checks and returns `self.top` (fail-safe uncut) on exhaustion.
+    fn highest(&self, c: Point2, h: f64, known: f64, mut budget: Option<&mut usize>) -> f64 {
         let hd = h * std::f64::consts::SQRT_2;
         let off = (c.x - self.q.x).hypot(c.y - self.q.y);
         if known >= self.top || off > self.r + hd {
             return known;
+        }
+        if let Some(b) = budget.as_deref_mut()
+            && !take_steps(b, self.cuts.len())
+        {
+            return self.top;
         }
         let all = self.floor(c, hd);
         if all <= known {
@@ -145,13 +153,36 @@ impl Disc<'_> {
         if hd <= self.leaf {
             return all;
         }
-        let mut known = if off <= self.r { known.max(self.floor(c, 0.0)) } else { known };
+        let mut known = if off <= self.r {
+            if let Some(b) = budget.as_deref_mut()
+                && !take_steps(b, self.cuts.len())
+            {
+                return self.top;
+            }
+            known.max(self.floor(c, 0.0))
+        } else {
+            known
+        };
         let k = h * 0.5;
         for (sx, sy) in [(-k, -k), (k, -k), (-k, k), (k, k)] {
-            known = self.highest(Point2::new(c.x + sx, c.y + sy), k, known);
+            known = self.highest(Point2::new(c.x + sx, c.y + sy), k, known, budget.as_deref_mut());
+            if budget.as_deref() == Some(&0) {
+                return self.top;
+            }
         }
         known
     }
+}
+
+#[inline]
+fn take_steps(budget: &mut usize, cost: usize) -> bool {
+    let cost = cost.max(1);
+    if *budget < cost {
+        *budget = 0;
+        return false;
+    }
+    *budget -= cost;
+    true
 }
 
 /// The highest stock that stands under the tool anywhere on `paths`, or
@@ -172,7 +203,7 @@ pub(super) fn standing(opened: &Opened, top: f64, low: f64, tool_r: f64, paths: 
         let mut at = |q: Point2| {
             if known < top && !opened.near(q, inset).any(|(_, _, z)| z <= known) {
                 let cuts: Vec<_> = opened.near(q, r + tool_r).collect();
-                known = Disc { cuts: &cuts, q, r, tool_r, top, leaf: inset * LEAF }.highest(q, r, known);
+                known = Disc { cuts: &cuts, q, r, tool_r, top, leaf: inset * LEAF }.highest(q, r, known, None);
             }
         };
         if let Some(&q) = path.first() {
@@ -197,7 +228,8 @@ pub(super) fn standing(opened: &Opened, top: f64, low: f64, tool_r: f64, paths: 
 /// checks the full cutter disc (`r = tool_r`) against prior cuts whose
 /// opened radius is inward-eroded by `erode`, so narrow crumbs at the
 /// cutter rim cannot slip past the gate. A move re-running directly on
-/// an earlier cut (within `CHORD`) still proves opened.
+/// an earlier cut (within `CHORD`) still proves opened. Consumes work
+/// steps from `budget` and returns `top` (fail-safe uncut) when exhausted.
 pub(super) fn standing_sound(
     opened: &Opened,
     top: f64,
@@ -205,34 +237,57 @@ pub(super) fn standing_sound(
     tool_r: f64,
     paths: &[&[Point2]],
     erode: f64,
+    budget: &mut usize,
 ) -> f64 {
+    if *budget == 0 {
+        return top;
+    }
     let erode = erode.min(tool_r * 0.25);
     let cut_r = tool_r - erode;
     let leaf = (OPEN_INSET * LEAF).min(erode * 0.5).max(1e-3);
     let gap = (8.0 * tool_r * leaf).sqrt();
+    let scan_cost = opened.segs.max(1);
     let mut known = low;
     for path in paths {
-        let along = |a: Point2, b: Point2| {
-            opened.near(a, CHORD).any(|(c, d, z)| z <= low && dist2_seg(c, d, b) <= CHORD * CHORD)
-        };
-        let mut at = |q: Point2| {
-            if known < top && !opened.near(q, CHORD).any(|(_, _, z)| z <= known) {
+        let mut at = |q: Point2, budget: &mut usize| {
+            if known >= top {
+                return;
+            }
+            if !take_steps(budget, scan_cost) {
+                known = top;
+                return;
+            }
+            if !opened.near(q, CHORD).any(|(_, _, z)| z <= known) {
+                if !take_steps(budget, scan_cost) {
+                    known = top;
+                    return;
+                }
                 let cuts: Vec<_> = opened.near(q, tool_r + cut_r).collect();
-                known = Disc { cuts: &cuts, q, r: tool_r, tool_r: cut_r, top, leaf }.highest(q, tool_r, known);
+                known = Disc { cuts: &cuts, q, r: tool_r, tool_r: cut_r, top, leaf }
+                    .highest(q, tool_r, known, Some(budget));
             }
         };
         if let Some(&q) = path.first() {
-            at(q);
+            at(q, budget);
+            if *budget == 0 {
+                return top;
+            }
         }
         for w in path.windows(2) {
             let (a, b) = (w[0], w[1]);
-            if along(a, b) {
+            if !take_steps(budget, scan_cost) {
+                return top;
+            }
+            if opened.near(a, CHORD).any(|(c, d, z)| z <= low && dist2_seg(c, d, b) <= CHORD * CHORD) {
                 continue;
             }
             let n = ((b.x - a.x).hypot(b.y - a.y) / gap).ceil().clamp(1.0, 1e6) as usize;
             for k in 1..=n {
                 let t = k as f64 / n as f64;
-                at(Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
+                at(Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t), budget);
+                if *budget == 0 {
+                    return top;
+                }
             }
         }
     }

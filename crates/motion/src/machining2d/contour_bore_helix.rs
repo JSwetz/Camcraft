@@ -26,9 +26,9 @@ use super::descent_pass_room::links_to;
 mod retry;
 
 #[cfg(test)]
-use retry::{accept_band_retry, may_helix_cross};
+use retry::{accept_band_retry, accept_band_retry_with_budget, may_helix_cross};
 pub(super) use retry::run_with_helix_retry;
-use retry::{cand_flat_feeds_within_step, cand_safe_in_stock};
+use retry::{budget_exhausted, cand_flat_feeds_within_step, cand_safe_in_stock};
 
 fn pick_main_site(sites: &[(Point2, Point2)], top: f64, bottom: f64, prior: &[Move]) -> Option<(Point2, Point2)> {
     let &first = sites.first()?;
@@ -68,6 +68,7 @@ pub(super) fn helix_onto(
     // lower level never leaves its opened column into uncut stock — provided
     // the link to `e2` is direct and every flat feed stays within one stepdown.
     if !ring_spans.is_empty()
+        && !budget_exhausted()
         && s.opened
         && let Some((d, c)) = ring_orbit(b.moves(), ring_spans, ring, prev_z)
         && let r = dist(d, c)
@@ -95,7 +96,7 @@ pub(super) fn helix_onto(
     // loop so no radius ever searches for an unopened replacement.
     let below_stock = s.opened || from < stock_top - 1e-6;
     let top = (p.entry_top() + a.plunge_height.max(0.0)).min(p.clearance_z);
-    if other.is_empty() || below_stock {
+    if other.is_empty() || below_stock || budget_exhausted() {
         for r in a.helix_radii(p.helix_radius) {
             if helix_turns(from - z, r, pitch_of(r)).is_none() {
                 continue;
