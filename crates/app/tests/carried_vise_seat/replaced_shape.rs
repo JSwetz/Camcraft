@@ -407,6 +407,6 @@ fn the_same_parallels_read_in_again_change_nothing() {
     h.execute(&world, cmd);
     assert!(findings_of(&world).is_empty(), "{:?}", findings_of(&world));
     import_the_same_solid(&world, &mut h, &name);
-    assert!(!is_built_in(&world, &name), "not the very mesh: no step of CamCraft moves it");
+    assert!(!is_built_in(&world, &name), "the premise: not the very mesh");
     assert!(findings_of(&world).is_empty(), "{:?}", findings_of(&world));
 }

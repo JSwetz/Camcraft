@@ -291,7 +291,8 @@ const SAME_SOLID_MM: f64 = 1e-4;
 
 /// Is `e` a vise or an accessory by its sizes, and another solid? The same solid read in again - its
 /// numbers rounded, its facets in another order - is no other solid: an import changes only what it
-/// really changes (#9604). No step asks this to move steel; that asks [`built_in`].
+/// really changes (#9604). It decides what is said, and what a seat move refuses by name. A step
+/// that makes steel anew from its sizes asks [`built_in`].
 #[must_use]
 pub fn other_solid(world: &World, e: &Entity) -> bool {
     let Some(def) = fixture::def_of(world, e) else { return false };
