@@ -3,8 +3,7 @@
 //! conservative cutting profile (`WallTool`), transformed into the contour
 //! setup's frame.
 //! Provenance: our own design record `docs/decisions/7782-v2-contour-cleared-material.md`;
-//! shares the cross-setup carry law (`stock_sim::carry::entry`) with
-//! `rest::across`.
+//! takes the setups and their turns from `rest::across::chain_of`.
 
 use flecs_ecs::prelude::World;
 
@@ -13,10 +12,9 @@ use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::machining2d::{WallPass, WallTool};
 use crate::stock_sim::CarryTurn;
-use crate::stock_sim::carry::{self, Entry};
 use crate::tools::{Tool, ToolKind};
 
-use super::{Ahead, all_ahead};
+use super::Ahead;
 
 /// Tolerance for matching unit axes and radii.
 const EPS: f64 = 1e-6;
@@ -165,12 +163,6 @@ fn wall_tool_of(a: &Ahead, tool: &Tool) -> Option<WallTool> {
     }
 }
 
-struct Segment {
-    setup: Option<String>,
-    turn: Option<CarryTurn>,
-    ops: Vec<Ahead>,
-}
-
 /// #7782: the passes of earlier operations (in this setup and in carried
 /// co-axial earlier setups) that the V2 2D Contour reads as its cleared
 /// material. Suppressed operations, tools without a proved upright column,
@@ -178,32 +170,9 @@ struct Segment {
 /// side-on setups are left out.
 #[must_use]
 pub fn wall_passes(world: &World, name: &str, setup: Option<&str>) -> Vec<WallPass> {
-    let consumer = crate::setup::effective(world, setup);
-    let mut segments: Vec<Segment> = Vec::new();
-    for a in all_ahead(world, name, true) {
-        match segments.last_mut() {
-            Some(s) if s.setup == a.setup => s.ops.push(a),
-            _ => segments.push(Segment { setup: a.setup.clone(), turn: None, ops: vec![a] }),
-        }
-    }
-    if segments.last().is_none_or(|s| s.setup != consumer) {
-        segments.push(Segment { setup: consumer, turn: None, ops: Vec::new() });
-    }
-    // Walk back from the consumer setup: extend only across carried
-    // boundaries (`Entry::Carry`). "Its own stock" (`Clip` / `NewBlock`)
-    // and refused carries (`Err`) end the chain here.
-    let mut start = segments.len() - 1;
-    while start > 0 {
-        let (from, to) = (segments[start - 1].setup.as_deref(), segments[start].setup.as_deref());
-        match carry::entry(world, from, to) {
-            Ok(Entry::Carry(t)) => {
-                segments[start].turn = Some(t);
-                start -= 1;
-            }
-            Ok(Entry::Clip | Entry::NewBlock) | Err(_) => break,
-        }
-    }
-    let segments = segments.split_off(start);
+    // The one chain law across setups (#8770). A refused carry drops each pass.
+    let Ok(chain) = super::super::across::chain_of(world, name, setup, true) else { return Vec::new() };
+    let segments = chain.segments;
 
     // Compute the cumulative transform from each segment into the consumer
     // setup (walking backwards from the consumer).
@@ -280,6 +249,19 @@ mod tests {
             moves: Vec::new(),
             setup: None,
         }
+    }
+
+    /// A flipped, side-on or mirrored setup gives no upright column (#7782).
+    #[test]
+    fn preserves_upright_refuses_flip_side_on_and_mirror() {
+        let p = Point3::new;
+        let frame = |ux, uy, uz| Frame3 { ux, uy, uz, ..Frame3::IDENTITY };
+        let (x, y, z) = (p(1.0, 0.0, 0.0), p(0.0, 1.0, 0.0), p(0.0, 0.0, 1.0));
+        assert!(frame(x, y, z).preserves_upright());
+        assert!(frame(y, p(-1.0, 0.0, 0.0), z).preserves_upright(), "a turn about Z");
+        assert!(!frame(x, p(0.0, -1.0, 0.0), p(0.0, 0.0, -1.0)).preserves_upright(), "a flip about X");
+        assert!(!frame(p(0.0, 0.0, -1.0), y, x).preserves_upright(), "side-on");
+        assert!(!frame(p(-1.0, 0.0, 0.0), y, z).preserves_upright(), "a mirror");
     }
 
     #[test]

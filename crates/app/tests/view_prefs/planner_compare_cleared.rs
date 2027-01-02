@@ -7,13 +7,13 @@
 use super::{FACETS, FLOOR, OP, POCKET_R, TOOL, cached, floor_cuts, floor_pick, pocket_block, pocket_job, to_segment, wall_point};
 use camcraft_app::cl::Toolpath;
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupStockSource, SetStock,
+    AddTool, AlignPartToSetup, CreateOperation, CreatePatternFolder, CreateSetup, GenerateOperation, History, ImportModel, SetSetupStockSource, SetStock,
 };
 use camcraft_app::geometry::Point3;
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::operation::planner_choice::{planner_env_override, set_planner_choice};
 use camcraft_app::operation::{self, Height, OpParams, OpType, SrcRef};
-use camcraft_app::schema::Location;
+use camcraft_app::schema::{Location, PatternKind};
 use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
 use camcraft_app::milling_cutter::{DiameterBasis, IndexableFacts};
@@ -158,6 +158,12 @@ fn v2_contour_reads_ballnose_from_pocket3d_and_refuses_at_tip() {
 /// Helper: two-setup job where Setup1 roughs the pocket and Setup2 runs the
 /// V2 2D Contour, with configurable stock source and alignment on Setup2.
 fn two_setup_job(source: StockSource, align: Option<Location>) -> (World, History) {
+    setup_job(source, align, false)
+}
+
+/// [`two_setup_job`]; with `third`, Setup2 holds no operation and the contour
+/// is in Setup3, made from Setup2 and carried from it.
+fn setup_job(source: StockSource, align: Option<Location>, third: bool) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
@@ -184,6 +190,12 @@ fn two_setup_job(source: StockSource, align: Option<Location>) -> (World, Histor
         h.execute(&world, cmd);
     }
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 8.0 }, at).expect("stock2"));
+    if third {
+        h.execute(&world, CreateSetup::new(&world, None, Some("Setup2")).expect("Setup3"));
+        if let Ok(cmd) = SetSetupStockSource::new(&world, "Setup3", StockSource::FromPrevious) {
+            h.execute(&world, cmd);
+        }
+    }
     let mut cp = operation::seed_params(OpType::Contour.ordinal());
     if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, stepdown, side, lead, .. } = &mut cp {
         (*clearance_z, *retract_z) = (Height::fixed(20.0), Height::fixed(10.0));
@@ -297,4 +309,43 @@ fn v2_contour_refuses_lead_angle_below_90_and_plans_90_degree_indexable() {
         path.moves.iter().any(|m| m.kind == camcraft_app::cl::MoveKind::Feed && (m.to.z - rough_floor).abs() < 1e-6),
         "must cut at rough floor Z{rough_floor}"
     );
+}
+
+/// #8770: a setup with its own stock and no operation is on the way of the
+/// stock. Setup3 is carried from its new block, which has no pocket.
+#[test]
+fn v2_contour_does_not_read_past_a_bare_setup_with_its_own_stock() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let rot90z = Location {
+        pos: Point3::new(0.0, 0.0, 0.0),
+        rot: [0.0, 0.0, std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2],
+    };
+    let (world, _h) = setup_job(StockSource::Own, Some(rot90z), true);
+    set_planner_choice(&world, true);
+    let err = GenerateOperation::new(&world, OP).err().expect("Setup1 cuts are on the old block");
+    assert!(err.to_string().contains(V2_NOT_ROUGHED), "{err}");
+}
+
+/// #9212: a roughing that copy 2 of the contour's pattern folder does not have
+/// clears no wall. With the roughing in the folder too, the contour plans.
+#[test]
+fn v2_contour_in_a_folder_reads_only_a_roughing_that_each_copy_has() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 60.0 };
+    let build = |members: &[&str]| {
+        let (world, mut h) = pocket_job(Some(TOOL), pocket_block());
+        let names = members.iter().map(|m| (*m).to_owned()).collect::<Vec<_>>();
+        h.execute(&world, CreatePatternFolder::new(&world, &row, Default::default(), &names).expect("folder"));
+        h.execute(&world, GenerateOperation::new(&world, "Op0").expect("generate rough"));
+        set_planner_choice(&world, true);
+        (world, h)
+    };
+
+    let (world, _h) = build(&[OP]);
+    let err = GenerateOperation::new(&world, OP).err().expect("copy 2 is not roughed").to_string();
+    assert!(err.contains("pattern folder"), "{err}");
+
+    let (world, mut h) = build(&["Op0", OP]);
+    h.execute(&world, GenerateOperation::new(&world, OP).expect("each copy is roughed"));
+    assert!(cached(&world).is_some());
 }
