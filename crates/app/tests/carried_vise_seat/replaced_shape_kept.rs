@@ -1,7 +1,7 @@
 //! #9604: an import over a built-in vise or parallels at a stock of the setup
 //! itself, and what stays held. Provenance: our own fixtures.
 
-use super::replaced_shape::tiny_block;
+use super::replaced_shape::{is_built_in, tiny_block};
 use super::*;
 use camcraft_app::commands::UpdateModel;
 

@@ -16,7 +16,7 @@ fn def_of(world: &World, name: &str) -> camcraft_app::schema::FixtureDef {
     fixture::def_of(world, &model::find_by_name(world, name).expect(name)).expect("fixture def")
 }
 
-fn is_built_in(world: &World, name: &str) -> bool {
+pub(super) fn is_built_in(world: &World, name: &str) -> bool {
     vise_print::built_in(world, &model::find_by_name(world, name).expect(name))
 }
 
