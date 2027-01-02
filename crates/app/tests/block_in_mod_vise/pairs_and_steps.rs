@@ -207,7 +207,11 @@ fn a_shape_imported_over_a_pair_or_a_step_block_is_said_and_not_held() {
                 let program = j.post("Face1", "EM-0600-4FL", face(TALL - 1.0));
                 assert!(program.is_ok(), "{program:?}");
             } else {
-                j.posts("a shape clear of the jaw");
+                // #9604: no hold, and the post says that nothing read the seat of the imported shape.
+                let new = all.len() == 1 && all[0].level == Level::Unchecked && all[0].fixture == name;
+                assert!(new && all[0].what.starts_with("a model was imported over it"), "a shape clear of the jaw: {all:?}");
+                let program = j.post("Face1", "EM-0600-4FL", face(TALL - 1.0));
+                assert!(program.is_ok(), "a shape clear of the jaw: {program:?}");
             }
         }
     }
