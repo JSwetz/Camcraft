@@ -218,6 +218,11 @@ cannot close on the new stock, as on a rectangular block, holds the post too:
 use a chuck or a stock that fits, or show the real jaws with an imported fixture. The seat
 of an imported or drawn fixture is not checked here: check it yourself.
 
+When you import another shape over a built-in vise or accessory, the seat check
+still judges it by its old sizes, so a post that they hold stays held. Where
+they make no hold, the post says that the seat of that fixture is not checked.
+The same shape read in again is no other shape.
+
 ## Fixtures that stand on each other
 
 On the machine a block or a vise stands on what is under it. When the model

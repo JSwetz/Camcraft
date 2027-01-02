@@ -1,6 +1,7 @@
-//! #9604: under Option 1, `UpdateModel` keeps built-in `vise`, `accessory`,
-//! and `mod_jaw` sizes on `FixtureDef`, and `seat_check` asks
-//! `vise_print::built_in` before reading `vise` or `accessory` sizes as facts.
+//! #9604: `UpdateModel` keeps the built-in `vise`, `accessory` and `mod_jaw`
+//! sizes on `FixtureDef`. `seat_check` judges with them as before, so no hold
+//! is lost, and says each vise and accessory that has another solid now. The
+//! same solid read in again changes nothing.
 //! Provenance: our own fixtures over the scenario of #9604.
 
 use super::*;
@@ -61,7 +62,7 @@ fn update_model_on_builtin_vise_treats_it_as_imported_and_undo_restores() {
 }
 
 #[test]
-fn update_model_on_builtin_parallels_holds_floating_stock() {
+fn update_model_on_builtin_parallels_at_a_carried_stock_is_said() {
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
     let cmd = InsertVise::new(&world, &low_vise(25.0), Some("Setup2"), VisePlacement::FitStock).expect("vise");
     let vise_name = cmd.name().to_owned();
@@ -74,7 +75,8 @@ fn update_model_on_builtin_parallels_holds_floating_stock() {
     h.execute(&world, cmd);
     assert!(seat_check::findings(&world).is_empty(), "seated on parallels: {:?}", seat_check::findings(&world));
 
-    // Replace the 6 mm parallels with a 2 mm block: 4 mm of air under the stock.
+    // Replace the 6 mm parallels with a 2 mm block. The sizes make no hold; the
+    // post says that nothing read the shape that is there.
     let low_block = cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 2.0));
     h.execute(&world, UpdateModel::new(&world, &par_name, low_block).expect("update"));
     assert_eq!(def_of(&world, &par_name).accessory.as_ref(), Some(&orig_acc), "Option 1 keeps FixtureDef::accessory");
@@ -85,18 +87,10 @@ fn update_model_on_builtin_parallels_holds_floating_stock() {
         findings.iter().any(|f| f.fixture == par_name && f.level == Level::Unchecked && f.kind == "fixture_seat_not_checked"),
         "replaced parallels must be reported as an imported fixture: {findings:?}"
     );
-    assert!(
-        findings.iter().any(|f| f.fixture == vise_name && f.level == Level::Hold),
-        "vise must no longer treat replaced parallels as 6 mm support: {findings:?}"
-    );
+    assert!(findings.iter().all(|f| f.level != Level::Hold), "no hold that the sizes do not make: {findings:?}");
 
     op(&world, &mut h, "Outline", part(), contour(27.0, 20.0));
     let report = posting::verification_report(&world);
-    assert!(
-        report.problems.iter().any(|p| p.contains(&vise_name)),
-        "post must hold when replaced parallels leave floating stock: {:?}",
-        report.problems
-    );
     assert!(
         report.warnings.iter().any(|w| w.kind == "fixture_seat_not_checked" && w.message.contains(&par_name)),
         "post must warn on replaced parallels: {:?}",
@@ -112,7 +106,7 @@ fn update_model_on_builtin_parallels_holds_floating_stock() {
 }
 
 #[test]
-fn update_model_on_builtin_block_and_chuck_ignores_stale_sizes_and_undo_restores() {
+fn update_model_on_builtin_block_and_chuck_is_said_and_undo_restores() {
     // Built-in block under carried stock.
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
     let blk = Accessory::Block { length: 76.2, width: 50.8, height: 25.4 };
@@ -146,6 +140,8 @@ fn update_model_on_builtin_block_and_chuck_ignores_stale_sizes_and_undo_restores
     h.execute(&world, UpdateModel::new(&world, &chuck_name, tiny_block()).expect("update"));
     assert_eq!(def_of(&world, &chuck_name).accessory.as_ref(), Some(&fitted));
     assert!(!is_built_in(&world, &chuck_name));
+    let said = seat_check::findings(&world);
+    assert!(said.iter().any(|f| f.fixture == chuck_name && f.kind == "fixture_seat_not_checked"), "{said:?}");
     assert!(h.undo(&world));
     assert!(is_built_in(&world, &chuck_name));
 }
@@ -221,10 +217,6 @@ fn saved_project_with_mismatched_vise_or_accessory_mesh_is_treated_as_imported()
     assert!(
         findings.iter().any(|f| f.fixture == par_name && f.level == Level::Unchecked && f.kind == "fixture_seat_not_checked"),
         "seat_check must treat mismatched parallels as imported: {findings:?}"
-    );
-    assert!(
-        findings.iter().any(|f| f.fixture == vise_name && f.level == Level::Hold),
-        "vise must hold when legacy parallels mesh does not match its sizes: {findings:?}"
     );
 }
 
@@ -365,4 +357,56 @@ fn an_import_over_parallels_in_a_vise_at_an_own_stock_is_said() {
     h.execute(&world, UpdateModel::new(&world, &name, low).expect("update"));
     let said: Vec<_> = seat_check::findings(&world).into_iter().map(|f| (f.fixture, f.level, f.kind)).collect();
     assert_eq!(said, [(name, Level::Unchecked, "fixture_seat_not_checked")]);
+}
+
+/// Import over fixture `name` its own solid as a file of 32 bit numbers gives it back, the facets turned
+/// round in the list.
+fn import_the_same_solid(world: &World, h: &mut History, name: &str) {
+    let round = |p: Point3| Point3::new(f64::from(p.x as f32), f64::from(p.y as f32), f64::from(p.z as f32));
+    let facets = model::facets_of(world, &model::find_by_name(world, name).expect(name)).expect("mesh");
+    let mut mesh = tiny_block();
+    mesh.facets = facets.iter().rev().map(|t| camcraft_app::geometry::Triangle { a: round(t.b), b: round(t.c), c: round(t.a) }).collect();
+    h.execute(world, UpdateModel::new(world, name, mesh).expect("update"));
+}
+
+fn findings_of(world: &World) -> Vec<(String, Level, String)> {
+    seat_check::findings(world).into_iter().map(|f| (f.fixture, f.level, f.what)).collect()
+}
+
+/// Review 8304748213, B1: at a carried stock a vise off its seat is held. The hold stays after an import,
+/// of the same solid and of another one.
+#[test]
+fn an_import_over_a_vise_off_a_carried_stock_keeps_the_hold() {
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let cmd = fit(&world, 0.0).expect("fits");
+    let (vise, mut to) = (cmd.name().to_owned(), cmd.location());
+    h.execute(&world, cmd);
+    (to.pos.y, to.pos.z) = (to.pos.y + 6.0, to.pos.z - 4.0);
+    h.execute(&world, camcraft_app::commands::MoveFixture::new(&world, &vise, to).expect("moves"));
+    let holds = || findings_of(&world).into_iter().filter(|f| f.1 == Level::Hold).collect::<Vec<_>>();
+    let before = findings_of(&world);
+    let held = holds();
+    assert!(!held.is_empty(), "{before:?}");
+    import_the_same_solid(&world, &mut h, &vise);
+    assert_eq!(findings_of(&world), before, "the same solid changes nothing");
+    h.execute(&world, UpdateModel::new(&world, &vise, tiny_block()).expect("update"));
+    assert_eq!(holds(), held);
+}
+
+/// Review 8304748213, B2: the same parallels read in again do not hold a job that was clean.
+#[test]
+fn the_same_parallels_read_in_again_change_nothing() {
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let cmd = InsertVise::new(&world, &low_vise(25.0), Some("Setup2"), VisePlacement::FitStock).expect("vise");
+    let vise = cmd.name().to_owned();
+    h.execute(&world, cmd);
+    let par = Accessory::default_of("parallels").expect("parallels");
+    let place = AccessoryPlacement::UnderStockInVise { vise: vise.clone(), above: 8.0 };
+    let cmd = InsertAccessory::new(&world, &par, Some("Setup2"), place).expect("parallels");
+    let name = cmd.name().to_owned();
+    h.execute(&world, cmd);
+    assert!(findings_of(&world).is_empty(), "{:?}", findings_of(&world));
+    import_the_same_solid(&world, &mut h, &name);
+    assert!(!is_built_in(&world, &name), "not the very mesh: no step of CamCraft moves it");
+    assert!(findings_of(&world).is_empty(), "{:?}", findings_of(&world));
 }

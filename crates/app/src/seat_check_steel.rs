@@ -5,7 +5,6 @@ use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 
 use super::carriers;
-use crate::accessory::Accessory;
 use crate::accessory::mesh::same_facets;
 use crate::geometry::Aabb;
 use crate::held_stock::{Foot, Plan};
@@ -23,16 +22,12 @@ pub(super) struct Steel {
     pub(super) outline: Option<Foot>,
     /// Its steel, where only that says if it can carry.
     pub(super) mesh: Option<FixtureMesh>,
-    /// True when the stored `FixtureDef` had `vise` before stripping mismatched sizes.
-    pub(super) is_vise: bool,
-    /// A vise or an accessory whose mesh is not the one that its sizes make: a model was imported over it.
+    /// A built-in vise or accessory with another solid than its sizes make: a
+    /// model was imported over it (#9604). Its sizes still judge it.
     pub(super) other_shape: bool,
     /// An accessory or a mod vise jaw whose mesh is not the one that its sizes
     /// make: a model was imported over it. Only `mod_jaw` reads it.
     pub(super) reshaped: bool,
-    /// Original `FixtureDef::accessory` when `strip_mismatched_sizes` cleared it,
-    /// so `mod_jaw` still distinguishes unreadable nests and reshaped accessories.
-    pub(super) stripped_accessory: Option<Accessory>,
 }
 
 impl Steel {
@@ -68,47 +63,19 @@ fn is_reshaped(world: &World, e: &flecs_ecs::prelude::Entity, def: &FixtureDef) 
     block || def.mod_jaw.as_ref().is_some_and(|j| !j.mesh().is_ok_and(|made| same_facets(&made, drawn)))
 }
 
-/// Drop built-in vise or accessory sizes when the entity's mesh does not match
-/// them (`!vise_print::built_in`), so an import over a built-in fixture or a
-/// legacy saved project reads as an imported fixture in `seat_check` (#9604).
-/// `mod_jaw` is kept for `seat_check_mod_jaw`, which reads `reshaped` directly.
-fn strip_mismatched_sizes(world: &World, e: &flecs_ecs::prelude::Entity, def: &mut FixtureDef) {
-    if (def.vise.is_some() || def.accessory.is_some()) && !crate::vise_print::built_in(world, e) {
-        def.vise = None;
-        def.accessory = None;
-    }
-}
-
-/// The workholding of setup `declared`, with the sizes of a shape that is not there any more taken out.
+/// The workholding of setup `declared`.
 pub(super) fn steel_of(world: &World, declared: Option<&str>) -> Vec<Steel> {
-    read_steel(world, declared, true)
-}
-
-/// The workholding of setup `declared`, with the sizes of each record as they are, also where a model
-/// was imported over them ([`Steel::other_shape`]).
-pub(super) fn steel_as_recorded(world: &World, declared: Option<&str>) -> Vec<Steel> {
-    read_steel(world, declared, false)
-}
-
-fn read_steel(world: &World, declared: Option<&str>, strip: bool) -> Vec<Steel> {
     fixture::tagged(world, declared)
         .into_iter()
         .filter_map(|(n, e)| {
-            let mut def = fixture::def_of(world, &e)?;
-            let is_vise = def.vise.is_some();
-            let reshaped = is_reshaped(world, &e, &def);
-            let orig_accessory = def.accessory.clone();
-            let other_shape = (is_vise || def.accessory.is_some()) && !crate::vise_print::built_in(world, &e);
-            if strip {
-                strip_mismatched_sizes(world, &e, &mut def);
-            }
-            let stripped_accessory = def.accessory.is_none().then_some(orig_accessory).flatten();
+            let def = fixture::def_of(world, &e)?;
             let mesh = (carriers::carry(&def) == carriers::Carry::Unknown)
                 .then(|| model::world_facets(world, &e).and_then(|f| FixtureMesh::build(&f).ok()))
                 .flatten();
             let at = model::transform_of(world, &e).unwrap_or_default();
-            let (solid, outline) = (model::entity_world_aabb(world, &e), outline_of(world, &e));
-            Some(Steel { name: n, def, at, solid, outline, mesh, is_vise, other_shape, reshaped, stripped_accessory })
+            let (solid, outline, reshaped) = (model::entity_world_aabb(world, &e), outline_of(world, &e), is_reshaped(world, &e, &def));
+            let other_shape = crate::vise_print::other_solid(world, &e);
+            Some(Steel { name: n, def, at, solid, outline, mesh, other_shape, reshaped })
         })
         .collect()
 }

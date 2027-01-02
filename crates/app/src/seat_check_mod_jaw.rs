@@ -205,9 +205,8 @@ pub(super) fn judge(tagged: &[Steel], setup: &str, from: &str) -> Vec<Finding> {
         return out;
     }
     for b in tagged {
-        let accessory = b.def.accessory.as_ref().or(b.stripped_accessory.as_ref());
-        let Some(read) = accessory.and_then(|a| shapes::solids_of(a, &b.at)) else { continue };
-        let (stands, it, them, they_are) = match accessory {
+        let Some(read) = b.def.accessory.as_ref().and_then(|a| shapes::solids_of(a, &b.at)) else { continue };
+        let (stands, it, them, they_are) = match b.def.accessory {
             Some(Accessory::Parallels { .. }) => ("they stand", "they", "them", "They are"),
             _ => ("it stands", "it", "it", "It is"),
         };

@@ -285,6 +285,35 @@ pub fn reshaped(world: &World, e: &Entity) -> bool {
     fixture::def_of(world, e).is_some_and(|d| d.vise.is_some() || d.accessory.is_some()) && !built_in(world, e)
 }
 
+/// How far a corner of an imported solid can be from the corner that the sizes give (mm), when the two
+/// are one solid: a file that stores 32 bit numbers moves a corner by less.
+const SAME_SOLID_MM: f64 = 1e-4;
+
+/// Is `e` a vise or an accessory by its sizes, and another solid? The same solid read in again - its
+/// numbers rounded, its facets in another order - is no other solid: an import changes only what it
+/// really changes (#9604). No step asks this to move steel; that asks [`built_in`].
+#[must_use]
+pub fn other_solid(world: &World, e: &Entity) -> bool {
+    let Some(def) = fixture::def_of(world, e) else { return false };
+    let made = match (&def.vise, &def.accessory) {
+        (Some(p), _) => p.mesh(),
+        (None, Some(a)) => a.mesh(),
+        _ => return false,
+    };
+    !made.ok().zip(model::facets_of(world, e)).is_some_and(|(made, now)| same_solid(&made, &now))
+}
+
+/// The same facets, each one time, in any order and from any first corner; the winding counts.
+fn same_solid(made: &[Triangle], now: &[Triangle]) -> bool {
+    let near = |a: Point3, b: Point3| (a.x - b.x).abs() <= SAME_SOLID_MM && (a.y - b.y).abs() <= SAME_SOLID_MM && (a.z - b.z).abs() <= SAME_SOLID_MM;
+    let same = |m: &Triangle, n: &Triangle| [[n.a, n.b, n.c], [n.b, n.c, n.a], [n.c, n.a, n.b]].iter().any(|[a, b, c]| near(m.a, *a) && near(m.b, *b) && near(m.c, *c));
+    if made.len() != now.len() {
+        return false;
+    }
+    let mut free: Vec<&Triangle> = now.iter().collect();
+    made.iter().all(|m| free.iter().position(|n| same(m, n)).map(|i| free.swap_remove(i)).is_some())
+}
+
 /// Why no step takes an imported shape along, with the way out.
 #[must_use]
 pub fn not_built(name: &str) -> String {

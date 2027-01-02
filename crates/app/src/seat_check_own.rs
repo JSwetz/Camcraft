@@ -25,26 +25,26 @@ use flecs_ecs::prelude::World;
 
 use super::grip::GRIP_SMALL;
 use super::{Finding, NOT_CHECKED, NOT_KNOWN, Scene, Steel, beside, carriers, finding, has_seat, inside, is_plain, judged, mod_jaw, steel};
-use crate::accessory::chuck::is_chuck;
 use crate::held_stock::{self, TOL};
 use crate::seat_check::Level;
-use crate::vise_print;
 
 /// What is said of a built-in fixture with another shape in its place, where its sizes make no hold.
 const IMPORTED_OVER: &str = "a model was imported over it: its seat is not checked against the stock";
 
 /// Judge setup `declared` against its own stock; `None`: no setup is declared.
 pub(super) fn of_setup(world: &World, declared: Option<&str>, out: &mut Vec<Finding>) {
-    let tagged = steel::steel_as_recorded(world, declared);
+    let tagged = steel::steel_of(world, declared);
     if tagged.iter().all(|s| is_plain(&s.def)) {
         return;
     }
     let setup = declared.unwrap_or_default().to_owned();
+    let since = out.len();
     // It needs no stock, so no answer about the stock leaves it out. It comes after the seats:
     // `SeatFixture` takes the first hold of a fixture, and this one has no seat.
     let in_jaws = mod_jaw::judge(&tagged, &setup, &setup);
-    of_the_stock(world, declared, tagged, setup, out);
+    of_the_stock(world, declared, tagged, setup.clone(), out);
     out.extend(in_jaws);
+    imported_over(world, &setup, &setup, declared, out, since);
 }
 
 /// What the stock of setup `declared` says of its workholding `tagged`.
@@ -80,20 +80,18 @@ fn of_the_stock(world: &World, declared: Option<&str>, tagged: Vec<Steel>, setup
     }
     // Not the words on fixtures under each other (#8329), or on a bar that can roll.
     found.retain(|f| f.level != Level::Unchecked || ([NOT_CHECKED, GRIP_SMALL, carriers::LOWER].contains(&f.kind) && !f.by_eye()));
-    imported_over(&scene, &mut found);
     out.extend(found);
 }
 
-/// Say each vise and chuck, and each piece between the jaws of a vise, that has an imported shape in its place
-/// and no hold. Steel that stands anywhere else gives no new words, as an imported fixture does.
-fn imported_over(s: &Scene, found: &mut Vec<Finding>) {
-    let vises = || s.tagged.iter().filter(|t| t.def.vise.is_some());
-    let holds = |t: &Steel| t.def.vise.is_some() || t.def.accessory.as_ref().is_some_and(is_chuck);
-    let between = |t: &Steel| vises().any(|v| vise_print::between(s.world, &v.name).iter().any(|(n, _)| *n == t.name));
-    let held = |t: &Steel, found: &[Finding]| found.iter().any(|f| f.level == Level::Hold && f.fixture == t.name);
-    for t in s.tagged.iter().filter(|t| t.other_shape) {
-        if !held(t, found) && (holds(t) || between(t)) {
-            found.push(finding(&t.name, &s.setup, &s.setup, Level::Unchecked, NOT_CHECKED, IMPORTED_OVER.into()));
+/// Say each vise and accessory of setup `name` that has an imported solid in its place and got no hold among
+/// `found`, the findings of this setup. Its sizes judged it as before: each hold of them stays, and the same
+/// solid read in again is not said. `from` is the setup whose stock it is.
+pub(super) fn imported_over(world: &World, name: &str, from: &str, declared: Option<&str>, found: &mut Vec<Finding>, since: usize) {
+    for t in steel::steel_of(world, declared).iter().filter(|t| t.other_shape) {
+        if found.iter().skip(since).any(|f| f.level == Level::Hold && f.fixture == t.name) {
+            continue;
         }
+        let what = if from == name { IMPORTED_OVER.to_owned() } else { format!("{IMPORTED_OVER} that '{from}' leaves") };
+        found.push(finding(&t.name, name, from, Level::Unchecked, NOT_CHECKED, what));
     }
 }

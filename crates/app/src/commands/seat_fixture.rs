@@ -26,7 +26,7 @@ pub struct SeatFixture {
 fn found(world: &World, name: &str) -> Result<Finding, CommandError> {
     let e = crate::model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
     let def = crate::fixture::def_of(world, &e).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
-    if crate::vise_print::reshaped(world, &e) {
+    if crate::vise_print::other_solid(world, &e) {
         return Err(CommandError::Invalid(crate::vise_print::not_built(name)));
     }
     if let Some(f) = seat_check::findings(world).into_iter().find(|f| f.fixture == name && f.level == Level::Hold) {
@@ -53,7 +53,7 @@ impl SeatFixture {
     /// Planning leaves the document as it was.
     pub fn new(world: &World, name: &str) -> Result<Self, CommandError> {
         let finding = found(world, name)?;
-        if let Some((steel_name, _)) = crate::vise_print::between(world, name).into_iter().find(|(_, s)| crate::vise_print::reshaped(world, s)) {
+        if let Some((steel_name, _)) = crate::vise_print::between(world, name).into_iter().find(|(_, s)| crate::vise_print::other_solid(world, s)) {
             return Err(CommandError::Invalid(crate::vise_print::not_built(&steel_name)));
         }
         if !finding.seats() {

@@ -111,7 +111,7 @@ impl ViseFact {
 #[must_use]
 pub fn vise_facts(world: &World, declared: Option<&str>) -> Vec<ViseFact> {
     let tagged = steel_of(world, declared);
-    if tagged.iter().all(|s| !s.is_vise) {
+    if tagged.iter().all(|s| s.def.vise.is_none()) {
         return Vec::new();
     }
     let setup = setup::effective(world, declared).unwrap_or_default();
@@ -138,7 +138,7 @@ pub fn vise_facts(world: &World, declared: Option<&str>) -> Vec<ViseFact> {
             found: Vec::new(),
         }
     };
-    let mut out: Vec<ViseFact> = tagged.iter().filter(|s| s.is_vise).map(bare).collect();
+    let mut out: Vec<ViseFact> = tagged.iter().filter(|s| s.def.vise.is_some()).map(bare).collect();
     if let Some((held, all)) = held {
         let scene = Scene { world, held, all, tagged, setup, word: None };
         out.iter_mut().filter(|f| f.built).for_each(|f| read(&scene, f));
