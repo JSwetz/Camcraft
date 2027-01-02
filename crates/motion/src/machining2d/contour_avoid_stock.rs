@@ -193,6 +193,52 @@ pub(super) fn standing(opened: &Opened, top: f64, low: f64, tool_r: f64, paths: 
     known
 }
 
+/// Conservative stock-height proof for retry acceptance (#9118):
+/// checks the full cutter disc (`r = tool_r`) against prior cuts whose
+/// opened radius is inward-eroded by `erode`, so narrow crumbs at the
+/// cutter rim cannot slip past the gate. A move re-running directly on
+/// an earlier cut (within `CHORD`) still proves opened.
+pub(super) fn standing_sound(
+    opened: &Opened,
+    top: f64,
+    low: f64,
+    tool_r: f64,
+    paths: &[&[Point2]],
+    erode: f64,
+) -> f64 {
+    let erode = erode.min(tool_r * 0.25);
+    let cut_r = tool_r - erode;
+    let leaf = (OPEN_INSET * LEAF).min(erode * 0.5).max(1e-3);
+    let gap = (8.0 * tool_r * leaf).sqrt();
+    let mut known = low;
+    for path in paths {
+        let along = |a: Point2, b: Point2| {
+            opened.near(a, CHORD).any(|(c, d, z)| z <= low && dist2_seg(c, d, b) <= CHORD * CHORD)
+        };
+        let mut at = |q: Point2| {
+            if known < top && !opened.near(q, CHORD).any(|(_, _, z)| z <= known) {
+                let cuts: Vec<_> = opened.near(q, tool_r + cut_r).collect();
+                known = Disc { cuts: &cuts, q, r: tool_r, tool_r: cut_r, top, leaf }.highest(q, tool_r, known);
+            }
+        };
+        if let Some(&q) = path.first() {
+            at(q);
+        }
+        for w in path.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            if along(a, b) {
+                continue;
+            }
+            let n = ((b.x - a.x).hypot(b.y - a.y) / gap).ceil().clamp(1.0, 1e6) as usize;
+            for k in 1..=n {
+                let t = k as f64 / n as f64;
+                at(Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
+            }
+        }
+    }
+    known
+}
+
 /// Z passes along `paths` down to `target`, each at most one `step` below
 /// the stock that stands under it. One pass when `target` is already
 /// within a step of the opened stock everywhere on `paths`. A pass opens

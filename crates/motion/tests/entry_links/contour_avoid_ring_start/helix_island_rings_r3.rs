@@ -101,28 +101,96 @@ fn r3_blocker2_avoid_item_helix_finish_deepest_cut_matches_main() {
     );
 }
 
-/// SHOULD-FIX 3 / Seed 213526: pocket +-20, island X-8..0 Y-8..0, D6, Arc entry,
-/// Helix transition r=3 (min 1), pitch 1.5, stepdown 4, bottom -8, finish 0.5
-/// (2 passes), conventional, CCW, plunge height 0, Retract level link,
-/// Clearance pass link, no lead: stays clean, no rapid in stock, <= 1 stepdown.
+/// BLOCKER 1 / SHOULD-FIX 1: all four seeds (213526, 406889, 422761, 120044).
+/// Any retry whose flat link would shave a narrow stock crumb deeper than one
+/// stepdown MUST be rejected so the job stays held with `Crossing`.
+/// - 406889, 422761, 120044 (`helix_min_radius = 0`): stay held on `main` (`Crossing`).
+/// - 213526 at `r = 3.0` (`helix_min_radius = 0`): stays held on `main` (`Crossing`).
+/// - 213526 exact (`helix_min_radius = 1.0`): rejects the unsafe `r = 3.0` `-6.899`
+///   link and takes the proven-safe `r = 1.5` orbit (`0` warnings, `<= 4.000 mm`).
 #[test]
-fn seed_213526_pocket_island_arc_entry_helix_transition_stays_one_stepdown() {
-    let r = pocket_with_islands((-20.0, -20.0, 20.0, 20.0), &[(-8.0, -8.0, 0.0, 0.0)]);
-    let mut p = params(Entry3D::Arc, Lead::None, Link::Retract);
-    p.tool_diameter = 6.0;
-    p.climb = false;
-    p.links.transition = Some(Entry3D::Helix);
-    p.links.pass = Link::Clearance;
-    p.helix_radius = 3.0;
-    p.links.approach.helix_min_radius = 1.0;
-    p.links.helix_pitch = 1.5;
-    p.links.approach.helix_cw = false;
-    p.stepdown = 4.0;
-    p.bottom_z = -8.0;
-    p.links.approach.plunge_height = 0.0;
+fn bl1_four_seeds_reject_unsafe_crumb_retries_and_stay_sound() {
+    use camcraft_motion::verify::Warning;
+
+    let assert_held = |t: &Toolpath, r: &camcraft_motion::geo2d::Region, p: &camcraft_motion::machining2d::ContourParams, name: &str| {
+        assert!(t.is_chained() && t.all_finite(), "{name}: chained and finite");
+        let warns = check(t, r, p);
+        assert!(
+            warns.iter().any(|w| matches!(w, Warning::Crossing { .. })),
+            "{name}: unsafe retry must be rejected so job stays held with Crossing, got {warns:#?}"
+        );
+    };
+
+    // 406889: islands (-9..-2)^2 and (3..10)^2, D6, Arc entry, Helix transition r=3 (min 0),
+    // pitch 1.5, stepdown 4, bottom -11, no finish, plunge height 1, Retract links.
+    let r2 = pocket_with_islands((-20.0, -20.0, 20.0, 20.0), &[(-9.0, -9.0, -2.0, -2.0), (3.0, 3.0, 10.0, 10.0)]);
+    let mut p406 = params(Entry3D::Arc, Lead::None, Link::Retract);
+    p406.tool_diameter = 6.0;
+    p406.climb = false;
+    p406.links.transition = Some(Entry3D::Helix);
+    p406.links.pass = Link::Retract;
+    p406.helix_radius = 3.0;
+    p406.links.approach.helix_min_radius = 0.0;
+    p406.links.helix_pitch = 1.5;
+    p406.links.approach.helix_cw = false;
+    p406.stepdown = 4.0;
+    p406.bottom_z = -11.0;
+    p406.links.approach.plunge_height = 1.0;
+    let t406 = contour(&r2, &p406).expect("seed 406889");
+    assert_held(&t406, &r2, &p406, "seed 406889");
+
+    // 422761: as 406889, with pitch 0 (default) and plunge height 2.
+    let mut p422 = p406;
+    p422.links.helix_pitch = 0.0;
+    p422.links.approach.plunge_height = 2.0;
+    let t422 = contour(&r2, &p422).expect("seed 422761");
+    assert_held(&t422, &r2, &p422, "seed 422761");
+
+    // 120044: same islands, D6.35, Arc entry, Helix transition r=2.54 (min 0),
+    // pitch 1.5, stepdown 2.54, bottom -12.7, plunge height 0, Clearance links.
+    let mut p120 = params(Entry3D::Arc, Lead::None, Link::Clearance);
+    p120.tool_diameter = 6.35;
+    p120.climb = false;
+    p120.links.transition = Some(Entry3D::Helix);
+    p120.links.pass = Link::Clearance;
+    p120.helix_radius = 2.54;
+    p120.links.approach.helix_min_radius = 0.0;
+    p120.links.helix_pitch = 1.5;
+    p120.links.approach.helix_cw = false;
+    p120.stepdown = 2.54;
+    p120.bottom_z = -12.7;
+    p120.links.approach.plunge_height = 0.0;
+    let t120 = contour(&r2, &p120).expect("seed 120044");
+    assert_held(&t120, &r2, &p120, "seed 120044");
+
+    // 213526: island (-8..0)^2, D6, Arc entry, Helix transition r=3, pitch 1.5,
+    // stepdown 4, bottom -8, finish 0.5 (2 passes), plunge height 0, Retract/Clearance.
+    let r1 = pocket_with_islands((-20.0, -20.0, 20.0, 20.0), &[(-8.0, -8.0, 0.0, 0.0)]);
+    let mut p213 = params(Entry3D::Arc, Lead::None, Link::Retract);
+    p213.tool_diameter = 6.0;
+    p213.climb = false;
+    p213.links.transition = Some(Entry3D::Helix);
+    p213.links.pass = Link::Clearance;
+    p213.helix_radius = 3.0;
+    p213.links.approach.helix_min_radius = 0.0;
+    p213.links.helix_pitch = 1.5;
+    p213.links.approach.helix_cw = false;
+    p213.stepdown = 4.0;
+    p213.bottom_z = -8.0;
+    p213.links.approach.plunge_height = 0.0;
     let finish = ContourFinish { allowance: 0.5, passes: 2, spring_passes: 0 };
-    let t = contour_finish_bands(&r, None, &p, &finish, None).expect("seed 213526");
-    assert_clean_and_one_stepdown(&t, &r, &p, "seed 213526");
+    // At r=3.0 (min 0), the unsafe (-13.05, 4.5) / Z=-6.899 retry MUST be rejected (held).
+    let t213_r3 = contour_finish_bands(&r1, None, &p213, &finish, None).expect("seed 213526 r=3");
+    assert_held(&t213_r3, &r1, &p213, "seed 213526 (r=3.0 held)");
+    // Exact seed 213526 (min 1.0): rejects the unsafe r=3.0 site (no intermediate flat link)
+    // and accepts the proven-safe r=1.5 orbit closing directly on Move 1/2 (<= 4.000 mm).
+    p213.links.approach.helix_min_radius = 1.0;
+    let t213 = contour_finish_bands(&r1, None, &p213, &finish, None).expect("seed 213526");
+    assert_clean_and_one_stepdown(&t213, &r1, &p213, "seed 213526 (safe r=1.5)");
+    assert!(
+        !t213.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.from.z - m.to.z).abs() <= 1e-6 && m.to.z < -4.0 - EPS && m.to.z > -8.0 + EPS),
+        "seed 213526 must not emit an intermediate flat link at -6.899"
+    );
 }
 
 fn box_tris(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
@@ -154,7 +222,7 @@ fn avoid_boxes(boxes: &[([f64; 3], [f64; 3])]) -> AvoidSpec {
     }
 }
 
-/// Pin `contour_avoid_emit`'s `ring_spans` tracking across all three ring paths:
+/// Pin `contour_avoid_emit`'s `ring_spans` tracking across all three ring paths (R139):
 /// 1) unclipped ring (`Clip::Unclipped`),
 /// 2) clipped ring (`Clip::Pieces`),
 /// 3) `rotate_clear_start -> None` open-piece fallback.

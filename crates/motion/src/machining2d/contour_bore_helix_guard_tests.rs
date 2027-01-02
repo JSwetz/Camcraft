@@ -70,11 +70,15 @@ fn last_helix_center(moves: &[Move]) -> Point2 {
 }
 
 fn block_all_e2_directions(b: &mut PathBuilder, feed: f64, z0: f64, z1: f64) {
+    // Keep blockers inside x <= 10.0 so they cross all 8 radius-3 orbits around
+    // e2=(0,0) and the square's dive_room centroids without touching along=(13,0).
     for (x0, y0, x1, y1) in [
-        (-18.0, 0.5, 18.0, 0.5),
-        (18.0, -0.5, -18.0, -0.5),
-        (0.5, -18.0, 0.5, 18.0),
-        (-0.5, 18.0, -0.5, -18.0),
+        (-6.5, 0.5, 6.5, 0.5),
+        (6.5, -0.5, -6.5, -0.5),
+        (0.5, -6.5, 0.5, 6.5),
+        (-0.5, 6.5, -0.5, -6.5),
+        (-10.0, 6.67, 10.0, 6.67),
+        (10.0, -6.67, -10.0, -6.67),
     ] {
         b.push(MoveKind::Rapid, Point3::new(x0, y0, z0), None);
         b.push(MoveKind::Feed, Point3::new(x1, y1, z1), Some(feed));
@@ -189,14 +193,14 @@ fn replacement_checks_lead_link_prior_other_and_stock_guards() {
     let e2 = Point2::new(0.0, 0.0);
     let cert = Cert::Region(&center);
     let legal = Legal { region: &center, inside: true, air_left: Some(true) };
-    let along = [Point2::new(10.0, 0.0)];
+    let along = [Point2::new(13.0, 0.0)];
 
     // 1. Active lead skips off-seam `along` site even when all 8 on-seam sites are blocked, falling back to main_site (3, 0).
     let p_lead = helix_params(Lead::Perpendicular { length: 3.0 });
     let m_lead = Motion::new(p_lead.clearance_z, Some(p_lead.retract_z), p_lead.feed, p_lead.plunge_feed)
         .with_entry(p_lead.entry, p_lead.helix_radius)
         .with_links_and_feed_start(p_lead.links, p_lead.helix_radius);
-    let mut b = PathBuilder::new(Point3::new(-18.0, 0.5, -1.5));
+    let mut b = PathBuilder::new(Point3::new(-6.5, 0.5, -1.5));
     block_all_e2_directions(&mut b, p_lead.feed, -1.5, -2.5);
     let spans = [(0usize, 0..b.moves_len())];
     let eng = Engage { p: &p_lead, center: &center, cert: &cert, plan: &[], m: &m_lead, legal: &legal, prior: &[], ring_spans: &spans, ring: 1 };
@@ -206,31 +210,28 @@ fn replacement_checks_lead_link_prior_other_and_stock_guards() {
     helix_onto(&mut b, &eng, &step, &lvl, &along, &|r| 2.0 * r, e2, 1.0);
     assert!(dist(last_helix_center(&b.moves()[n0..]), Point2::new(3.0, 0.0)) <= 1e-6);
 
-    // 2. With Lead::None, blocked link (`!links_to`) skips off-seam `along` site (and blocked dive_room), falling back to (3, 0).
+    // 2. With Lead::None, blocked link (`!links_to`, R122b) skips off-seam `along` site (13, 0), falling back to (3, 0).
     let p_none = helix_params(Lead::None);
     let m_none = Motion::new(p_none.clearance_z, Some(p_none.retract_z), p_none.feed, p_none.plunge_feed)
         .with_entry(p_none.entry, p_none.helix_radius)
         .with_links_and_feed_start(p_none.links, p_none.helix_radius);
-    let mut b = PathBuilder::new(Point3::new(-18.0, 0.5, -1.5));
+    let mut b = PathBuilder::new(Point3::new(-6.5, 0.5, -1.5));
     block_all_e2_directions(&mut b, p_none.feed, -1.5, -2.5);
-    // Block dive_room centroids in (-20..20) square too.
-    b.push(MoveKind::Rapid, Point3::new(-18.0, 6.67, -1.5), None);
-    b.push(MoveKind::Feed, Point3::new(18.0, 6.67, -2.5), Some(p_none.feed));
-    b.push(MoveKind::Rapid, Point3::new(18.0, -6.67, -1.5), None);
-    b.push(MoveKind::Feed, Point3::new(-18.0, -6.67, -2.5), Some(p_none.feed));
     let spans = [(0usize, 0..b.moves_len())];
-    let passes = [vec![Point2::new(5.0, -5.0), Point2::new(5.0, 5.0)]];
+    let passes = [vec![Point2::new(8.0, -5.0), Point2::new(8.0, 5.0)]];
     let lvl_block = Lvl { cen: &cert, passes: &passes, pass: &[e2], walk: None, mat_top: 0.0, lift_mat_top: 0.0 };
     let eng = Engage { p: &p_none, center: &center, cert: &cert, plan: &[], m: &m_none, legal: &legal, prior: &[], ring_spans: &spans, ring: 1 };
     let n0 = b.moves_len();
     helix_onto(&mut b, &eng, &step, &lvl_block, &along, &|r| 2.0 * r, e2, 1.0);
     assert!(dist(last_helix_center(&b.moves()[n0..]), Point2::new(3.0, 0.0)) <= 1e-6);
 
-    // 3. Full-band orbit check against `prior` and `other` at a deeper Z (-6.0..-6.5, outside cand's [1, -4]).
+    // 3. Full-band orbit check against `prior` (R115) and `other` at a deeper Z (-6.0..-6.5, outside cand's [1, -4]).
+    //    Cross k=1 site (2.121, 2.121) so it is tested first after main_site (3, 0).
+    let k1 = Point2::new(3.0 * std::f64::consts::FRAC_1_SQRT_2, 3.0 * std::f64::consts::FRAC_1_SQRT_2);
     let mut b_base = PathBuilder::new(Point3::new(3.1, 4.0, -2.0));
     b_base.push(MoveKind::Feed, Point3::new(3.1, -4.0, -2.5), Some(p_none.feed));
     let span0 = b_base.moves_len();
-    let deep_cross = Move::new(MoveKind::Feed, Point3::new(-3.1, 4.0, -6.0), Point3::new(-3.1, -4.0, -6.5), Some(p_none.feed));
+    let deep_cross = Move::new(MoveKind::Feed, Point3::new(k1.x, 5.5, -6.0), Point3::new(k1.x, -1.0, -6.5), Some(p_none.feed));
     // 3a. In `prior`:
     let mut b3a = b_base.clone();
     let spans3a = [(0usize, 0..span0)];
@@ -238,26 +239,22 @@ fn replacement_checks_lead_link_prior_other_and_stock_guards() {
     let n0 = b3a.moves_len();
     helix_onto(&mut b3a, &eng3a, &step, &lvl, &[], &|r| 2.0 * r, e2, 1.0);
     let c3a = last_helix_center(&b3a.moves()[n0..]);
-    assert!(dist(c3a, Point2::new(3.0, 0.0)) > 1e-3 && dist(c3a, Point2::new(-3.0, 0.0)) > 1e-3, "must clear deep prior at -6, got {c3a:?}");
+    assert!(dist(c3a, Point2::new(3.0, 0.0)) > 1e-3 && dist(c3a, k1) > 1e-3, "must clear deep prior at -6, got {c3a:?}");
     // 3b. In `other`:
     let mut b3b = b_base;
-    b3b.push(MoveKind::Rapid, Point3::new(-3.1, 4.0, -6.0), None);
-    b3b.push(MoveKind::Feed, Point3::new(-3.1, -4.0, -6.5), Some(p_none.feed));
+    b3b.push(MoveKind::Rapid, Point3::new(k1.x, 5.5, -6.0), None);
+    b3b.push(MoveKind::Feed, Point3::new(k1.x, -1.0, -6.5), Some(p_none.feed));
     let spans3b = [(0usize, 0..b3b.moves_len())];
     let eng3b = Engage { p: &p_none, center: &center, cert: &cert, plan: &[], m: &m_none, legal: &legal, prior: &[], ring_spans: &spans3b, ring: 1 };
     let n0 = b3b.moves_len();
     helix_onto(&mut b3b, &eng3b, &step, &lvl, &[], &|r| 2.0 * r, e2, 1.0);
     let c3b = last_helix_center(&b3b.moves()[n0..]);
-    assert!(dist(c3b, Point2::new(3.0, 0.0)) > 1e-3 && dist(c3b, Point2::new(-3.0, 0.0)) > 1e-3, "must clear deep other at -6, got {c3b:?}");
+    assert!(dist(c3b, Point2::new(3.0, 0.0)) > 1e-3 && dist(c3b, k1) > 1e-3, "must clear deep other at -6, got {c3b:?}");
 
-    // 4. Link crossing (`moves_cross_prior(&cand, prior)` and `(&cand, b.moves())`) skips `along` site (10, 0).
-    let mut b4 = PathBuilder::new(Point3::new(-18.0, 0.5, -1.5));
+    // 4. Link crossing (`moves_cross_prior(&cand, prior)` and `(&cand, b.moves())`, R133) skips `along` site (13, 0).
+    let mut b4 = PathBuilder::new(Point3::new(-6.5, 0.5, -1.5));
     block_all_e2_directions(&mut b4, p_none.feed, -1.5, -2.5);
-    b4.push(MoveKind::Rapid, Point3::new(-18.0, 6.67, -1.5), None);
-    b4.push(MoveKind::Feed, Point3::new(18.0, 6.67, -2.5), Some(p_none.feed));
-    b4.push(MoveKind::Rapid, Point3::new(18.0, -6.67, -1.5), None);
-    b4.push(MoveKind::Feed, Point3::new(-18.0, -6.67, -2.5), Some(p_none.feed));
-    let link_cross = Move::new(MoveKind::Feed, Point3::new(5.0, -2.0, -4.0), Point3::new(5.0, 2.0, -4.0), Some(p_none.feed));
+    let link_cross = Move::new(MoveKind::Feed, Point3::new(9.0, -2.0, -4.0), Point3::new(9.0, 2.0, -4.0), Some(p_none.feed));
     // 4a. Link crosses `prior`:
     let mut b4a = b4.clone();
     let spans4a = [(0usize, 0..b4a.moves_len())];
@@ -267,24 +264,20 @@ fn replacement_checks_lead_link_prior_other_and_stock_guards() {
     assert!(dist(last_helix_center(&b4a.moves()[n0..]), Point2::new(3.0, 0.0)) <= 1e-6);
     // 4b. Link crosses `b.moves()`:
     let mut b4b = b4;
-    b4b.push(MoveKind::Rapid, Point3::new(5.0, -2.0, -4.0), None);
-    b4b.push(MoveKind::Feed, Point3::new(5.0, 2.0, -4.0), Some(p_none.feed));
+    b4b.push(MoveKind::Rapid, Point3::new(9.0, -2.0, -4.0), None);
+    b4b.push(MoveKind::Feed, Point3::new(9.0, 2.0, -4.0), Some(p_none.feed));
     let spans4b = [(0usize, 0..b4b.moves_len())];
     let eng4b = Engage { p: &p_none, center: &center, cert: &cert, plan: &[], m: &m_none, legal: &legal, prior: &[], ring_spans: &spans4b, ring: 1 };
     let n0 = b4b.moves_len();
     helix_onto(&mut b4b, &eng4b, &step, &lvl, &along, &|r| 2.0 * r, e2, 1.0);
     assert!(dist(last_helix_center(&b4b.moves()[n0..]), Point2::new(3.0, 0.0)) <= 1e-6);
 
-    // 5. Stock check (`!cand_safe_in_stock`): deep flat link (10, 0)->(0, 0) at Z-8 (> stepdown 4) is rejected.
-    let mut b5 = PathBuilder::new(Point3::new(-18.0, 0.5, -1.5));
+    // 5. Stock check (`!cand_safe_in_stock`, R136): deep flat link (13, 0)->(0, 0) at Z-6 (> stepdown 4) is rejected.
+    let mut b5 = PathBuilder::new(Point3::new(-6.5, 0.5, -1.5));
     block_all_e2_directions(&mut b5, p_none.feed, -1.5, -2.5);
-    b5.push(MoveKind::Rapid, Point3::new(-18.0, 6.67, -1.5), None);
-    b5.push(MoveKind::Feed, Point3::new(18.0, 6.67, -2.5), Some(p_none.feed));
-    b5.push(MoveKind::Rapid, Point3::new(18.0, -6.67, -1.5), None);
-    b5.push(MoveKind::Feed, Point3::new(-18.0, -6.67, -2.5), Some(p_none.feed));
     let spans5 = [(0usize, 0..b5.moves_len())];
     let eng5 = Engage { p: &p_none, center: &center, cert: &cert, plan: &[], m: &m_none, legal: &legal, prior: &[], ring_spans: &spans5, ring: 1 };
-    let step_deep = BoreStep { arm: Entry3D::Helix, e2, z: -8.0, prev_z: 15.0, tz: 5.0, ..Default::default() };
+    let step_deep = BoreStep { arm: Entry3D::Helix, e2, z: -6.0, prev_z: 15.0, tz: 5.0, ..Default::default() };
     let n0 = b5.moves_len();
     helix_onto(&mut b5, &eng5, &step_deep, &lvl, &along, &|r| 2.0 * r, e2, 1.0);
     assert!(dist(last_helix_center(&b5.moves()[n0..]), Point2::new(3.0, 0.0)) <= 1e-6);
@@ -377,6 +370,7 @@ fn run_with_helix_retry_guards_acceptance_and_propagates_retry_state() {
     let mut b_retry = PathBuilder::new(Point3::new(0.0, 0.0, p_avoid.clearance_z));
     let mut sink_retry = AvoidSink::default();
     emit_band_avoid(&mut b_retry, &band_avoid, &p_avoid, &lad_avoid, None, None, &avoid, &mut sink_retry).unwrap();
+    assert!(!retry::band_has_crossing(b_retry.moves()), "R139: emit_band_avoid retry must clear crossings");
     let ends: Vec<Point2> = b_retry
         .moves()
         .iter()

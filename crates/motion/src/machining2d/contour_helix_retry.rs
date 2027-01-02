@@ -14,10 +14,12 @@ use crate::machining2d::arc_cross::moves_cross_prior;
 use crate::machining2d::arcs::ARC_FIT_TOL;
 use crate::machining2d::contour::{ContourParams, PreparedBand, Side};
 use crate::machining2d::contour_arc_lane::stock_ceiling;
-use crate::machining2d::contour_avoid_stock::{Opened, standing, stock_planes};
+use crate::machining2d::contour_avoid_stock::{Opened, standing_sound};
 use crate::machining2d::face::GenError;
 
 const CHORD: f64 = 0.005;
+const SLOPED_STOCK_ERODE: f64 = 0.05;
+const FLAT_STOCK_ERODE: f64 = 0.10;
 
 /// Does this band have multiple inside rings and a helix entry or transition
 /// where two rings' helix orbits could cross (#9118)?
@@ -97,7 +99,8 @@ fn record_move(opened: &mut Opened, m: &Move) {
 fn sloped_segment_exceeds(opened: &Opened, top: f64, limit_z_diff: f64, tool_r: f64, a: Point3, b: Point3) -> bool {
     let step_xy = (tool_r * 0.25).max(0.25);
     let len = (b.x - a.x).hypot(b.y - a.y);
-    let n = (len / step_xy).ceil().clamp(1.0, 256.0) as usize;
+    let n_z = ((b.z - a.z).abs() / 0.005).ceil();
+    let n = (len / step_xy).ceil().max(n_z).clamp(1.0, 256.0) as usize;
     let lerp = |t: f64| Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
     for k in 1..=n {
         let q0 = lerp((k - 1) as f64 / n as f64);
@@ -105,7 +108,7 @@ fn sloped_segment_exceeds(opened: &Opened, top: f64, limit_z_diff: f64, tool_r: 
         let z = q0.z.min(q1.z);
         if z < top - limit_z_diff - 1e-6 {
             let seg = [Point2::new(q0.x, q0.y), Point2::new(q1.x, q1.y)];
-            if standing(opened, top, z + limit_z_diff + 1e-6, tool_r, &[&seg]) > z + limit_z_diff + 1e-6 {
+            if standing_sound(opened, top, z + limit_z_diff + 1e-6, tool_r, &[&seg], SLOPED_STOCK_ERODE) > z + limit_z_diff + 1e-6 {
                 return true;
             }
         }
@@ -140,7 +143,8 @@ fn cand_stock_ok(prior_moves: &[Move], cand: &[Move], p: &ContourParams, check_a
                             pts.push(Point2::new(a.x, a.y));
                         }
                         pts.extend(segs.iter().map(|(_, b)| Point2::new(b.x, b.y)));
-                        if stock_planes(&opened, top, p.stepdown, tool_r, &[&pts], m.to.z).len() > 1 {
+                        let low = m.to.z + p.stepdown + 1e-6;
+                        if standing_sound(&opened, top, low, tool_r, &[&pts], FLAT_STOCK_ERODE) > low {
                             return false;
                         }
                     }
@@ -156,7 +160,7 @@ fn cand_stock_ok(prior_moves: &[Move], cand: &[Move], p: &ContourParams, check_a
             MoveKind::Plunge => {
                 if check_all_cuts && m.to.z < top - p.stepdown - 1e-6 {
                     let q = Point2::new(m.to.x, m.to.y);
-                    let cut_top = standing(&opened, top, m.to.z + p.stepdown + 1e-6, tool_r, &[&[q, q]]).min(m.from.z);
+                    let cut_top = standing_sound(&opened, top, m.to.z + p.stepdown + 1e-6, tool_r, &[&[q, q]], SLOPED_STOCK_ERODE).min(m.from.z);
                     if cut_top - m.to.z > p.stepdown + 1e-6 {
                         return false;
                     }

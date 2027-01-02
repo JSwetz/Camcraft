@@ -153,9 +153,6 @@ pub(super) fn helix_onto(
                 continue;
             };
             let cand = simulate_helix(b, eng, s, lvl, leg, from, d, c, turns, pitch);
-            if cand.iter().any(|m| m.kind == MoveKind::Plunge) {
-                continue;
-            }
             if moves_cross_prior(&cand, prior) || moves_cross_prior(&cand, b.moves()) {
                 continue;
             }
@@ -323,3 +320,7 @@ mod tests;
 #[cfg(test)]
 #[path = "contour_bore_helix_guard_tests.rs"]
 mod guard_tests;
+
+#[cfg(test)]
+#[path = "contour_bore_helix_mutant_tests.rs"]
+mod mutant_tests;
