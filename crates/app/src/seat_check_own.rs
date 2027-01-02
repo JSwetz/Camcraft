@@ -88,7 +88,9 @@ fn of_the_stock(world: &World, declared: Option<&str>, tagged: Vec<Steel>, setup
 /// solid read in again is not said. `from` is the setup whose stock it is.
 pub(super) fn imported_over(world: &World, name: &str, from: &str, declared: Option<&str>, found: &mut Vec<Finding>, since: usize) {
     for t in steel::steel_of(world, declared).iter().filter(|t| t.other_shape) {
-        if found.iter().skip(since).any(|f| f.level == Level::Hold && f.fixture == t.name) {
+        // One line for each fixture: a hold, or a check that named its imported shape already.
+        let named = format!("'{}' has an imported shape", t.name);
+        if found.iter().skip(since).any(|f| f.fixture == t.name && (f.level == Level::Hold || f.what.contains(&named))) {
             continue;
         }
         let what = if from == name { IMPORTED_OVER.to_owned() } else { format!("{IMPORTED_OVER} that '{from}' leaves") };

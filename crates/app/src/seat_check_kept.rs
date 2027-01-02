@@ -104,7 +104,11 @@ fn all(world: &World) -> Vec<Finding> {
     for name in names {
         let from = held_stock::taken(world, Some(&name)).map(|t| t.1);
         match from.clone() {
-            Some(from) => of_setup(world, name.clone(), from, &mut out),
+            Some(from) => {
+                let since = out.len();
+                of_setup(world, name.clone(), from.clone(), &mut out);
+                own::imported_over(world, &name, &from, Some(&name), &mut out, since);
+            }
             None => own::of_setup(world, Some(&name), &mut out),
         }
         // Whatever the stock is, also one that cannot be read.

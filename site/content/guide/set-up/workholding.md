@@ -221,7 +221,8 @@ of an imported or drawn fixture is not checked here: check it yourself.
 When you import another shape over a built-in vise or accessory, the seat check
 still judges it by its old sizes, so a post that they hold stays held. Where
 they make no hold, the post says that the seat of that fixture is not checked.
-The same shape read in again is no other shape.
+The same shape read in again gets no new warning. A model that you import over a
+mod vise jaw is not reported by this: look at that jaw yourself.
 
 ## Fixtures that stand on each other
 

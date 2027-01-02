@@ -316,13 +316,6 @@ pub fn findings(world: &World) -> Vec<Finding> {
 }
 
 fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
-    let since = out.len();
-    of_carried(world, name.clone(), from.clone(), out);
-    own::imported_over(world, &name, &from, Some(&name), out, since);
-}
-
-/// What the carried stock of setup `name` says of its workholding.
-fn of_carried(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     let tagged = steel_of(world, Some(&name));
     let word = seen_word(world, &name, &tagged);
     for s in tagged.iter().filter(|s| is_plain(&s.def)) {

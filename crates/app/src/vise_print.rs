@@ -308,6 +308,10 @@ pub fn other_solid(world: &World, e: &Entity) -> bool {
 fn same_solid(made: &[Triangle], now: &[Triangle]) -> bool {
     let near = |a: Point3, b: Point3| (a.x - b.x).abs() <= SAME_SOLID_MM && (a.y - b.y).abs() <= SAME_SOLID_MM && (a.z - b.z).abs() <= SAME_SOLID_MM;
     let same = |m: &Triangle, n: &Triangle| [[n.a, n.b, n.c], [n.b, n.c, n.a], [n.c, n.a, n.b]].iter().any(|[a, b, c]| near(m.a, *a) && near(m.b, *b) && near(m.c, *c));
+    // The usual case, with no import: no search.
+    if made == now {
+        return true;
+    }
     if made.len() != now.len() {
         return false;
     }

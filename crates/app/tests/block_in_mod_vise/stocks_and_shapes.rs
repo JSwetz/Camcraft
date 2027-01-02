@@ -149,7 +149,12 @@ fn a_shape_imported_over_a_jaw_or_a_block_is_said_and_not_held() {
     let mut j = plain();
     let block = j.beside(-40.0);
     small(&mut j, &block);
-    j.posts("a smaller block");
+    // #9604: no hold, and the post says that nothing read the seat of the shape that is there.
+    let all = seat_check::findings(&j.world);
+    let new = |f: &Finding| f.fixture == block && f.level == Level::Unchecked && f.what.starts_with("a model was imported over it");
+    assert!(all.len() == 1 && new(&all[0]), "a smaller block: {all:?}");
+    let program = j.post("Face1", "EM-0600-4FL", face(TALL - 1.0));
+    assert!(program.is_ok(), "a smaller block: {program:?}");
     // A jaw with its own shape beside one that is cut: the block in it is held.
     let mut j = plain();
     cut(&mut j);

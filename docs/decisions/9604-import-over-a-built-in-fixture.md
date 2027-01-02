@@ -12,6 +12,10 @@ faults (316 of 4,363 jobs of the review) and held jobs with words that were not
 true. Also dropped with it: the new hold for parallels that are imported lower
 than their sizes. The warning says that their seat is not checked.
 
+**Limit.** A model imported over a mod vise jaw gets no such line: its sizes
+judge it as before, and only a piece that stands at the jaw is told of the
+imported shape. This is the same on `main`. It is issue #10573.
+
 **Not decided here.** To judge the imported solid itself.
 
 **Cost to change later.** Small: the seat check only.

@@ -54,6 +54,8 @@ mod pins;
 mod placed;
 #[path = "carried_vise_seat/replaced_shape.rs"]
 mod replaced_shape;
+#[path = "carried_vise_seat/replaced_shape_kept.rs"]
+mod replaced_shape_kept;
 #[path = "carried_vise_seat/tips.rs"]
 mod tips;
 #[path = "carried_vise_seat/who_carries.rs"]
