@@ -250,7 +250,7 @@ mod tests {
             radius: 2.0,
             ball: false, cone: None, corner: None, setup: None, rotary: None, lathe: None,
             breaks: Vec::new(), walled: false, auto_edges: false, mark: None, electrode: None,
-            drill: false, undercut: None, corner_reliefs: Vec::new(), insert_bores: Vec::new(),
+            drill: false, undercut: None, corner_reliefs: Vec::new(), insert_bores: Vec::new(), tap_bores: Vec::new(),
         };
         let at = |z| Point3::new(0.0, 0.0, z);
         // The descending end mill is at Z 4 when its rim leaves this cell.

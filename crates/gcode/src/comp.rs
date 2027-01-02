@@ -231,12 +231,16 @@ impl<'a> Interpreter<'a> {
         Ok(())
     }
 
+    pub(crate) fn comp_is_off(&self) -> bool {
+        matches!(self.comp.mode, Mode::Off)
+    }
+
     /// Compensation makes arcs (the outside corners), and only lines are turned into the part frame of an A index
     /// other than 0 (#5091, the arc refusal of `motion.rs`). So compensation is read at A0 only: a `G41`/`G42` read at
     /// an A index, and an A index turn while it is armed or active, are refused by line, whatever the radius (#4733,
     /// fifth review). The test is made after the block's motion, where the new A index is known.
     pub(crate) fn refuse_comp_at_a_index(&self, line: usize) -> Result<(), GcodeError> {
-        if matches!(self.comp.mode, Mode::Off) || self.index_a == 0.0 {
+        if self.comp_is_off() || self.index_a == 0.0 {
             return Ok(());
         }
         Err(refuse(
@@ -278,7 +282,7 @@ impl<'a> Interpreter<'a> {
 
     /// Lay down a straight move, or hold it while compensation is active.
     pub(crate) fn emit_line(&mut self, line: usize, kind: MoveKind, to: Point3, feed: Option<f64>) -> Result<(), GcodeError> {
-        let e = Element { line, kind, from: self.pos, to, feed, arc: None };
+        let e = Element { line, kind, from: self.pos, to, feed, arc: None, machine_z: self.current.z_is_machine };
         match std::mem::take(&mut self.comp.mode) {
             Mode::Off => self.current.push_move(line, kind, to, feed),
             Mode::Armed(cfg) if e.has_xy() => {
@@ -300,6 +304,7 @@ impl<'a> Interpreter<'a> {
     /// Lay down an arc from `from`, or hold it while compensation is active.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_arc(&mut self, line: usize, from: Point3, to: Point3, feed: f64, centre: Point2, ccw: bool, plane: ArcPlane) -> Result<(), GcodeError> {
+        let machine_z = self.current.z_is_machine;
         let lines_only = "must be a G0 or G1 line with XY motion, not an arc";
         match &mut self.comp.mode {
             Mode::Off => self.current.push_arc(line, to, feed, centre, ccw, plane),
@@ -314,7 +319,7 @@ impl<'a> Interpreter<'a> {
                 return Err(refuse(line, format!("a {p} arc while cutter compensation is active: compensation runs in the G17 (XY) plane only")));
             }
             Mode::Active(h) => {
-                h.body.push(Element { line, kind: MoveKind::Feed, from, to, feed: Some(feed), arc: Some((centre, ccw)) });
+                h.body.push(Element { line, kind: MoveKind::Feed, from, to, feed: Some(feed), arc: Some((centre, ccw)), machine_z });
             }
         }
         Ok(())
@@ -325,9 +330,14 @@ impl<'a> Interpreter<'a> {
         let Held { cfg, engage, body, .. } = held;
         let centre = expand(cfg.side, cfg.radius, &engage, &body, cancel)?;
         let first = self.current.builder.moves_len();
+        // The Z words of the span are read, its moves are not laid down: each move has the kind
+        // of Z that its own block gave (#9060).
+        let after = self.current.z_is_machine;
         for m in &centre {
+            self.current.z_is_machine = m.machine_z;
             self.current.push_centre(m.line, m.kind, m.to, m.feed, m.arc);
         }
+        self.current.z_is_machine = after;
         let len = self.current.builder.moves_len();
         if cfg.radius > 0.0 && len > first {
             if let Some(cancel_elem) = cancel {

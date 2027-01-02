@@ -21,7 +21,10 @@ use crate::state::{CommandKind, GeoPick, State};
 /// one undoable command.
 pub(crate) fn toggle_feature_pick(state: &mut State, pick: GeoSel) {
     state.last_pick_entry = None;
-    let name = state.op_ui.name.clone();
+    if crate::pick_home::refused_here(state) {
+        return;
+    }
+    let name = state.picked_operation();
     if name.is_empty() {
         *state.status = String::from("open an operation first - geometry picks fill the open one");
         return;
@@ -59,7 +62,10 @@ pub(crate) fn toggle_feature_pick(state: &mut State, pick: GeoSel) {
 /// Vertices) across the visible part bodies as one undoable step (#6099).
 pub(crate) fn select_all(state: &mut State) {
     state.last_pick_entry = None;
-    let name = state.op_ui.name.clone();
+    if crate::pick_home::refused_here(state) {
+        return;
+    }
+    let name = state.picked_operation();
     if name.is_empty() {
         *state.status = String::from("open an operation first - geometry picks fill the open one");
         return;

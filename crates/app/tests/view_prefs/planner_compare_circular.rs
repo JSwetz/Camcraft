@@ -21,6 +21,8 @@ use flecs_ecs::prelude::World;
 pub(super) use super::super::{OP, Planned, cached};
 #[path = "planner_compare_circular_cases.rs"]
 mod cases;
+#[path = "planner_compare_circular_vise.rs"]
+mod vise;
 
 #[path = "../../../motion/tests/kernel_laws/circular_measure.rs"]
 pub(super) mod measure;

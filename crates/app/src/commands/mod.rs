@@ -10,7 +10,7 @@ pub mod angles;
 pub mod batch;
 mod history_read;
 mod history_undo;
-pub mod builtin_vise; pub mod seat_fixture; // #8305
+pub mod builtin_vise; pub mod seat_fixture; mod rehearsal; mod vise_edges; pub mod vise_follow; pub mod vise_raise; pub mod vise_refit; pub mod vise_turn_place; // #8305, #7910
 pub mod cutting_data;
 pub mod delete_entity;
 pub mod duplicate_model;
@@ -63,8 +63,9 @@ pub mod repair_model;
 pub mod ribbon_pins;
 pub mod select_entity;
 pub mod set_stock;
+pub mod wcs_follow_stock;
 pub mod stock_source_only;
-pub mod stock_material;
+pub mod stock_material; pub mod piece_material;
 pub mod setup;
 pub mod setup_delete;
 pub mod turn_places;
@@ -180,11 +181,11 @@ pub use locate::{Locate, LocateFixture, LocatePart};
 pub use align_model::AlignModelToZPlane;
 pub use move_model::MoveModel;
 pub use operation::{
-    ApplyCutRecipe, ChangeOperationKind, ClearToolpath, CreateOperation, DeleteOperation, EditOperationLinks,
+    ApplyCutRecipe, EditOperationPage, PageEdit, ChangeOperationKind, ClearToolpath, CreateOperation, DeleteOperation, EditOperationLinks,
     EditOperationParams, FinishedRound, GenRead, GenerateOperation, MarkOperationReviewed, PasteOperation,
     record_refusal, RecordGenerationFailure, RegenerateAll, RegenerateBatch, RegenerateRound, RenameOperation, ReorderOperation,
     FinishedProgramRound, ProgramBatch, ProgramRound, RegenerateProgram,
-    PickFilter, SetOperationDoNotTouch, SetOperationGeometry, StagedGeneration,
+    PickFilter, SetOperationDoNotTouch, SetOperationGeometry, StagedGeneration, WithOpenFeeds,
 };
 // #4444: the live progress of a background generation, for the UI.
 pub use camcraft_motion::progress::Progress as GenerationProgress;
@@ -221,7 +222,7 @@ pub use setup_wcs_pivot::SetSetupWcsFromPivot;
 pub use setup_workholding::SetSetupWorkholdingRpm;
 pub use sheet_job::SetSheetJob;
 pub use part_in_spindle::{SetPartInSpindle, SetTableStation};
-pub use face_to_size::{FaceToSize, FaceToSizeSpec};
+pub use face_to_size::{FaceToSize, FaceToSizeSpec, face_to_size_feeds};
 pub use setup_relative::SetSetupRelative;
 pub use setup_stock::SetSetupStockSource;
 pub use set_units::SetUnits;
@@ -375,7 +376,7 @@ impl Default for History {
 
 impl History {
     pub fn execute(&mut self, world: &World, command: impl Command + 'static) {
-        tracing::debug!(command = command_name(&command), "execute");
+        let _fresh = crate::looked_up::fresh(); tracing::debug!(command = command_name(&command), "execute");
         self.keep_state_before_group_change();
         if self.saved.is_some_and(|depth| depth > self.done.len()) {
             self.saved = None;
@@ -397,7 +398,7 @@ impl History {
 
     /// Run a command without touching either stack (the selection is session state, #6894).
     pub fn execute_ephemeral(world: &World, command: impl Command) {
-        command.apply(world);
+        let _fresh = crate::looked_up::fresh(); command.apply(world);
     }
 
     /// Drop all history when a document (blank or loaded) replaces this one; it starts clean.

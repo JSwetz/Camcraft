@@ -63,6 +63,8 @@ fn build_patterned_face(count: u32) -> (World, History) {
         CreatePatternFolder::new(&world, &kind, PatternOrder::ByTool, &["Face1".to_owned()])
             .expect("Pattern1"),
     );
+    // #9281: a member is judged at each copy, so it is made again after the folder.
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("again"));
     (world, h)
 }
 
@@ -113,6 +115,7 @@ fn pattern_copy_striking_fixture_reports_collision_until_disabled() {
 
     // Disabling copy 2 clears both the post gate and the clearance report.
     h.execute(&world, SetPatternInstanceEnabled::new(&world, "Pattern1", 2, false).expect("copy 2 off"));
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("again"));
     assert!(posting::verification_gate(&world).is_empty(), "copy 2 disabled: gate must pass");
     let rep_off = fixture_clearance::for_setup(&world, None);
     assert_eq!(rep_off.status, ClearanceStatus::Pass, "copy 2 disabled: clearance must pass: {rep_off:?}");
@@ -223,10 +226,11 @@ fn contour_beside_clamp_smoothing(gap: f64, smooth: bool, closed_mesh: bool) -> 
 
     let world = new_world();
     let mut h = History::default();
+    // 4 mm of stock round the plate: the clamp stands beside it.
+    let round = Location { pos: Point3::new(20.0, 15.0, 0.0), ..Default::default() };
     h.execute(
         &world,
-        SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 1.0 }, Location::default())
-            .expect("stock"),
+        SetStock::new(&world, StockShape::Box { dx: 48.0, dy: 38.0, dz: 1.0 }, round).expect("stock"),
     );
     let tool = tool_catalog()
         .into_iter()

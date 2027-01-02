@@ -13,6 +13,10 @@ use crate::egui_app::test_harness::Harness;
 #[path = "number_owner.rs"]
 mod number_owner;
 
+// #9287: a typed number that reads as the stored one is stored.
+#[path = "typed_inch_digits.rs"]
+mod typed_inch_digits;
+
 /// How a focused field is left without typing.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::egui_app) enum Leave {

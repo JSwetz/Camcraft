@@ -61,6 +61,15 @@ pub enum GenError {
 }
 
 impl GenError {
+    /// The row labels (#6442) that the height-order refusals name: the
+    /// group of the Heights tab where the user lowers or raises the plane.
+    pub const CLEARANCE_FIELD: &'static str = "Clearance Z";
+    pub const RETRACT_FIELD: &'static str = "Retract Z";
+    /// The cut's floor, which stands over its top in the refusal that names it.
+    pub const BOTTOM_FIELD: &'static str = "Bottom Z";
+    /// The depth of one pass.
+    pub const STEPDOWN_FIELD: &'static str = "Stepdown";
+
     /// An invalid-parameters refusal about the spot `at`. A non-finite
     /// spot is no place to show: the refusal stays, unlocated, so a bad
     /// coordinate can never move the camera to NaN.

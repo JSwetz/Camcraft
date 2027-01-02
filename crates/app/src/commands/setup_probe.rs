@@ -100,7 +100,7 @@ pub(crate) fn stock_surface_target(
 fn next_probe_name(world: &World) -> String {
     (1..100_000)
         .map(|n| format!("ProbeWCS{n}"))
-        .find(|n| model::name_is_free(world, n))
+        .find(|n| crate::row_names::is_free(world, n))
         .unwrap_or_else(|| "ProbeWCS".to_owned())
 }
 

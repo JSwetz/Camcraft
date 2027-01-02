@@ -1,6 +1,7 @@
 //! The hold law (#539): a freed piece with nothing holding it is
 //! refused, a stated capture lets it drop, and a tabbed cut holds the
-//! slug through its main cut and frees it in the cut-off.
+//! slug through its main cut and frees it in the cut-off. A main cut that
+//! splits the plate is in `hold_split_tests` (#8347).
 //! Provenance: our own fixtures.
 
 use super::*;
@@ -8,14 +9,14 @@ use crate::cl::{MoveKind, PathBuilder};
 use crate::geo2d::Loop;
 use crate::geometry::Point3;
 
-const K: f64 = 0.2;
+pub(super) const K: f64 = 0.2;
 
-fn square(h: f64) -> Region {
+pub(super) fn square(h: f64) -> Region {
     let l = Loop::new(vec![Point2::new(-h, -h), Point2::new(h, -h), Point2::new(h, h), Point2::new(-h, h)]).expect("loop");
     Region::new(vec![l]).expect("region")
 }
 
-fn walk(start: Point2, pts: &[(f64, f64)]) -> Toolpath {
+pub(super) fn walk(start: Point2, pts: &[(f64, f64)]) -> Toolpath {
     let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
     let mut b = PathBuilder::new(p(start.x, start.y));
     for &(x, y) in pts {
@@ -25,7 +26,7 @@ fn walk(start: Point2, pts: &[(f64, f64)]) -> Toolpath {
 }
 
 fn job(tp: &Toolpath, cutoff_from: Option<usize>, capture: bool) -> WireVerdict {
-    let sections = [0.001, 6.0].iter().map(|&z| WireSection { z, part: square(5.0), stock: Some(square(15.0)) }).collect();
+    let sections = [0.001, 6.0].iter().map(|&z| WireSection { z, part: square(5.0), stock: Some(square(15.0)), material: None, removed: None }).collect();
     judge(&WireJob {
         path: tp,
         kerf_offset: K,
@@ -51,7 +52,7 @@ fn closed() -> Vec<(f64, f64)> {
 
 /// The main cut leaving one tab on the top side between X-1 and X1
 /// (a 2 mm gap: a 1.6 mm bridge), then the cut-off across it.
-fn tabbed() -> (Vec<(f64, f64)>, usize) {
+pub(super) fn tabbed() -> (Vec<(f64, f64)>, usize) {
     let main = vec![
         (-H, 0.0), (-H, -H), (H, -H), (H, H), (1.0, H),
         (H, H), (H, -H), (-H, -H), (-H, 0.0), (-H, H), (-1.0, H),
@@ -118,19 +119,19 @@ fn the_main_cut_ends_on_its_own_last_move() {
     assert!(v.held && v.slugs.len() == 1, "{v:?}");
 }
 
-fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
+pub(super) fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
     let l = Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]).expect("loop");
     Region::new(vec![l]).expect("region")
 }
 
 /// A tabbed punch cut on `stock`: lead in from `start`, the main cut
 /// `main`, then the tab cut-off `cutoff`.
-fn tabbed_punch(start: (f64, f64), main: &[(f64, f64)], cutoff: &[(f64, f64)], part: &Region, stock: &Region) -> WireVerdict {
+pub(super) fn tabbed_punch(start: (f64, f64), main: &[(f64, f64)], cutoff: &[(f64, f64)], part: &Region, stock: &Region) -> WireVerdict {
     let mut pts = main.to_vec();
     pts.extend_from_slice(cutoff);
     let start = Point2::new(start.0, start.1);
     let tp = walk(start, &pts);
-    let sections = [0.001, 6.0].iter().map(|&z| WireSection { z, part: part.clone(), stock: Some(stock.clone()) }).collect();
+    let sections = [0.001, 6.0].iter().map(|&z| WireSection { z, part: part.clone(), stock: Some(stock.clone()), material: None, removed: None }).collect();
     judge(&WireJob {
         path: &tp,
         kerf_offset: K,
@@ -148,12 +149,12 @@ fn tabbed_punch(start: (f64, f64), main: &[(f64, f64)], cutoff: &[(f64, f64)], p
 }
 
 /// The wire's offset from the 10 x 10 punch's sides.
-const P: f64 = 5.0 + K;
+pub(super) const P: f64 = 5.0 + K;
 
 /// A tabbed punch 10 x 10 whose one tab (X-1..1) stands on its top
 /// edge, on a plate whose top edge is at `edge`; the main cut, then the
 /// cut-off across the tab.
-fn punch_by_edge(edge: f64) -> WireVerdict {
+pub(super) fn punch_by_edge(edge: f64) -> WireVerdict {
     let main = [(-P, 0.0), (-P, P), (-1.0, P), (-P, P), (-P, -P), (P, -P), (P, P), (1.0, P)];
     tabbed_punch((-8.0, 0.0), &main, &[(-1.0, P)], &square(5.0), &rect(-15.0, -15.0, 15.0, edge))
 }
@@ -163,7 +164,7 @@ fn assert_loose(v: &WireVerdict, case: &str) {
     assert!(f.is_some() && !v.held, "{case}: {v:?}");
 }
 
-fn assert_held(v: &WireVerdict, case: &str) {
+pub(super) fn assert_held(v: &WireVerdict, case: &str) {
     assert!(v.findings.is_empty(), "{case}: {:?}", v.findings);
     assert!(v.held && v.slugs.len() == 1 && v.slugs[0].product_area > SLUG_AREA_TOL, "{case}: {v:?}");
 }
@@ -213,16 +214,11 @@ fn a_tab_on_a_plug_left_in_a_dent_holds_nothing() {
     assert_held(&dented_punch_by_edge(15.0), "plate edge at Y15");
 }
 
-/// A punch across a strip of plate: the kerf runs off the strip's top
-/// and bottom edges and splits the plate in two halves, both past the
-/// cut, both clamped. The tab on the left side joins the punch to the
-/// left half, which is plate: held. Both edges also hold a tab on the
-/// top side only through a sliver: loose.
+/// A strip whose top edge runs inside the kerf band: a tab on the top side
+/// joins the punch only to a sliver, and the main cut frees the punch.
 #[test]
-fn a_tab_on_either_half_of_a_split_plate_holds() {
+fn a_tab_on_the_sliver_beside_a_strip_holds_nothing() {
     let strip = rect(-15.0, -5.1, 15.0, 5.1);
-    let main = [(-P, 3.0), (-P, 1.0), (-P, 3.0), (-P, P), (P, P), (P, -P), (-P, -P), (-P, -1.0)];
-    assert_held(&tabbed_punch((-8.0, 3.0), &main, &[(-P, 1.0)], &square(5.0), &strip), "tab on the left half");
     let main = [(-P, 0.0), (-P, P), (-1.0, P), (-P, P), (-P, -P), (P, -P), (P, P), (1.0, P)];
     assert_loose(&tabbed_punch((-8.0, 0.0), &main, &[(-1.0, P)], &square(5.0), &strip), "tab on the top sliver");
 }

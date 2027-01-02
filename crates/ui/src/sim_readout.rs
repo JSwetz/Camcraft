@@ -216,3 +216,21 @@ pub(crate) fn line(cache: &mut ReadoutCache, world: &World, sc: &Arc<Script>, t:
         None => tip,
     }
 }
+
+/// The readout as the card can show it (the walk of 22 Dec: "Fixture did not
+/// run (0 of 1 b..." was cut): the whole line when it `fits`, else without
+/// the fixture's body count, then also without the work offset (the strip's
+/// chip names it). The whole line stays the hover.
+#[must_use]
+pub(crate) fn fit_line(full: &str, fits: impl Fn(&str) -> bool) -> String {
+    if fits(full) {
+        return full.to_owned();
+    }
+    let parts: Vec<&str> = full.split(" \u{b7} ").collect();
+    let short: Vec<&str> = parts.iter().map(|&p| if p.starts_with("Fixture ") { p.split(" (").next().unwrap_or(p) } else { p }).collect();
+    let line = short.join(" \u{b7} ");
+    if fits(&line) {
+        return line;
+    }
+    short.into_iter().filter(|p| !p.starts_with("WCS ")).collect::<Vec<_>>().join(" \u{b7} ")
+}

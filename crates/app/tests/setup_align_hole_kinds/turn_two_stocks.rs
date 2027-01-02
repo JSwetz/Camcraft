@@ -91,6 +91,32 @@ fn a_drill_on_the_part_of_the_block_of_its_setup_is_held_after_each_move() {
     }
 }
 
+/// A group moves the two bodies of the carried box (#8952). The part refuses the
+/// old hole, and the small body asks. The user can confirm the question, so the
+/// refusal must stay beside it, in each order of the members.
+#[test]
+fn a_group_keeps_the_refusal_of_a_hole_in_each_order_of_its_members() {
+    use camcraft_app::commands::{CreateModelGroup, MoveModelGroup, RotateModelGroup};
+    for (turn, by) in [(false, 0.2), (false, 45.0), (true, 0.1)] {
+        for members in [["part", "other"], ["other", "part"]] {
+            let row = format!("turn={turn} by {by}, members {members:?}");
+            let (world, mut h) = two_stocks(Carry::Stored, None, inside(), one_hole());
+            let group = CreateModelGroup::new(&world, None, &members.map(str::to_owned)).expect("group");
+            let key = group.name().to_owned();
+            h.execute(&world, group);
+            posts(&world, &mut h).unwrap_or_else(|why| panic!("{row}: before the move: {why}"));
+            if turn {
+                h.execute(&world, RotateModelGroup::new(&world, &key, None, 2, by).expect("turn the group"));
+            } else {
+                h.execute(&world, MoveModelGroup::new(&world, &key, None, 0, by).expect("move the group"));
+            }
+            assert_eq!(notes(&world, "Cut"), [LOOSE, REPICK], "{row}");
+            assert!(MarkOperationReviewed::new(&world, "Cut").is_err(), "{row}: no confirmation clears it");
+            assert!(posts(&world, &mut h).is_err_and(|why| why.contains(REPICK)), "{row}: held");
+        }
+    }
+}
+
 /// The part has a tag while it turns. The box of Setup1 names the small body in
 /// it, and the block of Setup2 names the part: the move of each one asks.
 #[test]
@@ -112,7 +138,7 @@ fn two_stocks_that_name_different_parts_ask() {
 
 /// Setup1 has a stock made from a casting, and the block of Setup2 is made from
 /// the part. The carried stock is what is cut, so the slot does not go along with
-/// the part, and the user is asked.
+/// the part, and the user is asked. It goes along with the casting, and that asks too.
 #[test]
 fn a_part_that_the_carried_stock_is_not_made_from_asks() {
     let (world, mut h) = two_stocks(Carry::Stored, Some("other"), inside(), a_slot());
@@ -123,7 +149,8 @@ fn a_part_that_the_carried_stock_is_not_made_from_asks() {
     assert!(h.undo(&world) && notes(&world, "Cut").is_empty());
     h.execute(&world, MoveModel::new(&world, "other", shift(4.0, 1.0)).expect("move the casting"));
     went(&before, &cut(&world), [4.0, 1.0], "the casting");
-    assert!(notes(&world, "Cut").is_empty(), "the casting is what is cut");
+    // #9722: the part stays in the casting, and the slot can be the slot of the part.
+    assert_eq!(notes(&world, "Cut"), [LOOSE], "the part in the casting did not move");
 
     let (world, mut h) = two_stocks(Carry::Stored, Some("other"), inside(), a_slot());
     turn_part(&world, &mut h);

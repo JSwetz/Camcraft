@@ -97,6 +97,8 @@ mod f0_rotary_stated_axis;
 mod f0_rotary_subplate;
 #[path = "../rotary_subplate_standing.rs"]
 mod f0_rotary_subplate_standing;
+#[path = "../rotary_time_9099.rs"]
+mod f0_rotary_time_9099;
 #[path = "../rotary_verify.rs"]
 mod f0_rotary_verify;
 #[path = "../rotated_wcs.rs"]

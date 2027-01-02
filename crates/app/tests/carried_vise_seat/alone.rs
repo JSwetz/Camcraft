@@ -40,6 +40,39 @@ fn the_hold_names_the_ways_out() {
     assert!(seat_check::findings(&world).is_empty(), "{:?}", seat_check::findings(&world));
 }
 
+/// Steel in the vise itself says that the vise cannot be seated as it is. The hold of the vise
+/// beside the stock then offers no seat (the review of #10053, #10057).
+#[test]
+fn a_parked_vise_with_steel_in_it_offers_no_seat() {
+    use camcraft_app::accessory::Accessory;
+    use camcraft_app::commands::{AccessoryPlacement, InsertAccessory};
+    let (lo, hi) = camcraft_app::vise_grip::jaws(&low_vise(12.0).with_opening(53.72));
+    let block = Accessory::Block { length: 20.0, width: 20.0, height: 10.0 };
+    // 44 over both bars.
+    let pair = Accessory::Parallels { height: 10.0, thickness: 10.0, length: 20.0, spacing: 24.0 };
+    let mid = 0.5 * (lo + hi);
+    let rows = [
+        ("a block between the jaws", &block, mid, 0.0, None),
+        ("a block in a jaw", &block, hi - 5.0, 0.0, Some("mm in a jaw")),
+        ("a pair in a jaw", &pair, hi - 17.0, 0.0, Some("mm in a jaw")),
+        ("a block in the bed", &block, mid, -5.0, Some("mm in the bed")),
+        ("a pair in the bed", &pair, mid, -5.0, Some("mm in the bed")),
+    ];
+    for (case, what, across, up, words) in rows {
+        let (world, mut h, low) = law::turned_over(RAW);
+        let name = vise_at(&world, &mut h, 300.0, 26.86, low);
+        let spot = AccessoryPlacement::At(at(300.0, 26.86 + across, low + up));
+        h.execute(&world, InsertAccessory::new(&world, what, Some("Setup2"), spot).expect("steel"));
+        let all: Vec<_> = holds(&world).into_iter().filter(|f| f.fixture == name).collect();
+        let parked = all.iter().find(|f| f.kind == "fixture_holds_nothing").unwrap_or_else(|| panic!("{case}: {all:?}"));
+        assert_eq!(parked.seats(), words.is_none(), "{case}: {parked:?}");
+        assert_eq!(SeatFixture::new(&world, &name).is_ok(), words.is_none(), "{case}");
+        let Some(words) = words else { continue };
+        assert!(all.iter().any(|f| f.what.contains(words)), "{case}: {all:?}");
+        assert!(parked.text().contains("It cannot be seated") && !parked.text().contains("Seat it on"), "{case}: {}", parked.text());
+    }
+}
+
 #[test]
 fn a_round_stock_is_seated_and_a_tilted_vise_is_held() {
     let (world, mut h, low) = law::turned_over(StockShape::Cylinder { diameter: 60.0, height: 29.0 });

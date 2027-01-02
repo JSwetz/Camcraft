@@ -1681,8 +1681,8 @@ pub enum OpParams {
         /// #894 ride every older file meant.
         passes: crate::machining2d::ThreadPasses,
         /// How far past a through hole's floor the tip runs (#1557), mm.
-        /// `None` is the kind's own default - one pitch, so the thread is whole at the exit - which every file
-        /// before the option posted; checked at generation against the
+        /// `None` is the kind's own default - one pitch, or a quarter of the lead where that is more (#9142), so the thread is whole at the exit;
+        /// checked at generation against the
         /// stock bottom, refused by name below it.
         break_through: Option<f64>,
         /// A wire thread insert (STI) the holes are prepared for

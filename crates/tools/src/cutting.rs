@@ -306,7 +306,7 @@ pub fn mean_chip(fz: f64, load: f64) -> Option<f64> {
         return None;
     }
     let phi = (1.0 - 2.0 * load).clamp(-1.0, 1.0).acos();
-    (phi > 0.0).then(|| fz * 2.0 * load / phi)
+    (phi > 0.0).then_some(fz * 2.0 * load / phi)
 }
 
 /// Kienzle specific cutting force, N/mm^2: kc = kc1.1 * hm^-mc.

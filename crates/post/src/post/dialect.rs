@@ -19,6 +19,7 @@
 //! the C statement is issue #33's). No vendor material consulted.
 
 use super::js::Script;
+use super::script_answers::answer;
 use super::PostError;
 use crate::cl::Toolpath;
 
@@ -49,7 +50,10 @@ pub enum WorkVoice {
 /// # Errors
 /// A script that does not load is a clean refusal, as everywhere.
 pub fn work_voice(cps: &str) -> Result<WorkVoice, PostError> {
-    let mut s = Script::load(cps)?;
+    answer(cps, "work_voice", work_voice_from)
+}
+
+fn work_voice_from(s: &mut Script) -> Result<WorkVoice, PostError> {
     let mask = s.number_global("capabilities")?.unwrap_or(0.0);
     if !mask.is_finite() || mask < 0.0 {
         return Ok(WorkVoice::Undeclared);
@@ -66,6 +70,50 @@ pub fn work_voice(cps: &str) -> Result<WorkVoice, PostError> {
     })
 }
 
+/// What the program gate asks of the script that posts a setup, read in
+/// one load of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScriptVoice {
+    /// The spindle a plain section turns (#1174).
+    pub work: WorkVoice,
+    /// Whether the manifest declares `toolTipControl = true` (#9837): on a
+    /// machine whose `rtcp` is true the script writes each tilted section
+    /// under tool centre point control (G43.4), so the control finds the
+    /// tip wherever the rotary's line is. A script that declares nothing
+    /// turns the program about the work offset, or is read as if it did.
+    pub tip_control: bool,
+    /// The script writes the joints of the tilt chain ([`solves_joints`]).
+    pub joints: bool,
+}
+
+impl ScriptVoice {
+    /// A script that cannot be read: the stricter reading of each fact.
+    pub const UNREADABLE: Self = Self { work: WorkVoice::Undeclared, tip_control: false, joints: true };
+}
+
+/// The prelude call that a script writes joint angles with.
+const SOLVER_CALL: &str = "chainAngles";
+
+/// Whether a post script writes the joints of the chain (#9876). A post that
+/// does not (Haas, Tormach, LinuxCNC) writes A alone and counts on through
+/// 180. The name in a comment counts too: that is the strict reading.
+#[must_use]
+pub fn solves_joints(cps: &str) -> bool {
+    cps.contains(SOLVER_CALL)
+}
+
+/// The [`ScriptVoice`] the script's manifest declares.
+///
+/// # Errors
+/// A script that does not load is a clean refusal, as everywhere.
+pub fn script_voice(cps: &str) -> Result<ScriptVoice, PostError> {
+    answer(cps, "script_voice", |s| {
+        let work = work_voice_from(s)?;
+        let tip = s.eval_src("typeof toolTipControl !== \"undefined\" && toolTipControl === true")?;
+        Ok(ScriptVoice { work, tip_control: tip.as_boolean() == Some(true), joints: solves_joints(cps) })
+    })
+}
+
 /// The machine kinds a script's manifest states it serves (#1266):
 /// `serves = ["plasma"];` (one word or a list; the words are the
 /// machine file's kind words - mill, lathe, mill-turn, plasma,
@@ -75,7 +123,7 @@ pub fn work_voice(cps: &str) -> Result<WorkVoice, PostError> {
 /// A script that does not load, or a `serves` that is empty or holds a
 /// word that names no machine kind (a typo must not read as "stated").
 pub fn declared_serves(cps: &str) -> Result<Option<Vec<crate::machine::Kind>>, PostError> {
-    declared_serves_from(&mut Script::load(cps)?)
+    answer(cps, "declared_serves", declared_serves_from)
 }
 
 /// Read `serves` from an already-loaded [`Script`].
@@ -162,7 +210,15 @@ pub fn traverses_at_axis_top(cps: &str) -> Result<bool, PostError> {
 /// # Errors
 /// A script that does not load is a clean refusal, as everywhere.
 pub fn translates_inverted_axes(cps: &str) -> Result<bool, PostError> {
-    Ok(Script::load(cps)?.translates_inverted_axes())
+    answer(cps, "translates_inverted_axes", |s| Ok(s.translates_inverted_axes()))
+}
+
+/// Whether the script's manifest declares `wireEdm = true` (#533).
+///
+/// # Errors
+/// A script that does not load is a clean refusal, as everywhere.
+pub fn voices_wire_edm(cps: &str) -> Result<bool, PostError> {
+    answer(cps, "voices_wire_edm", |s| Ok(s.voices_wire_edm()))
 }
 
 /// Whether a path is C-axis live-tool work: some move states the
@@ -230,6 +286,46 @@ mod tests {
         assert_eq!(shipped(include_str!("../../../../assets/posts/tormach-lathe.cps")), WorkVoice::WorkSpindle);
         assert_eq!(shipped(include_str!("../../../../assets/posts/doosan-puma-lathe.cps")), WorkVoice::WorkSpindle);
         assert_eq!(shipped(include_str!("../../../../assets/posts/fanuc.cps")), WorkVoice::ToolSpindle);
+    }
+
+    #[test]
+    fn tool_tip_control_is_read_only_from_a_stated_true() {
+        for (text, want) in [
+            ("toolTipControl = true;", true),
+            ("toolTipControl = false;", false),
+            ("toolTipControl = \"true\";", false),
+            ("toolTipControl = 1;", false),
+            ("// toolTipControl = true; G43.4\ncapabilities = 1;", false),
+        ] {
+            assert_eq!(script_voice(text).expect("loads").tip_control, want, "{text}");
+        }
+        assert_eq!(script_voice("capabilities = 1;").expect("loads").work, WorkVoice::ToolSpindle);
+        assert!(script_voice("toolTipControl = ;").is_err(), "a script that does not parse refuses");
+    }
+
+    /// #9837: a shipped post declares tool tip control exactly when it
+    /// writes the G43.4 block - the declaration lets a program through.
+    #[test]
+    fn each_shipped_post_declares_tool_tip_control_exactly_when_it_writes_it() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/posts");
+        let mut declared = Vec::new();
+        for entry in std::fs::read_dir(dir).expect("the shipped posts") {
+            let path = entry.expect("entry").path();
+            if path.extension().is_none_or(|e| e != "cps") {
+                continue;
+            }
+            let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let cps = std::fs::read_to_string(&path).expect("text");
+            let ScriptVoice { tip_control: tip, joints, .. } = script_voice(&cps).expect("a shipped post loads");
+            assert_eq!(tip, cps.contains("block([\"G43.4\""), "{name}");
+            // #9876: the same two write the joints of the solver.
+            assert_eq!(joints, tip, "{name}");
+            if tip {
+                declared.push(name);
+            }
+        }
+        declared.sort();
+        assert_eq!(declared, ["doosan-dnm", "fanuc"]);
     }
 
     #[test]

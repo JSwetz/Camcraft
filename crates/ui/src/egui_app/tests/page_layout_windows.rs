@@ -272,8 +272,7 @@ fn layout_window_gcode() {
     assert_window_layout(&h, "G-code - program", &["trace", "G00 G90 G54 X12.5 Y-40. S8000 M3", "M30"]);
 }
 
-/// #2339: the Panel setups window - the save row, the saved list, the
-/// auto-load choice and the reset, top to bottom, inside the window.
+/// #9758: the small dialog that asks for the name of a panel setup.
 #[test]
 fn layout_window_panel_setups() {
     let _g = snapshot_guard();
@@ -282,14 +281,8 @@ fn layout_window_panel_setups() {
     h.run_steps(3);
     assert_window_layout(
         &h,
-        "Panel setups",
-        &[
-            "Save the open panels as they stand, or put a saved setup back.",
-            "Saved setups",
-            "No saved setups yet.",
-            "Open with the panels as they were at the last close",
-            "Reset to default",
-        ],
+        "Save current setup",
+        &["Save the open panels with their sides, sizes and tab order, under a name.", "Name"],
     );
 }
 
@@ -328,6 +321,7 @@ fn layout_window_display_menu() {
         "Look at a face",
         "Look at a work plane",
         crate::egui_app::display_menu::MEASURE,
+        crate::egui_app::display_menu::GROUP_SHOW,
         "Grid",
         "Origin axes",
         crate::egui_app::display_menu::GROUP_PROJECTION,

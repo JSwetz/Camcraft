@@ -26,7 +26,7 @@ fn tilted_retract_above_clearance_names_the_local_hop_height() {
     harness.run();
     assert!(harness.query_by_label("(= 21.000 along tool axis)").is_some());
     assert!(harness.query_by_label("(= 22.500 along tool axis)").is_some());
-    assert!(harness.query_by_label("above clearance - the hop travels at 21.000 (min of the two)").is_some(),
+    assert!(harness.query_by_label("above clearance - the hop travels at 21.000 along tool axis (min of the two)").is_some(),
         "the note must use the same folded local clearance as its row");
 }
 
@@ -42,7 +42,7 @@ fn retract_note_follows_an_unapplied_tilt_edit() {
     harness.run();
     assert!(harness.query_by_label("(= 33.000 along tool axis)").is_some());
     assert!(harness.query_by_label("(= 34.000 along tool axis)").is_some());
-    assert!(harness.query_by_label("above clearance - the hop travels at 33.000 (min of the two)").is_some(),
+    assert!(harness.query_by_label("above clearance - the hop travels at 33.000 along tool axis (min of the two)").is_some(),
         "the note must read the draft frame rather than the saved A=-90 frame");
 }
 
@@ -62,7 +62,7 @@ fn tilted_corner_note_uses_the_same_local_frame_as_its_top_row() {
     let mut harness = heights_tab(state);
     harness.run();
     assert!(harness.query_by_label("(= 11.000 along tool axis)").is_some());
-    assert!(harness.query_by_label("the virtual cone tip stands at 8.000 - derived: (tip offset + width) x tan(angle) below the top plane").is_some(),
+    assert!(harness.query_by_label("the virtual cone tip stands at 8.000 along tool axis - derived: (tip offset + width) x tan(angle) below the top plane").is_some(),
         "the tip is radius plus width below the local top, not below setup Z");
 }
 

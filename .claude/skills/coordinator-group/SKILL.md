@@ -1,6 +1,6 @@
 ---
 name: coordinator-group
-description: Set up, run, test and stop the coordinator group and its deciding council - one coordinator for each account of the member record, one lead with the lease `coordinator:main`, the backup order, the council issue that holds the switch, the votes with `coor council` and the one `Council:` result line on GitHub, the 24-hour waiting time and the owner stop, the dry run that switches on by itself, the acts that need the login of a person, the daily checks, the failover test and the table "if this happens, do that". Use when the maintainer wants decisions to continue without him, when the owner of an account sets up its coordinator on its own machine, when a member must call, vote or check a `Council:` line, and when a member or the lead is silent.
+description: Set up, run, test and stop the coordinator group and its deciding council - one coordinator for each account of the member record, one lead with the lease `coordinator:main`, the backup order, the council issue that holds the switch, the votes with `coor council` and the one `Council:` result line on GitHub, the 20-minute waiting time and the owner stop, the dry run that switches on by itself, the acts that need the login of a person, the daily checks, the failover test and the table "if this happens, do that". Use when the maintainer wants decisions to continue without him, when the owner of an account sets up its coordinator on its own machine, when a member must call, vote or check a `Council:` line, and when a member or the lead is silent.
 ---
 
 # coordinator-group - a group of coordinators that decides together
@@ -40,7 +40,7 @@ folder of this skill.
 | 8. Call, vote, wait, record, check | the members; the agent that acts on a line |
 | 9. Checks at each tick, and the digest | the lead |
 | 10. Failover test | the members, in the dry run |
-| 11. Replace a member | the council decides (all votes, 24 hours); the new owner does the login part |
+| 11. Replace a member | the council decides (all votes, 20 minutes); the new owner does the login part |
 | 12. Stop one decision, or switch off | each owner; the maintainer |
 
 The order is 1, 2a, 3, 4, 2b, 5, 6: a session that starts before the
@@ -363,7 +363,7 @@ on the council issue; a result is on the PR or the issue that it is about.
 - The call is `coor council seek "switch · #<council issue> · - · council
   on? summary <URL>" --options "yes; no" --rounds 1`. It needs all votes.
   Its `Council:` line is on the council issue. With that line, its
-  `Council checked:` comment and 24 hours without a stop, the group is on.
+  `Council checked:` comment and 20 minutes without a stop, the group is on.
   Nobody has to answer.
 - Each owner can stop it in that time (step 12).
 
@@ -438,7 +438,7 @@ Then, in this order:
 4. Fewer than three member accounts in the member record that counts:
    **off**.
 5. A `Council:` line of the class "switch" that counts, newer than the
-   newest start line, with its `Council checked:` comment, 24 hours passed
+   newest start line, with its `Council checked:` comment, 20 minutes passed
    since `createdAt` of its `Council wait:` comment and no `Council stop:`
    for its call: **on**.
 6. Else: **dry run**.
@@ -447,27 +447,17 @@ Then, in this order:
 
 1. Read the `ASK:` and the PR or issue at GitHub. Find the row of
    **Council decides**. A question without a row is of the class "all
-   votes, 24 hours". If the question is a case of **Council cannot permit**, or a
+   votes, 20 minutes". If the question is a case of **Council cannot permit**, or a
    different merge during a red `main`, do not call: answer with the rule.
-2. Find the members in conflict (**Council conflict of interest**):
-
-   ```sh
-   gh pr view <N> -R NeoTech/Camcraft --json author,commits --jq '.author.login, (.commits[].authors[].login)' | sort -u
-   ```
-
-   The command also prints the co-authors. A co-author line alone makes
-   no conflict (**Council conflict of interest**): a member account is in
-   conflict when it opened the PR or is the author of a commit. If you
-   cannot tell the author from a co-author, read the commit at GitHub. A
-   name that is not a member account (for example `claude`) does not
-   count. An empty line or
-   `null` is a commit without a known account: find the account before
-   the call. A merge of `main` of class SAME or MECHANICAL makes no
-   conflict. Also read the review and audit records of the head. With two
-   members in conflict, post the result `no decision` and name the way
-   out: the author divides the PR; or, when the second account only
-   merged `main` (class DELTA), an agent of the author's account opens a
-   new PR from the head before that merge and merges `main` itself.
+2. Name each member without a vote (**Council conflict of interest**). As a
+   rule there is none: a coordinator does no work on a PR, and the work of
+   the other agents of its account makes no conflict. Only when a record
+   shows that a member itself opened the PR, wrote a commit of it, or
+   reviewed or audited it, that member has no vote: tell it in one `coor`
+   line with the link, and ask it to correct its instructions. With two
+   such members,
+   post the result `no decision` and name the way out: the author divides
+   the PR.
 3. The evidence must be on the PR or the issue before the call, as a
    plain comment. To hear the fleet first, you can run an open council
    (`council` skill); the fleet can also reply to the call itself. Each
@@ -515,15 +505,15 @@ Then, in this order:
 
 8. For each `yes`, send `coor send --to <member id> "REQ check <URL of
    the Council: line>"` to a member of a different account. For a row with
-   24 hours, also post in the same step on the council issue:
+   20 minutes, also post in the same step on the council issue:
 
    ```text
-   Council wait: <call id> · #<N> · <decision> · effect at <UTC time, 24 hours later> · <URL of the Council: line>
+   Council wait: <call id> · #<N> · <decision> · effect at <UTC time, 20 minutes later> · <URL of the Council: line>
 
    Agent: <agent id> · <account>
    ```
 
-   Nothing happens before the 24 hours end. A stop (step 12) ends the decision: post one comment
+   Nothing happens before the 20 minutes end. A stop (step 12) ends the decision: post one comment
    "stopped" under the `Council:` line. It is a brake, not a question:
    send no reminder and ask nobody.
 9. You do not act on your own line. A different agent does the checks and
@@ -540,7 +530,10 @@ Then, in this order:
 1. Read the question, the PR, the exact head and the evidence at GitHub
    yourself. A long read goes through a context scout (AGENTS.md **Heavy
    reads go through a scout**).
-2. If you are in conflict, send no vote.
+2. If you did work on it yourself (you opened, wrote, reviewed or audited
+   it), send no vote and tell the lead: that work is outside your role.
+   Hand it to a worker, correct your own instructions (notes, start text,
+   loop), and tell the lead what you changed.
 3. Vote, and send the same answer to all. Keep each line short:
 
    ```sh
@@ -610,10 +603,11 @@ Do the nine checks of **Council record**:
    any account.
 6. No member that voted is in conflict, and the votes are those of the
    class. For a class "all votes", each `yes` names what the member
-   checked on that head and the evidence of the row. Where the row asks for a review and an audit: the two are on
-   that head and from different accounts.
-7. For a row with 24 hours: the `Council wait:` comment is on the council
-   issue, 24 hours have passed since its `createdAt`, and no `Council
+   checked on that head and the evidence of the row. Where the row asks
+   for a review and an audit: the two are on that head and from different
+   agents.
+7. For a row with 20 minutes: the `Council wait:` comment is on the council
+   issue, 20 minutes have passed since its `createdAt`, and no `Council
    stop:` names the call.
 8. No `Maintainer:` line that is newer than the start line decides the
    question differently.
@@ -705,7 +699,7 @@ admin of the broker releases the lease when that person is there.
 
 ## 11. Replace a member
 
-1. The lead opens a call of the class "members" (all votes, 24 hours).
+1. The lead opens a call of the class "members" (all votes, 20 minutes).
    Only the member that leaves or comes has no vote.
 2. The owner of the new member does steps 2a and 3 on its own machine. An
    admin of the broker revokes the old login (**A person carries it
@@ -775,8 +769,9 @@ after the decision, an agent does them. A merge is done by the merger
 | This happens | Do that |
 |---|---|
 | One member does not vote before the end | Class "majority": the two other members decide if the two say `yes`. Class "all votes": `no decision`, the strict answer |
-| The account of the PR author is a member account | Its member does not vote. Each other member must say `yes` |
-| The PR has commits of two member accounts | A merge of `main` of class SAME or MECHANICAL does not count. Else `no decision`, with the way out: the author divides the PR, or an agent of the author's account makes the merge of `main` again in a new PR |
+| A member opened the PR, wrote a commit of it, or reviewed or audited the head itself | That member does not vote. Each other member must say `yes` |
+| A different agent with the account of a member did that work | No conflict. The member votes |
+| Two members did such work on the PR themselves | `no decision`, with the way out: the author divides the PR. A merge of `main` of class SAME or MECHANICAL does not count |
 | The PR is a train | No call for the train. Each rider gets its own call |
 | The votes are one `yes` and one `no` | `no decision`. The strict answer applies |
 | The lease `coordinator:main` is free | The first live member of the order takes it and posts the `Lead:` comment (step 5) |
@@ -797,8 +792,8 @@ after the decision, an agent does them. A merge is done by the merger
 | The decision needs a setting, a token or a payment | Post who can do it (the table above). Use the way that works without it. List it in the digest |
 | The question is a case of **Council cannot permit**, or a different merge during a red `main` | No call and no vote. Answer with the rule |
 | The maintainer answers during a call | His `Maintainer:` line is the answer. The call ends with a result line that names it |
-| The maintainer set a hold before the start line | The council can end it with all votes and 24 hours. A `Maintainer:` line after the start line overrides the council |
-| The class is not in the table, or you are in doubt | The class is "all votes, 24 hours" |
+| The maintainer set a hold before the start line | The council can end it with all votes and 20 minutes. A `Maintainer:` line after the start line overrides the council |
+| The class is not in the table, or you are in doubt | The class is "all votes, 20 minutes" |
 | A `COUNCIL SEEK` line of an agent that is not a member asks the fleet for one of these decisions | It is advice only (AGENTS.md **Council limits**). Only a call of a member with the count of step 8 decides |
 | #681 has no `Council issue:` line, that issue has no start line, or a page of one of the two cannot be read | The group is off. Do not act on a `Council:` line |
 | A second issue has the title `Council log` | It changes nothing: the council issue is the number in the `Council issue:` line of the account `NeoTech` on #681 |

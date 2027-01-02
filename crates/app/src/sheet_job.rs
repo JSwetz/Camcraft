@@ -157,6 +157,25 @@ pub fn stated_allowance(stated: Option<f64>) -> Result<f64, String> {
     stated.ok_or_else(|| ALLOWANCE_UNSTATED.to_owned())
 }
 
+/// #8281: the stock box cell the zero of `job` is on (X and Y from the
+/// XY corner, front = low Y; Z from the Z zero), so the origin follows a
+/// later change of the sheet's stock like any origin placed on a point.
+#[must_use]
+pub fn zero_cell(job: &SheetJob) -> [u8; 3] {
+    let (x, y) = match job.xy_zero {
+        SheetCorner::FrontLeft => (0, 0),
+        SheetCorner::FrontRight => (2, 0),
+        SheetCorner::BackLeft => (0, 2),
+        SheetCorner::BackRight => (2, 2),
+        SheetCorner::Centre => (1, 1),
+    };
+    let z = match job.z_zero {
+        SheetZero::Top => 2,
+        SheetZero::Spoilboard => 0,
+    };
+    [x, y, z]
+}
+
 /// The stock placement and the WCS origin of `job`, for a sheet whose
 /// XY centre is at `(cx, cy)` and whose bottom face is at `z0`. The box
 /// stock is centred in XY on its location and rises from it in Z.

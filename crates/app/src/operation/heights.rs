@@ -97,7 +97,7 @@ pub fn missing_source(
         HeightReference::TopOfStock | HeightReference::BottomOfStock => {
             crate::setup_stock::effective_stock_aabb(world, setup)
                 .is_none()
-                .then_some("no stock yet - set it up in Setup > Stock")
+                .then_some("no stock yet - set it up in the Stock row of the setup (Browser)")
         }
         HeightReference::TopOfModel | HeightReference::BottomOfModel => {
             // #1862: a virtual model reference is a model with no solid,

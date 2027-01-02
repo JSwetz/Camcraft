@@ -132,6 +132,61 @@ pub(super) fn newly_judged(params: &OpParams) -> bool {
     params.kind().info().section == Section::MultiAxis || matches!(params, OpParams::Drill { cross, .. } if !cross.is_empty())
 }
 
+/// The height of the first X/Y traverse that the post writes for a path
+/// that starts at `start`, both in the path's frame.
+///
+/// #9585: a Drill's path starts at the higher of its clearance and its R
+/// plane. Where the R plane is the higher one, the section opens with the
+/// cycle: a post then goes to the clearance as the user set it (LinuxCNC
+/// before the first X/Y, Fanuc in the `G43` block). So a Drill is read at
+/// its clearance, for each post (`docs/decisions/9585-*.md`).
+///
+/// The #2965 kinds (the cross drill is one) open at a pose of their own,
+/// which can stand under the clearance: the post goes to the higher one.
+pub(super) fn posted_height(params: &OpParams, start: f64, clearance: f64) -> f64 {
+    if !clearance.is_finite() || !start.is_finite() {
+        start
+    } else if newly_judged(params) {
+        start.max(clearance)
+    } else if matches!(params, OpParams::Drill { .. }) {
+        start.min(clearance)
+    } else {
+        start
+    }
+}
+
+/// `path` for the laws of the stock (#10187): its first rapid from the height
+/// that the post comes from ([`verify::posted_start`]), or `None` where the
+/// path states that way itself. `clearance` is in the path's frame.
+///
+/// The post goes to the higher of the clearance and the start, so a Retract
+/// under the clearance is the end of a rapid down, also where the path only
+/// stands there. The operations are those whose post opens in that order
+/// ([`answers`]). The rotary kinds are not among them: their stock turns, and
+/// the column laws do not read them. A turning tool comes from the side.
+pub(super) fn as_posted(path: &Toolpath, params: &OpParams, mill: bool, clearance: f64) -> Option<Toolpath> {
+    column_read(params, mill).then(|| verify::posted_start(path, clearance)).flatten()
+}
+
+/// Whether [`as_posted`] is for this operation.
+fn column_read(params: &OpParams, mill: bool) -> bool {
+    use verify::Mode;
+    answers(params, mill) && !matches!(params.kind().info().mode, Mode::Rotary | Mode::Radial | Mode::Revolve)
+}
+
+/// Whether the path of this operation can open under its clearance height, so
+/// that [`as_posted`] changes what the laws read: the stamp of #10187. A Multi-Axis
+/// Contour with a Retract does, and a cross drill, which stands beside the
+/// work at the height of its hole. The other kinds open at their clearance.
+pub(super) fn opens_low(params: &OpParams) -> bool {
+    let low = match params {
+        OpParams::MultiAxisContour { retract_z, .. } => retract_z.is_some(),
+        OpParams::Drill { cross, .. } => !cross.is_empty(),
+        _ => false,
+    };
+    low && column_read(params, true)
+}
+
 /// The rotary kinds' law (#2965): the path's first point and its tool
 /// axis, carried to the world when the path is in a tilted frame, read
 /// against the work swept about its axis.
@@ -187,16 +242,13 @@ pub(super) fn judge(path: &Toolpath, params: &OpParams, mill: bool, frame: Optio
     // tilts, the post writes machine heights, so only the swept law.
     // An unstated machine, or a mixed one, answers to both.
     let swept = over.turned.as_ref().filter(|_| !tilting(false)).and_then(|t| judge_turned(path, frame, over.clearance, t));
-    // The #2965 kinds' start, lifted to the height the post traverses
-    // at. A rotary or multi-axis path opens at its own pose (a radial
-    // clearance about the axis), which can stand under the plane.
-    let lifted;
-    let path = match path.moves.first() {
-        Some(m) if newly_judged(params) && over.clearance.is_finite() && m.from.z < over.clearance => {
-            let mut m = *m;
-            m.from.z = over.clearance;
-            lifted = Toolpath::new(vec![m]);
-            &lifted
+    // The start, moved to the height the post traverses at.
+    let moved;
+    let path = match path.moves.first().map(|m| (*m, posted_height(params, m.from.z, over.clearance))) {
+        Some((mut m, height)) if height != m.from.z && height.is_finite() => {
+            m.from.z = height;
+            moved = Toolpath::new(vec![m]);
+            &moved
         }
         _ => path,
     };
@@ -255,12 +307,13 @@ pub(super) fn in_user_frame(w: Warning, f: &TiltedFrame) -> Warning {
         Warning::FirstTraverseUnderTable { at, height_mm, limit_mm } => {
             Warning::FirstTraverseUnderTable { at, height_mm: height_mm + f.origin.z, limit_mm: limit_mm + f.origin.z }
         }
-        Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, .. } => Warning::FirstTraverseLow {
+        Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, lathe, .. } => Warning::FirstTraverseLow {
             at,
             height_mm: height_mm + f.origin.z,
             top_mm: top_mm + f.origin.z,
             fixture,
             tilted: !f.is_upright(),
+            lathe,
         },
         other => other,
     }

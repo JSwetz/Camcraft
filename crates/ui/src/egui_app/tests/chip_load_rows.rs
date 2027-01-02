@@ -88,3 +88,20 @@ fn the_chip_row_costs_no_judgement_on_a_still_frame_and_shows_on_a_stale_row() {
     assert_eq!(word(&st), Word::Stale);
     assert!(collect(&st).iter().any(|r| r.cause.contains("Chip load x1.50")), "the stale row names the pair too");
 }
+
+/// A finding that main gained after the branch point: a milling tool in a
+/// drill chuck. It counts as a warning of the operation (Review, never a hold),
+/// and its sentence stands in the Issues row.
+#[test]
+fn a_milling_tool_in_a_drill_chuck_has_its_sentence_and_does_not_hold_the_post() {
+    use camcraft_app::commands::SetToolBody;
+    let mut st = state_with(WorkMaterial::Aluminium6061);
+    st.history.execute(&st.world, SetToolBody::library(&st.world, "EM-0400-2FL", "BT40 Keyless drill chuck 1-13 mm", None, Some(40.0)).expect("pick the chuck"));
+    st.history.execute(&st.world, GenerateOperation::new(&st.world, "Face1").expect("regenerate"));
+    st.doc_version += 1;
+    assert_eq!(word(&st), Word::Review);
+    let e = model::find_by_name(&st.world, "Face1").expect("op");
+    assert_eq!(camcraft_app::operation::post_hold(&st.world, &e).blocking, 0, "it warns; it never blocks");
+    let rows = collect(&st);
+    assert!(rows.iter().any(|r| r.cause.contains(camcraft_app::tool_body::drill_chuck::SIDE_LOAD)), "{:?}", rows.iter().map(|r| &r.cause).collect::<Vec<_>>());
+}

@@ -24,7 +24,7 @@ fn laptop() -> H {
 
 /// Each painted text of the last frame: its rect, its clip rect and
 /// whether egui elided it.
-fn texts(h: &H) -> Vec<(String, egui::Rect, egui::Rect, bool)> {
+pub(super) fn texts(h: &H) -> Vec<(String, egui::Rect, egui::Rect, bool)> {
     fn walk(
         shape: &egui::Shape,
         clip: egui::Rect,
@@ -96,7 +96,7 @@ fn layout_page_operation_pocket_at_1366() {
         all.iter().any(|(t, ..)| t.contains("has no position inside the pocket")),
         "the fixture shows the pocket-fit note"
     );
-    for anchor in ["SELECTION", "BOUNDARY"] {
+    for anchor in ["Click selects:", "BOUNDARY"] {
         assert_whole(&h, anchor, "2D Pocket page at 1366x768");
     }
 }
@@ -117,7 +117,7 @@ fn layout_page_feeds_suggestion_at_1366() {
     let steel = Some(camcraft_app::tools::WorkMaterial::MildSteel);
     h.state_mut().state.pending.push_back(crate::state::CommandKind::SetWorkMaterial(steel));
     h.run_steps(3);
-    h.get_by_label("Tool and cutting data").click();
+    h.get_by_label("Tool group").click();
     // A wrapped read-out grows its row on the next frame.
     h.run_steps(4);
     let all = texts(&h);

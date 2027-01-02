@@ -88,10 +88,14 @@ fn a_judged_sheet_is_not_called_uncut() {
     // The sheet is in the frame of Setup2: while Setup1 plays, its raw block is drawn (#8304).
     assert!(says(&h, CARD) && says(&h, LINE), "Setup1 plays: the block is uncut");
     let st = &mut h.state_mut().state;
+    // #9589: the notice of a refused eye follows the drawn block too.
+    crate::egui_app::sheet_stand::say_sheet_stands(st, "no storage");
+    assert!(crate::egui_app::sheet_stand::shown(st), "the raw block of Setup1 is on the view");
     let end = crate::egui_app::shell::cached_script(st).total;
     st.sim = Some(Sim { t: end, playing: false, speed: 1.0 });
     h.run_steps(2);
     assert!(!says(&h, CARD) && !says(&h, LINE), "the sheet is the stock after the program");
+    assert!(!crate::egui_app::sheet_stand::shown(&h.state().state), "and the notice does not call it uncut");
 }
 
 /// The same document with Setup1 only.
@@ -123,7 +127,8 @@ fn a_program_of_one_setup_does_not_say_it() {
 fn a_setup_on_its_own_stock_is_not_said_to_use_a_carried_one() {
     let h = playing(two_setups());
     assert!(says(&h, CARD) && says(&h, LINE), "the block is uncut");
-    assert!(!says(&h, "leaves behind"), "Setup2 starts from its own stock");
+    // The Stock group offers "What Setup1 leaves behind"; no line says that it is used.
+    assert!(!says(&h, "use what Setup1 leaves behind"), "Setup2 starts from its own stock");
 }
 
 /// The setup page alone, as the Properties pane draws it.

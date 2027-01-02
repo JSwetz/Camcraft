@@ -294,6 +294,7 @@ pub fn carried_fixture_verdicts(world: &World) -> CarriedVerdicts {
 pub fn carried_fixture_verdicts_with(world: &World, mut work: ScanWork) -> CarriedVerdicts {
     let mut problems = Vec::new();
     let mut mesh_judged = Vec::new();
+    let program = crate::held_stock::Program::new(world);
     let mut seen: Vec<Option<String>> = Vec::new();
     for (name, e) in crate::setup::operation_order(world) {
         let Some(op) = model::operation_of(world, &e) else {
@@ -312,14 +313,17 @@ pub fn carried_fixture_verdicts_with(world: &World, mut work: ScanWork) -> Carri
             .and_then(|t| model::tool_of(world, &t))
             .map_or(0.0, |t| t.diameter * 0.5);
         // A refused carry is refused by every op's own generation.
-        let Ok(Some((origin, body))) =
-            crate::rest::entered_body(world, &name, setup.as_deref(), tool_r)
-        else {
+        let Some(stock) = super::stock::Stock::of(&program, &name, setup.as_deref(), tool_r) else {
             continue;
         };
         let to = setup.as_deref().unwrap_or_default();
         for (fname, fe) in fixtures {
-            let judge = fixture_judge(world, &fname, &fe, &body, &mut work);
+            let judge = |body: &Body| fixture_judge(world, &fname, &fe, body, &mut work);
+            let (judge, body, origin) = match stock.read(&fname, judge, |j| matches!(j.read, HoldRead::Clear)) {
+                Some(Ok(said)) => said,
+                Some(Err(line)) => { problems.push(line); continue }
+                None => continue,
+            };
             if work.spent() {
                 problems.push(format!(
                     "setup '{to}': fixture '{fname}' {FIXTURE_HOLD_NOT_JUDGED} setup '{origin}': the hold check spent its \
@@ -332,27 +336,17 @@ pub fn carried_fixture_verdicts_with(world: &World, mut work: ScanWork) -> Carri
             } else {
                 match judge.read {
                     HoldRead::Depth(d) => {
-                        // #8432: when the box was judged for a fidelity reason, the
-                        // refusal says what was judged and what brings the mesh in.
-                        // #8467's review: the advice follows the recorded cause
-                        // (#4670, #6546), the error shows three decimals, and a
-                        // stock without history names its own reason.
-                        let why = match crate::model_fidelity::chord_of(world, &fe) {
-                            Some(c) if crate::model_fidelity::is_unknown(c) => {
-                                String::from("; the box was judged: nobody knows how exact its mesh is - re-import the model to verify it")
-                            }
-                            Some(c) if c > MESH_JUDGE_MAX_CHORD => {
-                                format!("; the box was judged: its mesh error of {c:.3} mm is past the {MESH_JUDGE_MAX_CHORD} mm the real faces are judged with - {}", crate::model_fidelity::advice_with_tolerance(crate::model_fidelity::cause_of(world, &fe), crate::model_fidelity::file_tolerance_of(world, &fe)))
-                            }
-                            Some(_) if !body.has_continuous_history() => {
-                                String::from("; the box was judged: the carried stock has no continuous history, so the real faces are not read against it - a side wall between the column lines would not be seen; the recorded error keeps the box, and a stock with history judges the real faces")
-                            }
-                            _ if !judge.mesh_judged => String::from("; the box was judged: the mesh did not run to its end - it is not a closed mesh, it has no facets, or its visit budget ran out - so the real faces are not read against it; re-import the model as a closed mesh, or simplify the fixture mesh"),
-                            _ => String::new(),
+                        let why = super::words::judged_by_the_box(world, &fe, body, judge.mesh_judged);
+                        // #10010: the way out of a hold that only the block of the chain has.
+                        // It is a text, so it gets a small part of the work: with no answer the way is named too.
+                        let clear = |b: &Body| {
+                            let mut work = ScanWork::new(SCAN_WORK_BUDGET / 50);
+                            matches!(fixture_judge(world, &fname, &fe, b, &mut work).read, HoldRead::Clear) || work.spent()
                         };
+                        let way = stock.way_out(body, clear);
                         problems.push(format!(
                             "setup '{to}': fixture '{fname}' {FIXTURE_IN_CARRIED} setup '{origin}' ({d:.2} mm deep) - \
-                             the part that setup leaves cannot be held as modelled; move the fixture or re-check the hold{why}"
+                             the part that setup leaves cannot be held as modelled; move the fixture or re-check the hold{why}{way}"
                         ));
                     }
                     HoldRead::OpenStock => problems.push(format!(
@@ -389,6 +383,15 @@ pub fn carried_fixture_verdicts_with(world: &World, mut work: ScanWork) -> Carri
         }
     }
     CarriedVerdicts { problems, mesh_judged }
+}
+
+/// Was the stock that comes into `setup` read, and is it clear of `fixture`, by the judge of this gate?
+pub(crate) fn clear_of_the_real_stock(world: &World, setup: &str, fixture: &str) -> bool {
+    let Some(e) = model::find_by_name(world, fixture) else { return false };
+    super::stock::is_clear(world, setup, |body| {
+        let mut work = ScanWork::new(SCAN_WORK_BUDGET);
+        matches!(fixture_judge(world, fixture, &e, body, &mut work).read, HoldRead::Clear) && !work.spent()
+    })
 }
 
 #[cfg(test)]

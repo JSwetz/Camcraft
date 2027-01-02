@@ -172,7 +172,7 @@ pub(super) fn major_rims_in_gen(
 /// is cut to (the solid law's own [`thread_bores`] reading),
 /// the entry, and the deepest the cutter goes - a blind hole's floor, or
 /// a through hole's exit less its run-out (#1557: the stated
-/// break-through, else one pitch). Empty for every other op.
+/// break-through, else the kernel default, #9142). Empty for every other op.
 #[must_use]
 pub fn insert_bores(tool: &crate::tools::Tool, params: &OpParams) -> Vec<camcraft_sim::stock_sim::InsertBore> {
     let OpParams::Thread { holes, pitch, external: false, insert: Some(insert), passes, break_through, .. } = params else {
@@ -194,7 +194,7 @@ pub fn insert_bores(tool: &crate::tools::Tool, params: &OpParams) -> Vec<camcraf
             nominal: insert.nominal_radius(),
             major: h.radius + depth,
             top: h.entry_z,
-            floor: if h.through { h.floor_z - break_through.unwrap_or(p) } else { h.floor_z },
+            floor: if h.through { h.floor_z - break_through.unwrap_or_else(|| crate::machining2d::thread_exit_run(p, passes.starts)) } else { h.floor_z },
         })
         .collect()
 }
@@ -202,6 +202,121 @@ pub fn insert_bores(tool: &crate::tools::Tool, params: &OpParams) -> Vec<camcraf
 #[cfg(test)]
 #[path = "thread_walls_tests.rs"]
 mod wall_tests;
+
+fn clip_move_below_floor(m: &crate::cl::Move, floor_z: f64) -> crate::cl::Move {
+    if m.arc.is_some() || (m.from.z <= floor_z && m.to.z <= floor_z) {
+        return *m;
+    }
+    let dz = m.to.z - m.from.z;
+    if dz.abs() <= f64::EPSILON {
+        return *m;
+    }
+    let t = ((floor_z - m.from.z) / dz).clamp(0.0, 1.0);
+    let cross = Point3::new(m.from.x + t * (m.to.x - m.from.x), m.from.y + t * (m.to.y - m.from.y), floor_z);
+    let mut clipped = *m;
+    if m.from.z > floor_z {
+        clipped.from = cross;
+    } else {
+        clipped.to = cross;
+    }
+    clipped
+}
+
+/// What a cut under the floor of `h` can meet: the facets that go down to the
+/// floor and the bores, both within `reach` of its axis in plan. One time for
+/// each hole, so a plate of many holes costs each finding its own hole only.
+fn below_floor(h: &Hole, reach: f64, facets: &[Triangle], bores: &[crate::verify::ThreadBore]) -> (Vec<Triangle>, Vec<crate::verify::ThreadBore>) {
+    let beside = |c: f64, a: f64, b: f64, d: f64| a.min(b).min(d) <= c + reach && a.max(b).max(d) >= c - reach;
+    let below = facets
+        .iter()
+        .copied()
+        .filter(|t| {
+            t.a.z.min(t.b.z).min(t.c.z) <= h.floor_z + 1e-6 && beside(h.xy.x, t.a.x, t.b.x, t.c.x) && beside(h.xy.y, t.a.y, t.b.y, t.c.y)
+        })
+        .collect();
+    let near = bores.iter().copied().filter(|b| (b.xy.x - h.xy.x).hypot(b.xy.y - h.xy.y) <= reach + b.major).collect();
+    (below, near)
+}
+
+fn gouges_below_floor(
+    m: &crate::cl::Move,
+    h: &Hole,
+    (below, bores): &(Vec<Triangle>, Vec<crate::verify::ThreadBore>),
+    cutter: &crate::verify::Cutter,
+    law: crate::verify::SolidLaw,
+    walls: &[crate::verify::HoleAxis],
+) -> bool {
+    let clipped = clip_move_below_floor(m, h.floor_z);
+    let max_h = h.floor_z - clipped.from.z.min(clipped.to.z);
+    if !(max_h.is_finite() && max_h > 1e-6) {
+        return false;
+    }
+    if below.is_empty() {
+        return false;
+    }
+    let trimmed = crate::verify::Cutter {
+        flute_len: cutter.flute_len.min(max_h),
+        shank_len: (max_h - cutter.flute_len).clamp(0.0, cutter.shank_len),
+        holder_len: (max_h - cutter.flute_len - cutter.shank_len).clamp(0.0, cutter.holder_len),
+        body: None,
+        neck: None,
+        ..*cutter
+    };
+    let single = crate::cl::Toolpath { moves: vec![clipped], ..crate::cl::Toolpath::default() };
+    !crate::verify::solid_hits_threaded(&single, below, &trimmed, &law, walls, bores).is_empty()
+}
+
+/// #10101, #10167: an internal through-hole Thread whose solid-law gouge
+/// actually cuts below that move's nearest through hole's floor (when Bottom
+/// is not stated) cuts into a second feature below the exit. Rewrite
+/// `Warning::Gouge` into `Warning::ThreadBreakThroughGouge` only when the
+/// portion below `floor_z` gouges, so hitting an upper plate above `entry_z`
+/// keeps `Warning::Gouge`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn note_thread_break_through_gouges(
+    params: &crate::operation::OpParams,
+    bottom_stated: bool,
+    path: &crate::cl::Toolpath,
+    facets: &[Triangle],
+    cutter: &crate::verify::Cutter,
+    law: crate::verify::SolidLaw,
+    bores: &[crate::verify::ThreadBore],
+    warns: &mut [crate::verify::Warning],
+) {
+    use crate::verify::Warning;
+    let crate::operation::OpParams::Thread { external: false, holes, .. } = params else { return };
+    if bottom_stated || !holes.iter().any(|h| h.through) {
+        return;
+    }
+    let seg_d2 = |c: Point2, a: Point2, b: Point2| -> f64 {
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let dd = dx * dx + dy * dy;
+        let t = if dd > f64::EPSILON { (((c.x - a.x) * dx + (c.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+        (a.x + t * dx - c.x).powi(2) + (a.y + t * dy - c.y).powi(2)
+    };
+    let walls: Vec<crate::verify::HoleAxis> = holes
+        .iter()
+        .map(|h| crate::verify::HoleAxis::declared(h.xy.x, h.xy.y, h.radius, h.floor_z))
+        .collect();
+    let steel = cutter.radius.max(cutter.shank_radius).max(cutter.holder_radius);
+    let mut found = std::collections::HashMap::new();
+    for w in warns {
+        if let Warning::Gouge { at } = *w
+            && let Some(m) = path.moves.get(at)
+            && let Some((i, h, d2)) = holes
+                .iter()
+                .enumerate()
+                .map(|(i, h)| (i, h, seg_d2(h.xy, Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y))))
+                .min_by(|(_, _, da), (_, _, db)| da.total_cmp(db))
+            && h.through
+            && d2 <= (h.radius + 5.0).powi(2)
+            && m.from.z.min(m.to.z) < h.floor_z - 1e-6
+            && gouges_below_floor(m, h, found.entry(i).or_insert_with(|| below_floor(h, h.radius + 5.0 + steel, facets, bores)), cutter, law, &walls)
+        {
+            *w = Warning::ThreadBreakThroughGouge { at };
+        }
+    }
+}
 
 #[cfg(test)]
 #[path = "thread_walls_pick_tests.rs"]

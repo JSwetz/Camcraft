@@ -52,6 +52,58 @@ fn the_first_level_needs_no_earlier_cut() {
     assert!(!cut(&[], (0.0, 0.0), (5.0, 0.0), 28.5), "the second level with nothing cut above");
 }
 
+/// #9043: stock carried over Top Z makes Top Z the first level, so the level
+/// one stepdown lower is the second one, and its way needs the proof.
+#[test]
+fn under_carried_stock_the_first_level_is_top_z() {
+    let (a, e) = (Point2::new(0.0, 0.0), Point2::new(5.0, 0.0));
+    for carried in [1.0, 5.0] {
+        let mut p = params();
+        p.links.approach.stock_top = Some(p.top_z + carried);
+        p.links.approach.material_top = Some(p.top_z + carried);
+        assert_eq!(p.levels().expect("levels").first(), Some(&36.5));
+        assert!(way_cut(&p, &[], a, e, 36.5), "{carried} mm: the first level");
+        assert!(!way_cut(&p, &[], a, e, 32.5), "{carried} mm: the second level with nothing cut above");
+        let ring = [feed((-10.0, 0.0), (20.0, 0.0), 36.5)];
+        assert!(way_cut(&p, &ring, a, e, 32.5), "{carried} mm: the first level cut the way");
+    }
+    // Stock that the levels do not read leaves the first level where it was.
+    let mut p = params();
+    p.links.approach.material_top = Some(41.5);
+    assert_eq!(p.levels().expect("levels").first(), Some(&32.5));
+    assert!(way_cut(&p, &[], a, e, 32.5));
+}
+
+/// Raw stock that is at most one stepdown over the feed needs no earlier cut,
+/// on each level (PR #9064): each value that states the stock counts.
+#[test]
+fn raw_stock_of_one_stepdown_needs_no_earlier_cut() {
+    let (a, e) = (Point2::new(0.0, 0.0), Point2::new(5.0, 0.0));
+    for (stock, material) in [(0.5, 0.5), (0.5, 0.0), (0.2, 0.5)] {
+        let mut p = params();
+        p.links.approach.stock_top = Some(p.top_z + stock);
+        p.links.approach.material_top = Some(p.top_z + material);
+        assert!(way_cut(&p, &[], a, e, 33.0), "{stock}, {material}: 4 mm of stock at Z 33");
+        assert!(!way_cut(&p, &[], a, e, 32.9), "{stock}, {material}: 4.1 mm of stock at Z 32.9");
+    }
+}
+
+/// The path's first level is never under the level that the law lets pass.
+#[test]
+fn the_first_level_agrees_with_the_cut_levels() {
+    for stock_top in [None, Some(36.5), Some(36.5 + 1e-10), Some(36.6), Some(41.5)] {
+        for equal_steps in [false, true] {
+            for bottom_z in [20.5, 26.0, 35.0] {
+                let mut p = ContourParams { bottom_z, ..params() };
+                p.links.approach.stock_top = stock_top;
+                p.links.approach.equal_steps = equal_steps;
+                let first = p.levels().expect("levels")[0];
+                assert!(first >= p.first_cut_z() - EPS, "{stock_top:?}, equal {equal_steps}, {bottom_z}: {first}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_way_on_the_line_of_a_longer_cut_is_cut() {
     let ring = [feed((-10.0, 0.0), (20.0, 0.0), 32.5)];

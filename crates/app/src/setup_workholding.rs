@@ -28,7 +28,7 @@
 use flecs_ecs::prelude::World;
 
 use crate::model;
-use crate::post::dialect::{self, WorkVoice};
+use crate::post::dialect::{self, ScriptVoice, WorkVoice};
 use crate::post::Css;
 use crate::setup;
 
@@ -134,16 +134,16 @@ fn work_speed(world: &World, declared: Option<&str>, voice: WorkVoice, e: &flecs
     }
 }
 
-/// The dialect of the post a declared setup context runs (its own, else
-/// the document's): a script that cannot be read or loaded is
-/// `Undeclared` - the stricter reading; the post itself refuses it.
+/// What the post that a declared setup context runs (its own, else the
+/// document's) declares: a script that cannot be read or loaded takes the
+/// stricter reading; the post itself refuses it.
 #[must_use]
-pub fn mounted_voice(world: &World, declared: Option<&str>) -> WorkVoice {
+pub fn mounted_voice(world: &World, declared: Option<&str>) -> ScriptVoice {
     let post = crate::setup_mount::post_of(world, declared);
     crate::posting::script_of(&post)
         .ok()
-        .and_then(|(_, cps)| dialect::work_voice(&cps).ok())
-        .unwrap_or(WorkVoice::Undeclared)
+        .and_then(|(_, cps)| dialect::script_voice(&cps).ok())
+        .unwrap_or(ScriptVoice::UNREADABLE)
 }
 
 /// `rpm` and `limit` as the refusal prints them: whole rpm, or one
@@ -169,13 +169,14 @@ fn c_rate(world: &World, declared: Option<&str>) -> Option<f64> {
 /// live tool's own rpm). Empty when no setup states a limit.
 #[must_use]
 pub fn program_problems(world: &World) -> Vec<String> {
-    program_problems_by(world, &mounted_voices(world))
+    let voices = mounted_voices(world);
+    program_problems_by(world, &|declared| voices(declared).work)
 }
 
 /// [`mounted_voice`] for every declared setup context, loading each
 /// distinct post script once (a script load runs the JS engine).
-pub fn mounted_voices(world: &World) -> impl Fn(Option<&str>) -> WorkVoice + '_ {
-    let seen = std::cell::RefCell::new(Vec::<(crate::schema::PostRef, WorkVoice)>::new());
+pub fn mounted_voices(world: &World) -> impl Fn(Option<&str>) -> ScriptVoice + '_ {
+    let seen = std::cell::RefCell::new(Vec::<(crate::schema::PostRef, ScriptVoice)>::new());
     move |declared| {
         let post = crate::setup_mount::post_of(world, declared);
         if let Some((_, v)) = seen.borrow().iter().find(|(p, _)| *p == post) {

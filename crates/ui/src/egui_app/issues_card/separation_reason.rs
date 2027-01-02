@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 
 use camcraft_app::posting::agie::{SeparationInputs, separation_gap_of, separation_inputs};
 
-use super::rows::{Fix, IssueRow, Level};
+use super::rows::{Fix, IssueRow, Level, Say};
 use crate::state::State;
 
 /// The gap of the current inputs: one slot, replaced when they change.
@@ -65,6 +65,7 @@ pub(crate) fn gap(state: &State) -> Option<Arc<IssueRow>> {
             cause: g.cause,
             fix: Fix::SetSeparation(g.setup),
             op: None,
+            say: Say::stops(),
         })
     });
     *slot = Some((inputs, g.clone()));

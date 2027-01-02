@@ -7,7 +7,7 @@
 //! are in the Properties leaf and stack top to bottom in the given order.
 //! #6191: a page may scroll; its actions pass `fit_rule::assert_page_reachable`.
 //! The pages that also have a detailed layout test keep it:
-//! - Stock: `stock_size::the_stock_page_is_laid_out_in_groups_like_the_wcs_page`
+//! - Stock: `stock_size::the_stock_page_shows_the_room_around_the_model_and_the_block`
 //! - setup Machine / Tool list / Settings / Fixtures: `machine_page`,
 //!   `tool_list_page`, `setup_settings_page`, `fixture_rows`
 //! - tool editor window: `structural::tool_editor_structure`,
@@ -91,7 +91,7 @@ pub(super) fn assert_page_layout(h: &H, page: &str, anchors: &[&str]) {
 pub(super) fn assert_shell_layout(h: &H) {
     let texts = painted(h);
     let tab_y = at(&texts, "Browser").y;
-    for t in ["Setup", "Tools", "Face", "Drill", "3D Pocket", "Probe", panes::GENERATE_NAME, "Simulate", "Post"] {
+    for t in ["Setup", "Face", "Drill", "3D Pocket", "Probe", panes::GENERATE_NAME, "Simulate", "Post"] {
         assert!(h.get_by_role_and_label(egui::accesskit::Role::Button, t).rect().top() < tab_y, "shell: ribbon {t:?} above the dock tabs");
     }
     // #5229 (revD): the view has no tab title; its room starts right of
@@ -104,7 +104,7 @@ pub(super) fn assert_shell_layout(h: &H) {
     let in_browser = |q: egui::Pos2| q.y > b.y && q.x < v.x;
     // #7697: no "Project tools" row - the Browser lists no tool; the tool
     // library window does.
-    for row in ["Setups", "SETUP", "Stock", "Fixtures", "MODELS", "Block"] {
+    for row in ["Setup", "MODELS", "Block"] {
         at_where(&texts, row, in_browser);
     }
     assert!(
@@ -175,9 +175,12 @@ fn layout_shell_light() {
 fn layout_page_stock() {
     let _g = snapshot_guard();
     let mut h = page(UiTarget::Stock);
-    assert_page_layout(&h, "Stock", &["Shape", "Size", "Material", "Position and rotation", "Stock axis", "Fit to models", "Profiles", "Add text…", "Quick op", "Add quick op"]);
-    // #8276: "Apply" sits in the footer beside Close.
-    assert_page_reachable(&mut h, "Stock", &["Fit to models", "Apply", "Close", "Add text…", "Add quick op"]);
+    assert_page_layout(
+        &h,
+        "Stock",
+        &["Size", "Add sides", "Add top", "Add bottom", "Material", "Position and rotation", "Profiles", "Add text…", "Quick op", "Add quick op"],
+    );
+    assert_page_reachable(&mut h, "Stock", &["Position and rotation", "Delete stock", "Add text…", "Add quick op"]);
 }
 
 #[test]
@@ -190,18 +193,19 @@ fn layout_page_wcs() {
     for label in ["Pick origin", "Pick X axis", "Pick Y axis", "Pick Z axis", "Clear"] {
         assert!(h.query_by_label(label).is_some(), "WCS feature table has {label}");
     }
-    assert_page_layout(&h, "WCS", &["Turn X+", "Turn X-", "Level", "Bottom", "Pick markers in viewport", "NW", "SW", "Work offset", "Probe work offset"]);
-    // #870: the one "Set origin" sits in the footer; it and the grid stay reachable.
-    assert_page_reachable(&mut h, "WCS", &["Set origin", "Pick origin", "SW", "Probe work offset"]);
+    assert_page_layout(&h, "WCS", &["Work offset", "Probe work offset", "Bottom", "Pick markers in viewport", "NW", "SW", "Turn X+", "Turn X-", "Level"]);
+    assert_page_reachable(&mut h, "WCS", &["X origin", "Pick origin", "SW", "Probe work offset"]);
 }
 
 #[test]
 fn layout_page_model() {
     let _g = snapshot_guard();
     let mut h = page(UiTarget::Model("Block".into()));
-    // #1992: Set under its label. #6191: at 720 (was 724), the body scrolls to Apply.
-    assert_page_layout(&h, "Model", &["Model: Block", "STEP facet budget (next import)", "Set", "Turn X+", "Turn Y-", "Apply"]);
-    assert_page_reachable(&mut h, "Model", &["Set", "Apply"]);
+    assert_page_layout(&h, "Model", &["Model: Block", "Size", "Turn X+", "Turn Y-", "Turn Z+", "Apply", "Import detail", "Mesh repair"]);
+    assert_page_reachable(&mut h, "Model", &["Apply", "Mesh repair"]);
+    h.get_by_label("Import detail").click();
+    h.run_steps(3);
+    assert_page_reachable(&mut h, "Model", &["Set"]);
 }
 
 #[test]
@@ -271,7 +275,7 @@ fn layout_page_operation() {
     assert_page_layout(
         &h,
         "Operation",
-        &["Operation: Contour1", "Tool and cutting data", "Geometry", "Heights", "Passes", "Lead in / Lead out", "Accuracy and output", "Generate"],
+        &["Operation: Contour1", "Tool group", "Geometry", "Heights", "Passes", "Entry and exit", "Accuracy and output", "Generate"],
     );
     assert_page_reachable(&mut h, "Operation", &["Generate"]);
 }
@@ -318,9 +322,8 @@ fn layout_window_debug_info() {
     assert!(leaf.contains_rect(copy), "Debug info panel: Copy {copy:?} leaves its leaf {leaf:?}");
 }
 
-/// The Setup fixtures page with one selected model: its Mark button sits
-/// below the add buttons. #6191: the same left edge and width (pixel pins)
-/// left; Mark and the adds stay reachable at 1280 x 720.
+/// The Workholding group with one selected model: the menu of its button offers
+/// Mark under the adds.
 #[test]
 fn layout_page_setup_fixtures_mark() {
     let _g = snapshot_guard();
@@ -331,11 +334,11 @@ fn layout_page_setup_fixtures_mark() {
         st.drain_actions();
     }
     h.run_steps(2);
-    let mark = h.get_by_label("Mark Block as fixture").rect();
-    let plate = h.get_by_label("Add fixture plate…").rect();
-    let import = h.get_by_label("Import fixture…").rect();
-    assert!(mark.top() > plate.bottom() && plate.top() > import.top(), "Mark under the adds: {mark:?} vs {plate:?} vs {import:?}");
-    assert_page_reachable(&mut h, "Setup fixtures", &["Import fixture…", "Add fixture plate…", "Mark Block as fixture"]);
+    assert_page_reachable(&mut h, "Setup fixtures", &["Add workholding"]);
+    h.get_by_label("Add workholding").click();
+    h.run_steps(3);
+    let (mark, plate) = (h.get_by_label("Mark Block as fixture").rect(), h.get_by_label("Add fixture plate…").rect());
+    assert!(mark.top() > plate.bottom(), "Mark under the adds: {mark:?} vs {plate:?}");
 }
 
 /// The G-code viewer window: inside the screen, a line wider than the

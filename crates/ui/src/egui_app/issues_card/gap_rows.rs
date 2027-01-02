@@ -11,15 +11,15 @@
 use std::sync::{Arc, Mutex};
 
 use camcraft_app::commands::ConfirmFixtureGap;
-use camcraft_app::fixture_stack::{self, Gap};
+use camcraft_app::fixture_stack::{self, Gap, Unjudged};
 
 use super::checks::{CheckRow, Verdict};
-use super::rows::{Fix, IssueRow, Level};
+use super::rows::{Fix, IssueRow, Level, Say};
 use crate::state::{ErrorScope, State};
 
-type Found = Arc<Vec<Gap>>;
+type Found = Arc<(Vec<Gap>, Vec<Unjudged>)>;
 
-/// The one slot: the document, its revision, and its open gaps.
+/// The one slot: the document, its revision, and its open gaps and unjudged setups.
 #[derive(Default)]
 pub(crate) struct GapRows {
     slot: Mutex<Option<(u64, u64, Found)>>,
@@ -29,7 +29,9 @@ fn found(state: &State) -> Found {
     let key = (state.history.identity(), state.doc_version);
     let read = || {
         let _span = crate::frame_cost::span("issues_gap_rows");
-        Arc::new(fixture_stack::gaps(&state.world).into_iter().filter(|g| !g.confirmed).collect::<Vec<_>>())
+        let gaps = fixture_stack::gaps(&state.world).into_iter().filter(|g| !g.confirmed).collect::<Vec<_>>();
+        let unjudged = fixture_stack::unjudged(&state.world);
+        Arc::new((gaps, unjudged))
     };
     match state.checks_cache.gaps.slot.lock() {
         Ok(mut slot) => match slot.as_ref() {
@@ -45,8 +47,22 @@ fn found(state: &State) -> Found {
 }
 
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
-    let row = |g: &Gap| IssueRow { level: Level::Failed, cause: format!("{}.", g.text()), fix: Fix::ConfirmGap(g.fixture.clone()), op: None };
-    found(state).iter().map(row).collect()
+    let f = found(state);
+    let gaps = f.0.iter().map(|g| IssueRow {
+        level: Level::Failed,
+        cause: format!("{}.", g.text()),
+        fix: Fix::ConfirmGap(g.fixture.clone()),
+        op: None,
+        say: Say::stops(),
+    });
+    let unjudged = f.1.iter().map(|u| IssueRow {
+        level: Level::Failed,
+        cause: format!("{}.", u.text()),
+        fix: Fix::ShowStockSource(u.setup.clone()),
+        op: None,
+        say: Say::stops(),
+    });
+    gaps.chain(unjudged).collect()
 }
 
 /// The Fixture row: a pass read the lower fixture in the wrong place.
@@ -54,10 +70,14 @@ pub(crate) fn judged(state: &State, row: CheckRow) -> CheckRow {
     if row.verdict != Verdict::Passed && row.verdict != Verdict::Partial {
         return row;
     }
-    match found(state).first() {
-        Some(g) => CheckRow { verdict: Verdict::Failed, cause: format!("{}.", g.text()), ..row },
-        None => row,
+    let f = found(state);
+    if let Some(g) = f.0.first() {
+        return CheckRow { verdict: Verdict::Failed, cause: format!("{}.", g.text()), ..row };
     }
+    if let Some(u) = f.1.first() {
+        return CheckRow { verdict: Verdict::Failed, cause: format!("{}.", u.text()), ..row };
+    }
+    row
 }
 
 impl State {

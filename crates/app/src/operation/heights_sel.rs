@@ -55,7 +55,7 @@ pub fn selection_z_range(
     let span = match src {
         SrcRef::Stock => crate::setup_stock::effective_stock_aabb(world, setup)
             .map(|b| (b.min.z, b.max.z))
-            .ok_or("no stock yet - set it up in Setup > Stock")?,
+            .ok_or("no stock yet - set it up in the Stock row of the setup (Browser)")?,
         SrcRef::Entity(name) => {
             let e = model::find_by_name(world, name)
                 .ok_or("the operation's source entity is gone")?;

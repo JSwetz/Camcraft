@@ -276,3 +276,83 @@ fn the_ladders_refusals_pass_straight_through() {
     let e = multiaxis_rough(&f, &region, &p_bad, &control(0.0, 0.0, Some(60.0)), None);
     assert!(e.is_err(), "the stamp swallowed the ladder's refusal");
 }
+
+#[test]
+fn keep_down_arc_keeps_rapid_margin() {
+    use camcraft_motion::approach::Approach;
+    use camcraft_motion::geo2d::{Loop, Point2, Region};
+    use camcraft_motion::links::{Link, Links};
+
+    let mut tris = box_facets([-7.2, -5.2, 0.0], [7.2, 5.2, 4.0]);
+    tris.extend(box_facets([5.6, -5.2, 4.0], [7.2, 5.2, 8.0]));
+    tris.extend(box_facets([-7.2, -5.2, 4.0], [-5.8, 5.2, 6.6]));
+    let fp = Region::new(vec![Loop::new(vec![
+        Point2::new(-7.2, -5.2),
+        Point2::new(7.2, -5.2),
+        Point2::new(7.2, 5.2),
+        Point2::new(-7.2, 5.2),
+    ]).unwrap()]).unwrap();
+    let mut links = Links::ROUGH3D;
+    links.level = Link::KeepDown;
+    links.transition = Some(Entry3D::Arc);
+    links.approach = Approach { helix_pitch: 0.4, plunge_height: 2.0, ..Approach::DEFAULT };
+    let p = Pocket3DParams {
+        pass_start: Default::default(),
+        tool_diameter: 6.35,
+        stepover: 0.6,
+        stock_to_leave: 0.15,
+        clearance_z: 22.0,
+        top_z: 12.0,
+        bottom_z: 4.0,
+        stepdown: 0.7,
+        feed: 360.0,
+        plunge_feed: 120.0,
+        climb: true,
+        strategy: PocketStrategy::OffsetRings,
+        retract_z: Some(17.0),
+        entry: Entry3D::Helix,
+        helix_radius: 1.27,
+        optimal_load: 0.15,
+        links,
+    };
+    let rough = multiaxis_rough(&tris, &fp, &p, &control(0.0, 0.0, Some(60.0)), None).expect("multiaxis rough generates");
+    let mut lowest_cut_z = p.top_z;
+    for m in &rough.moves {
+        if m.kind == MoveKind::Rapid && m.to.z < m.from.z - 1e-6 {
+            let min_rapid = (lowest_cut_z + p.links.approach.plunge_height).min(p.retract_z.unwrap_or(p.clearance_z));
+            assert!(
+                m.to.z >= min_rapid - 1e-6,
+                "multiaxis_rough keep-down rapid to {:.3} below margin {:.3} over floor {:.3}",
+                m.to.z,
+                min_rapid,
+                lowest_cut_z
+            );
+        } else if m.kind == MoveKind::Feed {
+            lowest_cut_z = lowest_cut_z.min(m.to.z);
+        }
+    }
+}
+
+/// #9382: the rapid to a Ramp level transition stops at the plunge height
+/// over the floor of the level above, as in the 3D Pocket that it leans.
+#[test]
+fn a_ramp_transition_keeps_the_plunge_height_over_the_level_above() {
+    let f = slab_with_boss();
+    let mut pp = Pocket3DParams { stepdown: 2.5, ..params() };
+    (pp.links.transition, pp.links.ramp_angle) = (Some(Entry3D::Ramp), 5.0);
+    let rough = multiaxis_rough(&f, &silhouette(&f), &pp, &control(0.0, 0.0, Some(60.0)), None).unwrap();
+    let r = pp.tool_diameter * 0.5;
+    let (mut held, mut at, mut floor, mut low) = ([0.0, 0.0, 1.0], f64::INFINITY, f64::INFINITY, 0);
+    for m in sans_swings(&rough) {
+        held = m.axis.unwrap_or(held);
+        let z = m.to.z + r * held[2] - r; // the upright tip under the same ball
+        if m.kind != MoveKind::Rapid {
+            floor = floor.min(z);
+        } else if z < at - 1e-9 && floor.is_finite() && z < pp.clearance_z - 1e-9 {
+            assert!(z >= floor + pp.links.approach.plunge_height - 1e-6, "a rapid stops at Z {z:.3} over the floor {floor:.3}");
+            low += 1;
+        }
+        at = z;
+    }
+    assert!(low >= 3, "one rapid down for each lower level: {low}");
+}

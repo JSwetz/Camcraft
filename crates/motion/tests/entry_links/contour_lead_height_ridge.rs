@@ -4,7 +4,7 @@
 //! Provenance: our own axial engagement check on a height grid; no vendor
 //! material consulted.
 //!
-//! Gate map: covers camcraft_motion::machining2d (contour, contour_avoid_emit, contour_step, contour_entry_arc, contour_wall_ramp, lead_ext).
+//! Gate map: covers camcraft_motion::machining2d (contour, contour_avoid_emit, contour_avoid_piece, contour_step, contour_entry_arc, contour_wall_ramp, lead_ext).
 
 use camcraft_motion::approach::Approach;
 use camcraft_motion::cl::{MoveKind, Toolpath};
@@ -60,14 +60,12 @@ fn params(entry: Entry3D, transition: Option<Entry3D>, level: Link, lead: Lead, 
     }
 }
 
-/// An island far enough inside the part that it never clips the ring: the
-/// path goes through the "Do not touch" emitter with the same moves.
-fn island() -> AvoidSpec {
-    let v = |i: usize| Point3::new([10.0, 20.0][i & 1], [10.0, 20.0][(i >> 1) & 1], [20.0, 42.0][(i >> 2) & 1]);
+fn avoid_box(label: &str, xs: [f64; 2], ys: [f64; 2], zs: [f64; 2]) -> AvoidSpec {
+    let v = |i: usize| Point3::new(xs[i & 1], ys[(i >> 1) & 1], zs[(i >> 2) & 1]);
     let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
     let tris = [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)].concat();
     AvoidSpec {
-        items: vec![AvoidItem { label: "island".into(), tris, edges: vec![] }],
+        items: vec![AvoidItem { label: label.into(), tris, edges: vec![] }],
         cutter: Cutter::flat(&ToolGeom {
             radius: 3.0,
             nose_radius: 0.0,
@@ -79,6 +77,12 @@ fn island() -> AvoidSpec {
         }),
         clearance: 1.0,
     }
+}
+
+/// An island far enough inside the part that it never clips the ring: the
+/// path goes through the "Do not touch" emitter with the same moves.
+fn island() -> AvoidSpec {
+    avoid_box("island", [10.0, 20.0], [10.0, 20.0], [20.0, 42.0])
 }
 
 /// The deepest bite of the feeds and of the rapids (mm, with the move's
@@ -194,4 +198,40 @@ fn a_level_above_a_tabbed_level_keeps_its_lead_height() {
     assert_safe("tabbed", &t);
     assert!(!stands_down(&t), "{:?}", t.notes);
     assert!(dive_ends(&t).iter().any(|e| (e - 34.5).abs() < 1e-9), "{:?}", dive_ends(&t));
+}
+
+/// #8916: a "Do not touch" item that clips the ring sends its later pieces
+/// through `contour_avoid_piece::push_open_piece`, which reads the standing
+/// stock so no feed cuts more than one stepdown even with a lead-in height
+/// and an Arc transition.
+#[test]
+fn a_clipped_ring_with_an_arc_transition_cuts_at_most_one_stepdown() {
+    let clamp = avoid_box("clamp", [25.0, 35.0], [0.5, 10.0], [20.0, 42.0]);
+    for height in [2.0, 3.5] {
+        for level in [Link::Clearance, Link::KeepDown] {
+            let p = params(Entry3D::Plunge, Some(Entry3D::Arc), level, Lead::Perpendicular { length: 5.0 }, height);
+            let t = contour_avoid(&part(), &p, &clamp).unwrap();
+            let label = format!("clipped {level:?} height {height}");
+            assert_safe(&label, &t);
+            assert!(
+                t.notes.iter().any(|n| n.contains("at a later piece beside 'Do not touch'")),
+                "{label}: expected clipped open-piece path with lead height: {:?}",
+                t.notes
+            );
+        }
+    }
+}
+
+/// #8916: on the bore side (`Side::Inside`), `contour_step::lead_top` keeps
+/// the vertical lead-in height with an Arc transition instead of standing it
+/// down above the next level.
+#[test]
+fn a_bore_side_ring_keeps_its_lead_height_with_an_arc_transition() {
+    let outside = avoid_box("outside", [70.0, 80.0], [10.0, 20.0], [20.0, 42.0]);
+    let mut p = params(Entry3D::Plunge, Some(Entry3D::Arc), Link::Clearance, Lead::Linear { length: 5.0 }, 2.0);
+    p.side = Side::Inside;
+    for (word, t) in [("plain", contour(&part(), &p).unwrap()), ("avoid", contour_avoid(&part(), &p, &outside).unwrap())] {
+        assert_safe(word, &t);
+        assert!(!stands_down(&t), "{word}: bore side stood down lead height: {:?}", t.notes);
+    }
 }

@@ -20,12 +20,12 @@ use super::*;
 
 mod active_setup;
 
-/// The commands of the row on `kind`: the menus of all its groups.
+/// The commands of the row on `kind`: the buttons and the menus of all its groups.
 fn reach(kind: Kind, turns: bool) -> Vec<Cmd> {
     let facts = RowFacts { families: families(kind, turns, &[]), setup: None, setups: 1 };
     let mut plan = panes::left_groups(&facts, &[]);
     plan.push(panes::run_group());
-    plan.into_iter().flat_map(|g| g.menu).collect()
+    plan.into_iter().flat_map(|g| g.menu).chain([Cmd::Setups]).collect()
 }
 
 /// Every command of the ribbon before (`ribbon_plan`: the file, setup,
@@ -47,11 +47,16 @@ fn every_command_of_the_old_ribbon_has_a_place() {
         (Cmd::Frame, Menu::View),
         (Cmd::View, Menu::View),
         (Cmd::Theme, Menu::View),
-        (Cmd::Paths, Menu::Operation),
+        (Cmd::Paths, Menu::View),
     ];
     for (kind, caption, _) in MACHINE_MODES {
         let row = reach(kind, true);
         for c in panes::ribbon_plan(kind, &[]).into_iter().flat_map(|g| g.cells) {
+            // Stock and Work zero are rows of the Browser, Tools is in the Library menu (#7698, #9761).
+            if matches!(c, Cmd::Stock | Cmd::Origin | Cmd::Tools) {
+                assert!(!row.contains(&c), "{caption}: {c:?} left the row");
+                continue;
+            }
             match moved.iter().find(|(m, _)| *m == c) {
                 Some((_, menu)) => {
                     assert!(!row.contains(&c), "{caption}: {c:?} left the row");
@@ -139,10 +144,9 @@ fn the_row_does_not_follow_the_selection() {
     h.get_by_label("Browser: Contour1").click();
     h.run_steps(3);
     assert_eq!(cells(&h), before, "an operation is selected");
-    h.get_by_role_and_label(Role::Button, "Setup").click();
+    h.state_mut().state.show_in("", UiTarget::SetupNode(String::new(), crate::state::SetupPage::Settings));
     h.run_steps(3);
-    assert_eq!(cells(&h), before, "the setups are selected");
-    assert!(matches!(h.state().state.ui_target, UiTarget::Setups), "this document names no setup");
+    assert_eq!(cells(&h), before, "the setup is selected");
 }
 
 /// Face, then Drill, then Pocket: one click each, no tab between them.
@@ -163,9 +167,9 @@ fn one_click_makes_each_common_kind() {
 }
 
 /// With two setups the Setup group says which one is active and its machine
-/// kind, and its menu activates the other one (flow v2 4.2, V6).
+/// kind (flow v2 4.2, V6); a pick of another setup in the Browser makes it the active one.
 #[test]
-fn the_setup_group_names_the_active_setup_and_its_menu_changes_it() {
+fn the_setup_group_names_the_active_setup_and_a_pick_changes_it() {
     let mut h = shell_harness();
     for _ in 0..2 {
         h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
@@ -178,11 +182,9 @@ fn the_setup_group_names_the_active_setup_and_its_menu_changes_it() {
     let now = active(&h);
     assert!(painted(&h, &format!("{now} \u{b7} Milling")), "the caption names {now}");
     let other = names.iter().find(|n| **n != now).expect("another setup").clone();
-    h.get_by_role_and_label(Role::Button, &panes::group_name("Setup")).click();
-    h.run_steps(2);
-    let row = |h: &Harness<'static, ShellUi>, n: &str| h.get_by_role_and_label(Role::MenuItem, n).accesskit_node().toggled();
-    assert_eq!(row(&h, &now), Some(egui::accesskit::Toggled::True), "the active setup is marked");
-    h.get_by_role_and_label(Role::MenuItem, &other).click();
+    // The way to another setup is its row in the Browser (`Cmd::Activate`, as that click runs it).
+    let at = names.iter().position(|n| *n == other).expect("its place");
+    panes::run_cmd(Cmd::Activate(at), &mut h.state_mut().state);
     h.run_steps(3);
     assert_eq!(active(&h), other);
     assert!(painted(&h, &format!("{other} \u{b7} Milling")), "the caption follows");
@@ -307,10 +309,9 @@ fn ribbon_height_and_button_size_come_from_the_kit_tokens() {
     assert!((panes::BUTTON_MIN_W - kit::BUTTON_MIN_WIDTH).abs() < f32::EPSILON, "the narrowest button is the kit's");
 }
 
-/// A shell with the machine type button on (43c: it is a preference).
+/// A seeded shell at 1366 points.
 fn with_mode_button() -> Harness<'static, ShellUi> {
     let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
-    h.state_mut().state.session_prefs.library.show_machine_type = true;
     h.run();
     h
 }
@@ -319,13 +320,13 @@ fn press_mode(h: &mut Harness<'static, ShellUi>) {
     h.get_by_role_and_label(Role::Button, &format!("{}: Milling", panes::MODE_NAME)).click();
 }
 
-/// D32: off by default the row has no machine type button; on, it stands
-/// left of the Setup group, the row makes room, and its list changes the
-/// machine through the question of #5489.
+/// #9760: the row always has the machine type button. It stands left of
+/// the Setup group, the row makes room, and its list changes the machine
+/// through the question of #5489.
 #[test]
 fn the_machine_type_button_stands_left_of_the_setup_group() {
     let h = shell_on(1366.0, 768.0, Kind::Mill);
-    assert!(h.query_by_role_and_label(Role::Button, &format!("{}: Milling", panes::MODE_NAME)).is_none(), "off by default");
+    assert!(h.query_by_role_and_label(Role::Button, &format!("{}: Milling", panes::MODE_NAME)).is_some(), "a new window shows the button, with no preference");
     let mut h = with_mode_button();
     let button = h.get_by_role_and_label(Role::Button, &format!("{}: Milling", panes::MODE_NAME)).rect();
     let row = drawn(&h);

@@ -109,7 +109,9 @@ pub(crate) fn details(ctx: &egui::Context, state: &mut State) {
             if let Some(cause) = refusal.summary.as_ref().and_then(|summary| summary.cause.as_deref()) {
                 // The kit's window cuts a plain label: every line wraps.
                 ui.add(egui::Label::new(cause).wrap());
-                ui.add(egui::Label::new(RichText::new(summary::FLUTE_FIX).strong()).wrap());
+                if let Some(out) = refusal.summary.as_ref().and_then(|summary| summary.ways_out.as_deref()) {
+                    ui.add(egui::Label::new(RichText::new(out).strong()).wrap());
+                }
                 ui.separator();
             }
             ScrollArea::vertical().max_height(REASON_MAX_HEIGHT).show(ui, |ui| {

@@ -27,15 +27,13 @@ fn the_ui_reads_the_same_post_hold_as_mcp_and_the_post_dialog_never_says_ready()
         assert!(hold.holds() && hold.blocking > 0, "the seed's shank hits hold the post: {hold:?}");
         assert_eq!((os.word, os.warnings, os.refusing), (Word::PostRefused, hold.warnings, hold.blocking), "{os:?}");
         assert_eq!(status_word(status_of(&st.world, &e), &hold), "unsafe");
-        assert_eq!(op_status_label(st, &e, false, true), "Post refused", "a pass does not lift a refusal");
-        assert_eq!(op_status_label(st, &e, false, false), "Post refused");
+        assert_eq!(op_status_label(st, &e), "Refused", "a pass does not lift a refusal");
     }
     // A clean path with review notes alone: the post refuses it too.
     generate_shallow(&mut h);
     {
         let (st, e) = (&h.state().state, contour(&h));
-        assert_eq!(op_status_label(st, &e, false, true), "Ready", "the clean path is ready after a pass");
-        assert_eq!(op_status_label(st, &e, false, false), "Generated", "#7037: never Ready before a pass");
+        assert_eq!(op_status_label(st, &e), "Up to date", "#7037: the word claims no check");
         let mut meta = model::operation_meta_of(&st.world, &e);
         meta.needs_review = vec!["a test review note".into()];
         e.entity_view(&st.world).set(meta);
@@ -47,8 +45,13 @@ fn the_ui_reads_the_same_post_hold_as_mcp_and_the_post_dialog_never_says_ready()
     assert_eq!(os.word, Word::PostRefused, "{os:?}");
     assert_eq!(os.refusal_line().as_deref(), Some("it needs review before posting"));
     assert_eq!(status_word(status_of(&st.world, &e), &hold), "needs_review");
-    assert_eq!(op_status_label(st, &e, false, true), "Post refused");
-    assert_eq!(op_status_label(st, &e, true, true), "Suppressed");
+    assert_eq!(op_status_label(st, &e), "Refused");
+    let mut op = model::operation_of(&st.world, &e).expect("the seed's op");
+    op.suppressed = true;
+    e.entity_view(&st.world).set(op);
+    let os = OperationState::of(&st.world, &e);
+    assert_eq!((os.word, os.path), (Word::Suppressed, Word::UpToDate), "out of the program, nothing holds it: {os:?}");
+    assert_eq!(op_status_label(st, &e), "Suppressed");
 }
 
 /// The suppressed arm of `PostHold::holds`: an operation out of the program
@@ -113,18 +116,17 @@ fn the_post_hold_cache_keeps_no_entry_of_a_deleted_operation() {
 }
 
 /// The Operations tab reads the shared operation state: a current path on a
-/// machine that cannot run its kind reads "Blocked" there, as on the
+/// machine that cannot run its kind reads "Refused" there, as on the
 /// Browser and the operation page, never "Ready".
 #[test]
-fn the_post_dialog_says_blocked_for_a_current_path_on_a_machine_that_cannot_run_it() {
+fn the_post_dialog_says_refused_for_a_current_path_on_a_machine_that_cannot_run_it() {
     use camcraft_app::commands::LoadMachine;
     use camcraft_app::machine::Machine;
     let mut h = seeded();
     generate_shallow(&mut h);
     {
         let (st, e) = (&h.state().state, contour(&h));
-        assert_eq!(op_status_label(st, &e, false, true), "Ready", "the clean path is ready on the seed's mill");
-        assert_eq!(op_status_label(st, &e, false, false), "Generated", "#7037: never Ready before a pass");
+        assert_eq!(op_status_label(st, &e), "Up to date", "the clean path on the seed's mill");
     }
     {
         let st = &mut h.state_mut().state;
@@ -136,8 +138,7 @@ fn the_post_dialog_says_blocked_for_a_current_path_on_a_machine_that_cannot_run_
     h.run_steps(2);
     let (st, e) = (&h.state().state, contour(&h));
     assert_eq!(OperationState::read(st, &e).word, Word::Blocked);
-    assert_eq!(op_status_label(st, &e, false, true), "Blocked", "a pass does not lift a block");
-    assert_eq!(op_status_label(st, &e, false, false), "Blocked");
+    assert_eq!(op_status_label(st, &e), "Refused", "a pass does not lift a block");
 }
 
 /// A current path that skipped edge stretches reads "Incomplete" in the Operations tab (#5942),
@@ -155,8 +156,7 @@ fn the_post_dialog_says_incomplete_for_a_path_that_skipped_stretches() {
     h.run_steps(2);
     let (st, e) = (&h.state().state, contour(&h));
     assert_eq!(OperationState::read(st, &e).word, Word::Incomplete);
-    assert_eq!(op_status_label(st, &e, false, true), "Incomplete", "a pass does not make it complete");
-    assert_eq!(op_status_label(st, &e, false, false), "Incomplete");
+    assert_eq!(op_status_label(st, &e), "Incomplete", "a pass does not make it complete");
 }
 
 /// #7072 with the owner rule of #6176: the operation page names only the

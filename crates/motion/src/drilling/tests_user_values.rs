@@ -4,7 +4,7 @@
 
 use super::tests::{circle, circle_cw, drill_tool, ring_walls};
 use super::*;
-use crate::cl::{MoveKind, Toolpath};
+use crate::cl::{Cycle, CycleKind, Move, MoveKind, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
@@ -197,5 +197,51 @@ fn tiny_entered_peck_without_depth_progress_is_refused() {
             panic!("a tiny entered peck must return a named refusal without a hang");
         }
         std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// #10162 point 1, the axial row: the gouge and the envelope name the
+/// cycle's cut, past an opening rapid of no length (#9651). The chain opens
+/// with the rapid at the anchor at R (`first_move` at it); the cut steps
+/// past it to the plunge, and the rest warning names the plunge. Red with
+/// `first_move`: the mutation names the opening rapid.
+#[test]
+fn the_axial_word_names_the_cut_past_an_opening_rapid() {
+    let mut mesh = ring_walls(&circle(0.0, 0.0, 10.0, 48), -15.0, 15.0);
+    mesh.extend(ring_walls(&circle_cw(0.0, 0.0, 2.0, 48), -15.0, 15.0));
+    let mv = |kind: MoveKind, a: (f64, f64, f64), b: (f64, f64, f64)| Move {
+        rotary: None,
+        kind,
+        from: Point3::new(a.0, a.1, a.2),
+        to: Point3::new(b.0, b.1, b.2),
+        feed: if kind == MoveKind::Rapid { None } else { Some(100.0) },
+        arc: None,
+        axis: None,
+    };
+    let path = Toolpath {
+        moves: vec![
+            mv(MoveKind::Rapid, (0.0, 0.0, 25.0), (0.0, 0.0, 25.0)),
+            mv(MoveKind::Plunge, (0.0, 0.0, 25.0), (0.0, 0.0, 0.0)),
+        ],
+        cycles: vec![Cycle {
+            kind: CycleKind::Drill,
+            xy: Point2::new(0.0, 0.0),
+            r_z: 25.0,
+            bottom_z: 0.0,
+            entry_z: 25.0,
+            peck: 0.0,
+            dwell: 0.0,
+            first_move: 0,
+            deep: None,
+        }],
+        ..Toolpath::default()
+    };
+    let warns = axial_warnings(&mesh, &path, 3.0, 0.01, 1.0);
+    match warns.as_slice() {
+        [Warning::Envelope { at, rest_mm, gouge_mm, .. }] => {
+            assert_eq!(*at, 1, "the word names the cut, the plunge, not the opening rapid, got {warns:?}");
+            assert!((rest_mm - 15.0).abs() < 1e-6 && *gouge_mm == 0.0, "rest 15 mm, got {warns:?}");
+        }
+        _ => panic!("one rest warning at the cut, got warnings {warns:?}"),
     }
 }

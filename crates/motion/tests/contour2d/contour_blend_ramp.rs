@@ -77,15 +77,18 @@ pub(super) fn keep_down(arm: Entry3D) -> Links {
 }
 
 /// The deepest axial engagement of a cutting move on the height map that
-/// the moves before it left, and that move.
-fn deepest_feed(t: &Toolpath) -> (f64, Option<Move>) {
+/// the moves before it left, and that move. The stock stands `carried` mm
+/// over Top Z. With carried stock only a move that goes below Top Z counts:
+/// the level at Top Z takes the carried stock.
+fn deepest_feed(t: &Toolpath, carried: f64) -> (f64, Option<Move>) {
     let n = (2.0 * HALF / CELL) as usize;
     let at = |i: usize| -HALF + (i as f64 + 0.5) * CELL;
     let first = |v: f64| (((v - R + HALF) / CELL).floor().max(0.0)) as usize;
     let end = |v: f64| ((((v + R + HALF) / CELL).ceil()).max(0.0) as usize).min(n);
-    let mut height = vec![TOP; n * n];
+    let mut height = vec![TOP + carried; n * n];
     let mut worst = (0.0, None);
     for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
+        let counts = carried <= 0.0 || m.from.z.min(m.to.z) < TOP - 1e-6;
         let chords = m.chords(0.005);
         let len: f64 = chords.iter().map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum();
         let mut run = 0.0;
@@ -104,7 +107,7 @@ fn deepest_feed(t: &Toolpath) -> (f64, Option<Move>) {
                         if d > R || *h <= z {
                             continue;
                         }
-                        if d <= R - RIM && *h - z > worst.0 {
+                        if counts && d <= R - RIM && *h - z > worst.0 {
                             worst = (*h - z, Some(*m));
                         }
                         *h = z;
@@ -118,7 +121,17 @@ fn deepest_feed(t: &Toolpath) -> (f64, Option<Move>) {
 }
 
 pub(super) fn assert_one_stepdown(t: &Toolpath, case: &str) {
-    let (deep, m) = deepest_feed(t);
+    assert_one_stepdown_under(t, 0.0, case);
+}
+
+/// The depth of [`deepest_feed`] alone, for another stepdown.
+pub(super) fn deepest_under(t: &Toolpath, carried: f64) -> f64 {
+    deepest_feed(t, carried).0
+}
+
+/// [`assert_one_stepdown`] with stock carried `carried` mm over Top Z.
+pub(super) fn assert_one_stepdown_under(t: &Toolpath, carried: f64, case: &str) {
+    let (deep, m) = deepest_feed(t, carried);
     assert!(deep > 1.0, "{case}: the measure must see the cut ({deep:.3})");
     assert!(deep <= STEPDOWN + 1e-6, "{case}: a feed cuts {deep:.3} mm deep: {m:?}, notes {:?}", t.notes);
 }

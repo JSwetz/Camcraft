@@ -12,6 +12,14 @@ pub struct ChainClearance {
     budget: Budget,
 }
 
+/// Where a curve stands to the loop.
+#[derive(PartialEq)]
+enum Place {
+    Inside,
+    Contact,
+    Outside,
+}
+
 impl ChainClearance {
     pub fn new(chain: &ClosedChain) -> Result<Self, ChainError> {
         let pieces = chain
@@ -42,13 +50,27 @@ impl ChainClearance {
         other: &Primitive,
         eps: f64,
     ) -> Result<bool, ChainError> {
+        Ok(self.place(index, other, eps)? != Place::Outside)
+    }
+
+    /// Is the whole curve inside the loop, with no contact?
+    pub fn contains_curve(
+        &mut self,
+        index: usize,
+        other: &Primitive,
+        eps: f64,
+    ) -> Result<bool, ChainError> {
+        Ok(self.place(index, other, eps)? == Place::Inside)
+    }
+
+    fn place(&mut self, index: usize, other: &Primitive, eps: f64) -> Result<Place, ChainError> {
         let q = Piece::from_primitive(index, other)?;
         let (lo, hi) = q.bounds();
         let separate = |a: Point2, b: Point2| {
             hi.x + eps < a.x || b.x + eps < lo.x || hi.y + eps < a.y || b.y + eps < lo.y
         };
         if separate(self.ring.lo, self.ring.hi) {
-            return Ok(false);
+            return Ok(Place::Outside);
         }
         self.budget.spend(self.ring.pieces.len())?;
         let mut contacts = Vec::new();
@@ -57,10 +79,14 @@ impl ChainClearance {
             if !separate(a, b) {
                 intersect::contacts(p, &q, eps, &mut contacts);
                 if !contacts.is_empty() {
-                    return Ok(true);
+                    return Ok(Place::Contact);
                 }
             }
         }
-        Ok(nesting::contains(&self.ring, q.a))
+        Ok(if nesting::contains(&self.ring, q.a) {
+            Place::Inside
+        } else {
+            Place::Outside
+        })
     }
 }

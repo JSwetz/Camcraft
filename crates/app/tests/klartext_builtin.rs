@@ -25,6 +25,8 @@ mod combined_setups;
 mod program_name;
 #[path = "klartext_builtin/split_names.rs"]
 mod split_names;
+#[path = "klartext_builtin/vertical_arc_entry.rs"]
+mod vertical_arc_entry;
 
 const POST: &str = "Heidenhain Klartext";
 const MILL: &str = "Fehlmann Picomax 55 (iTNC 530)";

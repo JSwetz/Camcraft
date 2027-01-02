@@ -9,6 +9,7 @@ mod fixture_mesh;
 mod fixture_mesh_column;
 mod fixture_mesh_convict;
 mod fixture_mesh_posed;
+mod fixture_overlap;
 mod fixture_stack_span;
 mod lathe_chuck;
 mod lathe_chuck_jaws;

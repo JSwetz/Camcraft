@@ -35,6 +35,17 @@ pub(crate) const ORTHOGRAPHIC: &str = "Orthographic view";
 pub(crate) const LOOK_AT_PLANE: &str = "Look at a work plane";
 /// #6941: the flyout row that holds the two projection choices.
 pub(crate) const GROUP_PROJECTION: &str = "Projection";
+/// #9962: the flyout of the toolpaths and the machine (its picture, envelope and operator side).
+pub(crate) const TOOLPATHS: &str = "All toolpaths";
+pub(crate) const GROUP_SHOW: &str = "Show";
+/// The rows of the flyout Show; the flyout names the verb, so the rows do not.
+pub(crate) const ENVELOPE: &str = "Work envelope";
+const NO_ENVELOPE: &str = "Mount a machine on the active setup to show its work envelope.";
+const TOOLPATHS_ID: &str = "show-toolpaths";
+const SHOW_ID: &str = "show";
+const MACHINE_PICTURE_ID: &str = "show-machine";
+const ENVELOPE_ID: &str = "show-envelope";
+const SIDE_ID: &str = "show-operator-side";
 /// #5176: the Measure entry (#6941: its own row, under "Look at").
 pub(crate) const MEASURE: &str = "Measure features";
 
@@ -73,6 +84,12 @@ pub(crate) fn draw(ui: &egui::Ui, state: &mut State, button: egui::Rect, pane: e
     } else if out.close {
         state.display_menu_open = false;
     }
+}
+
+/// The rows of the menu, for the guards that read what the bottom bar draws.
+#[cfg(test)]
+pub(crate) fn rows_for_tests(state: &State, compact: bool) -> Vec<Item> {
+    items(state, compact, &super::viewport_toolbar::items(state))
 }
 
 /// The menu as kit items: the groups in order, Tools first. A choice is a
@@ -117,6 +134,11 @@ fn items(state: &State, compact: bool, nav: &[super::viewport_bar::Nav]) -> Vec<
     );
     rows.push(Item::sep());
     rows.push(Item::heading(GROUP_VIEW));
+    // #9962: the toolpaths, and the machine with its envelope and operator side, are one flyout, as
+    // the display mode and the projection are: one more row, which the menu has room for at
+    // 1366 x 768 (two flat rows and a flyout made it scroll; a flyout of six rows scrolls too). The row stands first of the group: a flyout opens downward from its row and the pill is below, so
+    // a row lower down leaves it room for two rows only.
+    rows.push(Item::submenu(SHOW_ID, GROUP_SHOW, "", show_rows(state)));
     rows.push(switch(SHOW_GRID, SHOW_GRID, state.show_grid, "Show the ground grid below the model. The origin axes do not change it."));
     rows.push(switch(SHOW_AXES, SHOW_AXES, state.show_world_axes, "Show the axes of the world origin. The ground grid stays as it is."));
     // #6941: the projection pair is one flyout, as the display mode is, so
@@ -130,6 +152,24 @@ fn items(state: &State, compact: bool, nav: &[super::viewport_bar::Nav]) -> Vec<
     let now = if persp { "Perspective" } else { "Orthographic" };
     rows.push(Item::submenu(PROJECTION_ID, GROUP_PROJECTION, "", projections).key(now));
     rows
+}
+
+/// #9962: the rows of the flyout Show. A machine row that cannot work now is off, is not checked
+/// (nothing is drawn, so it does not say "on"), and says why on hover; the words are the ones that the Browser's drop-down had.
+fn show_rows(state: &State) -> Vec<Item> {
+    let mounted = crate::work_envelope::machine_mounted(state);
+    let (can_picture, picture_tip) = crate::machine_view::switch(state);
+    let envelope_tip = if mounted { crate::work_envelope::tooltip(state) } else { NO_ENVELOPE.to_owned() };
+    let side_on = mounted && state.show_work_envelope;
+    vec![
+        Item {
+            tip: Some(format!("All toolpaths: {}. Show or hide the path of every operation.", if state.show_all_paths { "on" } else { "off" })),
+            ..switch(TOOLPATHS_ID, TOOLPATHS, state.show_all_paths, "")
+        },
+        switch(MACHINE_PICTURE_ID, crate::machine_view::LABEL, state.show_machine && can_picture, &picture_tip).off_because((!can_picture).then_some(picture_tip.clone())),
+        switch(ENVELOPE_ID, ENVELOPE, state.show_work_envelope && mounted, &envelope_tip).off_because((!mounted).then(|| NO_ENVELOPE.to_owned())),
+        switch(SIDE_ID, crate::operator_side::SWITCH, state.show_operator_side && side_on, crate::operator_side::TIP).off_because((!side_on).then(|| crate::operator_side::TIP_OFF.to_owned())),
+    ]
 }
 
 const MODE_ID: &str = "display-mode";
@@ -214,6 +254,11 @@ fn pick(state: &mut State, id: &str, nav: &[super::viewport_bar::Nav]) -> bool {
             state.persist_view();
         }
         SHOW_AXES => state.show_world_axes = !state.show_world_axes,
+        // The one command of the bar's button and the search (it says why when it cannot).
+        TOOLPATHS_ID => super::viewport_toolbar::press(state, super::viewport_bar::Nav::Paths),
+        MACHINE_PICTURE_ID => state.show_machine = !state.show_machine,
+        ENVELOPE_ID => state.show_work_envelope = !state.show_work_envelope,
+        SIDE_ID => state.show_operator_side = !state.show_operator_side,
         PERSPECTIVE => state.cam.projection = ProjectionMode::Perspective,
         ORTHOGRAPHIC => state.cam.projection = ProjectionMode::Orthographic,
         _ => {}

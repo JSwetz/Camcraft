@@ -30,6 +30,7 @@ fn page(kind: &str, unit: Unit) -> Harness<'static, ShellUi> {
     st.drain_actions();
     crate::actions::target(st, UiTarget::Operation(kind.into()));
     st.op_tab = super::super::op_tabs::SEC_HEIGHTS;
+    st.op_groups.show_only(camcraft_app::operation::KindInfo::ALL[index].ty, st.op_tab); // slice 15: Heights alone
     h.run_steps(3);
     h
 }
@@ -68,10 +69,8 @@ fn hole_break_through_default_controls_and_document_units() {
             } else {
                 derived
             };
-            assert!(
-                h.query_by_label(expected).is_some(),
-                "{kind} default {expected}"
-            );
+            let said = toggle.accesskit_node().description().unwrap_or_default().to_string();
+            assert_eq!(said, expected, "{kind} default");
             assert_eq!(allowance(&h.state().state.op_ui.params), None);
             toggle.click();
             h.run_steps(3);
@@ -98,7 +97,9 @@ fn hole_break_through_default_controls_and_document_units() {
                 None,
                 "{kind} restores kind default"
             );
-            h.state_mut().state.op_tab = super::super::op_tabs::SEC_PASSES;
+            let st = &mut h.state_mut().state;
+            st.op_tab = super::super::op_tabs::SEC_PASSES;
+            st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab); // slice 15: one group open
             h.run_steps(3);
             assert!(
                 h.query_by_label("Break-through").is_none(),
@@ -263,6 +264,7 @@ fn drill_break_through_from_page_disables_a_tap_and_a_flat_drill_on_auto() {
         rack(st, &["TAP-M6"]);
         crate::actions::target(st, UiTarget::Operation("Drill".into()));
         st.op_tab = super::super::op_tabs::SEC_HEIGHTS;
+        st.op_groups.show_only(camcraft_app::operation::OpType::Drill, st.op_tab);
     }
     h.run_steps(3);
     set_holes(&mut h, vec![through_hole()]);

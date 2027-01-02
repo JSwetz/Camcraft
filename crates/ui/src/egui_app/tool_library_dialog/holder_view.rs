@@ -1,111 +1,128 @@
-//! #3897 (U6 of #3663): the read-only holder view of the tool library
-//! window, as the holder picture of the #3663 mock-up: the machine side
-//! (the spindle taper, marked when it is the mounted machine's), the tool
-//! side (the clamp and its clamping range), the shape (gauge length,
-//! largest and nose diameter), the document tools that use the holder
-//! (a click opens the tool in the editor), and the outline to scale with
-//! its dimension lines. Nothing here is editable: a built-in holder is
-//! fixed. #3898 (U7): "Copy as user holder" makes an editable copy.
-//! #4338 (U12): the drawing is `holder_drawing` (shared with the holder
-//! form), with the spindle nose and the shank range.
-//! Provenance: our own view over `holder_library::HolderEntry`; no
-//! HSMWorks material involved.
+//! #3897 (U6 of #3663), flow v2 slice 34b: the detail card of the Holders
+//! page: the machine side (the spindle taper, and whether it is the mounted
+//! machine's), the tool side (the clamp and its clamping range), the shape
+//! (gauge length, largest and nose diameter), the outline to scale with its
+//! dimension lines (`holder_drawing`), and the document tools that use the
+//! holder. A shipped holder is read-only; Duplicate in the footer makes a
+//! copy that can be edited.
+//! Provenance: our own view over `holder_library::HolderEntry` on the
+//! SolidCraft kit's sections and value rows; no HSMWorks material involved.
 
-use crate::egui_app::layout::{button_enabled, checkbox};
-use egui::{RichText, Ui, Vec2};
+use egui::{Ui, Vec2};
+use solidcraft_theme::Tokens;
+use solidcraft_ui_kit::{CheckStatus, Text, check_status_line, checkbox, row, section, text, value_row};
 
 use camcraft_app::holder_library::{Clamp, HolderEntry};
 use camcraft_app::tool_body;
 use camcraft_app::units::{self, Unit};
 
-use super::holders::{self, READ_ONLY};
-use crate::egui_app::layout::prop_row;
+use super::holder_shelf::Picked;
+use super::holders;
+use crate::egui_app::fields::named;
+use crate::egui_app::layout::button;
+use crate::egui_app::library_view;
 use crate::state::State;
 
 #[cfg(test)]
 pub(crate) use super::holder_drawing::builds;
 
-/// The way back to the holder list: since #4334 the frame's header button.
-#[cfg(test)]
-pub(crate) const BACK: &str = super::frame::BACK;
 /// The heading of the tools that use the holder.
 pub(crate) const USED_BY: &str = "Used by";
 /// The drawing's dimension toggle.
 pub(crate) const DIMS: &str = "Dimensions";
-const FACTS_W: f32 = 380.0;
+/// What the card says with no holder picked, and of a shipped one.
+pub(crate) const NOTHING: &str = "Select a holder to see its sizes.";
+pub(crate) const SHIPPED: &str = "Shipped with CamCraft: read-only";
+/// The height of the drawing in the card, and of the check over it.
+const DRAWING_H: f32 = 210.0;
+const HEAD_H: f32 = 32.0;
 
-/// What the user asked for this frame.
-enum Ask {
-    Tool(String),
-    /// #3898: copy the built-in holder as a user holder of the document.
-    Copy(String),
+/// The detail card of the Holders page: the selected holder's facts, the
+/// tools that use it and, for a shipped holder, its outline to scale.
+pub(super) fn card(ui: &mut Ui, state: &mut State, picked: Option<&Picked>) {
+    let mut tool = None;
+    library_view::card::detail(ui, "holders-detail", None, |ui| match picked {
+        None => {
+            text(ui, NOTHING, Text::Note("holders-nothing"));
+        }
+        Some(Picked::Shipped(name)) => tool = shipped(ui, state, name),
+        Some(Picked::Mine(id)) => tool = mine(ui, state, id),
+    });
+    if let Some(name) = tool {
+        crate::egui_app::tool_library_dialog::leave::open_tool(state, &name);
+    }
 }
 
-pub(super) fn draw(ui: &mut Ui, state: &mut State) {
-    let Some(view) = state.tool_library.as_ref().map(|v| v.holders.clone()) else {
-        return;
-    };
-    let rows = holders::rows();
-    let Some(row) = view.open.as_deref().and_then(|n| rows.iter().find(|r| r.name == n)) else {
-        // A name the library does not hold: back to the list.
-        state.open_holder_in_library(None);
-        return;
-    };
-    let e = row.entry;
+/// The shipped holder `name`.
+pub(super) fn entry(name: &str) -> Option<HolderEntry> {
+    holders::rows().iter().find(|r| r.name == name).map(|r| r.entry)
+}
+
+/// "source · taper · unit".
+pub(super) fn about(e: &HolderEntry, u: Unit) -> String {
+    format!("Shipped · {} · {}", e.taper.map_or(holders::STRAIGHT, |t| t.name), u.suffix())
+}
+
+/// The sizes of the shipped holder `name` and the tools that use it. Gives the
+/// tool that the user opened.
+pub(super) fn sizes(ui: &mut Ui, state: &State, name: &str, e: &HolderEntry) -> Option<String> {
+    facts(ui, e, holders::machine_taper(state).as_deref(), state.units());
+    used_by(ui, state, &tool_body::tools_using_holder(&state.world, name))
+}
+
+/// A shipped holder. Gives the tool that the user opened.
+fn shipped(ui: &mut Ui, state: &mut State, name: &str) -> Option<String> {
+    let e = entry(name)?;
     let u = state.units();
-    let machine = holders::machine_taper(state);
-    let users = tool_body::tools_using_holder(&state.world, &row.name);
-    let mut ask = None;
-    let mut hide = view.hide_dims;
-    ui.horizontal(|ui| {
-        // #4334: the way back and the name head the window (the frame).
-        ui.weak(format!("holder · used by {}", count(users.len())));
-        // #3898: only a holder with a taper is a built-in component.
-        let id = format!("{}holder:{}", camcraft_app::component_library::BUILTIN_PREFIX, row.name);
-        if button_enabled(ui, e.taper.is_some(), holders::COPY)
-            .on_hover_text("a user holder in this document, made from this one, that you can edit (one undo step)")
-            .on_disabled_hover_text("a straight-shank chuck states no shank size, so it is not a component")
-            .clicked()
-        {
-            ask = Some(Ask::Copy(id));
-        }
-    });
-    ui.weak(READ_ONLY);
-    ui.separator();
-    // Bounded by the screen: a column as tall as the room left would let
-    // the window grow each frame.
-    let h = ui.available_height().min(ui.ctx().viewport_rect().height() * 0.7 - 140.0).max(160.0);
-    ui.horizontal_top(|ui| {
-        ui.vertical(|ui| {
-            ui.set_width(FACTS_W);
-            egui::ScrollArea::vertical().id_salt("tool_library_holder_facts").max_height(h).show(ui, |ui| {
-                facts(ui, &e, machine.as_deref(), u);
-                if let Some(t) = used_by(ui, state, &users) {
-                    ask = Some(Ask::Tool(t));
-                }
-            });
-        });
-        ui.separator();
-        ui.vertical(|ui| {
-            let mut show = !hide;
-            ui.horizontal(|ui| {
-                checkbox(ui, &mut show, DIMS).on_hover_text("show the dimension lines of the drawing");
-                ui.weak(format!("to scale · {}", u.suffix()));
-            });
-            hide = !show;
-            let size = Vec2::new(ui.available_width().max(160.0), (h - 30.0).max(160.0));
-            super::holder_drawing::outline(ui, &e, clamps(&e), size, u, show);
-        });
-    });
+    text(ui, name, Text::Heading("holder-name"));
+    text(ui, &about(&e, u), Text::Note("holder-about"));
+    check_status_line(ui, "holder-verdict", SHIPPED, CheckStatus::Ok);
+    ui.add_space(Tokens::get().space_4);
+    // Keep the entire stepped chuck visible even on a short display.
+    let small = |ui: &Ui| Vec2::new(ui.available_width(), DRAWING_H + HEAD_H);
+    if matches!(e.clamp, Clamp::DrillChuck { .. }) {
+        drawing(ui, state, &e, small(ui));
+        return sizes(ui, state, name, &e);
+    }
+    facts(ui, &e, holders::machine_taper(state).as_deref(), u);
+    drawing(ui, state, &e, small(ui));
+    used_by(ui, state, &tool_body::tools_using_holder(&state.world, name))
+}
+
+/// The outline to scale in `size`, with the check of its dimension lines.
+pub(super) fn drawing(ui: &mut Ui, state: &mut State, e: &HolderEntry, size: Vec2) {
+    let mut dims = !state.tool_library.as_ref().is_some_and(|v| v.holders.hide_dims);
+    let top = ui.cursor().top();
+    checkbox(ui, DIMS, &mut dims).on_hover_text("Show the dimension lines of the drawing");
+    let head = ui.cursor().top() - top;
+    let size = Vec2::new(size.x.max(160.0), (size.y - head).max(100.0));
+    super::holder_drawing::outline(ui, e, clamps(e), size, state.units(), dims);
     if let Some(v) = state.tool_library.as_mut() {
-        v.holders.hide_dims = hide;
+        v.holders.hide_dims = !dims;
     }
-    match ask {
-        // #8275: asks first while the editor holds drafts of another tool.
-        Some(Ask::Tool(name)) => super::leave_prompt::open_tool(state, &name),
-        Some(Ask::Copy(id)) => state.queue_component(crate::state::ComponentAction::CopyAsUser { id }),
-        None => {}
+}
+
+/// A holder of the document. Gives the tool that the user opened.
+fn mine(ui: &mut Ui, state: &mut State, id: &str) -> Option<String> {
+    let derived = state.component_derived(None);
+    let (r, status, users) = derived.rows.iter().find(|(r, _, _)| r.component.id() == id)?;
+    let (machine, tool) = super::components::sides(&r.component);
+    text(ui, r.component.name(), Text::Heading("holder-name"));
+    text(ui, "A holder of this document", Text::Note("holder-about"));
+    ui.add_space(Tokens::get().space_4);
+    if let Some(shape) = crate::state::shape_of(r)
+        && matches!(shape.clamp, camcraft_app::holder_library::ShapeClamp::DrillChuck { .. })
+        && let Ok(entry) = shape.entry()
+    {
+        let size = Vec2::new(ui.available_width(), DRAWING_H + HEAD_H);
+        drawing(ui, state, &entry, size);
     }
+    section(ui, ("holder-sides", id), "Sides", true, |ui| {
+        value_row(ui, "Machine side", &machine);
+        value_row(ui, "Tool side", &tool);
+        value_row(ui, "Library", super::components::status_text(status));
+    });
+    used_by(ui, state, users)
 }
 
 /// The shank diameters the holder clamps, from and to.
@@ -121,56 +138,47 @@ pub(crate) fn count(n: usize) -> String {
     if n == 1 { "1 tool".to_owned() } else { format!("{n} tools") }
 }
 
-/// The machine side, the tool side and the shape, as label rows.
+/// The machine side, the tool side and the shape, as value rows.
 fn facts(ui: &mut Ui, e: &HolderEntry, machine: Option<&str>, u: Unit) {
     let l = |v: f64| format!("{} {}", units::len(v, u, 2), u.suffix());
     let taper = e.taper.map_or(holders::STRAIGHT, |t| t.name);
     let taper_note = match (e.taper, machine) {
-        (Some(t), Some(m)) if m.eq_ignore_ascii_case(t.name) => "the mounted machine's taper".to_owned(),
-        (_, Some(m)) => format!("the mounted machine takes {m}"),
+        (Some(t), Some(m)) if m.eq_ignore_ascii_case(t.name) => "the machine's taper".to_owned(),
+        (_, Some(m)) => format!("the machine takes {m}"),
         (_, None) => "the machine states no taper".to_owned(),
     };
-    let nose = e.nose_r() * 2.0;
-    let sections: [(&str, Vec<(&str, String)>); 3] = [
-        ("MACHINE SIDE", vec![("Spindle taper", format!("{taper} ({taper_note})"))]),
-        ("TOOL SIDE", vec![("Clamp", holders::clamp_text(e)), ("Clamping range", format!("Ø {} {}", holders::range_text(e, u), u.suffix()))]),
-        (
-            "SHAPE",
-            vec![("Gauge length", l(e.gauge_len)), ("Largest diameter", l(super::holder_drawing::largest_d(e))), ("Nose diameter", l(nose))],
-        ),
-    ];
-    for (head, rows) in sections {
-        ui.add_space(4.0);
-        ui.label(RichText::new(head).small().weak());
-        for (k, v) in rows {
-            prop_row(ui, k, |ui| ui.label(v));
-        }
-    }
+    section(ui, "holder-facts", "Geometry", true, |ui| {
+        value_row(ui, "Spindle taper", &format!("{taper} ({taper_note})"));
+        value_row(ui, "Clamp", &holders::clamp_text(e));
+        value_row(ui, "Clamping range", &format!("Ø {} {}", holders::range_text(e, u), u.suffix()));
+        value_row(ui, "Gauge length", &l(e.gauge_len));
+        value_row(ui, "Largest diameter", &l(super::holder_drawing::largest_d(e)));
+        value_row(ui, "Nose diameter", &l(e.nose_r() * 2.0));
+    });
 }
 
-/// The tools that use the holder: a link for each, with its stick-out and
-/// gauge length. Gives the tool the user opened.
+/// The tools that use the holder: a row for each, with its stick-out and
+/// gauge length; its button opens the tool in the editor.
 fn used_by(ui: &mut Ui, state: &State, users: &[String]) -> Option<String> {
-    ui.add_space(6.0);
-    ui.label(RichText::new(format!("{USED_BY} {}", count(users.len()))).small().weak());
-    if users.is_empty() {
-        ui.weak("No tool of this document uses this holder.");
-        return None;
-    }
     let u = state.units();
     let refs = tool_body::holder_users(&state.world);
     let mut out = None;
-    for name in users {
-        ui.horizontal(|ui| {
-            if ui.link(name.as_str()).on_hover_text("edit this tool in this window").clicked() {
-                out = Some(name.clone());
-            }
-            if let Some((_, r)) = refs.iter().find(|(n, _)| n == name) {
-                let l = |v: f64| units::len(v, u, 2);
-                ui.weak(format!("stick-out {}, gauge {} {}", l(r.projection), l(r.gauge_len + r.projection), u.suffix()));
-            }
-        });
-    }
+    section(ui, "holder-users", USED_BY, true, |ui| {
+        if users.is_empty() {
+            text(ui, "No tool of this document uses this holder.", Text::Note("holder-unused"));
+        }
+        for name in users {
+            row(ui, name, |ui| {
+                if named(button(ui, "Edit..."), &format!("Edit {name}")).on_hover_text("Edit this tool in this window").clicked() {
+                    out = Some(name.clone());
+                }
+                if let Some((_, r)) = refs.iter().find(|(n, _)| n == name) {
+                    let l = |v: f64| units::len(v, u, 2);
+                    text(ui, &format!("stick-out {}, gauge {} {}", l(r.projection), l(r.gauge_len + r.projection), u.suffix()), Text::Inline);
+                }
+            });
+        }
+    });
     out
 }
 

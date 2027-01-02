@@ -12,14 +12,20 @@ mod script_brother_hs_wire;
 mod script_carvera;
 mod script_centroid_lathe;
 mod script_centroid_mill;
+#[path = "script_centroid/cycle_retract.rs"]
+mod script_centroid_cycle_retract;
 #[path = "script_centroid/dry_run.rs"]
 mod script_centroid_dry_run;
 #[path = "script_centroid/refusals.rs"]
 mod script_centroid_refusals;
+#[path = "script_centroid/refused_section.rs"]
+mod script_centroid_refused_section;
 #[path = "script_centroid/smoothing.rs"]
 mod script_centroid_smoothing;
 #[path = "script_centroid/trailing_zeroes.rs"]
 mod script_centroid_trailing_zeroes;
+#[path = "script_centroid/work_offset_reset.rs"]
+mod script_centroid_work_offset_reset;
 mod script_doosan_dnm;
 mod script_doosan_puma_lathe;
 mod script_fanuc;

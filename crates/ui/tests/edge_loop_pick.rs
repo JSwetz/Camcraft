@@ -107,7 +107,7 @@ fn double_click_on_one_rim_edge_takes_the_whole_loop_and_the_adaptive_generates(
     assert!(state.status.contains("closed around its loop") || state.status.contains("updated"), "{}", state.status);
     state.pending.push_back(CommandKind::GenerateOperation("A1".into()));
     state.drain_actions();
-    assert!(state.status.starts_with("generated A1:"), "{}", state.status);
+    assert!(state.status.starts_with("A1 is "), "{}", state.status);
     let e = model::find_by_name(&state.world, "A1").expect("op");
     assert_eq!(operation::status_of(&state.world, &e), OpStatus::Ok);
 }

@@ -11,6 +11,9 @@ use super::fields::*;
 
 #[path = "sheet_tab_pick_row.rs"]
 mod sheet_tab_pick_row;
+#[path = "pocket_auto_note.rs"]
+mod pocket_auto_note;
+use pocket_auto_note::pocket_auto_note;
 
 /// What every family's arms read besides the draft: the unit lens, the
 /// open tab, the op's setup context, the Auto notes, and the one
@@ -22,6 +25,10 @@ pub(super) struct Cx<'a> {
     pub side_note: &'a Option<String>,
     pub auto_note: &'a Option<String>,
     pub cycle_note: &'a Option<String>,
+    /// The feed of a drill cycle that taps.
+    pub tap: Option<super::holes_page::says::TapFeed>,
+    /// The speed that the draft runs, for the feed per revolution of a drill.
+    pub rpm: Option<f64>,
     pub engrave: bool,
     pub detect_holes: bool,
     /// #6099: one hole row's Remove button was clicked (0-based index).
@@ -57,62 +64,14 @@ pub(super) struct Cx<'a> {
     pub session: camcraft_app::prefs::SessionPrefs,
 }
 
-/// The note explaining what `PocketStrategy::Auto` will generate: when rest
-/// machining is on in the draft, generation resolves `Auto` via `rest_strategy`
-/// rather than the pocket's outline.
-fn pocket_auto_note(
-    world: &World,
-    name: &str,
-    op: Option<&camcraft_app::schema::Operation>,
-    stepover: f64,
-    rest_on: bool,
-) -> String {
-    let pick = "Auto picks the shape from the pocket's outline at generate.";
-    if rest_on {
-        return match camcraft_app::machining2d::rest_strategy(PocketStrategy::Auto) {
-            Ok(PocketStrategy::Waterline) => {
-                "Auto -> Waterline: rest machining cuts concentric rings along each rest area."
-            }
-            Ok(PocketStrategy::OffsetRings) => {
-                "Auto -> Offset rings: rest machining uses concentric rings along each rest area."
-            }
-            Ok(PocketStrategy::Zigzag) => {
-                "Auto -> Zigzag: rest machining fills each rest area with back-and-forth rows."
-            }
-            Ok(PocketStrategy::Adaptive) => {
-                "Auto -> Adaptive: rest machining clears each rest area with adaptive passes."
-            }
-            Ok(PocketStrategy::Auto) | Err(_) => pick,
-        }
-        .into();
-    }
-    let Some(o) = op else {
-        return pick.into();
-    };
-    // #2201: the kept region, built only when the operation changes.
-    let region = crate::frame_memo::region_of(world, name, o).unwrap_or_default();
-    let diameter = model::find_by_name(world, &o.tool)
-        .as_ref()
-        .and_then(|t| model::tool_of(world, t))
-        .map_or(6.0, |t| t.diameter);
-    let outer: Vec<camcraft_app::geo2d::Point2> = region
-        .loops()
-        .iter()
-        .max_by(|a, b| a.area().abs().total_cmp(&b.area().abs()))
-        .map(|l| l.points().to_vec())
-        .unwrap_or_default();
-    if outer.is_empty() {
-        return pick.into();
-    }
-    match PocketStrategy::Auto.resolve(&outer, stepover, diameter, ARC_FIT_TOL) {
-        PocketStrategy::Waterline => {
-            "Auto -> Waterline: the outline is round and the rings reach every band.".into()
-        }
-        _ => "Auto -> Zigzag: rings would not suit this outline.".into(),
-    }
+/// The rows of section `tab`, then its "Advanced" fold (ops proposal 3.1).
+pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
+    fields_at(ui, state, tab);
+    super::op_page::advanced::fold(ui, state, tab, fields_at);
 }
 
-pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
+/// The rows of section `tab`, without its "Advanced" fold.
+pub(super) fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     let u = state.units();
     let mut side_note: Option<String> = None;
     let mut auto_note: Option<String> = None;
@@ -134,62 +93,39 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         d.insert_temp(egui::Id::unique(super::off_tip::OP_KEY), nm.clone()); // #8249: its memory is per operation
     });
     super::tilt_pick_row::hand_in(ui, state); // #6918
-    if let OpParams::Drill {
-        cycle: camcraft_app::drilling::CycleChoice::Auto,
-        holes,
-        cross,
-        ..
-    } = &state.op_ui.params
+    if tab == SEC_PASSES
+        && matches!(state.op_ui.params, OpParams::Drill { cycle: camcraft_app::drilling::CycleChoice::Auto, .. })
     {
-        // What Auto answers for, in the tool's and first hole's own
-        // numbers - the same call generation makes (`auto_kind`), never
-        // a panel-side guess that could drift from it. A radial list
-        // keeps its note to generation (M5.2 F2): the kernel's depth
-        // starts at the R standoff, which the panel would only guess.
-        let radial = !cross.is_empty();
-        cycle_note = match (
-            model::find_by_name(&state.world, &state.op_ui.tool)
-                .as_ref()
-                .and_then(|t| model::tool_of(&state.world, t)),
-            if radial { None } else { holes.first() },
-        ) {
-            (Some(t), Some(h)) => {
-                let depth = h.entry_z - h.floor_z;
-                let pick = camcraft_app::drilling::auto_kind(t.kind, depth, t.diameter);
-                let name = match pick {
-                    camcraft_app::cl::CycleKind::Spot => "Spot",
-                    camcraft_app::cl::CycleKind::Drill => "Drill",
-                    camcraft_app::cl::CycleKind::Peck => "Peck",
-                    camcraft_app::cl::CycleKind::Deep => "Deep (G83)",
-                    camcraft_app::cl::CycleKind::Tap => "Tap (rigid)",
-                    camcraft_app::cl::CycleKind::FloatingTap => "Tap (floating holder)",
-                    camcraft_app::cl::CycleKind::Bore => "Bore",
-                    camcraft_app::cl::CycleKind::BackBore => "Back bore",
-                    camcraft_app::cl::CycleKind::Ream => "Ream (feed in, feed out)",
-                    camcraft_app::cl::CycleKind::FineBore => "Fine bore (oriented stop, shift)",
-                };
-                Some(format!(
-                    "Auto -> {name} for this tool and a depth of {}",
-                    units::len(depth, units::of(&state.world), 3)
-                ))
-            }
-            _ => Some("Auto picks the cycle from the tool and each hole's depth.".into()),
-        };
+        // What Generate picks, by its own rule: the header asks the same.
+        use super::holes_page::says::{AutoCycle, auto_cycle};
+        cycle_note = Some(match auto_cycle(state) {
+            AutoCycle::One { name, depth: Some(depth) } => format!("Auto -> {name} for this tool and a depth of {}", units::len(depth, u, 3)),
+            AutoCycle::One { name, depth: None } => format!("Auto -> {name} for this tool"),
+            AutoCycle::EachHole => "Auto picks the cycle from the tool and each hole's depth.".into(),
+        });
     }
+    let tap = if tab == SEC_FEEDS { super::holes_page::says::tap_feed(state) } else { None };
     let op = model::find_by_name(&state.world, &nm)
         .as_ref()
         .and_then(|e| model::operation_of(&state.world, e));
+    let rpm = op.as_ref().filter(|_| tab == SEC_FEEDS && (matches!(state.op_ui.params, OpParams::Drill { .. }) || matches!(state.op_ui.params, OpParams::Threading { .. }) || camcraft_app::cutting_turn::css_op(&state.op_ui.params))).and_then(|op| {
+        let op = state.drafted_operation(&nm, op.clone());
+        let tool = model::find_by_name(&state.world, &op.tool).and_then(|t| model::tool_of(&state.world, &t))?;
+        Some(camcraft_app::posting::posted_rpm_in(&state.world, &op, &tool))
+    });
     // #5502: every reader of `side_note` sits under SEC_GEO, and a plan-B
     // page runs this once for each open group - read it for Geometry only.
     if tab == SEC_GEO
         && let OpParams::Contour { side: Side::Auto, .. } | OpParams::Chamfer2D { side: Side::Auto, .. } = &state.op_ui.params
     {
+        // The note describes the Source that the page shows, not the stored one.
+        let shown_src = state.op_ui.src();
         let resolved = op.as_ref().and_then(|o| {
             let _s = crate::frame_cost::span("ui/properties.op.fields.contour_auto_side");
             operation::contour_auto_side(
                 &state.world,
                 o.setup.as_deref(),
-                &o.src,
+                &shown_src,
                 &state.op_ui.params,
             )
         });
@@ -296,6 +232,8 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         side_note: &side_note,
         auto_note: &auto_note,
         cycle_note: &cycle_note,
+        tap,
+        rpm,
         engrave,
         detect_holes: false,
         remove_hole: None,

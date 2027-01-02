@@ -13,6 +13,9 @@ impl State {
         }
         swap!(
             browser_build,
+            // #9589: the device refuses the cut stock for the window, not for one tab.
+            sheet_stand,
+            stock_notice_browser,
             spindle_as_vc,
             tool_search,
             tool_import_mode,
@@ -61,6 +64,7 @@ impl State {
             panel_setups_store,
             panel_setups_open,
             setup_name_draft,
+            bar_menu_ask,
             panel_setup_ask,
             picker_in_click,
             mcp,
@@ -74,6 +78,8 @@ impl State {
             theme_paths,
             theme_key,
         );
+        // An agent waits for the answer of the window, not of one document.
+        std::mem::swap(&mut self.op_page.held_calls, &mut other.op_page.held_calls);
         std::mem::swap(&mut self.ribbon_view.folded, &mut other.ribbon_view.folded);
         self.ai_chat.swap_application(&mut other.ai_chat);
         std::mem::swap(&mut self.layer_play.cutter, &mut other.layer_play.cutter);
@@ -88,6 +94,8 @@ impl State {
     }
 
     pub(super) fn clear_switch_ephemera(&mut self) {
+        self.op_page.typing = false;
+        self.op_page.end_typing = false;
         self.drag = None;
         self.touch_navigation = false;
         self.trackpad_navigation = false;
@@ -106,5 +114,12 @@ impl State {
         self.geo_hover_drawn = None;
         self.geo_row_marked.clear();
         self.layout_request = None;
+        // A window or dialog of a setup belongs to its document: a same name in another is not it.
+        // A Machines window has no draft; a fixture dialog has, and says so.
+        if let Some(note) = self.dialog_dropped_note() {
+            *self.status = note;
+        }
+        self.machines_pane.window = None;
+        self.fixture_lib = None;
     }
 }

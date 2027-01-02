@@ -66,7 +66,8 @@ fn the_key_card_paints_the_picked_face_beside_the_cut() {
 #[test]
 fn a_narrow_view_keeps_the_heights_and_folds_the_detail() {
     let texts = on_card(&shell(picked(), "dark", [1000.0, 768.0]));
-    for want in ["Clearance", "Cut", "22.00 mm", PICKED_FACE, "20.00 mm", "2.00 mm under the stock top"] {
+    // Flow slice 2: the key prints program Z ("Z +22.000 mm").
+    for want in ["Clearance", "Cut", "Z +22.000 mm", PICKED_FACE, "Z +20.000 mm", "2.00 mm under the stock top"] {
         assert!(has(&texts, want), "{want:?} in {texts:?}");
     }
     let texts = on_card(&shell(open_body(), "dark", [1000.0, 768.0]));

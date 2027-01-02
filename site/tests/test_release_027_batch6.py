@@ -57,7 +57,7 @@ class Release027Batch6(unittest.TestCase):
         text = section("operations/operations-3d.md", "3D Pocket")
         self.facts(
             text,
-            "**Centre cutting (may plunge into solid)**",
+            "**Centre cutting**",
             "quarter of the tool diameter",
             "entry refused: the tool is not centre-cutting - a pass start inside the level, and no helix or ramp fits onto Z <z>",
             "cleared core",

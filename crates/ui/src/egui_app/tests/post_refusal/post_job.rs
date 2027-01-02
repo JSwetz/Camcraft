@@ -244,7 +244,7 @@ fn a_new_document_cancels_the_post_job() {
     st.discard_confirmed = true;
     st.pending.push_back(CommandKind::NewDocument);
     st.drain_actions();
-    assert_eq!(st.status, "new document");
+    assert!(st.status.starts_with("new document"), "{}", st.status);
     assert!(!st.post_jobs.busy(), "no post of the old document is in work");
     drop(gate);
     st.post_jobs.join_stopped();

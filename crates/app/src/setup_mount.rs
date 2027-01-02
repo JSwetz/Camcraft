@@ -60,6 +60,21 @@ pub fn machine_of(world: &World, declared: Option<&str>) -> (String, Option<Mach
     }
 }
 
+/// Borrow the machine a declared setup context mounts without cloning
+/// the document singleton on the common path.
+pub fn with_machine_of<R>(
+    world: &World,
+    declared: Option<&str>,
+    mut f: impl FnMut(Option<&Machine>) -> R,
+) -> R {
+    if let Some(own) = own_machine(world, declared) {
+        return f(own.machine.as_ref());
+    }
+    world
+        .try_get::<&MachineDef>(|d| f(d.machine.as_ref()))
+        .unwrap_or_else(|| f(None))
+}
+
 /// The post a declared setup context runs: its own, else the document's.
 #[must_use]
 pub fn post_of(world: &World, declared: Option<&str>) -> PostRef {

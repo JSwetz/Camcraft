@@ -18,6 +18,8 @@ fn sketch_chains_view(
     limit: usize,
 ) -> (Vec<Value>, usize) {
     let all: Vec<_> = sketch.data.chains().all().collect();
+    // #9675: a drawing with an open contour gives no sure role, as the chain rows of an operation show.
+    let unsure = crate::operation::unsure_role(&sketch.data);
     let rows = all
         .iter()
         .take(limit)
@@ -25,7 +27,10 @@ fn sketch_chains_view(
             let local = c.sample(0.05);
             let pts_3d: Vec<[f64; 3]> = local.iter().map(|p| [p.x, p.y, 0.0]).collect();
             let sel = FeatureSel::SketchChain(c.id());
+            // #10168: nor does a chain in a HATCH that no contour draws.
+            let unsure = unsure.clone().or_else(|| crate::operation::unsure_chain(&sketch.data, c.id()));
             let (nesting, nesting_error) = match c.nesting() {
+                Some(Ok(_)) if unsure.is_some() => (Value::Null, json!(unsure)),
                 Some(Ok(n)) => (
                     json!(match n.role {
                         crate::geometry::sketch_chains::LoopRole::Outer => "outer",

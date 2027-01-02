@@ -83,7 +83,7 @@ fn a_failed_row_keeps_its_error_mark_and_action_when_selected() {
     use crate::operation_state::Word;
     let rows = vec![Row {
         label: "Op".into(),
-        suffix: String::new(),
+        suffix: String::new(), subtitle: String::new(),
         kind: Kind::Op,
         icon: None,
         state: Some(super::tree_state::row_state(Word::Failed, "2D Contour")),

@@ -138,15 +138,21 @@ fn a_rising_helix_whose_holder_starts_under_the_walls_top_keeps_the_hit() {
     // (c4) names the helix (2) on the over-read stock top, and the solids do not bear that out.
     // But the word stands: at the helix's own heights the holder does not clear the solids. Read
     // at the helix's end alone, as law (c) reads an arc, the holder is over them and the word
-    // would go.
+    // would go. The plunge (1) ends where the helix starts, with the holder under the walls' top:
+    // law (c5) names it (#9000), and the solids bear that out.
+    let sorted = |w: &[camcraft_sim::verify::Warning]| {
+        let mut at = shank_hits(w);
+        at.sort_unstable();
+        at
+    };
     let mut moves = vec![mv(MoveKind::Rapid, (5.0, 0.0, 45.0), (5.0, 0.0, 10.0)), mv(MoveKind::Plunge, (5.0, 0.0, 10.0), (5.0, 0.0, 7.0))];
     moves.extend(turn((0.0, 0.0), 5.0, (0.0, 180.0), (7.0, 9.5), 0).into_iter().skip(1));
     let solids: [&[Triangle]; 2] = [&slab(8.0), &tray(true)];
     let (before, after) = over_the_tray(moves, &short(4.5, 3.0), 0.0, |p, cx| {
         let mut w = verify(p, cx);
-        let before = shank_hits(&w);
+        let before = sorted(&w);
         acquit_kerf_by_stock_top(p, cx, &[], &solids, 0.05, &mut w);
-        (before, shank_hits(&w))
+        (before, sorted(&w))
     });
-    assert_eq!((before, after), (vec![2], vec![2]));
+    assert_eq!((before, after), (vec![1, 2], vec![1, 2]));
 }

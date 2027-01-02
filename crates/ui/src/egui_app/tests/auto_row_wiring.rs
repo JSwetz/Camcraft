@@ -8,6 +8,7 @@
 //! for the wrong field, fails here.
 //! Provenance: our own wiring pin over the property pages.
 
+use crate::egui_app::op_tabs;
 use camcraft_app::operation::{AutoField, KindInfo, OpType};
 
 use crate::egui_app::layout::auto_probe;
@@ -61,7 +62,8 @@ fn every_auto_row_asks_the_law_for_its_own_kind_and_field_and_is_live() {
         let kind = retyped.kind();
         harness.state_mut().state.op_ui.params = retyped;
         if crate::op_groups::plan_b(kind) {
-            for (sec, _) in crate::egui_app::op_page::GROUPS {
+            // The sections of the page's groups (the group table of the page, #5502).
+            for sec in [op_tabs::SEC_FEEDS, op_tabs::SEC_GEO, op_tabs::SEC_HEIGHTS, op_tabs::SEC_PASSES, op_tabs::SEC_LEADS, op_tabs::SEC_ACCURACY] {
                 harness.state_mut().state.op_groups.set_open(kind, sec, true);
             }
         }

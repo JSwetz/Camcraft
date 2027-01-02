@@ -69,6 +69,24 @@ pub(super) fn prepare(world: &World, by_post: bool) -> Result<PreparedStreams, S
     Ok(PreparedStreams { tool_numbers, afters, changes, plan })
 }
 
+/// #1666: only turning machines state the swept stock radius. The posting
+/// gate (`validate_unit`) and the posted stream (`build_unit`) read it
+/// through this one helper (#8351, review F2): one value from one rule,
+/// so the two readers cannot drift apart.
+fn stock_turn_radius_of(
+    world: &World,
+    setup: Option<&str>,
+    machine: Option<&crate::machine::Machine>,
+    origin: [f64; 3],
+) -> Option<f64> {
+    matches!(
+        crate::machine::kind(machine),
+        crate::machine::Kind::Lathe | crate::machine::Kind::MillTurn
+    )
+    .then(|| crate::stock_turn::turn_radius_for(world, setup, [origin[0], origin[1]]))
+    .flatten()
+}
+
 fn validate_unit(
     world: &World,
     unit: &pattern::Unit,
@@ -77,6 +95,13 @@ fn validate_unit(
     let (name, e) = (&unit.name, &unit.entity);
     let op = model::operation_of(world, e)
         .ok_or_else(|| format!("{name}: lost its operation"))?;
+    // #6481: a controller blend can round the corner between an air
+    // plunge and its lead, or leave material in a column credited here.
+    if op.params.links().is_some_and(|l| l.approach.air_only)
+        && crate::setup_post_options::of(world, op.setup.as_deref()).smoothing
+    {
+        return Err(format!("{name}: turn off setup smoothing before posting. Air Only requires the proved entry path"));
+    }
     let cache = model::toolpath_of(world, e)
         .ok_or_else(|| format!("{name}: lost its toolpath"))?;
     if let OpParams::WireContour(p) = &op.params {
@@ -97,7 +122,12 @@ fn validate_unit(
     let display_name = model::operation_label(world, name, e);
     let path = pattern::path_for(unit, &cache.path, hs.clearance)
         .map_err(|e| format!("{display_name}: {e}"))?;
-    let _posted = nose::posted_path(&op.params, &op.tool, &tool, &path, origin)
+    // #1666: only turning machines state the swept stock radius. The
+    // gate reads the lead the same way `build_unit` posts (#8351): a
+    // feed past the stock sweep is air to the lead check.
+    let (_, machine) = crate::machine::of_setup(world, setup);
+    let stock_turn_radius = stock_turn_radius_of(world, setup, machine.as_ref(), origin);
+    let _posted = nose::posted_path_in(&op.params, &op.tool, &tool, &path, origin, stock_turn_radius)
         .map_err(|e| format!("{display_name}: {e}"))?;
     let _trunnion = crate::setup_trunnion::effective(world, setup)
         .map_err(|e| format!("{display_name}: {e}"))?;
@@ -171,12 +201,7 @@ impl PreparedStreams {
             .and(boxz.as_ref())
             .map(|a| a.min.z);
         // #1666: only turning machines state the swept stock radius.
-        let stock_turn_radius = matches!(
-            crate::machine::kind(machine.as_ref()),
-            crate::machine::Kind::Lathe | crate::machine::Kind::MillTurn
-        )
-        .then(|| crate::stock_turn::turn_radius_for(world, setup, [origin[0], origin[1]]))
-        .flatten();
+        let stock_turn_radius = stock_turn_radius_of(world, setup, machine.as_ref(), origin);
         let (part_load, part_unload, part_transfer, probe_tol) = match &op.params {
             OpParams::Part {
                 bar_load,
@@ -211,8 +236,9 @@ impl PreparedStreams {
         // orientation cannot cut it); the cache stays the nose truth.
         let path = pattern::path_for(unit, &cache.path, hs.clearance)
             .map_err(|e| format!("{display_name}: {e}"))?;
-        let (posted, tool_orientation) = nose::posted_path(&op.params, &op.tool, &tool, &path, origin)
-            .map_err(|e| format!("{display_name}: {e}"))?;
+        let (posted, tool_orientation) =
+            nose::posted_path_in(&op.params, &op.tool, &tool, &path, origin, stock_turn_radius)
+                .map_err(|e| format!("{display_name}: {e}"))?;
         let d = Dump {
             op_kind: &op_kind,
             setup_name: &setup_name,
@@ -352,42 +378,8 @@ fn append_joined(records: &mut Vec<cnc::Record>, moved: &mut usize, mut recs: Ve
 }
 
 #[cfg(test)]
-pub(in crate::posting) mod trace {
-    use std::cell::RefCell;
-
-    #[derive(Debug, PartialEq, Eq)]
-    pub(super) enum Event {
-        GateFinished,
-        StreamBuilt(String),
-    }
-
-    thread_local! {
-        static EVENTS: RefCell<Option<Vec<Event>>> = const { RefCell::new(None) };
-    }
-
-    pub(super) fn capture<T>(f: impl FnOnce() -> T) -> (T, Vec<Event>) {
-        EVENTS.with(|cell| *cell.borrow_mut() = Some(Vec::new()));
-        let out = f();
-        let events = EVENTS.with(|cell| cell.borrow_mut().take().unwrap_or_default());
-        (out, events)
-    }
-
-    pub(in crate::posting) fn record_gate_finished() {
-        EVENTS.with(|cell| {
-            if let Some(log) = cell.borrow_mut().as_mut() {
-                log.push(Event::GateFinished);
-            }
-        });
-    }
-
-    pub(super) fn record_stream_built(name: &str) {
-        EVENTS.with(|cell| {
-            if let Some(log) = cell.borrow_mut().as_mut() {
-                log.push(Event::StreamBuilt(name.to_owned()));
-            }
-        });
-    }
-}
+#[path = "posting_streams_trace.rs"]
+pub(in crate::posting) mod trace;
 
 #[cfg(test)]
 #[path = "posting_streams_tests.rs"]

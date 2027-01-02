@@ -5,7 +5,8 @@ use super::*;
 use camcraft_app::commands::{MoveFixture, TagFixture, TurnFixture};
 
 /// A part, and a jaw with a Slot from X35 to X55, in a setup that is turned by
-/// 90 degrees about Z. The jaw was cut there, and is a fixture now.
+/// 90 degrees about Z. The jaw was cut before it got its tag and before the turn:
+/// the turn moves neither the jaw nor its Slot (#8877).
 fn aligned() -> (World, History) {
     let mut p = retype_params(&contour_params(), OpType::Slot as usize);
     let OpParams::Slot { a, b, width, .. } = &mut p else { panic!("expected Slot") };
@@ -13,9 +14,9 @@ fn aligned() -> (World, History) {
     let (world, mut h) = document(Case::Baked, "EM-0400-2FL");
     let jaw = camcraft_app::geometry::cube(Point3::new(30.0, -10.0, -5.0), Point3::new(60.0, 10.0, 5.0));
     h.execute(&world, ImportModel::from_mesh("jaw", jaw));
-    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 90.0]).expect("turn the part"));
     h.execute(&world, CreateOperation::new(&world, "Cut", "EM-0400-2FL", SrcRef::Entity("jaw".into()), p).expect("create"));
     h.execute(&world, TagFixture::new(&world, "jaw", Some("Setup1")).expect("tag"));
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 90.0]).expect("turn the part"));
     (world, h)
 }
 

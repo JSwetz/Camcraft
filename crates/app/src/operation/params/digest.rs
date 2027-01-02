@@ -278,18 +278,17 @@ impl OpParams {
                 for f in [a.ramp_to_depth, a.helix_cw, a.axis_start] {
                     h.write_u8(u8::from(f));
                 }
-                // M11.3: the horizontal arc entry - a byte only when on,
-                // so every earlier approach keeps its digest.
-                if a.arc_xy {
-                    h.write_u8(0xC4);
-                }
-                // #1449: pre-drilled entry - a byte only when on.
-                if a.predrilled {
-                    h.write_u8(0xC7);
-                }
-                // #1449: "pre-drilled only" (refusal) - a byte only when on.
-                if a.predrilled_only {
-                    h.write_u8(0xCF);
+                // Preserve the order and bytes of existing entry flags.
+                // Only enabled flags contribute to the cached path's stamp.
+                for (enabled, tag) in [
+                    (a.arc_xy, 0xC4),
+                    (a.predrilled, 0xC7),
+                    (a.predrilled_only, 0xCF),
+                    (a.air_only, 0xDC),
+                ] {
+                    if enabled {
+                        h.write_u8(tag);
+                    }
                 }
                 // #3745: the approach distance outside the stock - bytes
                 // only when it differs from the default, so every earlier

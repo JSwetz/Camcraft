@@ -129,8 +129,8 @@ impl Camera {
     /// The perspective near plane in mm: a thousandth of the distance to the target, at least
     /// 1e-5 (the depth row is the OpenGL span and wgpu clips at z = 0, so the first thing drawn is
     /// about twice that far from the eye: a 5 m view clips the first 10 mm). It is never more than that
-    /// share of the way to what the view is about, so it cuts nothing that is in front, and it keeps the ratio of far to near at 40,000 whatever the
-    /// zoom. A fixed 0.1 mm from 100 mm on made one step of the depth value grow with the square
+    /// share of the way to what the view is about, so it cuts nothing that is in front, and it keeps the ratio of far to near at 40,000 from a distance of 25 mm on.
+    /// A fixed 0.1 mm from 100 mm on made one step of the depth value grow with the square
     /// of the distance (about 9 mm at 5 m, #8696); now it grows in proportion to it.
     #[must_use]
     pub(crate) fn near_plane(&self) -> f64 {

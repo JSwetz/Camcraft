@@ -65,6 +65,7 @@ mod probe_size;
 mod program_bounds;
 mod program_lines;
 mod program;
+mod script_answers;
 mod tool_change;
 mod tool_number;
 mod manual_load;
@@ -77,6 +78,7 @@ mod trunnion_frame;
 pub(crate) mod trunnion_ik;
 mod trunnion_opening;
 pub mod trunnion_mount;
+mod head_tilt; // #9864
 mod rotary_a; // #8076
 pub mod rotary_cap;
 pub mod arc_fit;

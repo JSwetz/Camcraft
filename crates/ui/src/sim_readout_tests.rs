@@ -12,7 +12,7 @@ use camcraft_app::units::Unit;
 
 use crate::egui_app::issues_card::checks::Verdict;
 use crate::egui_app::issues_card::fixture_cover::Cover;
-use crate::sim_readout::{Deepest, Tail, deepest_by_op, tail_text, tip_text};
+use crate::sim_readout::{Deepest, Tail, deepest_by_op, fit_line, tail_text, tip_text};
 
 fn seg(op: usize, from: [f64; 3], to: [f64; 3], feed: Option<f64>) -> Seg {
     Seg {
@@ -135,4 +135,16 @@ fn the_tail_states_each_field_in_order_and_leaves_out_what_it_does_not_know() {
     assert_eq!(tail_text(&bare), "", "before the first move there is nothing to add");
     let inch = Tail { unit: Unit::Inches, ..full };
     assert!(inch.deepest == Some(Deepest::Z(-15.0)) && tail_text(&inch).contains("Deepest cut Z -0.59055 in"), "{}", tail_text(&inch));
+}
+
+/// The walk of 22 Dec: a narrow card drops the fixture's body count first,
+/// then the work offset, so the fixture verdict itself is never cut.
+#[test]
+fn a_narrow_card_keeps_the_fixture_verdict_whole() {
+    let full = "Tip Z 20.000 mm \u{b7} WCS preset 1 \u{b7} Deepest cut Z 20.000 mm \u{b7} Fixture did not run (0 of 1 body checked)";
+    assert_eq!(fit_line(full, |_| true), full);
+    let short = "Tip Z 20.000 mm \u{b7} WCS preset 1 \u{b7} Deepest cut Z 20.000 mm \u{b7} Fixture did not run";
+    assert_eq!(fit_line(full, |l| l.len() <= short.len()), short);
+    let shorter = "Tip Z 20.000 mm \u{b7} Deepest cut Z 20.000 mm \u{b7} Fixture did not run";
+    assert_eq!(fit_line(full, |l| l.len() <= shorter.len()), shorter);
 }

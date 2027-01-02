@@ -87,13 +87,19 @@ fn press(h: &mut Harness<'static, ShellUi>, label: &str) {
     h.run_steps(2);
 }
 
-/// One viewport click at world point `q` through `interact::pick_at`.
-fn click_at(h: &mut Harness<'static, ShellUi>, q: [f64; 3]) {
+/// The pixel of the world point `q`.
+fn pixel(h: &Harness<'static, ShellUi>, q: [f64; 3]) -> [f32; 2] {
     let ([x0, y0], [x1, y1]) = h.state().state.viewport_rect;
     let (w, hgt) = (x1 - x0, y1 - y0);
     let uv = interact::project_uv(&h.state().state.cam.mvp(f64::from(w / hgt)), q).expect("on screen");
+    [x0 + uv[0] * w, y0 + uv[1] * hgt]
+}
+
+/// One viewport click at world point `q` through `interact::pick_at`.
+fn click_at(h: &mut Harness<'static, ShellUi>, q: [f64; 3]) {
+    let at = pixel(h, q);
     let st = &mut h.state_mut().state;
-    interact::pick_at(st, [x0 + uv[0] * w, y0 + uv[1] * hgt], Mods::default());
+    interact::pick_at(st, at, Mods::default());
     st.drain_actions();
     h.run_steps(2);
 }
@@ -143,14 +149,23 @@ fn with_the_tilt_off_a_click_is_refused_by_name_and_changes_nothing() {
             *slot = None;
         }
     }
+    // The click comes before the next frame: the row of the pick is still on
+    // the screen.
     let (_, c) = top();
-    click_at(&mut h, c);
+    let at = pixel(&h, c);
+    interact::pick_at(&mut h.state_mut().state, at, Mods::default());
     let st = &h.state().state;
     assert!(st.status.contains("Tilted plane (3+2) is off"), "{}", st.status);
     assert_eq!(tilt_of(&st.op_ui.params), None, "the draft stays off");
     assert!(crate::tilt_face_pick::collecting(st), "the pick stays armed for a valid face");
     assert!(crate::tilt_face_pick::report(st).iter().any(|l| l.starts_with("Not taken: ")));
     assert!(crate::tilt_face_pick::segments(st, 1.6).is_empty(), "nothing is previewed");
+
+    // The next frame has no such row, and the pick ends with it (#9162).
+    h.run_steps(2);
+    let st = &h.state().state;
+    assert!(!crate::tilt_face_pick::collecting(st), "{}", st.status);
+    assert_eq!(tilt_of(&st.op_ui.params), None, "the draft stays off");
 }
 
 /// The PR's screenshots (run by hand, `#[ignore]`): the Heights tab with

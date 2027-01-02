@@ -1,6 +1,6 @@
 //! The Circular's start and exit picks (#3325) through the application: a
 //! pick is a ray from the circle's centre; the first ring starts on the
-//! start ray, the last ring runs on to the exit ray, and a pick that is not
+//! start ray, the last ring ends on the exit ray, and a pick that is not
 //! a ray inside the circle is refused by name. A module of the
 //! `start_exit_shared` suite.
 

@@ -256,3 +256,5 @@ fn a_review_of_the_copies_on_the_carried_stock_ends_with_that_stock() {
 
 #[path = "turn_two_stocks.rs"]
 mod two_stocks;
+#[path = "turn_wrong_block.rs"]
+mod wrong_block;

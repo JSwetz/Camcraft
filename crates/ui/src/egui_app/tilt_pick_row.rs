@@ -44,7 +44,7 @@ pub(super) fn hand_in(ui: &Ui, state: &State) {
 pub(super) fn row(ui: &mut Ui) {
     let Some(view) = ui.data(|d| d.get_temp::<View>(Id::unique(VIEW_ID))) else { return };
     let text = if view.armed { STOP } else { PICK };
-    if super::pick_button::pick_button(ui, view.armed, text)
+    if super::pick_button::collect_button(ui, crate::pick_collectors::Collector::TiltFace, view.armed, text)
         .on_hover_text(
             "Click one flat face of a part in the viewport: Tool axis A and B are set so the tool stands square to it. \
              The Plane origin does not move. Apply keeps it (one undo step).",

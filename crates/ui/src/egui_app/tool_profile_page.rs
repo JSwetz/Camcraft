@@ -93,7 +93,7 @@ pub(super) fn editor(ui: &mut Ui, state: &mut State, exists: bool, u: Unit) {
         // controls column did not say it (a narrow window).
         super::tool_summary::numbers_note_after(ui, state, exists);
     } else {
-        super::tool_body_page::body_section(ui, state, exists, u);
+        super::tool_body_page::body_section(ui, state, (exists, true), u);
     }
 }
 

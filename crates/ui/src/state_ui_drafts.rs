@@ -3,6 +3,18 @@
 
 use super::*;
 
+/// What the user edited on the stock fields and no command carries yet
+/// (`egui_app::setup_commit`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StockEdit {
+    /// The size, the place, the turn or the source: the draft as it stands.
+    Pose,
+    /// The room around the model: the size and the place come from the parts.
+    Fit,
+    /// Nothing: the user takes the proposed stock as it is.
+    Confirm,
+}
+
 /// Editable fields of the Setup pane's stock group. Transient UI state,
 /// never authoritative: the world's `StockDef` is, refetched by
 /// [`State::sync_setup_ui`] whenever the document moves under the pane.
@@ -24,16 +36,21 @@ pub struct StockUi {
     /// #2576: `[yaw, pitch, roll]` in degrees, read for Custom only.
     pub angles_deg: [f64; 3],
     pub fit_margin: f64,
+    /// How much longer a lathe's bar is at the chuck side, mm.
+    pub fit_clamp: f64,
     /// #198: fit a box by a separate allowance per side instead of the
     /// one margin.
     pub fit_per_side: bool,
     /// #198: `[-X, +X, -Y, +Y, bottom, top]`, mm.
     pub fit_sides: [f64; 6],
-    /// #8276: Close was clicked while edits are not applied yet.
-    pub(crate) close_ask: bool,
-    /// #8276: the draft was read from a stock of the document, so it
-    /// resets when that stock is gone.
+    /// The size is typed ("Fixed size"); off, it is the room around the
+    /// model. A choice of the page: the document stores the block only.
+    pub fixed: bool,
+    /// A vanished stock resets only a draft that mirrored it (#8276).
     pub(crate) mirrored: bool,
+    pub(crate) edit: Option<StockEdit>,
+    /// The stock that `fixed` and `fit_sides` were read from.
+    pub(crate) fit_read: Option<(u64, String)>,
 }
 
 impl Default for StockUi {
@@ -54,10 +71,13 @@ impl Default for StockUi {
             axis: StockAxis::Z,
             angles_deg: [0.0; 3],
             fit_margin: 2.0,
+            fit_clamp: 0.0,
             fit_per_side: false,
             fit_sides: [2.0; 6],
-            close_ask: false,
+            fixed: false,
             mirrored: false,
+            edit: None,
+            fit_read: None,
         }
     }
 }
@@ -98,6 +118,8 @@ pub struct WcsUi {
     /// `sync_setup_ui` zero the readout when an origin is undone without
     /// wiping typing into a never-placed slot.
     pub(crate) placed: bool,
+    /// The origin fields hold an edit that no command carries yet.
+    pub(crate) edited: bool,
     /// Display-only refusal, shared by the flip status and the WCS page.
     pub(crate) flip_note: wcs_ui::FlipNote,
     /// #7665: the compass cell that placed the origin last, so a change of
@@ -115,7 +137,9 @@ pub struct WcsUi {
 pub struct SetupsUi {
     pub pick: usize,
     pub datum: bool,
-    pub(crate) guide: Option<guided_setup::GuidedSetup>,
+    /// The timeline of the document that the window started with its first
+    /// setup (`start_with_setup`): while nothing was done in it, the page is blank.
+    pub(crate) started: Option<u64>,
 }
 
 /// The fixtures section's placement draft (M3.2 stage B): one fixture's
@@ -132,6 +156,9 @@ pub struct FixtureUi {
     pub roll_deg: f64,
     pub pitch_deg: f64,
     pub yaw_deg: f64,
+    /// The pose that the numbers were read from: when the fixture stands at another
+    /// one (a seat, an undo, an agent), they are read again.
+    pub of: Option<camcraft_app::schema::Location>,
 }
 
 /// The Model page's placement draft (M5.2 G): one part's full rigid
@@ -198,6 +225,23 @@ pub struct OpUi {
     /// The Boundary group's draft (M11.5): rides the same Apply as the
     /// parameters, one undo unit.
     pub area: AreaControls,
+    /// The coolant and the operation's own spindle speed ride the same Apply.
+    pub coolant: operation::CoolantMode,
+    pub spindle_rpm: Option<f64>,
+    /// #9636: the feeds that nobody gave, and what the page shows for them (`op_draft_open`).
+    pub open: camcraft_app::open_feeds::OpenFeeds,
+    pub shown: Option<crate::op_draft::Shown>,
+    /// The operation as the draft last read it: what differs from it is an
+    /// edit of the user (`op_draft`).
+    pub base: Option<Box<crate::op_draft::Fields>>,
+    /// How the part lay when `base` was read: a pending place belongs to it.
+    pub places: Option<camcraft_app::commands::turn_places::PagePlaces>,
+    /// The Source and the parameters at the last look at the document.
+    pub stood: Option<(SrcRef, OpParams)>,
+    /// Pending places that did not lie on their source any more, and went.
+    pub lost: camcraft_app::commands::turn_places::Lost,
+    /// The entity that the draft was read from.
+    pub entity: Option<camcraft_app::world::Entity>,
     /// #1448 / #1473 item 2: armed Contour start/exit viewport pick role.
     pub start_exit_pick: Option<crate::start_exit_pick::StartExitRole>,
     /// #6098 / #5319: the armed op-page picks (Pick holes, Pick tabs).
@@ -213,6 +257,15 @@ impl Default for OpUi {
             src_name: String::new(),
             geo: Vec::new(),
             area: AreaControls::default(),
+            coolant: Default::default(),
+            spindle_rpm: None,
+            open: Default::default(),
+            shown: None,
+            base: None,
+            places: None,
+            stood: None,
+            lost: Default::default(),
+            entity: None,
             start_exit_pick: None,
             picks: Default::default(),
             // #6887: the draft is the app seed itself, never a copy of it.
@@ -249,9 +302,45 @@ impl OpUi {
             geo,
             params: op.params.clone(),
             area: op.area.clone(),
+            coolant: op.coolant,
+            spindle_rpm: op.spindle_rpm,
+            open: Default::default(),
+            shown: None,
+            base: Some(Box::new(crate::op_draft::Fields::of(op, Default::default()))),
+            places: None,
+            stood: None,
+            lost: Default::default(),
+            entity: None,
             start_exit_pick: None,
             picks: Default::default(),
         }
+    }
+
+    /// The parameters of a command that the page queued itself: they are the
+    /// document's next ones, not an edit to apply on top of it.
+    pub(crate) fn queued_params(&mut self, params: OpParams) {
+        let (stored, open) = self.stored_form(params.clone());
+        if let Some(base) = self.base.as_deref_mut() {
+            (base.params, base.open) = (stored, open);
+        }
+        self.params = params;
+    }
+
+    /// Take the edited fields; `base` stays the operation as it stands.
+    pub(crate) fn take_fields(&mut self, fields: crate::op_draft::Fields) {
+        let crate::op_draft::Fields { tool, src, params, area, coolant, spindle_rpm, lost, open } = fields;
+        self.tool = tool;
+        self.set_src(&src);
+        (self.params, self.area, self.coolant, self.spindle_rpm, self.lost) = (params, area, coolant, spindle_rpm, lost);
+        (self.open, self.shown) = (open, None);
+    }
+
+    pub(crate) fn set_src(&mut self, src: &SrcRef) {
+        (self.src_kind, self.src_name, self.geo) = match src {
+            SrcRef::Stock => (0, String::new(), Vec::new()),
+            SrcRef::Entity(n) => (1, n.clone(), Vec::new()),
+            SrcRef::Selection(items) => (2, String::new(), items.clone()),
+        };
     }
 
     /// The source the drafts describe, for the queue.

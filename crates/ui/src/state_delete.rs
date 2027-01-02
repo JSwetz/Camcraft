@@ -18,15 +18,19 @@ impl State {
     /// stays: the status line names its user, and the reason with the way
     /// out is the "Delete" row of the Issues card.
     pub(crate) fn delete_selected_entities(&mut self) {
-        let mut done = 0usize;
+        self.delete_things(&self.selected_names());
+    }
+
+    pub(crate) fn delete_things(&mut self, names: &[String]) {
+        let mut done: Vec<String> = Vec::new();
         let mut kept = None;
         let mut lost = None;
-        for name in self.selected_names() {
+        for name in names.iter().cloned() {
             let loss = last_part_loss(&self.world, &name);
             match DeleteEntity::unreferenced(&self.world, &name) {
                 Ok(command) => {
-                    self.history.execute(&self.world, command);
-                    done += 1;
+                    self.execute_delete(command);
+                    done.push(name);
                     if loss.is_some() {
                         lost = loss;
                     }
@@ -40,17 +44,17 @@ impl State {
                 }
             }
         }
-        if done > 0 {
+        if !done.is_empty() {
             self.doc_version += 1;
             self.drop_gone_picks();
             *self.status = match lost {
-                Some(line) => format!("deleted {done} model(s): {line}"),
-                None => format!("deleted {done} model(s)"),
+                Some(line) => format!("deleted {}: {line}", done.join(", ")),
+                None => format!("deleted {}", done.join(", ")),
             };
         }
         match kept {
             Some((word, reason)) => self.fail("Delete", &word, reason),
-            None if done > 0 => self.clear_reason("Delete"),
+            None if !done.is_empty() => self.clear_reason("Delete"),
             None => {}
         }
     }
@@ -61,7 +65,7 @@ impl State {
         let loss = last_part_loss(&self.world, name);
         match DeleteEntity::unreferenced(&self.world, name) {
             Ok(command) => {
-                self.history.execute(&self.world, command);
+                self.execute_delete(command);
                 self.doc_version += 1;
                 *self.status = match loss {
                     Some(line) => format!("deleted {name}: {line}"),

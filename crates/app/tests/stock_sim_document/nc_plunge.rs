@@ -187,3 +187,31 @@ fn nc_steep_feed_in_1000_tiny_steps_is_not_judged() {
     assert_eq!(f[0].1, NcFindingKind::PlungeNotJudged, "{f:?}");
     assert!(findings(&body, true).is_empty(), "a centre-cutting tool can make the descent");
 }
+
+#[test]
+fn nc_stair_of_level_and_straight_feeds_and_micron_steps_are_named() {
+    // #8729: 700 pairs of G91 Z-0.009 then X+0.012, and 6000 pairs of 1 um Z-0.001 then X+0.0013.
+    for (dz, dx, n) in [(0.009, 0.012, 700), (0.001, 0.0013, 6000)] {
+        let pairs: String = (0..n).map(|_| format!("Z-{dz:.4}\nX{dx:.4}\n")).collect();
+        let body = format!("G0 X-5 Y0 Z20\nG91\nG1 F300\n{pairs}G90\n");
+        let f = findings(&body, false);
+        assert_eq!(f.len(), 1, "dz={dz}: {f:?}");
+        assert_eq!(f[0].1, NcFindingKind::PlungeNotJudged, "dz={dz}: {f:?}");
+        assert!(findings(&body, true).is_empty(), "dz={dz}: centre-cutting tool stays clean");
+    }
+
+    // #9628 review BLOCKER 1 & 2: level cut between two steep feeds or steep + plunge.
+    let two_steep = findings("G0 X-12 Y0 Z21\nG1 X-11.5 Z15 F200\nG1 X-8.5 F400\nG1 X-8 Z10 F200\nG1 X-6 F400\n", false);
+    assert_eq!(two_steep.iter().filter(|f| f.1 == NcFindingKind::PlungeNotJudged).count(), 2, "{two_steep:?}");
+
+    let steep_level_plunge = findings(
+        "G0 X-12 Y0 Z21\nG1 X-11 Z15 F200\nG1 X-7 F400\nG91\nG1 X0.003 Z-0.009 F200\nX0.003 Z-0.009\nX0.003 Z-0.009\nX0.003 Z-0.009\nX0.003 Z-0.009\nG90\n",
+        false,
+    );
+    assert!(steep_level_plunge.iter().any(|f| f.1 == NcFindingKind::PlungeNotJudged), "{steep_level_plunge:?}");
+    assert!(steep_level_plunge.iter().any(|f| f.1 == NcFindingKind::Plunge), "{steep_level_plunge:?}");
+
+    // #9628 review BLOCKER 3: three tiny feeds at default tol = 0.01 keep Plunge finding.
+    let three = findings("G0 X0 Y0 Z20\nG1 Z19.993 F200\nG1 X0.009 F200\nG1 X0.018 Z19.984 F200\n", false);
+    assert!(three.iter().any(|f| f.1 == NcFindingKind::Plunge), "{three:?}");
+}

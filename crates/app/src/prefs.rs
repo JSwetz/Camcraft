@@ -113,7 +113,7 @@ pub struct ViewPrefs {
     /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
     /// phase-1 kinds in place of the old planners (v1). Off by default.
     pub debug_v2_paths: bool,
-    /// #7534: "DEBUG Operation graph" - the hidden read-only stage graph pane.
+    /// #7534: the old "DEBUG Operation graph" switch. #9758: nothing reads it; View > Debug opens the card.
     /// Off by default; the pane is not built while it is off.
     pub debug_op_graph: bool,
     /// #853 Part 2: the interface language, a BCP 47 tag (`en`, `zh-CN` ...).

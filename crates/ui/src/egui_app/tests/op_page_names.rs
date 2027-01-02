@@ -101,10 +101,12 @@ fn every_operation_page_tab_names_every_input() {
 #[test]
 fn every_input_of_the_six_groups_has_one_name() {
     let mut harness = shell_harness();
+    // Six open groups: a page that does not fit folds the first ones.
+    harness.set_size(Vec2::new(1280.0, 3200.0));
     harness.run();
     let kind = harness.state().state.op_ui.params.kind();
     assert!(crate::op_groups::plan_b(kind), "the seed's operation is the Contour pilot");
-    for (sec, _) in super::super::op_page::GROUPS {
+    for (sec, _) in super::super::op_page::names_of(kind) {
         harness.state_mut().state.op_groups.set_open(kind, sec, true);
     }
     harness.run();

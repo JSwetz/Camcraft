@@ -4,6 +4,12 @@
 use super::{View3D, UNIFORM_SIZE, arrow, line_px, pipes, shader::SHADER, wide};
 use egui_wgpu::wgpu;
 
+/// The WGSL of the 3D pass: each pipeline of the pass takes its stages from
+/// this one module.
+pub(super) fn source() -> String {
+    format!("{SHADER}{}{}{}", wide::WIDE_SHADER, arrow::arrow_shader(), crate::shade_pass::WGSL)
+}
+
 impl View3D {
     pub fn new(
         device: &wgpu::Device,
@@ -13,9 +19,7 @@ impl View3D {
     ) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("viewport3d"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!("{SHADER}{}{}{}", wide::WIDE_SHADER, arrow::arrow_shader(), crate::shade_pass::WGSL).into(),
-            ),
+            source: wgpu::ShaderSource::Wgsl(source().into()),
         });
 
         let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -162,3 +166,7 @@ impl View3D {
         true
     }
 }
+
+#[cfg(all(test, not(target_os = "macos")))]
+#[path = "webgl_tests.rs"]
+mod webgl_tests;

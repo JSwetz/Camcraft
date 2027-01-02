@@ -11,16 +11,17 @@
 //! Provenance: our own port of the M-c height rows (the wording is
 //! `crate::operations`' law); no vendor material consulted.
 
-use egui::{RichText, Ui};
-use flecs_ecs::prelude::World;
+use egui::Ui;
 
-use camcraft_app::operation::{Height, HeightReference, RadialHeight, RadialSource, SrcRef};
+use camcraft_app::operation::{Height, HeightReference, SrcRef};
 use camcraft_app::units;
+use camcraft_app::world::World;
 
-use crate::operations::{height_echo, offset_label, radial_echo};
+use super::heights_row::{field_shift, height_number, radius_echo};
+use crate::operations::{height_echo, offset_label};
 
-use super::fields::{combo, num};
-use super::layout::{check_row, consequence, group, hint, prop_row, readout, readout_before_field};
+use super::fields::{combo, num_rect};
+use super::layout::{check_row, consequence, field_find, field_mark, group, group_id, hint, prop_row, readout, row_result};
 
 /// Draft tilt for every height row in the current panel pass.
 pub(super) const HEIGHT_TILT_ID: &str = "camcraft.height_tilt";
@@ -53,6 +54,31 @@ pub(super) fn height_editor(
     height_editor_as(ui, title, world, setup, h, tag, false);
 }
 
+/// The key that a refusal or a finding gives the height of `tag` (#6442):
+/// the pages title one height in different words ("Clearance Z", "Clearance
+/// (beam off)"), and the end of the tag is the same.
+pub(super) fn height_field(tag: &str) -> Option<&'static str> {
+    use camcraft_app::machining2d::GenError;
+    match tag.rsplit('.').next() {
+        Some("clearance") => Some(GenError::CLEARANCE_FIELD),
+        Some("retract") => Some(GenError::RETRACT_FIELD),
+        Some("bottom") => Some(GenError::BOTTOM_FIELD),
+        Some("top") => Some(field_mark::TOP),
+        Some("cut") => Some(field_mark::CUT),
+        _ => None,
+    }
+}
+
+/// #6442: an issue that names this height opens its group, also one that
+/// the user folded, and scrolls to it. It writes no value.
+fn reveal(ui: &mut Ui, title: &str, tag: &str) {
+    if height_field(tag).is_some_and(|key| field_find::take(ui.ctx(), key)) {
+        let id = group_id(ui, title);
+        ui.data_mut(|d| d.insert_persisted(id, true));
+        ui.scroll_to_cursor(Some(egui::Align::Center));
+    }
+}
+
 /// [`height_editor`] for a height that is a ball-center RADIUS about the
 /// rotation axis (Rotary Flow, Rotary Guided; #8034): the echo says R.
 pub(super) fn radius_editor(
@@ -76,9 +102,19 @@ fn height_editor_as(
     radius: bool,
 ) {
     ui.push_id(tag, |ui| {
-        group(ui, title, None, |ui| height_rows(ui, world, setup, h, height_tag_is_bottom(tag), radius));
+        reveal(ui, title, tag);
+        let rows: (Echo, Shift) = if radius { (radius_echo, |_, _, _, _| 0.0) } else { (height_echo, field_shift) };
+        group(ui, title, None, |ui| height_rows(ui, world, setup, h, tag, rows));
     });
 }
+
+/// What a height row prints for its resolved value ([`height_echo`] or
+/// [`radius_echo`]).
+type Echo = fn(&World, Option<&str>, Option<&SrcRef>, Option<camcraft_app::operation::Tilt>, &Height) -> String;
+
+/// What the field of a height row subtracts from the stored number
+/// ([`field_shift`]; a radius has no work zero).
+type Shift = fn(&World, Option<&str>, Option<camcraft_app::operation::Tilt>, &Height) -> f64;
 
 /// The retract-vs-clearance note under the Heights rows, resolved through
 /// the edited op's own source (the same frame-temp the echo reads), so a
@@ -210,7 +246,7 @@ pub(super) fn set_reference(h: &mut Height, idx: usize, bottom: bool) {
 
 /// Where the read-only work-offset row points the user (#329).
 pub(crate) const SETUP_OFFSET_HINT: &str =
-    "program zero is the setup's WCS: its work offset (named by the setup's post) is set on the WCS page or the Setups page";
+    "program zero is the setup's WCS: its work offset (named by the setup's post) is set in the Work zero group of the setup's page";
 
 /// The read-only work-offset row's text: the setup's resolved word, and
 /// where it is set.
@@ -222,14 +258,14 @@ pub(crate) fn setup_offset_text(world: &flecs_ecs::prelude::World, setup: Option
     }
 }
 
-fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&str>, h: &mut Height, bottom: bool, radius: bool) {
+fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&str>, h: &mut Height, tag: &str, (echo_of, shift_of): (Echo, Shift)) {
     let u = units::of(world);
     let src = op_src(ui);
     let mut idx = h.reference.kind_index().min(HeightReference::KIND_LABELS.len() - 1);
     let before = idx;
     prop_row(ui, "From", |ui| combo(ui, "h_kind", &mut idx, &HeightReference::KIND_LABELS));
     if idx != before {
-        set_reference(h, idx, bottom);
+        set_reference(h, idx, height_tag_is_bottom(tag));
     }
     if matches!(h.reference, HeightReference::WorkOffset) {
         // #329: no slot choice here - the setup's offset, read-only.
@@ -239,25 +275,23 @@ fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&st
         });
     }
     // Both strings are operations.rs's law (the retired imgui height row
-    // said the same words); the page only lays them out - the resolved Z
-    // in the row (left to right since #5962: the echo, then the box that
-    // fills the rest of the column).
+    // said the same words); the page only lays them out: the box in the row,
+    // and the resolved Z under it, whole. Beside the box it had room for
+    // "(= Z +2..." only.
     let tilt = op_tilt(ui);
-    let echo = radius_letter(height_echo(world, setup, src.as_ref(), tilt, h), radius);
+    let echo = echo_of(world, setup, src.as_ref(), tilt, h);
     prop_row(ui, offset_label(h.reference), |ui| {
-        readout_before_field(ui, RichText::new(echo).weak());
-        num(ui, u, &mut h.offset);
+        let shift = shift_of(world, setup, tilt, h);
+        let field = height_number(ui, u, &mut h.offset, shift, |ui, v| num_rect(ui, u, v));
+        if let Some(key) = height_field(tag) {
+            field_mark::paint(ui, key, field);
+        }
     });
+    row_result(ui, &echo, ui.visuals().weak_text_color(), ECHO_W);
 }
 
-/// #8034: the echo of a height that is a radius says `R`, where the plane's
-/// echo says `Z` (the number is the same; only the letter changes).
-pub(super) fn radius_letter(echo: String, radius: bool) -> String {
-    match echo.strip_prefix("(= Z ") {
-        Some(rest) if radius => format!("(= R {rest}"),
-        _ => echo,
-    }
-}
+/// The width of the line under a height's field: "(= Z +25.000 in G54)".
+const ECHO_W: f32 = 150.0;
 
 /// The Z rows and the Levels group of Rotary Contour's and Rotary Parallel's
 /// Heights tab (#8034). Beside a Clearance radius, Clearance Z keeps its row
@@ -293,77 +327,20 @@ pub(super) fn height_resolves(ui: &Ui, world: &World, setup: Option<&str>, h: &H
     camcraft_app::operation::resolve_height(world, setup, op_src(ui).as_ref(), *h).is_some()
 }
 
-/// One rotary radial height's rows (#2774): the check turns the slot from
-/// the kind's Z plane into a RADIUS about the fitted axis; on, the From
-/// combo picks what the radius reads (stock OD, model max radius, or a
-/// stated radius), and the offset box carries the resolved radius as its
-/// dimmed echo - the same resolve the gate and the generators use, about
-/// the same judged axis (`stated` is the open draft's own statement,
-/// #2772).
-#[allow(clippy::too_many_arguments)] // one row's flat read
-pub(super) fn radial_row(
-    ui: &mut Ui,
-    world: &flecs_ecs::prelude::World,
-    setup: Option<&str>,
-    stated: Option<[f64; 3]>,
-    title: &str,
-    h: &mut Option<RadialHeight>,
-    dsrc: RadialSource,
-    doff: f64,
-) {
-    let u = units::of(world);
-    let src = op_src(ui);
-    let mut on = h.is_some();
-    if check_row(ui, &format!("{title} radius"), &mut on).changed() {
-        *h = on.then(|| RadialHeight::of(dsrc, doff));
-    }
-    let Some(h) = h.as_mut() else { return };
-    // Scope the row's fields by title, the way `height_editor` scopes by
-    // its tag: the four radial slots share the same helper ids, and two
-    // enabled slots would otherwise collide into one egui id (one combo
-    // node, the last row's state - found by `radial_rows_tests`).
-    ui.push_id(title, |ui| {
-        let mut idx = h.source.kind_index().min(RadialSource::KIND_LABELS.len() - 1);
-        let before = idx;
-        prop_row(ui, "From radius", |ui| combo(ui, "r_kind", &mut idx, &RadialSource::KIND_LABELS));
-        if idx != before {
-            h.source = RadialSource::from_index(idx);
-        }
-        // The echo first, then the box: operations.rs's law, as the Z rows lay
-        // it out. The box holds the offset; under `Absolute` the number IS the
-        // radius, and the row says so - never call it an offset.
-        let echo = radial_echo(world, setup, src.as_ref(), stated, title, h);
-        let label = if h.source == RadialSource::Absolute { "Radius" } else { "Offset" };
-        prop_row(ui, label, |ui| {
-            readout_before_field(ui, RichText::new(echo).weak());
-            num(ui, u, &mut h.offset);
-        });
-    });
-}
-
-/// The four radial slots of a rotary twin, in the panel's order.
-pub(super) fn radial_rows(
-    ui: &mut Ui,
-    world: &flecs_ecs::prelude::World,
-    setup: Option<&str>,
-    stated: Option<[f64; 3]>,
-    rows: [(&str, &mut Option<RadialHeight>, RadialSource, f64); 4],
-) {
-    for (title, h, dsrc, doff) in rows {
-        radial_row(ui, world, setup, stated, title, h, dsrc, doff);
-    }
-}
+#[path = "heights_radial.rs"]
+mod radial;
+pub(super) use radial::{radial_row, radial_rows};
 
 #[cfg(test)]
-mod offset_hint_tests {    use super::SETUP_OFFSET_HINT;
+mod offset_hint_tests {
+    use super::SETUP_OFFSET_HINT;
 
-    /// #876: the hint names the two pages that really draw the work-offset
-    /// dropdown (the WCS page, #343, and the Setups page), and uses plain
+    /// #876: the hint names the place that really draws the work-offset
+    /// dropdown (the Work zero group of the Setup home), and uses plain
     /// words - no RS-274 "word" or "G-word" jargon.
     #[test]
     fn offset_hint_names_the_real_pages_in_plain_words() {
-        assert!(SETUP_OFFSET_HINT.contains("WCS page"), "{SETUP_OFFSET_HINT}");
-        assert!(SETUP_OFFSET_HINT.contains("Setups page"), "{SETUP_OFFSET_HINT}");
+        assert!(SETUP_OFFSET_HINT.contains("Work zero group"), "{SETUP_OFFSET_HINT}");
         assert!(SETUP_OFFSET_HINT.contains("work offset (named by the setup's post)"), "{SETUP_OFFSET_HINT}");
         // #931: the post names the offsets - no fixed G54-G59 range.
         assert!(!SETUP_OFFSET_HINT.contains("G54"), "{SETUP_OFFSET_HINT}");

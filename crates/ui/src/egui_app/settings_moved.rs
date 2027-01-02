@@ -1,6 +1,6 @@
 //! UI plan F2 (#4494, design on #3025): the per-user settings that moved
 //! into the Settings window from other places - "Show origin names" (the
-//! browser's View door), "Import tool holders" (the tool library's Import…
+//! the bottom bar's Display menu), "Import tool holders" (the tool library's Import…
 //! menu) and "Offline only" (the AI Chat). Each one keeps its old setter
 //! and its old per-user file, so an older file shows the same value; none
 //! is a command (#877). The old places keep a link to the new row.
@@ -13,12 +13,16 @@ use egui::Ui;
 use super::settings_window::{self, Section};
 use crate::state::State;
 
+/// D38: the unit of a new project.
+#[path = "settings_units.rs"]
+pub(crate) mod units;
+
 /// #1876: the cadmpeg program row of the Tools and import section.
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "settings_cadmpeg.rs"]
 mod cadmpeg;
 
-/// The Graphics row (it was in the browser's View door, #645).
+/// The Graphics row (it was in the Browser's old View drop-down, #645).
 pub(crate) const SHOW_ORIGIN_NAMES: &str = "Show origin names";
 /// The Tools and import row (it was in the Import… menu, #889).
 pub(crate) const IMPORT_HOLDERS: &str = "Import tool holders";
@@ -28,7 +32,6 @@ pub(crate) const REGENERATE_LINKED: &str = "Regenerate toolpaths when a linked m
 pub(crate) const OFFLINE_ONLY: &str = "Offline only";
 
 /// The links that the old places show in place of the moved rows.
-pub(crate) const LINK_ORIGIN_NAMES: &str = "Origin names: in Settings\u{2026}";
 pub(crate) const LINK_HOLDERS: &str = "Tool holders: in Settings\u{2026}";
 pub(crate) const LINK_OFFLINE: &str = "Offline only: in Settings\u{2026}";
 
@@ -71,8 +74,8 @@ pub(crate) fn tools(ui: &mut Ui, state: &mut State) {
     if solidcraft_ui_kit::checkbox(ui, REGENERATE_LINKED, &mut on).on_hover_text(help).changed() {
         set_regenerate_linked(state, on);
     }
+    units::row(ui, state);
     super::settings_planner::row(ui, state);
-    super::settings_planner::graph_row(ui, state);
     #[cfg(not(target_arch = "wasm32"))]
     cadmpeg::row(ui, state);
 }

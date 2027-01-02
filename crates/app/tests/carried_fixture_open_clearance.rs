@@ -324,11 +324,10 @@ fn the_own_stock_that_the_message_names_ends_the_hold_after_a_tilt() {
         &world,
         GenerateOperation::new(&world, "Next").expect("generate"),
     );
-    let named: Vec<String> = posting::verification_gate(&world)
-        .into_iter()
-        .filter(|l| l.contains("fixture 'Soft jaws'"))
-        .collect();
-    assert!(named.is_empty(), "no line names the fixture: {named:?}");
+    // The walls stand at the outer column centres, a part of a cell inside
+    // the turned block. That is no hold on carried stock: `fixture_in_work`
+    // names it (#9034).
+    assert_posts(&world, "with its own stock, no line about a hold on carried stock");
 }
 
 #[test]

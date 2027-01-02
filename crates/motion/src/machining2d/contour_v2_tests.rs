@@ -23,7 +23,7 @@ fn circle(r: f64) -> Vec<Point2> {
 
 /// The job of an inside contour: the walls and the passes, no stock.
 pub(super) fn inside<'a>(walls: &'a Region, passes: &'a [WallPass]) -> ContourJob<'a> {
-    ContourJob { walls, stock: None, passes }
+    ContourJob { walls, stock: None, passes, corner: 0.0 }
 }
 
 pub(super) fn walls() -> Region {
@@ -383,6 +383,12 @@ fn a_keep_down_link_across_uncut_material_lifts_by_name() {
 
 #[path = "contour_v2_side_tests.rs"]
 mod side; // #7775: the outside contour
+
+#[path = "contour_v2_tool_tests.rs"]
+mod tool_tests;
+
+#[path = "contour_v2_tool_probe.rs"]
+mod tool_probe; // #8185: random tool kinds against an oracle of its own
 
 #[path = "contour_v2_blend_tests.rs"]
 mod blend; // #8184: the turning-point blends

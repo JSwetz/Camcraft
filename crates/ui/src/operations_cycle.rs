@@ -18,6 +18,24 @@ pub fn cycle_names() -> &'static [&'static str] {
     ]
 }
 
+/// The name of the cycle that Auto picks (`drilling::auto_kind`), as the
+/// combo names it.
+pub(crate) fn cycle_kind_name(kind: camcraft_app::cl::CycleKind) -> &'static str {
+    use camcraft_app::cl::CycleKind as K;
+    match kind {
+        K::Spot => "Spot",
+        K::Drill => "Drill",
+        K::Peck => "Peck",
+        K::Deep => "Deep (G83)",
+        K::Tap => "Tap (rigid)",
+        K::FloatingTap => "Tap (floating holder)",
+        K::Bore => "Bore",
+        K::BackBore => "Back bore",
+        K::Ream => "Ream (feed in, feed out)",
+        K::FineBore => "Fine bore (oriented stop, shift)",
+    }
+}
+
 /// Combo index for a cycle choice - the inverse of what picking names.
 pub(crate) fn cycle_index(c: &camcraft_app::drilling::CycleChoice) -> usize {
     use camcraft_app::drilling::CycleChoice as C;

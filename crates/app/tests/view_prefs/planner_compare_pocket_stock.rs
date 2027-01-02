@@ -34,7 +34,7 @@ fn level(path: &Toolpath, z: f64) -> Vec<camcraft_app::geometry::Point3> {
 /// The wall leaves `leave` at each level of `levels`: no cut comes nearer,
 /// and the cut comes to it all round (the floor too: no stock inside it).
 /// No rapid goes under `stock_top` but straight up.
-fn leaves(path: &Toolpath, levels: &[f64], leave: f64, stock_top: f64) {
+pub(in super::super) fn leaves(path: &Toolpath, levels: &[f64], leave: f64, stock_top: f64) {
     let sag = (std::f64::consts::PI / FACETS as f64).cos();
     for m in &path.moves {
         if m.kind == MoveKind::Rapid {

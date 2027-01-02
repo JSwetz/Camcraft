@@ -30,7 +30,7 @@
 //! the travel check runs. The replay turns those joints: the rotary
 //! legs' time divides the joint change, and each seg carries the joint
 //! words it starts and ends with for the readout. A machine without
-//! the chain keeps the letters everywhere, bit for bit as before.
+//! the chain turns the letters of the pose: `sim_pose.rs` says which.
 
 use crate::cl::{ArcMove, Move, MoveKind, Toolpath};
 use crate::geometry::Point3;
@@ -39,6 +39,8 @@ use std::collections::BTreeMap;
 use std::f64::consts::PI;
 #[path = "sim_connector.rs"]
 mod connector;
+#[path = "sim_pose.rs"]
+mod pose; // #5013: the pose between two moves
 pub use connector::ConnectorLeg;
 /// Operation steps (#2608), so `camcraft_app::sim` re-exports them.
 pub use crate::sim_steps::OpStarts;
@@ -62,9 +64,11 @@ pub struct Traverse {
     /// rotaries the strokes ride in. Its solve turns the stream pose's
     /// letters into the joint angles the machine actually rotates
     /// (`cl::tilt_chain`, the post's own rule). `Default` (no pair)
-    /// keeps every word a letter - the prismatic and the plain rotary
-    /// machine's law, bit for bit.
+    /// keeps every word a letter.
     pub chain: crate::cl::tilt_chain::Chain,
+    /// The program turns the canonical letters as they come, a long turn
+    /// too (#5013, `sim_pose.rs`). `Default` (no machine) does not.
+    pub canonical: bool,
 }
 
 /// One rotary's stated rates, degrees per minute.
@@ -83,6 +87,7 @@ impl Default for Traverse {
             z: 4000.0,
             rot: [RotRate::default(); 3],
             chain: crate::cl::tilt_chain::Chain::default(),
+            canonical: false,
         }
     }
 }
@@ -144,12 +149,9 @@ impl Traverse {
         // gives (`cl::tilt_chain`, the post's own rule); a machine
         // that states no pair (and the raw `.mch` tree, whose rotaries
         // this grammar does not restate) keeps the letters.
-        t.chain = crate::cl::tilt_chain::Chain::from_rotaries(
-            m.get("kinematics")
-                .and_then(|k| k.get("static"))
-                .and_then(|s| s.get("rotaries"))
-                .unwrap_or(&Value::Null),
-        );
+        let rotaries = m.pointer("/kinematics/static/rotaries").unwrap_or(&Value::Null);
+        t.chain = crate::cl::tilt_chain::Chain::from_rotaries(rotaries);
+        t.canonical = pose::turns_canonical(rotaries);
         let Some(axes) = m
             .get("kinematics")
             .and_then(|k| k.get("static"))
@@ -234,8 +236,8 @@ pub struct Seg {
     pub feed: Option<f64>,
     /// Index into [`Script::ops`].
     pub op: usize,
-    /// The commanded A/B/C letters (canonical degrees, `cl::pose`'s
-    /// convention) at the move's start and end (M5.1 stage G).
+    /// The A/B/C letters (degrees, `cl::pose`'s convention) at the move's
+    /// start and end (M5.1 stage G), nearest to the ones before (#5013).
     /// `(X, X)` is a no-turn move - and every move ever scripted
     /// before stage G has `X = [0, 0, 0]` at both ends.
     pub abc: ([f64; 3], [f64; 3]),
@@ -334,6 +336,8 @@ pub struct Script {
     /// keyed by connector segment index in `segs`, keeping one logical
     /// segment and one `connectors` entry per connector.
     pub connector_paths: BTreeMap<usize, Vec<ConnectorLeg>>,
+    /// Is A the outer factor of the machine's A and B pair? `None` without the pair (#5013).
+    pub a_outer: Option<bool>,
 }
 
 /// The overlay vertex budget's sibling: a pathological cache (millions
@@ -382,7 +386,7 @@ impl Script {
                 op: Some(first.op),
                 readout: Readout::Idle,
                 done: false,
-                axis: seg_axis(first, 0.0),
+                axis: pose::seg_axis(first, self.a_outer, 0.0),
                 rot: first.rot.map(|(w0, _)| w0),
                 work: first.work,
             };
@@ -397,7 +401,7 @@ impl Script {
                 op: Some(last.op),
                 readout: Readout::Idle,
                 done: true,
-                axis: seg_axis(last, 1.0),
+                axis: pose::seg_axis(last, self.a_outer, 1.0),
                 rot: last.rot.map(|(_, w1)| w1),
                 work: last.work,
             };
@@ -425,7 +429,7 @@ impl Script {
                     None => Readout::Rapid,
                 },
                 done: false,
-                axis: seg_axis(s, g),
+                axis: pose::seg_axis(s, self.a_outer, g),
                 rot: s.rot.map(|(w0, w1)| {
                     [w0[0] + (w1[0] - w0[0]) * g, w0[1] + (w1[1] - w0[1]) * g, w0[2] + (w1[2] - w0[2]) * g]
                 }),
@@ -437,7 +441,7 @@ impl Script {
                 op: Some(s.op),
                 readout: Readout::Dwell(s.dwell),
                 done: false,
-                axis: seg_axis(s, 1.0),
+                axis: pose::seg_axis(s, self.a_outer, 1.0),
                 rot: s.rot.map(|(_, w1)| w1),
                 work: s.work,
             }
@@ -451,7 +455,7 @@ impl Script {
                 op: Some(s.op),
                 readout: Readout::Idle,
                 done: t >= self.total,
-                axis: seg_axis(s, 1.0),
+                axis: pose::seg_axis(s, self.a_outer, 1.0),
                 rot: s.rot.map(|(_, w1)| w1),
                 work: s.work,
             }
@@ -478,28 +482,6 @@ pub(crate) fn leg_frac(leg: f64, f: f64, secs: f64) -> f64 {
         return f;
     }
     (f * secs / leg).min(1.0)
-}
-
-/// The tool axis at letters-fraction `g` of a segment's turn, by
-/// `cl::pose`'s own composition: the letters interpolate linearly
-/// (each rotary runs its own stroke - the straight line between two
-/// commanded addresses IS the machine's motion), and the vector is
-/// rebuilt FROM the letters, never round-tripped through floats the
-/// way the pose law demands. Both endpoints vertical - every
-/// prismatic move - gives the home vector bit-for-bit.
-fn seg_axis(s: &Seg, g: f64) -> [f64; 3] {
-    let [a0, b0, c0] = s.abc.0;
-    let [a1, b1, c1] = s.abc.1;
-    if (a0, b0, c0) == (a1, b1, c1) {
-        // No turn at all: the endpoint letters ARE the held pose.
-        return crate::cl::angles_to_axis([a1, b1, c1]).unwrap_or([0.0, 0.0, 1.0]);
-    }
-    let lerp = [
-        a0 + (a1 - a0) * g,
-        b0 + (b1 - b0) * g,
-        c0 + (c1 - c0) * g,
-    ];
-    crate::cl::angles_to_axis(lerp).unwrap_or([0.0, 0.0, 1.0])
 }
 
 /// The point at fraction `f` along a segment (arc-aware; the angle
@@ -696,22 +678,24 @@ pub(crate) fn script_capped<'a>(
     tr: &Traverse,
     cap: usize,
 ) -> Script {
-    let mut sc = Script::default();
+    let mut sc = Script { a_outer: tr.chain.has_pair().then(|| tr.chain.a_outer()), ..Script::default() };
     let mut cum: f64 = 0.0;
     let mut last: Option<(Point3, f64)> = None;
     // The letters the controller is holding when this move's block is
     // read (M5.1 stage G): canonical form, home vertical, stated by
-    // each cut move's axis and unchanged through rapids and op
+    // each move's axis and unchanged through op
     // connectors - the same modal law the post writes A/B/C words by
     // and `verify` reads an unposed move as vertical with.
     let mut held = [0.0f64; 3];
+    // The same poses in the letters that the replay turns (#5013).
+    let mut shown = [0.0f64; 3];
     // #4500: the machine's JOINT words alongside them - the same solve
     // the post's `chainAngles` and the travel check run over the
     // commanded letters (`cl::tilt_chain`). The words ride the modal
-    // law `held` rides: they carry through rapids and connectors, and
-    // each leaning feed solves from the held state the check keeps.
-    // A machine without the chain never solves: the words are the
-    // letters, and the timeline is the letter law bit for bit.
+    // law `held` rides: they carry through connectors and moves that
+    // state no pose, and each other pose solves from the held state the
+    // check keeps. A machine without the chain never solves: the words
+    // are the letters in `shown`.
     let mut words = [0.0f64; 3];
     // The words carry their solve status with them: a pose the solve
     // refused stays refused wherever the timeline carries the words
@@ -743,7 +727,7 @@ pub(crate) fn script_capped<'a>(
         if let Some((prev, prev_open_z)) = last
             && prev != path_start
         {
-            let pose = connector::ConnectorPose { op: oi, held, words, words_ok };
+            let pose = connector::ConnectorPose { op: oi, held: shown, words, words_ok };
             let Some((seg, legs, next)) =
                 connector::build(prev, prev_open_z, path_start, tr, cum, pose)
             else {
@@ -782,23 +766,10 @@ pub(crate) fn script_capped<'a>(
                 (here, here)
             };
             here = to;
-            // The letters this move ends holding (the modal law with
-            // verify's reading: a rapid commands no angle and keeps
-            // the held pose; a cut that states one turns to it; a cut
-            // that states none is vertical, which is what law (c)
-            // already cuts it as). A corrupt move's axis is a non-
-            // direction - vertical is the honest read of that too.
-            let next = if m.is_finite() {
-                match m.kind {
-                    MoveKind::Rapid => held,
-                    MoveKind::Feed | MoveKind::Plunge => m
-                        .axis
-                        .and_then(crate::cl::normalize_axis)
-                        .map_or([0.0; 3], crate::cl::axis_to_angles),
-                }
-            } else {
-                held
-            };
+            // The letters this move ends holding: a move that states a pose
+            // turns to it, a rapid too, as the post writes it (#5013).
+            let next = pose::commanded(m, held);
+            let letters = pose::turned(tr.canonical, held, shown, next);
             // #4500: the machine's joint words for this move - the same
             // `Chain::solve` the prelude's `chainAngles` and the travel
             // check run over the commanded letters. A machine without a
@@ -807,12 +778,12 @@ pub(crate) fn script_capped<'a>(
             // the letters for the leg's time, but stays REFUSED in the
             // cache: the words carry their solve status with them, so a
             // repeat of the refused pose never dresses it in joint
-            // words again. A rapid or a corrupt move commands no angle:
-            // the words hold, as the letters do.
-            let (jnext, words1, words1_ok) = if !m.is_finite() || m.kind == MoveKind::Rapid {
+            // words again. A corrupt move commands no angle: the words
+            // hold, as the letters do.
+            let (jnext, words1, words1_ok) = if !m.is_finite() {
                 ((tr.chain.has_pair() && words_ok).then_some(words), words, words_ok)
             } else if m.rotary.is_some() || !tr.chain.has_pair() {
-                (None, next, words_ok)
+                (None, letters, words_ok)
             } else if next == held {
                 // The words follow the letters' own modal law: a move
                 // whose letters hold holds its words too - and their
@@ -822,7 +793,7 @@ pub(crate) fn script_capped<'a>(
                 // s where the letters held [10, 20]).
                 (words_ok.then_some(words), words, words_ok)
             } else {
-                match tr.chain.solve(next, chain_held, true) {
+                match tr.chain.solve(next, chain_held, m.kind != MoveKind::Rapid) {
                     Ok(s) => {
                         chain_held = s.held;
                         (Some(s.joints), s.joints, true)
@@ -837,7 +808,7 @@ pub(crate) fn script_capped<'a>(
                             );
                             warned_refusal = true;
                         }
-                        (None, next, false)
+                        (None, letters, false)
                     }
                 }
             };
@@ -874,13 +845,13 @@ pub(crate) fn script_capped<'a>(
                     m.feed
                 },
                 op: oi,
-                abc: (held, next),
+                abc: (shown, letters),
                 pl,
                 rl,
                 rot,
                 work: None,
             });
-            held = next;
+            (held, shown) = (next, letters);
             words = words1;
             words_ok = words1_ok;
             cum = next_cum;
@@ -1162,6 +1133,7 @@ mod tests {
                 z: 4000.0,
                 rot: [RotRate::default(); 3],
                 chain: crate::cl::tilt_chain::Chain::default(),
+                canonical: false,
             }
         );
         assert_eq!(Traverse::from_machine(&Value::Null), Traverse::default());
@@ -1191,33 +1163,21 @@ mod tests {
     }
 
     #[test]
-    fn a_rapid_never_turns_the_head() {
-        // The modal law the post writes by and stamp.rs keeps: an A/B/C
-        // word rides the CUT block that changes the pose, never a G0 -
-        // even a rapid whose cache entry carries an axis (which the
-        // generators never write, but the timeline must not invent a
-        // turn from) turns nothing and takes only its linear time.
-        let tr = Traverse {
-            rot: [
-                RotRate::default(),
-                RotRate {
-                    normal: Some(2000.0),
-                    rapid: Some(5000.0),
-                },
-                RotRate::default(),
-            ],
-            ..Default::default()
-        };
+    fn a_rapid_turns_the_head_only_where_it_states_a_pose() {
+        // The posts write the angles of a pose on a G0 too, and the rotary
+        // kinds turn on their rapids (#5013): 90 deg at the rapid rate of
+        // 5000 deg/min take 1.08 s. A rapid with no pose holds the last one.
+        let rate = RotRate { normal: Some(2000.0), rapid: Some(5000.0) };
+        let tr = Traverse { rot: [RotRate::default(), rate, RotRate::default()], ..Default::default() };
         let mut t = Toolpath::default();
-        t.moves.push(
-            Move::new(MoveKind::Rapid, p(0.0, 0.0, 10.0), p(30.0, 0.0, 10.0), None)
-                .with_axis(crate::cl::angles_to_axis([0.0, 90.0, 0.0]).unwrap()),
-        );
+        let side = crate::cl::angles_to_axis([0.0, 90.0, 0.0]).unwrap();
+        t.moves.push(Move::new(MoveKind::Rapid, p(0.0, 0.0, 10.0), p(30.0, 0.0, 10.0), None).with_axis(side));
+        t.moves.push(Move::new(MoveKind::Rapid, p(30.0, 0.0, 10.0), p(60.0, 0.0, 10.0), None));
         let sc = script([("A", &t)], &tr);
-        assert!((sc.segs[0].secs - 0.3).abs() < 1e-9, "a rapid turns nothing");
-        assert_eq!(sc.segs[0].abc, ([0.0; 3], [0.0; 3]));
-        assert!(sc.segs[0].rl == 0.0);
-        assert_eq!(sc.at(0.15).axis, [0.0, 0.0, 1.0], "the pose never left home");
+        assert!((sc.segs[0].secs - 1.08).abs() < 1e-9, "the turn paces it: {}", sc.segs[0].secs);
+        assert_eq!(sc.segs[0].abc, ([0.0; 3], [0.0, 90.0, 0.0]));
+        assert!((sc.segs[1].secs - 0.3).abs() < 1e-9 && sc.segs[1].rl == 0.0, "no pose, no turn");
+        assert_eq!(sc.segs[1].abc, ([0.0, 90.0, 0.0], [0.0, 90.0, 0.0]));
     }
 
     #[test]

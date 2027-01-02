@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use camcraft_app::seat_check::{self, Finding};
 
 use super::checks::{CheckRow, Verdict};
-use super::rows::{Fix, IssueRow, Level};
+use super::rows::{Fix, IssueRow, Level, Say};
 use crate::state::State;
 
 /// One finding, and whether it holds the post.
@@ -56,19 +56,35 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
         };
         let name = f.fixture.clone();
         let fix = if f.seats() { Fix::SeatFixture(name.clone()) } else { Fix::ShowFixture(name.clone()) };
-        out.push(IssueRow { level, cause: format!("{}.", f.text()), fix, op: None });
+        // A hold that the post refuses stops it: the count says so too.
+        let say = if *holds { Say::stops() } else { Default::default() };
+        out.push(IssueRow { level, cause: format!("{}.", f.text()), fix, op: None, say });
         if f.hang.is_some() {
             let (cause, fix) = if f.by_eye() {
-                (format!("setup '{}': did you check at the machine how the part lies on '{name}'?", f.setup), Fix::ConfirmSeat(name))
+                (format!("{}did you check at the machine how the part lies on '{name}'?", f.place()), Fix::ConfirmSeat(name))
             } else if f.held_unseen() {
-                (format!("setup '{}': does something that is not in the model hold the part over '{name}'?", f.setup), Fix::ConfirmHeld(name))
+                (format!("{}does something that is not in the model hold the part over '{name}'?", f.place()), Fix::ConfirmHeld(name))
             } else {
-                (format!("setup '{}': does the part hang in the jaws of '{name}', with nothing under it?", f.setup), Fix::ConfirmHang(name))
+                (format!("{}does the part hang in the jaws of '{name}', with nothing under it?", f.place()), Fix::ConfirmHang(name))
             };
-            out.push(IssueRow { level: Level::Note, cause, fix, op: None });
+            out.push(IssueRow { level: Level::Note, cause, fix, op: None, say: Default::default() });
         }
     }
     out
+}
+
+/// The button that seats a built-in vise at the stock (`SeatFixture`).
+pub(crate) const PUT_IN_VISE: &str = "Put the part in the vise";
+
+/// The words of the button of `fix`: a vise is named by what the user does with it.
+pub(crate) fn label(state: &State, fix: &Fix) -> &'static str {
+    use camcraft_app::{fixture, model};
+    let w = &state.world;
+    let vise = |n: &str| model::find_by_name(w, n).and_then(|e| fixture::def_of(w, &e)).is_some_and(|d| d.vise.is_some());
+    match fix {
+        Fix::SeatFixture(n) if vise(n) => PUT_IN_VISE,
+        _ => fix.label(),
+    }
 }
 
 /// The Fixture row of the Checks tab: a pass was judged against steel that

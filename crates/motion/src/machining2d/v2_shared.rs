@@ -6,13 +6,15 @@
 
 #[path = "v2_contact.rs"]
 pub(super) mod contact;
+#[path = "v2_helix_start.rs"]
+pub(super) mod helix_start;
 
 use camcraft_pathkernel::ToolShape;
 use camcraft_pathkernel::entry::{Area, Entry, EntryChoice, EntryKind, Exit, Heights, Proof};
 use camcraft_pathkernel::finish::{Finish, FinishLap};
 use camcraft_pathkernel::load::StockRead;
 use camcraft_pathkernel::plan::{FinishRun, FinishStep, Step};
-use camcraft_pathkernel::recipe_spiral::LapArcs;
+use camcraft_pathkernel::recipe_spiral::LapParts;
 use camcraft_pathkernel::{Loop, PlanePoint, Refusal};
 
 use super::face::GenError;
@@ -26,6 +28,15 @@ pub(super) fn refused(lead: &str, what: &str) -> GenError {
 /// A kernel error as a refusal of the operation `lead`.
 pub(super) fn named<T, E: std::fmt::Display>(lead: &str, r: Result<T, E>) -> Result<T, GenError> {
     r.map_err(|e| refused(lead, &format!("is refused: {e}")))
+}
+
+/// The door of each V2 planner: refused in a program that is not CamCraft
+/// (`camcraft_pathkernel::host`). It stands first in each `pub fn .._v2`
+/// that gives a path, because a route can make its moves without a part of
+/// the kernel (the islands of a pocket). `path_kernel_host` in
+/// `camcraft-app` reads that no planner is without it.
+pub(super) fn camcraft_only(lead: &str) -> Result<(), GenError> {
+    named(lead, camcraft_pathkernel::host::check())
 }
 
 /// The material before each level is solid: the planner credits no cut of
@@ -52,13 +63,13 @@ pub(super) fn exit_at(lead: &str, heights: Heights) -> Result<Exit, GenError> {
     named::<_, Refusal>(lead, Exit::new(None, heights.retract(), heights.top()))
 }
 
-fn finish_step(lead: &str, lap: &FinishLap, arcs: &LapArcs) -> Result<FinishStep, GenError> {
+fn finish_step(lead: &str, lap: &FinishLap, arcs: &LapParts) -> Result<FinishStep, GenError> {
     let out = lap.lead_out().iter().map(|(q, z)| named(lead, PlanePoint::new(*q, *z))).collect::<Result<Vec<_>, _>>()?;
     named(
         lead,
         FinishStep::new(
             named(lead, FinishRun::new(flat(lead, lap.lead_in())?, arcs.lead_in.clone()))?,
-            named(lead, FinishRun::new(flat(lead, lap.lap())?, arcs.lap.clone()))?,
+            named(lead, FinishRun::with_parts(flat(lead, lap.lap())?, arcs.lap.clone()))?,
             named(lead, FinishRun::new(out, arcs.lead_out.clone()))?,
         ),
     )
@@ -71,7 +82,7 @@ pub(super) fn finish_steps(
     lead: &str,
     steps: &mut Vec<Step>,
     finish: &Finish,
-    arcs: &[LapArcs],
+    arcs: &[LapParts],
     cleared: &Area,
     heights: Heights,
     choice: &EntryChoice,

@@ -303,4 +303,41 @@ mod tests {
         assert!(saw_two_bodies, "expected planes cutting both bodies");
         assert!(saw_empty, "expected plane cutting neither body");
     }
+
+    /// #8933: the window limits of `reaching`, from literals (not from the
+    /// production formula). At level 5.0 the probe planes are 5.000001,
+    /// 5.000002 and 5.000003, and the vertex-snap margin is 2e-10 on each side,
+    /// so the window is [5.0000009998, 5.0000030002]. "Just beyond" is 3e-10
+    /// past a probe plane (1e-10 outside the margin); "in the margin" is 1e-10.
+    /// Each facet is its own one-facet mesh, so its block gate sees only it.
+    #[test]
+    fn reaching_window_limits_at_probe_planes() {
+        let z = 5.0;
+        // (lowest vertex Z, highest vertex Z, kept, what the row holds)
+        let rows: [(f64, f64, bool, &str); 11] = [
+            (4.0, 5.000001, true, "top on probe plane 1"),
+            (4.0, 5.000002, true, "top on probe plane 2"),
+            (4.0, 5.000001 - 1e-10, true, "top in the snap margin below plane 1"),
+            (4.0, 5.000001 - 3e-10, false, "top just beyond the window below plane 1"),
+            (5.000003, 6.0, true, "bottom on probe plane 3"),
+            (5.000002, 6.0, true, "bottom on probe plane 2"),
+            (5.000003 + 1e-10, 6.0, true, "bottom in the snap margin above plane 3"),
+            (5.000003 + 3e-10, 6.0, false, "bottom just beyond the window above plane 3"),
+            (5.0000015, 5.0000025, true, "whole span between planes 1 and 3"),
+            (5.000002, 5.000002, true, "flat facet on probe plane 2"),
+            (4.0, 6.0, true, "span across all three planes"),
+        ];
+        let mut wrong = Vec::new();
+        for &(lo, hi, want, what) in &rows {
+            let facet = Triangle::new(Point3::new(0.0, 0.0, lo), Point3::new(1.0, 0.0, hi), Point3::new(0.0, 1.0, lo));
+            let facets = [facet];
+            let idx = SpanIndex::new(&facets, &[]);
+            let (got, bodies) = idx.reaching(&facets, z).expect("finite mesh and level are filtered");
+            assert!(bodies.is_empty(), "single-body mesh returns no body ranges");
+            if (got.len() == 1) != want {
+                wrong.push(format!("{what} [{lo}, {hi}]: kept {}, want {want}", got.len() == 1));
+            }
+        }
+        assert!(wrong.is_empty(), "window limits moved:\n{}", wrong.join("\n"));
+    }
 }

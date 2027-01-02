@@ -129,6 +129,36 @@ fn two_lines_that_meet_close_the_corner_and_do_not_reach_past_it() {
     assert!(!red_at(&img, at(pb, ab, 5.5)), "and no further");
 }
 
+/// #8796: the distances across and along a line are linear on the screen,
+/// also when one end is much farther from the eye. With the perspective
+/// interpolation of a plain varying the band bends and the far cap moves.
+#[test]
+fn a_line_that_runs_away_from_the_eye_keeps_its_width_and_its_ends() {
+    let cam = Camera { target: [0.0, 0.0, 0.0], yaw: 0.9, pitch: 0.35, dist: 40.0, ..Camera::default() };
+    let eye = cam.eye_f32();
+    // From near the eye to far behind the target, off the view axis.
+    let at = |k: f32, z: f32| [eye[0] * k, eye[1] * k, z];
+    let (a, b) = (at(0.6, 0.0), at(-3.0, 0.0));
+    let Some(img) = frame(&[], &seg(a, b), &cam, 12.0, 1) else { return };
+    let (pa, pb) = (pixel(&cam, a), pixel(&cam, b));
+    let len = (pb[0] - pa[0]).hypot(pb[1] - pa[1]);
+    assert!(len > 40.0, "the line is long enough on the screen: {len} px");
+    let d = [(pb[0] - pa[0]) / len, (pb[1] - pa[1]) / len];
+    let n = [-d[1], d[0]];
+    let on = |s: f32, t: f32| red_at(&img, [pa[0] + d[0] * s + n[0] * t, pa[1] + d[1] * s + n[1] * t]);
+    for i in 1..10 {
+        let s = len * i as f32 / 10.0;
+        for side in [-1.0, 1.0] {
+            assert!(on(s, side * 4.5), "station {i}/10, side {side}: the band is full inside its half width of 6 px");
+            assert!(!on(s, side * 8.0), "station {i}/10, side {side}: nothing outside it");
+        }
+    }
+    for (name, s, out) in [("near", 0.0, -1.0), ("far", len, 1.0)] {
+        assert!(on(s + out * 4.5, 0.0), "the {name} end reaches half the width past its point");
+        assert!(!on(s + out * 8.0, 0.0), "the {name} end stops there");
+    }
+}
+
 #[test]
 fn msaa_smooths_the_edges_that_one_sample_leaves_hard() {
     let parts = [model_part(40.0)];

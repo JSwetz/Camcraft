@@ -7,29 +7,29 @@ aliases = ["guide/tools/"]
 
 ## Create and edit a tool
 
-Open {{ <icon name="tools" /> }} **Tools** at the left of the ribbon. Choose **New tool…**, give the
+Open {{ <icon name="tools" /> }} **Library > Tools…** in the bar. Choose **New...**, then **New tool…**, give the
 tool a unique name, and select its type. Enter its cutter, flute, shank,
 holder, speed and feed values. Choose **Add tool** to save it.
 
-**Tools** opens the separate **Tool library** window, not a dock pane.
-You can keep it open beside the viewport while Properties shows another
-subject. The old Tool library dock tab is gone. **View > Tool library…**
-also opens the window. On **Cutting tools**, choose **Document** for the
+**Library > Tools…** in the bar opens the separate **Tool library** window,
+not a dock pane. You can keep it open beside the viewport while Properties
+shows another subject. The old Tool library dock tab is gone. The command
+search (key **S**, text "Tools") also opens the window. On **Cutting tools**, choose **Document** for the
 job's tools or **Catalog** for built-in tools. Tool type and name filters
 apply to both sources. **My library** shows your own tool components (see
 [Tool components and stacks](#tool-components-and-stacks)).
 
-The window has one header and one footer on each page. The header has the
-way back, the name of the page, and the **Cutting tools** and **Holders**
-tabs. The footer shows a hint and the page buttons: **Close** on a list,
-or **Duplicate**, **Cancel** and **Apply** on an editor.
+The window has one header and one footer on each page. The header has the way back, the name of the
+page, and the **Cutting tools** and **Holders** tabs. The footer shows a hint and the page buttons:
+**Close** on a list, or **Duplicate**, **More**, **Revert** and **Apply** on an open tool. A new tool
+has **Cancel** and **Add tool** there.
 
-**Duplicate** is disabled while the editor holds a draft that you have not
-applied: the tool fields, a holder pick or a Custom holder outline, an
-imported or re-placed body, or a component stack that differs from the
-stored one. The hover text names each draft with unapplied changes and the
-Apply button that lands it. A click on the disabled button does nothing and
-keeps the draft. After you apply the draft, Duplicate works again.
+**Duplicate** is disabled while the editor holds a draft that you have not applied: the tool fields, a
+holder pick or a Custom holder outline, an imported or re-placed body, or a component stack that differs
+from the stored one. The hover text names each draft with unapplied changes. **Apply** lands all of
+them. A click on the disabled button does nothing and keeps the draft. After you apply the draft,
+Duplicate works again. **Export…** and **Save to My tools** under **More** wait for the same reason:
+they write the stored tool, not the values that you typed.
 
 The tool list has one header row with one search box, **Search tools**.
 The search reads the name, type, diameter, holder, tool number, part
@@ -57,19 +57,21 @@ not guess one from the outline. Point at the Holder cell to see what the
 collision checks use. For a milling tool with **No holder** they use the holder
 cylinder from the tool's dimensions, and the text gives its size.
 
-To change a document tool in this window, choose **Edit** in the Document
-list. The list becomes a rail of tools; **All tools** returns to the list.
-The **Tool** tab edits the type, geometry and tool number. The **Details** tab edits
-the material group and the catalog facts. Change the fields and
-choose **Apply**. A geometry and catalog edit is one undo step. The window
-keeps its own draft; typing there does not overwrite a separate Properties
-draft. Selecting a tool in the window does not retarget Properties.
+To change a document tool in this window, select it in the Document list and choose **Edit...**. The
+tool takes the whole window, with its drawing beside the fields; **‹ List** returns to the list. The
+fields stand in the sections **Tool**, **Geometry**, **Holder**, **Cutting data** and **Details** (the
+material group and the catalog facts). Change the fields and choose **Apply**: the numbers, the holder
+and the name are one undo step. If one of them is refused, nothing is stored and each typed value stays.
+When you leave the tool by **‹ List**, another page or **Close**, your changes are applied too.
+**Revert** drops them. The window keeps its own draft; typing there does not overwrite a separate
+Properties draft. Selecting a tool in the window does not retarget Properties.
 
-The **Tool** tab shows the name, the tool number, the flutes, the helix
-angle, the tool material and centre cutting. It also shows the stick-out
-and the gauge length that comes from it. A clamping range check tells you
-when the shank is outside the clamping range of the holder. The default
-view is a side drawing of the tool to scale.
+An open tool shows the name, the tool number, the flutes, the helix angle, the tool material and centre
+cutting. It also shows the stick-out and the gauge length that comes from it. A clamping range check
+tells you when the shank is outside the clamping range of the holder. The stick-out follows the length
+of the tool outside the holder (flutes and shank together) until you type your own measure. It can never
+be longer than that length: the page says it when a shorter tool takes it down. The default view is a
+side drawing of the tool to scale.
 
 When you add a tool on a machine with reserved pockets, the window shows
 the same next tool number that **Add tool** gives. A machine whose probe
@@ -85,13 +87,11 @@ Edits and imports enter the undo history. A geometry change can make the
 operations that use the tool stale. Generate those operations again before
 posting.
 
-The **Catalog** source in the Tool library window offers built-in tools. Choose
-**Add** beside an available entry to copy it into the document. The copy
-can then be edited. The **Details** tab of the editor stores the material group,
-part number, vendor, coating and notes; the helix angle is on the **Tool**
-tab. In Properties these facts are in the **Catalog** group. They travel with
-the tool in a project and in a library. Import matches tools by name, not
-by part number.
+The **Catalog** source in the Tool library window offers built-in tools. Choose **Add** beside an
+available entry to copy it into the document. The copy can then be edited. The **Details** section of
+the editor stores the material group, part number, vendor, coating and notes; the helix angle is in the
+**Geometry** section. They travel with the tool in a project and in a library. Import matches tools by
+name, not by part number.
 
 A tap stores its hand. The tap editor has a **Left-hand tap** checkbox.
 The row hint says that a post that does not declare `leftHandTapping`
@@ -105,7 +105,7 @@ Right-hand output is unchanged. The hand travels with the tool in
 projects, tool libraries and undo.
 
 A cutter also stores its hand. Each tool kind that turns a spindle has a
-**Left-hand cutter (spindle reverse, M4)** row. A left-hand cutter posts
+**Left-hand cutter (M4)** row. A left-hand cutter posts
 `M4`. A post that cannot reverse the spindle refuses a left-hand cutter by
 name, at creation and at posting. A change of the hand makes the
 operations that use the tool stale. A project with a left-hand cutter
@@ -153,7 +153,7 @@ flute length of 10 mm is refused. The shank diameter and length are the
 neck's, and the stated cutter must contain the whole ball. The gouge checks
 and the stock simulation judge the whole ball.
 
-**Centre cutting (may plunge into solid)** states whether the cutter can
+**Centre cutting** states whether the cutter can
 plunge into material. Set it from the real tool's specification. Turning
 tools also have orientation or touched-off corner settings. These describe
 the point touched off on the machine; see [Turning](@/guide/operations/operations-turning.md).
@@ -168,12 +168,12 @@ Slant-PRO, so a first Facing operation on that machine posts.
 
 ## Cutting data for wood and plastics
 
-On an operation's **Feeds** tab, open **Cutting data** and select
-**Workpiece material**. The choices include **Softwood**, **Hardwood**,
+On the **Stock** page select the **Material**. The choices include **Softwood**, **Hardwood**,
 **MDF**, **Plywood**, **Acrylic (PMMA)** and **HDPE**. The list also has
 the metal **Copper (C11000)**, with its own cutting data rows. State the tool's
-**Tool material** and **Flutes** too. The suggestion shows cutting speed,
-chip load, spindle rpm and feed. **Apply suggestion** writes the spindle
+**Tool material** and **Flutes** too. On an operation's **Feeds** tab,
+**Cutting data** shows the suggested cutting speed, chip load, spindle rpm
+and feed. **Use suggestion** writes the spindle
 and feed as one undoable change; first apply or revert any other edits
 on the operation page.
 
@@ -192,13 +192,12 @@ row** for storing your own rpm and feed for each material. **Apply** saves
 those rows. A repeated material or a non-positive rpm or feed is refused
 by the tool's name. Rows and the material choice travel with the project.
 
-## Recipes tab
+## Recipes
 
-In the Tool library window, the **Recipes** tab of a tool holds one
-recipe for each work material. A recipe is the tool's spindle speed and
-feed for that material. The tab explains this at the top. The row of the
-stock material has a star. Each row also shows the surface speed and the
-chip load that come from its speed and feed.
+In the Tool library window, the **Cutting data** section of an open tool holds one recipe for each work
+material. A recipe is the tool's spindle speed and feed for that material. The section explains this at
+the top. The row of the stock material has a star. Each row also shows the surface speed and the chip
+load that come from its speed and feed.
 
 - **Add material…** adds a row for a material that the tool has no row for.
 - **Suggest feeds and speeds** fills a row from the cutting data tables.
@@ -537,6 +536,32 @@ as tool stick-out; negative `Max RPM` values (such as `-2.0` on a probe)
 are markers, not spindle speeds. Complete missing fields such as flutes,
 flute length, speeds/feeds, and holder geometry in CamCraft before
 generating toolpaths.
+
+The table has no column for a thread pitch or a point angle. The answer of
+the import (the status line, or `notes` in MCP and scripts) names each tool
+that needs a look:
+
+- A **tap** lands with its pitch not set, also when its description has a
+  thread size. No operation and no post takes the tap until you set the
+  thread pitch on the tool. A `.camtools` library with such a tap is
+  written, but it does not import, and a Hurco export refuses it: set the
+  pitch first, then export. "LH" or "left hand" gives a left-hand tap.
+  When the name states no hand, the answer says that the tap is taken as
+  right-hand: check it on the tool.
+- A **tap drill** ("M4 tap drill", "drill for M4 tap") lands as a drill. A
+  row as wide as its thread, or a tool that can be a drill and a tap in one,
+  lands as a tap.
+- "Spot drill", "spotting drill" or "NC spot" gives a **spot drill** when
+  the description names no other tool and no job. "5 mm drill, spot drill
+  first" stays a drill. A point angle over 75 and up to 150 degrees
+  with a degree mark, such as `90 deg` or `120°`, is read. A number of 75 or
+  less can be a half angle ("2x70 deg") and is read only when the name calls
+  it included ("70 deg included"). Without one clear angle, the tool gets 120
+  degrees, and you get a warning that this is a guess: **Issues** names
+  each such tool until you set its point angle or dismiss the row. With a real
+  tool of 90 degrees the spot is then too small. With one of 135 or 142
+  degrees it is too wide. The point angle sets the depth of a spot to a
+  diameter, so set it on the tool.
 
 **Send CamCraft tools to PathPilot Hub or the machine:**
 

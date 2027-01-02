@@ -17,18 +17,16 @@ fn facts(setups: usize) -> RowFacts {
     RowFacts { families: families(Kind::Mill, false, &[]), setup: None, setups }
 }
 
-/// The Setup group always has its two buttons, and its menu has a row to
-/// make a setup active for each setup, only when there are several.
+/// #7698, #9761: the Setup group has one button, Setup (an action), and no menu: Stock, Work
+/// zero and a setup's row are rows of the Browser, Tools is in the Library menu.
 #[test]
-fn the_setup_group_has_its_two_buttons_and_a_row_for_each_setup_only_with_several() {
-    for (setups, rows) in [(0, 0), (1, 0), (2, 2), (3, 3)] {
+fn the_setup_group_has_one_button_and_no_menu() {
+    for setups in [0, 1, 2, 3] {
         let groups = panes::left_groups(&facts(setups), &[]);
         let group = groups.first().expect("the Setup group stands first");
         assert_eq!(group.title, "Setup");
-        assert_eq!(group.cells, [Cmd::Setups, Cmd::Tools], "{setups} setups");
-        let activates = group.menu.iter().filter(|c| matches!(c, Cmd::Activate(_))).count();
-        assert_eq!(activates, rows, "{setups} setups");
-        assert!(group.menu.starts_with(&[Cmd::Setups, Cmd::Stock, Cmd::Origin, Cmd::Tools]), "{setups} setups");
+        assert_eq!(group.cells, [Cmd::Setups], "{setups} setups");
+        assert!(group.menu.is_empty(), "{setups} setups");
     }
 }
 
@@ -55,16 +53,17 @@ fn the_setup_caption_names_a_setup_only_when_there_are_several() {
     }
 }
 
-/// The Setup button opens the page of the active setup, and the page of the
-/// setups when the document has none.
+/// #7698: the Setup button adds the next setup and opens its page.
 #[test]
-fn the_setup_button_opens_the_page_of_the_active_setup() {
+fn the_setup_button_adds_the_next_setup_and_opens_its_page() {
     let mut h = shell_on(1366.0, 768.0, Kind::Mill);
     h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
     h.run_steps(3);
-    let name = camcraft_app::setup::active(&h.state().state.world).expect("a setup");
+    let first = camcraft_app::setup::active(&h.state().state.world).expect("a setup");
     h.get_by_role_and_label(Role::Button, "Setup").click();
     h.run_steps(3);
+    let now = camcraft_app::setup::active(&h.state().state.world).expect("a setup");
+    assert_ne!(now, first, "the click made the next setup");
     let target = &h.state().state.ui_target;
-    assert!(matches!(target, UiTarget::SetupNode(n, crate::state::SetupPage::Settings) if *n == name), "the page of {name}");
+    assert!(matches!(target, UiTarget::SetupNode(n, crate::state::SetupPage::Settings) if *n == now), "the page of {now}");
 }

@@ -50,6 +50,16 @@ pub(in crate::egui_app) fn owned<R>(ui: &mut Ui, id: &str, name: &str, add: impl
     out
 }
 
+/// The id of the thing that draws now; empty for a field that nothing owns.
+pub(super) fn id_of(ui: &Ui) -> String {
+    ui.data(|d| d.get_temp::<Owner>(owner_key())).map(|(id, _)| id).unwrap_or_default()
+}
+
+/// Whether the owner `owner` is the page `page` or a thing on it ([`owned`]).
+pub(super) fn within(owner: &str, page: &str) -> bool {
+    owner.strip_prefix(page).is_some_and(|rest| rest.is_empty() || rest.starts_with('|'))
+}
+
 /// How far the id of a number field moves for the thing that owns it.
 pub(super) fn shift(ui: &Ui) -> usize {
     let owner = ui.data(|d| d.get_temp::<Owner>(owner_key()));

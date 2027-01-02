@@ -1,12 +1,12 @@
-//! #5962 slice 4: the page frame - the status banner and the action bar -
+//! #5962 slice 4: the page frame - the status banner -
 //! draws with the kit's components, in the order the page gives them, and
-//! keeps the page's behaviour (a click, a disabled verb, the details).
+//! keeps the page's behaviour (the details).
 //! Provenance: our own tests over the seam's page frame.
 
 use egui::{Rect, Vec2};
 use egui_kittest::kittest::Queryable;
 
-use super::{Action, ActionKind, Tone, action_bar, status_banner};
+use super::{Tone, status_banner};
 use crate::egui_app::test_harness::Harness;
 
 /// The kit publishes the rect of a line it draws: the banner's own key for
@@ -61,60 +61,4 @@ fn a_banner_with_details_toggles_and_one_without_does_not() {
     h.get_by_label_contains("v Review folded").click();
     h.run();
     assert!(h.query_by_label_contains("first").is_none(), "a second click closes them");
-}
-
-fn bar() -> [Action<'static>; 4] {
-    let act = |label, kind, enabled| Action { label, kind, enabled, hint: None, why_not: None };
-    [
-        act("Generate", ActionKind::Primary, true),
-        act("Close", ActionKind::Secondary, true),
-        act("Inspect", ActionKind::Secondary, false),
-        act("Delete operation", ActionKind::Destructive, true),
-    ]
-}
-
-fn bar_harness() -> Harness<'static, Option<usize>> {
-    Harness::builder().with_size(Vec2::new(600.0, 200.0)).build_ui_state(
-        |ui, hit: &mut Option<usize>| {
-            if let Some(i) = action_bar(ui, &bar()) {
-                *hit = Some(i);
-            }
-        },
-        None,
-    )
-}
-
-/// Every verb is a kit button (the kit publishes each one), in the order of
-/// the page: the working verbs on one row left to right, the destructive one
-/// on its own row below, at the right.
-#[test]
-fn every_verb_is_a_kit_button_and_the_order_holds() {
-    let mut h = bar_harness();
-    h.run();
-    let at = |label: &str| {
-        solidcraft_ui_registry::rect_of(&format!("dialog:button::{label}")).unwrap_or_else(|| panic!("{label}: not a kit button"))
-    };
-    let (generate, close, inspect, delete) = (at("Generate"), at("Close"), at("Inspect"), at("Delete operation"));
-    assert!(generate.right() <= close.left() && close.right() <= inspect.left(), "working verbs in page order");
-    assert!((generate.center().y - close.center().y).abs() < 1.0, "on one row");
-    assert!(delete.top() >= close.bottom(), "the destructive verb sits on its own row");
-    assert!(delete.right() > close.right(), "and at the right");
-}
-
-/// A click returns the index of its verb (also of the destructive one); a
-/// disabled verb returns nothing.
-#[test]
-fn a_click_returns_its_verbs_index_and_a_disabled_verb_none() {
-    for (label, want) in [("Generate", 0), ("Close", 1), ("Delete operation", 3)] {
-        let mut h = bar_harness();
-        h.run();
-        h.get_by_label(label).click();
-        h.run();
-        assert_eq!(*h.state(), Some(want), "{label}");
-    }
-    let mut h = bar_harness();
-    h.run();
-    h.get_by_label("Inspect").click();
-    h.run();
-    assert_eq!(*h.state(), None, "a disabled verb does not click");
 }

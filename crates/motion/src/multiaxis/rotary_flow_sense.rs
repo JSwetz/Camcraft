@@ -70,7 +70,7 @@ impl<'a> SenseCtx<'a> {
         width: f64,
     ) -> Self {
         let l = dir.0.hypot(dir.1);
-        let adv = (l.is_finite() && l > SENSE_FLOOR * width).then(|| (dir.0 / l, dir.1 / l));
+        let adv = (l.is_finite() && l > SENSE_FLOOR * width).then_some((dir.0 / l, dir.1 / l));
         SenseCtx { ax, basis, facets, boxes, r, adv }
     }
 

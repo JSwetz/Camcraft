@@ -28,6 +28,35 @@ pub(crate) fn reads_prior(params: &super::OpParams) -> bool {
     matches!(params.kind(), super::OpType::Pocket3D | super::OpType::Drill) || params.tilt().is_none()
 }
 
+/// #6481: a whole-cell replay only proves air if each earlier tool's
+/// model bounds its actual cut. A tap can leave thread crests inside
+/// its diameter, a slot head can leave a roof, and G41/G42 can shift
+/// the cut. In doubt, keep all prior stock for the Air Only check.
+pub(super) fn air_prior_supported(world: &flecs_ecs::prelude::World, name: &str, setup: Option<&str>) -> bool {
+    use crate::{model, tools::ToolKind as K};
+
+    let home = crate::setup::effective(world, setup);
+    for (n, e) in crate::setup::operation_order(world) {
+        if n == name {
+            return true;
+        }
+        let Some(op) = model::operation_of(world, &e) else { continue };
+        if crate::setup::effective(world, op.setup.as_deref()) != home {
+            continue;
+        }
+        if op.params.links().is_some_and(|l| l.approach.compensation.in_control()) {
+            return false;
+        }
+        let Some(t) = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e)) else {
+            return false;
+        };
+        if !t.is_sane() || !matches!(t.kind, K::EndMill | K::BallNose | K::BullNose | K::Drill | K::SpotDrill | K::Taper) {
+            return false;
+        }
+    }
+    false
+}
+
 /// The plan, simulated on first [`PriorCell::get`] (and, for the
 /// traverse law, on first [`PriorCell::sure`]). A plan that cannot be
 /// cut (a posed predecessor the column grid refuses) is logged and read
@@ -46,6 +75,10 @@ impl ProgramAhead for PriorPlan {
 
     fn setup_sure(&self) -> Result<Dexel, String> {
         self.simulate_setup_sure()
+    }
+
+    fn upright_sure(&self) -> Result<Dexel, String> {
+        self.simulate_upright_sure()
     }
 }
 
@@ -68,11 +101,22 @@ impl PriorCell {
         self.0.left()
     }
 
+    /// #8954: the unturned grid ([`StockAtStart::left_setup`]). A turned
+    /// copy thickens walls; the thread laws read this one in Setup S.
+    pub(super) fn left_setup(&mut self) -> Option<&Dexel> {
+        self.0.left_setup()
+    }
+
     /// #6224: the grid the program ahead SURELY cut, each column an upper
     /// bound of its whole cell ([`PriorPlan::simulate_sure`]); `None`
     /// when nothing ahead has cut, or no sure grid can be read.
     pub(super) fn sure(&mut self) -> Option<&Dexel> {
         self.0.sure()
+    }
+
+    /// #9581: [`Self::sure`] with the program that cut it.
+    pub(super) fn sure_and_ahead(&mut self) -> Option<(&Dexel, Option<&PriorPlan>)> {
+        self.0.sure_and_ahead()
     }
 
     /// #7236: the grid the operations ahead in this setup SURELY cut over
@@ -81,6 +125,12 @@ impl PriorCell {
     /// cut, or no such grid can be read.
     pub(super) fn setup_sure(&mut self) -> Option<&Dexel> {
         self.0.setup_sure()
+    }
+
+    /// #9395: the grid that the upright operations ahead SURELY cut, when a
+    /// leaning one ahead leaves no other ([`PriorPlan::simulate_upright_sure`]).
+    pub(super) fn upright_sure(&mut self) -> Option<&Dexel> {
+        self.0.upright_sure()
     }
 
     /// #5641: `raw` lowered by the left-standing grid over `region`
@@ -114,6 +164,11 @@ impl PriorCell {
         doubt: Option<crate::stock_sim::Unproven>,
     ) -> crate::stock_sim::LevelTop {
         self.0.level_top(top, raw, region, super::Z_TOL, doubt)
+    }
+
+    /// #7370: the stock under a set of capsules ([`StockAtStart::swept_top`]).
+    pub(super) fn swept_top(&mut self, capsules: &[crate::stock_sim::Capsule]) -> crate::stock_sim::SweptTop {
+        self.0.swept_top(capsules)
     }
 
     /// A cell whose two grids are already cut - a test reads which of
@@ -160,6 +215,17 @@ pub(super) fn stage(
 #[derive(Clone, Copy)]
 pub(super) struct PriorRead<'a> {
     pub dex: &'a Dexel,
+    /// The world grid of a pattern folder (#9850 review 6567953595
+    /// BLOCKER 2): the stock with every cutting operation at the places
+    /// it cuts, in the world frame. The R plane law's per-place read asks
+    /// each enabled place its own question at the operation's own place
+    /// against this grid - never the copy-merged grid (`dex`), whose
+    /// copies' cuts are shifted into the first place's frame, and never
+    /// a disabled Copy 1's cut, which posts no rapid. `None` for an
+    /// operation in no folder, for a carried chain, and where the work is
+    /// too much: the merged grid is then the per-place read as well, but
+    /// only while Copy 1 is on.
+    pub per_place: Option<&'a Dexel>,
     pub revolved: bool,
 }
 
@@ -248,7 +314,7 @@ pub(super) fn material_tops(
         return raw;
     }
     match prior.get() {
-        Some(dex) => read(Some(PriorRead { dex, revolved })),
+        Some(dex) => read(Some(PriorRead { dex, per_place: None, revolved })),
         None => raw,
     }
 }

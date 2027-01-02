@@ -128,7 +128,7 @@ fn a_refused_tool_edit_stops_rename_and_keeps_the_draft_and_error() {
 }
 
 #[test]
-fn a_refused_number_stops_rename_even_after_a_field_edit_lands() {
+fn a_refused_number_lands_nothing_and_every_typed_value_stays() {
     let mut h = shell_harness();
     h.run_steps(2);
     let (name, other) = two_tools(&mut h);
@@ -139,6 +139,8 @@ fn a_refused_number_stops_rename_even_after_a_field_edit_lands() {
     let (before, taken) = (number(&h, &name), number(&h, &other));
     open_in_window(&mut h, &name);
     let new = format!("{name} renamed");
+    let vendor = tool(&h, &name).catalog.vendor;
+    assert_ne!(vendor.as_deref(), Some("Acme"));
     draft(&mut h).vendor = "Acme".into();
     draft(&mut h).number = taken;
     h.state_mut().state.set_library_name_text(&name, new.clone());
@@ -146,23 +148,27 @@ fn a_refused_number_stops_rename_even_after_a_field_edit_lands() {
     click_window_button(&mut h, frame::APPLY);
 
     let state = &h.state().state;
-    assert_eq!(state.history.done_len(), done + 1, "only the field edit lands");
-    assert_eq!(tool(&h, &name).catalog.vendor.as_deref(), Some("Acme"));
+    // #8275: one Apply is one step or none, so no half of the edit lands.
+    assert_eq!(state.history.done_len(), done, "nothing lands");
+    assert_ne!(tool(&h, &name).catalog.vendor.as_deref(), Some("Acme"));
     assert_eq!(number(&h, &name), before);
     assert!(matches!(&state.feedback, Some((ErrorScope::Tool, text))
         if text.starts_with("tool number not set: ") && text == &state.status),
         "{:?}", state.feedback);
     assert!(!state.tool_names().contains(&new));
     assert_eq!(state.library_name_text(&name), new);
-    assert_eq!(draft(&mut h).number, taken, "the refused number survives the earlier document change");
+    assert_eq!(draft(&mut h).number, taken, "the refused number stays for correction");
+    assert_eq!(draft(&mut h).vendor, "Acme", "and so do the other fields");
 
     draft(&mut h).number = before;
     click_window_button(&mut h, frame::APPLY);
     assert_eq!(open_tool(&h).as_deref(), Some(new.as_str()), "correcting the draft lets the rename land");
+    assert_eq!(tool(&h, &new).catalog.vendor.as_deref(), Some("Acme"));
+    assert_eq!(h.state().state.history.done_len(), done + 1, "as one step");
     crate::actions::undo(&mut h.state_mut().state);
     h.run_steps(3);
     assert_eq!(open_tool(&h).as_deref(), Some(name.as_str()));
-    assert_eq!(tool(&h, &name).catalog.vendor.as_deref(), Some("Acme"), "undoing the rename keeps the earlier field edit");
+    assert_ne!(tool(&h, &name).catalog.vendor.as_deref(), Some("Acme"), "one undo takes the whole edit back");
 }
 
 /// A rename of another tool (an agent's `rename_tool`, its undo and its
@@ -202,13 +208,11 @@ fn a_new_editor_draft_drops_the_old_typed_name() {
     let (name, other) = two_tools(&mut h);
     open_in_window(&mut h, &name);
     h.state_mut().state.set_library_name_text(&name, format!("{name} draft"));
-    click_window_button(&mut h, &other);
-    assert_eq!(open_tool(&h).as_deref(), Some(name.as_str()), "a draft with unapplied edits stays on a switch (#4457)");
-    assert_eq!(h.state().state.library_name_text(&name), format!("{name} draft"), "and keeps the typed name");
-    click_window_button(&mut h, frame::CANCEL);
+    click_window_button(&mut h, frame::REVERT);
+    assert_eq!(h.state().state.library_name_text(&name), name, "Revert drops the typed name");
     open_in_window(&mut h, &other);
     assert_eq!(open_tool(&h).as_deref(), Some(other.as_str()));
-    click_window_button(&mut h, &name);
+    open_in_window(&mut h, &name);
     assert_eq!(h.state().state.library_name_text(&name), name, "a new editor draft drops the typed name");
 
     h.state_mut().state.set_library_name_text(&name, format!("{name} draft again"));
@@ -226,9 +230,9 @@ fn a_new_editor_draft_drops_the_old_typed_name() {
 }
 
 /// An empty name is refused by name: nothing lands, the typed text stays
-/// for correction. Cancel then drops it.
+/// for correction. Revert then drops it.
 #[test]
-fn an_empty_name_is_refused_and_cancel_drops_the_typed_name() {
+fn an_empty_name_is_refused_and_revert_drops_the_typed_name() {
     let mut h = shell_harness();
     h.run_steps(2);
     let name = first_tool(&h);
@@ -243,7 +247,6 @@ fn an_empty_name_is_refused_and_cancel_drops_the_typed_name() {
     assert!(status.contains("tool not renamed") && status.contains("must not be empty"), "{status}");
     assert!(h.state().state.tool_names().contains(&name), "the tool keeps its name");
     assert_eq!(h.state().state.library_name_text(&name), "  ", "the typed text stays for correction");
-    click_window_button(&mut h, frame::CANCEL);
-    open_in_window(&mut h, &name);
-    assert_eq!(h.state().state.library_name_text(&name), name, "Cancel dropped the typed name");
+    click_window_button(&mut h, frame::REVERT);
+    assert_eq!(h.state().state.library_name_text(&name), name, "Revert dropped the typed name");
 }

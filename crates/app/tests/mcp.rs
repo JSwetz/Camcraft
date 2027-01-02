@@ -29,6 +29,8 @@ mod tips;
 // #985 / #6876: the external thread over the tools, and its recorded refusal.
 #[path = "mcp/thread_external.rs"]
 mod thread_external;
+#[path = "mcp/thread_shallow.rs"] mod thread_shallow; // #9122: a thread with no turn below its top
+#[path = "mcp/thread_exit.rs"] mod thread_exit; // #9142: a through thread is cut to its exit
 // #1511: stock soft-jaw presets, by command, MCP and script.
 #[path = "mcp/soft_jaw_presets.rs"]
 mod soft_jaw_presets;
@@ -71,6 +73,7 @@ mod mcp_open;
 // #3449: every accepted field of a kind, optional ones and enum words.
 #[path = "mcp/hole_pattern.rs"]
 mod hole_pattern;
+#[path = "mcp/bore_listed_defaults.rs"] mod bore_listed_defaults; // #9466: a Bore patch may state its listed defaults
 // #6098: one picked hole in or out of a hole list.
 #[path = "mcp/hole_pick.rs"]
 mod hole_pick;
@@ -97,6 +100,9 @@ mod laser_profile;
 // #6462: Rotary Guided over MCP.
 #[path = "mcp/rotary_guided.rs"]
 mod rotary_guided;
+#[path = "mcp/nose_in_stock.rs"] mod nose_in_stock; // #10179: the spindle nose in a deep channel
+#[path = "mcp/pivot_off_line.rs"] mod pivot_off_line; // #9837: a tilt about a line that the WCS origin is not on
+#[path = "mcp/tilt_without_rtcp.rs"] mod tilt_without_rtcp; // #9870: a tilt on a control without tool tip control
 // #7479: Rotary Offset's level end over MCP and in the file.
 #[path = "mcp/rotary_offset_level_exit.rs"]
 mod rotary_offset_level_exit;
@@ -169,6 +175,9 @@ mod multiaxis_deburr_rotary;
 // #6132: machine setup post mismatch warning, setup-free work offset, missing assets cause.
 #[path = "mcp/machine_setup_post.rs"]
 mod machine_setup_post;
+// #9770: load_machine with a path refuses a limit that is not a number.
+#[path = "mcp/machine_file_limits.rs"]
+mod machine_file_limits;
 #[path = "mcp/waterlines.rs"]
 mod waterlines;
 // #5639: the Deburr tilt cap and lean refused by name; their ranges listed.
@@ -206,6 +215,11 @@ mod nc_fixture_mesh;
 mod op_time;
 #[path = "mcp/probe_rect.rs"]
 mod probe_rect;
+// #8609: delete_profile over DeleteEntity.
+#[path = "mcp/profile_delete.rs"]
+mod profile_delete;
+#[path = "mcp/pathpilot_rows_9464.rs"]
+mod pathpilot_rows_9464;
 
 use camcraft_app::mcp::{self, Server};
 

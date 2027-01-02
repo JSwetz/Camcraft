@@ -264,7 +264,7 @@ impl Ctl<'_> {
                 ('H', _) if g43 || has_g(430) => {}
                 ('L', _) if g10 || has_g(100) => {}
                 ('P', _) if g10 || has_g(100) || has_g(640) => {}
-                ('X' | 'Y' | 'Z', _) => {}
+                ('X'..='Z', _) => {}
                 _ => return Err(format!("{l}{v} is not modelled")),
             }
         }

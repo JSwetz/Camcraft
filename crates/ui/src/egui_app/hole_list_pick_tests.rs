@@ -154,27 +154,98 @@ fn a_wall_click_toggles_one_recognised_hole_and_each_pick_is_one_undo_step() {
 fn a_pick_on_a_page_with_unapplied_edits_is_refused_and_commits_nothing() {
     let mut h = part_page("Drill");
     let found = recognised(h.state());
-    let feed_of = |p: &OpParams| match p {
-        OpParams::Drill { feed, .. } => *feed,
+    // The dwell: this drill page mounts a tap, whose feed is no field.
+    let dwell_of = |p: &OpParams| match p {
+        OpParams::Drill { dwell, .. } => *dwell,
         _ => f64::NAN,
     };
-    let stored_feed = {
+    let stored_dwell = {
         let st = h.state();
         let op = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("Op");
-        feed_of(&op.params)
+        dwell_of(&op.params)
     };
     h.get_by_label(PICK_HOLES).click();
     h.run();
-    if let OpParams::Drill { feed, .. } = &mut h.state_mut().op_ui.params {
-        *feed += 7.0;
+    if let OpParams::Drill { dwell, .. } = &mut h.state_mut().op_ui.params {
+        *dwell += 7.0;
     }
     click(&mut h, PART, wall(&found[0]));
     let st = h.state();
     assert!(st.status.contains("edits that are not applied"), "{}", st.status);
     assert!(stored(st).is_empty(), "no hole is stored");
     let op = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("Op");
-    assert_eq!(feed_of(&op.params), stored_feed, "the stored feed is unchanged");
-    assert_eq!(feed_of(&st.op_ui.params), stored_feed + 7.0, "the typed feed stays on the page");
+    assert_eq!(dwell_of(&op.params), stored_dwell, "the stored dwell is unchanged");
+    assert_eq!(dwell_of(&st.op_ui.params), stored_dwell + 7.0, "the typed dwell stays on the page");
+}
+
+/// Review of #8857: a Source or a speed that is only on the page is an edit
+/// too. The pick would read the stored source, and Apply would then store the
+/// new source with the hole of the old model.
+#[test]
+fn a_pick_waits_for_a_source_or_a_speed_that_is_only_on_the_page() {
+    for (stock, source) in [(false, true), (false, false), (true, true)] {
+        let mut h = model_page(PLATE, "Drill");
+        let hole = recognised(h.state())[0];
+        let st = h.state_mut();
+        st.pending.push_back(CommandKind::ImportFile(model_path(PART)));
+        st.settle();
+        let op = |st: &State| model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("Op");
+        if stock {
+            let (block, _) = camcraft_app::stock_fit::fit_command(&st.world, camcraft_app::stock_fit::FitKind::Box(2.0)).expect("a block");
+            st.history.execute(&st.world, block);
+            let edit = camcraft_app::commands::EditOperationParams::with_source(&st.world, "Op", op(st).params, SrcRef::Stock).expect("the stock");
+            st.history.execute(&st.world, edit);
+            st.doc_version += 1;
+        }
+        h.run();
+        let before = op(h.state());
+        h.get_by_label(PICK_HOLES).click();
+        h.run();
+        let ui = &mut h.state_mut().op_ui;
+        if source {
+            ui.set_src(&SrcRef::Entity(PART.into()));
+        } else {
+            ui.spindle_rpm = Some(1234.0);
+        }
+        let page = (h.state().op_ui.src(), h.state().op_ui.spindle_rpm);
+        click(&mut h, PLATE, wall(&hole));
+        let st = h.state();
+        assert!(st.status.contains("edits that are not applied"), "stock {stock}, source {source}: {}", st.status);
+        assert_eq!((op(st).src, op(st).params), (before.src, before.params), "nothing is stored");
+        assert_eq!((st.op_ui.src(), st.op_ui.spindle_rpm), page, "the edit stays on the page");
+    }
+}
+
+/// The same for a hole that is taken out by its row: it leaves the page only,
+/// beside the Source that is not applied.
+#[test]
+fn a_hole_row_beside_an_unapplied_source_is_removed_on_the_page_only() {
+    let mut h = model_page(PLATE, "Drill");
+    let hole = recognised(h.state())[0];
+    h.get_by_label(PICK_HOLES).click();
+    h.run();
+    click(&mut h, PLATE, wall(&hole));
+    assert_eq!(stored(h.state()).len(), 1, "{}", h.state().status);
+    h.state_mut().op_ui.set_src(&SrcRef::Stock);
+    hole_pick::remove_at(h.state_mut(), "Op", 0);
+    h.state_mut().drain_actions();
+    let st = h.state();
+    assert_eq!(stored(st).len(), 1, "the document keeps the hole until Apply");
+    assert!(matches!(&st.op_ui.params, OpParams::Drill { holes, .. } if holes.is_empty()), "the page has it out");
+    assert!(matches!(st.op_ui.src(), SrcRef::Stock), "and keeps its Source");
+}
+
+/// Two picks before the first one ran: the second is refused, and does not
+/// store the list without the first.
+#[test]
+fn a_second_pick_does_not_overwrite_one_that_waits() {
+    let mut h = model_page(PLATE, "Drill");
+    let found = recognised(h.state());
+    h.get_by_label(PICK_HOLES).click();
+    h.run();
+    hole_pick::take(h.state_mut(), &hit(PLATE, wall(&found[0])));
+    click(&mut h, PLATE, wall(&found[1]));
+    assert!(same(&stored(h.state()), &found[..1]), "{}", h.state().status);
 }
 
 /// The viewport picks in the active setup's frame: when it aligns the part
@@ -239,11 +310,20 @@ fn the_pick_holes_button_is_reached_by_keyboard_and_shows_on_the_geometry_tab_on
     assert_eq!(h.get_by_label(PICK_HOLES).accesskit_node().toggled(), Some(Toggled::False));
 
     let mut other = part_page("Drill");
+    // The shell asks after each frame whether the page drew the button.
+    let ask = |h: &mut Harness<'static, State>| {
+        let ctx = h.ctx.clone();
+        crate::pick_home::end_undrawn(&ctx, h.state_mut());
+    };
     hole_pick::arm(other.state_mut());
+    other.run();
+    ask(&mut other);
+    assert!(other.state().op_ui.picks.holes, "its button is drawn");
     other.state_mut().op_tab = crate::egui_app::op_tabs::SEC_HEIGHTS;
     let k = other.state().op_ui.params.kind();
     other.state_mut().op_groups.show_only(k, crate::egui_app::op_tabs::SEC_HEIGHTS);
     other.run();
+    ask(&mut other);
     assert!(other.query_by_label(PICK_HOLES).is_none(), "no Pick holes off the Geometry tab");
     assert!(!other.state().op_ui.picks.holes, "leaving the Geometry tab stops the pick");
 

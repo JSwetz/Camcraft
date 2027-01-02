@@ -8,7 +8,8 @@ use camcraft_app::operation::{Height, HeightReference};
 use camcraft_app::part_in_spindle::Holding;
 use camcraft_app::units;
 
-use super::{Levels, NO_CLAIM, Reading, program_z, result};
+use super::{Levels, NO_CLAIM, Reading, program_z, radius_echo, result};
+use crate::operations::{corner_note, height_echo, retract_note};
 use crate::state::{CommandKind, State};
 
 fn run(state: &mut State, command: CommandKind) {
@@ -42,7 +43,7 @@ fn an_upright_wcs_claims_its_work_offset_and_subtracts_its_origin() {
     assert_eq!(r.reading, Reading::Claim);
     let u = units::of(&state.world);
     let word = camcraft_app::setup::wcs_name(&state.world, None);
-    assert_eq!(r.text, format!("= Z {} in {word}", units::len(z - 5.0, u, 3)));
+    assert_eq!(r.text, format!("= Z {} in {word}", units::len_signed(z - 5.0, u, 3)));
 }
 
 #[test]
@@ -180,4 +181,52 @@ fn the_levels_line_names_the_floor_allowance_the_path_cuts_to() {
     assert!(line(0.25).contains(&format!("Floor {} ({} floor stock)", units::len(5.0, u, 3), units::len_signed(0.25, u, 3))), "{}", line(0.25));
     assert!(!line(0.0).contains("floor stock"), "no allowance, no note");
     assert!(line(f64::NAN).contains("floor stock not finite"), "{}", line(f64::NAN));
+}
+
+/// The echo and the notes of the tab pages are in the frame of the height
+/// rows: a work zero at Z 32 moves the shown number, not the height.
+#[test]
+fn the_echo_and_the_notes_read_the_program_z() {
+    let mut state = State::new();
+    let place = |state: &mut State, flip: bool| {
+        state.pending.push_back(CommandKind::SetWcs { pos: [0.0, 0.0, 32.0], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+        state.pending.push_back(CommandKind::SetWcsFlip { flip: [false, false, flip] });
+        state.drain_actions();
+    };
+    place(&mut state, false);
+    let (cz, rz) = (Height::fixed(57.0), Height::fixed(60.0));
+    assert_eq!(height_echo(&state.world, None, None, None, &cz), "(= Z +25.000 in G54)");
+    let note = retract_note(&state.world, None, None, None, &rz, &cz).expect("the retract is above");
+    assert_eq!(note, "above clearance - the hop travels at Z +25.000 (min of the two)");
+    assert!(retract_note(&state.world, None, None, None, &cz, &rz).is_none(), "the order test reads the same heights");
+    let tip = corner_note(&state.world, None, None, None, &Height::fixed(30.0), 1.0);
+    assert!(tip.starts_with("the virtual cone tip stands at Z -3.000 - derived"), "{tip}");
+    // A radius about the rotation axis is no Z: the work zero moves nothing.
+    assert_eq!(radius_echo(&state.world, None, None, None, &Height::fixed(45.0)), "(= R 45.000)");
+    // No work offset may be claimed: the text names world Z.
+    place(&mut state, true);
+    assert_eq!(height_echo(&state.world, None, None, None, &cz), "(= world Z +57.000)");
+}
+
+/// One offset at two places names no zero: with a second setup on G54 the
+/// line names the setup too.
+#[test]
+fn an_offset_that_two_setups_use_is_named_with_its_setup() {
+    let mut state = State::new();
+    for _ in 0..2 {
+        run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
+    }
+    run(&mut state, CommandKind::SetWcs { pos: [0.0, 0.0, 30.0], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+    let text = |state: &State, setup| super::named_z(&state.world, Some(setup), 30.0);
+    assert_eq!((text(&state, "Setup1").as_str(), text(&state, "Setup2").as_str()), ("Z +30.000 in G54 of Setup1", "Z +0.000 in G54 of Setup2"));
+    run(&mut state, CommandKind::SetSetupWorkOffset { setup: "Setup2".into(), slot: Some(1) });
+    assert_eq!((text(&state, "Setup1").as_str(), text(&state, "Setup2").as_str()), ("Z +30.000 in G54", "Z +0.000 in G55"));
+}
+
+/// No machine has this Z: it is short. A Z that rounds to nothing has no minus.
+#[test]
+fn a_z_text_is_short_and_never_minus_zero() {
+    let state = State::new();
+    assert_eq!(super::z_text(&state.world, None, 1e300), "Z +1.000e300 mm");
+    assert_eq!(super::z_text(&state.world, None, -0.0004), "Z +0.000");
 }

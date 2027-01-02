@@ -126,13 +126,18 @@ fn index<T: ?Sized>(cache: &RefCell<Vec<Entry<T>>>, input: &Arc<T>, make: impl F
 /// The order of the surviving facets is exactly that of the source slice.
 /// The index is local to the mesh. The live pose transforms each ray first.
 pub(super) fn facets(tris: &Arc<[Triangle]>, o: Point3, d: Point3) -> impl Iterator<Item = (usize, &Triangle)> {
+    facets_near(tris, o, d, 0.0)
+}
+
+/// As [`facets`], with each facet whose box is within `radius` of the ray.
+pub(super) fn facets_near(tris: &Arc<[Triangle]>, o: Point3, d: Point3, radius: f64) -> impl Iterator<Item = (usize, &Triangle)> {
     let candidates = if tris.len() <= 64 {
         None
     } else {
         let tree = MESHES.with(|cache| index(cache, tris, || {
             mesh_tree(tris)
         }));
-        Some(tree.candidates(o, d, 0.0))
+        Some(tree.candidates(o, d, radius))
     };
     (0..if candidates.is_some() { 0 } else { tris.len() })
         .chain(candidates.into_iter().flatten())

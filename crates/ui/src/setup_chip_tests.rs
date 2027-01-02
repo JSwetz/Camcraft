@@ -104,12 +104,12 @@ fn clearance_z(state: &State) -> Option<f64> {
 fn the_key_and_planes_read_the_shown_operations_setup() {
     let mut state = two_setups();
     show(&mut state, "F2");
-    assert_eq!(clearance_value(&state).as_deref(), Some("25.00 mm"), "25 above G55");
+    assert_eq!(clearance_value(&state).as_deref(), Some("Z +25.000 mm"), "25 above G55");
     assert_eq!(frame(&state).as_deref(), Some("G55"));
     assert_eq!(clearance_z(&state), Some(23.0), "the plane stands on Setup2's G55");
 
     show(&mut state, "F1");
-    assert_eq!(clearance_value(&state).as_deref(), Some("25.00 mm"));
+    assert_eq!(clearance_value(&state).as_deref(), Some("Z +25.000 mm"));
     assert_eq!(frame(&state).as_deref(), Some("G54"));
     assert_eq!(clearance_z(&state), Some(25.0), "the plane stands on Setup1's G54");
 

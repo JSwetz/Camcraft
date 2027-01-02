@@ -6,7 +6,7 @@
 use super::*;
 
 use camcraft_app::accessory::JawChuck;
-use camcraft_app::commands::{ConfirmHang, MoveFixture, SetAccessory};
+use camcraft_app::commands::{ConfirmHang, MarkOperationReviewed, MoveFixture, SetAccessory};
 
 /// `shape` that nothing cut yet, turned over in Setup2 with a cut there, and the
 /// height of its underside.
@@ -106,14 +106,30 @@ fn steel_in_the_stock_is_held_whatever_else_carries_the_part() {
     }
 }
 
-/// The same once an operation of the first setup cut the stock.
+/// The operations with a review note. Each one is reviewed here, so that only the seat law is read next.
+fn asked(world: &World, h: &mut History) -> Vec<&'static str> {
+    let has_note = |name: &&str| {
+        let e = model::find_by_name(world, name).expect("the operation");
+        !model::operation_meta_of(world, &e).needs_review.is_empty()
+    };
+    let names: Vec<_> = ["Top", "Back"].into_iter().filter(has_note).collect();
+    for name in &names {
+        h.execute(world, MarkOperationReviewed::new(world, name).expect("review"));
+    }
+    names
+}
+
+/// The same once an operation of the first setup cut the stock. A block that is inserted asks
+/// first (#10163), as its import does: `Back` reads it in the raw block turned over, which is 2 mm
+/// deeper than the faced part, and `Top` when it stands in the raw block of Setup1.
 #[test]
 fn steel_all_inside_a_cut_stock_is_held_too() {
-    for (z, held) in [(-20.0, false), (3.0, true)] {
+    for (z, held, asks) in [(-20.0, false, vec!["Back"]), (3.0, true, vec!["Top", "Back"])] {
         let (world, mut h) = job(false, Some(AlignPreset::FlipX));
         op(&world, &mut h, "Back", SrcRef::Stock, face(27.0));
         put(&world, &mut h, &Accessory::Block { length: 20.0, width: 40.0, height: 20.0 }, at(16.0, 0.0, -20.0));
         put(&world, &mut h, &Accessory::Block { length: 20.0, width: 40.0, height: 20.0 }, at(-16.0, 0.0, z));
+        assert_eq!(asked(&world, &mut h), asks, "{z}");
         assert_eq!(refused(&world), held, "{z}: {:?}", posting::verification_gate(&world));
     }
 }

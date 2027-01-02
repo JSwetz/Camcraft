@@ -4,6 +4,9 @@ use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::{Loop, Point2, Region};
 use super::*;
 
+#[path = "height_field_tests.rs"]
+mod height_field_tests;
+
 #[test]
 fn band_snaps_to_both_coverage_centers() {
     assert_eq!(band(0.0, 20.0, 5.0, 5.0).ok(), Some(vec![5.0, 10.0, 15.0]));

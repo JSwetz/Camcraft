@@ -16,11 +16,14 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetStock,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History, ImportModel,
+    SetStock,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::machining2d::{Lead, Side};
-use camcraft_app::operation::{Height, OpParams, SrcRef};
+use camcraft_app::model;
+use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef};
+use camcraft_app::probing::{ProbeDir, ProbeMode};
 use camcraft_app::schema::Location;
 use camcraft_app::setup_align::{AlignPreset, parts_facets_in};
 use camcraft_app::setup_stock::{self, StockSource};
@@ -32,6 +35,9 @@ use camcraft_app::world::new_world;
 // #5435: a setup turned by any angle, in this binary (#3187).
 #[path = "setup_carry_side/tilted.rs"]
 mod tilted;
+// #9084: turned-stock handover note follows the same route as `walk`.
+#[path = "setup_carry_side/route_note.rs"]
+mod route_note;
 
 const TOOL: &str = "EM-0400-2FL";
 
@@ -86,6 +92,35 @@ fn part_top(world: &World) -> f64 {
     tris.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max)
 }
 
+/// The words a verdict tells a turned handover with.
+const HANDOVER: &str = "stock carried from setup";
+
+/// One touch down on the middle of the part's top as `setup` holds it.
+fn top_probe(world: &World, setup: &str) -> OpParams {
+    let tris = parts_facets_in(world, Some(setup));
+    let ys = || tris.iter().flat_map(|t| [t.a.y, t.b.y, t.c.y]);
+    let mid = 0.5 * (ys().fold(f64::INFINITY, f64::min) + ys().fold(f64::NEG_INFINITY, f64::max));
+    let top = tris.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max);
+    OpParams::Probe {
+        clearance_z: Height::fixed(top + 25.0),
+        mode: ProbeMode::Face,
+        dir: ProbeDir::ZNeg,
+        dir_y: ProbeDir::YPos,
+        target: [0.0, mid, top],
+        radius: 10.0,
+        size: [0.0, 0.0],
+        approach: 5.0,
+        overtravel: 1.0,
+        backoff: 1.0,
+        fast_feed: 300.0,
+        slow_feed: 30.0,
+        depth: 3.0,
+        inset: 5.0,
+        set_wcs: Some(0),
+        tolerance: 0.5,
+    }
+}
+
 #[test]
 fn a_faced_plate_carries_side_on_with_its_volume_and_verdict() {
     let (world, mut h) = document(16.0, side_on);
@@ -138,6 +173,48 @@ fn the_verdict_says_the_stock_was_turned_side_on() {
     let (world, mut h) = document(16.0, flip);
     add_face(&world, &mut h, "Face2", SrcRef::Entity("part".into()), part_top(&world));
     assert_eq!(camcraft_app::posting::sim_clause(&world).not_judged, None);
+}
+
+/// #8819: Setup2's only operation is suppressed, so the program never
+/// enters Setup2: no handover is told, and the clause says nothing.
+#[test]
+fn a_suppressed_operation_in_the_turned_setup_reports_no_handover() {
+    let (world, mut h) = document(16.0, side_on);
+    add_face(&world, &mut h, "Face2", SrcRef::Entity("part".into()), part_top(&world));
+    let line = camcraft_app::posting::sim_clause(&world).not_judged.expect("the note while Face2 cuts");
+    assert!(line.contains(HANDOVER), "{line}");
+    h.execute(&world, EditOperationParams::with_suppressed(&world, "Face2", true).expect("suppress"));
+    let face1 = model::find_by_name(&world, "Face1").expect("Face1");
+    assert_eq!(operation::status_of(&world, &face1), OpStatus::Ok, "Face1 is still fresh");
+    simulate_document(&world).expect("the program is still judged");
+    let clause = camcraft_app::posting::sim_clause(&world);
+    assert_eq!(clause.problem, None);
+    assert_eq!(clause.not_judged, None);
+}
+
+/// #8819: a touch probe cuts nothing, so the walk ends in Setup2 (a flip,
+/// which tells no note) and never enters the turned Setup3 that holds only
+/// the probe: no handover is told.
+#[test]
+fn a_probe_alone_in_the_turned_setup_reports_no_handover() {
+    const PROBE: &str = "PRB-0400";
+    let flip = |w: &World| AlignPartToSetup::preset(w, "Setup2", AlignPreset::FlipX).expect("flip");
+    let (world, mut h) = document(16.0, flip);
+    add_face(&world, &mut h, "Face2", SrcRef::Entity("part".into()), part_top(&world));
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup3"));
+    let turn = AlignPartToSetup::angles(&world, "Setup3", [-90.0, 0.0, 0.0]).expect("stand it on its edge");
+    h.execute(&world, turn);
+    let tool = catalog().into_iter().find(|(n, _)| *n == PROBE).map(|(_, t)| t).expect("probe");
+    h.execute(&world, AddTool::new(&world, PROBE, tool).expect("add probe"));
+    let src = SrcRef::Entity("part".into());
+    h.execute(&world, CreateOperation::new(&world, "Probe1", PROBE, src, top_probe(&world, "Setup3")).expect("probe op"));
+    h.execute(&world, GenerateOperation::new(&world, "Probe1").expect("generate"));
+    let probe = model::find_by_name(&world, "Probe1").expect("Probe1");
+    let op = model::operation_of(&world, &probe).expect("an operation");
+    assert_eq!(op.setup.as_deref(), Some("Setup3"), "the probe runs in the turned setup");
+    simulate_document(&world).expect("judged");
+    let line = camcraft_app::posting::sim_clause(&world).not_judged.unwrap_or_default();
+    assert!(!line.contains(HANDOVER), "{line}");
 }
 
 #[test]

@@ -22,7 +22,7 @@ pub enum Unproven {
     MeshStockNoCover,
     /// A cell of the region has no verdict in the grid.
     IncompleteCover,
-    /// A replan leaves the first read box and reaches standing stock.
+    /// A replan reaches stock over the top that the first read laid.
     ReplanReachesStock,
     /// An arc has no usable bound for the tool sweep.
     UnboundedArc,
@@ -39,7 +39,7 @@ impl Unproven {
             Self::TiltedFrame => "the operation is on a tilted plane, so the stock that earlier operations left is not read".to_owned(),
             Self::MeshStockNoCover => "the stock is a mesh, so the stock that earlier operations left is not read".to_owned(),
             Self::IncompleteCover => "a part of the region has no reading of the stock that earlier operations left".to_owned(),
-            Self::ReplanReachesStock => "the second plan leaves the first read box and reaches standing stock".to_owned(),
+            Self::ReplanReachesStock => "the second plan leaves the first plan's path and reaches standing stock".to_owned(),
             Self::UnboundedArc => "the toolpath contains an arc whose sweep cannot be bounded".to_owned(),
             Self::CarriedDistrusted => "the stock carried from an earlier setup is not trusted, so the stock that earlier operations left is not read".to_owned(),
             Self::StockUnreadable(e) => format!("the stock that earlier operations left cannot be read ({e})"),

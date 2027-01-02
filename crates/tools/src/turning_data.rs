@@ -113,7 +113,7 @@ pub const BAR_SHARE: f64 = 0.8;
 #[must_use]
 pub fn rpm_at(vc: f64, d: f64) -> Option<f64> {
     (d.is_finite() && d > 0.0 && vc.is_finite() && vc > 0.0)
-        .then(|| vc * 1000.0 / (std::f64::consts::PI * d))
+        .then_some(vc * 1000.0 / (std::f64::consts::PI * d))
         .filter(|n| n.is_finite())
 }
 

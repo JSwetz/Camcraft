@@ -70,10 +70,11 @@ pub fn parse_manifest(s: &mut Script) -> Result<Option<EndUnitsSpec>, PostError>
 /// The `(inch_word, mm_word)` declared by a `.cps` script for UI offer gating,
 /// or `None` when the post declares `"note"` or no `endUnits`.
 pub fn words(cps: &str) -> Result<Option<(String, String)>, PostError> {
-    let mut s = Script::load(cps)?;
-    Ok(match parse_manifest(&mut s)? {
-        Some(EndUnitsSpec::Words { inch, mm }) => Some((inch, mm)),
-        Some(EndUnitsSpec::Note) | None => None,
+    super::script_answers::answer(cps, "end_units::words", |s| {
+        Ok(match parse_manifest(s)? {
+            Some(EndUnitsSpec::Words { inch, mm }) => Some((inch, mm)),
+            Some(EndUnitsSpec::Note) | None => None,
+        })
     })
 }
 

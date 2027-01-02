@@ -212,7 +212,7 @@ fn copied_flip_prior_op_shrink_and_grow_use_carried_not_copied_block() {
     assert!(GenerateOperation::new(&world, "Face2").is_err());
     let op2_def = model::operation_of(&world, &op_e).expect("def");
     let tp2 = model::toolpath_of(&world, &op_e).expect("tp2");
-    let sentinel = Warning::FirstTraverseLow { at: 0, height_mm: 0.0, top_mm: 0.0, fixture: false, tilted: false };
+    let sentinel = Warning::FirstTraverseLow { at: 0, height_mm: 0.0, top_mm: 0.0, fixture: false, tilted: false, lathe: false };
     let eff = first_traverse_effective_warnings(&world, "Face2", &op2_def, &tp2.path, std::slice::from_ref(&sentinel));
     assert!(eff.contains(&sentinel), "refused carry must preserve cached warnings (fail closed): {eff:?}");
 }
@@ -395,3 +395,6 @@ fn multi_hop_carry_refusal_reports_upstream_machine_change_and_from_model_flag()
     let err = GenerateOperation::new(&world, "Face3").err().expect("Setup3 gate must surface the upstream refusal");
     assert!(err.to_string().contains(CARRY_MACHINE_CHANGE_REFUSAL), "{err}");
 }
+
+#[path = "setup_stock_carried/declared_stamp.rs"]
+mod declared_stamp;

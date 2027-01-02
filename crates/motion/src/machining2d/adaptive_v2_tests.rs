@@ -95,6 +95,52 @@ fn an_overload_is_refused_with_its_load_and_place() {
     assert!(e.contains(" Z-2.000,"), "the place: {e}");
 }
 
+/// [`params`] with a wide helix and a large load: the spiral has few turns, so
+/// that the load of the path is read in a short time (#9506).
+fn few_turns() -> PocketParams {
+    PocketParams { helix_radius: 2.5, optimal_load: 0.45, ..params() }
+}
+
+/// A stadium: straight walls at Y +-`r` from X -`half` to `half`, joined by
+/// half circles of radius `r` about (+-`half`, 0), counter-clockwise.
+pub(super) fn stadium(half: f64, r: f64) -> Ring {
+    let mut pts = Vec::new();
+    let n = 200;
+    for k in 0..n {
+        let a = -std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * f64::from(k) / f64::from(n);
+        pts.push(Point2::new(half + r * a.cos(), r * a.sin()));
+    }
+    for k in 0..n {
+        let a = std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * f64::from(k) / f64::from(n);
+        pts.push(Point2::new(-half + r * a.cos(), r * a.sin()));
+    }
+    Ring::new(pts).expect("stadium")
+}
+
+/// #7800: a pocket with straight walls is planned: its finish lap is G1
+/// moves along the straight walls and G2/G3 moves round the ends, and no
+/// move leaves the reach of a tool inside the walls.
+#[test]
+fn a_pocket_with_straight_walls_is_planned_with_line_moves_on_its_walls() {
+    let (half, rad, r) = (5.5, 8.0, 3.0);
+    let walls = Region::new(vec![stadium(half, rad)]).expect("region");
+    let path = adaptive_v2(&few_turns(), AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("planned");
+    let feeds = || path.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Feed);
+    // The wall line at Y +-(rad - r), within the fit tolerance of the lap
+    // polyline: one G1 move along it, longer than 10 mm.
+    let at_wall = |y: f64| (y.abs() - (rad - r)).abs() <= 0.005;
+    let on_wall = |m: &&crate::cl::Move| m.arc.is_none() && at_wall(m.from.y) && at_wall(m.to.y) && (m.to.x - m.from.x).abs() > 10.0;
+    let lines: Vec<_> = feeds().filter(|m| m.arc.is_none() && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1.0).collect();
+    assert!(feeds().filter(on_wall).count() >= 2, "a line move on each straight wall: {lines:?}");
+    assert!(feeds().any(|m| m.arc.is_some()), "the ends are arcs");
+    for m in feeds() {
+        for q in [m.from, m.to] {
+            let off = (q.x.clamp(-half, half) - q.x).hypot(q.y);
+            assert!(off <= rad - r + 0.005, "a move outside the reach of the tool: {q:?}");
+        }
+    }
+}
+
 fn circle(x: f64, r: f64) -> Ring {
     let pts = (0..128).map(|i| f64::from(i) * std::f64::consts::TAU / 128.0).map(|a| Point2::new(x + r * a.cos(), r * a.sin())).collect();
     Ring::new(pts).expect("loop")
@@ -105,11 +151,11 @@ fn circle(x: f64, r: f64) -> Ring {
 #[test]
 fn two_outlines_are_planned_one_after_the_other() {
     // Two levels, so that the order of the outlines and the levels shows.
-    let p = PocketParams { stepdown: 1.0, ..params() };
-    let walls = Region::new(vec![circle(-12.0, 8.0), circle(12.0, 8.0)]).expect("region");
+    let p = PocketParams { stepdown: 1.0, optimal_load: 0.4, ..few_turns() };
+    let walls = Region::new(vec![circle(-12.0, 7.0), circle(12.0, 7.0)]).expect("region");
     let path = adaptive_v2(&p, AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("planned");
     let one = |x: f64| {
-        let walls = Region::new(vec![circle(x, 8.0)]).expect("region");
+        let walls = Region::new(vec![circle(x, 7.0)]).expect("region");
         adaptive_v2(&p, AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("one outline")
     };
     let (left, right) = (one(-12.0), one(12.0));
@@ -125,7 +171,7 @@ fn two_outlines_are_planned_one_after_the_other() {
     }
     // An outline that the recipe refuses names its place in the job: its
     // level and its outline, not its index among the levels of all outlines.
-    let walls = Region::new(vec![circle(-12.0, 8.0), circle(12.0, 2.0)]).expect("region");
+    let walls = Region::new(vec![circle(-12.0, 7.0), circle(12.0, 2.0)]).expect("region");
     let e = adaptive_v2(&p, AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect_err("too small for the tool").to_string();
     assert!(e.contains("is refused: at Z-1.000, in outline 2 of 2, "), "{e}");
     let walls = Region::new(vec![circle(20.0, 2.0)]).expect("region");
@@ -173,4 +219,77 @@ fn a_refusal_of_the_converter_names_its_outline_and_its_level_within_it() {
     assert!(text.contains("(outline 2 of 2, level 1)"), "{text}");
     let text = emitted(refused_at(&[flat, tilted]), &[-1.0, -2.0], &[()]).to_string();
     assert!(text.contains("(level 2)") && !text.contains("outline"), "one outline keeps the converter's text: {text}");
+}
+
+/// #7800, #8858 review: a faceted wall that is neither round nor straight
+/// (a 36-chord ellipse) is planned: each chord of the finish lap is one G1
+/// move (the chord fallback of `fit_lap`), and no sample of a feed move
+/// comes nearer a facet than the tool radius less the 0.005 mm fit.
+#[test]
+fn a_faceted_ellipse_is_planned_with_one_line_move_per_chord_and_no_gouge() {
+    let (a, b, n, rot): (f64, f64, usize, f64) = (11.29, 10.89, 36, 0.7);
+    let pts: Vec<Point2> = (0..n)
+        .map(|i| {
+            let t = std::f64::consts::TAU * i as f64 / n as f64;
+            let (x, y) = (a * t.cos(), b * t.sin());
+            Point2::new(x * rot.cos() - y * rot.sin(), x * rot.sin() + y * rot.cos())
+        })
+        .collect();
+    let p = PocketParams { tool_diameter: 8.73, stepover: 2.13, bottom_z: -3.72, stepdown: 1.92, helix_radius: 4.0, ..params() };
+    let walls = Region::new(vec![Ring::new(pts.clone()).expect("ellipse")]).expect("region");
+    let path = adaptive_v2(&p, AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("planned");
+    let feeds = || path.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Feed);
+    let level = |m: &&crate::cl::Move| (m.from.z - m.to.z).abs() < 1e-9;
+    let lines = feeds().filter(level).filter(|m| m.arc.is_none() && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1.0).count();
+    assert!(lines >= n, "a line move for each of the {n} chords: {lines}");
+    let r = 0.5 * p.tool_diameter;
+    let edge_d = |x: f64, y: f64| {
+        (0..n).map(|i| (pts[i], pts[(i + 1) % n])).map(|(u, v)| {
+            let (dx, dy) = (v.x - u.x, v.y - u.y);
+            let t = (((x - u.x) * dx + (y - u.y) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+            (x - u.x - t * dx).hypot(y - u.y - t * dy)
+        }).fold(f64::INFINITY, f64::min)
+    };
+    for m in feeds().filter(level) {
+        let steps = 40;
+        for k in 0..=steps {
+            let t = f64::from(k) / f64::from(steps);
+            let (x, y) = match &m.arc {
+                None => (m.from.x + (m.to.x - m.from.x) * t, m.from.y + (m.to.y - m.from.y) * t),
+                Some(arc) => {
+                    let c = arc.center;
+                    let (a0, a1) = ((m.from.y - c.y).atan2(m.from.x - c.x), (m.to.y - c.y).atan2(m.to.x - c.x));
+                    let mut sweep = if arc.ccw { (a1 - a0).rem_euclid(std::f64::consts::TAU) } else { -(a0 - a1).rem_euclid(std::f64::consts::TAU) };
+                    if sweep.abs() < 1e-9 {
+                        sweep = if arc.ccw { std::f64::consts::TAU } else { -std::f64::consts::TAU };
+                    }
+                    let rad = (m.from.x - c.x).hypot(m.from.y - c.y);
+                    (c.x + rad * (a0 + sweep * t).cos(), c.y + rad * (a0 + sweep * t).sin())
+                }
+            };
+            assert!(edge_d(x, y) >= r - 0.005 - 1e-9, "a sample nearer a facet than R - 0.005: ({x}, {y}) at {}", edge_d(x, y));
+        }
+    }
+}
+
+/// #7800, #8858 review: two outlines with straight walls are planned one
+/// after the other, each with its line moves, and the tool crosses between
+/// them only at the clearance plane.
+#[test]
+fn two_stadium_outlines_are_planned_each_with_line_moves_on_its_walls() {
+    let moved = |dy: f64| {
+        let s = stadium(5.5, 8.0);
+        Ring::new(s.points().iter().map(|q| Point2::new(q.x, q.y + dy)).collect()).expect("stadium")
+    };
+    let walls = Region::new(vec![moved(-12.0), moved(12.0)]).expect("region");
+    let path = adaptive_v2(&few_turns(), AdaptiveMethod::Spiral, &walls, &CornerRelief::default()).expect("planned");
+    let long_lines = |low: bool| {
+        path.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Feed && m.arc.is_none() && (m.to.x - m.from.x).abs() > 10.0 && (m.to.y < 0.0) == low).count()
+    };
+    assert!(long_lines(true) >= 2 && long_lines(false) >= 2, "a line move on each straight wall of each outline");
+    for m in &path.moves {
+        if (m.from.y < 0.0) != (m.to.y < 0.0) {
+            assert!(m.kind == crate::cl::MoveKind::Rapid && m.from.z >= 10.0 - 1e-9 && m.to.z >= 10.0 - 1e-9, "a crossing below the clearance plane: {m:?}");
+        }
+    }
 }

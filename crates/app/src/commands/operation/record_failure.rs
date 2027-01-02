@@ -28,8 +28,8 @@ pub struct RecordGenerationFailure {
 }
 
 /// Set the stored success stamp of the operation `entity` to `stamp`.
-fn set_success_stamp(world: &World, entity: &flecs_ecs::prelude::Entity, stamp: Option<GenStamp>) {
-    if let Some(mut op) = model::operation_of(world, entity)
+pub fn set_success_stamp(world: &World, entity: &flecs_ecs::prelude::Entity, stamp: Option<GenStamp>) {
+    if let Some(mut op) = model::stored_operation_of(world, entity)
         && op.stamp != stamp
     {
         op.stamp = stamp;
@@ -128,6 +128,12 @@ pub enum GenRead {
 /// (those new inputs are not tried). The caller still shows the refusal.
 /// Returns true when a record was written.
 pub fn record_refusal(world: &World, history: &mut History, name: &str, err: &CommandError, read: GenRead) -> bool {
+    // A proposed stock is a question to the user about the setup, not a
+    // verdict on the operation: nothing is recorded on it.
+    let proposed = crate::stock_proposal::operation_waits_for_stock(world, name);
+    if proposed {
+        return false;
+    }
     let record = match read {
         GenRead::Now => RecordGenerationFailure::new(world, name, err),
         GenRead::At(stamp) => RecordGenerationFailure::for_inputs(world, name, err, stamp),

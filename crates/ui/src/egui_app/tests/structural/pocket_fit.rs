@@ -58,7 +58,7 @@ fn pocket_page() -> (Harness<'static, ShellUi>, OpParams) {
     state.drain_actions();
     crate::actions::target(state, UiTarget::Operation(POCKET.into()));
     h.run_steps(2);
-    h.get_by_label("Geometry").click();
+    // Flow slice 14: Geometry is open on first show of the group page.
     h.run_steps(2);
     (h, params)
 }

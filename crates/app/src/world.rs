@@ -15,12 +15,18 @@ use crate::schema;
 /// Every world goes through here: no other code may call `World::new`
 /// (a world made elsewhere on another thread would bring back #379).
 pub fn new_world() -> World {
-    init_flecs_os_api();
     // #321: a new document starts with no carried body cached.
     crate::rest::clear_carried_cache();
     crate::held_stock::clear();
     // #5933, #6629: a closed document's meshes leave the kept answers.
     forget_closed_document();
+    bare_world()
+}
+
+/// A world beside the document of this thread, for its twin
+/// (`document_copy::twin`): no document closes, so the kept answers stay.
+pub(crate) fn bare_world() -> World {
+    init_flecs_os_api();
     let world = World::new();
     schema::register_schema(&world);
     world.component::<crate::fixture_clearance::FixtureClearanceThreshold>();
@@ -50,6 +56,7 @@ pub fn forget_closed_document() {
     crate::setup_align::prune_bounds_memo();
     crate::operation::prune_picks_z_memo();
     crate::seat_check::forget();
+    crate::operation::nose_in_stock_memo::clear();
 }
 
 /// Whether any kept answer still names the mesh allocation `w` points

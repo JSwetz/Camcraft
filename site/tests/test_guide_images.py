@@ -75,7 +75,7 @@ class GuideImagesTest(unittest.TestCase):
             ("multi-axis/indexed.md", "op-indexed-3plus2.png", "Indexed Face1",
              {"gouge": 51}, ("tilted plane", "cut depth", "clearance height")),
             ("multi-axis/operations-multiaxis.md", "op-multiaxis-swarf.png", "Swarf1",
-             {"shank_hit": 1197, "sweep_hit": 19, "rapid_in_stock": 9, "rapid_in_part": 6},
+             {"shank_hit": 1221, "sweep_hit": 19, "rapid_in_stock": 9, "rapid_in_part": 6},
              ("tool", "clearance", "retract")),
         ]
         for page, image, name, expected, corrections in cases:

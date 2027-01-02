@@ -145,7 +145,7 @@ pub(crate) fn menu_rows(state: &State, target: &TreeMenuTarget) -> Vec<(String, 
             // #819: a parametric grid plate.
             ("Add fixture plate…".to_owned(), Some(CommandKind::FixturePlateDialog(s.clone()))),
         ],
-        TreeMenuTarget::Operation(_) | TreeMenuTarget::Operations | TreeMenuTarget::Entry(_) => Vec::new(),
+        TreeMenuTarget::Setup(_) | TreeMenuTarget::Operation(_) | TreeMenuTarget::Operations | TreeMenuTarget::Entry(_) => Vec::new(),
     }
 }
 
@@ -174,6 +174,6 @@ pub(super) fn pick(state: &mut State, target: &TreeMenuTarget, id: &str) {
         return;
     };
     if refused(state, &cmd).is_none() {
-        state.pending.push_back(cmd);
+        if matches!(cmd, CommandKind::DeleteByName(_)) { state.queue(cmd) } else { state.pending.push_back(cmd) }
     }
 }

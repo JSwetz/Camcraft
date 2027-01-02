@@ -8,6 +8,7 @@ use flecs_ecs::prelude::World;
 
 use super::ahead::Ahead;
 use super::chain_of;
+use super::copies::Credited;
 
 thread_local! {
     static WALKS: Cell<u64> = const { Cell::new(0) };
@@ -44,7 +45,11 @@ pub(super) fn turning_refusal<'a>(world: &World, setup: Option<&str>, mut ops: i
 /// the reading meets: a carry that cannot be made, or a turning pass.
 pub fn rest_sources(world: &World, name: &str, setup: Option<&str>) -> Result<Vec<String>, String> {
     WALKS.with(|w| w.set(w.get() + 1));
-    let ops: Vec<Ahead> = chain_of(world, name, setup, false)?.into_ops().into_iter().filter(|a| a.cut).collect();
+    let chain = match super::copies::credited(world, name, setup, false)? {
+        Credited::Whole(chain) => chain,
+        Credited::Copies(..) => chain_of(world, name, setup, false)?,
+    };
+    let ops: Vec<Ahead> = chain.into_ops().into_iter().filter(|a| a.cut).collect();
     if let Some(why) = turning_refusal(world, setup, ops.iter()) {
         return Err(why);
     }

@@ -78,6 +78,16 @@ impl Shown {
     }
 }
 
+/// One value of the key: "Z +25.000 mm", the form of the page's rows; a
+/// tilted one is a distance along the tool axis.
+fn value_text(state: &State, tilted: bool, z: f64) -> String {
+    if tilted {
+        return crate::height_display::value_with_unit(state, z);
+    }
+    let u = state.units();
+    format!("Z {} {}", camcraft_app::units::len_signed(z, u, 3), u.suffix())
+}
+
 fn rows_of(state: &State, shown: &Shown) -> Vec<Row> {
     let u = state.units();
     let Shown { setup, tilted, planes } = shown;
@@ -85,9 +95,9 @@ fn rows_of(state: &State, shown: &Shown) -> Vec<Row> {
     let mut rows: Vec<Row> = planes
         .iter()
         .map(|p| {
-            // #7909: the program Z of the page's rows; a tilted value keeps
-            // its distance along the tool axis.
-            let mut value = crate::height_display::value_with_unit(state, program(p.z));
+            // #7909: the program Z of the page's rows, with their digits and
+            // sign; a tilted value keeps its distance along the tool axis.
+            let mut value = value_text(state, *tilted, program(p.z));
             if matches!(p.name, "Bottom" | "Cut")
                 && let Some(stock) = state.op_ui.params.floor_stock().filter(|stock| *stock != 0.0)
             {
@@ -109,7 +119,7 @@ fn rows_of(state: &State, shown: &Shown) -> Vec<Row> {
     }
     // #6367: the picked face beside the cut reference, under the Cut row.
     if let Some(at) = rows.iter().position(|r| r.name == "Cut")
-        && let Some(pick) = heights_key_pick::row(state, setup.as_deref(), program)
+        && let Some(pick) = heights_key_pick::row(state, setup.as_deref(), |z| value_text(state, *tilted, program(z)))
     {
         rows.insert(at + 1, pick);
     }
@@ -133,7 +143,7 @@ fn frame_name_of(state: &State, shown: &Shown) -> Option<String> {
     }
     let setup = &shown.setup;
     Some(match super::heights_row::program_z(&state.world, setup.as_deref(), 0.0) {
-        Some(_) => camcraft_app::setup::wcs_name(&state.world, setup.as_deref()),
+        Some(_) => super::heights_row::zero_name(&state.world, setup.as_deref()),
         None => "world Z".to_owned(),
     })
 }

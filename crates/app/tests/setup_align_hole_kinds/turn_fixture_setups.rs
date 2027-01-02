@@ -96,7 +96,11 @@ fn pair_of(bodies: Bodies, old: &str, new: &str, tilted: bool) -> (World, Histor
     for body in TAGGED.into_iter().filter(|_| four) {
         h.execute(&world, TagFixture::new(&world, body, Some("Setup1")).expect("tag"));
     }
-    assert!(notes(&world, "Cut").is_empty());
+    // #10060: a box with several bodies has the two in it, so their tags ask one time.
+    assert_eq!(notes(&world, "Cut").is_empty(), !(four && old == SEVERAL), "{old}: the tags");
+    if !notes(&world, "Cut").is_empty() {
+        h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("review of the tags"));
+    }
     (world, h)
 }
 
@@ -165,7 +169,8 @@ fn a_place_goes_from_part_to_part_or_stays_and_asks() {
             }
             let (mut pasted, mut said) = (Operation { setup: Some("Setup2".into()), ..before }, Vec::new());
             places.place(&world, "Cut2", &mut pasted, &mut said).expect("a paste");
-            let moved = mover.is_some_and(|m| m == old || (old == SEVERAL && known(m)));
+            // The box holds all four bodies, so each of them can be its part (#8952).
+            let moved = mover.is_some_and(|m| m == old || old == SEVERAL);
             check("paste", x_of(&pasted), &said, start, moved);
         }
     }
@@ -302,7 +307,7 @@ fn a_place_goes_with_its_part_or_stays_and_asks() {
     for (old, body, goes, asks) in [
         ("part", "part", true, false), ("part", "jaw", false, false), ("part", "other", false, false),
         ("jaw", "jaw", false, true), ("jaw", "clamp", false, false), ("jaw", "part", false, false),
-        (SEVERAL, "jaw", false, false),
+        (SEVERAL, "jaw", false, true),
     ] {
         let (world, mut h) = pair(old, "part", false);
         let before = cut(&world);

@@ -27,7 +27,8 @@ fn a_check_that_did_not_run_is_not_shown_as_passed() {
     assert_eq!(travel.verdict, Verdict::DidNotRun, "{travel:?}");
     assert!(travel.cause.starts_with("No machine"), "{travel:?}");
     open_card(&mut h);
-    h.get_by_label("Checks").click();
+    crate::egui_app::issues_card::CardTab::Checks.set_open(&h.ctx);
+    h.run_steps(2);
     h.run_steps(3);
     let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
     assert!(texts.iter().filter(|t| t.ends_with("did not run")).count() >= 2, "the words show: {texts:?}");
@@ -41,7 +42,8 @@ fn a_failed_check_is_named_in_the_tab_label() {
     let mut h = seeded();
     open_card(&mut h);
     assert!(h.query_by_label("Checks \u{b7} 1 failed").is_some(), "the label names the failure");
-    h.get_by_label("Checks \u{b7} 1 failed").click();
+    crate::egui_app::issues_card::CardTab::Checks.set_open(&h.ctx);
+    h.run_steps(2);
     h.run_steps(3);
     let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
     assert!(texts.iter().any(|t| t.ends_with(" failed")), "the row says failed: {texts:?}");
@@ -58,7 +60,8 @@ fn a_clean_program_shows_collision_passed_in_the_tab() {
     assert_eq!(rows[0].verdict, Verdict::Passed, "{rows:?}");
     assert_eq!(rows[2].verdict, Verdict::DidNotRun, "no machine, no fixture check: {rows:?}");
     open_card(&mut h);
-    h.get_by_label("Checks").click();
+    crate::egui_app::issues_card::CardTab::Checks.set_open(&h.ctx);
+    h.run_steps(2);
     h.run_steps(3);
     let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
     assert!(texts.iter().any(|t| t.ends_with(" passed")), "the passed row shows: {texts:?}");
@@ -201,14 +204,27 @@ fn a_program_gouge_issue_opens_the_operation_in_another_setup() {
     assert!(row.cause.contains(attribution), "{row:?}");
     assert_eq!(camcraft_app::setup::active(&st.world).as_deref(), Some("Second"));
     assert_eq!(st.pane_target(), UiTarget::Operation("Contour2".into()));
+    // Its path is current, so its own word says nothing of it: the band has
+    // the link and the row has the mark (flow v2, 10.2).
+    let band = |name: &str| {
+        let os = crate::operation_state::OperationState::of(&st.world, &model::find_by_name(&st.world, name).expect("operation"));
+        let (_, tone, details) = crate::egui_app::op_page::status_text(st, name);
+        crate::egui_app::op_page::band_of(st, name, &os, tone, details)
+    };
+    assert_eq!((band("Contour1").word, band("Contour1").see_issues), ("Up to date", true));
+    assert_eq!((band("Contour2").word, band("Contour2").see_issues), ("Up to date", false));
+    let tree = crate::egui_app::browser_tree::browser_rows(st).0;
+    let tone = |name: &str| tree.iter().find(|r| r.label == name).and_then(|r| r.state.as_ref()).map(|s| s.tone);
+    assert_eq!(tone("Contour1"), Some(crate::egui_app::tree_state::Tone::Warn));
+    assert_eq!(tone("Contour2"), Some(crate::egui_app::tree_state::Tone::Quiet));
 
     open_card(&mut h);
-    h.query_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, &row.cause)
+    h.query_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, row.title())
         .expect("the Issues row carries the full attribution")
         .click();
     h.run_steps(3);
     assert!(painted(&h).iter().any(|(text, _)| text.contains(attribution)), "the Issues details show the earlier setup");
-    h.get_by_label("Show warnings").click();
+    h.get_by_label("Open operation").click();
     h.run_steps(3);
     let st = &h.state().state;
     assert_eq!(st.pane_target(), UiTarget::Operation("Contour1".into()));

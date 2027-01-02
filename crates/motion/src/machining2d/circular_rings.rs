@@ -1,16 +1,29 @@
 //! The flat Circular's ring polygon and its cut as true arcs (#1558, #3109),
-//! moved out of `circular.rs` to keep each file within its size limit.
+//! and the disk of its entry room, moved out of `circular.rs` to keep each
+//! file within its size limit.
 //!
 //! Provenance: our own ring law over standard circular interpolation
 //! (RS-274 G2/G3); no vendor material consulted.
 
 use std::f64::consts::PI;
 
-use crate::geo2d::Point2;
+use crate::geo2d::{Loop, Point2, Region};
 use crate::ring_zig::MIN_ARC_CHORD;
 
 use super::super::arcs::Seg;
-use super::ring_chords;
+use super::{RING_MAX_CHORDS, ring_chords};
+
+/// Inscribed polygon for entry room. Every possible ring phase is a
+/// vertex of its own band's polygon.
+pub(crate) fn disk(center: Point2, radius: f64) -> Option<Region> {
+    let mut pts = Vec::with_capacity(RING_MAX_CHORDS + 1);
+    for k in 0..RING_MAX_CHORDS {
+        let t = 2.0 * PI * k as f64 / RING_MAX_CHORDS as f64;
+        pts.push(Point2::new(center.x + radius * t.cos(), center.y + radius * t.sin()));
+    }
+    pts.push(*pts.first()?);
+    Region::new(vec![Loop::new(pts).ok()?]).ok()
+}
 
 /// The ring's closed circle as a polygon of [`ring_chords`] chords,
 /// CCW for climb, starting at vertex `phase` (#3109: a later ring's

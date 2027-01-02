@@ -119,3 +119,32 @@ fn the_turn_around_button_is_drawn_covered_and_pressed() {
         assert!(harness.state().state.pending.is_empty(), "a view move queues no command");
     }
 }
+
+/// The compass is a place of each of the six standard views (#9962): a real click on the tip
+/// of an axis gives the view that looks along it (Front, Back, Left, Right, Top, Bottom), and a
+/// second click on the same tip turns to the opposite side. Each of the six views is reached
+/// this way, also Back, Left and Bottom, which no button of the default bar has.
+#[test]
+fn a_click_on_each_compass_tip_gives_its_view_and_a_second_click_the_opposite() {
+    let eye = |h: &Harness<'static, ShellUi>| viewport_hud::view_axes(&h.state().state.cam).back;
+    let near = |a: [f64; 3], b: [f64; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-9);
+    let views = [
+        ("-y", "Front view", [0.0, -1.0, 0.0]),
+        ("y", "Back view", [0.0, 1.0, 0.0]),
+        ("-x", "Left view", [-1.0, 0.0, 0.0]),
+        ("x", "Right view", [1.0, 0.0, 0.0]),
+        ("z", "Top view", [0.0, 0.0, 1.0]),
+        ("-z", "Bottom view", [0.0, 0.0, -1.0]),
+    ];
+    for (axis, view, d) in views {
+        let mut h = shell_harness();
+        h.run();
+        let p = tip_at(&mut h, axis);
+        click_viewport(&mut h, p);
+        assert!(near(eye(&h), d), "{view}: the tip {axis} puts the eye on {d:?}, it is {:?}", eye(&h));
+        let again = tip_at(&mut h, axis);
+        click_viewport(&mut h, again);
+        let opposite = d.map(|v| -v);
+        assert!(near(eye(&h), opposite), "{view}: a second click turns to the opposite side {opposite:?}, it is {:?}", eye(&h));
+    }
+}

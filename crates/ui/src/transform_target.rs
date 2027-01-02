@@ -65,7 +65,7 @@ pub(crate) fn one_part(state: &State) -> Option<(String, Entity)> {
     }
     let mut picked = model::model_entities(&state.world).into_iter().filter(|(name, entity)| {
         camcraft_app::setup_align::is_part(&state.world, entity)
-            && state.selection.is_selected(&state.world, entity)
+            && state.selection().is_selected(&state.world, entity)
             && !state.hidden_in_view(name)
     });
     let one = picked.next()?;

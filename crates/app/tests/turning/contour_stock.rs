@@ -76,11 +76,14 @@ fn assert_long_bar_exit(tag: &str, mesh: Mesh, diameter: f64, params: OpParams, 
     );
     history.execute(&world, camcraft_app::commands::SelectPost::new(&world, camcraft_app::schema::PostRef::Named("Fanuc Lathe".into())).expect("lathe post"));
     let name = "TN-1600-0R8";
-    let tool = catalog()
+    let mut tool = catalog()
         .into_iter()
         .find(|(n, _)| *n == name)
         .map(|(_, t)| t)
         .expect("insert");
+    // #8351: an insert that leads with +Z rides away from the chuck and
+    // leaves each pass at the window's top - the exit this suite pins.
+    tool.orientation = Some(1);
     history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
     history.execute(&world, ImportModel::from_mesh("part", mesh));
     history.execute(

@@ -3,7 +3,6 @@
 //! Provenance: CamCraft's own Browser grouping and undoable command law.
 use std::collections::HashSet;
 use camcraft_app::{commands, model_group};
-use crate::actions;
 use crate::egui_app::browser_tree::BrowserSection;
 use crate::state::{CommandKind, ErrorScope, LayoutRequest, Panel, State, TreeMenuTarget, UiTarget};
 #[path = "state_model_group_action.rs"]
@@ -55,13 +54,12 @@ impl State {
             self.model_groups.model_group_picker = None;
             return;
         };
+        self.show(UiTarget::ModelGroup(key.to_owned()));
         self.set_section_open(BrowserSection::Models, true);
         self.layout_request = Some(LayoutRequest::Show(Panel::Browser));
         self.model_groups.rename_model_group = Some((key.to_owned(), label));
         self.model_groups.select_all_model_group_name = true;
         self.model_groups.model_group_picker = None;
-        self.pending
-            .push_back(crate::state::CommandKind::Select(Some(key.to_owned())));
     }
 
     pub(crate) fn open_model_group_choice(&mut self, model: &str, row: usize) {
@@ -163,7 +161,7 @@ impl State {
             &self.ui_target,
             UiTarget::ModelGroup(key) if !keys.contains(key.as_str())
         ) {
-            self.ui_target = UiTarget::None;
+            self.land_on(UiTarget::None);
         }
         if matches!(
             &self.tree_menu,
@@ -183,6 +181,8 @@ impl State {
             .filter(|(key, _)| hidden.contains(key.as_str()))
             .flat_map(|(_, definition)| definition.members)
             .collect();
+        let setups = camcraft_app::setup::names(&self.world);
+        self.forget_setup_folds(|n| !n.is_empty() && !setups.iter().any(|s| s == n));
         self.model_groups.synced_doc = Some(self.doc_version);
     }
 
@@ -193,12 +193,13 @@ impl State {
     }
 
     pub(crate) fn run_action_with_model_groups(&mut self, action: CommandKind) {
+        let Some(action) = self.tool_edits_first(action) else { return };
         let before_entries = self.history.done_entry_ids();
         let before_doc = self.doc_version;
         self.run_action(action);
         let history_changed = self.history.done_entry_ids() != before_entries;
         if self.history.in_group() && history_changed { self.history.cancel_group(); }
-        if history_changed || self.doc_version != before_doc { self.reconcile_model_group_view(); }
+        if history_changed || self.doc_version != before_doc { self.reconcile_model_group_view(); self.follow_subject(); }
     }
 
     pub(crate) fn note_external_model_group_change(&mut self) {
@@ -229,7 +230,7 @@ impl State {
             self.model_groups.model_group_picker = None;
         }
         if matches!(&self.ui_target, UiTarget::ModelGroup(name) if name == key) {
-            self.ui_target = UiTarget::None;
+            self.land_on(UiTarget::None);
         }
         if matches!(
             &self.tree_menu,
@@ -252,7 +253,6 @@ impl State {
                 self.history.execute(&self.world, command);
                 self.doc_version = self.doc_version.wrapping_add(1);
                 self.set_model_group_expanded(&key, true);
-                actions::target(self, UiTarget::ModelGroup(key.clone()));
                 self.begin_model_group_rename(&key);
                 self.model_groups.select_all_model_group_name = true;
                 let label = model_group::group_label(&self.world, &key).unwrap_or(key.clone());
@@ -306,8 +306,9 @@ impl State {
     pub(crate) fn reset_model_group_view(&mut self) {
         self.model_groups = ModelGroupViewState::default();
         self.forget_group_folds(|_| true);
+        self.forget_setup_folds(|_| true);
         if matches!(&self.ui_target, UiTarget::ModelGroup(_)) {
-            self.ui_target = UiTarget::None;
+            self.land_on(UiTarget::None);
         }
         if matches!(&self.tree_menu, Some(TreeMenuTarget::ModelGroup { .. })) {
             self.tree_menu = None;

@@ -7,7 +7,7 @@
 //! Gate map (#4897): covers app::operation (generate/v2, generate/v2/trochoid,
 //! planner_choice), app::posting (posting_review).
 
-use camcraft_app::cl::Toolpath;
+use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, SetStock, SetWcsOrigin};
 use camcraft_app::geo2d::{Loop, Point2, Region};
 use camcraft_app::geometry::{Point3, quat_from_euler};
@@ -105,12 +105,16 @@ fn v2_trochoidal_slot_cuts_stock_over_top_of_part_and_follows_a_rotated_wcs() {
     let wcs = Location { pos: Point3::new(4.0, -3.0, 0.0), rot: quat_from_euler(0.0, 0.0, 90_f64.to_radians()) };
     h.execute(&world, SetWcsOrigin::new(&world, wcs).expect("place G54"));
     let turned = plan(&world, &mut h, true).expect("a rotated WCS");
-    let span = |p: &Toolpath| {
-        let x = p.moves.iter().map(|m| m.to.x);
-        x.clone().fold(f64::MIN, f64::max) - x.fold(f64::MAX, f64::min)
+    // The least and the greatest X and Y of the cuts: place and direction.
+    let ends = |p: &Toolpath| {
+        let cuts = || p.moves.iter().filter(|m| m.kind != MoveKind::Rapid && (m.to.z - m.from.z).abs() < 1e-9);
+        let of = |f: fn(&Point3) -> f64| (cuts().map(|m| f(&m.to)).fold(f64::MAX, f64::min), cuts().map(|m| f(&m.to)).fold(f64::MIN, f64::max));
+        [of(|q| q.x), of(|q| q.y)]
     };
-    let (a, b) = (span(&straight), span(&turned));
-    assert!((a - b).abs() < 0.01, "the slot stays in its place: {a} and {b}");
+    let (a, b) = (ends(&straight), ends(&turned));
+    for (s, t) in a.iter().zip(&b) {
+        assert!((s.0 - t.0).abs() < 0.02 && (s.1 - t.1).abs() < 0.02, "the slot stays in its place: {a:?} and {b:?}");
+    }
 }
 
 #[test]

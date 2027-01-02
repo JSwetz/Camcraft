@@ -16,11 +16,12 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geo2d::{Point2, Region, point_segment_distance};
 use crate::geometry::Point3;
+use crate::machining2d::face::GenError;
 
 /// How far (mm) outside the rim the points stand: thinner material than this
 /// is rounding and no cut. A wall that the tool only rubs reads a few degrees
 /// (3.3 on a straight wall for a radius of 3 mm, more in a tight inside
-/// arc), so the reading errs to the high side.
+/// arc). A chip thinner than this does not count.
 const OUT: f64 = 0.01;
 /// The points on the front half of the rim: half a degree each.
 const RIM: usize = 360;
@@ -28,8 +29,16 @@ const RIM: usize = 360;
 const COARSE: usize = 8;
 /// The distance (mm) between two readings of a move, and the places near its
 /// two ends that are read too: the contact can fall there within 0.05 mm.
+/// They are for a radius of [`FULL_R`]; a smaller tool is read finer, in the
+/// same proportion (review of #8936).
 const STEP: f64 = 0.1;
 const ENDS: [f64; 4] = [0.01, 0.03, 0.05, 0.075];
+const FULL_R: f64 = 3.0;
+/// The most turn (rad) of the tool between two readings of an arc: one
+/// degree. The front half of the rim turns with the heading. On the lead-in
+/// arc of a return (a radius of 0.41 mm), 0.1 mm is a turn of 14 degrees: a
+/// slot read 59.5 degrees there, and it was 63 (#8936).
+const TURN: f64 = PI / 180.0;
 /// The most readings of one move.
 const MOST: f64 = 1e5;
 /// Two heights nearer than this (mm) are one.
@@ -104,15 +113,22 @@ impl Track {
 /// The largest contact angle (deg) of the flat feeds of `path` in the solid
 /// `walls`, for a tool of radius `r`, and its place. Each helix, and the flat
 /// circle that closes it, are the entry into solid material and are not read.
-/// A path that is not finite reads as a NaN angle.
-pub(in crate::machining2d) fn largest(walls: &Region, path: &Toolpath, r: f64) -> (f64, Point2) {
+/// A path that is not finite reads as a NaN angle. A cancel ends the reading.
+pub(in crate::machining2d) fn largest(walls: &Region, path: &Toolpath, r: f64) -> Result<(f64, Point2), GenError> {
+    largest_until(walls, path, r, f64::INFINITY)
+}
+
+/// [`largest`], but the reading ends at the first move that is at `enough`
+/// (deg) or over it: a search that has a lower angle needs no more of it.
+pub(in crate::machining2d) fn largest_until(walls: &Region, path: &Toolpath, r: f64, enough: f64) -> Result<(f64, Point2), GenError> {
     if !path.all_finite() || !(r.is_finite() && r > 0.0) {
-        return (f64::NAN, Point2::new(0.0, 0.0));
+        return Ok((f64::NAN, Point2::new(0.0, 0.0)));
     }
     let mut cleared: Vec<(f64, Track)> = Vec::new();
     let mut bore: Option<(Point2, f64)> = None;
     let mut worst = (0.0_f64, Point2::new(0.0, 0.0));
     for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
+        crate::cancel::check_inner()?;
         let (z, track) = (m.to.z, Track::of(m));
         let planar = (m.to.z - m.from.z).abs() <= 1e-9;
         if let Some(a) = m.arc.filter(|a| a.plane.is_xy() && !planar) {
@@ -125,13 +141,16 @@ pub(in crate::machining2d) fn largest(walls: &Region, path: &Toolpath, r: f64) -
             let (deg, at) = one(walls, &near, &track, r, worst.0);
             if deg > worst.0 {
                 worst = (deg, at);
+                if deg >= enough {
+                    return Ok(worst);
+                }
             }
         }
         // A move that goes down or up is on the floor at its lower end only.
         let low = if m.from.z < m.to.z { track.at(0.0).0 } else { track.at(1.0).0 };
         cleared.push(if planar { (z, track) } else { (z.min(m.from.z), Track::Line(low, low)) });
     }
-    worst
+    Ok(worst)
 }
 
 /// The flat move `m` stays on the circle of the helix. The middle of each
@@ -165,9 +184,11 @@ fn one(walls: &Region, before: &[Track], track: &Track, r: f64, least: f64) -> (
     if len <= 1e-9 {
         return worst;
     }
-    let n = (len / STEP).ceil().clamp(1.0, MOST) as usize;
+    let scale = (r / FULL_R).min(1.0);
+    let turn = if let Track::Arc(_, _, _, sweep) = track { sweep.abs() } else { 0.0 };
+    let n = (len / (STEP * scale)).max(turn / TURN).ceil().clamp(1.0, MOST) as usize;
     let even = (1..=n).map(|i| i as f64 / n as f64);
-    let ends = ENDS.iter().filter(|e| **e < len).flat_map(|e| [e / len, 1.0 - e / len]);
+    let ends = ENDS.iter().map(|e| e * scale).filter(|e| *e < len).flat_map(|e| [e / len, 1.0 - e / len]);
     for t in even.chain(ends) {
         let (p, ahead) = track.at(t);
         // The newest cut first: it clears the most points.

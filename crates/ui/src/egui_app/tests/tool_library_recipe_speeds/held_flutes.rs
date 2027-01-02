@@ -104,8 +104,7 @@ fn stating_the_flute_count_under_hold_chip_load_is_not_refused() {
     assert!(near(t.feed, 1200.0) && t.cutting.iter().all(|r| near(r.feed, 100.0)), "{:?}", t.cutting);
 }
 
-/// Pick `label` in the Flutes combo (the Tool tab's; the Recipes tab draws
-/// the same function lower down, out of the window's first view).
+/// Pick `label` in the Flutes combo (the section Geometry has the one).
 fn pick_flutes(h: &mut H, label: &str) {
     click_window_button(h, "Tool");
     library_window(h).get_by_role_and_label(Role::ComboBox, "Flutes").click();
@@ -149,7 +148,7 @@ fn the_flutes_combo_keeps_the_held_value_and_apply_is_one_undo_step() {
 }
 
 #[test]
-fn cancel_drops_a_flute_edit_and_its_feeds() {
+fn revert_drops_a_flute_edit_and_its_feeds() {
     let mut h = shell_harness();
     let name = prepared(&mut h);
     let before = tool(&h, &name);
@@ -157,12 +156,9 @@ fn cancel_drops_a_flute_edit_and_its_feeds() {
     click_window_button(&mut h, "Hold chip load");
     pick_flutes(&mut h, "4");
     assert!(near(brass(&mut h).feed, 1600.0), "the draft moved");
-    click_window_button(&mut h, "Cancel");
-    // #8275: Cancel asks first; its named Discard drops the edit.
-    h.get_by_label(&format!("Discard {name}")).click();
-    h.run_steps(3);
-    assert!(h.state().state.tool_library.as_ref().is_some_and(|v| v.editor.is_none()), "Cancel closes the editor");
-    assert_eq!(h.state().state.history.done_len(), done, "Cancel queues no command");
+    click_window_button(&mut h, "Revert");
+    assert!(h.state().state.tool_library.as_ref().is_some_and(|v| v.editor.is_some()), "Revert keeps the editor");
+    assert_eq!(h.state().state.history.done_len(), done, "Revert queues no command");
     assert_eq!(tool(&h, &name), before, "the tool is as it was");
     open_in_window(&mut h, &name);
     click_window_button(&mut h, TAB);

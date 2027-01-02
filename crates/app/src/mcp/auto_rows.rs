@@ -241,4 +241,24 @@ mod tests {
         assert!(want.is_some_and(|w| w > 0.0), "the draft states no cusp height");
         assert_eq!(row["auto"].as_f64(), want, "{row}");
     }
+
+    #[test]
+    fn the_catalog_note_says_that_a_feed_seed_holds_only_for_the_default_feed() {
+        // #8856: `return_feed` and `boundary_feed` seed from the operation's
+        // own feed, so an agent must not copy the default feed's number.
+        let reply = crate::mcp::Server::new()
+            .handle(&json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": { "name": "list_operation_types", "arguments": {} }
+            }))
+            .unwrap_or_default();
+        let note = reply["result"]["structuredContent"]["note"].as_str().unwrap_or_default();
+        let marker = "holds only for that input's default";
+        let Some((list, _)) = note.split_once(marker) else {
+            panic!("the note lost its default-only sentence: {reply}");
+        };
+        assert!(list.contains("the operation's \"feed\" (return_feed, boundary_feed)"), "{note}");
+    }
 }

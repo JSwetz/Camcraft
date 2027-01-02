@@ -159,7 +159,7 @@ fn flat_floor_comes_out_exact_and_silent() {
         .flat_map(|m| [m.from.z, m.to.z])
         .collect();
     assert!(
-        feed_zs.iter().any(|&z| z == -10.0),
+        feed_zs.contains(&-10.0),
         "the floor level is cut: {feed_zs:?}"
     );
     assert!(

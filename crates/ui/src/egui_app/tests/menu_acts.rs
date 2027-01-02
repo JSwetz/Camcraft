@@ -67,6 +67,16 @@ pub(super) fn click_off_ribbon(h: &mut H, label: &str) {
     }
 }
 
+/// Take the row `choice` of the dropdown that shows `now`.
+pub(super) fn choose(h: &mut H, now: &str, choice: &str) {
+    h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(now)).scroll_to_me();
+    h.run_steps(3);
+    h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(now)).click();
+    h.run_steps(3);
+    click_off_ribbon(h, choice);
+    h.run_steps(3);
+}
+
 /// Open the flyout `via` of the bar menu `title`, and wait for its row `row`
 /// of `role`.
 pub(super) fn open_flyout(h: &mut H, title: &str, via: &str, (role, row): (Role, &str)) {
@@ -76,19 +86,9 @@ pub(super) fn open_flyout(h: &mut H, title: &str, via: &str, (role, row): (Role,
     assert!(run_until(h, |h| h.query_by_role_and_label(role, row).is_some()), "{title} > {via} shows {row:?}");
 }
 
-/// Switch the panel `row` in the Panel setups window, as the user does.
+/// Switch the card or row `row` in the View menu, as the user does.
 pub(super) fn pick_panel(h: &mut H, row: &str) {
-    in_panel_setups(h, |h| h.get_by_role_and_label(Role::CheckBox, row).click());
-}
-
-/// Open the Panel setups window, do `act` in it, and close it.
-pub(super) fn in_panel_setups(h: &mut H, act: impl FnOnce(&mut H)) {
-    h.state_mut().state.panel_setups_open = true;
-    h.run_steps(4);
-    act(h);
-    h.run_steps(3);
-    h.state_mut().state.panel_setups_open = false;
-    h.run_steps(2);
+    super::view_menu::pick(h, row);
 }
 
 #[test]
@@ -121,4 +121,35 @@ fn the_help_button_user_guide_row_opens_the_guide() {
         h.output().platform_output.commands.iter().any(|c| matches!(c, egui::OutputCommand::OpenUrl(open) if open.url == panes::HELP_URL))
     };
     assert!(run_until(&mut h, opened), "Help > User guide opens {}", panes::HELP_URL);
+}
+
+/// The File popup closes when Help opens.
+#[test]
+fn opening_help_closes_the_file_popup() {
+    let mut h = shell_harness();
+    h.run();
+    let before_quit = tops(&h, Role::Button, "Quit");
+    let before_tips = tops(&h, Role::Button, "Tips");
+    h.get_by_role_and_label(Role::Button, panes::FILE_MENU).click();
+    assert!(
+        run_until(&mut h, |h| tops(h, Role::Button, "Quit")
+            .iter()
+            .any(|top| !before_quit.contains(top))),
+        "File opens"
+    );
+    h.get_by_role_and_label(Role::Button, panes::HELP).click();
+    assert!(
+        run_until(&mut h, |h| tops(h, Role::Button, "Tips")
+            .iter()
+            .any(|top| !before_tips.contains(top))),
+        "Help opens"
+    );
+    assert_eq!(tops(&h, Role::Button, "Quit"), before_quit, "File closes");
+}
+
+/// The control `label`, scrolled into the pane first.
+pub(super) fn scrolled<'h>(h: &'h mut H, label: &'h str) -> egui_kittest::Node<'h> {
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(4);
+    h.get_by_label(label)
 }

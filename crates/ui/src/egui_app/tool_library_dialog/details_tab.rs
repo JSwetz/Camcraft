@@ -11,6 +11,9 @@ use egui::Ui;
 
 use crate::state::State;
 
+/// The section's heading.
+pub(crate) const TITLE: &str = "Details";
+
 pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     super::super::tool_settings_grid::catalog_facts(ui, state, false);
 }

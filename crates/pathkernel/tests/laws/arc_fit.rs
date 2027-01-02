@@ -121,6 +121,26 @@ pub(super) fn check(pts: &[(Point2, f64)], arcs: &[FitArc]) {
     assert!(e <= FIT_TOL, "the fit error {e}");
 }
 
+/// #7800: the law on one lap fit of parts: the parts run from the first
+/// point of the run to the last, each from a point of the run to a later
+/// one; each arc part holds [`check`] on its points, and the points of each
+/// line part lie on it within 0.005.
+pub(super) fn check_parts(pts: &[(Point2, f64)], parts: &[FitPart]) {
+    assert!(!parts.is_empty(), "no part");
+    assert_eq!(parts[0].from(), pts[0].0, "the first part starts at the run");
+    let mut i = 0;
+    for part in parts {
+        assert_eq!(part.from(), pts[i].0, "the parts meet at a point of the run");
+        let j = (i + 1..pts.len()).find(|&j| pts[j].0 == part.to()).expect("a part ends at a later point of the run");
+        match *part {
+            FitPart::Arc(a) => check(&pts[i..=j], &[a]),
+            FitPart::Line(a, b) => assert!(pts[i..=j].iter().all(|q| seg(q.0, a, b) <= FIT_TOL), "a point off its line part"),
+        }
+        i = j;
+    }
+    assert_eq!(i, pts.len() - 1, "the last part ends at the run");
+}
+
 /// Fits the run and checks it; the arcs.
 pub(super) fn fit_checked(pts: &[(Point2, f64)]) -> Vec<FitArc> {
     let v = fit_round(pts).unwrap_or_else(|r| panic!("{} ({:?})", r.reason(), r.place()));

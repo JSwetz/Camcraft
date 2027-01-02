@@ -15,6 +15,9 @@ tilted and rotary moves it says:
 
 - the move tilts the tool but the machine states no tilting rotary;
 - the move commands a rotary letter the machine states no axis for;
+- the move turns the A or the B of a machine that has the two, and the
+  machine file states no axis for that rotary, or an axis that is not along X
+  (for A) or Y (for B): its joint angle is unknown;
 - the commanded angle is outside that rotary's travel (it prints the range);
 - a lone rotary about X cannot reach the pose, judged through the tool axis;
 - a spindle C turn on a machine with no C axis, or outside its travel.
@@ -41,6 +44,17 @@ uncut stock and the part, and the fixture bands against the tool, at the
 pose of each move. A hit is reported as a shank hit (once per move). Shank
 avoid on the 5-axis operations moves the pose off such a hit within the Max
 tilt cone before it is reported.
+
+The spindle nose stands on the top of the tool assembly. **Verify** and the
+post read it against the stock that stands after the operations before it, on
+each move of an operation with an upright tool, where the machine file states
+the diameter and the length of the spindle body. A short tool in a deep channel
+that is narrower than the nose is refused: "the spindle nose goes ... mm into
+the stock that still stands". The copies of a pattern folder are read too, each
+at its own place. This read is not made for an operation whose tool
+leans or whose part turns. If the nose of such an operation goes near the stock,
+the report says "spindle nose not checked against the stock while the tool
+cuts". That line is not a pass.
 
 A Rotary Flow on a turning A axis no longer gets a false "spindle housing
 strikes a fixture" refusal when the radial pose crosses the equator of the
@@ -97,6 +111,11 @@ little clearance refuses the post by name.
     100000 mm, and a call that changes nothing, are refused.
     `get_rotary_stack` reads the figure back as `stated_wcs_from_pivot`.
 
+  A post with no tool tip control turns the program about the work offset.
+  It refuses by name a tilted operation of a setup whose WCS origin is off
+  the rotary's line (`WCS origin off the rotary line`): put the WCS origin
+  on the line, or correct the figure. An offset along the line only posts.
+
   The check of the swept work against the mounting face and fixed fixtures
   (below) uses the same pivot. The post refuses a setup that states
   nothing (`rotary pivot not stated`): a reading about the WCS origin can
@@ -125,4 +144,6 @@ judge, gives a named "not judged" result. Check those clearances yourself;
 | Stock simulation of a posed program | "Not judged", by name: the column engine cannot judge a tilted tool, so no pass is claimed |
 | Swept work against a stated mounting face or a fixed fixture the gate can judge | A collision refuses the post; unknown geometry gives "not judged" |
 | Stated spindle body against fixture geometry | A detected collision blocks the post |
-| Spindle or complete machine body against the part and stock | Not checked by the spindle-to-fixture check |
+| Stated spindle body against the stock, upright tool | A detected collision blocks the post |
+| Stated spindle body against the stock, tool that leans or part that turns | Not checked while the tool cuts: "not checked", by name, where the nose goes near the stock |
+| Complete machine body against the part and stock | Not checked |

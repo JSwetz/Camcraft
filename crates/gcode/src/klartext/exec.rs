@@ -339,6 +339,7 @@ impl<'a> Machine<'a> {
             final_modal: self.modal,
             index_turns: Vec::new(),
             path_tolerances: Vec::new(),
+            smoothing: Vec::new(),
         })
     }
 }

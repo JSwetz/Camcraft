@@ -84,7 +84,7 @@ impl Case {
     }
     fn plan(&self) -> Result<Toolpath, String> {
         let bands: Vec<Band> = self.bands().iter().zip(["flute", "shank", "holder"]).map(|(b, n)| Band { name: n.into(), lo: b.0, hi: b.1, r: b.2 }).collect();
-        let job = CircularV2Job { raw_top: self.raw_top, hole_top: self.raw_top, beside: &[], stock_bottom: self.bottom, flute: bands.first().cloned(), bands: &bands[1..], obstacles: &[] };
+        let job = CircularV2Job { raw_top: self.raw_top, hole_top: self.raw_top, beside: &[], stock_bottom: self.bottom, below: 0.0, way: Default::default(), max_ramp: None, flute: bands.first().cloned(), bands: &bands[1..], obstacles: &[], meshes: &[] };
         circular_v2(&self.p, &job).map_err(|e| e.to_string())
     }
     fn job(&self) -> Job {

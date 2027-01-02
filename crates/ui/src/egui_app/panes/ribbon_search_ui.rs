@@ -105,7 +105,12 @@ pub(super) fn search_field(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: 
     }
     state.ribbon_view.search = query;
     if let Some(hit) = picked {
-        ribbon_search::run(state, &hit);
+        // The Enter that runs a pick is spent: a menu or a window that the pick opens does not
+        // read it again in the same frame.
+        if enter {
+            ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Enter));
+        }
+        ribbon_search::run_in(ui.ctx(), state, &hit);
         if let Some(f) = hit.field {
             super::op_field_search::request(ui.ctx(), f);
         }

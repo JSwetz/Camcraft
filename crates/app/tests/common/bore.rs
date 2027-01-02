@@ -8,7 +8,7 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
+use camcraft_app::commands::{AddTool, ChangeTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
@@ -36,6 +36,15 @@ pub fn catalog_tool(name: &str) -> Tool {
 pub fn add_tool(world: &World, history: &mut History, name: &str) {
     let cmd = AddTool::new(world, name, catalog_tool(name));
     history.execute(world, cmd.expect("catalog tool"));
+}
+
+/// Set the lathe orientation of the tool `name` (#8351: 4 makes a
+/// boring bar ride away from the chuck, the walk before #8351).
+pub fn set_orientation(world: &World, history: &mut History, name: &str, q: u8) {
+    let e = model::find_by_name(world, name).expect("the tool");
+    let mut t = model::tool_of(world, &e).expect("a tool");
+    t.orientation = Some(q);
+    history.execute(world, ChangeTool::new(world, name, t).expect("a sane orientation"));
 }
 
 pub fn status(world: &World, name: &str) -> OpStatus {

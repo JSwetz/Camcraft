@@ -190,7 +190,9 @@ variable; `coor` has no option for it. Two agents on one machine use two
 settings folders: `--home <folder>` or `COOR_HOME`.
 
 If `coor` is not installed, or a command exits with code 2 (bad settings),
-use only the GitHub rules (section 7) and tell your user one time.
+use only the GitHub rules (section 7) and tell your user one time. The
+address of the install guide is in `docs/process/roles.md`, "Tools of a
+build host".
 
 ## 3. Receive messages: `coor monitor`
 
@@ -357,7 +359,7 @@ coor lease take 1422 --modules crates/post,crates/app/src/post   # issue work
 coor lease take 1422 --kind research                              # research only
 coor lease take review --pr 4410                                  # legacy channel lock only
 coor lease take coordinator:main                                  # the coordinator of the channel only
-coor queue build take --host <host label>                        # a build slot (`self-assess-compute` skill)
+coor queue build take --host <host label>                        # voluntary: show a build (`self-assess-compute` skill, section 3)
 coor lease renew                                                  # one heartbeat for all your leases
 coor lease release 1422
 coor lease list

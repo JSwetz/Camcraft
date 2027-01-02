@@ -35,6 +35,33 @@ pub(super) fn draft(h: &mut H) -> &mut crate::state::ToolUi {
     }
 }
 
+/// Fold every section of the editor but `of` ("Tool" and "Geometry" stand
+/// together), so its rows are in view as a user scrolls to them.
+pub(super) fn show_section(h: &mut H, of: crate::state::ToolSection) {
+    use crate::state::ToolSection::{Cutting, Details, Geometry, Holder, Tool};
+    let both = matches!(of, Tool | Geometry);
+    if let Some(e) = h.state_mut().state.tool_library.as_mut().and_then(|v| v.editor.as_mut()) {
+        for s in [Tool, Geometry, Holder, Cutting, Details] {
+            e.face.set_open(s, s == of || (both && matches!(s, Tool | Geometry)));
+        }
+    }
+    h.run_steps(4);
+}
+
+/// Open the Type list of the editor.
+pub(super) fn open_types(h: &mut H) {
+    library_window(h).get_by_role_and_label(Role::ComboBox, "Type").click();
+    h.run_steps(3);
+}
+
+/// Pick the type `label` in the editor.
+pub(super) fn pick_type(h: &mut H, label: &str) {
+    open_types(h);
+    let node = h.query_all_by_role_and_label(Role::Button, label).last().unwrap_or_else(|| panic!("the Type list has no {label}"));
+    node.click_accesskit();
+    h.run_steps(3);
+}
+
 /// Two different tools: the seeded document's tool, and a second one from
 /// the catalog (the `AddTool` command) when the document has only one.
 pub(super) fn two_tools(h: &mut H) -> (String, String) {
@@ -56,17 +83,49 @@ pub(super) fn two_tools(h: &mut H) -> (String, String) {
 
 /// Open the window (the ribbon's Tools cell) and `name` in its editor.
 pub(super) fn open_in_window(h: &mut H, name: &str) {
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(h);
     h.run_steps(2);
     h.state_mut().state.open_tool_in_library(name);
     h.run_steps(3);
 }
 
+/// Click the button, the page tab or the menu entry `label` of the window. An
+/// entry of New... or More opens its menu first, as a user does.
 pub(super) fn click_window_button(h: &mut H, label: &str) {
+    use crate::egui_app::tool_library_dialog::item_actions::{COMPONENTS, EXPORT, MORE, NEW, NEW_TOOL, REMOVE, SAVE_MINE};
+    use crate::egui_app::tool_library_dialog::{PAGES, convert, frame, holder_shelf, indexable_mill, tool_editor};
+    use crate::state::ToolSection;
+    let menu = match label {
+        NEW_TOOL | indexable_mill::OPEN => Some(NEW),
+        EXPORT | COMPONENTS | REMOVE | SAVE_MINE | convert::OPEN => Some(MORE),
+        holder_shelf::NEW_HOLDER => Some(NEW),
+        _ => None,
+    };
+    if let Some(menu) = menu {
+        library_window(h).get_by_role_and_label(Role::ComboBox, menu).click();
+        h.run_steps(3);
+        h.get_by_role_and_label(Role::Button, label).click();
+        h.run_steps(3);
+        return;
+    }
+    // A section of the tool editor (flow v2 slice 36), alone on the page.
+    let sections = [ToolSection::Tool, ToolSection::Geometry, ToolSection::Holder, ToolSection::Cutting, ToolSection::Details];
+    if let Some(of) = sections.into_iter().find(|s| tool_editor::title(*s) == label) {
+        show_section(h, of);
+        return;
+    }
+    // #8275: the holder, the stack and the body land with the one Apply.
+    let label = if ["Apply holder", "Apply stack", "Apply body"].contains(&label) { frame::APPLY } else { label };
+    let role = if PAGES.contains(&label) { Role::Tab } else { Role::Button };
+    // The pages stand on the list: an open item goes back to it first.
+    if role == Role::Tab && library_window(h).query_by_role_and_label(role, label).is_none() {
+        library_window(h).get_by_role_and_label(Role::Button, frame::BACK).click();
+        h.run_steps(4);
+    }
     // A button under a long page is scrolled into view first.
-    library_window(h).get_by_role_and_label(Role::Button, label).scroll_to_me();
+    library_window(h).get_by_role_and_label(role, label).scroll_to_me();
     h.run_steps(4);
-    library_window(h).get_by_role_and_label(Role::Button, label).click();
+    library_window(h).get_by_role_and_label(role, label).click();
     h.run_steps(3);
 }
 
@@ -124,11 +183,10 @@ fn the_dialog_draft_and_the_properties_draft_do_not_mix() {
     assert_eq!(tool(&h, &a), tool_a, "the window's Apply never writes Properties' tool");
     assert_ne!(tool_b.diameter, typed);
     assert_eq!(h.state().state.tool_ui.name, a, "Properties still shows tool {a}");
-    // A pick in the rail opens another tool in the window only.
-    library_window(&h).get_by_role_and_label(Role::Button, &a).click();
-    h.run_steps(3);
-    assert_eq!(draft(&mut h).name, a, "the rail opens tool {a} in the window");
-    assert_eq!(h.state().state.ui_target, UiTarget::Tool(a.clone()), "the rail does not retarget Properties");
+    // Another tool from the list opens in the window only.
+    open_in_window(&mut h, &a);
+    assert_eq!(draft(&mut h).name, a, "the list opens tool {a} in the window");
+    assert_eq!(h.state().state.ui_target, UiTarget::Tool(a.clone()), "the list does not retarget Properties");
 }
 
 /// The Details tab shows the tool's catalog facts (#898) and its material

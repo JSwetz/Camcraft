@@ -8,7 +8,7 @@ use super::super::super::{theme, theme_files};
 use super::*;
 
 fn sample(sub: &str) -> Band {
-    Band { word: "Needs regenerate", state: Word::Stale, sub: sub.to_owned(), tone: Tone::Warn, details: Vec::new(), busy: None, est: None }
+    Band { word: "Needs regenerate", state: Word::Stale, sub: sub.to_owned(), tone: Tone::Warn, details: Vec::new(), busy: None, est: None, see_issues: false }
 }
 
 /// The height the band takes in a 300 pt wide column, with sub line cap `cap`.

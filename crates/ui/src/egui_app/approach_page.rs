@@ -25,14 +25,18 @@ use super::layout::{auto_opt, auto_value, check_row, consequence, group, hint, p
 const LEAD_OUTS: [&str; 6] = ["Same as lead-in", "None", "Linear", "Arc", "Tangential", "Perpendicular"];
 const COMPS: [&str; 3] = ["In computer", "In control (G41/G42)", "Wear (G41/G42)"];
 
+/// What a ramp with no angle of its own does (#5612, #10184:
+/// `links::DEFAULT_RAMP_ANGLE`).
+pub(super) const RAMP_AUTO: &str = "3° or less";
+
 /// The entry arm's own numbers (`arm` - the first entry, or the level
 /// descent a kind without a first entry uses), inside the caller's group.
 pub(super) fn arm_fields(ui: &mut Ui, u: Unit, arm: Entry3D, a: &mut Approach) {
-    arm_fields_as(ui, u, arm, a, "one straight chord");
+    arm_fields_as(ui, u, arm, a, RAMP_AUTO);
 }
 
 /// [`arm_fields`] with the words an unset ramp angle reads as (#7479:
-/// on Rotary Offset's wrap it zig-zags, never one chord).
+/// on Rotary Offset's wrap it takes the level link's angle).
 pub(super) fn arm_fields_as(ui: &mut Ui, u: Unit, arm: Entry3D, a: &mut Approach, ramp_auto: &str) {
     match arm {
         Entry3D::Ramp => {
@@ -312,9 +316,9 @@ pub(super) fn compensation_group(ui: &mut Ui, a: &mut Approach) {
 pub(crate) fn entry_status_lines(notes: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     for n in notes {
-        // #7155: each note the Offset-rings fallback warning counts (2D and 3D) is the text it points to; #7910: an all-air Face is a warning line.
+        // #7155: each note the Offset-rings fallback warning counts (2D and 3D) is the text it points to; #7910 and C5: an operation that removes nothing is a warning line.
         let ring = camcraft_app::machining2d::rings_fallbacks(std::slice::from_ref(n)) == 1;
-        if ring || n.starts_with(camcraft_app::operation::TOP_STOCK_WARNING) || n.starts_with(camcraft_app::operation::FACE_AIR_LEAD) || n.starts_with(camcraft_app::machining2d::PASS_START_NOTE) {
+        if ring || n.starts_with(camcraft_app::operation::TOP_STOCK_WARNING) || camcraft_app::operation::is_air_note(n) || n.starts_with(camcraft_app::operation::FACE_AIR_LEAD) || n.starts_with(camcraft_app::machining2d::PASS_START_NOTE) {
             out.push(format!("warning: {n}"));
             continue;
         }
@@ -322,8 +326,8 @@ pub(crate) fn entry_status_lines(notes: &[String]) -> Vec<String> {
             out.push(format!("warning: {n}"));
             continue;
         }
-        // #4739: the levels the level ladder skipped keep material; #8033: a spiral level dives deeper than a stepdown.
-        if n.contains(camcraft_app::machining3d::SKIPPED_WORDS) || n.contains(camcraft_app::multiaxis::DIVE_WORDS) {
+        // #4739: the levels the level ladder skipped keep material; #8033: a spiral level dives deeper than a stepdown; rings that run at another feed than the page shows.
+        if n.contains(camcraft_app::machining3d::SKIPPED_WORDS) || n.contains(camcraft_app::multiaxis::DIVE_WORDS) || n.contains(camcraft_app::machining2d::ring_feed::RING_FEED_WORDS) {
             out.push(format!("warning: {n}"));
             continue;
         }

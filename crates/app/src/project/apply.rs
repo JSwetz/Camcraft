@@ -5,6 +5,12 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // before any entity touches the world. Anything newer than this build
     // remains refused. The chain must run its steps sequentially - a v1
     // file passes through v2's effects before v3's are applied.
+    // #6481: the strict descent step (v119) adds one approach key; read it
+    // natively. It stands above every other conditional step, and such a file
+    // may also hold the records of each earlier step.
+    if file.version == AIR_ONLY_PROJECT_VERSION {
+        file.version = PROJECT_VERSION;
+    }
     // #5447: the ramp-limit step (v112) adds one warning tag to the cached
     // paths; read it natively. It stands above every earlier conditional
     // step (#6645's v110 included): such a file may also hold the records
@@ -15,11 +21,11 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
         file.version = PROJECT_VERSION;
     }
     // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v101,
-    // #7127's v102, #6137's v103, #7882's v104, #4095's v108, #6374's v109 and
-    // #6645's v110 read natively.
-    file.version = super::setup_probe_wire::read_natively(super::deep_peck_version::read_natively(super::contour_tab_version::read_natively(super::max_chip_load_version::read_natively(
+    // #7127's v102, #6137's v103, #7882's v104, #4095's v108, #6374's v109,
+    // #6645's v110 and the proposed stock's step read natively.
+    file.version = super::skipped_hatch_version::read_natively(super::open_feeds_version::read_natively(super::proposed_stock_version::read_natively(super::setup_probe_wire::read_natively(super::deep_peck_version::read_natively(super::contour_tab_version::read_natively(super::max_chip_load_version::read_natively(
         super::manual_load_version::read_natively(super::op_spindle_version::read_natively(super::thread_callouts_dto::read_natively(super::tip_form_read_version(file.version)))),
-    ))));
+    )))))));
     // #6509 (v100), then #6132 (v99) and #4718 (v98): conditional steps read natively.
     super::edge_follow_dto::normalize_conditional_versions(&mut file);
     let from = file.version;
@@ -717,23 +723,12 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     super::part_in_spindle_wire::check(&file)?;
     // #1862: every DXF profile is read and chained before any world write.
     let mut sketches = super::sketch_dto::read_all(&file.entities)?;
-    let keys: std::collections::HashSet<&str> = file.entities.iter()
-        .filter(|e| e.kind == Some(EntityKind::Operation))
-        .map(|e| e.name.as_str()).collect();
-    let mut labels = std::collections::HashSet::new();
-    for dto in &file.entities {
-        if let Some(op) = &dto.operation {
-            let label = op.label.as_deref().unwrap_or(&dto.name);
-            if !labels.insert(label) || (label != dto.name && keys.contains(label)) {
-                return Err(corrupt(format!("operation label '{label}' conflicts with another operation")));
-            }
-        }
-    }
+    notes.extend(super::row_labels::settle(&mut file.entities)); // #8984
     // #4779: after the kind-specific name checks, so theirs speak first.
     super::row_checks::check(&file.entities)?;
-    // #813: a machine embedded before #804 may hold a table A the
-    // index-swing clause cannot judge; say so by name.
+    // By name: a table A the index-swing clause cannot judge (#813), a spindle with no limit (#9770).
     notes.extend(super::swing_note::notes(&file));
+    notes.extend(super::spindle_limit_note::notes(&file));
     if let Some(r) = file.machine.as_ref().and_then(|m| crate::machine::tooling_refusal(&m.machine)) {
         return Err(corrupt(format!("machine definition {r}")));
     }
@@ -851,6 +846,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 if let Some(f) = dto.flip {
                     crate::setup_wcs_flip::set(world, &entity, [f.x, f.y, f.z]);
                 }
+                super::wcs_stock_anchor_dto::apply(world, &entity, dto.stock_anchor.as_ref());
             }
             EntityKind::Entry => super::program_entry_dto::apply(world, &entity, dto.entry)?,
             EntityKind::Pattern => super::pattern_dto::apply(world, &entity, dto.pattern)?,
@@ -898,7 +894,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 let odto = dto
                     .operation
                     .ok_or_else(|| corrupt("operation entity without a definition"))?;
-                let decoded_cache = super::cache_codec::decode_cache(&odto, &dto.name)?;
+                let (loaded_cache, stamp) =
+                    super::cache_load::load_for_op(&odto, &dto.name, &mut notes)?;
                 let src = match &odto.src {
                     SrcDto::Stock => SrcRef::Stock,
                     SrcDto::Entity { name } => SrcRef::Entity(name.clone()),
@@ -906,11 +903,16 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                         items.iter().map(geo_sel_of).collect(),
                     ),
                 };
+                let params = odto.params.to_params();
+                // #6481: a stored stamp identifies the inputs, but does not
+                // prove the cached moves clear. Keep the preview and require
+                // a fresh descent check against the loaded program ahead.
+                let air_only = params.links().is_some_and(|l| l.approach.air_only);
                 entity.entity_view(world).set(Operation {
                     tool: odto.tool,
                     src,
-                    params: odto.params.to_params(),
-                    stamp: odto.stamp.map(GenStamp),
+                    params,
+                    stamp: if air_only { None } else { stamp },
                     setup: odto.setup,
                     area: odto.area.to_controls(),
                     coolant: odto.coolant,
@@ -930,14 +932,14 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                         setup_work_offset_probe: odto.setup_work_offset_probe,
                     });
                 }
-                if let Some(cache) = decoded_cache {
-                    entity.entity_view(world).set(cache.to_cache());
+                if let Some(cache) = loaded_cache {
+                    entity.entity_view(world).set(cache);
                 }
                 // #4480: the record of a failed generation.
                 if let Some(f) = &odto.failure {
                     entity.entity_view(world).set(f.to_failure(&dto.name)?);
                 }
-                // #7729: the probe measurements imported from a controller log.
+                crate::open_feeds::set(world, &entity, odto.open_feeds.unwrap_or_default());
                 if let Some(pr) = &odto.probe_results {
                     entity.entity_view(world).set(pr.to_results(&dto.name)?);
                 }

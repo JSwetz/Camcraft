@@ -19,6 +19,8 @@
 
 mod common;
 mod pocket_support;
+#[path = "rest_adaptive_op/air_only.rs"]
+mod air_only;
 #[path = "rest_adaptive_op/followups.rs"]
 mod followups;
 #[path = "rest_adaptive_op/refusals_and_roundtrip.rs"]

@@ -124,6 +124,17 @@ fn quarter_turns_keep_their_kinds() {
     assert!(kind(90.0).re_read() && !kind(180.0).re_read());
 }
 
+/// #9331: only a turn that moves the tool axis in the part can hide a hollow in a column.
+#[test]
+fn a_turn_about_z_does_not_tip_the_part() {
+    let tips = |r: [[f64; 3]; 3]| CarryTurn::from_matrix(r, [3.0, -2.0, 1.0]).expect("a rigid turn").tips();
+    let (s, c) = D30.sin_cos();
+    assert!(!tips([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]]), "30 degrees about Z");
+    assert!(!tips([[c, s, 0.0], [s, -c, 0.0], [0.0, 0.0, -1.0]]), "the same, and upside down");
+    assert!(!tips(about_x(0.0)) && !tips(about_x(6.0 * D30)), "as it is, and upside down");
+    assert!(tips(about_x(D30)) && tips(about_x(3.0 * D30)) && tips(about_x(1e-4)), "about X");
+}
+
 #[test]
 fn mirror_refused() {
     let mut r = about_x(D30);

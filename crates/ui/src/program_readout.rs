@@ -32,6 +32,50 @@ pub fn program_readout(sim: &ProgramSim, unit: Unit) -> String {
     s
 }
 
+/// The Deviate verdict in one line: the clean program says so; a
+/// judged-worse program names both truths with their counts, volumes,
+/// worst depth and located XY + sim Z - the sentence a user acts on,
+/// and the test-pinned string law (`sim_place`'s sibling). Pure, so
+/// the ui tests keep its shape without a window.
+#[must_use]
+pub fn deviate_readout(dev: &camcraft_app::stock_sim::Deviation, unit: camcraft_app::units::Unit) -> String {
+    use camcraft_app::geometry::Point3;
+    use camcraft_app::units::{len, vol};
+    if dev.is_clean() {
+        return String::from("deviate: clean - the program meets the model everywhere");
+    }
+    let at = |p: Option<Point3>| -> String {
+        p.map_or_else(
+            || "?".to_owned(),
+            |q| format!(" at ({}, {}, z {})", len(q.x, unit, 2), len(q.y, unit, 2), len(q.z, unit, 2)),
+        )
+    };
+    let mut s = String::from("deviate:");
+    if dev.rest_cells > 0 {
+        s += &format!(
+            " REST {} cells ({} {}, worst {} {}{})",
+            dev.rest_cells,
+            vol(dev.rest_volume, unit, 2),
+            unit.vol_suffix(),
+            len(dev.max_rest, unit, 2),
+            unit.suffix(),
+            at(dev.max_rest_at)
+        );
+    }
+    if dev.gouge_cells > 0 {
+        s += &format!(
+            " GOUGE {} cells ({} {}, worst {} {}{})",
+            dev.gouge_cells,
+            vol(dev.gouge_volume, unit, 2),
+            unit.vol_suffix(),
+            len(dev.max_gouge, unit, 2),
+            unit.suffix(),
+            at(dev.max_gouge_at)
+        );
+    }
+    s
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

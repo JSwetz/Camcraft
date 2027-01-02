@@ -31,8 +31,8 @@ fn assert_link_planes(ty: OpType, hop: bool) {
     assert!(heights.query_by_label("Clearance Z").is_some());
     assert_eq!(heights.query_by_label("Retract Z").is_some(), hop);
     let rows = super::super::heights_key::rows(heights.state());
-    assert!(rows.iter().any(|row| row.name == "Clearance" && row.value == "30.00 mm"), "{rows:?}");
-    assert_eq!(rows.iter().find(|row| row.name == "Retract").map(|row| row.value.as_str()), hop.then_some("25.00 mm"));
+    assert!(rows.iter().any(|row| row.name == "Clearance" && row.value == "Z +30.000 mm"), "{rows:?}");
+    assert_eq!(rows.iter().find(|row| row.name == "Retract").map(|row| row.value.as_str()), hop.then_some("Z +25.000 mm"));
 
     let labels = crate::interact::height_plane_labels(heights.state(), 4.0 / 3.0);
     assert!(labels.iter().any(|(_, _, name)| *name == "Clearance"), "{labels:?}");

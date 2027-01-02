@@ -139,7 +139,7 @@ fn a_radius_height_keeps_its_row_with_the_radius() {
     };
     let row = |n: &str, v: &str| (n.to_owned(), v.to_owned());
     let (rows, frame) = shown(OpType::RotaryParallel);
-    let want = [row("Clearance", "R 16.20 mm"), row("Retract", "R 11.20 mm"), row("Top", "6.00 mm"), row("Bottom", "1.00 mm")];
+    let want = [row("Clearance", "R 16.20 mm"), row("Retract", "R 11.20 mm"), row("Top", "Z +6.000 mm"), row("Bottom", "Z +1.000 mm")]; // flow slice 2: program Z
     assert_eq!(rows, want);
     assert!(frame.is_some(), "Top and Bottom are a Z, so the title names their frame");
     for kind in [OpType::RotaryFlow, OpType::RotaryGuided] {

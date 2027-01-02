@@ -16,8 +16,8 @@ use super::super::*;
 use crate::egui_app::issues_card::rows::{self, Level};
 use crate::egui_app::post_dialog::PostDialogTab;
 use crate::egui_app::post_dialog_tabs::post_verdict::{self, Verdict};
-use crate::egui_app::post_dialog_tabs::status_word;
-use camcraft_app::operation::OpStatus;
+use crate::egui_app::post_dialog_tabs::op_status_label;
+use crate::operation_state::Word;
 
 fn to_tab(h: &mut H, tab: PostDialogTab) {
     match h.state_mut().state.post_dialog.as_mut() {
@@ -86,7 +86,7 @@ fn a_refused_program_reads_failed_on_both_tabs_and_no_row_says_ready() {
     assert!(starts(&h, "Verification: failed - "), "{:?}", texts(&h));
     to_tab(&mut h, PostDialogTab::Operations);
     assert!(starts(&h, "Verification: failed - "), "{:?}", texts(&h));
-    assert!(has(&h, "Post refused"), "{:?}", texts(&h));
+    assert!(has(&h, "Refused"), "{:?}", texts(&h));
     assert!(!has(&h, "Ready"), "{:?}", texts(&h));
     assert!(!texts(&h).iter().any(|t| t.starts_with("Contour1:") || t.starts_with("post blocked")), "no reason in the dialog: {:?}", texts(&h));
     assert!(issues(&h).iter().any(|r| r.level == Level::Failed && r.cause.contains(crate::egui_app::post_refusal::words::shop_text(&why).trim_end_matches('.'))), "the card has the hold's text");
@@ -96,22 +96,22 @@ fn a_refused_program_reads_failed_on_both_tabs_and_no_row_says_ready() {
     assert!(h.state().state.issues_view.selected.is_some(), "the card opened");
 }
 
-/// A stale operation: the program was not judged. Not run, Stale, no Ready.
+/// A stale operation: the program was not judged. Not run, Needs regenerate, no Ready.
 #[test]
-fn a_stale_program_reads_not_run_and_the_row_reads_stale() {
+fn a_stale_program_reads_not_run_and_the_row_reads_needs_regenerate() {
     let mut h = seeded();
     make_stale(&mut h);
     assert_eq!(verdict(&h), Verdict::NotRun { ops: 1 });
     assert!(real_post(&h).is_err(), "the hold refuses it too");
     open(&mut h, PostDialogTab::Operations);
     assert!(has(&h, "Verification: not run - 1 operation not generated"), "{:?}", texts(&h));
-    assert!(has(&h, "Stale"), "{:?}", texts(&h));
+    assert!(has(&h, "Needs regenerate"), "{:?}", texts(&h));
     assert!(!has(&h, "Ready") && !has(&h, "See Issues"), "{:?}", texts(&h));
 }
 
-/// An operation with no toolpath: not run, Ungenerated, no Ready.
+/// An operation with no toolpath: not run, Never generated, no Ready.
 #[test]
-fn an_ungenerated_program_reads_not_run_and_the_row_reads_ungenerated() {
+fn an_ungenerated_program_reads_not_run_and_the_row_reads_never_generated() {
     let mut h = seeded();
     {
         let w = &h.state().state.world;
@@ -126,13 +126,13 @@ fn an_ungenerated_program_reads_not_run_and_the_row_reads_ungenerated() {
     open(&mut h, PostDialogTab::Settings);
     assert!(has(&h, "Verification: not run - 1 operation not generated"), "{:?}", texts(&h));
     to_tab(&mut h, PostDialogTab::Operations);
-    assert!(has(&h, "Ungenerated") && !has(&h, "Ready"), "{:?}", texts(&h));
+    assert!(has(&h, "Never generated") && !has(&h, "Ready"), "{:?}", texts(&h));
 }
 
 /// After a corrected job: the hold lets it through with every check run,
-/// the verdict is passed, and Ready shows with the line on both tabs.
+/// the verdict is passed on both tabs, and the row says Up to date.
 #[test]
-fn a_corrected_program_reads_passed_and_its_rows_read_ready() {
+fn a_corrected_program_reads_passed_and_its_rows_read_up_to_date() {
     let mut h = seeded();
     generate_shallow(&mut h);
     assert_eq!(real_post(&h), Ok(None), "the corrected seed posts, every check run");
@@ -140,8 +140,7 @@ fn a_corrected_program_reads_passed_and_its_rows_read_ready() {
     assert_eq!(verdict(&h), Verdict::Passed);
     open(&mut h, PostDialogTab::Operations);
     assert!(has(&h, "Verification: passed"), "{:?}", texts(&h));
-    assert!(has(&h, "Ready"), "{:?}", texts(&h));
-    assert!(!has(&h, "Generated"), "{:?}", texts(&h));
+    assert!(has(&h, "Up to date"), "{:?}", texts(&h));
     to_tab(&mut h, PostDialogTab::Settings);
     assert!(has(&h, "Verification: passed"), "{:?}", texts(&h));
 }
@@ -153,18 +152,18 @@ fn an_unapplied_change_reads_not_run_and_no_row_says_ready() {
     let mut h = seeded();
     generate_shallow(&mut h);
     open(&mut h, PostDialogTab::Operations);
-    assert!(has(&h, "Ready"), "{:?}", texts(&h));
+    assert!(has(&h, "Up to date"), "{:?}", texts(&h));
     match h.state_mut().state.post_dialog.as_mut() {
         Some(d) => d.program_comment = "CHANGED".into(),
         None => panic!("the Post dialog is open"),
     }
     h.run_steps(3);
     assert!(has(&h, "Verification: not run - apply the changes to check them"), "{:?}", texts(&h));
-    assert!(has(&h, "Generated") && !has(&h, "Ready"), "{:?}", texts(&h));
+    assert!(has(&h, "Up to date") && !has(&h, "Ready"), "{:?}", texts(&h));
 }
 
 /// A gouge only the program's gate finds: the hold refuses, the row
-/// claims no check (Generated), and the gate's text is in the card only.
+/// claims no check (Up to date is the path's age), and the gate's text is in the card only.
 #[test]
 fn a_gate_refusal_is_failed_and_no_row_says_ready() {
     let mut h = seeded();
@@ -189,21 +188,21 @@ fn a_gate_refusal_is_failed_and_no_row_says_ready() {
     open(&mut h, PostDialogTab::Operations);
     assert!(starts(&h, "Verification: failed - "), "{:?}", texts(&h));
     assert!(!texts(&h).iter().any(|t| t.contains("gouge:")), "the reason is the card's: {:?}", texts(&h));
-    assert!(has(&h, "Generated"), "the row claims no check: {:?}", texts(&h));
-    assert!(!has(&h, "Ready") && !has(&h, "Post refused"), "{:?}", texts(&h));
+    assert!(has(&h, "Up to date"), "the row claims no check: {:?}", texts(&h));
+    assert!(!has(&h, "Ready") && !has(&h, "Refused"), "{:?}", texts(&h));
     assert!(issues(&h).iter().any(|r| r.cause.contains("gouge:")), "the card names it");
 }
 
-/// An operation whose tool is gone: the row says Blocked, the hold refuses.
+/// An operation whose tool is gone: the row says Refused, the hold refuses.
 #[test]
-fn a_blocked_operation_reads_failed_and_the_row_reads_blocked() {
+fn a_blocked_operation_reads_failed_and_the_row_reads_refused() {
     let mut h = seeded();
     h.state_mut().state.pending.push_back(CommandKind::DeleteByName("EM-0600-4FL".into()));
     h.run_steps(3);
     assert!(real_post(&h).is_err());
     assert!(hold(&h).is_err() && !verdict(&h).passed(), "{:?}", verdict(&h));
     open(&mut h, PostDialogTab::Operations);
-    assert!(has(&h, "Blocked"), "{:?}", texts(&h));
+    assert!(has(&h, "Refused"), "{:?}", texts(&h));
     assert!(!has(&h, "Ready"), "{:?}", texts(&h));
 }
 
@@ -239,7 +238,7 @@ fn housing_not_checked() -> H {
 
 /// A check that did not run is never "passed": the hold lets the program
 /// through (Post is not blocked), the line says partial with a count, the
-/// row says Generated, and the not-run line is an Issues card row.
+/// row says Up to date, and the not-run line is an Issues card row.
 #[test]
 fn a_check_that_did_not_run_reads_partial_and_no_row_says_ready() {
     let mut h = housing_not_checked();
@@ -250,7 +249,7 @@ fn a_check_that_did_not_run_reads_partial_and_no_row_says_ready() {
     let line = format!("Verification: partial - {checks} check{} did not run", if checks == 1 { "" } else { "s" });
     open(&mut h, PostDialogTab::Operations);
     assert!(has(&h, &line), "{line:?} in {:?}", texts(&h));
-    assert!(has(&h, "Generated") && !has(&h, "Ready"), "{:?}", texts(&h));
+    assert!(has(&h, "Up to date") && !has(&h, "Ready"), "{:?}", texts(&h));
     assert!(!texts(&h).iter().any(|t| t.contains("spindle housing")), "the reason is the card's: {:?}", texts(&h));
     assert!(issues(&h).iter().any(|r| r.cause.contains("spindle housing")), "the card says it");
     to_tab(&mut h, PostDialogTab::Settings);
@@ -279,20 +278,29 @@ fn each_hold_answer_has_its_verdict() {
     }
 }
 
-/// Every word of the cell, per arm of main's status (#6123): only a current
-/// path (`OpStatus::Ok`) can read Ready, and only after a passed program
-/// (#7037). Each other status reads its own word, pass or not.
+/// The one vocabulary: the words of the screen, pinned. The Post window,
+/// the Browser row and the band read `Word::text`; no word claims a check
+/// (#7037), and a suppressed operation says so whatever its path says.
 #[test]
 fn each_status_word_is_pinned() {
     let arms = [
-        (OpStatus::Never, "Ungenerated", "Ungenerated"),
-        (OpStatus::Stale, "Stale", "Stale"),
-        (OpStatus::Failed, "Failed", "Failed"),
-        (OpStatus::Ok, "Generated", "Ready"),
+        (Word::Never, "Never generated"),
+        (Word::Stale, "Needs regenerate"),
+        (Word::Failed, "Failed"),
+        (Word::UpToDate, "Up to date"),
+        (Word::Review, "Review"),
+        (Word::Incomplete, "Incomplete"),
+        (Word::PostRefused, "Refused"),
+        (Word::Blocked, "Refused"),
+        (Word::Suppressed, "Suppressed"),
     ];
-    for (status, unchecked, passed) in arms {
-        assert_eq!(status_word(false, status, false), unchecked, "{status:?} before a pass");
-        assert_eq!(status_word(false, status, true), passed, "{status:?} after a pass");
-        assert_eq!(status_word(true, status, true), "Suppressed", "{status:?} suppressed");
+    for (word, text) in arms {
+        assert_eq!(word.text(), text, "{word:?}");
     }
+    let mut h = seeded();
+    h.state_mut().state.pending.push_back(CommandKind::SuppressOperation { name: "Contour1".into(), suppressed: true });
+    h.run_steps(3);
+    let st = &h.state().state;
+    let e = model::find_by_name(&st.world, "Contour1").expect("op");
+    assert_eq!(op_status_label(st, &e), "Suppressed");
 }

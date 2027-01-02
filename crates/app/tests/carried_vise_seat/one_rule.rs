@@ -184,7 +184,7 @@ fn a_tilted_vise_and_a_part_that_tips_are_not_passed_over() {
     let found = holds(&world);
     assert!(found.len() == 1 && found[0].what.contains("tilted") && !found[0].seats(), "{found:?}");
     // The flat test of the fit is the one of "seat again".
-    let (world, mut h) = on_a_strip(false);
+    let (world, mut h) = tips::on_a_strip(false);
     let all = held_stock::box_to_hold(&world, Some("Setup2"), "the vise to").expect("known");
     let name = insert_vise(&world, &mut h, &low_vise(12.0).with_opening(53.72), at(0.0, 26.86, all.min.z - 2.0));
     let why = refusal(SeatFixture::new(&world, &name));
@@ -203,7 +203,7 @@ fn a_suppressed_operation_cut_nothing() {
 const WIDE: StockShape = StockShape::Box { dx: 100.0, dy: 100.0, dz: 29.0 };
 
 /// The part cut free from a 100 x 100 frame, or held in it by tabs.
-fn framed(mesh: Option<Mesh>, tabs: u32) -> (World, History) {
+pub(super) fn framed(mesh: Option<Mesh>, tabs: u32) -> (World, History) {
     let (world, mut h) = bare(mesh, Some(AlignPreset::FlipX), WIDE);
     activate(&world, &mut h, "Setup1");
     op(&world, &mut h, "Top", SrcRef::Stock, face(27.0));

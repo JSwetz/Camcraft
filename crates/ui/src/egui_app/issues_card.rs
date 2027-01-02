@@ -12,17 +12,23 @@
 
 pub(crate) mod check_class;
 pub(crate) mod apply_reasons;
+pub(crate) mod causes;
 pub(crate) mod checks;
 pub(crate) mod checks_cache;
+mod counts;
 mod edit_words;
 mod entry_lines;
 pub(crate) mod edm_reasons;
 pub(crate) mod fixture_box_rows;
 pub(crate) mod seat_rows;
+mod block_rows; // #9357
+pub(crate) mod one_piece_rows; // #9632
 pub(crate) mod fixture_cover;
 pub(crate) mod gap_rows;
 pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
+mod op_rows;
+mod suppressed_rows;
 pub(crate) mod page_reasons;
 pub(crate) mod refusal_field;
 pub(crate) mod prefs_reasons;
@@ -30,6 +36,7 @@ pub(crate) mod status_reasons;
 pub(crate) mod stock_reasons;
 pub(crate) mod stock_corner_row;
 pub(crate) mod rows;
+mod row_card;
 pub(crate) mod same_offset;
 pub(crate) mod separation_reason;
 pub(crate) mod setup_refusals;
@@ -48,20 +55,20 @@ use crate::egui_app::theme::Tokens;
 use crate::state::{CommandKind, SetupPage, State, UiTarget};
 use rows::{Counts, Fix, IssueRow, Level};
 
-/// The tabs of the card (#5503 Issues, #5504 Jobs and Checks).
+/// The sections of the card (#5503 Issues, #5504 Jobs and Checks). Flow
+/// slice 24 (D3): one list, no tab row; the sections stand one under the
+/// other and their old tab words head them. `set_open` (a fix, a test)
+/// still names the section it wants: the card scrolls it into view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CardTab {
-    Issues,
     Jobs,
     Checks,
 }
 
 impl CardTab {
-    const ALL: [CardTab; 3] = [CardTab::Issues, CardTab::Jobs, CardTab::Checks];
-
-    /// The open tab: view state, kept in egui's memory (never a command).
-    pub(crate) fn open(ctx: &egui::Context) -> Self {
-        ctx.data(|d| d.get_temp(Self::key())).unwrap_or(CardTab::Issues)
+    /// The section asked for last: view state, kept in egui's memory.
+    fn asked(ctx: &egui::Context) -> Option<Self> {
+        ctx.data(|d| d.get_temp(Self::key()))
     }
 
     pub(crate) fn set_open(self, ctx: &egui::Context) {
@@ -73,58 +80,59 @@ impl CardTab {
     }
 }
 
-/// Draw the card's body: the tab row, then the rows of the open tab.
+/// A section's heading; a click on it, or a fix that asks for the section,
+/// scrolls it into view.
+fn heading(ui: &mut Ui, tab: CardTab, words: &str, pal: &Tokens) {
+    let r = ui.add(egui::Label::new(RichText::new(words).color(pal.text_dim).strong()).sense(egui::Sense::click()));
+    if r.clicked() {
+        tab.set_open(ui.ctx());
+    }
+    if CardTab::asked(ui.ctx()) == Some(tab) {
+        ui.scroll_to_rect(r.rect, Some(Align::TOP));
+        ui.ctx().data_mut(|d| d.remove::<CardTab>(CardTab::key()));
+    }
+}
+
+/// Draw the card's body (flow slice 24, D3): the counts in words, then one
+/// list - the jobs that run or wait (so a Cancel is in view), the issue
+/// rows, then the checks.
 pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     let rows = rows::collect(state);
     let counts = Counts::from_rows(&rows);
     let job_rows = jobs::collect(state);
     let check_rows = state.check_rows();
-    let open = CardTab::open(ui.ctx());
-    let mut cancel = false;
-    ui.horizontal(|ui| {
-        for tab in CardTab::ALL {
-            let label = match tab {
-                CardTab::Issues => format!("Issues {}", counts.total()),
-                CardTab::Jobs => jobs::JobCounts::of(&job_rows).label(),
-                CardTab::Checks => checks::label(&check_rows),
-            };
-            if ui.selectable_label(open == tab, label).clicked() {
-                tab.set_open(ui.ctx());
-            }
-        }
-        // The running job in the header, while another tab is open.
-        if open != CardTab::Jobs
-            && let Some(p) = state.gen_progress()
-        {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| cancel = jobs::header(ui, &p, pal));
-        }
-    });
+    let words = counts.text();
+    ui.label(RichText::new(if words.is_empty() { "No open issues.".to_owned() } else { words }).color(pal.text_dim));
     ui.separator();
-    if cancel {
-        jobs::apply(state, jobs::JobAsk::CancelRunning);
-    }
-    match open {
-        CardTab::Issues => {}
-        CardTab::Jobs => {
-            if let Some(ask) = jobs::draw(ui, state, pal) {
-                jobs::apply(state, ask);
-            }
-            return;
+    // Only while work runs or waits: an ended job is a state of its row (D3).
+    if live_jobs(state) > 0 {
+        heading(ui, CardTab::Jobs, &jobs::JobCounts::of(&job_rows).label(), pal);
+        if let Some(ask) = jobs::draw(ui, state, pal) {
+            jobs::apply(state, ask);
         }
-        CardTab::Checks => return checks::draw(ui, state, &check_rows, pal),
+        ui.add_space(6.0);
     }
-    if rows.is_empty() {
-        ui.label(RichText::new("No open issues.").color(pal.text_dim));
-        return;
-    }
+    issue_rows(ui, state, &rows);
+    ui.add_space(6.0);
+    heading(ui, CardTab::Checks, &checks::label(&check_rows), pal);
+    checks::draw(ui, state, &check_rows, pal);
+}
+
+/// How many jobs run or wait now (the generation, the queue, a post).
+pub(crate) fn live_jobs(state: &State) -> usize {
+    jobs::collect(state).iter().filter(|r| matches!(r.kind, jobs::JobKind::Running(_) | jobs::JobKind::Queued(_) | jobs::JobKind::Post(_))).count()
+}
+
+/// The issue rows, the marked one scrolled to once, and the fix asked for.
+fn issue_rows(ui: &mut Ui, state: &mut State, rows: &[IssueRow]) {
     let mut asked = None;
     // #5887: the row the card was opened at is marked, and scrolled to once.
     let marked = state.issues_view.selected.clone();
     let mut scrolled = false;
-    for row in &rows {
+    for row in rows {
         let mark = row.operation().is_some() && row.operation() == marked.as_deref() && row.level == Level::Failed;
         let arrive = mark && state.issues_view.scroll;
-        let (clicked, rect) = draw_row(ui, state, row);
+        let (clicked, rect) = draw_row(ui, state, row, &mut asked);
         if arrive {
             ui.scroll_to_rect(rect, None);
             scrolled = true;
@@ -140,19 +148,20 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         // #6238: the tab is view state in egui's memory, so the card opens it.
         Some(Fix::ShowChecks) => CardTab::Checks.set_open(ui.ctx()),
         // #6442: the field request is view state too, so the card runs it.
-        Some(Fix::Correct(name)) => refusal_field::open(state, ui.ctx(), &name),
+        Some(Fix::Field(name, key)) => refusal_field::open(state, ui.ctx(), &name, key),
         Some(fix) => apply(state, fix),
         None => {}
     }
 }
 
-/// One row, drawn by the kit's report card (#5953): the level and the
-/// cause as its summary, the fix button at its right. The card's own
-/// Report button opens the Report door; its Delete button cannot delete a
-/// derived issue, so it says how the issue goes (a deviation, see
-/// `docs/decisions/5953-kit-issues-card.md`).
+/// One row (`row_card`, the walk of 22 Dec): the level and the cause, wrapped,
+/// then the fix button first and Report, all inside the row's box. A
+/// derived issue cannot be deleted, so the row has no delete.
+/// A row that asks a question has its second answer beside the fix; it goes to `show`.
+/// The opened row lists the findings of the operation, one line for each
+/// cause, with a "Show move" that goes to `show`.
 /// Returns whether the fix button was clicked, and the row's rectangle.
-fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow) -> (bool, egui::Rect) {
+fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mut Option<Fix>) -> (bool, egui::Rect) {
     crate::egui_app::icons::ensure_kit_icons();
     let inks = colorvision::text_inks(ui, &state.session_prefs);
     let ink = match row.level {
@@ -163,46 +172,58 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow) -> (bool, egui::Rect
     let key = row.key();
     let open_id = ui.make_persistent_id(("issue-row-open", key.as_str()));
     let mut expanded = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
+    let was_open = expanded;
     let subject = row.subject().unwrap_or_default().to_owned();
-    let fields = [("level", "Level", row.level.word()), ("subject", "Operation", subject.as_str())];
-    let mut asked = None;
+    let subtitle = row.subtitle();
+    let icon = if row.say.stops || row.level == Level::Failed { "error" } else { "warning" };
+    let summary = row_card::Summary { title: row.title(), subtitle: &subtitle, icon, ink, cause: &row.cause };
+    let name = (!subject.is_empty()).then_some("Copy the operation name");
     let mut clicked = false;
-    let mut card = egui::Rect::NOTHING;
-    // The fix button first at the right, so a long cause never pushes it
-    // out of the card; the kit's card takes the room that is left.
-    ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            // The tooltip is built only while hovered: no text on a still frame.
-            let button = kit_button(ui, true, false, row.fix.label()).on_hover_ui(|ui| {
-                ui.label(hover(&row.fix));
-            });
-            clicked = button.clicked();
-            ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                card = solidcraft_ui_kit::report_card(
-                    ui,
-                    &key,
-                    solidcraft_ui_kit::ReportCardSummary { title: &row.cause, subtitle: row.level.word(), icon: "warning", ink },
-                    solidcraft_ui_kit::ReportCardDetails { fields: &fields, code: &row.cause },
-                    &mut expanded,
-                    "Copy the operation name",
-                    |action, response| {
-                        if response.clicked() {
-                            asked = Some(action);
-                        }
-                    },
-                )
-                .rect;
-            });
-        });
+    let (asked, card) = row_card::draw(ui, &key, &summary, &mut expanded, name, |ui| {
+        if let Fix::OnePiece(ask) = &row.fix {
+            *show = one_piece_rows::buttons(ui, ask).or(show.take());
+            return;
+        }
+        // Right to left: the second answer, then the fix, so the fix reads first.
+        // Confirming model zero is only an option before placement.
+        if let Some(other) = row.fix.or_else()
+            && !matches!(&other, Fix::KeepModelOrigin(s) if camcraft_app::setup::wcs_entity(&state.world, (!s.is_empty()).then_some(s.as_str())).is_some())
+            && kit_button(ui, true, false, other.label()).on_hover_ui(|ui| {
+                ui.label(hover(&other));
+            }).clicked()
+        {
+            *show = Some(other);
+        }
+        // The tooltip is built only while hovered: no text on a still frame.
+        clicked = kit_button(ui, true, false, seat_rows::label(state, &row.fix)).on_hover_ui(|ui| {
+            ui.label(hover(&row.fix));
+        }).clicked();
     });
     ui.data_mut(|d| d.insert_temp(open_id, expanded));
-    match asked {
-        Some(solidcraft_ui_kit::ReportCardAction::Report) => state.report_open = true,
-        Some(solidcraft_ui_kit::ReportCardAction::CopyPath) => ui.ctx().copy_text(subject),
-        Some(solidcraft_ui_kit::ReportCardAction::Delete) => {
-            *state.status = "An issue goes when its cause is fixed: it cannot be deleted".to_owned();
+    if expanded && let Some(op) = row.operation().filter(|_| !row.say.groups.is_empty()) {
+        let top = ui.cursor().min;
+        for g in row.say.groups.iter() {
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if kit_button(ui, true, false, "Show move").clicked() {
+                        *show = Some(Fix::ShowMove(op.to_owned(), g.first));
+                    }
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        ui.add(egui::Label::new(g.line()).truncate());
+                    });
+                });
+            });
         }
-        None => {}
+        // The list stands below the card's details: bring it into view once.
+        if !was_open {
+            ui.scroll_to_rect(egui::Rect::from_min_max(top, egui::pos2(ui.max_rect().right(), ui.cursor().top())), None);
+        }
+    }
+    if asked.report {
+        state.report_open = true;
+    }
+    if asked.copy_name {
+        ui.ctx().copy_text(subject);
     }
     (clicked, card)
 }
@@ -213,7 +234,8 @@ fn hover(fix: &Fix) -> String {
         Fix::Regenerate(n) => format!("Generate {n} again"),
         Fix::ChooseTool(n) => format!("Open {n} to choose its tool"),
         Fix::Open(n) => format!("Open {n}"),
-        Fix::Correct(n) => format!("Open {n} at the field to correct"),
+        Fix::Field(n, _) => format!("Open {n} at the field to correct"),
+        Fix::ShowMove(n, _) => format!("Show the move of {n} in the view"),
         Fix::ChooseMachine(_) => "Open the setup's Machine page".to_owned(),
         Fix::ChoosePost(_) => "Open the setup's Post page".to_owned(),
         Fix::ChooseOffset(_) => "Open the setup's WCS page, where its work offset is picked".to_owned(),
@@ -227,13 +249,35 @@ fn hover(fix: &Fix) -> String {
         Fix::OpenSettings => "Open the Settings window, where a pick or Apply writes the file again".to_owned(),
         Fix::Dismiss(_) => "Remove this row from Issues".to_owned(),
         Fix::Reselect(n) => format!("Open {n} to choose its geometry again"),
-        Fix::ShowStockSource(_) => "Open the setup's Settings page, where its stock source is set".to_owned(),
+        Fix::ShowStockSource(_) => "Open the Stock group of the setup, where its stock source is set".to_owned(),
         Fix::ConfirmGap(n) => format!("The gap under {n} is there on the machine too. Another gap asks again"),
         Fix::SeatFixture(n) => format!("Move {n} to the stock that reaches this setup and close its jaws on it (one undo step)"),
         Fix::ConfirmSeat(n) => format!("You compared the model with the machine: {n} stands as drawn, and the part lies right on it. A change of the stock, a part or a fixture asks again"),
         Fix::ConfirmHeld(n) => format!("Something that is not in the model holds the part over {n}. The post says it with each program. A change of the stock or of {n} asks again"),
         Fix::ConfirmHang(n) => format!("Nothing carries the part in {n}: its jaws hold it at this height. A change of the stock or of {n} asks again"),
+        Fix::SetWorkZero(_) => "Open the Work zero group of the setup".to_owned(),
+        Fix::KeepModelOrigin(_) => "Set the work zero at the model origin: it stays there, and this row goes".to_owned(),
+        Fix::CheckStock(_) => "Open the stock of the setup, to use it or to set it".to_owned(),
+        Fix::OnePiece(_) => String::new(), // each of its buttons has its own
     }
+}
+
+/// The work zero of `setup` goes to the model origin. The command sets the zero of the
+/// active setup, so the setup becomes active first, on its page; a setup that did not
+/// become active keeps the other one's zero as it is (`place_picked_zero`).
+fn keep_model_origin(state: &mut State, setup: String) {
+    let again = setup.clone();
+    if state.hold_for_typing(move |s| keep_model_origin(s, again)) {
+        return;
+    }
+    let of = Some(setup.clone()).filter(|s| !s.is_empty());
+    if crate::setup_groups::page_setup(state).as_ref() == Some(&of) {
+        super::browser_pane::focus(state, &setup);
+    } else {
+        state.show_in(&setup, UiTarget::Wcs);
+    }
+    let place = CommandKind::SetWcs { pos: [0.0; 3], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 };
+    state.pending.push_back(CommandKind::PickedZero { on: (state.document_key(), of), place: Box::new(place) });
 }
 
 /// Run a row's fix: an existing command, or the page of the cause.
@@ -241,18 +285,27 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
     match fix {
         Fix::Regenerate(name) => state.generate_operation(&name),
         // #6442: `draw` adds the field request, as it holds the context.
-        Fix::ChooseTool(name) | Fix::Open(name) | Fix::Correct(name) => {
-            actions::target(state, UiTarget::Operation(name.clone()));
-            state.pending.push_back(CommandKind::Select(Some(name)));
+        Fix::ChooseTool(name) | Fix::Open(name) | Fix::Field(name, _) => {
+            state.show(UiTarget::Operation(name));
+        }
+        Fix::ShowMove(name, at) => {
+            let spot = camcraft_app::model::find_by_name(&state.world, &name)
+                .and_then(|e| camcraft_app::model::with_toolpath(&state.world, &e, |tp| camcraft_app::warned_moves::move_focus(&tp.path.moves, at)))
+                .flatten();
+            if let Some(p) = spot {
+                actions::frame_at(state, [p.x, p.y, p.z]);
+            }
+            state.reveal_path(&name);
+            apply(state, Fix::Open(name));
         }
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),
         Fix::ChoosePost(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Post)),
-        Fix::ShowStockSource(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Settings)),
-        // #6385: the WCS page belongs to the active setup, so it becomes active first.
-        Fix::ChooseOffset(setup) => {
-            state.pending.push_back(CommandKind::ActivateSetup(Some(setup)));
-            actions::target(state, UiTarget::Wcs);
-        }
+        // #6385: the work zero of the page is the one of the active setup, so the
+        // setup becomes active first.
+        Fix::SetWorkZero(setup) | Fix::ChooseOffset(setup) => state.show_in(&setup, UiTarget::Wcs),
+        Fix::KeepModelOrigin(setup) => keep_model_origin(state, setup),
+        Fix::CheckStock(setup) | Fix::ShowStockSource(setup) => state.show_in(&setup, UiTarget::Stock),
+        Fix::OnePiece(ask) => one_piece_rows::run(state, *ask),
         Fix::ToolLibrary(_) => state.open_tool_library(),
         Fix::ConfirmGap(name) => state.confirm_fixture_gap(&name),
         Fix::SeatFixture(name) => state.seat_fixture(&name),

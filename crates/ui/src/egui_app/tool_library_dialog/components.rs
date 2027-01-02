@@ -30,6 +30,8 @@ use crate::state::{ComponentAction, ComponentDerived as Derived, ComponentGroup,
 pub(crate) const SOURCE: &str = "My library";
 /// The row that shows every group.
 pub(crate) const ALL: &str = "All components";
+/// The search box's hint, and its accessible name.
+pub(crate) const SEARCH: &str = "Search components";
 /// The buttons of a picked library row.
 pub(crate) const ADD: &str = "Add to document";
 pub(crate) const COPY: &str = "Copy as user component";
@@ -127,6 +129,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         });
         ui.separator();
         ui.vertical(|ui| {
+            crate::egui_app::library_view::search_only(ui, "tool-components", SEARCH, &mut state.tool_search, 320.0);
             match (&lib.error, &lib.path) {
                 (Some(e), _) => ui.weak(e.as_str()),
                 (None, Some(p)) => ui.weak(library_line(p)),

@@ -6,37 +6,54 @@ aliases = ["guide/setups/"]
 +++
 
 A setup holds the stock, work offset, machine, post, fixtures and tools
-for one clamping. **Create first setup** (Setup > Setups) makes the document's
-stock and work offset an explicit setup. **New setup** adds another. An empty
-setup with no inherited machine uses the Machines Library's **Set as default** machine.
+for one clamping. A new document starts with one setup, and **New setup** in
+the setup's menu adds another. An empty setup with no inherited machine uses the Machines Library's **Set as default** machine.
 Failed and suppressed operations count. **Issues** explains skipped or refused
 defaults while the setup is in the open project and has no machine.
 
 ## The setup in the browser
 
-Each setup appears in the browser. Click the setup's own row
-{{ <icon name="tree-setup" /> }} for its **Settings** page: whether it is
-the active setup, where its stock comes from, how the part is aligned, and
-the WCS label the post writes. Below it are the setup's rows:
+Each setup {{ <icon name="tree-setup" /> }} is one row in the browser, with its machine and its post under
+its name and its operations below it. The radio, shown when there is more than
+one setup, marks the active one. Hover over the row to read its stock size,
+its work offset, and how many tools and fixtures it has.
 
-- {{ <icon name="tree-wcs" /> }} **WCS:** the setup's work offset.
-- {{ <icon name="tree-stock" /> }} **Stock:** the setup's stock.
-- {{ <icon name="tree-op-group" /> }} **Operations:** the setup's operations.
-- {{ <icon name="tree-machine" /> }} **Machine:** the setup's machine. It can follow the document's machine
-  or carry its own. **Load machine (.mch)** loads a machine file. In the
-  browser, a machine or post file that you load lasts for the session and
-  is marked **(this session)** in the lists. Loading a file whose machine
-  name is already taken, with different text, is refused and the original
-  stays available. A single machine or post file over 32 MiB is refused
-  before the browser reads it.
-  On a machine that turns the work on a rotary, this page also states the
-  setup's WCS origin from the rotary pivot, which the post needs: see
-  [Index swing](@/guide/multi-axis/checks.md#index-swing).
-- {{ <icon name="act-post" /> }} **Post:** the post processor the setup writes with: a built-in post, or
-  **Load post (.cps)** for a script of your own.
-- {{ <icon name="tree-fixture" /> }} **Fixtures:** vises, clamps and other workholding, imported or placed
+A click on the row shows the setup's page. The fields of the page work on the
+active setup, so the page of another setup shows one button, which makes it
+active. The radio, and a click on the setup's Stock, Work zero, Tools or
+Fixtures row, make it active too. A click in the view for an operation of a
+setup that is not active picks nothing, and the status line names both setups.
+
+The page has five groups that open and fold:
+
+- {{ <icon name="tree-machine" /> }} **Machine:** the setup's machine and its {{ <icon name="act-post" /> }} post. `Change...` opens the
+  window of each. The machine can follow the document's machine or be the
+  setup's own. **Load machine (.mch)** and **Load post (.cps)** load a file
+  of yours. In the browser build, a machine or post file that you load lasts
+  for the session and is marked **(this session)** in the lists. Loading a
+  file whose machine name is already taken, with different text, is refused
+  and the original stays available. A single machine or post file over 32 MiB
+  is refused before the browser reads it.
+  On a machine that turns the work on a rotary, the Machines window also
+  states the setup's WCS origin from the rotary pivot, which the post needs:
+  see [Index swing](@/guide/multi-axis/checks.md#index-swing).
+- {{ <icon name="tree-stock" /> }} **Stock:** the setup's stock. The first import proposes a block around the
+  model. No operation generates from it until you click **Use this stock** or
+  change it.
+- {{ <icon name="tree-wcs" /> }} **Work zero:** the setup's work offset and the point that it sits on.
+- {{ <icon name="tools" /> }} **Tools:** the tools this setup's operations use, in change order.
+- {{ <icon name="tree-fixture" /> }} **Workholding:** vises, clamps and other workholding, imported or placed
   from the fixture library. See [Workholding and fixtures](@/guide/set-up/workholding.md).
-- {{ <icon name="tools" /> }} **Tool list:** the tools this setup's operations use, in change order.
+
+The header of each group is a checklist: a tick for what is set, a ring for
+what is not set yet, "!" where a row of the Issues card or a line under the
+header needs a look, and a dash for workholding when there is none. A tick
+says that a value is set, not that a check passed. A machine that you did not choose reads "default".
+
+The menu of the setup opens with a right-click on its row, or with the button
+at the top right of its page. It makes and deletes setups, regenerates, posts,
+writes setup sheets, adds pauses and copied operations to the program, and
+hides the stock or the work zero.
 
 ![CamCraft setup overview showing browser tree, part, stock outline, work offset, and generated 2D toolpaths](../../../images/guide/setup-overview.png)
 
@@ -72,7 +89,7 @@ A DXF drawing is a profile on the stock of one setup, not a solid model.
 Create the stock first. On the **Stock** page, open **DXF profiles** and
 choose **Add DXF profile…**. In the desktop app you can also drop one
 `.dxf` file onto the window to import it onto the active setup's stock.
-A drop without stock is refused: "make a stock first (Setup > Stock)".
+A drop without stock is refused: "make a stock first (the Stock row of the setup, in the Browser)".
 Browser drops are refused; use the desktop app for this workflow.
 
 The automation commands `import_dxf` (MCP) and
@@ -249,7 +266,7 @@ Each setup owns one {{ <icon name="tree-wcs" /> }} work coordinate system. G54 t
 the post writes for it. Heights that are measured from the work offset read
 the setup's offset.
 
-On the WCS page, **Pick markers in viewport** accepts the box markers,
+In the **Work zero** group, **Pick markers in viewport** accepts the box markers,
 part corners and round-edge centres. A box marker takes priority when
 points overlap. A click on a part corner places the origin there; a round
 edge supplies its centre.
@@ -260,8 +277,8 @@ Y-** buttons, because milling cuts along machine Z and generation refuses a
 work offset tilted off Z. A hint points to **Part alignment** on the Setup
 page, which turns the part instead. **X origin**, **Y origin**, **Z
 origin**, **Turn about Z (yaw)**, **Turn Z+**, **Turn Z-** and **Level** stay
-live. **Set origin** in the page footer, beside **Close**, applies the typed
-origin. On a lathe the tilt fields and all six turn
+live. A typed value applies when you leave its field, as one undo step. On a
+lathe the tilt fields and all six turn
 buttons stay live. If an existing milling work offset is already tilted,
 the page warns that generation will refuse it: click **Level**, then turn
 the part with Part alignment.
@@ -286,10 +303,16 @@ picks and unverified operation kinds still receive named refusals. Keep
 each pick with its intended setup; changing the alignment makes affected
 paths stale.
 
+While nobody placed the work zero, it is the model origin. The page, the
+compass and the status strip then read "model origin (not placed)", and a row
+of the Issues card asks for a look once the setup has an operation. **Set work
+zero** opens the group; **Model origin is right** keeps it there. The row does
+not hold the post.
+
 ## Carrying stock to the next setup
 
-**New setup** with **Carry stock and WCS over** ticked starts the new
-setup from a copy of the active setup's stock and work-offset placement;
+**New setup with this stock and work zero**, in the setup's menu, starts the
+new setup from a copy of the active setup's stock and work-offset placement;
 re-place the copy to describe how the part is re-clamped.
 
 The copy is made one time. If the first setup's stock is made larger later
@@ -299,12 +322,12 @@ Set the stock of the new setup again, or let it take what the setup before
 it leaves behind. A copy of a copy is compared with the first stock it came
 from. A stock that you set yourself is not compared.
 
-On the Settings page of any setup after the first, the stock source can
+In the **Stock** group of any setup after the first, the stock source can
 instead be what the setup before it leaves behind. Verification, rest
 machining and the fixture checks of that setup then see the material the
 earlier setup left, not the raw stock. CamCraft refuses that choice by
 name when it cannot verify the carry, for example between setups on
-different machines.
+different machines. The two setups must state the same material, also when nobody picked a source and the hold is the same: see [One piece has one material](@/guide/check-and-post/order-of-operations.md#one-piece-has-one-material).
 
 A side-on setup can carry the earlier stock through any turn about X, Y or Z,
 not only a quarter turn (90 degrees): a 30 degree trunnion tilt and a skew
@@ -377,43 +400,25 @@ by name when the walk cannot carry its stock across setups.
 
 Outside that scope the full gouge check stays in force.
 
-## Guided setup: New setup
+## A new setup
 
-On the **Setups** page (**Setup > Setups**), click **Guided setup…** to open
-the **Guided setup: New setup** window. It walks through four steps (or two
-when **Set stock and WCS now** is off) and creates and activates the new
-setup in one undo step:
-
-1. **Machine**: choose the **Machine** and **Post processor** for this setup
-   without changing the document's machine or any other setup. The **Post
-   processor** list holds the posts that serve the chosen machine and starts
-   with the machine file's own post (when that is a built-in post that serves
-   the machine and differs from the document's post). Clear **Set stock and
-   WCS now** (on by default) to skip the Stock and Work origin pages: the setup
-   then uses the defaults, and a block or origin typed earlier is not applied.
-2. **Stock**: tick **Replace stock with a block** (first setup) or **Define a
-   block** (later setup) to place an axis-aligned block by **X size**, **Y
-   size**, **Z size**, **Centre X**, **Centre Y** and **Bottom Z**.
-3. **Work origin**: tick **Place the origin at XYZ** to set **Origin X**,
-   **Origin Y** and **Origin Z** while keeping the existing orientation (use
-   the regular editor for viewport picks or orientation changes).
-4. **Review**: checks the setup summary before **Finish**. When creating the
-   first setup with unassigned operations present, tick **I understand these
-   changes affect unassigned operations** to continue.
-
-The guide window keeps a fixed body height and status area so **Back**,
-**Next**, **Finish** and **Cancel** stay in one row. Any reason you cannot
-continue appears as a plain hint, not as an error, and **Next** and **Finish**
-are the primary buttons. The guide of the MCP tool leaves the post unset.
+**New setup**, in the menu of a setup, adds a setup, makes it the active one,
+and opens its page. It is one undo step. Answer the page from the top: pick
+the **Machine** and its post, set the **Stock** and the **Work zero**, then
+the **Tools** and the **Workholding**. The header of each group shows a tick
+for what is set and a ring for what is not set yet, so the page says what is
+still open. To start from the stock and the work zero of the active setup, use
+**New setup with this stock and work zero** (see
+[Carrying stock to the next setup](#carrying-stock-to-the-next-setup)).
 
 ## Machines
 
-The workspace button on the Setup group mounts a built-in machine for
+The machine type button at the left of the ribbon mounts a built-in machine for
 Milling, Turning, Mill-turning, Plasma cutting, Wire EDM, Sinker EDM or
 Laser cutting, and the ribbon shows only the operations that machine can
 run. Mill-turning is a lathe with live tooling, not
 turning on a mill: see [Mill-turn](@/guide/check-and-post/machines.md#mill-turn). CamCraft also ships machine files for several
-Tormach mills. The **Machines** window, which opens from the Machine node of a setup in the Browser, picks and edits the machine. Its **Library** page browses, validates and edits `.mch` machine files. See [Machine types](@/guide/check-and-post/machines.md) for what each kind allows.
+Tormach mills. The **Machines** window, which opens from the Machine group of a setup, picks and edits the machine. Its **Library** page browses, validates and edits `.mch` machine files. See [Machine types](@/guide/check-and-post/machines.md) for what each kind allows.
 
 The **Machines** window has two pages: **This setup** and **Library**. It opens on **This setup**. The Library page has a search box and the source buttons **All**, **Shipped**, **My machines**, **In project** and **Favourites**. The table below them has one group for each machine kind: Mill, Lathe, Mill-turn, Plasma, Waterjet, Laser, Wire EDM and Sinker EDM. **My machines** lists the machine files that you added. A machine file that you add (new, copy, import) gets a star, and you can take it off. **Favourites** lists the starred machines; the page opens on it when a machine has a star, else on **All**. The machine that the setup uses stays in the list under each button. A search or a source button opens each group that has a hit. The detail card shows the properties of the selected machine. **New...** in the footer lists the kinds and starts a new machine file of that kind. The footer stays visible while you scroll the table or the card.
 
@@ -439,13 +444,13 @@ checked against its own machine.
 
 ## Setup sheets
 
-The Setups page lists each setup's tools in change order, with cut and
+The **Tools** group of a setup lists its tools in change order, with cut and
 rapid lengths and the estimated time. **Export setup sheets…** writes one
 text page per setup. Posting does not write them.
 
 Each generated operation also shows its own estimated time: on its
 Browser row ("est 2:06"), on the status band of its Properties page, and
-on its line under its tool in the Tool list, with the cut and rapid time
+on its line under its tool in the Tools group, with the cut and rapid time
 apart (cut time includes the dwells of cycles). A stale, failed, blocked
 or never-generated operation shows no time ("stale" or "-"), never 0.
 Each tool row of the Tool list is the sum of its operations plus 20 s for

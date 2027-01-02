@@ -48,7 +48,6 @@ impl State {
         self.regenerate_linked = stored.regenerate_linked;
         self.session_prefs.library = stored.library;
         self.debug_v2_paths = stored.debug_v2_paths;
-        self.debug_op_graph = stored.debug_op_graph;
         self.viewport_toolbar = stored.viewport_toolbar;
         // #853 Part 2: the language seam lives in `state_prefs_language.rs`
         // (the 400-line law): the environment override wins for this run, a
@@ -141,7 +140,8 @@ impl State {
             regenerate_linked: self.regenerate_linked,
             library: self.session_prefs.library.clone(),
             debug_v2_paths: self.debug_v2_paths,
-            debug_op_graph: self.debug_op_graph,
+            // #9758: the card is the one truth; the old stored switch is no longer read.
+            debug_op_graph: false,
             language,
             language_pinned,
             external_mcp_servers: stated.external_mcp_servers,

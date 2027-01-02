@@ -8,6 +8,7 @@
 //! kind's own module names its sources); no vendor material or text.
 
 use super::fields::*;
+use super::op_tabs::adv;
 
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
@@ -77,7 +78,13 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                             );
                             hint(ui, "Top Z is the first cut level. From names what the number is measured from.");
                         }
-                        prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown.get_or_insert(1.0)));
+                        // A file can have a Top Z and no stepdown: the row shows 0, which
+                        // Generate refuses, and only the user's number goes in.
+                        let mut step = stepdown.unwrap_or(0.0);
+                        prop_row(ui, "Stepdown", |ui| num(ui, u, &mut step));
+                        if stepdown.unwrap_or(0.0) != step {
+                            *stepdown = Some(step);
+                        }
                         hint(ui, "Stepdown is the depth of one staged pass.");
                         lead_page::equal_steps_row(ui, &mut picks.equal_steps);
                     }
@@ -115,10 +122,12 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
                 hint(ui, "Feed is the cutting speed along the row.");
-                prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
-                hint(ui, "Plunge feed is the feed of the plunge into the cut.");
                 check_row(ui, "Climb milling", climb);
                 hint(ui, "Climb milling cuts in the climb direction.");
+            }
+            if tab == adv(SEC_FEEDS) {
+                prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
+                hint(ui, "Plunge feed is the feed of the plunge into the cut.");
             }
         }
         OpParams::Contour {
@@ -169,25 +178,35 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 let ctx = op_ctx.as_deref();
                 orientation_editor(ui, u, tilt);
                 super::heights_row::height_row(ui, "Clearance", None, (world, &cx.session), ctx, clearance_z, "contour.clearance");
-                super::heights_row::height_row(ui, "Retract", Some("between passes"), (world, &cx.session), ctx, retract_z, "contour.retract");
-                retract_note(ui, world, ctx, retract_z, clearance_z);
                 super::heights_row::height_row(ui, "Top", None, (world, &cx.session), ctx, top_z, "contour.top");
                 super::heights_row::height_row(ui, "Bottom", None, (world, &cx.session), ctx, bottom_z, "contour.bottom");
                 group(ui, LEVELS, None, |ui| prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown)));
             }
+            if tab == adv(SEC_HEIGHTS) {
+                let ctx = op_ctx.as_deref();
+                super::heights_row::height_row(ui, "Retract", Some("between passes"), (world, &cx.session), ctx, retract_z, "contour.retract");
+                retract_note(ui, world, ctx, retract_z, clearance_z);
+            }
             if tab == SEC_PASSES {
                 prop_row(ui, "Stock to leave", |ui| num(ui, u, stock_to_leave));
+                super::contour_finish_rows::passes_rows(ui, u, finish); // #4310
+                // #5502: the tabs are a pass choice on the Contour.
+                let mut tabs = f64::from(*tab_count);
+                // A whole number: "0", not "0.0".
+                prop_row(ui, "Tab count", |ui| super::fields::numeric::add(ui, &mut tabs, 0.0..=99.0, super::fields::numeric::Field { decimals: Some(0), ..super::fields::numeric::Field::new(1.0) }));
+                // A count out of the row's range stays as the file has it until
+                // the user types one: a look changes nothing.
+                if tabs != f64::from(*tab_count) {
+                    *tab_count = tabs.clamp(0.0, 99.0).round() as u32;
+                }
+                prop_row(ui, "Tab width", |ui| num(ui, u, tab_width));
+                prop_row(ui, "Tab height", |ui| num(ui, u, tab_height));
+            }
+            if tab == adv(SEC_PASSES) {
                 // M11.1 B: air-side corners round on one arc where it
                 // is legal; the status line names every corner left
                 // sharp and the corner rest the rounding leaves.
                 super::kind_editors::arc_turn_rows(ui, u, "Arc turns at corners", blend_turns, blend_radius);
-                super::contour_finish_rows::passes_rows(ui, u, finish); // #4310
-                // #5502: the tabs are a pass choice on the Contour.
-                let mut tabs = f64::from(*tab_count);
-                prop_row(ui, "Tab count", |ui| num_plain(ui, &mut tabs));
-                *tab_count = tabs.clamp(0.0, 99.0).round().max(0.0) as u32;
-                prop_row(ui, "Tab width", |ui| num(ui, u, tab_width));
-                prop_row(ui, "Tab height", |ui| num(ui, u, tab_height));
             }
             if tab == SEC_LEADS {
                 let mut l_idx = match lead {
@@ -227,8 +246,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             }
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
-                prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
                 super::contour_finish_rows::feed_rows(ui, u, *feed, finish_feed); // #4310
+            }
+            if tab == adv(SEC_FEEDS) {
+                prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
             }
             if tab == SEC_ACCURACY {
                 prop_row(ui, "Tolerance", |ui| num(ui, u, tolerance));

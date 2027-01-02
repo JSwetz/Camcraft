@@ -14,15 +14,15 @@ use crate::schema::Toolpath;
 use crate::stock_sim::carry::{Held, first_held};
 use crate::stock_sim::{self, Backend, Dexel, Stock};
 
-pub(in crate::rest) fn stage(world: &World, setup: Option<&str>, min_r: f64, ahead: &[Ahead]) -> Result<Option<Plan>, String> {
+pub(in crate::rest) fn stage(world: &World, setup: Option<&str>, min_r: f64, ahead: &[&Ahead]) -> Result<Option<Plan>, String> {
     collect(world, setup, min_r, ahead, true)
 }
 
-pub(in crate::rest) fn stage_rest(world: &World, setup: Option<&str>, min_r: f64, ahead: &[Ahead]) -> Result<Option<Plan>, String> {
+pub(in crate::rest) fn stage_rest(world: &World, setup: Option<&str>, min_r: f64, ahead: &[&Ahead]) -> Result<Option<Plan>, String> {
     collect(world, setup, min_r, ahead, false)
 }
 
-fn collect(world: &World, setup: Option<&str>, min_r: f64, ahead: &[Ahead], verify: bool) -> Result<Option<Plan>, String> {
+fn collect(world: &World, setup: Option<&str>, min_r: f64, ahead: &[&Ahead], verify: bool) -> Result<Option<Plan>, String> {
     #[cfg(test)]
     super::record_stage();
     if stock_sim::carry_engine() != Backend::Column || ahead.iter().any(|op| op.nose.is_some()) {
@@ -49,7 +49,7 @@ fn collect(world: &World, setup: Option<&str>, min_r: f64, ahead: &[Ahead], veri
                 #[cfg(test)]
                 super::record_move_copies(moves.len());
                 if !moves.is_empty() {
-                    cap_runs.push(Run { cutter, moves });
+                    cap_runs.push(Run { cutter, moves: moves.into() });
                 }
             }
         });
@@ -87,11 +87,13 @@ fn collect(world: &World, setup: Option<&str>, min_r: f64, ahead: &[Ahead], veri
     let left = base(left)?;
     let sure = sure.map(base).transpose()?;
     let mut runs = Vec::new();
-    for &(entity, cutter, lift) in &sources[from..] {
-        let Some(moves) = path_moves(world, entity, lift) else { return Ok(None) };
+    // #9581: verify reads the moves of each operation ahead, also those whose grid is in the store.
+    let runs_from = if verify { 0 } else { from };
+    for (&(entity, cutter, lift), &key) in sources.iter().zip(&keys).skip(runs_from) {
+        let Some(moves) = store.path(key, || path_moves(world, entity, lift)) else { return Ok(None) };
         runs.push(Run { cutter, moves });
     }
-    Ok(Some(Plan { store, root, keys, left, sure, runs_from: from, runs, cap: bounds.map(|b| (b, cap_runs)), batch }))
+    Ok(Some(Plan { store, root, keys, left, sure, runs_from, runs, cap: bounds.map(|b| (b, cap_runs)), batch }))
 }
 
 /// The path of the column that the operation surely removed ([`raised`]).

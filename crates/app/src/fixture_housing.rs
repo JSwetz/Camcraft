@@ -71,6 +71,15 @@ impl HousingGap {
             Self::Head => "the tool, shank, holder and spindle nose were checked",
         }
     }
+
+    /// #10026: what the law of the way up (`operation::tilted_retract`) leaves
+    /// out for the same reason, for a line that names a leaning operation.
+    fn way_up(self) -> &'static str {
+        match self {
+            Self::Body => ", and a Z retract with the head tilted is also read without the spindle nose against the part and the stock",
+            Self::Head => ", and a Z retract with the head tilted is also read without the head above the nose against the part and the stock",
+        }
+    }
 }
 
 /// The part of the housing this machine leaves unjudged; `None` when its
@@ -90,10 +99,16 @@ pub fn gap_of(machine: Option<&Machine>) -> Option<HousingGap> {
 /// #5775/#7251: the not-judged lines for the ops whose fixture check ran
 /// without (part of) the spindle housing - their setup has workholding
 /// steel, and its machine states no body, only the nose, or no machine
-/// is mounted. One clause per machine, the ops in program order.
+/// is mounted. One clause per machine, the ops in program order. Where one
+/// of the ops leaves with the head tilted, the line names the way up too (#10026).
 #[must_use]
 pub fn housing_not_judged(world: &World) -> Option<String> {
     let gaps = housing_gaps(world);
+    let leans = |name: &String| {
+        let e = model::find_by_name(world, name)?;
+        let op = model::operation_of(world, &e)?;
+        model::with_toolpath(world, &e, |cache| crate::operation::reads_way_up(world, &op, &cache.path))
+    };
     let lines: Vec<String> = [HousingGap::Body, HousingGap::Head]
         .into_iter()
         .filter_map(|kind| {
@@ -102,7 +117,9 @@ pub fn housing_not_judged(world: &World) -> Option<String> {
                 .filter(|(g, _, _)| *g == kind)
                 .map(|(_, label, names)| format!("{label} ({})", names.join(", ")))
                 .collect();
-            (!clauses.is_empty()).then(|| format!("{}: {} - {}", kind.line(), clauses.join("; "), kind.judged()))
+            let tilted = gaps.iter().any(|(g, _, names)| *g == kind && names.iter().any(|name| leans(name) == Some(true)));
+            let way_up = if tilted { kind.way_up() } else { "" };
+            (!clauses.is_empty()).then(|| format!("{}: {} - {}{way_up}", kind.line(), clauses.join("; "), kind.judged()))
         })
         .collect();
     (!lines.is_empty()).then(|| lines.join("; "))

@@ -270,9 +270,10 @@ role of each session and the overall work.
   - The asker records the answers in one comment that starts with `Swarm
     setup:` on the issue "Second session setup". The newest comment
     replaces each older one. It sends each session one line that names
-    the comment. The comment has ids, roles, the work and the limit on
-    local builds of each host label only: no secret, no path, no personal
-    name and no machine detail.
+    the comment. The comment has ids, roles, the work and, for each host
+    label, the limit on local builds or the word `queue` (**The host
+    decides its builds**) only: no secret, no path, no personal name and
+    no machine detail.
   - No session takes a role that the record does not give it. A role
     gives no right that this file does not give to that role.
   - The asker asks again only when no record exists, when the user starts
@@ -414,8 +415,9 @@ role of each session and the overall work.
   sheet-cutting products (behaviour only; never copy their text, no asset, no
   binary or source), public G-code standards (RS-274, ISO 6983),
   machine-tool handbooks, and our own design notes.
-- Write new geometry or toolpath algorithms from published technical
-  literature, not from an inspection of HSMWorks output.
+- Write new geometry or toolpath algorithms from published technical literature,
+  not from an inspection of the output of a different CAM program.
+- One exception to "no binary": `docs/process/code.md`, **Measured comparison**.
 - Each module has a one-line provenance comment: what it implements, and
   from which public source.
 
@@ -465,4 +467,4 @@ failure. There are no exceptions.
 | Write code: commands, assets, dependencies, code shape, the knowledge graph | `docs/process/code.md` |
 | Write or run tests; gates; runners; GitHub Actions minutes | `docs/process/testing.md` |
 | Write a commit; version; cut a release | `docs/process/release.md` |
-| Set up or work as a second session; the channel between agents; the decisions of the maintainer; the coordinator group and the deciding council | `docs/process/roles.md` |
+| Start a session; start a build on a host; get a missing tool; set up or work as a second session; the channel between agents; the decisions of the maintainer; the coordinator group and the deciding council | `docs/process/roles.md` |

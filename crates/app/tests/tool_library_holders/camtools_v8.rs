@@ -26,6 +26,10 @@ use serde_json::{Value, json};
 use super::assembly_cmds::{fly, shop, snapshot, A, B, INSERT};
 use super::{cat, import, import_as};
 
+// #7637: the user's own tool file, which holds tools of several documents.
+#[path = "my_tools.rs"]
+mod my_tools;
+
 /// The `.camtools` text of the shop: two tools, each on a stack of
 /// three rows, the holder and the insert shared.
 fn v8_text() -> String {

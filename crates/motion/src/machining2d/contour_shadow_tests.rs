@@ -185,7 +185,7 @@ fn dense_filleted_overhang_ladder_is_fast_and_stops_at_overhang_floor() {
     let zs: Vec<f64> = (0..12).map(|k| 28.0 - 2.0 * k as f64).collect();
     let mut notes = Vec::new();
     let t0 = std::time::Instant::now();
-    let lad = super::super::ladder(&[clear_ring, shelf_ring], &facets, &[], &zs, 30.0, 3.0, 0.0, &mut notes);
+    let lad = super::super::ladder(&[clear_ring, shelf_ring], &facets, &[], &zs, 30.0, 3.0, 0.0, &mut notes).expect("not cancelled");
     let elapsed = t0.elapsed();
 
     assert!(lad.unread[0].is_none() && lad.unread[1].is_none(), "readable mesh must not fail closed");
@@ -318,7 +318,7 @@ fn indexed_section_flat_bounds_empty_and_unread_precedence() {
         Point2::new(5.0, 5.0),
     ];
     let mut notes = Vec::new();
-    let lad = super::super::ladder(&[ring], &open_with_shadow, &[], &[5.0], 10.0, 1.0, 0.0, &mut notes);
+    let lad = super::super::ladder(&[ring], &open_with_shadow, &[], &[5.0], 10.0, 1.0, 0.0, &mut notes).expect("not cancelled");
     assert!(lad.unread[0].is_some(), "#3518 unread section must still fail closed with shadow present");
 }
 

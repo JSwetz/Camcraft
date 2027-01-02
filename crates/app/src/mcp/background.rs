@@ -38,6 +38,8 @@ mod wire;
 
 // #7121: a running generate whose operation is gone ends at once.
 mod deleted;
+// #9465: verify and post behind a generate that has not landed.
+mod wait;
 
 /// One message for the session's own thread.
 pub(super) enum Event {
@@ -117,6 +119,9 @@ impl Server {
                 let why = format!("{tool}: refused while generate runs ({name}) - wait for its worker to finish");
                 return Some(answer(&id, tool_err(&why)).to_string());
             }
+        }
+        if let Some(reply) = self.refuse_while_unfinished(&msg) {
+            return Some(reply);
         }
         // #7121: this call can remove the operation of the running generate.
         let reply = self.handle_line(line);

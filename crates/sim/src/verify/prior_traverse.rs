@@ -27,6 +27,12 @@
 //!   between two lowered centres (#6224): the caller passes the SURE
 //!   grid ([`crate::stock_sim::simulate_sure`]), whose every column bounds its
 //!   whole cell from above;
+//! - each shank and holder band wider than the cutter ([`wide_bands`]) must
+//!   clear the prior columns and the part under its own capsule at its own
+//!   height over the tip (#8959): a trench as wide as the cutter is air for
+//!   the tip and stock for a holder that rides below the walls' top. A
+//!   traverse that only a band holds is named [`Warning::ShankHit`], the
+//!   word law (c) gives a feed there;
 //! - a column whose height is not a number is unknown: the raw stock;
 //! - the PART must stand under the tip too, by the highest vertex of any
 //!   facet whose plan comes within the tool radius of the trace
@@ -43,7 +49,9 @@
 //! more than [`MAX_CELLS`] columns keeps the conviction.
 
 use super::laws::dist2_seg;
+use super::probe::Cutter;
 use super::stock_top::top_within;
+use super::traverse_solids::top_over;
 use super::types::{Mode, Warning};
 use super::upright::is_upright;
 
@@ -51,6 +59,7 @@ use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Triangle;
 use crate::stock_sim::Columns;
+use crate::tools::ToolGeom;
 
 /// The most prior columns one traverse is read over; past it the rapid
 /// keeps its conviction rather than being read at a thinned lattice.
@@ -75,6 +84,27 @@ pub struct Traverse<'a> {
     /// the stock from above - this op's own cuts only lower it - so an
     /// acquittal read here is as safe as one at the plane.
     pub under_plane: bool,
+    /// The bands of the tool stack wider than the cutter ([`wide_bands`],
+    /// #8959), grown by `excess`.
+    pub bands: &'a [WideBand],
+}
+
+/// A shank or holder band wider than the cutter: `(height of its bottom
+/// over the tip, radius)`.
+pub type WideBand = (f64, f64);
+
+/// The shank and holder bands of `tool` that are wider than its cutter,
+/// each radius grown by the model `excess`: the stack law (c) judges
+/// ([`Cutter::judged`]), its drawn neck and holder body included. A band
+/// that is not wider is under the cutter's own reading. A radius, height
+/// or length that is not a number stays in the list, and no reading of it
+/// clears a rapid.
+#[must_use]
+pub fn wide_bands(tool: &ToolGeom, cutter: Option<Cutter>, excess: f64) -> Vec<WideBand> {
+    let judged = Cutter::judged(tool, cutter);
+    let (r, e) = (tool.radius, excess.max(0.0));
+    let wide = |&(_, br, len): &(f64, f64, f64)| !(len <= 0.0 || br <= r);
+    judged.shank_bands().into_iter().chain(judged.holder_bands()).filter(wide).map(|(above, br, _)| (above, br + e)).collect()
 }
 
 /// `warns` without the convictions of upright lateral rapids at or above
@@ -96,7 +126,8 @@ pub fn acquit_traverses_by_prior(
     {
         return;
     }
-    warns.retain(|w| {
+    let named: Vec<usize> = warns.iter().filter_map(|w| if let Warning::ShankHit { at, .. } = *w { Some(at) } else { None }).collect();
+    warns.retain_mut(|w| {
         let Warning::RapidInStock { at } = *w else { return true };
         let Some(m) = path.moves.get(at) else { return true };
         if m.kind != MoveKind::Rapid || !m.axis.is_none_or(|a| is_upright(&a)) {
@@ -114,8 +145,57 @@ pub fn acquit_traverses_by_prior(
         }
         let e = cx.excess.max(0.0);
         let over_part = top_within(&[cx.part], (a, b), cx.tool_r + e).is_some_and(|top| low - e < top - cx.z_tol);
-        over_part || !prior_clear(prior, (a, b), cx.tool_r, low, cx.z_tol)
+        if over_part || !prior_clear(prior, (a, b), cx.tool_r, low, cx.z_tol) {
+            return true;
+        }
+        // #8959: the tip is in air; the wider bands over it answer for themselves.
+        let part = !bands_clear_part(cx, (a, b), low - e);
+        if !part && prior_band_ceiling(prior, (a, b), cx.bands).is_some_and(|z| z <= low + cx.z_tol) {
+            return false;
+        }
+        *w = Warning::ShankHit { at, part, point: None, short_mm: 0.0 };
+        !named.contains(&at) // one word per move
     });
+}
+
+/// Whether every wide band rides over the part under its own capsule, the
+/// tip at `tip`: each facet is read at its highest point over the strip
+/// that the band sweeps, so a slope that only starts under the holder is
+/// not read at its far end.
+fn bands_clear_part(cx: &Traverse<'_>, (a, b): (Point2, Point2), tip: f64) -> bool {
+    cx.bands.iter().all(|&(above, r)| {
+        let near = cx.part.iter().filter(|t| top_within(&[std::slice::from_ref(*t)], (a, b), r).is_some());
+        (tip + above).is_finite() && r.is_finite() && top_over(near, a, b, r).is_none_or(|top| tip + above >= top - cx.z_tol)
+    })
+}
+
+/// The lowest tip height at which every wide band clears the prior columns
+/// under the capsule that it sweeps along the plan segment `a`-`b`:
+/// [`prior_capsule_top`] at the band's radius, less the band's height over
+/// the tip. `NEG_INFINITY` with no band, or with none over a column. A
+/// number that is not finite, or a capsule that cannot be read, is no
+/// proof: `None`. The 3D Finish links ride on this bound too (#8959), so a
+/// hop that they lower is one that verify acquits.
+pub fn prior_band_ceiling(dex: &Columns<'_>, ab: (Point2, Point2), bands: &[WideBand]) -> Option<f64> {
+    bands.iter().try_fold(f64::NEG_INFINITY, |low, &(above, r)| {
+        let top = prior_capsule_top(dex, ab, r)?;
+        above.is_finite().then(|| low.max(top - above))
+    })
+}
+
+/// The lowest tip height at which every wide band clears the part under the
+/// capsule that it sweeps along the plan segment `a`-`b`: each band reads the
+/// part as [`bands_clear_part`] reads it, the facet's own top within the
+/// capsule at the band's radius, then the highest part point over the strip,
+/// less the band's height over the tip. A band that reads no part contributes
+/// nothing; `NEG_INFINITY` with no band. A number that is not finite is no
+/// proof: `None`. The 3D Finish links lift a lowered hop over this bound too
+/// (#9080), so a hop they lower is one that verify acquits.
+pub fn part_band_ceiling(part: &[Triangle], (a, b): (Point2, Point2), bands: &[WideBand]) -> Option<f64> {
+    bands.iter().try_fold(f64::NEG_INFINITY, |low, &(above, r)| {
+        let top = top_over(part.iter().filter(|t| top_within(&[std::slice::from_ref(*t)], (a, b), r).is_some()), a, b, r);
+        (above.is_finite() && r.is_finite()).then(|| top.map_or(low, |z| low.max(z - above)))
+    })
 }
 
 /// Whether every prior column under the capsule of radius `r` (padded by
@@ -177,3 +257,7 @@ pub fn prior_capsule_top(dex: &Columns<'_>, (a, b): (Point2, Point2), r: f64) ->
 #[cfg(test)]
 #[path = "prior_traverse_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "prior_traverse_bands_tests.rs"]
+mod bands_tests;

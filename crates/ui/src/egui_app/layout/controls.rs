@@ -130,3 +130,9 @@ pub fn button_sized(ui: &mut Ui, size: Vec2, label: impl Into<WidgetText>) -> Re
 pub fn button_next_step(ui: &mut Ui, enabled: bool, next_step: bool, label: &str) -> Response {
     if next_step { super::kit_primary(ui, enabled, label) } else { super::kit_button(ui, enabled, false, label) }
 }
+
+/// A quiet line of text that a click follows to where its fact is set.
+pub fn quiet_link(ui: &mut Ui, text: impl Into<String>) -> Response {
+    let line = Label::new(egui::RichText::new(text).weak()).wrap().sense(egui::Sense::click());
+    ui.add(line).on_hover_cursor(egui::CursorIcon::PointingHand)
+}

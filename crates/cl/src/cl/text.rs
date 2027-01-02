@@ -321,7 +321,7 @@ pub fn from_text(text: &str) -> Result<Toolpath, TextError> {
             let n = num(v).map_err(fail)?;
             match k {
                 'F' => feed = Some(n),
-                'I' | 'J' | 'K' => centre.push((k, n)),
+                'I'..='K' => centre.push((k, n)),
                 'S' => sense = Some(n > 0.0),
                 'A' => ang[0] = Some(n),
                 'B' => ang[1] = Some(n),

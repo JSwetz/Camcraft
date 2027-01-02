@@ -1,6 +1,6 @@
-//! The View menu's two submenus (#4498): Panels (the panel toggles, the
-//! Panel setups window, Reset layout) and Theme (the switcher rows and the
-//! colour-vision modes), as SolidCraft kit items (#5959). They file layout
+//! The View menu (#4498, #9758): the flat card rows of the bar's View menu
+//! (the card toggles, the debug cards, the panel setups, Reset to default) and the Theme
+//! rows (not in the bar: the themes are in Settings), as SolidCraft kit items (#5959). They file layout
 //! requests and commands; nothing here changes state of its own. Our own
 //! code; no vendor material.
 
@@ -9,7 +9,7 @@ use camcraft_app::schema::ColorVision;
 use solidcraft_ui_kit::Item;
 
 use crate::egui_app::layout::{self, ViewRow};
-use crate::state::{CommandKind, LayoutRequest, State};
+use crate::state::{CommandKind, LayoutRequest, Panel, State};
 
 use super::menu_rows::{Act, Rows};
 
@@ -31,26 +31,61 @@ pub(in crate::egui_app) const RIBBON: &str = "Ribbon";
 /// The Colour vision group title of View > Theme.
 pub(in crate::egui_app) const COLOUR_VISION: &str = "Colour vision";
 
-/// View > Panels: one check row for each panel (the viewport is always
-/// open, its row greyed), one for the ribbon (off: folded to the names of
-/// its groups), then Panel setups… and Reset layout.
+/// The group title of the debug cards in the View menu (#9758).
+pub(in crate::egui_app) const DEBUG: &str = "Debug";
+
+/// The group title of the saved setups, and its fixed rows (#9758).
+pub(in crate::egui_app) const SETUPS: &str = "Panel setups";
+pub(in crate::egui_app) const RESET: &str = "Reset to default";
+pub(in crate::egui_app) const SAVE_SETUP: &str = "Save current setup\u{2026}";
+pub(in crate::egui_app) const DELETE_SETUP: &str = "Delete setup";
+pub(in crate::egui_app) const AUTO_LOAD: &str = "Open as at the last close";
+/// The help of the auto-load row: the whole text of the switch.
+const AUTO_LOAD_HELP: &str = "Open with the panels as they were at the last close";
+
+/// The row of the Debug info card in the View menu.
+pub(in crate::egui_app) const DEBUG_INFO: &str = "Debug info";
+
+/// The View menu of the bar (#9758), flat: a check row for each card
+/// (Browser, Properties, AI Chat), the ribbon, then the group "Debug" with
+/// the hidden debug cards, then the group "Panel setups": the saved setups,
+/// Save current setup…, Delete setup, the auto-load switch and Reset to default. The
+/// viewport has no row: it is no card and cannot close. A row only files a
+/// layout request; the workspace seam carries it out.
 pub(super) fn panels(rows: &mut Rows, state: &State) -> Vec<Item> {
     let mut out = Vec::new();
-    for row in layout::ROWS.into_iter().filter(|r| layout::listed(*r, state.debug_op_graph)) {
-        let label = dots(layout::row_label(row));
-        match row {
-            ViewRow::Viewport => {
-                out.push(rows.item(&label, Act::Nothing).checked(true).off_because(Some("The 3D viewport is always open".to_owned())));
-            }
-            ViewRow::Panel(p) => out.push(rows.item(&label, Act::Layout(LayoutRequest::Toggle(p))).checked(state.panels_open.get(p))),
-            ViewRow::Setups => {
-                out.push(rows.item(RIBBON, Act::FoldRibbon).checked(!state.ribbon_view.folded));
-                out.push(Item::sep());
-                out.push(rows.item(&label, Act::PanelSetups));
-            }
-            ViewRow::Reset => out.push(rows.item(&label, Act::Layout(LayoutRequest::Reset))),
-        }
+    let cards = layout::ROWS.into_iter().filter_map(|r| match r {
+        ViewRow::Panel(p) if p != Panel::OperationGraph => Some((layout::row_label(r), p)),
+        _ => None,
+    });
+    for (label, p) in cards {
+        out.push(rows.item(label, Act::Layout(LayoutRequest::Toggle(p))).checked(state.panels_open.get(p)));
     }
+    out.push(rows.item(RIBBON, Act::FoldRibbon).checked(!state.ribbon_view.folded));
+    out.push(Item::sep());
+    out.push(Item::heading(DEBUG));
+    let graph = Panel::OperationGraph;
+    out.push(rows.item(layout::row_label(ViewRow::Panel(graph)), Act::Layout(LayoutRequest::Toggle(graph))).checked(state.panels_open.get(graph)));
+    out.push(rows.item(DEBUG_INFO, Act::Layout(LayoutRequest::ToggleDebugInfo)).checked(state.debug_info_open));
+    out.push(Item::sep());
+    out.push(Item::heading(SETUPS));
+    // The saved setups: all of them, by name (the kit menu scrolls when the list is higher than
+    // the window). No check mark: the menu cannot know that a setup is in force and unchanged.
+    let mut names: Vec<&str> = state.panel_setups.setups.iter().map(|s| s.name.as_str()).collect();
+    names.sort_unstable();
+    for name in names.iter() {
+        out.push(rows.item(name, Act::LoadSetup((*name).to_owned())));
+    }
+    // The name is typed in the Panel setups window until a small dialog replaces it.
+    out.push(rows.item(SAVE_SETUP, Act::PanelSetups));
+    if !names.is_empty() {
+        let children: Vec<Item> = names.iter().map(|n| rows.item(n, Act::DeleteSetup((*n).to_owned()))).collect();
+        out.push(rows.submenu(DELETE_SETUP, children));
+    }
+    let mut auto = rows.item(AUTO_LOAD, Act::AutoLoad).checked(state.panel_setups.auto_load);
+    auto.tip = Some(AUTO_LOAD_HELP.to_owned());
+    out.push(auto);
+    out.push(rows.item(RESET, Act::Layout(LayoutRequest::Reset)));
     out
 }
 
@@ -90,6 +125,23 @@ pub(super) fn theme(rows: &mut Rows, state: &State) -> Vec<Item> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #9758: each saved setup is a row to load and a row of Delete setup, ten of them (no cap).
+    #[test]
+    fn every_saved_setup_is_a_row_to_load_and_a_row_to_delete() {
+        let mut state = State::new();
+        for i in 1..=10 {
+            state.panel_setups.setups.push(camcraft_app::prefs::SavedSetup { name: format!("S{i:02}"), dock: serde_json::Value::Null });
+        }
+        let items = panels(&mut Rows::default(), &state);
+        let load: Vec<&str> = items.iter().filter(|i| i.children.is_empty()).map(|i| i.label.as_str()).collect();
+        let delete = items.iter().find(|i| i.label == DELETE_SETUP).expect("the Delete setup submenu");
+        for i in 1..=10 {
+            let name = format!("S{i:02}");
+            assert!(load.contains(&name.as_str()), "{name} is a row to load");
+            assert!(delete.children.iter().any(|c| c.label == name), "{name} is a row to delete");
+        }
+    }
 
     /// #1431, #5957: in the browser build the Browse row is off and says
     /// why on hover (the kit shows the row's tip); the other rows stay on.

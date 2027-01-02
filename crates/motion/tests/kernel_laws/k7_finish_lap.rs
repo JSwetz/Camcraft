@@ -65,7 +65,7 @@ fn recipe_step() -> FinishStep {
     let rising: Vec<PlanePoint> = lap.lead_out().iter().map(|(q, z)| PlanePoint::new(*q, *z).unwrap()).collect();
     FinishStep::new(
         FinishRun::new(flat(lap.lead_in()), arcs.lead_in.clone()).unwrap(),
-        FinishRun::new(flat(lap.lap()), arcs.lap.clone()).unwrap(),
+        FinishRun::with_parts(flat(lap.lap()), arcs.lap.clone()).unwrap(),
         FinishRun::new(rising, arcs.lead_out.clone()).unwrap(),
     )
     .unwrap()

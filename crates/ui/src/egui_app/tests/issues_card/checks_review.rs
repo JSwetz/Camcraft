@@ -202,7 +202,8 @@ fn a_work_offset_edit_recomputes_the_cached_travel() {
 fn the_checks_rows_compute_once_for_each_input_change() {
     let mut h = seeded();
     open_card(&mut h);
-    h.get_by_label("Checks \u{b7} 1 failed").click();
+    crate::egui_app::issues_card::CardTab::Checks.set_open(&h.ctx);
+    h.run_steps(2);
     h.run_steps(3);
     let still = h.state().state.checks_cache.computed();
     assert!(still >= 1, "computed for the first frame");
@@ -274,7 +275,8 @@ fn the_checks_tab_with_every_operation_suppressed_shows_no_passed_word() {
     }
     h.run_steps(3);
     open_card(&mut h);
-    h.get_by_label("Checks").click();
+    crate::egui_app::issues_card::CardTab::Checks.set_open(&h.ctx);
+    h.run_steps(2);
     h.run_steps(3);
     let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
     assert!(!texts.iter().any(|t| t.ends_with(" passed") || t.ends_with(" failed")), "{texts:?}");
@@ -288,7 +290,8 @@ fn the_checks_tab_of_a_fresh_project_with_a_machine_has_no_failed_word() {
     h.run_steps(3);
     assert!(h.query_by_label_contains("Checks \u{b7}").is_none(), "no failed count in the tab label");
     open_card(&mut h);
-    h.get_by_label("Checks").click();
+    crate::egui_app::issues_card::CardTab::Checks.set_open(&h.ctx);
+    h.run_steps(2);
     h.run_steps(3);
     let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
     assert!(!texts.iter().any(|t| t.ends_with(" failed") || t.ends_with(" passed")), "{texts:?}");

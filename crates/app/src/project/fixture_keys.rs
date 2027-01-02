@@ -92,5 +92,7 @@ pub fn fixture_def(f: &FixtureDto, model: &str, notes: &mut Vec<String>) -> Fixt
     });
     // #8305: a word that does not read is no word: the post asks again.
     let hangs = f.hangs.as_ref().and_then(|v| serde_json::from_value(v.clone()).inspect_err(|why| tracing::warn!("fixture '{model}': hangs key not understood: {why}")).ok());
-    FixtureDef { setup: f.setup.clone(), fixed: f.fixed, vise, plate, mod_jaw, accessory, profile, gap_word, hangs }
+    // A record that does not read is no record: the vise stays where it is.
+    let fitted = f.fitted.as_ref().and_then(|v| serde_json::from_value(v.clone()).inspect_err(|why| tracing::warn!("fixture '{model}': fitted key not understood: {why}")).ok());
+    FixtureDef { setup: f.setup.clone(), fixed: f.fixed, vise, plate, mod_jaw, accessory, profile, gap_word, hangs, fitted }
 }

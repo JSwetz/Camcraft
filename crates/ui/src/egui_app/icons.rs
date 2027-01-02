@@ -25,7 +25,7 @@ use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 /// names the kit asks for. They are not textures of this set: their SVG
 /// masters (Tabler geometry, assets/ui/LICENSES.md) are in
 /// `layout/kit_icons.rs`, and `ensure_kit_icons` installs them into the kit.
-pub(crate) const KIT_GLYPHS: [&str; 25] = [
+pub(crate) const KIT_GLYPHS: [&str; 26] = [
     "chevron",
     "chevron_right",
     "home",
@@ -52,6 +52,8 @@ pub(crate) const KIT_GLYPHS: [&str; 25] = [
     // #6570: the library's star, off and on.
     "star",
     "star_filled",
+    // Flow slice 10: the menu button of a Browser row.
+    "dots",
     "plus",
     // #7556: the view compass's turn-around button.
     "turn_around",
@@ -220,6 +222,10 @@ icon_table! {
     BadgeOk => "badge-ok", "icon-badge-ok";
     BadgeStale => "badge-stale", "icon-badge-stale";
     BadgeWarning => "badge-warning", "icon-badge-warning";
+    /// Refused (barred circle), failed (crossed circle), suppressed (minus).
+    BadgeRefused => "badge-refused", "icon-badge-refused";
+    BadgeFailed => "badge-failed", "icon-badge-failed";
+    BadgeSuppressed => "badge-suppressed", "icon-badge-suppressed";
     // Tool kinds (#661 section 4), one per `ToolKind`, drawn from the
     // cutter's silhouette: mill tools hang from a solid holder block,
     // lathe tools run left from a solid tool-post block at the right.

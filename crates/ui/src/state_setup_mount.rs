@@ -12,6 +12,9 @@
 //! undoable command, and a refusal names itself on the status line.
 //! Provenance: our own routing law (issues #343, #1515); no vendor material consulted.
 
+#[path = "state_first_setup.rs"]
+mod first_setup;
+
 use std::path::Path;
 
 use camcraft_app::commands::setup::DefaultMachineOutcome;
@@ -45,7 +48,7 @@ impl State {
         let default = self.session_prefs.library.default_machine.clone().map(|id| {
             let dir = crate::egui_app::machines_pane::user_dir(self);
             command.try_default_machine(&self.world, || {
-                library::enumerate_with(&self.world, dir.as_deref())
+                crate::egui_app::machines_pane::catalogue(self, dir.as_deref())
                     .into_iter()
                     .find(|entry| entry.source.mount_path() == id)
                     .map(|entry| entry.source)
@@ -117,7 +120,13 @@ impl State {
     }
 
     fn route_machine(&mut self, verb: MachineVerb<'_>, done: &str, refused: &str) -> bool {
-        let executed: Result<(), CommandError> = match self.machine_target() {
+        self.route_machine_for(self.machine_target(), verb, done, refused)
+    }
+
+    /// [`Self::route_machine`] to the setup `target` (`None`: the document's machine).
+    fn route_machine_for(&mut self, target: Option<String>, verb: MachineVerb<'_>, done: &str, refused: &str) -> bool {
+        let edited = target.clone();
+        let executed: Result<(), CommandError> = match target {
             Some(s) => match verb {
                 MachineVerb::Builtin(n) => SetSetupMachine::builtin(&self.world, &s, n),
                 MachineVerb::File(p) => SetSetupMachine::from_file(&self.world, &s, p),
@@ -135,7 +144,7 @@ impl State {
             Ok(()) => {
                 self.doc_version += 1;
                 self.machine_editor = None;
-                let whose = self.machine_owner().map_or_else(String::new, |s| format!(" ({s})"));
+                let whose = edited.or_else(|| self.machine_owner()).map_or_else(String::new, |s| format!(" ({s})"));
                 *self.status = format!("{done}{whose}");
                 true
             }
@@ -152,11 +161,12 @@ impl State {
         let _ = self.route_machine(MachineVerb::Builtin(name), &format!("machine: {name} (built-in)"), "machine not loaded");
     }
 
-    /// Mount a `.mch` file.
+    /// Mount a `.mch` file, and keep it in the user's machine library (#9427).
     pub(super) fn mount_file(&mut self, path: &Path) {
         if self.route_machine(MachineVerb::File(path), "machine loaded", "machine not loaded") {
             let summary = machine::of(&self.world).1.map(|m| m.summary()).unwrap_or_default();
             *self.status = format!("machine: {summary}");
+            crate::egui_app::machines_pane::remember_file(self, path);
         }
     }
 
@@ -167,6 +177,20 @@ impl State {
 
     /// The machine editor's Apply.
     pub(super) fn mount_edited(&mut self, path: String, m: Machine) {
+        // The editor that queued this Apply was opened for ONE setup: the edit lands there, not
+        // on the setup that is active when the command runs (#9962). A setup that is gone is
+        // refused by name, and the editor keeps its draft.
+        // An editor of the unnamed setup counts only while the document names no setup; else it is
+        // the first one's (the one that took the unnamed setup over), never the active one's.
+        if let Some(owner) = self.machine_editor.as_ref().filter(|e| e.path == path).and_then(|e| e.setup.clone().or_else(|| setup::first(&self.world))) {
+            if !setup::names(&self.world).contains(&owner) {
+                self.refuse(ErrorScope::Setup, format!("machine edit refused: the setup {owner} is gone"));
+                return;
+            }
+            let own = setup_mount::own_machine(&self.world, Some(&owner)).is_some() || setup::names(&self.world).len() > 1;
+            let _ = self.route_machine_for(own.then_some(owner), MachineVerb::Mount(path, Some(Box::new(m))), "machine edited", "machine edit refused");
+            return;
+        }
         let _ = self.route_machine(MachineVerb::Mount(path, Some(Box::new(m))), "machine edited", "machine edit refused");
     }
 

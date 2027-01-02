@@ -2606,4 +2606,13 @@ Rapid 51500 60335 32000
 ; warning: ShankHit { at: 1756, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 1757, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 1758, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 1722, part: false, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 1723, part: false, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 1724, part: false, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 1739, part: false, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 1740, part: false, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 1748, part: false, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 1749, part: false, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 1750, part: false, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 1751, part: false, point: None, short_mm: 0.0 }
 ; warning: EntryNotRecommended { at: 2, entry: Plunge, inside: true }

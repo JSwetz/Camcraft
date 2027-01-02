@@ -162,7 +162,8 @@ fn the_side_view_paints_the_dimension_labels() {
     ];
     if let Some((hd, hl)) = d.holder {
         want.push(format!("gauge length {}", crate::egui_app::tool_library_dialog::assembly_group::short(d.gauge, u)));
-        want.push(format!("holder Ø {} × {}", len(hd), len(hl)));
+        let short = |v: f64| crate::egui_app::tool_library_dialog::assembly_group::short(v, u);
+        want.push(format!("holder Ø {} × {}", short(hd), short(hl)));
     }
     for w in &want {
         assert!(texts.contains(w), "the side view paints {w:?}: {texts:?}");

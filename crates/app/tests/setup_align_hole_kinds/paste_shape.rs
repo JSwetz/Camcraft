@@ -7,7 +7,10 @@
 use super::turn::{drill_holes, upright_drill};
 use super::*;
 use camcraft_app::commands::turn_places::{Places, SHAPE, review_notes};
-use camcraft_app::commands::{ActivateSetup, CreateSetup, DeleteEntity, MarkOperationReviewed, PasteOperation, SetOperationSetup, TagFixture, UpdateModel};
+use camcraft_app::commands::{
+    ActivateSetup, CreateSetup, DeleteEntity, DxfOptions, ImportDxf, MarkOperationReviewed, PasteOperation, SetOperationSetup, TagFixture, UpdateModel,
+};
+use camcraft_app::operation::{FeatureSel, GeoSel};
 use camcraft_app::schema::Operation;
 
 /// The plate with its shape turned by -90 degrees about Z, and half as wide:
@@ -203,4 +206,57 @@ fn a_change_of_the_setup_asks_nothing() {
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
     h.execute(&world, SetOperationSetup::new(&world, "Cut", Some("Setup2")).expect("move"));
     assert!(review_notes(&world, &model::find_by_name(&world, "Cut").unwrap()).is_empty());
+}
+
+/// Two parts in one box: updating either part holds the paste.
+#[test]
+fn updating_either_of_two_parts_in_a_box_holds_the_post() {
+    for body in ["part", "second"] {
+        let (world, mut h) = upright_drill();
+        h.execute(&world, ImportModel::from_mesh("second", Mesh::from_facets(target())));
+        let clip = copied(&world, &SrcRef::Stock);
+        assert!(paste(&world, &mut h, clip.clone(), Vec::new()).is_empty(), "{body}: before the update");
+        h.execute(&world, camcraft_app::commands::DeleteOperation::new(&world, "Pasted").expect("clear control"));
+        h.execute(&world, UpdateModel::new(&world, body, other_shape()).expect("update"));
+        h.execute(&world, camcraft_app::commands::DeleteOperation::new(&world, "Cut").expect("only the copy posts"));
+        let notes = paste(&world, &mut h, clip, Vec::new());
+        assert_held(&world, &mut h, &notes, body);
+    }
+}
+
+fn circle_dxf(radius: u32) -> String {
+    format!(
+        "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n\
+         0\nSECTION\n2\nENTITIES\n0\nCIRCLE\n8\ncut\n10\n0\n20\n0\n40\n{radius}\n0\nENDSEC\n0\nEOF\n"
+    )
+}
+
+/// Replacing a DXF profile with another drawing of the same name holds the paste.
+#[test]
+fn replacing_a_dxf_profile_with_another_shape_holds_the_post() {
+    let dir = std::env::temp_dir().join(format!("camcraft-paste-shape-dxf-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let path = dir.join("plate.dxf");
+    std::fs::write(&path, circle_dxf(8)).expect("first plate.dxf");
+
+    let (world, mut h) = document(Case::Baked, "EM-0400-2FL");
+    h.execute(&world, DeleteEntity::new(&world, "part").expect("stock only"));
+    h.execute(&world, ImportDxf::new(&world, None, &path, &DxfOptions::default()).expect("first import"));
+    let src = SrcRef::Selection(vec![GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer("cut".into()) }]);
+    h.execute(&world, CreateOperation::new(&world, "Cut", "EM-0400-2FL", src, contour_params()).expect("create"));
+    let op = model::operation_of(&world, &model::find_by_name(&world, "Cut").expect("Cut")).expect("an operation");
+    let clip = (op.clone(), Places::copy(&world, &op));
+
+    h.execute(&world, DeleteEntity::new(&world, "plate").expect("delete first"));
+    h.execute(&world, ImportDxf::new(&world, None, &path, &DxfOptions::default()).expect("same import"));
+    assert!(paste(&world, &mut h, clip.clone(), Vec::new()).is_empty(), "the same drawing asks nothing");
+    h.execute(&world, camcraft_app::commands::DeleteOperation::new(&world, "Pasted").expect("clear control"));
+
+    h.execute(&world, DeleteEntity::new(&world, "plate").expect("delete second"));
+    std::fs::write(&path, circle_dxf(12)).expect("other plate.dxf");
+    h.execute(&world, ImportDxf::new(&world, None, &path, &DxfOptions::default()).expect("other import"));
+    h.execute(&world, camcraft_app::commands::DeleteOperation::new(&world, "Cut").expect("only the copy posts"));
+    let notes = paste(&world, &mut h, clip, Vec::new());
+    assert_held(&world, &mut h, &notes, "another plate.dxf");
+    let _ = std::fs::remove_dir_all(&dir);
 }

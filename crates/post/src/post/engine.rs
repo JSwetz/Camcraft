@@ -49,7 +49,7 @@ pub fn run(cps: &str, mch: &Value, stream: &str) -> Result<PostOutput, PostError
 /// The file extension the script's manifest states (`extension`), or
 /// `nc` when it states none - what a program written by it is named.
 pub fn extension_of(cps: &str) -> Result<String, PostError> {
-    extension_from(&mut Script::load(cps)?)
+    super::script_answers::answer(cps, "extension_of", extension_from)
 }
 
 /// [`run`] as program number `program` (#111): one file per operation

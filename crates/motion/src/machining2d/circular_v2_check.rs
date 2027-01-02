@@ -32,9 +32,13 @@ pub(super) struct Facts<'a> {
     pub clearance: f64,
     pub feed: f64,
     pub plunge_feed: f64,
+    /// The feed of a helix.
+    pub helix_feed: f64,
     pub climb: bool,
     /// The tool may go straight down into material.
     pub plunge: bool,
+    /// The tool cuts at its centre. One that does not goes straight down only over all that can stand there.
+    pub centre: bool,
     /// The angle (deg) of a helix.
     pub angle: f64,
     /// Each band of the tool, the flute first, with the top of the stock that it can reach.
@@ -50,6 +54,26 @@ pub(super) fn column_clear<'a>(bands: &[(&'a Band, f64)], off: f64, z: f64, wall
 
 fn from_centre(f: &Facts<'_>, x: f64, y: f64) -> f64 {
     (x - f.at.x).hypot(y - f.at.y)
+}
+
+/// The largest distance of a move from the centre. An arc is farthest in the direction of its own centre, or at an end when
+/// that direction is not on it. An arc onto or off the wall touches it at an end: there the place itself counts, and not
+/// the sum of the roundings of its centre and of its other end.
+fn farthest(m: &Move, f: &Facts<'_>) -> f64 {
+    let ends = from_centre(f, m.from.x, m.from.y).max(from_centre(f, m.to.x, m.to.y));
+    let Some(a) = m.arc else { return ends };
+    let off = from_centre(f, a.center.x, a.center.y);
+    let radius = |q: crate::geometry::Point3| (q.x - a.center.x).hypot(q.y - a.center.y);
+    let most = off + radius(m.from).max(radius(m.to));
+    if off <= EXACT {
+        return most;
+    }
+    let start = (m.from.y - a.center.y).atan2(m.from.x - a.center.x);
+    let out = (a.center.y - f.at.y).atan2(a.center.x - f.at.x);
+    let gone = if a.ccw { out - start } else { start - out }.rem_euclid(TAU);
+    let sweep = a.radius_sweep(m.from, m.to).1;
+    let at_an_end = gone <= 1e-6 || gone >= sweep - 1e-6;
+    if at_an_end { ends } else { most }
 }
 
 /// The radii about the centre where the flat arc `m` crosses the ray of direction `u`.
@@ -105,10 +129,7 @@ fn floor(level: &[&Move], f: &Facts<'_>, z: f64) -> Result<(), String> {
 /// One move that feeds: inside the wall, never under its level, at its own rate, and each way down as it was chosen.
 fn feed_move(m: &Move, f: &Facts<'_>, (z, top): (f64, f64)) -> Result<(), String> {
     let place = format!("X{:.3} Y{:.3} Z{:.3}", m.to.x, m.to.y, m.to.z);
-    let far = match m.arc {
-        Some(a) => from_centre(f, a.center.x, a.center.y) + (m.from.x - a.center.x).hypot(m.from.y - a.center.y).max((m.to.x - a.center.x).hypot(m.to.y - a.center.y)),
-        None => from_centre(f, m.from.x, m.from.y).max(from_centre(f, m.to.x, m.to.y)),
-    };
+    let far = farthest(m, f);
     if far > f.rc + EXACT {
         return Err(format!("planned a move over the wall at {place}"));
     }
@@ -130,7 +151,7 @@ fn feed_move(m: &Move, f: &Facts<'_>, (z, top): (f64, f64)) -> Result<(), String
         // at the level.
         return Ok(());
     }
-    if drop < 0.0 || m.feed != Some(f.plunge_feed) {
+    if drop < 0.0 || m.feed != Some(if m.arc.is_some() { f.helix_feed } else { f.plunge_feed }) {
         return Err(format!("planned a way down at the wrong feed or upwards at {place}"));
     }
     if m.arc.is_none() {
@@ -182,6 +203,9 @@ pub(super) fn judge(path: &Toolpath, f: &Facts<'_>) -> Result<(), String> {
     if !ends(path.start().map(|p| p.z)) || !ends(path.end().map(|p| p.z)) {
         return Err("does not start and end at the clearance plane".to_string());
     }
+    if path.moves.iter().any(|m| m.from.z.max(m.to.z) > f.clearance + SAME_Z) {
+        return Err("planned a move over the clearance plane".to_string());
+    }
     // The feeds between two times at the clearance plane are one level.
     let mut cuts: Vec<Vec<&Move>> = vec![Vec::new()];
     for m in &path.moves {
@@ -191,14 +215,15 @@ pub(super) fn judge(path: &Toolpath, f: &Facts<'_>) -> Result<(), String> {
             }
             return Err("has more levels than it should".to_string());
         };
+        // The first level: the stock over the hole can stand higher than the ladder starts.
+        let stands = if cuts.len() == 1 { top.max(f.hole_top) } else { top };
         if m.kind == MoveKind::Rapid {
-            // The first level: the stock over the hole can stand higher than the ladder starts.
-            rapid_move(m, f, if cuts.len() == 1 { top.max(f.hole_top) } else { top })?;
+            rapid_move(m, f, stands)?;
             if m.to.z >= f.clearance - SAME_Z && cuts.last().is_some_and(|c| !c.is_empty()) {
                 cuts.push(Vec::new());
             }
         } else {
-            feed_move(m, f, (z, top))?;
+            feed_move(m, f, (z, if f.centre { top } else { stands }))?;
             if let Some(c) = cuts.last_mut() {
                 c.push(m);
             }

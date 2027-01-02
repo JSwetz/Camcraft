@@ -403,6 +403,12 @@ const _: () = assert!(
 /// this const and [`NEWEST_PROJECT_VERSION`], and call sites read
 /// `PROJECT_VERSION` again.
 pub const TIP_FORM_PROJECT_VERSION: u32 = 79;
+/// #6481: older readers would drop Air only and permit a descent into stock.
+/// Only files that request the policy require v119. The shape remains v88.
+/// `main` ends at v118, and open pull requests hold v115 and v117.
+pub const AIR_ONLY_PROJECT_VERSION: u32 = 119;
+const _: () = assert!(AIR_ONLY_PROJECT_VERSION > super::SKIPPED_HATCH_PROJECT_VERSION && PROJECT_VERSION == 88);
+
 /// The newest version this build reads, including conditional steps.
 pub const NEWEST_PROJECT_VERSION: u32 = {
     let ordinary = if TIP_FORM_PROJECT_VERSION > PROJECT_VERSION { TIP_FORM_PROJECT_VERSION } else { PROJECT_VERSION };
@@ -415,9 +421,11 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    super::ramp_limit_version::newest_with(super::setup_probe_wire::newest_above(super::thread_callouts_dto::newest_with(super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(super::max_chip_load_version::newest_with(
+    let conditional = super::skipped_hatch_version::newest_with(super::open_feeds_version::newest_with(super::proposed_stock_version::newest_with(super::ramp_limit_version::newest_with(super::setup_probe_wire::newest_above(super::thread_callouts_dto::newest_with(super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(super::max_chip_load_version::newest_with(
         super::manual_load_version::newest_with(super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry))),
-    )))))) // #4095: v108, #6374: v109, #6645: v110, #5447: v112 last
+    ))))))))); // #4095: v108, #6374: v109, #6645: v110, #5447: v112, the proposed stock, the open feeds, the skipped hatches
+    // #6481: v119 last
+    if AIR_ONLY_PROJECT_VERSION > conditional { AIR_ONLY_PROJECT_VERSION } else { conditional }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,

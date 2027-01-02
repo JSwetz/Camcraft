@@ -108,7 +108,9 @@ fn a_suppressed_incomplete_path_still_fails_live_collision() {
     state.history.execute(w, suppress);
 
     let (collision, _, word) = verdicts(&state);
-    assert_eq!(word, Word::Incomplete, "the suppressed path remains current");
+    assert_eq!(word, Word::Suppressed, "the row says it is out of the program");
+    let e = model::find_by_name(&state.world, "Face1").expect("op");
+    assert_eq!(OperationState::of(&state.world, &e).path, Word::Incomplete, "the suppressed path remains current");
     assert_eq!(collision, Verdict::Failed, "the live collision remains visible");
 }
 
@@ -126,4 +128,39 @@ fn a_switch_of_the_document_post_moves_the_hold_key_and_the_live_hold() {
     let (key, hold) = (camcraft_app::operation::hold_inputs(&state.world, &e), camcraft_app::operation::post_hold(&state.world, &e));
     assert_ne!(safe_key.first_traverse_revision, key.first_traverse_revision, "the post is part of the key");
     assert!(hold.blocking > safe_hold.blocking, "{safe_hold:?} then {hold:?}");
+}
+
+#[test]
+fn review_n7_suppressed_cut_is_an_issue_before_post() {
+    let mut state = first_traverse_job(30.0, None);
+    let w = &state.world;
+    let e = model::find_by_name(w, "Face1").expect("first face");
+    let op = model::operation_of(w, &e).expect("operation");
+    state.history.execute(w, CreateOperation::new(w, "Face2", TOOL, SrcRef::Stock, op.params).expect("second face"));
+    state.history.execute(w, GenerateOperation::new(w, "Face2").expect("generate second face"));
+    state.history.execute(w, camcraft_app::commands::EditOperationParams::with_suppressed(w, "Face1", true).expect("suppress"));
+    state.doc_version += 1;
+    let deps = camcraft_app::active_program::suppressed_dependencies(w);
+    assert!(deps.iter().any(|d| d.name == "Face2" && d.gone == "Face1"), "{deps:?}");
+    let rows = crate::egui_app::issues_card::rows::collect(&state);
+    assert!(rows.iter().any(|r| r.say.stops && r.cause.contains("suppressed Face1") && r.operation() == Some("Face2")), "{rows:?}");
+}
+
+
+/// An operation that never generated was not
+/// generated against anything; the row says what it relies on instead.
+#[test]
+fn a_dependency_row_of_an_operation_that_never_generated_does_not_say_it_was() {
+    let mut state = first_traverse_job(30.0, None);
+    let w = &state.world;
+    let e = model::find_by_name(w, "Face1").expect("first face");
+    let op = model::operation_of(w, &e).expect("operation");
+    state.history.execute(w, CreateOperation::new(w, "Face2", TOOL, SrcRef::Stock, op.params).expect("second face"));
+    state.history.execute(w, camcraft_app::commands::EditOperationParams::with_suppressed(w, "Face1", true).expect("suppress"));
+    state.doc_version += 1;
+    let rows = crate::egui_app::issues_card::rows::collect(&state);
+    let row = rows.iter().find(|r| r.operation() == Some("Face2") && r.cause.contains("suppressed Face1"));
+    let row = row.expect("the dependency walk names it, as the read found");
+    assert!(!row.cause.contains("was generated against"), "{}", row.cause);
+    assert!(row.cause.contains("relies on the cut of suppressed Face1"), "{}", row.cause);
 }

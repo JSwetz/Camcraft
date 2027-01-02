@@ -2,7 +2,7 @@
 //! Provenance: our own integration pins extending #2055 (`do_not_touch.rs`) to 2D Contour;
 //! no vendor material consulted.
 
-use super::{finding_kinds, reach_the_plate};
+use super::{finding_kinds, pick_each_chain, reach_the_plate};
 use crate::do_not_touch_support::setup_plate_and_tower;
 use serde_json::json;
 
@@ -103,6 +103,7 @@ fn contour_modes_picked_open_and_dxf_sketch_stay_clear() {
             "retract_z": { "reference": "fixed", "offset": 28.0 }
         }
     }))["operation"].as_str().expect("sk_op").to_owned();
+    pick_each_chain(&mut c, &sk_op);
     // The plain sketch path already has crossing and gouge findings on main
     // (the open line crosses the closed square). Protection must add none.
     c.ok("generate", json!({ "name": sk_op }));

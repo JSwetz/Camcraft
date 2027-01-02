@@ -109,6 +109,8 @@ pub fn validate_text(text: &str) -> Vec<Refusal> {
             .chain(super::urdf_text_refusals(text, &v))
             .map(|(key, rule)| Refusal::new(key, rule)),
     );
+    let names: Vec<&str> = axes.iter().map(|(n, _, _)| n.as_str()).collect();
+    super::limit_level::validate(&v, &names, &mut out);
     for head in head_parts(&v) {
         spindle(head.get("spindle"), &mut out);
         station(head.get("tool_station"), &mut out);

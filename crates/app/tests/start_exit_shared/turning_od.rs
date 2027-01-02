@@ -23,7 +23,7 @@ use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::path_picks::{PathPick, PickRole};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::catalog;
+use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::world::new_world;
 
 use super::turning::{at, first_feed, last_feed, near, picked, revolve, zx, INSERT};
@@ -46,9 +46,19 @@ fn stepped() -> Mesh {
 
 /// The part `mesh` as "bar" in `stock`, the insert, a lathe.
 fn world_of(mesh: Mesh, stock: Option<StockShape>) -> (World, History) {
+    world_way(mesh, stock, true)
+}
+
+/// [`world_of`] with an insert that rides away from the chuck (`away`)
+/// or the catalog's default, which rides toward it.
+fn world_way(mesh: Mesh, stock: Option<StockShape>, away: bool) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
     let tool = catalog().into_iter().find(|(n, _)| *n == INSERT).map(|(_, t)| t).expect("catalog entry");
+    // #8351: the cases below are written for an insert that leads with
+    // +Z (orientation 1) and rides away from the chuck; the default way
+    // has its own test at the end of this file.
+    let tool = Tool { orientation: if away { Some(1) } else { tool.orientation }, ..tool };
     history.execute(&world, AddTool::new(&world, INSERT, tool).expect("catalog tool"));
     history.execute(&world, ImportModel::from_mesh("bar", mesh));
     let (shape, pos) = match stock {
@@ -141,7 +151,8 @@ struct Case {
 }
 
 /// The three kinds of this slice. Each path opens at its clearance plane,
-/// rapids down outside the bar to Z -16 and cuts toward the free end.
+/// rapids down outside the bar to Z -16 and cuts toward the free end
+/// (orientation 1, [`world_of`]).
 fn cases() -> [Case; 3] {
     [
         // The bar is r 10 (r 10.8 with the nose), its free end at z 40.
@@ -271,4 +282,31 @@ fn mcp_names_the_lathe_plane_for_the_od_rides() {
         assert!(r.contains("lathe (Z, X)"), "{kind} takes a pick in the lathe plane: {r}");
         assert!(!r.contains("why_not"), "{kind} is not refused: {r}");
     }
+}
+
+/// #8351: the default insert rides Multi-Pass toward the chuck. A start
+/// in front of the free end and an exit outside the bar at the chuck end
+/// hold; the exit of the other way, past the free end, would drag the
+/// nose back along the cut surface and is refused by name.
+#[test]
+fn the_od_ride_toward_the_chuck_starts_in_front_and_leaves_at_the_chuck_end() {
+    let pick_run = |start: Option<(f64, f64)>, exit: Option<(f64, f64)>| {
+        let (world, mut history) = world_way(stepped(), Some(StockShape::Cylinder { diameter: 12.0, height: 32.0 }), false);
+        let params = picked(multi_pass(), start.map(|p| at(p.0, p.1)), exit.map(|p| at(p.0, p.1)));
+        let create = CreateOperation::new(&world, "Op", INSERT, SrcRef::Entity("bar".into()), params).map_err(|e| e.to_string())?;
+        history.execute(&world, create);
+        moves(&world, &mut history)
+    };
+    let plain = pick_run(None, None).expect("the automatic path");
+    let (up, down) = plain.iter().filter(|m| m.kind != MoveKind::Rapid).fold((0.0, 0.0), |(u, d), m| {
+        let dz = m.to.z - m.from.z;
+        (u + dz.max(0.0), d + (-dz).max(0.0))
+    });
+    assert!(up < 1e-6 && down > 100.0, "the default insert rides toward the chuck: up {up}, down {down}");
+    let (start, exit) = ((19.0, 8.0), (-14.0, 9.0));
+    let path = pick_run(Some(start), Some(exit)).expect("the picked path");
+    assert!(near(path[first_feed(&path)].from, start), "the first feed leaves the start pick");
+    assert!(near(path[last_feed(&path)].to, exit), "the last feed ends at the exit pick");
+    let Err(why) = pick_run(None, Some(start)) else { panic!("an exit past the free end must be refused") };
+    assert!(why.contains("Multi-Pass Turning") && why.contains("exit point") && why.contains("surface"), "{why}");
 }

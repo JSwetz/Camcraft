@@ -35,9 +35,99 @@ tests are in `crates/ui/tests/`; they start the real app through
 
   | Tier | When | Target | Runs |
   |---|---|---|---|
-  | quick | each patch, by the agent or gate-runner | ≤ 5 min | only the test binaries that the diff touches, one step for each binary; the whole-file steps of one test root run in one process; clippy -D warnings for the crates the diff touches; debug; no heavy lanes. A diff in `crates/app/src/commands/` or of `posting*` or `post_*` in `crates/app/src/` runs the whole `camcraft-app` suite and the `camcraft-ui` lib, about 18 min (#8915), if it does not fall back to batch |
+  | quick | each patch, by the agent or gate-runner | ≤ 5 min | only the test binaries that the diff touches, one step for each binary; the whole-file steps of one test root run in one process; clippy -D warnings for the crates the diff touches; debug; no heavy lanes. A wide match does not run on the PR: the plan names it as "left to the train and to main" (**Wide plan**) |
   | batch | before a batch is committed; each push to `main` | ≤ 20 min | one build for each crate, then one step for each debug test binary that is not slow (kernel and ui included), in parallel lanes; clippy |
   | release | only at a cut | - | one step for each debug test binary and the `--ignored` heavy lanes in release |
+- **Wide plan** (#3557). The quick plan of a PR runs the tests that are
+  relevant to its diff. `cargo xtask gate quick --wide` also runs each group
+  that the plan of the PR leaves.
+  - The plan of a PR leaves a group in these cases only:
+    - only the module name in the Gate maps matches the changed file, and
+      it selects more than 40 suites;
+    - the rule of #8915 selects each suite of `camcraft-app` and the
+      `camcraft-ui` lib (a diff in `crates/app/src/commands/`, or of
+      `posting*` or `post_*` in `crates/app/src/`);
+    - a changed data file below `crates/<crate>/tests/` selects each suite
+      of a crate with more than 40 suites. The suites that name the folder
+      of the file run on the PR. Rust code (`.rs`) is no data file, also
+      in a fixture folder: it selects each suite.
+  - The plan prints each group that it leaves, with the count, the reason
+    and the names of the suites. A group is never left without that line.
+  - These always run on the PR: the changed and new tests, the lib tests
+    of the touched crates, clippy, the named UI readers, the example
+    catalog suites where a post or a toolpath changed, and each
+    `SLOW_BINARIES` suite that the wide plan selects.
+  - A changed file below `src/` of `geometry` or `cl` selects by Gate map.
+    These give the batch plan, also in the wide run: a source file of these
+    two crates that no Gate map names (a crate root too), each other file
+    of these two crates (their `tests/` and their `Cargo.toml` too), and
+    the `Cargo.toml` and `Cargo.lock` at the root, `.cargo/` and the
+    toolchain file.
+  - The `Cargo.toml` of a different crate does not give the batch plan. It
+    selects each suite of that crate.
+  - The wide plan runs before each merge to `main` (**Wide run**): one time
+    for each train, on its head, and one time for each PR that merges
+    outside a train, on its final head. The one exception is the class
+    SMALL (**Test class**).
+- **Test class** (maintainer's decision of 2027-01-01). Each job has one
+  class. It says which tests run before the merge.
+
+  | Class | The change | Before the merge |
+  |---|---|---|
+  | `SMALL` | only look, words, icons, translations or docs (the closed list below) | the quick gate, the **SMALL steps** and the counted review. No **Wide run** |
+  | `NORMAL` | all other work | as now: the quick gate, the review, and the **Wide run** of the train or of the PR |
+  | `SAFETY` | the **Safety floor**, and each `P1` | as `NORMAL`, with the evidence of the safety floor level (**Review tier**) |
+
+  - **The coordinator sets it at the handout.** The order or the prompt to
+    the worker has the line `Tests: <class> - <reason>`, and the worker
+    copies it into the PR body. An agent that picks an issue itself sets
+    the class. A job with no line is `NORMAL`.
+  - **The class can only go up.** The worker, the reviewer and the merger
+    each raise it when the diff calls for it, and say so on the PR. Only
+    the coordinator sets it lower, before the counted review. A class never
+    lowers what the diff calls for (**The class follows the diff**).
+  - **`SMALL` is a closed list.** It goes by the kind of each changed line,
+    not by the folder. A PR is `SMALL` only when all these points are true.
+    The reviewer checks them on the exact head and writes one row for them
+    in its table. The merger reads the diff again.
+    1. Each changed line is one of these:
+       - text in a Markdown file below `docs/` (not `docs/process/`) or
+         `site/`, when no test and no code reads that file. Search the file
+         name in `crates/`, `xtask/` and `site/tests/` to see this, and look
+         for tests that read its whole folder. A template, a script and a
+         configuration file are not text;
+       - a translation in a catalogue file, not the code of `crates/i18n`;
+       - a picture or an icon that no test compares;
+       - in `crates/ui/src` or `crates/ui-kit/src`: a colour, a space, an
+         icon or a word that the page shows, and the golden picture that
+         the run of its test wrote. The reviewer runs that test.
+    2. No other line of Rust changes: no condition, no number with a
+       meaning, no field, no parser, no call, no test.
+    3. It changes no value, default, unit or limit that the program reads,
+       shows or sends.
+    4. It changes no word of a warning, a refusal or a confirmation, and no
+       word that names a side, a direction, a mode or a unit (Inside and
+       Outside, Climb and Conventional), in no language. It changes no
+       status text that code compares. It changes no colour or icon that
+       stands for a warning, a refusal, an error, a plunge, a rapid or rest
+       material.
+    5. It is not a safety PR (**A safety PR is read from the diff**), not
+       breaking, not a process PR, and it has no `P1` issue.
+
+    In doubt, the PR is `NORMAL`.
+  - **SMALL steps.** The quick plan of a small change can be empty. So a
+    `SMALL` PR also runs the lib tests of `camcraft-ui`, of the crates in
+    `crates/ui-kit` and `crates/i18n`, and the site tests, on its final
+    head. A step that says `SKIP` is not a pass. A train with only `SMALL`
+    riders runs the same steps one time on its head.
+  - The quick gate prints each group that it leaves. The author names these
+    groups in the PR body, so that a red run on `main` has a first place to
+    look.
+  - **A red `main` from a `SMALL` PR.** The merger reverts the PR first. The
+    repair comes as a new PR of the class `NORMAL`.
+  - **The stop.** After two such reverts in seven days, no PR is `SMALL`
+    until the maintainer decides again. The coordinator counts them and
+    reports the second one to him.
 - **The light lane** (#2569, #6194). `cargo xtask gate light` runs the light
   twins of the heavy tests, in release. It is a tool: no review runs it, of
   each level, and it is not a condition for "ready" or for a merge of a PR to
@@ -71,8 +161,9 @@ tests are in `crates/ui/tests/`; they start the real app through
     that those files call for. Under the safety floor (**The class follows
     the diff**) that includes the targeted heavy step of a `P1` PR. For
     the other binaries the quick gate of the earlier head counts.
-  - A train gets no suite. A safety train gets the pinning tests of its
-    riders and the targeted heavy step of each `P1` rider, one time, on the
+  - A train gets the wide plan one time, on its head, and each PR that
+    merges outside a train gets it on its final head (**Wide run**). A
+    safety train also gets the pinning tests of its riders and the targeted heavy step of each `P1` rider, one time, on the
     train head (**Train check**).
   - The safety floor level of the **Review tier** adds evidence rows to
     these results: a named mutation, and the catalog suites in each case.
@@ -176,7 +267,7 @@ tests are in `crates/ui/tests/`; they start the real app through
     whose jobs run on a self-hosted runner (`post-merge.yml`).
   - Never add a `push`, `pull_request` or `schedule` trigger without the
     maintainer's approval (with the coordinator group on: **Council stands
-    in**, all votes and 24 hours).
+    in**, all votes and 20 minutes).
   - Never add a trigger that a fork PR can start to a workflow whose jobs
     run on a self-hosted runner. A fork PR must not run code on the
     maintainer's machine.

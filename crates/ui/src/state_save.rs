@@ -32,6 +32,11 @@ impl State {
                     0 => format!("saved {}", path.display()),
                     n => format!("saved {} - {n} relative model link(s) written again for the new folder", path.display()),
                 };
+                // A field that holds text that is no number is an edit that
+                // cannot land: the file is written, and the status says so.
+                if let Some(field) = self.op_page.refused_text.clone() {
+                    *self.status = format!("{} - {field}: not applied, the text is no number", self.status.as_str());
+                }
                 self.note_recent(camcraft_app::recent::RecentKind::Project, &path);
             }
             Err(project::SaveError::ReadOnly(why)) => self.fail("Save", "save refused", format!("{why} (File > Save As)")),

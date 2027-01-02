@@ -299,7 +299,7 @@ pub(super) fn push_open_piece(
             // left stock standing. It is then cut one stepdown at a time.
             let paths = [flatten(e2, &lead), flatten(sub[0], &walk), flatten(end, &lead_off)];
             sink.opened.read(b.moves());
-            let (top, tool_r) = (p.entry_top(), p.tool_diameter * 0.5);
+            let (top, tool_r) = (super::contour_arc_lane::stock_ceiling(p), p.tool_diameter * 0.5);
             let mut planes = stock_planes(&sink.opened, top, p.stepdown, tool_r, &[&paths[0], &paths[1], &paths[2]], z);
             planes.pop();
             // A keep-down link feeds straight to the lead-in at depth: it
@@ -378,12 +378,7 @@ pub(super) fn push_open_piece(
             }
         }
         sink.first_entry = false;
-        let at = b.at();
-        if at.x == e2.x && at.y == e2.y && at.z > z {
-            super::lead_ext::push_lead_down(b, &lead, at.z, z, lf);
-        } else {
-            push_segs(b, &lead, z, lf);
-        }
+        sink.said.ridges.lead_in(b, &lead, e2, z, lf); // #8925
         push_segs(b, &walk, z, p.feed);
         push_segs(b, &lead_off, z, p.feed);
         prior_z.push(flatten(e2, &lead));

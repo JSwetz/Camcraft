@@ -39,7 +39,7 @@ fn contour_recipe(pick: Option<(Pick, Point2)>) -> CutRecipe {
         tool: TOOL.into(),
         material: None,
         params: contour_with(pick),
-        spindle_rpm: None,
+        spindle_rpm: None, open_feeds: Default::default(),
     }
 }
 

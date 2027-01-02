@@ -7,6 +7,7 @@ mod common;
 
 mod arc_floor_sites;
 mod arc_touch_bound;
+mod closed_keep;
 mod closed_parts;
 mod corner_arc_radius;
 mod corner_blend;
@@ -27,6 +28,8 @@ mod headless_bin;
 mod machining2d;
 mod narrow_piece;
 mod overhang_2d;
+mod pass_link_rest_9352;
+mod pocket_blend_level;
 mod pocket_counter_touch;
 mod pocket_ramp_default;
 mod pocket_retract_feed;

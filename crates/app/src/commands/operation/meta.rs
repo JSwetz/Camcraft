@@ -9,7 +9,6 @@ use crate::commands::{Command, CommandError};
 use crate::model;
 use crate::pattern_folder::{folder_of_member, gather};
 use crate::schema::{OperationMeta, PatternDef};
-use crate::setup;
 
 /// Change the user-facing label while retaining the entity's stable key.
 pub struct RenameOperation {
@@ -30,12 +29,10 @@ impl RenameOperation {
         if label.is_empty() || label.len() > 120 || camcraft_tools::tool_name::has_refused_character(label) {
             return Err(CommandError::Invalid("operation name must be 1-120 printable characters".into()));
         }
-        // Labels are unique, and cannot shadow another operation's (or
-        // folder's) stable key: scripts and commands may still address it.
-        for (other, e) in setup::operation_order(world).into_iter().chain(crate::pattern_folder::folder_rows(world)) {
-            if other != key && (other == label || model::operation_label(world, &other, &e) == label) {
-                return Err(CommandError::NameConflict(label.to_owned()));
-            }
+        // Labels are unique, and cannot shadow another row's stable key:
+        // scripts and commands may still address it.
+        if crate::row_names::is_taken(world, label, Some(key)) {
+            return Err(CommandError::NameConflict(label.to_owned()));
         }
         let before = model::operation_meta_of(world, &entity);
         let mut after = before.clone();

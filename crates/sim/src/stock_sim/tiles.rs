@@ -242,7 +242,7 @@ impl Dexel {
         self.shift_tiles(dz);
         if let Some(h) = &mut self.history {
             let mut h_mut = h.as_ref().clone();
-            if !h_mut.active && h_mut.cuts.is_empty() && h_mut.clips.is_empty() {
+            if h_mut.is_uncut() {
                 h_mut.lo.x += dx;
                 h_mut.lo.y += dy;
                 h_mut.hi.x += dx;
@@ -274,7 +274,7 @@ impl Dexel {
     /// the caller translates `stock_z` itself, and they travel
     /// together - what the old whole-field loop did cell by cell.
     pub fn translate_finite(&mut self, dz: f64) {
-        self.history = self.history.as_deref().filter(|h| !h.active && h.cuts.is_empty() && h.clips.is_empty())
+        self.history = self.history.as_deref().filter(|h| h.is_uncut())
             .cloned()
             .map(|mut h| {
                 if h.lo.z.is_finite() {
@@ -355,7 +355,7 @@ impl Dexel {
         let kept_history = self
             .history
             .as_deref()
-            .filter(|h| !h.active && h.cuts.is_empty() && h.clips.is_empty())
+            .filter(|h| h.is_uncut())
             .cloned()
             .map(|mut h| {
                 h.cylinder = Some((0.0, 0.0, r));

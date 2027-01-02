@@ -5,6 +5,7 @@
 //! Provenance: CamCraft's own pick rules; no outside material.
 
 use std::sync::Arc;
+use std::sync::mpsc::{Sender, channel};
 
 use super::super::{ARCS, EDGES, MESHES, POINTS, facets, features};
 use super::{JOBS, Pending, Prepared, prepare_picks};
@@ -174,6 +175,42 @@ fn a_model_past_the_running_jobs_waits_for_its_turn() {
     JOBS.with(|jobs| jobs.borrow_mut().iter_mut().for_each(|job| job.result = None));
     assert!(prepare_picks(&large, None), "32 finished jobs leave room");
     assert_eq!(JOBS.with(|jobs| jobs.borrow().len()), 33);
+}
+
+/// 32 jobs that ended and that nobody asks for again, as for hidden bodies: `end` says how.
+/// Then a new large model gets a job, and the 32 give up their places. The meshes are returned
+/// to keep them alive: the jobs of a gone mesh are dropped anyway.
+fn ask_past_ended_jobs(end: impl Fn(&[Triangle], Sender<Prepared>)) -> Vec<Arc<[Triangle]>> {
+    let t = Triangle::new(Point3::ZERO, Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0));
+    let held: Vec<Arc<[Triangle]>> = (0..32).map(|_| Arc::from(vec![t])).collect();
+    JOBS.with(|jobs| {
+        jobs.borrow_mut().extend(held.iter().map(|m| {
+            let (tx, rx) = channel();
+            end(m, tx);
+            Pending { mesh: Arc::downgrade(m), source: None, result: Some(rx) }
+        }));
+    });
+    let large: Arc<[Triangle]> = Arc::from(vec![t; 4096]);
+    assert!(prepare_picks(&large, None), "its job runs");
+    JOBS.with(|jobs| {
+        let jobs = jobs.borrow();
+        assert_eq!(jobs.len(), 33, "the new model got a job");
+        assert!(jobs.iter().take(32).all(|job| job.result.is_none()), "the ended jobs hold no place");
+    });
+    held
+}
+
+#[test]
+fn finished_jobs_that_nobody_asks_for_give_up_their_places() {
+    let held = ask_past_ended_jobs(|tris, tx| assert!(tx.send(Prepared::build(tris, None, None)).is_ok()));
+    // Their results are kept: a body that shows again has its index.
+    let indexed = MESHES.with(|c| c.borrow().len());
+    assert_eq!(indexed, held.len());
+}
+
+#[test]
+fn stopped_jobs_give_up_their_places() {
+    ask_past_ended_jobs(|_, tx| drop(tx));
 }
 
 /// A click made the graph while the job ran: the indexes of the job belong

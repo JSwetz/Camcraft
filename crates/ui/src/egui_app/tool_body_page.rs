@@ -53,7 +53,7 @@ pub(super) fn envelope(state: &mut State) -> Option<Vec<(f64, f64, f64)>> {
 
 /// The section, the editor's third column beside the profile preview. A new (unsaved) tool
 /// takes no body until it exists - the command names an existing tool.
-pub(super) fn body_section(ui: &mut Ui, state: &mut State, exists: bool, u: Unit) {
+pub(super) fn body_section(ui: &mut Ui, state: &mut State, (exists, own_apply): (bool, bool), u: Unit) {
     ui.strong("Tool body");
     if !exists {
         ui.label("Add the tool first, then import its holder or assembly.");
@@ -150,7 +150,8 @@ pub(super) fn body_section(ui: &mut Ui, state: &mut State, exists: bool, u: Unit
     if !note.is_empty() {
         ui.label(note);
     }
-    if ui.button("Apply body").on_hover_text("attach the body with this placement (one undo step)").clicked() {
+    // In the tool library's editor the footer's one Apply lands it (#8275).
+    if own_apply && ui.button("Apply body").on_hover_text("attach the body with this placement (one undo step)").clicked() {
         state.queue_apply_tool_body();
     }
     if ui

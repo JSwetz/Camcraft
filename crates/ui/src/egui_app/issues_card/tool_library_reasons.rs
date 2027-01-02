@@ -26,6 +26,7 @@ fn row(failed: bool, site: &str, text: &str) -> IssueRow {
         cause: format!("Tool library: {text}"),
         fix: Fix::ToolLibrary(site.to_owned()),
         op: None,
+        say: Default::default(),
     }
 }
 
@@ -36,7 +37,6 @@ fn row(failed: bool, site: &str, text: &str) -> IssueRow {
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     let shown = state.tool_library.is_some()
         || state.tool_shape_editor.is_some()
-        || state.new_tool_form
         || matches!(state.pane_target(), crate::state::UiTarget::Tool(_));
     if !shown {
         return Vec::new();

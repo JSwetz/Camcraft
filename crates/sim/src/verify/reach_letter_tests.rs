@@ -181,7 +181,55 @@ fn letter_job(s: Stroke, n: usize, first: usize, levels: usize, per: usize) -> J
     }
 }
 
+#[path = "section_ahead_tests.rs"]
+mod section_ahead;
+
 const O: Stroke = Stroke { base: 3.0, lobe: 0.5, width: 1.15, swell: 0.3 };
+
+/// #7121: a turning move reads the samples of each plane for the sweep, also
+/// after each disc has left the index. Without that, law (c) loses the sweep
+/// finding of this job (review of #10470, SHOULD-FIX 1).
+#[test]
+fn a_turning_move_keeps_the_samples_for_the_sweep() {
+    let tool = ToolGeom {
+        radius: 3.0,
+        nose_radius: 0.0,
+        flute_len: 100.0,
+        shank_radius: 3.0,
+        shank_len: 0.0,
+        holder_radius: 4.0,
+        holder_len: 4.0,
+    };
+    let p = |x: f64, z: f64| Point3::new(x, 0.0, z);
+    // A move of no length that holds B 80, then upright down beside the block.
+    let mut turned = Move::new(MoveKind::Feed, p(0.0, 300.0), p(0.0, 300.0), Some(500.0));
+    let b = 80.0_f64.to_radians();
+    turned.axis = Some([b.sin(), 0.0, b.cos()]);
+    let job = Job {
+        model: block(Point3::new(48.0, -10.0, -120.0), Point3::new(52.0, 10.0, 0.0)),
+        region: square(200.0),
+        stock: square(200.0),
+        top: 0.0,
+        tool,
+        moves: vec![
+            turned,
+            Move::new(MoveKind::Rapid, p(0.0, 300.0), p(0.0, -95.0), None),
+            Move::new(MoveKind::Feed, p(0.0, -95.0), p(0.0, -95.5), Some(500.0)),
+        ],
+        mode: Mode::Area,
+    };
+    assert_eq!(job.law().0, [Warning::SweepHit { at: 2, part: true }]);
+}
+
+/// A closed box as twelve facets, each facing out of the solid.
+fn block(lo: Point3, hi: Point3) -> Vec<Triangle> {
+    let p = |i: usize| {
+        Point3::new(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z })
+    };
+    [[0, 2, 1], [1, 2, 3], [4, 5, 6], [5, 7, 6], [0, 1, 4], [1, 5, 4], [2, 6, 3], [3, 6, 7], [0, 4, 2], [2, 4, 6], [1, 3, 5], [3, 7, 5]]
+        .map(|[a, b, c]| Triangle::new(p(a), p(b), p(c)))
+        .to_vec()
+}
 
 /// #7121: each walked column asks the part test once. On a letter whose
 /// walls are 3,000 facets, the plain region test read all 6,000 pocket
@@ -238,6 +286,18 @@ fn a_shank_over_stock_outside_the_pocket_reads_the_part() {
     let mut old = Vec::new();
     band_reach_reference(&path, &cx, &Rest::new(&path, &cx, cx.gouge_tol, &[]), cx.gouge_tol, &mut old);
     assert_eq!(found, old, "the findings and their order must not move");
+}
+
+/// #7121: once each disc has its finding, no later plane can change one.
+/// The empty index has no bit map, so each later sample paid the stock test.
+#[test]
+fn a_letter_whose_discs_are_all_settled_reads_no_later_sample() {
+    // The last two of 20 levels, each height its own plane: the shank is in the part from the first planes.
+    let job = letter_job(O, 60, 18, 20, 240);
+    let (found, stats) = job.law();
+    assert!(stats.discs_dropped > 0 && stats.slices > 100, "many planes, and the discs settle: {stats:?}");
+    assert!(10 * stats.bucket_reads < stats.raw_sum, "samples read after the last disc left: {stats:?}");
+    assert_eq!(found, job.reference(), "the findings and their order must not move");
 }
 
 /// FNV-1a over the findings as they print: one line a case, the same on

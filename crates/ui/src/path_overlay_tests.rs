@@ -258,6 +258,29 @@ fn a_still_scene_shares_the_cached_path_lines() {
     assert_eq!(std::sync::Arc::strong_count(&cached), unshared, "a dropped scene lets go of them");
 }
 
+/// A suppressed operation is out of the program: its path is not drawn, also
+/// when it is selected, its moves are not in the key, and the simulation does
+/// not play it. Undo brings all of it back.
+#[test]
+fn a_suppressed_operation_draws_and_plays_nothing() {
+    let mut state = state_with_large_path();
+    state.show_all_paths = true;
+    select(&mut state, Some("Face1"));
+    let drawn = toolpath_lines(&state).len();
+    let total = crate::egui_app::shell::cached_script(&mut state).total;
+    assert!(drawn > 0 && total > 0.0 && state.has_toolpaths());
+    state.pending.push_back(CommandKind::SuppressOperation { name: "Face1".into(), suppressed: true });
+    state.drain_actions();
+    assert!(toolpath_lines(&state).is_empty(), "selected, and not drawn");
+    assert!(super::shown_move_kinds(&state).is_empty(), "the key lists no move that is not drawn");
+    assert_eq!(crate::egui_app::shell::cached_script(&mut state).total, 0.0, "the simulation is the program");
+    assert!(!state.has_toolpaths(), "nothing to simulate");
+    state.pending.push_back(CommandKind::Undo);
+    state.drain_actions();
+    assert_eq!(toolpath_lines(&state).len(), drawn);
+    assert_eq!(crate::egui_app::shell::cached_script(&mut state).total, total);
+}
+
 #[test]
 fn replacing_a_warning_changes_the_mark_and_the_path_colour_once() {
     use camcraft_app::verify::Warning;

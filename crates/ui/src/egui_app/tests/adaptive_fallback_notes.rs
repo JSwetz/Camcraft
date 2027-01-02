@@ -109,6 +109,64 @@ fn a_3d_level_note_and_only_counted_notes_are_shown() {
     assert!(entry_status_lines(&[troch, open]).is_empty());
 }
 
+/// The rings of the fallback run slower than the page's feed. The page, the
+/// Issues row and the status line after "Generate" say so.
+#[test]
+fn a_slower_ring_feed_is_a_note_to_look_at_in_the_issues_title() {
+    use crate::egui_app::issues_card::rows;
+    let mut state = channel_state();
+    let e = model::find_by_name(&state.world, OP).expect("the op");
+    let mut params = model::operation_of(&state.world, &e).expect("op").params;
+    let OpParams::Adaptive2D { optimal_load, .. } = &mut params else { panic!("2D Adaptive") };
+    *optimal_load = 0.1;
+    state.history.execute(&state.world, camcraft_app::commands::EditOperationParams::new(&state.world, OP, params).expect("edit"));
+    state.history.execute(&state.world, GenerateOperation::new(&state.world, OP).expect("generate"));
+    state.doc_version += 1;
+    let words = camcraft_app::machining2d::ring_feed::RING_FEED_WORDS;
+    let slow = notes(&state).into_iter().find(|n| n.contains(words)).expect("the generator says the slower feed");
+    let row = rows::collect(&state).into_iter().find(|r| r.operation() == Some(OP)).expect("the row");
+    assert!(row.cause.contains(&slow), "{}", row.cause);
+    let (_, _, details) = status_text(&state, OP);
+    assert!(details.iter().any(|d| d.contains(words)), "{details:?}");
+    for n in notes(&state) {
+        let n = n.strip_prefix("entry: ").unwrap_or(&n);
+        assert!(row.cause.contains(n), "no note of the path is filtered away: {n}");
+        assert!(details.iter().any(|d| d.contains(n)), "{n} / {details:?}");
+    }
+}
+
+/// A drilled through hole reports its depth, as the page states it. The note
+/// stands in the list and on the page, and the pill keeps "No issues".
+#[test]
+fn a_known_quiet_note_is_in_the_list_and_counts_nowhere() {
+    use crate::egui_app::issues_card::rows::{self, Counts};
+    use camcraft_app::commands::{CreateOperation, SetStock};
+    use camcraft_app::geometry::Point3;
+    let mut state = State::new();
+    let w = &state.world;
+    let at = camcraft_app::schema::Location { pos: Point3::new(-20.0, -20.0, -5.0), ..Default::default() };
+    state.history.execute(w, SetStock::new(w, camcraft_app::stock::StockShape::Box { dx: 40.0, dy: 40.0, dz: 15.0 }, at).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("catalog");
+    state.history.execute(w, AddTool::new(w, "DR", tool).expect("tool"));
+    let mut params = crate::operations::quick_params(OpType::Drill.ordinal());
+    let OpParams::Drill { holes, clearance_z, top_z, .. } = &mut params else { panic!("a drill") };
+    let xy = camcraft_app::geo2d::Point2::new(0.0, 0.0);
+    *holes = vec![camcraft_app::drilling::Hole { xy, radius: 3.0, entry_z: 10.0, floor_z: 0.0, through: true, stepped: false }];
+    (*clearance_z, *top_z) = (Height::fixed(30.0), Height::fixed(12.0));
+    state.history.execute(w, CreateOperation::new(w, OP, "DR", SrcRef::Stock, params).expect("op"));
+    state.history.execute(w, GenerateOperation::new(w, OP).expect("generate"));
+    state.doc_version += 1;
+    let all = notes(&state);
+    assert!(all.iter().any(|n| n.starts_with("through holes run ")), "{all:?}");
+    let found = rows::collect(&state);
+    let row = found.iter().find(|r| r.operation() == Some(OP)).expect("a row in the list");
+    assert!(row.say.quiet && row.cause.contains("through holes run "), "{} / {all:?}", row.cause);
+    let others = found.iter().filter(|r| r.operation() != Some(OP)).count();
+    assert_eq!(Counts::from_rows(&found).total(), others, "it counts nowhere");
+    let (_, _, details) = status_text(&state, OP);
+    assert!(details.iter().any(|d| d.contains("through holes run ")), "{details:?}");
+}
+
 /// Before/after evidence of the op page with the fallback, dark and
 /// light. Opt-in: writes PNGs only when `CAMCRAFT_7155_SHOTS_OUT` names
 /// a folder; asserts nothing.
@@ -130,4 +188,26 @@ fn render_fallback_notes_evidence_7155() {
         super::fold_card::click_at(&mut h, egui::pos2(1180.0, 307.0));
         h.render().expect("render").save(out.join(format!("{theme}_op_page.png"))).expect("save image");
     }
+}
+
+/// A path that the post holds still shows the
+/// note that its rings run at another feed, in the opened row.
+#[test]
+fn a_held_path_keeps_its_changed_feed_note_in_the_issues_row() {
+    use crate::egui_app::issues_card::rows;
+    let mut state = channel_state();
+    let e = model::find_by_name(&state.world, OP).expect("the op");
+    let mut params = model::operation_of(&state.world, &e).expect("op").params;
+    let OpParams::Adaptive2D { optimal_load, .. } = &mut params else { panic!("2D Adaptive") };
+    *optimal_load = 0.1;
+    state.history.execute(&state.world, camcraft_app::commands::EditOperationParams::new(&state.world, OP, params).expect("edit"));
+    state.history.execute(&state.world, GenerateOperation::new(&state.world, OP).expect("generate"));
+    let mut meta = model::operation_meta_of(&state.world, &e);
+    meta.needs_review = vec!["Legacy rest settings were dropped".into()];
+    e.entity_view(&state.world).set(meta);
+    state.doc_version += 1;
+    let slow = notes(&state).into_iter().find(|n| n.contains(camcraft_app::machining2d::ring_feed::RING_FEED_WORDS)).expect("the slower feed is said");
+    let row = rows::collect(&state).into_iter().find(|r| r.operation() == Some(OP)).expect("the row");
+    assert!(row.cause.contains("Legacy rest settings were dropped"), "the hold is there: {}", row.cause);
+    assert!(row.cause.contains(&slow), "the changed feed is not lost behind the hold: {}", row.cause);
 }

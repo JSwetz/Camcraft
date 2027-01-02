@@ -12,7 +12,7 @@ use camcraft_pathkernel::guide::{Curve, Family};
 use camcraft_pathkernel::link::{Hop, Level, LinkPolicy, LinkProof, LinkStage, LinkTally};
 use camcraft_pathkernel::plan::{Cut, Plan, Step};
 use camcraft_pathkernel::recipe_pocket::{Fill, PocketKind, PocketPlan, PocketRecipe, pocket_recipe};
-use camcraft_pathkernel::recipe_spiral::SpiralLeads;
+use camcraft_pathkernel::recipe_spiral::{LapParts, SpiralLeads};
 use camcraft_pathkernel::{Bounds, KernelRegion, Loop, MaterialSide, PlannerEngine, ToolShape, Verdict, WorkPlane, region};
 
 use super::arcs::ARC_FIT_TOL;
@@ -23,7 +23,7 @@ use super::kernel_region::selection_of_area;
 use super::pocket::PocketParams;
 use super::pocket_strategy::PocketStrategy;
 use super::v2_links::supported_approach;
-use super::v2_shared::{Solid, exit_at, finish_steps, flat, named, refused};
+use super::v2_shared::{Solid, exit_at, finish_steps, flat, helix_start, named, refused};
 use crate::cl::Toolpath;
 use crate::entry::Entry3D;
 use crate::geo2d::{Point2, Region};
@@ -181,7 +181,8 @@ fn steps(plan: &PocketPlan, clearing: &KernelRegion, heights: Heights, choice: &
     steps.push(Step::Exit(exit()?));
     let outlines = rings.rings().iter().filter(|r| r.level() == 0).map(|r| geometry(Loop::new(r.pts().to_vec()))).collect::<Result<Vec<_>, _>>()?;
     let cleared = geometry(Area::new(geometry(Region::new(outlines))?))?;
-    finish_steps(V2_POCKET, &mut steps, finish, &plan.arcs, &cleared, heights, choice, tool)?;
+    let laps: Vec<LapParts> = plan.arcs.iter().cloned().map(LapParts::from).collect();
+    finish_steps(V2_POCKET, &mut steps, finish, &laps, &cleared, heights, choice, tool)?;
     geometry(Plan::new(steps))
 }
 
@@ -189,6 +190,7 @@ fn steps(plan: &PocketPlan, clearing: &KernelRegion, heights: Heights, choice: &
 /// with its own entry (#7791). The top of the stock must not stand above Top
 /// of Part: the caller checks it.
 pub fn pocket_v2(p: &PocketParams, walls: &Region, corner_relief: &CornerRelief) -> Result<Toolpath, GenError> {
+    crate::machining2d::v2_shared::camcraft_only(V2_POCKET)?;
     p.validate()?;
     supported(p, corner_relief)?;
     let mut paths = Vec::new();
@@ -247,10 +249,15 @@ fn one_pocket(p: &PocketParams, walls: &Region) -> Result<Toolpath, GenError> {
     let air = HELIX_AIR.min(p.clearance_z - p.top_z);
     let mut levels: Vec<(Plan, WorkPlane)> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
+    let typed = choice.material().angle();
+    let mut flattest = typed;
     for z in cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)? {
         crate::cancel::check_inner()?;
         let heights = geometry(Heights::new(p.top_z - z, air, p.clearance_z - z))?;
         let plane = geometry(WorkPlane::setup_xy(z))?;
+        // #8896: no helix starts above the clearance plane.
+        let choice = geometry(helix_start::under_clearance(&choice, heights))?;
+        flattest = flattest.min(choice.material().angle());
         let recipe = PocketRecipe {
             engine: PlannerEngine::New,
             kind,
@@ -284,6 +291,9 @@ fn one_pocket(p: &PocketParams, walls: &Region) -> Result<Toolpath, GenError> {
     let feeds = geometry(EmitFeeds::new(p.feed, p.plunge_feed, p.plunge_feed))?;
     let mut path = links::relink(geometry(emit_levels(&plans, emit_h, feeds))?.path, p)?;
     path.notes.extend(notes);
+    if flattest < typed {
+        path.notes.push(helix_start::lowered(V2_POCKET, typed, flattest));
+    }
     Ok(path)
 }
 

@@ -198,6 +198,7 @@ fn four_axis_fields(ui: &mut Ui, u: Unit, f: &mut WireFourAxis, cx: &mut Cx<'_>)
         }
     });
     if cx.sync_armed {
+        crate::pick_home::drawn(ui, crate::pick_collectors::Collector::WireSync);
         list_row(ui, format!("Next: {}", crate::wire_sync_pick::next_click(&f.sync)));
     }
     hint(ui, "the first click of a pair is a vertex of the upper profile (the higher one), the second a vertex of the lower profile; Apply stores the pairs");

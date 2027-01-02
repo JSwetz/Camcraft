@@ -213,3 +213,32 @@ fn offset_auto_never_goes_down_through_the_wide_flange() {
         }
     }
 }
+
+/// #6481: a non-centre-cutting tool can enter open stock at both levels.
+/// Check each complete descending segment against the original stock box.
+#[test]
+fn air_only_adaptive_enters_from_the_side_at_each_depth() {
+    let (w, mut h) = world(None);
+    h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 50.0, dy: 50.0, dz: 40.0 }, Default::default()).unwrap());
+    let src = sel("part", top_face(&w, "part", 20.0));
+    let mut p = params_start(OpType::Adaptive2D, PassStart::Outside);
+    if let OpParams::Adaptive2D { links, .. } = &mut p {
+        links.approach.air_only = true;
+    }
+    let area = AreaControls { containment: Some(Containment::Outside), ..Default::default() };
+    h.execute(&w, CreateOperation::new(&w, "Op", TOOL, src, p.clone()).unwrap());
+    h.execute(&w, EditOperationParams::with_area(&w, "Op", p, area).unwrap());
+    h.execute(&w, GenerateOperation::new(&w, "Op").expect("external entry"));
+    let e = model::find_by_name(&w, "Op").unwrap();
+    let tp = model::toolpath_of(&w, &e).unwrap();
+    let mut levels = Vec::new();
+    for m in &tp.path.moves {
+        if m.to.z < m.from.z && m.to.z < 40.0 {
+            assert!(m.arc.is_none() && m.to.x == m.from.x && m.to.y == m.from.y, "{m:?}");
+            let gap = dist(([-25.0, 25.0], [-25.0, 25.0], [0.0, 40.0]), m.to.x, m.to.y);
+            assert!(gap >= R + 0.1, "gap {gap}: {m:?}");
+            levels.push(m.to.z);
+        }
+    }
+    assert!(levels.contains(&30.0) && levels.contains(&20.0), "{levels:?}");
+}

@@ -91,6 +91,7 @@ fn six_rings() -> super::super::circular::circular_flat::CircularDisk {
         stepover: 4.0,
         inside_out: true,
         rings: 6,
+        exit: super::super::circular::circular_flat::ExitLink::Plain,
     }
 }
 

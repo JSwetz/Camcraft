@@ -26,7 +26,8 @@ impl Held {
     /// Does steel with these `facets` stand in the uncut stock, deeper than
     /// `allow`? `None`: this cannot tell, and a scan must.
     pub(crate) fn entered_by(&self, facets: &[Triangle], allow: f64) -> Option<bool> {
-        match self.kept.whole.as_ref()? {
+        // The surface of an open mesh does not say what is inside it.
+        match self.kept.whole.as_ref().filter(|_| self.exact())? {
             Uncut::Box(b) => {
                 let block = Convex::of(&cube(b.min, b.max).facets)?;
                 if block.entered_by(facets, allow) {

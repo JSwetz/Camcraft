@@ -11,20 +11,36 @@
 //! material.
 
 use camcraft_app::model;
+use camcraft_app::machining2d::GenError;
 use camcraft_app::operation::{self, OpType};
 use camcraft_app::schema::Operation;
 use camcraft_app::world::{Entity, EntityViewGet, World};
 use egui::{Context, Id};
 
+use super::causes::{CLEARANCE_FIELD, STEPDOWN_FIELD, TOOL_FIELD};
+
 use crate::actions;
-use crate::egui_app::layout::field_find;
-use crate::egui_app::op_tabs::SEC_GEO;
-use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
+use crate::egui_app::layout::{field_find, field_mark};
+use crate::egui_app::op_tabs::{SEC_GEO, SEC_HEIGHTS};
+use crate::state::{LayoutRequest, Panel, State, UiTarget};
 
 /// One field that a refusal can name: the key the generator stores, the
 /// kind whose page draws it, and the section that holds the row. The key
 /// is the row's label on the page.
 const FIELDS: &[(&str, OpType, usize)] = &[("Side", OpType::Chamfer2D, SEC_GEO), ("Side", OpType::Contour, SEC_GEO)];
+
+/// The kinds whose generators name a height or the stepdown, and whose Heights
+/// section has its row. A new pair needs a row in `every_named_height_has_its_row`.
+const HEIGHT_FIELDS: &[(&str, &[OpType])] = &[
+    (GenError::CLEARANCE_FIELD, &[OpType::Face, OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Slot, OpType::Trace, OpType::Chamfer2D, OpType::Circular, OpType::Bore]),
+    (GenError::RETRACT_FIELD, &[OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Slot, OpType::Trace, OpType::Chamfer2D, OpType::Circular, OpType::Bore]),
+    (GenError::BOTTOM_FIELD, &[OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Slot, OpType::Trace, OpType::Circular]),
+    (GenError::STEPDOWN_FIELD, &[OpType::Face]),
+    (field_mark::TOP, &[OpType::Face]),
+];
+
+/// What the Face generator calls its first cut level.
+const FACE_TOP: &str = "Top Z (first cut level)";
 
 /// Frames a click waits for its operation's page (the selection lands and
 /// the page draws in the next frames). An older want is dropped.
@@ -33,7 +49,32 @@ const FRESH_FRAMES: u64 = 10;
 /// The row to find and its section, for the stored `key` of an operation
 /// of `kind`; `None` when this kind's page has no such row.
 fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
-    FIELDS.iter().find(|(k, t, _)| *k == key && *t == kind).map(|&(k, _, section)| (k, section))
+    let key = if key == FACE_TOP { field_mark::TOP } else { key };
+    match key {
+        // The Tool row stands in the page's header, over each section; a kind
+        // that mounts a tool has it.
+        TOOL_FIELD => return kind.info().mounts_tool().then_some((TOOL_FIELD, SEC_GEO)),
+        // A Rotary Offset has a clearance radius and a wire cut has none.
+        CLEARANCE_FIELD if !matches!(kind, OpType::RotaryOffset | OpType::WireContour) => return Some((CLEARANCE_FIELD, SEC_HEIGHTS)),
+        STEPDOWN_FIELD if STEPDOWN_KINDS.contains(&kind) => return Some((STEPDOWN_FIELD, SEC_HEIGHTS)),
+        _ => {}
+    }
+    let height = HEIGHT_FIELDS.iter().find(|(k, kinds)| *k == key && kinds.contains(&kind)).map(|&(k, _)| (k, SEC_HEIGHTS));
+    height.or_else(|| FIELDS.iter().find(|(k, t, _)| *k == key && *t == kind).map(|&(k, _, section)| (k, section)))
+}
+
+/// The kinds whose Heights section draws a "Stepdown" row.
+const STEPDOWN_KINDS: &[OpType] =
+    &[OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Slot, OpType::Circular, OpType::Bore, OpType::Pocket3D];
+
+/// The key of the field `key` when the page of `e` has it.
+pub(crate) fn field_of(w: &World, e: &Entity, key: &str) -> Option<&'static str> {
+    target(w, e, key).map(|(key, _)| key)
+}
+
+/// The tool of the operation `e`, by name.
+pub(crate) fn tool_of(w: &World, e: &Entity) -> String {
+    e.entity_view(w).try_get::<&Operation>(|o| o.tool.clone()).unwrap_or_default()
 }
 
 /// The row and section that the stored `key` names on the page of the
@@ -43,10 +84,17 @@ pub(crate) fn target(w: &World, e: &Entity, key: &str) -> Option<(&'static str, 
     e.entity_view(w).try_get::<&Operation>(|o| o.params.kind()).and_then(|kind| find(kind, key))
 }
 
-/// #6442: the row action of a failed operation: `Correct` when the stored
-/// refusal names a field that this operation's page has, else `Regenerate`.
-pub(crate) fn fix_of(w: &World, e: &Entity, name: String, key: Option<&str>) -> super::rows::Fix {
-    if key.is_some_and(|k| target(w, e, k).is_some()) { super::rows::Fix::Correct(name) } else { super::rows::Fix::Regenerate(name) }
+/// #6442: the row action of a failed operation: the field when the stored
+/// refusal names one that this operation's page has. "Regenerate" only when
+/// the operations ahead were not ready (`ahead`): any other failure stands
+/// while the inputs are the same, so the page opens instead.
+pub(crate) fn fix_of(w: &World, e: &Entity, name: String, key: Option<&str>, ahead: bool) -> super::rows::Fix {
+    use super::rows::Fix;
+    match key.and_then(|k| field_of(w, e, k)) {
+        Some(key) => Fix::Field(name, key),
+        None if ahead => Fix::Regenerate(name),
+        None => Fix::Open(name),
+    }
 }
 
 /// A click that waits for the page of `op`.
@@ -62,20 +110,18 @@ fn key() -> Id {
     Id::unique("camcraft.refusal_field")
 }
 
-/// Open the operation `name` at the field its stored failure names.
-pub(crate) fn open(state: &mut State, ctx: &Context, name: &str) {
+/// Open the operation `name` at its field `key`, and look at the spot of its
+/// stored failure, if it has one.
+pub(crate) fn open(state: &mut State, ctx: &Context, name: &str, key_name: &str) {
     actions::target(state, UiTarget::Operation(name.to_owned()));
-    state.pending.push_back(CommandKind::Select(Some(name.to_owned())));
     // A folded, closed or hidden Properties pane opens: the field is there.
     state.layout_request = Some(LayoutRequest::Show(Panel::Properties));
     ctx.data_mut(|d| d.remove::<Want>(key()));
     let Some(entity) = model::find_by_name(&state.world, name) else { return };
-    let Some(failure) = operation::failure_of(&state.world, &entity) else { return };
-    if let Some(at) = failure.at {
+    if let Some(at) = operation::failure_of(&state.world, &entity).and_then(|f| f.at) {
         actions::frame_at(state, at);
     }
-    let found = failure.field.as_deref().and_then(|k| target(&state.world, &entity, k));
-    if let Some((label, section)) = found {
+    if let Some((label, section)) = target(&state.world, &entity, key_name) {
         let want = Want { op: name.to_owned(), label, section, frame: ctx.cumulative_frame_nr() };
         ctx.data_mut(|d| d.insert_temp(key(), want));
     }
@@ -83,9 +129,11 @@ pub(crate) fn open(state: &mut State, ctx: &Context, name: &str) {
 
 /// Called by the operation page of `page_op` before it draws its groups:
 /// a waiting click for that operation, with the draft of that operation
-/// loaded, opens the group of the field and asks for its row. A click for
+/// loaded, opens the group of the field, asks for its row and marks it
+/// (`layout::field_mark`). A click for
 /// another operation waits; a stale one is dropped. No want: no work.
 pub(crate) fn pump(ctx: &Context, state: &mut State, page_op: &str) {
+    field_mark::on_page(ctx, page_op, state.doc_version);
     let Some(want) = ctx.data_mut(|d| d.get_temp::<Want>(key())) else { return };
     if ctx.cumulative_frame_nr().saturating_sub(want.frame) > FRESH_FRAMES {
         ctx.data_mut(|d| d.remove::<Want>(key()));
@@ -95,12 +143,21 @@ pub(crate) fn pump(ctx: &Context, state: &mut State, page_op: &str) {
         return;
     }
     ctx.data_mut(|d| d.remove::<Want>(key()));
-    state.op_tab = want.section;
     // The group opens also when `op_tab` already names it but the user
     // folded it.
-    let kind = state.op_ui.params.kind();
-    state.op_groups.show_only(kind, want.section);
+    state.show_refused(want.section);
     field_find::request_row(ctx, want.label, page_op);
+    field_mark::set(ctx, page_op, want.label, want.section, state.doc_version);
+}
+
+/// Wait for the page of `op`, of `kind`, as a click on a refusal that names
+/// `key` does; the label of its row. For the table of rows.
+#[cfg(test)]
+pub(crate) fn want(ctx: &Context, op: &str, kind: OpType, key_name: &str) -> Option<&'static str> {
+    let (label, section) = find(kind, key_name)?;
+    let want = Want { op: op.to_owned(), label, section, frame: ctx.cumulative_frame_nr() };
+    ctx.data_mut(|d| d.insert_temp(key(), want));
+    Some(label)
 }
 
 /// The number of waiting clicks (0 or 1); for the leak pin.
@@ -119,6 +176,7 @@ mod tests {
         assert_eq!(find(OpType::Contour, "Side"), Some(("Side", SEC_GEO)));
         assert_eq!(find(OpType::Pocket, "Side"), None, "another kind");
         assert_eq!(find(OpType::Chamfer2D, "Stepdown"), None, "another key");
+        assert_eq!(find(OpType::Face, "Retract Z"), None, "a Face has no retract row");
     }
 
     fn pass(ctx: &Context) {

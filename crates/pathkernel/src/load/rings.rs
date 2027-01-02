@@ -75,7 +75,7 @@ fn depth(c: &Curve, p: &PlanarRegion, f: Field, tol: f64) -> Option<f64> {
     }
     let ds: Vec<f64> = c.pts().iter().map(|q| to_loops(q.at(), walls)).collect();
     let (lo, hi) = ds.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), d| (a.min(*d), b.max(*d)));
-    (hi - lo <= tol && lo.is_finite()).then(|| (lo + hi) / 2.0)
+    (hi - lo <= tol && lo.is_finite()).then_some((lo + hi) / 2.0)
 }
 
 /// The fields to try: the part walls first where the region has a stock edge.

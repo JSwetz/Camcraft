@@ -23,7 +23,7 @@ pub(super) const AIR_MARGIN: f64 = 1.0;
 /// The tolerance (mm) of the row guide.
 const GUIDE_TOL: f64 = 0.001;
 /// The relative slack of the stepover that the guide gets, so that `N - 1` gaps of one pitch are not read as `N`:
-/// the regions are kept on a lattice of one micron, which moves a row by up to 0.5 um.
+/// the regions are kept on a lattice of one nanometre, which moves a row by up to 0.5 nm.
 const PITCH_SLACK: f64 = 1e-6;
 /// How far (mm) the lattice of the kernel can move a row from its exact place: each check of the rows allows it.
 pub(super) const LATTICE_TOL: f64 = 1e-6;

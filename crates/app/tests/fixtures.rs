@@ -455,12 +455,17 @@ fn cutting_below_the_reachable_z_hits_the_table_and_above_it_is_clean() {
     // shank band [-74, -34] stays wholly above it. The flute itself is
     // in the steel - reported as "flute", never smuggled through the
     // old label that called every band-fallback hit a "shank".
+    // The shank is 74 mm deep in the uncut block there: that is the
+    // stock's own word (#9000), beside the steel's.
     assert_eq!(
         verify(&beyond, &ctx(&region, &tool, &boxes, None)),
-        vec![Warning::FixtureHit {
-            at: 0,
-            fixture_part: FixturePart::Flute,
-        }]
+        vec![
+            Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 },
+            Warning::FixtureHit {
+                at: 0,
+                fixture_part: FixturePart::Flute,
+            },
+        ]
     );
 }
 

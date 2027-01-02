@@ -108,6 +108,8 @@ mod tests_spot_cone;
 mod tests_kind_cycle;
 #[cfg(test)]
 mod tests_deep_peck;
+#[cfg(test)]
+mod tests_opening_rapid;
 
 pub use axial::{axial_doors, axial_warnings, AXIAL_TOL};
 pub use boss::recognize_bosses;

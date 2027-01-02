@@ -248,7 +248,7 @@ fn checked(world: &World, op: &Operation, name: &str, source: Option<&str>) -> R
     {
         return Err("The Agie Wire EDM job requires axis-aligned rectangular box stock".into());
     }
-    let job = job::collect_job(world, op, name).map_err(|e| e.to_string())?;
+    let job = job::collect_one(world, op, name).map_err(|e| e.to_string())?;
     if !job.fixtures.is_empty() || !job.unread_steel.is_empty() {
         return Err("The Agie Wire EDM post cannot verify controller-generated leads against fixtures".into());
     }

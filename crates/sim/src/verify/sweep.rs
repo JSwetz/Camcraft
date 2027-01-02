@@ -89,8 +89,8 @@ pub(super) fn mid_turn_sweeps(
     // sweep; the three laws are pure, so asking early asks the same
     // answer the old lazy ask would have got.
     let mut reach: std::collections::HashMap<(u64, u64), (bool, Steps, bool)> = std::collections::HashMap::new();
-    // The held letters, exactly as `sim::script` threads them (the
-    // same modal law, the same canonical form): a path's first move
+    // The held letters in canonical form (`held_after`; the replay turns
+    // on a rapid too, `sim::script`, #5013): a path's first move
     // turns FROM home - the cross-operation swing belongs to the
     // document's replay timeline, not to one path's verdict, and the
     // connector rapids between operations command no angle anyway.

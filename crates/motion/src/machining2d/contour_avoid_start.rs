@@ -15,6 +15,7 @@
 use crate::cl::{Move, MoveKind, PathBuilder};
 use crate::entry::Entry3D;
 use crate::geo2d::Point2;
+use crate::geometry::Point3;
 use crate::links::Link;
 
 use super::arcs::{Seg, push_segs};
@@ -24,6 +25,7 @@ use super::contour_comp;
 use super::contour_entry::{Engage, OpenedArc, flatten, say};
 use super::contour_step::{Said, Step, engage_level};
 use super::face::GenError;
+use super::lead_ext::push_lead_down;
 use super::ring::dist;
 
 /// One level's ring as it was fitted: the lead-in from `e2`, the walk
@@ -38,7 +40,8 @@ pub(super) struct RingCut<'a> {
     pub z: f64,
     /// The plane of the level above.
     pub above: f64,
-    /// Where the dive at `e2` stops: the level, or the lead height over it.
+    /// Where a plunge at `e2` on the wall side stops: the level, or the lead
+    /// height over it. Each other entry goes down to the level.
     pub lead_top: f64,
     pub arm: Entry3D,
     /// Does `e2` stand in the bore side's entry room?
@@ -71,12 +74,14 @@ pub(super) fn step_to_start(
     };
     let (lead, walk, out) = (flatten(c.e2, c.lead), flatten(start, c.walk), flatten(end, c.out));
     sink.opened.read(b.moves());
-    let (top, tool_r) = (p.entry_top(), p.tool_diameter * 0.5);
+    let (top, tool_r) = (super::contour_arc_lane::stock_ceiling(p), p.tool_diameter * 0.5);
     let planes_to = |paths: &[&[Point2]], z: f64| stock_planes(&sink.opened, top, p.stepdown, tool_r, paths, z);
     let walk_shut = planes_to(&[&walk], c.z).len() > 1;
-    // The lead height keeps the start of each level's lead-in that much
-    // higher, thus the lead-in is judged from there.
-    if !walk_shut && planes_to(&[&out], c.z).len() <= 1 && planes_to(&[&lead], c.lead_top).len() <= 1 {
+    // Each lead-in ends on the level, thus it is judged there and not at the
+    // lead height (#8953). Only a sloped one that a level above cut on the
+    // same line needs no judgement: it is one stepdown lower all along.
+    let lead_shut = !slope_repeats(b, c, p.stepdown) && planes_to(&[&lead], c.z).len() > 1;
+    if !walk_shut && !lead_shut && planes_to(&[&out], c.z).len() <= 1 {
         return Ok(None);
     }
     let orbit = new_orbit(b, eng, c);
@@ -107,6 +112,29 @@ pub(super) fn step_to_start(
     Ok(step_down(b, eng, c, &planes, cut, hop_z, sink, arc))
 }
 
+/// Does the wall side's plunge go down a sloped lead-in that an earlier cut
+/// ran along, move for move, at most one `step` higher at each end? Z falls
+/// in proportion to the length in both, so no point of it is deeper. The
+/// stock proof cannot see this: it reads a sloped cut at its higher end.
+pub(super) fn slope_repeats(b: &PathBuilder, c: &RingCut, step: f64) -> bool {
+    if c.inside || c.arm != Entry3D::Plunge || c.lead_top <= c.z {
+        return false;
+    }
+    let mut now = PathBuilder::new(Point3::new(c.e2.x, c.e2.y, c.lead_top));
+    push_lead_down(&mut now, c.lead, c.lead_top, c.z, 1.0);
+    let now = now.moves();
+    let over = |was: Point3, is: Point3| (was.x - is.x).hypot(was.y - is.y) <= 1e-6 && was.z <= is.z + step + 1e-6;
+    let bend = |was: &Move, is: &Move| match (&was.arc, &is.arc) {
+        (None, None) => true,
+        (Some(s), Some(t)) => s.ccw == t.ccw && (s.center.x - t.center.x).hypot(s.center.y - t.center.y) <= 1e-6,
+        _ => false,
+    };
+    let same = |(was, is): (&Move, &Move)| {
+        was.kind != MoveKind::Rapid && over(was.from, is.from) && over(was.to, is.to) && bend(was, is)
+    };
+    !now.is_empty() && b.moves().windows(now.len()).any(|w| w.iter().zip(now).all(same))
+}
+
 /// Cut the helix of `c` (its orbit and its link to the lead-in) one
 /// stepdown at a time where no level above flew that orbit. `None`, and
 /// nothing posted, where the column is open to the level above. The ring
@@ -127,7 +155,7 @@ pub(super) fn step_to_orbit(
     }
     sink.opened.read(b.moves());
     let paths: Vec<&[Point2]> = orbit.iter().map(Vec::as_slice).collect();
-    let mut planes = stock_planes(&sink.opened, p.entry_top(), p.stepdown, p.tool_diameter * 0.5, &paths, c.z);
+    let mut planes = stock_planes(&sink.opened, super::contour_arc_lane::stock_ceiling(p), p.stepdown, p.tool_diameter * 0.5, &paths, c.z);
     planes.pop();
     if planes.is_empty() {
         return None;
@@ -159,11 +187,16 @@ pub(super) fn transition_link_is_deep(b: &PathBuilder, eng: &Engage, c: &RingCut
         return false;
     };
     let (helix, link) = moves.split_at(last + 1);
+    // #8870: a helix that cut its link on the way down read it deep itself.
+    let cut = |m: &Move| m.kind == MoveKind::Feed && m.arc.is_none() && m.from.z == m.to.z && m.to.z > c.z;
+    if helix.iter().skip(from).any(cut) {
+        return true;
+    }
     let mut opened = Opened::default();
     opened.read(helix);
     let feeds: Vec<Vec<Point2>> = link.iter().filter(|m| m.kind != MoveKind::Rapid).map(polyline).collect();
     let paths: Vec<&[Point2]> = feeds.iter().map(Vec::as_slice).collect();
-    stock_planes(&opened, p.entry_top(), p.stepdown, p.tool_diameter * 0.5, &paths, c.z).len() > 1
+    stock_planes(&opened, super::contour_arc_lane::stock_ceiling(p), p.stepdown, p.tool_diameter * 0.5, &paths, c.z).len() > 1
 }
 
 /// A copy of the path with the engagement onto `c` flown at its end, in a
@@ -289,4 +322,44 @@ fn step_down(
         prev = Some(z);
     }
     prev.map(|prev_z| Stepped { prev_z, plane })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A quarter arc from `(8, -21)` to `(0, -13)`, the lead-in of a level.
+    fn lead(ccw: bool) -> Vec<Seg> {
+        vec![Seg::Arc { center: Point2::new(8.0, -13.0), ccw, to: Point2::new(0.0, -13.0) }]
+    }
+
+    fn ring(lead: &[Seg], z: f64) -> RingCut<'_> {
+        let (arm, e2) = (Entry3D::Plunge, Point2::new(8.0, -21.0));
+        RingCut { e2, poly: &[], lead, walk: &[], out: &[], z, above: z + 4.0, lead_top: z + 4.0, arm, inside: false }
+    }
+
+    /// The level at Z-4 went down the lead-in from Z0 to Z-4.
+    #[test]
+    fn a_slope_repeats_only_on_the_same_line_one_stepdown_lower() {
+        let (cut, other) = (lead(false), lead(true));
+        let mut b = PathBuilder::new(Point3::new(8.0, -21.0, 0.0));
+        push_lead_down(&mut b, &cut, 0.0, -4.0, 800.0);
+        assert!(slope_repeats(&b, &ring(&cut, -8.0), 4.0));
+        assert!(!slope_repeats(&b, &ring(&cut, -12.0), 4.0), "two stepdowns lower");
+        assert!(!slope_repeats(&b, &ring(&other, -8.0), 4.0), "the arc of the other hand");
+        let chord = [Seg::Line(vec![Point2::new(0.0, -13.0)])];
+        assert!(!slope_repeats(&b, &ring(&chord, -8.0), 4.0), "the same ends, a different line");
+        let e2 = Point2::new(8.0, -20.99);
+        assert!(!slope_repeats(&b, &RingCut { e2, ..ring(&cut, -8.0) }, 4.0), "a different start");
+        assert!(!slope_repeats(&b, &RingCut { arm: Entry3D::Ramp, ..ring(&cut, -8.0) }, 4.0), "a ramp lands on the level");
+        assert!(!slope_repeats(&b, &RingCut { inside: true, ..ring(&cut, -8.0) }, 4.0), "the bore side lands on the level");
+    }
+
+    #[test]
+    fn a_rapid_over_the_line_is_no_cut() {
+        let line = [Seg::Line(vec![Point2::new(0.0, -13.0)])];
+        let mut b = PathBuilder::new(Point3::new(8.0, -21.0, 0.0));
+        b.push(MoveKind::Rapid, Point3::new(0.0, -13.0, -4.0), None);
+        assert!(!slope_repeats(&b, &ring(&line, -8.0), 4.0));
+    }
 }

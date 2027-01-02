@@ -65,7 +65,7 @@ fn the_add_component_combo_box_builds_the_stack_and_apply_lands_it() {
     assert_eq!(ids(&draft(&h)), vec!["bt40-cyl20", "fly-25", INSERT], "each pick adds its part to the draft");
     assert!(shows(&h, "(from the stack edits; not applied)"), "the values of a draft say so");
     let before = done(&h);
-    click_window_button(&mut h, stack::APPLY);
+    click_window_button(&mut h, "Apply stack");
     let stored = assembly(&h, A).unwrap_or_else(|| panic!("the stack is stored"));
     assert_eq!(ids(&stored), vec!["bt40-cyl20", "fly-25", INSERT]);
     assert_eq!(done(&h), before + 1, "Apply stack is one undo step");
@@ -117,7 +117,7 @@ fn a_swap_offers_only_parts_that_resolve_and_is_one_undo_step() {
     let before = done(&h);
     let old_d = tool(&h, A).diameter;
     library_window(&h).get_by_role_and_label(Role::Button, &stack::swap_label("fly-25")).scroll_to_me();
-    h.run_steps(4);
+    h.run_steps(12);
     library_window(&h).get_by_role_and_label(Role::Button, &stack::swap_label("fly-25")).click();
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, "fly-32 in BT40 CYL 20 CSW").click();
@@ -207,11 +207,8 @@ fn apply_stack_is_reached_by_scrolling_and_clicked_at_the_normal_screen_size() {
     }
     h.run_steps(3);
     let before = done(&h);
-    library_window(&h).get_by_role_and_label(Role::Button, stack::APPLY).scroll_to_me();
-    h.run_steps(3);
-    library_window(&h).get_by_role_and_label(Role::Button, stack::APPLY).click();
-    h.run_steps(3);
-    assert_eq!(done(&h), before + 1, "the click on Apply stack is one undo step");
+    click_window_button(&mut h, "Apply");
+    assert_eq!(done(&h), before + 1, "the click on Apply is one undo step");
     assert_eq!(assembly(&h, A).as_deref().map(ids), Some(vec!["bt40-cyl20", "fly-25", INSERT]));
 }
 
@@ -276,7 +273,7 @@ fn a_typed_turn_and_stick_out_land_on_their_own_link_only() {
     let view = h.state_mut().state.component_stack_view(A, Some(&current), &want);
     assert!(matches!(&view.values, Some(Ok(_))), "the typed stack resolves: {:?}", view.values);
     let before = done(&h);
-    click_window_button(&mut h, stack::APPLY);
+    click_window_button(&mut h, "Apply stack");
     assert_eq!(done(&h), before + 1, "Apply stack is one undo step");
     assert_eq!(assembly(&h, A), Some(want), "the stack holds both typed values");
     undo(&mut h);
@@ -290,8 +287,7 @@ fn a_disabled_swap_shows_its_reason_on_hover() {
     let mut h = shell(&dir);
     shop(&mut h, true);
     open_in_window(&mut h, A);
-    library_window(&h).get_by_role_and_label(Role::Button, stack::APPLY).scroll_to_me();
-    h.run_steps(4);
+    super::tool_library_editor::show_section(&mut h, crate::state::ToolSection::Holder);
     let swap = |h: &H, row: &str| library_window(h).get_by_role_and_label(Role::Button, &stack::swap_label(row)).rect().center();
     let shown = |h: &H, text: &str| super::structural::painted(h).into_iter().any(|(t, _)| t.contains(text));
     let at = swap(&h, "BT40 CYL 20");
@@ -300,12 +296,25 @@ fn a_disabled_swap_shows_its_reason_on_hover() {
     assert!(shown(&h, "no other part in the document fits here"), "the reason of a swap with nothing to offer");
     // An unapplied stack holds the swap back.
     click_window_button(&mut h, stack::REMOVE);
-    library_window(&h).get_by_role_and_label(Role::Button, stack::APPLY).scroll_to_me();
-    h.run_steps(4);
     let at = swap(&h, "fly-25");
     h.event(egui::Event::PointerMoved(at + egui::vec2(40.0, 40.0)));
     h.run_steps(2);
     h.event(egui::Event::PointerMoved(at));
     h.run_steps(8);
     assert!(shown(&h, "apply or undo the stack edits first"), "the reason of a swap on a stack that is not applied");
+}
+
+/// #8277: the stick-out row of a tool built from components is where its
+/// holder stands, as the drawing has it, not flutes and shank together.
+#[test]
+fn the_stick_out_row_and_the_drawing_say_the_same() {
+    let dir = lib_dir("stack-stickout");
+    let mut h = shell(&dir);
+    shop(&mut h, true);
+    open_in_window(&mut h, A);
+    let at = crate::egui_app::tool_library_dialog::model::last().expect("the drawing").dims.stick_out;
+    let t = tool(&h, A);
+    assert!((at - (t.flute_len + t.shank_len)).abs() > 1.0, "the holder stands clear of the shank: {at}");
+    assert!(shows(&h, &format!("{at:.3} mm")), "the row shows {at}");
+    assert!(!shows(&h, &format!("{:.3} mm", t.flute_len + t.shank_len)), "and not the sum");
 }

@@ -14,6 +14,9 @@ use super::thread_bore::{CHORD_CREDIT, ThreadBore};
 use crate::geo2d::SCALE;
 use crate::geometry::{Point3, Triangle};
 
+#[path = "thread_wall.rs"]
+pub(super) mod wall;
+
 const PLANE_TOL: f64 = 1e-6;
 type Vertex = [i64; 3];
 type Edge = (Vertex, Vertex);
@@ -102,6 +105,8 @@ fn neighbours(facets: &[Triangle]) -> Vec<Vec<usize>> {
             links[*b].push(*a);
         }
     }
+    // The map gives its edges in a new order in each run: no answer hangs on it.
+    links.iter_mut().for_each(|l| l.sort_unstable());
     links
 }
 

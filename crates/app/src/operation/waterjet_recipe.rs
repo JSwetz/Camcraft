@@ -58,7 +58,7 @@ pub fn in_use(world: &World, setup: Option<&str>, src: &super::SrcRef, params: &
 pub(super) fn apply(op: &WaterjetOp, tool_name: &str, tool: &Tool, material: Option<WorkMaterial>, hs: &ResolvedHeights) -> Result<WaterjetOp, GenError> {
     let Some(material) = material else {
         return Err(GenError::Invalid(
-            "waterjet profile: 'use the nozzle's recipe' needs a workpiece material - state one on the setup's stock or the document"
+            "waterjet profile: 'use the nozzle's recipe' needs a workpiece material - state one on the setup's stock"
                 .into(),
         ));
     };

@@ -9,7 +9,7 @@ use crate::state::{CommandKind, State};
 
 use super::fields::{num_plain_valid, num_valid};
 use super::layout::{CTRL_W, button, button_enabled, keep_scroll_gutter, note, prop_row, text_row};
-use super::pick_button::pick_button;
+use super::pick_button::collect_button;
 
 pub(super) fn text_button(ui: &mut Ui, state: &mut State, disabled_help: Option<&str>) {
     if state.sketch_ui.text.is_none() {
@@ -85,7 +85,7 @@ pub(super) fn text_fields(ui: &mut Ui, state: &mut State, disabled_help: Option<
     if let Some(why) = disabled_help {
         note(ui, why);
     } else {
-        if pick_button(ui, picking, "Pick on stock")
+        if collect_button(ui, Collector::Text, picking, "Pick on stock")
             .on_hover_text("Pick the left end of the text baseline on the stock top")
             .clicked()
         {

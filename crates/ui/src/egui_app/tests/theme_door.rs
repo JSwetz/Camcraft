@@ -10,7 +10,7 @@ fn the_stock_page_has_no_machine_post_or_theme_controls() {
     let mut harness = shell_harness();
     harness.state_mut().state.ui_target = UiTarget::Stock;
     harness.run();
-    assert!(harness.query_by_label("Fit to Models").is_some(), "the stock page is on screen");
+    assert!(harness.query_by_label("Add sides").is_some(), "the stock page is on screen");
     let post = camcraft_app::posting::post_label(&harness.state().state.world);
     let pane = harness
         .state()

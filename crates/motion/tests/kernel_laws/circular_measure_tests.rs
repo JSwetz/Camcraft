@@ -18,7 +18,7 @@ use camcraft_motion::machining2d::{CircularParams, PassStart, circular};
 const CLEAR: f64 = 20.0;
 const C: [f64; 2] = [7.0, -3.0];
 
-fn job() -> Job {
+pub(super) fn job() -> Job {
     Job {
         c: C,
         bore: 25.0,
@@ -79,14 +79,14 @@ impl Hand {
 }
 
 /// The places on the X axis of one good level: 7 turns from 1.0 to 19.8, the ring, the wall circle, the way off it.
-fn stations() -> Vec<f64> {
+pub(super) fn stations() -> Vec<f64> {
     let d = 18.8 / 14.0;
     let mut xs: Vec<f64> = (1..=14).map(|k| (1.0 + f64::from(k) * d) * if k % 2 == 0 { 1.0 } else { -1.0 }).collect();
     xs.extend([-19.8, 19.8, -20.0, 20.0, -20.0, -10.0]);
     xs
 }
 
-fn path(levels: &[f64], x0: f64, xs: &[f64]) -> Vec<Move> {
+pub(super) fn path(levels: &[f64], x0: f64, xs: &[f64]) -> Vec<Move> {
     let mut h = Hand::new();
     for z in levels {
         h.rapid([x0, 0.0, CLEAR]);

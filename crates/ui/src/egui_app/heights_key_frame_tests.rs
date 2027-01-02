@@ -60,9 +60,9 @@ fn block(wcs_z: Option<f64>) -> State {
     state
 }
 
-/// The leading number of a shown value ("-2.00 mm" -> -2.0).
+/// The number of a shown value ("Z -2.000 mm" -> -2.0).
 fn number(text: &str) -> f64 {
-    let head = text.split_whitespace().next().unwrap_or_default();
+    let head = text.trim_start_matches("Z ").split_whitespace().next().unwrap_or_default();
     head.parse().unwrap_or_else(|_| panic!("a number at the start of {text:?}"))
 }
 
@@ -174,4 +174,132 @@ fn a_tilted_operation_names_no_frame_in_the_title() {
     assert_eq!(title(&state), "HEIGHTS \u{b7} C1");
     let rows = super::rows(&state);
     assert!(!rows.is_empty() && rows.iter().all(|r| r.value.ends_with("along tool axis")), "{rows:?}");
+}
+
+/// Every Z word of a posted program, in order.
+fn posted_z(text: &str) -> Vec<f64> {
+    text.lines()
+        .filter(|line| !line.trim_start().starts_with('('))
+        .filter_map(|line| line.split_once('Z').map(|(_, tail)| tail))
+        .filter_map(|tail| {
+            let end = tail.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-')).unwrap_or(tail.len());
+            tail.get(..end).and_then(|n| n.parse().ok())
+        })
+        .collect()
+}
+
+/// The program Z is display only. With the work zero at Z 22 the operation
+/// keeps its typed world heights and its path keeps world Z; the posted
+/// program has the very Z that the key, the row and the echo show.
+#[test]
+fn the_shown_z_is_the_posted_z_and_the_stored_heights_stay() {
+    let mut state = block(Some(22.0));
+    let mut params = contour();
+    if let OpParams::Contour { top_z, bottom_z, .. } = &mut params {
+        *top_z = Height::fixed(22.0);
+        *bottom_z = Height::fixed(17.0);
+    }
+    run(&mut state, CommandKind::EditOperationParams { name: "C1".into(), params: params.clone() });
+    let generate = camcraft_app::commands::GenerateOperation::new(&state.world, "C1").expect("generate");
+    state.history.execute(&state.world, generate);
+    state.op_ui.params = params.clone();
+    let stored = |state: &State| {
+        let e = camcraft_app::model::find_by_name(&state.world, "C1").expect("operation");
+        let op = camcraft_app::model::operation_of(&state.world, &e).expect("parameters");
+        let path = camcraft_app::model::toolpath_of(&state.world, &e).expect("path").path;
+        (format!("{:?}", op.params), path)
+    };
+    let post = |state: &State| camcraft_app::posting::post_setup_unwritten(&state.world).expect("the program posts").program;
+    let (before, text) = (stored(&state), post(&state));
+
+    let rows = super::rows(&state);
+    let shown = |name: &str| rows.iter().find(|r| r.name == name).map(|r| r.value.clone()).expect("a key row");
+    assert_eq!((shown("Clearance").as_str(), shown("Top").as_str(), shown("Bottom").as_str()), ("Z +25.000 mm", "Z +0.000 mm", "Z -5.000 mm"));
+    let setup = crate::interact::shown_setup(&state);
+    let bottom = Height::fixed(17.0);
+    let line = crate::egui_app::heights_row::result(&state.world, setup.as_deref(), None, None, &bottom).text;
+    assert!(line.starts_with("= Z -5.000 in "), "{line}");
+    assert_eq!(crate::operations::height_echo(&state.world, setup.as_deref(), None, None, &bottom), format!("({line})"));
+
+    let zs = posted_z(&text);
+    let low = zs.iter().copied().fold(f64::INFINITY, f64::min);
+    assert!((low + 5.0).abs() < 1e-9, "the program cuts to the shown Bottom: {zs:?}");
+    assert!(zs.iter().any(|z| (z - 25.0).abs() < 1e-9), "and travels at the shown Clearance: {zs:?}");
+    let after = stored(&state);
+    assert_eq!(after.0, format!("{params:?}"), "the stored heights are the typed world heights");
+    assert_eq!(before, after, "the path keeps world Z");
+    let world_low = after.1.moves.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+    assert!((world_low - 17.0).abs() < 1e-9, "world Z in the path: {world_low}");
+    assert_eq!(post(&state), text, "reading the heights changes no posted byte");
+}
+
+/// The number that is typed in a height field is the Z that the program
+/// posts (4m: measured on the posted words, not on the line of the page that
+/// shares the conversion). The work zero is placed at several heights and the
+/// part lies turned about X in a second setup; where the page claims no
+/// program Z (a turned or flipped zero) it types world Z and says so.
+#[test]
+fn a_typed_program_z_is_the_posted_z_with_a_moved_work_zero_and_a_turned_setup() {
+    use crate::egui_app::heights_row::{field_shift, shifted_field};
+    let mut measured = Vec::new();
+    for (turn, zero) in [(0.0, 22.0), (0.0, 12.5), (0.0, -3.3), (180.0, 22.0), (30.0, 22.0), (90.0, 22.0)] {
+        let case = format!("turn {turn}, work zero {zero}");
+        let mut state = block(None);
+        let c = camcraft_app::commands::CreateSetup::new(&state.world, None, None).expect("a setup");
+        state.history.execute(&state.world, c);
+        let setup = camcraft_app::setup::setups(&state.world).into_iter().map(|s| s.0).next_back().expect("a setup");
+        run(&mut state, CommandKind::ActivateSetup(Some(setup.clone())));
+        if turn != 0.0 {
+            run(&mut state, CommandKind::AlignPart { setup: setup.clone(), angles: [turn, 0.0, 0.0], pivot: Default::default() });
+        }
+        run(&mut state, CommandKind::SetWcs { pos: [0.0, 0.0, zero], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+        let to_setup = camcraft_app::commands::SetOperationSetup::new(&state.world, "C1", Some(setup.as_str())).expect("the setup of C1");
+        state.history.execute(&state.world, to_setup);
+        let shift = field_shift(&state.world, Some(&setup), None, &Height::fixed(0.0));
+        let claimed = crate::egui_app::heights_row::program_z(&state.world, Some(&setup), 0.0).is_some();
+        let stored = |program_z: f64| {
+            let mut z = 0.0;
+            shifted_field(&mut z, shift, |v| *v = program_z);
+            Height::fixed(z)
+        };
+        let mut params = contour();
+        if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, .. } = &mut params {
+            // The planes of the block, 47 / 32 / 22 / 17 in the part, typed as
+            // the program Z that the line under the field shows.
+            (*clearance_z, *retract_z, *top_z, *bottom_z) = (stored(47.0 - zero), stored(32.0 - zero), stored(22.0 - zero), stored(17.0 - zero));
+        }
+        run(&mut state, CommandKind::EditOperationParams { name: "C1".into(), params });
+        let generate = match camcraft_app::commands::GenerateOperation::new(&state.world, "C1") {
+            Ok(generate) => generate,
+            Err(why) => {
+                assert!(turn != 0.0, "{case}: the generator refuses an upright part: {why}");
+                measured.push(format!("{case}: generator refuses: {why}"));
+                continue;
+            }
+        };
+        state.history.execute(&state.world, generate);
+        let posted = match camcraft_app::posting::post_setup_unwritten(&state.world) {
+            Ok(posted) => posted,
+            Err(why) => {
+                assert!(turn != 0.0, "{case}: the post refuses an upright part: {why}");
+                measured.push(format!("{case}: post refuses: {why}"));
+                continue;
+            }
+        };
+        let zs = posted_z(&posted.program);
+        let low = zs.iter().copied().fold(f64::INFINITY, f64::min);
+        if claimed {
+            // The home word at the end of the program (Z 0) is no cut.
+            let (cut, clear) = (17.0 - zero, 47.0 - zero);
+            assert!(zs.iter().any(|z| (z - cut).abs() < 1e-9), "{case}: the program cuts to the typed Z: {zs:?}");
+            assert!(zs.iter().all(|z| *z > cut - 1e-9 || z.abs() < 1e-9), "{case}: and goes no deeper: {zs:?}");
+            assert!(zs.iter().any(|z| (z - clear).abs() < 1e-9), "{case}: and travels at the typed Clearance: {zs:?}");
+        } else {
+            assert_eq!(shift, 0.0, "{case}: no program Z is claimed, so the field types world Z");
+        }
+        measured.push(format!("{case}: claimed {claimed}, low {low}"));
+    }
+    assert!(measured.iter().filter(|m| m.contains("low")).count() >= 3, "too few cases were measured: {measured:#?}");
+    // The verdict of each case, for the log of the run.
+    eprintln!("POSTED-Z MATRIX {measured:#?}");
 }

@@ -2,13 +2,12 @@
 //! (`docs/design/path-kernel-k0-rev3.md` 2.2 and 7.2 row a8,
 //! `docs/decisions/4895-a8-spiral-recipe.md`). Controls 1 and 2 run end to
 //! end through the recipe: region, seed, boundary field, morphing spiral,
-//! helix entry, load limit, finish lap and arc fit. Each stage's output is
+//! helix entry, load limit, finish lap and arc fit (control 2's T lap with
+//! line parts on its straight walls, #7800). Each stage's output is
 //! checked against its bound with the shared check of its class (the
 //! finish laps with `finish_lap::check_laps`, the arcs with
 //! `arc_fit::check`). A refusal of a stage refuses the recipe by name with
-//! the stage named: control 2's T lap at the fit (straight walls, the open
-//! question of `docs/decisions/4895-a7-fit-round-runs.md`), control 4 at the
-//! boundary field (the spiral cannot cover it; the fronts are milestone b).
+//! the stage named: control 4 at the boundary field (the spiral cannot cover it; the fronts are milestone b).
 //! The recipe runs only on the new planner; the old planner is the default.
 //!
 //! The controls: tool D8 (R 4), leave 0.2, the helix D6 at 3 deg (r0 = 3),
@@ -16,14 +15,14 @@
 //! in sweep and the overlap have no design number: each law holds for each
 //! probe of `finish_lap::SWEEPS` and `finish_lap::OVERLAPS`.
 
-use super::arc_fit::{check, flat};
+use super::arc_fit::{check, check_parts, flat};
 use super::boundary_field::{STEP, TOL, circle, p};
 use super::common::{square_region, tool};
 use super::finish_lap::{Clearing, LEAVE, LIFT, OUT_R, OVERLAPS, SWEEPS, check_laps, lap_region, t_pocket};
 use camcraft_pathkernel::boundary::{BAD_FIELD_INPUT, FIELD_JUMP};
 use camcraft_pathkernel::entry::{ArcChoice, BAD_PICK, EntryChoice, EntryKind, EntryStage, Heights, MaterialChoice};
 use camcraft_pathkernel::finish::{BAD_FINISH_INPUT, LEAD_OUT_SWEEP, LeadIn, LeadKind};
-use camcraft_pathkernel::fit::{FIT_NOT_REACHED, FIT_TOL, FitArc};
+use camcraft_pathkernel::fit::{FIT_TOL, FitArc};
 use camcraft_pathkernel::guide::STEP_ABOVE_DIAMETER;
 use camcraft_pathkernel::guide::spiral::BAD_SPIRAL_INPUT;
 use camcraft_pathkernel::load::{PLAN_TOL, StockRead};
@@ -131,7 +130,9 @@ fn check_plan(plan: &SpiralPlan, lap: &KernelRegion, at: Point2, overlap: f64) {
     assert_eq!(plan.arcs.len(), plan.finish.laps.len(), "one fit for each lap");
     for (l, a) in plan.finish.laps.iter().zip(&plan.arcs) {
         check(&flat(l.lead_in()), &a.lead_in);
-        check(&flat(l.lap()), &a.lap);
+        // #7800: the lap is fit parts; each arc part within 0.005 of its
+        // points, each line part exact to its points (`arc_fit::check_parts`).
+        check_parts(&flat(l.lap()), &a.lap);
         check(l.lead_out(), &a.lead_out);
     }
 }
@@ -160,7 +161,9 @@ fn spiral_recipe_control_1_runs_each_stage_end_to_end_within_its_bound() {
             // One G3 lead in, a CCW lap of at most three arcs, one G3 lead out of 17.35 deg rising by the lift.
             let a = &plan.arcs[0];
             assert!(a.lead_in.len() == 1 && a.lead_in[0].ccw(), "{:?}", a.lead_in);
-            assert!(a.lap.len() <= 3 && a.lap.iter().all(FitArc::ccw) && a.lap.iter().map(|x| x.sweep()).sum::<f64>() >= TAU - 1e-6);
+            let lap: Vec<FitArc> = a.lap.iter().filter_map(|x| x.arc()).collect();
+            assert!(lap.len() == a.lap.len(), "a round lap has no line part: {:?}", a.lap);
+            assert!(lap.len() <= 3 && lap.iter().all(FitArc::ccw) && lap.iter().map(|x| x.sweep()).sum::<f64>() >= TAU - 1e-6);
             let o = a.lead_out[0];
             assert!(a.lead_out.len() == 1 && o.ccw() && (o.sweep() - LEAD_OUT_SWEEP).abs() <= 1e-6 && (o.end_depth() - LIFT).abs() <= 1e-12, "{o:?}");
         }
@@ -168,17 +171,20 @@ fn spiral_recipe_control_1_runs_each_stage_end_to_end_within_its_bound() {
 }
 
 #[test]
-fn spiral_recipe_control_2_carries_the_fit_refusal_of_the_t_lap_by_name() {
-    // Every stage before the fit runs within its bound (a refusal names its
-    // stage); the T lap has straight walls, which the fit refuses by name:
-    // the recipe names the run (the lap, not a lead) and carries the reason.
+fn spiral_recipe_control_2_plans_the_t_lap_with_line_parts_on_its_straight_walls() {
+    // #7800: every stage runs within its bound; the T lap has straight
+    // walls, which the lap fit gives as line parts (until #7800 the round
+    // fit refused them, FIT_NOT_REACHED at X0 Y46). Each arc part is within
+    // 0.005 of its points and each line part exact to its points.
     let s = setup(t_pocket(), vec![], p(0.0, 28.0));
+    let lap = lap_region(t_pocket(), vec![]);
     for sweep in SWEEPS {
-        let e = refused(&recipe(&s, FRAC_PI_2, 2.0, leads(LeadKind::S, sweep, OVERLAPS[1])));
-        assert_eq!((e.stage(), e.reason()), (Stage::Fit, FIT_NOT_REACHED), "{}", e.text());
-        // The place is on the straight top wall of the bar (Y50 less the tool radius).
-        assert!(e.refusal().place().is_some_and(|q| (q.y - 46.0).abs() <= 1e-9 && q.x.abs() <= 46.0), "{:?}", e.refusal().place());
-        assert!(e.text().starts_with("the fit of the lap of finish lap 1: "), "the lap, not a lead: {}", e.text());
+        let plan = done(&recipe(&s, FRAC_PI_2, 2.0, leads(LeadKind::S, sweep, OVERLAPS[1])));
+        check_plan(&plan, &lap, p(0.0, 28.0), OVERLAPS[1]);
+        let parts = &plan.arcs[0].lap;
+        // The straight top wall of the bar (Y50 less the tool radius) is a line part.
+        let top = |q: Point2| (q.y - 46.0).abs() <= 1e-9;
+        assert!(parts.iter().any(|x| x.is_line() && top(x.from()) && top(x.to())), "the top wall is a line: {parts:?}");
     }
 }
 

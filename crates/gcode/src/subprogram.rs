@@ -97,7 +97,7 @@ fn call(parsed: &ParsedLine, kind: &'static str) -> Result<Call, GcodeError> {
                     'Q'..='Z' => 17 + (letter as usize - 'Q' as usize),
                     _ => return Err(syntax(line, format!("unsupported G65 argument {letter}"))),
                 };
-                if matches!(letter, 'I' | 'J' | 'K') {
+                if matches!(letter, 'I'..='K') {
                     if slot <= ijk {
                         return Err(syntax(line, "G65 requires ordered I J K"));
                     }

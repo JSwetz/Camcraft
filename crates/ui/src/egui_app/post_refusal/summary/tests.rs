@@ -152,13 +152,28 @@ fn post_refusal_reads_a_shank_enclosure_as_a_body_finding() {
     let report = mounted(found("Contour1", &[first, enclosure(5)]));
     let summary = from_refusal(&state.world, &report).expect("findings");
     assert!(
-        summary.cause.is_some_and(|cause| cause.contains("15 mm flute")),
+        summary.cause.is_some_and(|cause| cause.contains("flutes 15 mm, the cut is 32 mm deep")),
         "the flute cause explains the enclosure"
     );
     assert_eq!(
         summary.findings,
         [format!("Contour1: {first} — moves 4-5 (2 moves)")]
     );
+}
+
+/// A contact whose cause has no remedy of its own (the enclosure and the
+/// sweep) keeps the flute fix of the notice: the way out is never empty.
+#[test]
+fn a_cause_without_a_remedy_keeps_the_flute_fix() {
+    let flute = Warning::FluteShort { at: 4, flute_mm: 15.0, depth_mm: 32.0 };
+    let enclosure = Warning::ShankEnclosure { at: 4, part: false, over_mm: 1.5 };
+    let sweep = Warning::SweepHit { at: 4, part: false };
+    for hit in [enclosure, sweep] {
+        let state = with_warnings(&[("Contour1", &[flute, hit])]);
+        let summary = from_refusal(&state.world, &mounted(found("Contour1", &[hit]))).expect("findings");
+        assert!(summary.cause.is_some(), "{hit:?} names a cause");
+        assert_eq!(summary.ways_out.as_deref(), Some(FLUTE_FIX), "{hit:?}");
+    }
 }
 
 #[test]
@@ -297,5 +312,31 @@ fn post_refusal_summarizes_live_first_traverse_fixture_warning() {
             .any(|line| line.contains("Contour1:") && line.contains("Z100.000")),
         "{:?}",
         summary.findings
+    );
+}
+
+/// #9729: a holder in stock on a rapid that turns by 180 degrees or more has its own row,
+/// and the row keeps the way out when it holds more than one move.
+#[test]
+fn post_refusal_names_the_clearance_for_a_half_turn() {
+    use camcraft_app::cl::{Move, MoveKind, Toolpath as Path};
+    use camcraft_app::geometry::Point3;
+    let shank = |at| Warning::ShankHit { at, part: false, point: None, short_mm: 0.0 };
+    let warnings = [shank(1), shank(2), shank(3), shank(4)];
+    let state = with_warnings(&[("Contour1", &warnings)]);
+    let at = Point3::new(0.0, 0.0, 50.0);
+    let turn = |x: f64, z: f64| Move { axis: Some([x, 0.0, z]), ..Move::new(MoveKind::Rapid, at, at, None) };
+    let moves = vec![turn(1.0, 0.0), turn(-1.0, 0.0), turn(1.0, 0.0), turn(0.0, 1.0), turn(1.0, 0.0)];
+    model::find_by_name(&state.world, "Contour1")
+        .expect("operation")
+        .entity_view(&state.world)
+        .set(Toolpath::new(Path::new(moves), warnings.to_vec()));
+    let summary = from_refusal(&state.world, &mounted(found("Contour1", &warnings))).expect("findings");
+    assert_eq!(
+        summary.findings,
+        [
+            format!("Contour1: shank/holder collides with uncut stock on moves 1-2 (2 moves) - {}", operation::TWO_WAY_TURN),
+            "Contour1: shank/holder collides with uncut stock on moves 3-4 (2 moves)".to_owned(),
+        ]
     );
 }

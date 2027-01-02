@@ -271,15 +271,21 @@ fn tabs_with_a_taper_are_refused_by_name_at_every_door() {
 /// plate whose low Y edge stands `edge` mm past Y-10, created as
 /// "Punch1" and generated.
 fn punch_in_plate(punch: Mesh, tab: [f64; 2], edge: f64) -> World {
+    // The plate's low Y edge at Y -10 - edge: its middle at Y 20 - 10 - edge.
+    punch_in_stock(punch, tab, [60.0, 40.0], Point2::new(0.0, 10.0 - edge))
+}
+
+/// `punch` (z 0..12) with one 2 mm tab at `tab`, in a `size` plate whose
+/// middle is at `mid`, created as "Punch1" and generated.
+fn punch_in_stock(punch: Mesh, tab: [f64; 2], size: [f64; 2], mid: Point2) -> World {
     let world = new_world();
     let mut h = History::default();
     let m = parse_mch(&machine()).expect("the fixture parses");
     h.execute(&world, LoadMachine::new(&world, "wire-iso.mch".into(), Some(m)).expect("mount"));
     h.execute(&world, camcraft_app::commands::AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25)).expect("wire"));
     h.execute(&world, ImportModel::from_mesh("punch", punch));
-    // The plate's low Y edge at Y -10 - edge: its middle at Y 20 - 10 - edge.
-    let at = Location { pos: Point3::new(0.0, 10.0 - edge, 0.0), ..Location::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 40.0, dz: 12.0 }, at).expect("stock"));
+    let at = Location { pos: Point3::new(mid.x, mid.y, 0.0), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: size[0], dy: size[1], dz: 12.0 }, at).expect("stock"));
     let tabs = WireTabs { count: Some(1), width: Some(2.0), at: vec![tab], cutoff_condition: "C120".into() };
     let mut op = WireContourOp { side: WireSide::Punch, ..die(Some(tabs), false) };
     op.picks.start = vec![camcraft_app::path_picks::PathPick::xy(Point2::new(-23.0, 0.0))];
@@ -332,11 +338,16 @@ fn notched_punch(edge: f64) -> World {
 
 /// The world's gate names the loose punch and its post is refused.
 fn assert_refused(world: &World, case: &str) {
+    assert_refused_as(world, "the tabs do not hold it", case);
+}
+
+/// The world's gate names `why` for the punch and its post is refused.
+fn assert_refused_as(world: &World, why: &str, case: &str) {
     let out = std::env::temp_dir().join(format!("camcraft-8347-{}.nc", std::process::id()));
     let problems = posting::verification_gate(world);
-    assert!(problems.iter().any(|p| p.starts_with("Punch1: wire slug:") && p.contains("the tabs do not hold it")), "{case}: {problems:?}");
+    assert!(problems.iter().any(|p| p.starts_with("Punch1: wire slug:") && p.contains(why)), "{case}: {problems:?}");
     let err = posting::post_script(world, &out, cps()).expect_err("the loose punch is refused");
-    assert!(err.contains("the tabs do not hold it"), "{case}: {err}");
+    assert!(err.contains(why), "{case}: {err}");
 }
 
 /// The world's punch is held by its tab and the program posts.
@@ -372,4 +383,20 @@ fn a_tab_on_a_plug_left_in_a_notch_refuses_the_post() {
         assert_refused(&notched_punch(edge), &format!("edge {edge}"));
     }
     assert_posts(&notched_punch(5.0), "edge 5");
+}
+
+/// #8347: a bar 20.4 mm wide, so its long sides run inside the kerf band
+/// and the main cut splits it. The tab at X-20 joins the punch to the left
+/// end only. However wide that end is, the post is refused while the end
+/// is the smaller part; on the long end the program posts.
+#[test]
+fn a_tab_on_the_smaller_end_of_a_split_bar_refuses_the_post() {
+    let bar = |left: f64, right: f64| {
+        let punch = camcraft_app::geometry::cube(Point3::new(-20.0, -10.0, 0.0), Point3::new(20.0, 10.0, 12.0));
+        punch_in_stock(punch, [-20.0, 5.0], [right - left, 20.4], Point2::new((left + right) * 0.5, 0.0))
+    };
+    for past in [0.5, 1.0, 1.5, 2.5, 15.0] {
+        assert_refused_as(&bar(-20.0 - past, 60.0), "splits the stock", &format!("left end {past} mm past the punch"));
+    }
+    assert_posts(&bar(-60.0, 35.0), "tab on the long end");
 }

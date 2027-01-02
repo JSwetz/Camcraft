@@ -106,7 +106,7 @@ pub fn wire_4axis_verdict() -> WireVerdict {
         .map(|i| {
             let z = 0.01 + (H - 0.02) * i as f64 / (HEIGHTS - 1) as f64;
             let part = slice::slice(&facets, z).expect("the loft's section");
-            WireSection { z, part, stock: Some(stock.clone()) }
+            WireSection { z, part, stock: Some(stock.clone()), material: None, removed: None }
         })
         .collect();
     judge(&WireJob { path: &t, kerf_offset: 0.25 * 0.5 + 0.04, skim_offsets: Vec::new(), side: CutSide::Punch, start: Some(start), sections, taper: true, burnout: false, cutoff_from: None, capture: true, verify_tol: 0.0, taper_chord: false })

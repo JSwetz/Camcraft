@@ -8,6 +8,8 @@ decision of the UI owners or of the maintainer, and each one names its
 source (links at the end). Where the code on `main` does not yet follow a
 decision, the gap is in "Known gaps".
 
+How a page looks is in `docs/ui/design.md`.
+
 The root `AGENTS.md` and `crates/ui/AGENTS.md` stay the law. If this guide
 and those files disagree, those files are correct.
 
@@ -24,17 +26,17 @@ file.
 
 | Surface | Code | It is for | It may show | It must not show |
 |---|---|---|---|---|
-| App bar | `panes/app_bar.rs`, `panes/app_bar_doc.rs` | The CamCraft mark, Home, the File menu, Save, Undo, Redo, the document tabs, the command search, Donate, Feedback, Help, Settings | Fixed buttons and the document name | A message, a state word, a reason |
-| Menus | `panes/menu_bar.rs`, `panes/menu_rows.rs`, `panes/table.rs` | File is the only menu (#7030). The other titles of the one command table group the commands for the search | Commands with their shortcuts | A command that is not in the command table |
-| Ribbon | `panes/ribbon_strip.rs`, `panes/row_plan.rs`, `panes/ribbon_row.rs`, `panes/ribbon_menus.rs` | One labelled row: Setup, the operation families of the active setup's machine, Run at the right; the machine type button is a preference | Command buttons and the menus of their groups | Status text or a reason |
-| Browser | `browser_pane.rs`, `browser_tree.rs`, `tree_state.rs`, `tree_badges.rs` | The tree of setups, models, fixtures, tools and operations | The name, the glyph and the state. On `main`: a status badge (`tree_badges.rs`) and ONE state word in the state column. With [#5995] (open): the kit error mark and a "Show <name> in Issues" action; the state word is the tooltip and the accessible value; `tree_badges.rs` goes away ([5952-kit-browser], deviation 1) | A reason text, also not on hover ([#6006], [#5995]) |
-| Properties (operation pages) | `op_page/` (band, header, groups, actions), `pages.rs`, `layout/form.rs`, `layout/status.rs` | The editor of the selected node | Fields; the status band with ONE state word and one line of facts; "See Issues" for Blocked and Post refused | A blocked, failed or refusal reason ([#6006], [#6146]) |
-| Setup pages | `setup_pages.rs`, `setup_*_page.rs`, `stock_page.rs`, `wcs_page.rs`, `machine_page.rs`, `fixtures_page.rs` | The controls that act on ONE setup ([#1104]) | That setup's fields | Controls of another setup; the setup list's controls |
+| App bar | `panes/app_bar.rs`, `panes/app_bar_view.rs`, `panes/app_bar_doc.rs` | The CamCraft mark, Home, the File, View and Library menus, Save, Undo, Redo, the document tabs, the command search, Donate, Feedback, Help, Settings | Fixed buttons and the document name | A message, a state word, a reason |
+| Menus | `panes/menu_bar.rs`, `panes/menu_rows.rs`, `panes/table.rs` | File, View and Library are the menus of the bar (#9758, #9761). The other titles of the one command table group the commands for the search | Commands with their shortcuts | A command that is not in the command table |
+| Ribbon | `panes/ribbon_strip.rs`, `panes/row_plan.rs`, `panes/ribbon_row.rs`, `panes/ribbon_menus.rs` | One labelled row: Setup, the operation families of the active setup's machine, Run at the right; the machine type button stands at its left, always | Command buttons and the menus of their groups | Status text or a reason |
+| Browser | `browser_pane.rs`, `browser_tree.rs`, `browser_setup_props.rs`, `browser_models.rs`, `tree_state.rs`, `tree_badges.rs` | A header with Expand all and Collapse all (no View drop-down, #9962), then the tree of setups, each with its Stock, Work zero, Tools and Fixtures rows and its operations, then the models and placed profiles | The name, the glyph and the state. On `main`: a status badge (`tree_badges.rs`) and ONE state word in the state column. With [#5995] (open): the kit error mark and a "Show <name> in Issues" action; the state word is the tooltip and the accessible value; `tree_badges.rs` goes away ([5952-kit-browser], deviation 1) | A reason text, also not on hover ([#6006], [#5995]) |
+| Properties (operation pages) | `op_page/` (band, header, groups, actions), `pages.rs`, `layout/form.rs`, `layout/status.rs` | The editor of the selected node | Fields; the status band with ONE state word and one line of facts; "See Issues" for Refused and Failed | A blocked, failed or refusal reason ([#6006], [#6146]). One exception, decided on 23 and 28 December 2026: the line under the feed for a tool without values for the material of the stock (`docs/ui/design.md`) |
+| Setup home | `setup_home.rs`, `setup_home/` (bodies, checklist, menu), `setup_groups.rs`; the bodies in `stock_page.rs`, `wcs_page.rs`, `tool_list_page.rs`, `fixtures_page.rs`, `setup_*_row.rs` | The page of a setup and the page for no selection: five fold groups (Machine, Stock, Work zero, Tools, Workholding) with the controls that act on ONE setup ([#1104]); each header has a mark and one line of facts (the checklist); the "Setup actions" menu | That setup's fields | Controls of another setup; the setup list's controls |
 | Viewport | `shell.rs` (view body), `view_pass.rs` | The 3D view | The model, the stock, the paths and the pick highlights | Text messages |
-| Viewport HUD | `viewport_hud.rs`, `viewport_bar.rs`, `viewport_toolbar.rs`, `viewport_hint.rs`, `compass_caption.rs` | The view compass, the bottom control bar, the toolbar, the one-line mouse hint | View controls; the hint line names controls or the live drag mode | A result, a warning or a reason |
+| Viewport HUD | `viewport_hud.rs`, `viewport_bar.rs`, `viewport_toolbar.rs`, `viewport_hint.rs`, `compass_caption.rs` | The view compass, the bottom control bar, the toolbar, the one-line mouse hint | View controls, and every switch of the view (paths, grid, axes, the machine with its envelope and operator side, display mode, projection) as a button or a row of the Display menu (the rule of `design.md`, "The bottom bar of the view"); the hint line names controls or the live drag mode | A result, a warning or a reason |
 | Playback card | `playback_card.rs` | The Simulate transport at the bottom of the view ([#5506]) | Play, the timeline (its hover names the operation with its time, start and end, #7889), the time, the speed, Stop; a readout line of the program Z at the tip, the work offset, the deepest cut Z of the operation and the one-word Fixture verdict ([#6372]); after the place, "Uncut stock shown (display only)" while a program of several setups is drawn on the raw block ([#8226]) | Any other check result or a reason text (they go to the Checks tab and the Issues card) |
-| Issues card | `issues_card.rs`, `issues_card/` (rows, jobs, checks) | The one home of every reason text | Issues tab: one row per open issue (level, cause, one fix button). Jobs tab: the post in work, running and waiting generations with Cancel. Checks tab: each check as passed, failed or did not run (the Fixture row also "partly checked" when it skipped a body) | A softened refusal: a refused post stays "failed" until the gate lifts it |
-| Issues pill | `workspace/issues_fold.rs` | The folded Issues card ([#5953]) | The counts ("1 failed · 1 stale · 1 note"); a click unfolds the card; on hover, a tooltip with the same explanation text that the Issues card shows ([#6176 decisions]) | Nothing hides it: the counts never leave the screen |
+| Issues card | `issues_card.rs`, `issues_card/` (rows, jobs, checks) | The one home of every reason text | Issues tab: one row per open issue (the cause first, then the state word, the count and the remedy; one fix button by the kind of cause). Jobs tab: the post in work, running and waiting generations with Cancel. Checks tab: each check as passed, failed or did not run (the Fixture row also "partly checked" when it skipped a body) | A softened refusal: a refused post stays "failed" until the gate lifts it |
+| Issues pill | `workspace/issues_fold.rs` | The folded Issues card ([#5953]) | The counts ("2 stop the post · 1 to review · 1 note"); a click unfolds the card; on hover, a tooltip with the same explanation text that the Issues card shows ([#6176 decisions]) | Nothing hides it: the counts never leave the screen |
 | Toasts | `view_notices` (arrives with [#6153]) | A short notice over the view ([#5955]) | One sentence that times out | A reason that has no row in the Issues card; a refusal toast that times out |
 | Progress | `gen_overlay.rs` today; the kit's `progress_action` with [#6153] | Long work: generation, file import | The job, the place in the batch, the time, a bar, Cancel | Work without Cancel |
 | Dialogs and confirms | `kit_prompt.rs`, `unsaved_prompt.rs`, `overwrite_prompt.rs`, `step_units_prompt.rs`, `dxf_units_dialog.rs`, `post_dialog*.rs`, `tool_library_dialog/`, `fixture_*_dialog.rs` | A form the user fills, or a decision only the user can make ([#5958]) | The kit `Window` or `Confirm` frame with CamCraft's body | A notice that needs no answer (use a toast) |
@@ -49,7 +51,7 @@ that row.
 
 | Kind of message | Where it goes | Source |
 |---|---|---|
-| The state of a node (Blocked, Failed, Post refused, Stale, Needs review, "box only" on a fixture) | The state on the Browser row (one word; with [#5995], the kit mark with the word as tooltip and accessible value); ONE state word on the page's status band; the pill counts | [#5502], [#6006], [#6176 decisions] |
+| The state of an operation, in the one vocabulary of `operation_state::Word::text` (Up to date, Needs regenerate, Never generated, Review, Incomplete, Refused, Failed, Suppressed; while it runs, Generating), or of another node ("box only" on a fixture) | The state on the Browser row (one word; with [#5995], the kit mark with the word as tooltip and accessible value); ONE state word on the page's status band; the pill counts | [#5502], [#6006], [#6176 decisions] |
 | The reason (why it is blocked, why it failed, why the post refused, why it is stale, why a fixture is box only) | ONLY the Issues card, and the Issues pill's hover tooltip. The page band says "See Issues" and opens the card at that operation | [#6006], [#6146], [#6176] |
 | A failure of work that the user started (a failed import) | A row in the Issues card, and also the kit's error notice with OK, because the user waits for the result | [#5955] owner feedback |
 | A short notice (saved, generated, a file written) | A toast that times out | [#5955] |
@@ -127,7 +129,7 @@ does not fix code.
    the row shows only "box only", and the reason goes to the Issues card
    ([#6176 decisions]). Fix in [#6185].
 3. **The Stale band names the stale reason.** `op_page/band.rs` writes the
-   reason in the sub line. Decided: the band shows only "Stale"; the reason
+   reason in the sub line. Decided: the band shows only the state word; the reason
    goes to the Issues card and to the Issues pill's hover tooltip
    ([#6176 decisions]). Fix in [#6185].
 4. **No toasts yet.** The status line still carries the one-line feedback
@@ -176,6 +178,8 @@ does not fix code.
       test (section 3).
 - [ ] The Settings window holds its draft until OK or Apply; Cancel writes nothing
       (section 3).
+- [ ] The look follows `docs/ui/design.md`. A change of look or layout has the OK
+      of a UI owner (`docs/process/merge.md`).
 - [ ] A state change is an undoable command (`crates/ui/AGENTS.md`).
 - [ ] The PR does not add a gap from section 4. If it closes one, it says so.
 

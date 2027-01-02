@@ -14,6 +14,7 @@
 use std::path::Path;
 
 use super::State;
+use crate::egui_app::tool_library_dialog::leave;
 
 #[path = "state_documents_shared.rs"]
 mod shared;
@@ -63,6 +64,7 @@ impl State {
     /// blank launch tab; otherwise keep the current document and show a new
     /// one beside it.
     pub(crate) fn new_document(&mut self) {
+        let dropped = self.dialog_dropped_note();
         self.post_jobs.stop();
         if self.reusable_blank() {
             // #6880: the blank installs through Open's one sequence (#6881).
@@ -73,7 +75,8 @@ impl State {
         }
         self.doc_version = self.doc_version.saturating_add(1);
         self.home_page = None;
-        *self.status = String::from("new document");
+        self.start_new_document();
+        self.add_dropped_note(dropped);
     }
 
     /// Install a fully loaded `World`. It replaces an untouched blank tab, or
@@ -150,6 +153,15 @@ impl State {
             return false;
         }
         if self.refuse_document_post() {
+            return false;
+        }
+        // The edits of the open page belong to this document.
+        if !self.flush_open_page("this document stays open") {
+            return false;
+        }
+        // So do those of the tool library: no tab keeps an edit that only its
+        // hidden window shows. A new tool that was typed waits in its tab.
+        if !leave::land_first(self, "the document stays open", false) {
             return false;
         }
         // A live MCP request was made against the document that is active now.
@@ -236,10 +248,11 @@ impl State {
     }
 
     /// #8880: a project that is opened from bytes has no path and a clean
-    /// history too, so a page is blank only when its document holds nothing.
+    /// history too, so a page is blank only when its document holds nothing,
+    /// or nothing but the first setup that the window gave it.
     pub(super) fn reusable_blank(&self) -> bool {
         self.project_path.is_none()
-            && camcraft_app::model::named_entities(&self.world).is_empty()
+            && (camcraft_app::model::named_entities(&self.world).is_empty() || self.setups_ui.started == Some(self.history.identity()))
             && self.history.is_empty()
             && self.import.rx.is_none()
             && self.import.queue.is_empty()
@@ -257,6 +270,15 @@ impl State {
             || self.ai_chat.is_running()
     }
 
+}
+
+impl State {
+    /// The name of a document in another tab whose tool library holds a new
+    /// tool that the user typed and did not add.
+    pub(super) fn document_with_a_new_tool(&self) -> Option<String> {
+        let slot = self.documents.slots.iter().flatten().find(|slot| leave::new_tool_typed(&slot.state))?;
+        Some(summary_of(slot.id, &slot.state, false).name)
+    }
 }
 
 fn summary_of(id: DocumentId, state: &State, active: bool) -> DocumentSummary {

@@ -28,18 +28,19 @@ const PITCH: f64 = 0.05;
 const MAX_DISCS: f64 = 4096.0;
 
 /// Is the stock over the straight feed from `a` to `e` at `z` at most one
-/// stepdown thick? True on the path's first level (with the stock carried
-/// over Top Z, as `contour_pass_floor::cut_above`). Below it, each point of
-/// the way lies on the centre line of an earlier cut at most one stepdown
-/// above `z`, within the lead room's slack, or its full tool disc is proved
-/// open down to there. A sufficient proof: a miss costs a shorter arc or
-/// the named plunge at the seam.
+/// stepdown thick? True on the path's first level, which is Top Z itself
+/// with stock carried over it (#9043), and where the raw stock itself is no
+/// thicker than that over `z`. Below it, each point of the way lies
+/// on the centre line of an earlier cut at most one stepdown above `z`,
+/// within the lead room's slack, or its full tool disc is proved open down
+/// to there. A sufficient proof: a miss costs a shorter arc or the named
+/// plunge at the seam.
 pub(super) fn way_cut(p: &ContourParams, moves: &[Move], a: Point2, e: Point2, z: f64) -> bool {
     let len = dist(a, e);
     if !(len.is_finite() && z.is_finite()) {
         return false;
     }
-    if p.entry_top() - z <= (p.entry_top() - p.top_z).max(0.0) + p.stepdown + EPS {
+    if z >= p.first_cut_z() - EPS || p.raw_stock_top() - z <= p.stepdown + EPS {
         return true;
     }
     let (above, r) = (z + p.stepdown, p.tool_diameter * 0.5);

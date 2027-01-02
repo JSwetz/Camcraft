@@ -1,9 +1,9 @@
 //! The plan-B operation page (#5502, the Contour pilot): one scrolling
 //! column between a fixed top and a fixed bottom. Fixed top: the header
 //! row with the more-menu, the status band (one state word, one sub line)
-//! and the notes that never fold. Scroll: the band's detail list, then six
-//! fold groups in program order, each with a one-line summary while
-//! folded. Fixed bottom: Generate, Apply, Close. Folding is view state; no
+//! and the notes that never fold. Scroll: the band's detail list, then the
+//! fold groups of the kind (`table`) in program order, each with a one-line summary while
+//! folded. Fixed bottom: Close, Apply, Generate. Folding is view state; no
 //! command rides it. Every edit still rides `state.pending` and the
 //! command methods.
 //!
@@ -20,17 +20,19 @@ use crate::start_exit_pick::{self, StartExitAct, act_id, armed_id};
 use crate::state::State;
 
 use super::super::colorvision::text_inks;
-use super::super::layout::{banner_details, banner_key, list_row, prop_grid};
-use super::super::op_tabs::{SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, SEC_LEADS, has_section};
+use super::super::layout::{banner_details, banner_key, list_row};
+use super::super::op_tabs::{SEC_GEO, SEC_HEIGHTS, has_section};
 use super::super::theme::Tokens;
-use super::actions::{Verbs, actions};
-use super::{BAND, BAR_RESERVE, band, groups, header, menu, needs_review_banner, status_text, summary};
+use super::actions::actions;
+use super::table::{self, GroupId, Rows};
+use super::{BAND, BAR_RESERVE, band, groups, menu, needs_review_banner, status_text};
 
 /// The text in the band's place when the operation is gone.
 pub(crate) const GONE: &str = "The operation is gone";
 
 /// Draw the plan-B page of operation `target`.
 pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, live: Option<&Operation>, live_setup: Option<&str>, pal: &Tokens) {
+    super::super::holes_page::says::settle_tap_feeds(state);
     let kind = state.op_ui.params.kind();
     let exists = live.is_some();
     // `op_tab` is "the section revealed last": a new value opens its group.
@@ -99,7 +101,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     // Let the group scroll shrink as the status and notes wrap, so the
     // measured action bar keeps its space even at the minimum window size.
     let max_h = (ui.available_height() - super::super::layout::band_reserve(ui, BAND, BAR_RESERVE)).max(0.0);
-    let out = ScrollArea::vertical().id_salt("op_page_scroll").max_height(max_h).min_scrolled_height(0.0).auto_shrink([false, false]).show(ui, |ui| {
+    let out = ScrollArea::vertical().id_salt(("op_page_scroll", target)).max_height(max_h).min_scrolled_height(0.0).auto_shrink([false, false]).show(ui, |ui| {
         super::super::layout::keep_scroll_gutter(ui, 120.0);
         if details_open {
             let focus: Vec<Option<[f64; 3]>> = entity
@@ -116,22 +118,31 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             d.insert_temp(armed_id(), state.op_ui.start_exit_pick);
             d.insert_temp(act_id(), None::<StartExitAct>);
         });
-        for (sec, title) in groups::GROUPS {
-            if !has_section(kind, sec) {
-                continue;
-            }
+        let marked = super::super::layout::field_mark::section(ui.ctx());
+        let edited = state.page_edits();
+        let mut spans: Vec<(usize, std::ops::Range<f32>)> = Vec::new();
+        for group in table::page_of(kind).into_iter().flat_map(table::Page::in_order) {
+            let (sec, title) = (group.id.section(), group.id.title());
             let open = state.op_groups.is_open(kind, sec);
-            let warn = match sec {
-                SEC_FEEDS => feeds_warn(os.as_ref()),
-                SEC_HEIGHTS => unresolved.clone(),
+            let warn = match group.id {
+                GroupId::Tool => feeds_warn(os.as_ref()),
+                GroupId::Heights => unresolved.clone(),
                 _ => None,
             };
-            let text = summary::summary(state, sec);
-            let r = groups::header(ui, pal, inks.warn, title, &text, warn.as_deref(), open);
+            // An edit that a folded group hides is still what Apply lands.
+            let edits = if open { 0 } else { edited.iter().filter(|m| m.section == Some(sec)).count() };
+            let mut text = (group.summary)(state);
+            if edits > 0 {
+                text = format!("{edits} not applied \u{b7} {text}");
+            }
+            let r = groups::header(ui, pal, inks.warn, title, &text, &groups::Marks { warn: warn.as_deref(), field: marked == Some(sec), check: None }, open);
+            ui.ctx().accesskit_node_builder(r.id, |b| b.set_label(group.id.name()));
             if scroll_to == Some(sec) {
                 // Only as far as it takes to show it: a header already in
                 // view does not move (the group above it stays reachable).
                 r.scroll_to_me(None);
+            } else if state.op_groups.take_reveal(kind, sec) {
+                r.scroll_to_me(Some(egui::Align::Min));
             }
             let open = if r.clicked() {
                 state.op_groups.set_open(kind, sec, !open);
@@ -145,10 +156,12 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             };
             if open {
                 let _span = crate::frame_cost::span("ui/properties.op.group");
-                section_body(ui, state, sec, target, live, live_setup, pal);
+                super::super::layout::card(ui, |ui| (group.rows)(ui, state, &Rows { target, live, setup: live_setup, pal }));
                 ui.add_space(4.0);
+                spans.push((sec, r.rect.top()..ui.cursor().top()));
             }
         }
+        super::page_fit::fold_to_fit(ui, state, kind, &spans);
         // #4674: the Pick buttons sit in the groups above, so the act is
         // read after them.
         if let Some(act) = ui.ctx().data(|d| d.get_temp::<Option<StartExitAct>>(act_id())).flatten() {
@@ -167,58 +180,13 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     // F. The action band.
     ui.set_max_width((out.inner_rect.width() - 12.0).max(120.0));
     let top = ui.cursor().min.y;
-    crate::frame_cost::time("ui/properties.op.actions", || actions(ui, state, target, live, exists, Verbs::PlanB));
+    crate::frame_cost::time("ui/properties.op.actions", || actions(ui, state, target, live));
     super::super::layout::note_band(ui, BAND, ui.min_rect().bottom() - top + ui.spacing().item_spacing.y);
-}
-
-/// The rows of one open group.
-fn section_body(
-    ui: &mut Ui,
-    state: &mut State,
-    sec: usize,
-    target: &str,
-    live: Option<&Operation>,
-    live_setup: Option<&str>,
-    pal: &Tokens,
-) {
-    let exists = live.is_some();
-    match sec {
-        SEC_FEEDS => {
-            prop_grid(ui, "op_header_tool", |ui| header::tool_rows(ui, state, target, live, exists));
-            super::super::params_page::params_fields(ui, state, sec);
-            // M13.2: material, edge, flutes and the suggestion.
-            super::super::feeds_page::cutting_group(ui, state, target);
-        }
-        SEC_GEO => {
-            prop_grid(ui, "op_header_link", |ui| header::link_rows(ui, state, target, live, exists));
-            super::super::engrave_text::text_group(ui, state, target, live);
-            crate::frame_cost::time("ui/properties.op.picks", || super::super::geo_page::pick_block(ui, state, target, live_setup, pal));
-            if let Some(note) = live.and_then(|op| crate::height_memo::pocket_fit::advice(&state.world, target, op)) {
-                super::super::layout::consequence_wide(ui, &note);
-            }
-            super::super::params_page::params_fields(ui, state, sec);
-            // The Boundary group (M11.5): how far the area reaches.
-            crate::frame_cost::time("ui/properties.op.boundary", || super::super::boundary::boundary_group(ui, state));
-        }
-        SEC_LEADS => {
-            super::super::params_page::params_fields(ui, state, sec);
-            let kind = state.op_ui.params.kind();
-            let u = state.units();
-            super::super::sinker_pick_rows::sinker_pick_groups(ui, u, &mut state.op_ui.params);
-            super::super::start_exit_rows::hole_order_groups(ui, u, &mut state.op_ui.params);
-            super::super::start_exit_rows::closed_loop_groups(ui, u, &mut state.op_ui.params);
-            super::super::offset_pick_rows::offset_groups(ui, u, &mut state.op_ui.params);
-            super::super::offset_pick_rows::circular_groups(ui, u, &mut state.op_ui.params);
-            super::super::start_exit_rows::not_taken_groups(ui, kind);
-            super::super::turning_start_exit_rows::meridian_groups(ui, u, &mut state.op_ui.params);
-        }
-        _ => super::super::params_page::params_fields(ui, state, sec),
-    }
 }
 
 /// The warn hover of the Feeds group header (#6006): a blocked operation
 /// names the state; the reason is in the Issues card, once. Skips a
 /// machine misfit (#5489): that is not a tool problem.
 pub(crate) fn feeds_warn(os: Option<&OperationState>) -> Option<String> {
-    os.filter(|o| o.word == Word::Blocked && !o.misfit).map(|_| "Blocked - see Issues".to_owned())
+    os.filter(|o| o.word == Word::Blocked && !o.misfit).map(|_| format!("{} - see Issues", Word::Blocked.text()))
 }

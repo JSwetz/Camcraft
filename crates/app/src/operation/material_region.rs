@@ -9,10 +9,10 @@
 use super::*;
 
 /// The cutting region of an operation as the world stands now - the same
-/// construction `generate` runs, without the path (and without the tool,
-/// which the region never consults). This is the viewport's "what gets
-/// cut" outline. None when there is nothing honest to draw: a vanished
-/// source or an unsliceable level shows nothing, never a stale loop
+/// construction `generate` runs, without the path. Only the check
+/// of a V-Carve with a pick on the stock reads the tool: the angle and the
+/// width of its cone (#9229). This is the viewport's "what gets cut" outline.
+/// None when there is nothing honest to draw: a vanished source or an unsliceable level shows nothing, never a stale loop
 /// (Prime Directive: a wrong preview is as bad as a wrong toolpath).
 #[must_use]
 pub fn region_of(world: &World, op: &Operation) -> Option<Region> {
@@ -117,6 +117,13 @@ fn region_turn_core(
         let (r, turn) = controlled(region)?;
         return Some((r, turn, None));
     }
+    if super::laser_sketch::is_sketch_laser(world, &op.src, &op.params) {
+        if frame.is_some() {
+            return None;
+        }
+        let (r, turn) = controlled(super::laser_sketch::region(world, &op.src))?;
+        return Some((r, turn, None));
+    }
     if super::area_sketch::is_sketch_area(world, &op.src, &op.params) {
         if frame.is_some() {
             return None;
@@ -155,7 +162,7 @@ fn region_turn_core(
                 | OpParams::RotaryGuided { .. }
         )
     {
-        return controlled(selection_region(world, op.setup.as_deref(), items, &op.params, &op.area).ok()).map(|(r, t)| (r, t, None));
+        return controlled(selection_region(world, op.setup.as_deref(), items, &op.params, &op.area, &op.tool).ok()).map(|(r, t)| (r, t, None));
     }
     // A whole part under the pocket family draws the stock around it.
     // A stock Pocket with a floor allowance also shows the islands its
@@ -244,6 +251,9 @@ pub fn chains_of(world: &World, op: &Operation) -> Vec<Vec<Point2>> {
         return super::plasma_sketch::resolve_plan(world, &op.src, &op.params)
             .map(|p| p.open_chains())
             .unwrap_or_default();
+    }
+    if super::laser_sketch::is_sketch_laser(world, &op.src, &op.params) {
+        return super::laser_sketch::resolve(world, &op.src).map(|(_, runs, _)| runs).unwrap_or_default();
     }
     let SrcRef::Selection(items) = &op.src else {
         return Vec::new();

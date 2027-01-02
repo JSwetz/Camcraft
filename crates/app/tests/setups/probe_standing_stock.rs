@@ -244,6 +244,8 @@ fn a_new_block_of_the_same_size_has_no_cut_of_the_block_before_it() {
 
 /// Setup2 is turned and takes what Setup1 leaves. Setup3 holds the part as
 /// Setup2 does and has a block of its own: a clip, whatever Setup1 is to it.
+/// When the user picks that block, another part lies there (#9854): the post is
+/// held where its height is not the one that the simulation has.
 #[test]
 fn the_stock_enters_each_setup_from_the_one_directly_before_it() {
     let mut bad = Vec::new();
@@ -258,7 +260,9 @@ fn the_stock_enters_each_setup_from_the_one_directly_before_it() {
         h.execute(&world, SetSetupWorkOffset::new(&world, "Setup4", Some(3)).expect("G57"));
         h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup4"), true).expect("the probe"));
         let (probe, sim) = (expects(&world, &mut h), top(&world, "Setup4"));
-        if probe != Ok(real) || (sim - real).abs() > 1e-6 {
+        let other = picked && block > real;
+        let right = if other { probe.as_ref().is_err_and(|why| why.contains("the own stock of 'Setup3' was picked, and the top of that part is at Z 19.8 mm")) } else { probe == Ok(real) };
+        if !right || (sim - real).abs() > 1e-6 {
             bad.push(format!("block of {block}, picked={picked}: probe {probe:?}, simulation {sim}, real {real}"));
         }
     }

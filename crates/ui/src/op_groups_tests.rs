@@ -5,10 +5,14 @@ use camcraft_app::operation::OpType;
 use super::{OpGroups, plan_b};
 
 #[test]
-fn only_the_contour_draws_the_plan_b_page() {
-    assert!(plan_b(OpType::Contour));
-    for kind in [OpType::Pocket, OpType::Face, OpType::Drill, OpType::Adaptive2D] {
-        assert!(!plan_b(kind), "{kind:?}");
+fn the_kinds_of_the_page_table_draw_the_plan_b_page() {
+    // Flow slices 11 to 18: the Contour pilot, then the milling kinds.
+    for kind in crate::egui_app::op_page::table::PAGES.iter().map(|p| p.kind) {
+        assert!(plan_b(kind), "{kind:?}");
+    }
+    assert!(plan_b(OpType::Contour) && plan_b(OpType::Face));
+    for kind in [OpType::MultiAxisRough, OpType::Swarf, OpType::PlasmaProfile] {
+        assert!(!plan_b(kind), "{kind:?} keeps its tab page");
     }
 }
 
@@ -19,7 +23,7 @@ fn geometry_of_the_contour_is_open_on_first_show() {
     for sec in 1..7 {
         assert!(!g.is_open(OpType::Contour, sec), "section {sec}");
     }
-    assert!(!g.is_open(OpType::Pocket, 0), "the mask is per kind");
+    assert!(!g.is_open(OpType::MultiAxisRough, 0), "the mask is per kind");
 }
 
 #[test]

@@ -18,6 +18,8 @@ use std::time::Duration;
 mod regenerate_all;
 #[path = "background_deleted.rs"]
 mod background_deleted;
+#[path = "background_wait.rs"]
+mod background_wait;
 #[path = "background_target.rs"]
 mod background_target;
 // #6374 S4: the thread note on the rows of a background generate.

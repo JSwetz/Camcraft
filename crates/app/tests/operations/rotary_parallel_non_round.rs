@@ -7,7 +7,7 @@
 //!
 //! - no cutting ball centre stands inside the part: the model point
 //!   nearest each of nine points along every feed move's centre segment
-//!   (`rotary_contact::nearest_point`) is at least the ball radius
+//!   (`rotary_contact::Facets::nearest`) is at least the ball radius
 //!   away, less a micron;
 //! - the finish is whole at the samples: on the side wall (clear of the
 //!   end faces by a ball radius), every facet centroid has a swept ball
@@ -41,7 +41,7 @@ use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 
-use super::rotary_contact::nearest_point;
+use super::rotary_contact::Facets;
 
 // The stock to leave (#7409) and "Do not touch" (#7407) on the wrap passes.
 #[path = "rotary_parallel_non_round_avoid.rs"] mod avoid;
@@ -223,7 +223,7 @@ pub(super) const OFF_CENTRE: &str = "check the work offset";
 /// read at nine points along it (a chord may dip between its ends), none
 /// inside the part by more than a micron.
 pub(super) fn feed_cuts(name: &str, mesh: &[Triangle], path: &Toolpath) -> Vec<(Point3, Point3)> {
-    let solid = Mesh::from_facets(mesh.to_vec());
+    let solid = Facets::of(&Mesh::from_facets(mesh.to_vec()));
     let mut cuts: Vec<(Point3, Point3)> = Vec::new();
     let mut prev: Option<Point3> = None;
     for m in &path.moves {
@@ -233,7 +233,7 @@ pub(super) fn feed_cuts(name: &str, mesh: &[Triangle], path: &Toolpath) -> Vec<(
             for k in 0..=8 {
                 let t = f64::from(k) / 8.0;
                 let q = Point3::new(p.x + (c.x - p.x) * t, p.y + (c.y - p.y) * t, p.z + (c.z - p.z) * t);
-                let d = dist(q, nearest_point(&solid, q));
+                let d = dist(q, solid.nearest(q));
                 assert!(d >= R - 1e-6, "{name}: a swept ball centre {d:.6} mm off the part, inside its radius, at {q:?}");
             }
             cuts.push((p, c));

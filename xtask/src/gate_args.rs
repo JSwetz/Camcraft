@@ -15,6 +15,8 @@ pub struct GateArgs {
     pub binary: Option<String>,
     pub exact: bool,
     pub heavy: bool,
+    /// `gate quick --wide` (#3557): the plan without the limit for wide matches, before each merge.
+    pub wide: bool,
     pub dry: bool,
     /// `gate release --no-snapshots` (#1413): the release plan without the two ui pixel-snapshot lanes.
     pub no_snapshots: bool,
@@ -46,6 +48,7 @@ pub fn parse_gate(args: &[String]) -> Result<GateArgs, String> {
             "--binary" => g.binary = Some(value(a, &mut it)?),
             "--exact" => g.exact = true,
             "--heavy" => g.heavy = true,
+            "--wide" => g.wide = true,
             "--dry-run" | "--plan" => g.dry = true,
             "--no-snapshots" => g.no_snapshots = true,
             "--only" => g.only.push(value(a, &mut it)?),
@@ -69,6 +72,9 @@ pub fn parse_gate(args: &[String]) -> Result<GateArgs, String> {
     }
     if g.no_snapshots && g.tier != "release" {
         return Err(format!("--no-snapshots applies to the release tier only, not '{}'", g.tier));
+    }
+    if g.wide && g.tier != "quick" {
+        return Err(format!("--wide applies to the quick tier only, not '{}'", g.tier));
     }
     if g.lane.is_some() && !matches!(g.tier.as_str(), "batch" | "release") {
         return Err(format!(

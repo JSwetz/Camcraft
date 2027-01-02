@@ -37,14 +37,13 @@ use camcraft_app::tool_body::LATHE_HELD;
 #[cfg(test)]
 pub(crate) use crate::state::candidates;
 use crate::egui_app::fields::numeric::{Field, add};
-use crate::egui_app::kit_table::{Face, button_width, cell_width};
-use crate::egui_app::layout::{kit_button, kit_menu, kit_primary};
+use crate::egui_app::kit_table::{Face, button_width, cell_width, revealed};
+use crate::egui_app::layout::{kit_button, kit_menu};
 use crate::state::{ComponentAction, StackDraft, StackValues, State, SwapOffer};
 
 pub(crate) const HEADING: &str = "Component stack";
 pub(crate) const ADD: &str = "Add component";
 pub(crate) const REMOVE: &str = "Remove last component";
-pub(crate) const APPLY: &str = "Apply stack";
 pub(crate) const DETACH: &str = "Detach to standalone tool";
 /// The state word of a stack that the resolver refuses (#6300); the reasons are its hover text.
 pub(crate) const DOES_NOT_RESOLVE: &str = "Stack does not resolve";
@@ -69,6 +68,7 @@ pub(crate) fn swap_label(name: &str) -> String {
 }
 const HEADS: [&str; 6] = ["#", "Component", "Port", "Turn (°)", "Stick-out (mm)", "Library"];
 
+/// Draw the stack.
 pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     ui.add_space(6.0);
     ui.separator();
@@ -129,13 +129,6 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     }
     let mut ask = swap.map(|links| ComponentAction::SetStack { tool: name.clone(), links: Some(links) });
     ui.horizontal_wrapped(|ui| {
-        let changed = Some(&draft.links) != stored.as_ref() && !draft.links.is_empty();
-        if kit_primary(ui, changed, APPLY)
-            .on_hover_text("build the tool from this stack: its record and holder body follow (one undo step)")
-            .clicked()
-        {
-            ask = Some(ComponentAction::SetStack { tool: name.clone(), links: Some(draft.links.clone()) });
-        }
         if kit_button(ui, stored.is_some(), false, DETACH)
             .on_hover_text("drop the stack; the tool keeps its record and body as they are (one undo step)")
             .clicked()
@@ -218,7 +211,8 @@ fn table_rows(ui: &mut Ui, links: &mut [AssemblyLink], c: &RowCtx<'_>, edit: &mu
         for (i, link) in links.iter_mut().enumerate() {
             let row = c.derived.rows.iter().find(|(r, _, _)| r.component.id() == link.component);
             let key = format!("{i}:{}", link.component);
-            table.row(ui, &key, false, |cells| {
+            let mut reveal = false;
+            let shown = table.row(ui, &key, false, |cells| {
                 cells.cell(|ui| cell(ui, &i.saturating_add(1).to_string()));
                 let component = cells.cell(|ui| {
                     cell(ui, &row.map_or_else(|| format!("{} (not in the document)", link.component), |(r, _, _)| r.component.name().to_owned()))
@@ -248,15 +242,22 @@ fn table_rows(ui: &mut Ui, links: &mut [AssemblyLink], c: &RowCtx<'_>, edit: &mu
                 cells.cell(|ui| cell(ui, row.map_or("-", |(_, s, _)| super::components::status_text(s))));
                 cells.cell(|ui| {
                     let Some((r, _, users)) = row else { return };
-                    if named_button(ui, EDIT_SHOWN, &format!("Edit {}", r.component.name()))
+                    let edit_button = |ui: &mut Ui| named_button(ui, EDIT_SHOWN, &format!("Edit {}", r.component.name()));
+                    let shown = revealed(ui, &mut reveal, edit_button);
+                    if shown
                         .on_hover_text(format!("edit this shared component: {} tool(s) use it", users.len()))
                         .clicked()
                     {
                         *edit = Some(link.component.clone());
                     }
-                    swap_menu(ui, r.component.name(), c.applied, c.swaps.get(i).map_or(&[][..], Vec::as_slice), swap);
+                    swap_menu(ui, r.component.name(), c.applied, c.swaps.get(i).map_or(&[][..], Vec::as_slice), swap, &mut reveal);
                 });
             });
+            // The table's own scroll takes a button's scroll request: the row
+            // asks the editor's scroll for itself.
+            if reveal || shown.gained_focus() {
+                table.reveal_row(shown.rect);
+            }
         }
     });
 }
@@ -264,11 +265,11 @@ fn table_rows(ui: &mut Ui, links: &mut [AssemblyLink], c: &RowCtx<'_>, edit: &mu
 /// Row `name`'s swap menu on SolidCraft's kit menu (#5959): the
 /// replacements with which the stack still resolves; a pick sets `swap` to
 /// the whole new stack.
-fn swap_menu(ui: &mut Ui, name: &str, applied: bool, offers: &[SwapOffer], swap: &mut Option<Vec<AssemblyLink>>) {
+fn swap_menu(ui: &mut Ui, name: &str, applied: bool, offers: &[SwapOffer], swap: &mut Option<Vec<AssemblyLink>>, reveal: &mut bool) {
     let enabled = applied && !offers.is_empty();
     let r = ui
         .add_enabled_ui(enabled, |ui| {
-            named_button(ui, SWAP_SHOWN, &swap_label(name))
+            revealed(ui, reveal, |ui| named_button(ui, SWAP_SHOWN, &swap_label(name)))
                 .on_hover_text("put a part that fits in this place; the stack is built again (one undo step)")
                 .on_disabled_hover_text(if applied { "no other part in the document fits here" } else { "apply or undo the stack edits first" })
         })

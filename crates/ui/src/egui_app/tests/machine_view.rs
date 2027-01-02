@@ -80,17 +80,17 @@ fn near(a: [f64; 3], b: [f64; 3], why: &str) {
 }
 
 fn click_box(harness: &mut Harness<'static, ShellUi>) {
-    if harness.query_by_label(LABEL).is_none() {
+    if super::try_view_row(harness, LABEL).is_none() {
         open_view_menu(harness);
     }
-    harness.get_by_label(LABEL).click();
+    super::view_row(harness, LABEL).click();
     harness.run();
 }
 
 /// The box as the Browser shows it: disabled, with `reason` in its tooltip.
 fn assert_disabled(h: &mut Harness<'static, ShellUi>, reason: &str) -> String {
     open_view_menu(h);
-    assert!(h.get_by_label(LABEL).accesskit_node().is_disabled(), "the box is disabled ({reason})");
+    assert!(super::view_row(h, LABEL).accesskit_node().is_disabled(), "the box is disabled ({reason})");
     let st = &mut h.state_mut().state;
     let (enabled, tip) = machine_view::switch(st);
     assert!(!enabled);
@@ -117,7 +117,7 @@ fn a_shipped_three_axis_mill_draws_its_bodies_on_the_floor_and_toggling_is_view_
     let before = machine::of(&h.state().state.world);
     let undo_before = h.state().state.history.can_undo();
     open_view_menu(&mut h);
-    assert!(!h.get_by_label(LABEL).accesskit_node().is_disabled());
+    assert!(!super::view_row(&h, LABEL).accesskit_node().is_disabled());
     assert_eq!(machine_view::switch(&h.state().state), (true, TIP.to_owned()));
     for words in ["generated model", "sizes are loose", "not judged"] {
         assert!(TIP.contains(words), "the tooltip says {words:?}");

@@ -122,9 +122,9 @@ pub(crate) fn tooltip(kind: Nav, state: &State) -> String {
         }
         Nav::Paths => {
             if state.show_all_paths {
-                "Toolpaths: on\nShow or hide all cached toolpaths.".to_owned()
+                "All toolpaths: on\nShow or hide the path of every operation.".to_owned()
             } else {
-                "Toolpaths: off\nShow or hide all cached toolpaths.".to_owned()
+                "All toolpaths: off\nShow or hide the path of every operation.".to_owned()
             }
         }
         Nav::Axes => {

@@ -12,6 +12,7 @@
 //! visible and current), specced from the panes' contract.
 
 use camcraft_app::operation::{AreaControls, OpParams};
+use camcraft_app::world::World;
 
 use crate::state::{ErrorScope, State, UiTarget};
 
@@ -149,6 +150,18 @@ pub fn apply_refusal(live: Option<&OpParams>, draft: &OpParams) -> Option<String
     } else {
         format!("check {} - the value is not usable for a {kind} operation.", fields.join(", "))
     })
+}
+
+/// A Face whose first level lies below its cut, in the numbers of the page:
+/// the document's own sentence has the planes of the part, which the page
+/// does not show.
+pub(crate) fn face_order(world: &World, setup: Option<&str>, page: &crate::state::OpUi) -> Option<String> {
+    use crate::egui_app::heights_row::note_z;
+    let OpParams::Face { .. } = &page.params else { return None };
+    let at = camcraft_app::operation::resolve_params(world, setup, Some(&page.src()), &page.params).ok()?;
+    let (top, cut) = at.face_top.zip(at.bottom).filter(|(top, cut)| top < cut)?;
+    let z = |z: f64| note_z(world, setup, page.params.tilt(), z).ok();
+    Some(format!("Top Z (first cut level) at {} is below Cut Z at {}. Raise Top Z or lower Cut Z.", z(top)?, z(cut)?))
 }
 
 /// The state word on the operation page and the Apply hover when the door

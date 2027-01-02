@@ -7,7 +7,7 @@ use crate::geometry::Triangle;
 use crate::model;
 use crate::stock_sim::Columns;
 use crate::tools::ToolGeom;
-use crate::verify::{self, Mode, Traverse, Warning};
+use crate::verify::{self, Cutter, Mode, Traverse, Warning};
 
 use super::drill_prior::PriorCell;
 use super::kinds::Section;
@@ -44,15 +44,18 @@ fn convicted(path: &Toolpath, clearance: f64, warns: &[Warning]) -> Vec<(usize, 
 /// What a convicted traverse at the clearance plane is re-read against.
 pub(super) struct Reread<'a> {
     /// The stock the column law judged (`material_source::judged_stock`),
-    /// in the path's frame; `None` when the op's own material is all the
-    /// material there is (a stock-sourced op, a document with no stock).
-    pub stock: Option<&'a [Triangle]>,
+    /// in the path's frame (`stock_top_law::clearance_solids`); empty when the
+    /// op's own material is all the material there is (a document with no
+    /// stock, a stock-sourced op but for the true round of its stock, #9335).
+    pub stock: &'a [&'a [Triangle]],
     /// The op's own material, in the path's frame.
     pub part: &'a [Triangle],
     /// Whether the stock's mesh fidelity is known (#1056): an unknown
     /// chord is never proof of air.
     pub fidelity_known: bool,
     pub tool: &'a ToolGeom,
+    /// The op's real tool stack, its neck and holder body included (#8959).
+    pub cutter: Cutter,
     pub clearance: f64,
     /// The op's model excess (#864/#904).
     pub excess: f64,
@@ -84,7 +87,7 @@ pub(super) fn acquit(path: &Toolpath, mode: Mode, cx: &Reread<'_>, prior: Option
         return;
     }
     if cx.fidelity_known && !convicted(path, cx.clearance, warns).is_empty() {
-        let solids: Vec<&[Triangle]> = cx.stock.into_iter().chain([cx.part]).collect();
+        let solids: Vec<&[Triangle]> = cx.stock.iter().copied().chain([cx.part]).collect();
         verify::acquit_traverses_by_solids(path, mode, &solids, cx.tool, (cx.clearance, Z_TOL, cx.excess), warns);
     }
     if convicted(path, cx.clearance, warns).is_empty() && !under(warns) {
@@ -93,7 +96,9 @@ pub(super) fn acquit(path: &Toolpath, mode: Mode, cx: &Reread<'_>, prior: Option
     // #6224: the sure grid - a centre-sampled grid hides a ridge or a
     // corner narrower than its cell, so it is no proof of air.
     let Some(dex) = prior.and_then(PriorCell::sure) else { return };
-    let tr = Traverse { part: cx.part, tool_r: cx.tool.radius, clearance_z: cx.clearance, z_tol: Z_TOL, excess: cx.excess, under_plane: cx.under_plane };
+    // #8959: the shank and the holder over a cutter that is in air.
+    let bands = verify::wide_bands(cx.tool, Some(cx.cutter), cx.excess);
+    let tr = Traverse { part: cx.part, tool_r: cx.tool.radius, clearance_z: cx.clearance, z_tol: Z_TOL, excess: cx.excess, under_plane: cx.under_plane, bands: &bands };
     verify::acquit_traverses_by_prior(path, mode, &Columns::of_grid(dex), &tr, warns);
 }
 

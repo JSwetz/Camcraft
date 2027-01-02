@@ -5,6 +5,9 @@ use super::*;
 use crate::cl::{MoveKind, PathBuilder};
 use crate::geometry::Point3;
 
+#[path = "level_stock_along_tests.rs"]
+mod along;
+
 fn bounds(r: &Region) -> (Point2, Point2) {
     r.bounds().expect("bounds")
 }
@@ -53,19 +56,19 @@ fn feed_to(x: f64) -> Toolpath {
 /// A replan with the lowered top can reach further
 /// than the first plan (a wall-arc entry from a lower first level has a
 /// longer chord: 7.60 to 8.93 mm in a measured case). The replan is
-/// kept only inside the first plan's box, or when a read over both boxes
-/// gives the same top; else the arm keeps its first plan and raw top.
+/// kept only when its own sweep meets no stock over the laid top;
+/// else the arm keeps its first plan and raw top.
 #[test]
 fn a_replan_past_the_first_box_is_kept_only_when_a_read_over_both_agrees() {
     let (stock, mut prior) = fixture(true);
     let ls = LevelStock {
         upright: true, boxed: true, declared: Some(&stock), part: &stock, analytic: true,
-        top: Some(36.5), tool_r: 3.0, doubt: None,
+        top: Some(36.5), tool_r: 3.0, doubt: None, along: true,
     };
     let first = feed_to(10.0); // box X-3..13: all cut to Z36.5
     let run = |prior: &mut PriorCell, to: f64, notes: &mut Vec<String>| {
         ls.reread(prior, notes, Some(47.0), &first, |st, _| {
-            assert_eq!(st, Some(36.5), "the replan takes the laid top");
+            assert_eq!(st.stock_top, Some(36.5), "the replan takes the laid top");
             Ok::<_, ()>(feed_to(to))
         }, |p| p)
         .expect("plans")
@@ -76,7 +79,7 @@ fn a_replan_past_the_first_box_is_kept_only_when_a_read_over_both_agrees() {
     assert!(notes.is_empty(), "{notes:?}");
     assert_eq!(run(&mut prior, 18.0, &mut notes), None, "past the box onto the uncut strip: the first plan stands");
     assert_eq!(notes.len(), 1, "{notes:?}");
-    assert_eq!(notes[0], "Stock at start: the second plan leaves the first read box and reaches standing stock - the levels start from the raw stock top Z47.000");
+    assert_eq!(notes[0], "Stock at start: the second plan leaves the first plan's path and reaches standing stock - the levels start from the raw stock top Z47.000");
     let (stock, mut prior) = fixture(false);
     let ls2 = LevelStock { declared: Some(&stock), part: &stock, ..ls };
     let mut notes = Vec::new();
@@ -102,7 +105,7 @@ fn an_unbounded_arc_is_named_in_both_plans() {
     let (stock, mut prior) = fixture(false);
     let ls = LevelStock {
         upright: true, boxed: true, declared: Some(&stock), part: &stock, analytic: true,
-        top: Some(36.5), tool_r: 3.0, doubt: None,
+        top: Some(36.5), tool_r: 3.0, doubt: None, along: true,
     };
     let plain = feed_to(10.0);
     let mut broken = plain.clone();
@@ -120,13 +123,13 @@ fn a_clear_band_cannot_drop_the_level_when_either_sweep_reaches_stock() {
     let (stock, mut prior) = fixture(true);
     let ls = LevelStock {
         upright: true, boxed: true, declared: Some(&stock), part: &stock, analytic: true,
-        top: Some(36.5), tool_r: 3.0, doubt: None,
+        top: Some(36.5), tool_r: 3.0, doubt: None, along: true,
     };
     let band = rect((Point2::new(-4.0, -4.0), Point2::new(13.0, 4.0))).expect("band");
     assert_eq!(ls.remaining(&band, &mut prior), Some(36.5));
     for (first, again) in [(18.0, 10.0), (10.0, 18.0)] {
         let mut notes = Vec::new();
-        let kept = ls.reread_rings(&mut prior, &mut notes, Some(47.0), &feed_to(first), Some(&band), |_, _| {
+        let kept = ls.reread_rings(&mut prior, &mut notes, Some(47.0), &feed_to(first), Some(&band), false, |_, _| {
             Ok::<_, ()>(feed_to(again))
         }).expect("plans");
         assert!(kept.is_none(), "X{first} to X{again}: the raw plan must stand");
@@ -138,7 +141,7 @@ fn a_clear_band_cannot_drop_the_level_when_only_a_rapid_link_reaches_stock() {
     let (stock, mut prior) = fixture(true);
     let ls = LevelStock {
         upright: true, boxed: true, declared: Some(&stock), part: &stock, analytic: true,
-        top: Some(36.5), tool_r: 3.0, doubt: None,
+        top: Some(36.5), tool_r: 3.0, doubt: None, along: true,
     };
     let band = rect((Point2::new(-4.0, -4.0), Point2::new(14.0, 4.0))).expect("band");
     let mut b = PathBuilder::new(Point3::new(0.0, 0.0, 36.5));
@@ -149,7 +152,7 @@ fn a_clear_band_cannot_drop_the_level_when_only_a_rapid_link_reaches_stock() {
     assert_eq!(ls.remaining(&band, &mut prior), Some(36.5));
     let far_feed = rect((Point2::new(27.0, -3.0), Point2::new(43.0, 3.0))).expect("far feed box");
     assert_eq!(ls.remaining(&far_feed, &mut prior), Some(36.5));
-    let kept = ls.reread_rings(&mut prior, &mut Vec::new(), Some(47.0), &path, Some(&band), |_, _| {
+    let kept = ls.reread_rings(&mut prior, &mut Vec::new(), Some(47.0), &path, Some(&band), false, |_, _| {
         Ok::<_, ()>(path.clone())
     }).expect("plans");
     assert!(kept.is_none(), "the rapid crosses the standing strip, so the raw top must stand");
@@ -164,7 +167,7 @@ fn a_clear_band_cannot_drop_the_level_when_an_arc_reaches_past_its_chord() {
     let mut prior = PriorCell::of_grids(Some(grid), None);
     let ls = LevelStock {
         upright: true, boxed: true, declared: Some(&stock), part: &stock, analytic: true,
-        top: Some(36.5), tool_r: 0.1, doubt: None,
+        top: Some(36.5), tool_r: 0.1, doubt: None, along: true,
     };
     let chord_y = 0.99_f64.sqrt();
     let mut b = PathBuilder::new(Point3::new(0.1, chord_y, 36.5));
@@ -177,8 +180,97 @@ fn a_clear_band_cannot_drop_the_level_when_an_arc_reaches_past_its_chord() {
     assert_eq!(ls.remaining(&band, &mut prior), Some(36.5));
     assert_eq!(ls.remaining(&chord_sweep, &mut prior), Some(36.5));
     assert!(standing.x.hypot(standing.y - 1.0) < ls.tool_r, "the arc apex reaches the standing cell");
-    let kept = ls.reread_rings(&mut prior, &mut Vec::new(), Some(47.0), &path, Some(&band), |_, _| {
+    let kept = ls.reread_rings(&mut prior, &mut Vec::new(), Some(47.0), &path, Some(&band), false, |_, _| {
         Ok::<_, ()>(path.clone())
     }).expect("plans");
     assert!(kept.is_none(), "the arc reaches standing stock past the chord, so the raw top must stand");
+}
+
+/// #7370: a 100 x 100 stock cut ahead to Z36.5, with one 0.5 mm cell at
+/// `spot` that stands at Z47.
+fn standing_at(spot: Point2) -> (Vec<Triangle>, PriorCell) {
+    let stock = crate::geometry::cube(Point3::new(-50.0, -50.0, 0.0), Point3::new(50.0, 50.0, 47.0)).facets.to_vec();
+    let mut g = crate::stock_sim::Dexel::block(-50.0, -50.0, 50.0, 50.0, 36.5, 0.5).expect("grid");
+    let k = g.col(spot).expect("a cell");
+    g.set(k, 47.0);
+    (stock, PriorCell::of_grids(Some(g), None))
+}
+
+/// #7370: a diagonal feed from (0, 0) to (16, 16) with an R3 tool. Its box
+/// is X-3..19, Y-3..19. A standing cell at a corner or an edge of that box
+/// is off the sweep: the level at Top goes. A standing cell on the sweep,
+/// at its edge or well inside it, keeps the raw top.
+#[test]
+fn the_level_read_follows_the_sweep_not_its_box() {
+    let path = {
+        let mut b = PathBuilder::new(Point3::new(0.0, 0.0, 36.0));
+        b.push(MoveKind::Feed, Point3::new(16.0, 16.0, 36.0), Some(100.0));
+        b.finish()
+    };
+    let off = [(-2.75, 18.75), (18.75, -2.75), (-2.75, -2.75), (18.75, 18.75), (8.0, -2.75), (-2.75, 8.0), (18.75, 8.0), (8.0, 18.75)];
+    let on = [(8.0, 8.0), (5.0, 5.0), (10.05, 5.95), (5.95, 10.05), (-2.0, -0.5), (18.0, 16.5)];
+    for (spot, drops) in off.iter().map(|s| (s, true)).chain(on.iter().map(|s| (s, false))) {
+        let (stock, mut prior) = standing_at(Point2::new(spot.0, spot.1));
+        let ls = LevelStock {
+            upright: true, boxed: true, declared: Some(&stock), part: &stock, analytic: true,
+            top: Some(36.5), tool_r: 3.0, doubt: None, along: true,
+        };
+        let mut notes = Vec::new();
+        let kept = ls.reread(&mut prior, &mut notes, Some(47.0), &path, |st, _| Ok::<_, ()>((st.stock_top, path.clone())), |p| &p.1)
+            .expect("plans");
+        assert_eq!(kept.map(|k| k.0), drops.then_some(Some(36.5)), "standing cell at {spot:?}: {notes:?}");
+    }
+}
+
+/// #8648: a cell beside the sweep counts for the rapids across the box, and one
+/// outside the box does not. No read: the raw top. A tilted plane: none.
+#[test]
+fn the_stock_in_the_box_counts_for_a_rapid_across_it() {
+    let path = {
+        let mut b = PathBuilder::new(Point3::new(0.0, 0.0, 36.0));
+        b.push(MoveKind::Feed, Point3::new(16.0, 16.0, 36.0), Some(100.0));
+        b.finish()
+    };
+    for (spot, upright, analytic, top) in [((-2.0, 18.0), true, true, Some(47.0)), ((40.0, 40.0), true, true, Some(36.5)), ((40.0, 40.0), true, false, Some(47.0)), ((40.0, 40.0), false, true, None)] {
+        let (stock, mut prior) = standing_at(Point2::new(spot.0, spot.1));
+        let ls = LevelStock {
+            upright, boxed: true, declared: Some(&stock), part: &stock, analytic,
+            top: Some(36.5), tool_r: 3.0, doubt: None, along: true,
+        };
+        assert_eq!(ls.over_box(&path, &mut prior), top, "{spot:?} {upright} {analytic}");
+    }
+}
+
+/// The air-pass note: a pass at Top over cut stock, then a descent with no
+/// retract, names the lost lead-in. No lead, a retract between them, or
+/// a pass that meets standing stock gives no note.
+#[test]
+fn an_air_pass_that_takes_the_lead_in_is_named() {
+    use crate::machining2d::Lead;
+    let pass = |to_x: f64, retract: bool| {
+        let mut b = PathBuilder::new(Point3::new(0.0, 0.0, 36.5));
+        b.push(MoveKind::Feed, Point3::new(to_x, 0.0, 36.5), Some(100.0));
+        if retract {
+            b.push(MoveKind::Rapid, Point3::new(to_x, 0.0, 40.0), None);
+        }
+        b.push(MoveKind::Feed, Point3::new(to_x, 0.0, 36.0), Some(100.0));
+        b.push(MoveKind::Feed, Point3::new(0.0, 0.0, 36.0), Some(100.0));
+        b.finish()
+    };
+    let lead = Lead::Linear { length: 5.0 };
+    for (strip, to_x, retract, lead, noted) in [
+        (false, 10.0, false, lead, true),
+        (false, 10.0, false, Lead::None, false),
+        (false, 10.0, true, lead, false),
+        (true, 18.0, false, lead, false),
+    ] {
+        let (stock, mut prior) = fixture(strip);
+        let ls = LevelStock {
+            upright: true, boxed: true, declared: Some(&stock), part: &stock, analytic: true,
+            top: Some(36.5), tool_r: 3.0, doubt: None, along: true,
+        };
+        let note = ls.air_pass_note(&pass(to_x, retract), lead, &mut prior);
+        assert_eq!(note.is_some(), noted, "strip {strip}, X{to_x}, retract {retract}, {lead:?}: {note:?}");
+        assert!(note.is_none_or(|n| n.starts_with(AIR_PASS_NOTE)));
+    }
 }

@@ -179,6 +179,9 @@ name = "offset_pass_start"
 name = "operations"
 
 [[test]]
+name = "path_kernel_host"
+
+[[test]]
 name = "pocket3d_hsm"
 
 [[test]]

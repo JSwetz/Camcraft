@@ -5,7 +5,7 @@
 
 use egui::{Color32, ColorImage, Key, PointerButton, Rect, Role, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, WidgetInfo, pos2, vec2};
 
-use super::{Kind, ink, weak};
+use super::{Kind, ink, look, weak};
 use camcraft_sim::machine_model::BodySource;
 
 use crate::playback::{Camera, Engine, FACTORS, Picture, Playback, SPEED};
@@ -122,6 +122,10 @@ fn controls(ui: &mut Ui, playback: &mut Playback, scene: &mut Scene) {
         Some(line) => format!("Move {} of {total}, line {line}", at + 1),
         None => format!("End of {total} moves"),
     };
+    let here = match playback.index_a(at) {
+        0.0 => here,
+        a => format!("{here}, the part turned to A{a}"),
+    };
     ui.label(here);
     if let Some(note) = playback.note() {
         ui.colored_label(ink(ui.visuals(), Kind::NotJudged), note);
@@ -194,9 +198,9 @@ fn picture(ui: &mut Ui, playback: &Playback, scene: &mut Scene) -> egui::Respons
     let response = ui.interact(rect, egui::Id::unique("sim-picture"), Sense::click_and_drag());
     response.widget_info(|| WidgetInfo::labeled(Role::Image, true, "3D picture of the stock"));
     let visuals = ui.visuals().clone();
-    ui.painter().rect_filled(rect, 0.0, visuals.extreme_bg_color);
+    ui.painter().rect_filled(rect, 0.0, look::view_ground(&visuals));
     let engine = scene.engine.get_or_insert_with(|| Engine::spawn(playback));
-    let (lo, hi) = playback.bounds();
+    let (lo, hi) = playback.view_bounds();
     let camera = scene.camera.get_or_insert_with(|| Camera::fit(lo, hi, f64::from(rect.width() / rect.height())));
     steer(ui, &response, camera);
     let camera = *camera;

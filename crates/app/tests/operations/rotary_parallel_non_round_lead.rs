@@ -31,7 +31,7 @@ use camcraft_app::multiaxis::RotaryLead;
 use camcraft_app::operation::{DoNotTouch, FeatureSel, GeoSel, OpParams};
 
 use super::{HALF, R, cam, centre, ellipse, generate, parallel, world_of};
-use crate::rotary_contact::nearest_point;
+use crate::rotary_contact::Facets;
 
 /// The stock to leave the second run reads, mm.
 const S: f64 = 0.3;
@@ -60,7 +60,7 @@ fn the_wrap_leads_keep_the_ball_and_the_stock_to_leave_off_the_part() {
             let path = generate(&led(mesh.clone(), s)).unwrap_or_else(|e| panic!("{name} s = {s}: {e}"));
             assert!(path.notes.iter().any(|n| n.contains("not a shape of revolution")), "{name}: the wrap passes: {:?}", path.notes);
             assert!(lead_ins(&path) > 0, "{name} s = {s}: leads are written: {:?}", path.notes);
-            let solid = Mesh::from_facets(mesh.clone());
+            let solid = Facets::of(&Mesh::from_facets(mesh.clone()));
             let mut prev: Option<Point3> = None;
             for m in &path.moves {
                 let c = centre(m.to, m.axis);
@@ -69,7 +69,7 @@ fn the_wrap_leads_keep_the_ball_and_the_stock_to_leave_off_the_part() {
                     for k in 0..=8 {
                         let t = f64::from(k) / 8.0;
                         let q = Point3::new(p.x + (c.x - p.x) * t, p.y + (c.y - p.y) * t, p.z + (c.z - p.z) * t);
-                        let n = nearest_point(&solid, q);
+                        let n = solid.nearest(q);
                         let d = ((q.x - n.x).powi(2) + (q.y - n.y).powi(2) + (q.z - n.z).powi(2)).sqrt();
                         assert!(d >= R + s - 1e-6, "{name} s = {s}: a swept ball centre {d:.6} mm off the part, inside R + s, at {q:?}");
                     }

@@ -140,7 +140,7 @@ const TABLE: &[&str] = &[
     "for (var k in [7]) log.push(k); return log;",
 ];
 
-fn run(guards: &str, body: &str) -> String {
+pub(crate) fn run(guards: &str, body: &str) -> String {
     let mut ctx = Context::default();
     let src = format!("{guards}\n{SHOW}\nvar log = [];\nseen(function () {{ {body} }});");
     match ctx.eval(Source::from_bytes(src.as_bytes())) {

@@ -13,20 +13,19 @@
 
 use solidcraft_ui_kit::menu::Item;
 
-use crate::state::{SetupPage, State, TreeMenuTarget};
+use crate::state::{State, TreeMenuTarget};
 
 use super::browser_tree::Leaf;
-use super::{fixture_menu, tree_menu};
+use super::{fixture_menu, setup_home, tree_menu};
 
 /// The menu target of row `ix`, if the row has a menu.
 pub(super) fn target_of(leaves: &[Leaf], ix: usize) -> Option<TreeMenuTarget> {
     match leaves.get(ix)? {
         Leaf::Op(name) => Some(TreeMenuTarget::Operation(name.clone())),
         Leaf::Entry(name) => Some(TreeMenuTarget::Entry(name.clone())),
-        Leaf::SetupOps(_) => Some(TreeMenuTarget::Operations),
+        Leaf::Setup(name) => Some(TreeMenuTarget::Setup(name.clone())),
         Leaf::Model(name) => Some(TreeMenuTarget::Model { name: name.clone(), row: ix }),
         Leaf::ModelGroup(name) => Some(TreeMenuTarget::ModelGroup { name: name.clone(), row: ix }),
-        Leaf::Page(setup, SetupPage::Fixtures) => Some(TreeMenuTarget::Fixtures(setup.clone())),
         _ => None,
     }
 }
@@ -37,7 +36,7 @@ pub(super) const CANCEL: &str = "cancel";
 
 /// A decision's item: a submenu whose first child is "Cancel" (the kit's
 /// child cursor starts there) and whose second child runs the command.
-fn decision_item(id: &str, text: &str, confirm: &str, on: bool, why: Option<String>) -> Item {
+pub(super) fn decision_item(id: &str, text: &str, confirm: &str, on: bool, why: Option<String>) -> Item {
     let cancel = Item::action(CANCEL, "Cancel", "");
     let child = Item::action(id, confirm, "").on(on).off_because(why.clone());
     Item { enabled: on, tip: why, ..Item::submenu(&format!("ask:{id}"), text, "", vec![cancel, child]) }
@@ -45,23 +44,29 @@ fn decision_item(id: &str, text: &str, confirm: &str, on: bool, why: Option<Stri
 
 /// The kit items of row `ix`'s menu (built only while the menu is open).
 pub(super) fn items(state: &State, leaves: &[Leaf], ix: usize) -> Vec<Item> {
-    let Some(target) = target_of(leaves, ix) else { return Vec::new() };
-    match &target {
-        TreeMenuTarget::Operation(_) | TreeMenuTarget::Operations | TreeMenuTarget::Entry(_) => tree_menu::lines(state, &target)
+    target_of(leaves, ix).map_or_else(Vec::new, |target| items_of(state, &target))
+}
+
+/// The items of `target`. A setup's menu has the ones of its program and of
+/// its workholding as submenus (`setup_home::menu`).
+pub(super) fn items_of(state: &State, target: &TreeMenuTarget) -> Vec<Item> {
+    match target {
+        TreeMenuTarget::Setup(name) => setup_home::menu::items(state, setup_home::menu::ctx_of(name)),
+        TreeMenuTarget::Operation(name) => tree_menu::op_items(state, name),
+        TreeMenuTarget::Operations | TreeMenuTarget::Entry(_) => tree_menu::lines(state, target)
             .into_iter()
-            .map(|line| match (line.code, line.confirm) {
-                (None, _) => Item::heading(&line.text),
-                (Some(code), Some(confirm)) => decision_item(&code.to_string(), &line.text, &confirm, line.on, None),
-                (Some(code), None) => Item::action(&code.to_string(), &line.text, "").on(line.on),
+            .map(|line| match line.code {
+                None => Item::heading(&line.text),
+                Some(code) => Item::action(&code.to_string(), &line.text, "").on(line.on),
             })
             .collect(),
-        _ => fixture_menu::menu_rows(state, &target)
+        _ => fixture_menu::menu_rows(state, target)
             .into_iter()
             .enumerate()
             .map(|(k, (text, cmd))| {
                 let Some(cmd) = cmd else { return Item::heading(&text) };
                 let why = fixture_menu::refused(state, &cmd).map(str::to_owned);
-                if let Some(confirm) = fixture_menu::decision(&target, &cmd) {
+                if let Some(confirm) = fixture_menu::decision(target, &cmd) {
                     let on = why.is_none();
                     return decision_item(&k.to_string(), &text, &confirm, on, why);
                 }
@@ -74,18 +79,19 @@ pub(super) fn items(state: &State, leaves: &[Leaf], ix: usize) -> Vec<Item> {
 /// Run the picked item `id` of row `ix`'s menu.
 pub(super) fn pick(ctx: &egui::Context, state: &mut State, leaves: &[Leaf], ix: usize, id: &str) {
     let Some(target) = target_of(leaves, ix) else { return };
-    // The kit also opens a menu on a press that is no click, which raises no
-    // `Act::Menu`: the pick makes the row's setup the active one itself.
-    if let Some(Leaf::SetupOps(setup) | Leaf::Page(setup, SetupPage::Fixtures)) = leaves.get(ix) {
-        super::browser_pane::focus(state, setup);
-    }
-    match &target {
+    pick_of(ctx, state, &target, id);
+    state.tree_menu = None;
+}
+
+/// Run the item `id` of `target`'s menu.
+pub(super) fn pick_of(ctx: &egui::Context, state: &mut State, target: &TreeMenuTarget, id: &str) {
+    match target {
+        TreeMenuTarget::Setup(name) => setup_home::menu::pick(ctx, state, setup_home::menu::ctx_of(name), id),
         TreeMenuTarget::Operation(_) | TreeMenuTarget::Operations | TreeMenuTarget::Entry(_) => {
             if let Ok(code) = id.parse::<usize>() {
-                tree_menu::act(ctx, state, &target, code);
+                tree_menu::act(ctx, state, target, code);
             }
         }
-        _ => fixture_menu::pick(state, &target, id),
+        _ => fixture_menu::pick(state, target, id),
     }
-    state.tree_menu = None;
 }

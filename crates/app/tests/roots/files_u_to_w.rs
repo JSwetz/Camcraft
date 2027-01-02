@@ -20,6 +20,8 @@ mod f0_update_check;
 mod f0_update_model_stock_copies;
 #[path = "../v_carve_op.rs"]
 mod f0_v_carve_op;
+#[path = "../vault_auto_depth.rs"]
+mod f0_vault_auto_depth;
 #[path = "../vendor_tool_body.rs"]
 mod f0_vendor_tool_body;
 #[path = "../verify.rs"]
@@ -72,6 +74,24 @@ mod f0_wcs_rotation_carry;
 mod f0_wcs_rotation_control;
 #[path = "../wcs_start.rs"]
 mod f0_wcs_start;
+#[path = "../wcs_stock_anchor.rs"]
+mod f0_wcs_stock_anchor;
+#[path = "../wcs_stock_anchor_carried.rs"]
+mod f0_wcs_stock_anchor_carried;
+#[path = "../wcs_stock_anchor_holds.rs"]
+mod f0_wcs_stock_anchor_holds;
+#[path = "../wcs_stock_anchor_links.rs"]
+mod f0_wcs_stock_anchor_links;
+#[path = "../wcs_stock_anchor_paths.rs"]
+mod f0_wcs_stock_anchor_paths;
+#[path = "../wcs_stock_anchor_returns.rs"]
+mod f0_wcs_stock_anchor_returns;
+#[path = "../wcs_stock_anchor_script.rs"]
+mod f0_wcs_stock_anchor_script;
+#[path = "../wcs_stock_anchor_sources.rs"]
+mod f0_wcs_stock_anchor_sources;
+#[path = "../wcs_stock_anchor_writers.rs"]
+mod f0_wcs_stock_anchor_writers;
 #[path = "../wcs_tilt.rs"]
 mod f0_wcs_tilt;
 #[path = "../wcs_view_pose.rs"]

@@ -313,15 +313,18 @@ fn a_lying_angle_refuses_through_the_generate_command() {
     assert!(err.to_string().contains("not a 30.0-degree chamfer"), "{err}");
 }
 
+#[path = "contour_ways.rs"]
+mod contour_ways; // #8351: the taper's verdict with orientation 1
+
 #[test]
 fn a_taper_rides_the_modeled_cone_and_a_square_bar_refuses() {
     // The two diameters state the cone; the ride walks the model's
     // offset bottom-up, a nose off the skin at both ends. The same
     // numbers over a cylinder are a promise the model does not
     // keep, and that refusal reads by name too.
-    // On the Ø20 bar the ride ends at r 8.8 on Z 40 - its nose clears
-    // r <= 9.6 there, the bar stands to r 10 - and the radial retract
-    // out to r 10.85 drives through that ring: convicted by name.
+    // On the Ø20 bar the ride's end at Z 40 stands at r 8.8 - its nose clears r <= 9.6, the bar stands to
+    // r 10 - and the radial rapid there between r 8.8 and r 10.85 drives through that ring: convicted by
+    // name (#8351: the default insert rapids in there; `contour_ways` pins orientation 1's rapid out).
     let (world, mut history) = contour_world();
     create_on(&world, &mut history, "TP0", "TN-1600-0R8", "taper", tp_params(20.0, 16.0));
     let c = cache(&world, "TP0").expect("cached");
@@ -329,17 +332,18 @@ fn a_taper_rides_the_modeled_cone_and_a_square_bar_refuses() {
         camcraft_app::verify::Warning::RapidInStock { at } => Some(*at),
         _ => None,
     });
-    let m = last.and_then(|at| c.path.moves.get(at)).expect("the retract through the ring is named");
-    assert!(m.kind == camcraft_app::cl::MoveKind::Rapid && rho(m.from) < 9.0 && rho(m.to) > 10.0, "the radial retract: {m:?}");
+    let m = last.and_then(|at| c.path.moves.get(at)).expect("the rapid through the ring is named");
+    let (lo, hi) = (rho(m.from).min(rho(m.to)), rho(m.from).max(rho(m.to)));
+    assert!(m.kind == camcraft_app::cl::MoveKind::Rapid && lo < 9.0 && hi > 10.0, "the radial rapid: {m:?}");
     let (world, mut history) = taper_blank_world();
     create_on(&world, &mut history, "TP1", "TN-1600-0R8", "taper", tp_params(20.0, 16.0));
     let c = cache(&world, "TP1").expect("cached");
     assert_eq!(status(&world, "TP1"), OpStatus::Ok);
     assert!(c.warnings.is_empty(), "the cone ride reported: {:?}", c.warnings);
-    let fs = feeds(&c.path);
-    assert!(fs[0].to.z < fs[fs.len() - 1].to.z, "the ride walks bottom-up");
-    assert!((rho(fs[0].to) - (10.0 + NOSE)).abs() <= 2.0 * TOL + 1e-9, "start: {}", rho(fs[0].to));
-    assert!((rho(fs[fs.len() - 1].to) - (8.0 + NOSE)).abs() <= 2.0 * TOL + 1e-9, "end: {}", rho(fs[fs.len() - 1].to));
+    let ride = feeds(&c.path).split_last().map(|(_, r)| r.to_vec()).unwrap_or_default(); // then the feed out (#8351)
+    assert!(ride[0].to.z > ride[ride.len() - 1].to.z, "the ride walks top-down");
+    assert!((rho(ride[0].to) - (8.0 + NOSE)).abs() <= 2.0 * TOL + 1e-9, "start: {}", rho(ride[0].to));
+    assert!((rho(ride[ride.len() - 1].to) - (10.0 + NOSE)).abs() <= 2.0 * TOL + 1e-9, "end: {}", rho(ride[ride.len() - 1].to));
 
     history.execute(
         &world,

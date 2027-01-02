@@ -2,59 +2,24 @@
 
 Part of #4023 and #4895. Issue #8186.
 
-This file is the one inventory of the parameters of the phase-1 kinds
-(`PHASE1_KINDS`, `crates/app/src/operation/planner_switch.rs:17-34`) and
-their state on the V2 path planner (the path kernel, behind DEBUGGING V2
-PATHS). The rows read the code on `main` at the date of the last change of
-the file. An open pull request does not change a row until it merges.
+This file is the one inventory of the parameters of the phase-1 kinds (`PHASE1_KINDS`, `crates/app/src/operation/planner_switch.rs:17-34`) and their state on the V2 path planner (the path kernel, behind DEBUGGING V2 PATHS). The rows read the code on `main` at the date of the last change of the file. An open pull request does not change a row until it merges.
 
 The columns:
 
-- **Old planner**: `yes` when a value of the parameter changes the path of
-  the old planner, or is refused by name, under some setting of the kind
-  (a field that the planner only copies, or only checks to be in range,
-  is `no`). For `picks` the test checks the cell against the pick
-  capability of the kind (`KindInfo::pick()`,
-  `crates/app/src/operation/pick_kinds.rs`); for `stepover` and
-  `optimal_load` against `PocketStrategy::steps_by_load()`. The section
-  "How the old-planner column was checked" at the end has the evidence of
-  each cell.
-- **V2**: one of `planned` (V2 plans each value), `partly planned` (V2
-  plans some values and refuses each other value by name), `refused by
-  name` (V2 refuses each value that is not the default, by name),
-  `ignored` (V2 does not read the parameter: the old planner reads it only
-  with an option that V2 refuses by name, so while that option is off no
-  value of it changes the path) or `not wired` (no V2 planner of the kind
-  is on `main`).
+- **Old planner**: `yes` when a value of the parameter changes the path of the old planner, or is refused by name, under some setting of the kind (a field that the planner only copies, or only checks to be in range, is `no`). For `picks` the test checks the cell against the pick capability of the kind (`KindInfo::pick()`, `crates/app/src/operation/pick_kinds.rs`); for `stepover` and `optimal_load` against `PocketStrategy::steps_by_load()`. The section "How the old-planner column was checked" at the end has the evidence of each cell.
+- **V2**: one of `planned` (V2 plans each value), `partly planned` (V2 plans some values and refuses each other value by name), `refused by name` (V2 refuses each value that is not the default, by name), `ignored` (V2 does not read the parameter: the old planner reads it only with an option that V2 refuses by name, so while that option is off no value of it changes the path) or `not wired` (no V2 planner of the kind is on `main`).
 - **What V2 does**: the values that V2 plans and the values that it refuses.
-- **Law, test or code**: the code of the refusal (file and line, or its
-  function, as `v2::face::check`) or a test that reads the parameter on V2,
-  or `-` for a row that is `not wired`.
-- **Issue**: the open issue that plans the rest. A row that V2 does not
-  plan always names one.
+- **Law, test or code**: the code of the refusal (file and line, or its function, as `v2::face::check`) or a test that reads the parameter on V2, or `-` for a row that is `not wired`.
+- **Issue**: the open issue that plans the rest. A row that V2 does not plan always names one.
 
-The test `crates/app/tests/view_prefs/v2_parity.rs` (binary
-`files_u_to_w`) reads this file. It fails when:
+The test `crates/app/tests/view_prefs/v2_parity.rs` (binary `files_u_to_w`) reads this file. It fails when:
 
-- a field of `OpParams::Contour`, `OpParams::Pocket`,
-  `OpParams::Adaptive2D`, `OpParams::Offset2D` or `OpParams::TrochoidalSlot`
-  (`crates/app/src/operation/types/params.rs`) has
-  no row, or a row names no field. A new field of one of these five
-  variants does not compile until its author names it in the test, and
-  then it needs a row here;
-- a row of the 2D Contour job inputs is missing or new: the test keeps
-  the list of the inputs;
-- a row has no state, or a record that is not a file and line range that
-  exists, or a test or function that exists (`module::name`, a `fn name(`
-  in that module's file);
+- a field of `OpParams::Contour`, `OpParams::Pocket`, `OpParams::Adaptive2D`, `OpParams::Offset2D`, `OpParams::TrochoidalSlot`, `OpParams::Face`, `OpParams::Circular` or `OpParams::Bore` (`crates/app/src/operation/types/params.rs`) has no row, or a row names no field. A new field of one of these variants does not compile until its author names it in the test, and then it needs a row here;
+- a row of the 2D Contour job inputs is missing or new: the test keeps the list of the inputs;
+- a row has no state, or a record that is not a file and line range that exists, or a test or function that exists (`module::name`, a `fn name(` in that module's file);
 - a row that V2 does not plan names no issue;
-- the `picks` cell of the old planner does not match `KindInfo::pick()`,
-  or a `stepover` or `optimal_load` cell does not match
-  `PocketStrategy::steps_by_load()`, or a changed 2D Adaptive `stepover`
-  changes the old path while its cell reads `no`;
-- a phase-1 kind has no section, or a kind that has a V2 planner module in
-  `crates/app/src/operation/generate/v2/` still reads `not wired`. The PR
-  that adds such a module updates the section of its kind.
+- the `picks` cell of the old planner does not match `KindInfo::pick()`, or a `stepover` or `optimal_load` cell does not match `PocketStrategy::steps_by_load()`, or a changed 2D Adaptive `stepover` changes the old path while its cell reads `no`;
+- a phase-1 kind has no section, or a kind that has a V2 planner module in `crates/app/src/operation/generate/v2/` still reads `not wired`. The PR that adds such a module updates the section of its kind.
 
 The test is in the `view_prefs` suite. The quick gate selects it when a
 file of `crates/` changes; a change of this file alone runs it at the batch
@@ -74,7 +39,7 @@ earlier pass roughed (#7774). The kind issue is #4886.
 
 | Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
 |---|---|---|---|---|---|
-| `floor_stock` | yes | refused by name | 0 only | app v2/contour.rs:150 | #7778 |
+| `floor_stock` | yes | refused by name | 0 only | app v2/contour.rs:154 | #7778 |
 | `stock_to_leave` | yes | refused by name | 0 only | motion contour_v2.rs:88-90 | #7778 |
 | `clearance_z` | yes | planned | the rapid plane of the job | `contour_v2_tests::a_roughed_round_wall_gets_a_lap_to_the_wall_on_each_level` | #4886 |
 | `retract_z` | yes | planned | the plane above each plunge | `contour_v2_tests::a_roughed_round_wall_gets_a_lap_to_the_wall_on_each_level` | #4886 |
@@ -84,7 +49,7 @@ earlier pass roughed (#7774). The kind issue is #4886.
 | `feed` | yes | planned | the feed of the leads, the lap and the flat circle of a helix entry | motion contour_v2.rs:359-365, motion contour_v2_entry.rs:120-122 | #4886 |
 | `plunge_feed` | yes | planned | the feed of each plunge and of each ramp and helix descent | motion contour_v2.rs:355, motion contour_v2_entry.rs:113-119 | #4886 |
 | `climb` | yes | partly planned | climb and conventional (#7775); conventional with In control or Wear is refused by name | motion contour_v2.rs:85-87, `contour_v2_side_tests::a_conventional_contour_laps_each_wall_the_other_way_round` | #7775 |
-| `side` | yes | partly planned | Inside, Outside, and Auto that the picks decide; an outside contour needs the stock of the setup and an earlier pass round the part, and In control or Wear on it is refused by name (#7775) | motion contour_v2.rs:82-84, app v2/contour.rs:191-198, `contour_v2_side_tests::a_roughed_round_part_gets_a_clockwise_lap_round_it_on_each_level` | #7775 |
+| `side` | yes | partly planned | Inside, Outside, and Auto that the picks decide; an outside contour needs the stock of the setup and an earlier pass round the part, and In control or Wear on it is refused by name (#7775) | motion contour_v2.rs:82-84, app v2/contour.rs:202-209, `contour_v2_side_tests::a_roughed_round_part_gets_a_clockwise_lap_round_it_on_each_level` | #7775 |
 | `lead` | yes | partly planned | Arc, Perpendicular, Tangential (#8182); None and Linear where they start in cleared material, refused by name where they start in the leave; under In control and Wear the Perpendicular only (#7779) | motion contour_v2.rs:107-120, `contour_v2_lead_tests::a_lead_that_starts_in_the_leave_or_leaves_cleared_material_is_refused_by_name` | #8310 |
 | `tolerance` | yes | planned | the corner places and the fit of the lap | motion contour_v2.rs:253, 263 | #4886 |
 | `tab_count` | yes | refused by name | 0 only | motion contour_v2.rs:91-93 | #7778 |
@@ -92,25 +57,25 @@ earlier pass roughed (#7774). The kind issue is #4886.
 | `tab_height` | yes | ignored | read only with tabs, which are refused | motion contour_v2.rs:68, 91-93 | #7778 |
 | `entry` | yes | partly planned | Plunge in cleared material; Ramp and Helix by the kernel entry stage onto the start of the lead in of the first lap of each level, each point of it in the material that the earlier passes cleared (#8183); Arc is refused | motion contour_v2.rs:96-98, motion contour_v2_entry.rs:42-70, `contour_v2_entry_tests::a_helix_and_a_ramp_entry_plan_on_a_roughed_round_wall_in_cleared_material`, `planner_compare_entry::the_ramp_and_the_helix_entry_plan_on_v1_and_on_v2_without_a_gouge` | #8324 |
 | `helix_radius` | yes | planned | the radius of the Helix entry and transition; a helix that does not fit is refused by name, never a smaller one | motion contour_v2_entry.rs:52, `contour_v2_entry_tests::a_helix_wider_than_the_swept_room_is_refused_by_name` | - |
-| `blend_turns` | yes | planned | each turn of the lap sharper than the blend radius rides one arc of it, in the lap area and in cleared material, after the finish stage (#8184), climb and conventional, inside and outside (the stock outline has no turn); off the turns the lap is the sharp lap, and its fit is no nearer the walls than the sharp fit; the corner rest is said in the words of v1; a blend that does not fit, or that reaches a seam, is refused by name; under In control and Wear the old planner's door refuses blends, as on v1 | motion contour_v2.rs:98-99, crates/pathkernel/src/finish/blend.rs:81-116, crates/pathkernel/src/recipe_contour/blend_fit.rs:26-40, `contour_v2_blend_tests::a_roughed_square_wall_blends_each_turn_inside_cleared_material_and_off_the_wall`, `planner_compare_square::a_contour_with_blends_plans_on_v1_and_on_v2_and_v2_passes_the_gouge_check` | - |
+| `blend_turns` | yes | planned | each turn of the lap sharper than the blend radius rides one arc of it, in the lap area and in cleared material, after the finish stage (#8184), climb and conventional, inside and outside (the stock outline has no turn); off the turns the lap is the sharp lap, and its fit is no nearer to each wall edge than the sharp fit, or than the tool radius where the sharp fit stays farther off, less the rounding of an emitted arc (1.5e-6 mm, #8831); the corner rest is said in the words of v1; a blend that does not fit, or that reaches a seam, is refused by name; under In control and Wear the old planner's door refuses blends, as on v1 | motion contour_v2.rs:98-99, crates/pathkernel/src/finish/blend.rs:81-116, crates/pathkernel/src/recipe_contour/blend_fit.rs:69-107, `contour_v2_blend_tests::a_roughed_square_wall_blends_each_turn_inside_cleared_material_and_off_the_wall`, `planner_compare_square::a_contour_with_blends_plans_on_v1_and_on_v2_and_v2_passes_the_gouge_check` | - |
 | `blend_radius` | yes | planned | the radius of each blend, at the old planner's door (none: the tool radius) | motion contour_v2.rs:71, 99, `contour_v2_blend_tests::a_roughed_square_wall_blends_each_turn_inside_cleared_material_and_off_the_wall` | - |
 | `links` | yes | partly planned | the level and pass links and the stay-down limit (#7781); the Plunge, Ramp and Helix transitions (#8183, at the ramp angle and the helix pitch); the approach overlap and lead feed (#8310; the overlap is refused under In control and Wear by the old planner's door); the Arc transition and each other Lead in / Lead out approach setting that is not its default are refused | motion contour_v2.rs:123-133, motion contour_v2_entry.rs:59-65, `planner_compare_frames::v2_contour_plans_each_level_link_of_the_old_planner`, `contour_v2_entry_tests::the_helix_and_the_ramp_level_transitions_plan_on_two_levels`, `contour_v2_lead_tests::an_overlap_runs_the_lap_on_past_its_start_and_is_refused_under_compensation`, `contour_v2_lead_tests::the_leads_run_at_the_lead_feed_and_the_lap_at_the_cut_feed` | #8310, #8324 |
-| `tilt` | yes | refused by name | none only | app v2/contour.rs:168-170 | #7928 |
-| `chain_overrides` | yes | refused by name | none only | app v2/contour.rs:178-180 | #8185 |
-| `finish` | yes | refused by name | none only | app v2/contour.rs:175-177 | #7778 |
-| `finish_feed` | yes | refused by name | none only | app v2/contour.rs:175-177 | #7778 |
+| `tilt` | yes | refused by name | none only | app v2/contour.rs:172-174 | #7928 |
+| `chain_overrides` | yes | ignored | read by the old planner only on the chains of a DXF sketch source, which is refused; on picked walls an Inside, Outside or reverse-only row changes no move on either planner, and a Left or Right row is refused by the door of each job on both (#8185); with a sketch source the rows keep their own refusal | app v2/contour.rs:175-179, `planner_compare_tools::a_contour_with_an_override_for_each_chain_plans_on_both_planners_as_without` | #7780, #8185 |
+| `finish` | yes | refused by name | none only | app v2/contour.rs:189-191 | #7778 |
+| `finish_feed` | yes | refused by name | none only | app v2/contour.rs:189-191 | #7778 |
 | `picks` | yes | refused by name | no start pick and no exit pick | motion contour_v2.rs:100-105 | #7537 |
 
 Inputs of the job that are not fields of `OpParams::Contour`:
 
 | Input | V2 | Code | Issue |
 |---|---|---|---|
-| A whole model or the stock as the source | refused by name | app v2/contour.rs:181-183, motion contour_v2.rs:78-80 | #7780 |
-| Open chains | refused by name | app v2/contour.rs:185-187 | #7780 |
-| A DXF sketch source | refused by name | app v2/contour.rs:152 | #7780 |
-| Boundary settings | refused by name | app v2/contour.rs:153 | #7780 |
-| 'Do not touch' items | refused by name | app v2/contour.rs:154 | #7780 |
-| A tool that is not a flat end mill | refused by name | app v2/contour.rs:155 | #8185 |
+| A whole model or the stock as the source | refused by name | app v2/contour.rs:192-194, motion contour_v2.rs:78-80 | #7780 |
+| Open chains | refused by name | app v2/contour.rs:196-198 | #7780 |
+| A DXF sketch source | refused by name | app v2/contour.rs:156 | #7780 |
+| Boundary settings | refused by name | app v2/contour.rs:157 | #7780 |
+| 'Do not touch' items | refused by name | app v2/contour.rs:158 | #7780 |
+| A tool that is not a flat end mill | partly planned: a bull nose, with its corner radius in the tool shape of the kernel (#8185); a ball, a chamfer mill and each other kind are refused by the 2D Contour tool law on both planners, and by name on V2 | app v2/contour.rs:180-184, `planner_compare_tools::a_bull_nose_contour_plans_on_v1_and_on_v2_and_passes_the_simulation_with_its_shape`, `planner_compare_tools::a_ball_and_a_chamfer_mill_are_refused_on_v1_and_on_v2` | #8185 |
 | A rotated WCS | planned | `planner_compare_frames::v2_contour_under_a_rotated_wcs_comes_to_the_wall_in_the_setup_frame` | #4886 |
 | Compensation In control or Wear | partly planned: with the Perpendicular lead only | `crates/motion/src/machining2d/contour_v2_comp.rs:68-77` | #8310 |
 | Cleared material of the earlier passes | partly planned: a wall that no earlier pass cleared is refused | `contour_v2_tests::a_wall_that_no_earlier_pass_cleared_is_refused` | #7782 |
@@ -145,13 +110,13 @@ that it plans.
 | `blend_radius` | yes | ignored | read only with blends, which are refused | motion pocket_v2.rs:64, 73-75 | #7794 |
 | `rest` | yes | refused by name | none only | app v2/pocket.rs:184-186 | #7795 |
 | `corner_relief` | yes | refused by name | the default only | motion pocket_v2.rs:76-78 | #7795 |
-| `tilt` | yes | refused by name | none only | app v2/contour.rs:151, app v2/pocket.rs:181-183 | #7796, #7945 |
+| `tilt` | yes | refused by name | none only | app v2/contour.rs:155, app v2/pocket.rs:181-183 | #7796, #7945 |
 | `pass_start` | yes | refused by name | Auto only | app v2/pocket.rs:187-189 | #7794 |
-| `picks` | no | refused by name | no start pick and no exit pick (the old planner takes none either, `PICK_OWED`) | app v2/pocket.rs:190-192 | #3325, #7794 |
+| `picks` | yes | refused by name | no start pick and no exit pick (the old planner seats them from #3325) | crates/app/tests/start_exit_shared/pocket.rs:116-157, app v2/pocket.rs:190-192 | #3325, #7794 |
 
 Inputs of the job that are not fields, each refused by name: a DXF
 sketch source, Boundary settings, 'Do not touch' items and a tool that is
-not a flat end mill (app v2/contour.rs:152-155, #7945). Sharp inside
+not a flat end mill (app v2/contour.rs:156-159, #7945). Sharp inside
 corners: #7792. The entry arcs as G2/G3: #7438.
 A rotated WCS is planned (#7796,
 `planner_compare_pocket_frames::v2_pocket_under_a_rotated_wcs_neither_gouges_nor_leaves_stock`).
@@ -160,34 +125,35 @@ Stock above Top of Part is planned: the levels start at the stock top (#7793,
 
 ## 2D Adaptive
 
-V2 plans closed, star-shaped pocket outlines of arcs without islands with
-the Spiral method, a helix entry and a finish lap (#7798); several outlines
-are planned one after the other (#7800). Each option that it
+V2 plans closed, star-shaped pocket outlines without islands with the
+Spiral method, a helix entry and a finish lap (#7798); several outlines
+are planned one after the other, and straight walls are finished by line
+moves (#7800). Each option that it
 does not plan is refused by name. Each gap issue names the parameters that it
 plans.
 
 | Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
 |---|---|---|---|---|---|
 | `stepover` | no | ignored | 2D Adaptive steps by `optimal_load` on either planner; `stepover` changes no path (`PocketStrategy::steps_by_load`) | motion adaptive_v2.rs:63 | #7798 |
-| `stock_to_leave` | yes | refused by name | 0 only | motion adaptive_v2.rs:86-88 | #7801 |
-| `clearance_z` | yes | planned | the rapid plane, and the air above each level for the helix | motion adaptive_v2.rs:253 | #7798 |
-| `retract_z` | yes | ignored | V2 makes no retract hop between passes | motion adaptive_v2.rs:75 | #7802 |
-| `top_z` | yes | planned | the first level | `planner_compare_adaptive::v2_adaptive_of_a_round_pocket_neither_gouges_nor_leaves_stock_nor_overloads` | #7798, #7801 |
+| `stock_to_leave` | yes | planned | left on the walls: each outline moves in by it; an outline that it fills or splits is refused by name | `planner_compare_adaptive_stock::v2_adaptive_leaves_the_stock_to_leave_on_the_wall` | #7801 |
+| `clearance_z` | yes | planned | the rapid plane, and the air above each level for the helix | motion adaptive_v2.rs:254 | #7798 |
+| `retract_z` | yes | ignored | V2 makes no retract hop between passes | motion adaptive_v2.rs:77 | #7802 |
+| `top_z` | yes | planned | the first level; stock over it is cut too: the levels start at the stock top (#7801) | `planner_compare_adaptive_stock::v2_adaptive_plans_its_levels_from_the_true_stock_top` | #7798, #7801 |
 | `bottom_z` | yes | planned | the last level | `planner_compare_adaptive::v2_adaptive_of_a_round_pocket_neither_gouges_nor_leaves_stock_nor_overloads` | #7798 |
-| `stepdown` | yes | planned | the level ladder | motion adaptive_v2.rs:244 | #7798 |
-| `feed` | yes | planned | the feed of the spiral and the lap | motion adaptive_v2.rs:309 | #7798 |
-| `plunge_feed` | yes | planned | the feed of the helix | motion adaptive_v2.rs:309 | #7798 |
-| `climb` | yes | partly planned | climb; conventional is refused | motion adaptive_v2.rs:83-85 | #7801 |
-| `entry` | yes | partly planned | Helix; the other entries are refused | motion adaptive_v2.rs:89-91 | #7801 |
-| `helix_radius` | yes | planned | the radius of the helix entry | motion adaptive_v2.rs:249 | #7801 |
-| `links` | yes | partly planned | as for 2D Pocket: the ramp angle of the helix, the Clearance and Auto level link, the Clearance and Retract pass link; each other setting is refused | motion v2_links.rs:15-52, motion adaptive_v2.rs:98-100 | #7802 |
+| `stepdown` | yes | planned | the level ladder | motion adaptive_v2.rs:245 | #7798 |
+| `feed` | yes | planned | the feed of the spiral and the lap | motion adaptive_v2.rs:310 | #7798 |
+| `plunge_feed` | yes | planned | the feed of the helix | motion adaptive_v2.rs:310 | #7798 |
+| `climb` | yes | partly planned | climb; conventional is refused | motion adaptive_v2.rs:85-87 | #7801 |
+| `entry` | yes | partly planned | Helix; the other entries are refused | motion adaptive_v2.rs:88-90 | #7801 |
+| `helix_radius` | yes | planned | the radius of the helix entry | motion adaptive_v2.rs:248-251 | #7801 |
+| `links` | yes | partly planned | as for 2D Pocket: the ramp angle of the helix, the Clearance and Auto level link, the Clearance and Retract pass link; each other setting is refused | motion v2_links.rs:15-52, motion adaptive_v2.rs:97-102 | #7802 |
 | `optimal_load` | yes | planned | the load that the spiral holds; the measured load of the moves is checked against it | `planner_compare_adaptive::v2_adaptive_of_a_round_pocket_neither_gouges_nor_leaves_stock_nor_overloads` | #7798 |
-| `method` | yes | partly planned | Spiral; Trochoidal is refused | motion adaptive_v2.rs:229-232 | #7799 |
+| `method` | yes | partly planned | Spiral; Trochoidal is refused | motion adaptive_v2.rs:231-235 | #7799 |
 | `troch` | yes | ignored | read only with Trochoidal, which is refused | app v2/pocket.rs:61-62 | #7799 |
-| `blend_turns` | yes | refused by name | off only | motion adaptive_v2.rs:92-94 | #7801 |
-| `blend_radius` | yes | ignored | read only with blends, which are refused | motion adaptive_v2.rs:80 | #7801 |
+| `blend_turns` | yes | refused by name | off only | motion adaptive_v2.rs:91-93 | #7801 |
+| `blend_radius` | yes | ignored | read only with blends, which are refused | motion adaptive_v2.rs:82 | #7801 |
 | `rest` | yes | refused by name | none only | app v2/pocket.rs:184-186 | #7801 |
-| `corner_relief` | yes | refused by name | the default only | motion adaptive_v2.rs:95-97 | #7801 |
+| `corner_relief` | yes | refused by name | the default only | motion adaptive_v2.rs:94-96 | #7801 |
 | `tilt` | yes | refused by name | none only | app v2/pocket.rs:181-183 | #7802 |
 | `pass_start` | yes | refused by name | Auto only | app v2/pocket.rs:187-189 | #7801 |
 | `picks` | yes | refused by name | no start pick and no exit pick | app v2/pocket.rs:190-192 | #7801 |
@@ -195,8 +161,10 @@ plans.
 Inputs of the job that are not fields: several outlines are planned, each
 whole in turn (#7800,
 `planner_compare_adaptive_outlines::v2_adaptive_of_two_outlines_cuts_each_whole_without_gouge_and_no_worse_than_the_old_planner`);
-straight walls, outlines that are not star-shaped and islands are refused
-(#7800), and a rotated WCS,
+straight walls are planned (#7800,
+`planner_compare_adaptive_walls::v2_adaptive_of_a_pocket_with_straight_walls_finishes_them_with_lines_and_is_no_worse_than_the_old_planner`);
+outlines that are not star-shaped and islands are refused (#7800), and a
+rotated WCS,
 compensation, Boundary, the other sources and the tool kinds (#7802). The
 old planner's fallback to offset rings is #7377.
 
@@ -226,7 +194,7 @@ stages, as for the 2D Pocket.
 | `blend_turns` | yes | refused by name | off only | `planner_compare_offset::v2_offset_refuses_each_feature_it_does_not_plan_by_name` | #7794 |
 | `blend_radius` | yes | ignored | read only with blends, which are refused | motion pocket_v2.rs:64, 73-75 | #7794 |
 | `corner_relief` | yes | refused by name | the default only | motion pocket_v2.rs:76-78 | #7795 |
-| `tilt` | yes | refused by name | none only | app v2/contour.rs:151, app v2/pocket.rs:181-183 | #7796, #7945 |
+| `tilt` | yes | refused by name | none only | app v2/contour.rs:155, app v2/pocket.rs:181-183 | #7796, #7945 |
 | `pass_start` | yes | refused by name | Auto only | `planner_compare_offset::v2_offset_refuses_each_feature_it_does_not_plan_by_name` | #4884 |
 | `picks` | yes | refused by name | no start pick and no exit pick | app v2/pocket.rs:190-192 | #4884 |
 
@@ -278,15 +246,37 @@ V2 plans a flat round pocket or hole as one unbroken path of arcs for each level
 | `climb` | yes | planned | off: the exact mirror | `circular_v2_tests::conventional_is_the_exact_mirror` | #4888 |
 | `entry` | yes | partly planned | Plunge and Helix, near the centre; Ramp and Arc are refused | `circular_v2_tests::each_setting_that_is_not_planned_is_refused_by_name` | #4888 |
 | `helix_radius` | yes | planned | never made smaller; a radius over the room is refused with the largest one that fits | `circular_v2_tests::the_short_form_and_a_helix_on_the_ring_have_no_spiral` | #4888 |
-| `links` | yes | partly planned | the ramp angle is the helix angle, equal steps are planned; a typed pitch, another transition, a stay-down level link, a lead-out and compensation in the control are refused | `circular_v2_tests::each_setting_that_is_not_planned_is_refused_by_name` | #4888 |
+| `links` | yes | partly planned | Helix angle and equal steps are planned, up to 15 degrees and to the limit of the tool; a value of a hidden row is not read; a typed pitch, another transition, a stay-down level link, a lead-out and compensation in the control are refused | `circular_v2_tests::each_setting_that_is_not_planned_is_refused_by_name` | #4888 |
 | `tilt` | yes | refused by name | upright only | `v2::circular::setting_refusal` | #4888 |
 | `picks` | yes | refused by name | it starts near the centre and leaves away from the wall | `planner_compare_circular_cases::each_setting_that_v2_circular_does_not_plan_is_refused_and_keeps_the_old_path` | #4888 |
 
-Inputs of the job that are not fields: Stock, a whole model and picks are planned; stock of any shape is taken as solid up to its highest point. A DXF source, Boundary settings, 'Do not touch' items, a rotated WCS, a tool with no flat bottom or with a diameter that is not its swept one, a shank or a holder that would stand in the wall, a fixture in the reach of the tool and an unknown top or bottom of the stock are refused by name (the unit test `each_job_value_that_v2_does_not_plan_is_refused_by_name` of app v2/circular.rs). An operation ahead that lowered the stock over the hole lowers the first level; the shank and the holder are still read against the top of the whole stock.
+Inputs of the job that are not fields: Stock, a whole model and picks are planned; stock of any shape is taken as solid up to its highest point. A DXF source, Boundary settings, 'Do not touch' items, a rotated WCS, a tool with no flat bottom or with a diameter that is not its swept one, a shank or a holder that would stand in the wall, a fixture in the reach of the tool and an unknown top or bottom of the stock are refused by name (the unit test `each_job_value_that_v2_does_not_plan_is_refused_by_name` of app v2/circular.rs). An operation ahead that lowered the stock over the hole lowers the first level; the shank and the holder are read against the highest stock that each one can reach.
 
 ## Bore
 
-All parameters: not wired. Kind issue #4889.
+V2 plans each round hole from the clearance plane to the clearance plane (#4889), with both strategies of the page. The kind issue is #4889.
+
+| Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
+|---|---|---|---|---|---|
+| `clearance_z` | yes | planned | every traverse and lift; it must be above the top of the whole stock | `bore_v2_tests::several_holes_are_cut_in_their_order_and_joined_at_the_clearance_plane` | #4889 |
+| `retract_z` | no | ignored | no hop exists; the value is checked as by the old planner, and a note names it | `bore_v2_tests::settings_with_no_use_are_named_and_change_nothing` | #4889 |
+| `top_z` | no | ignored | each hole starts over the stock that stands at its own mouth; a note names a Top of Part that is not the mouth | `planner_compare_bore_cases::a_top_of_part_that_is_not_the_mouth_is_named` | #4889 |
+| `bottom_z` | yes | planned | a typed Bottom is the floor of each hole, and the Break-through of a through hole goes under it | `planner_compare_bore_cases::a_typed_bottom_keeps_the_break_through_under_it` | #4889 |
+| `stock_to_leave` | yes | planned | the wall circle and the helix move in by it | `bore_v2_tests::each_refusal_of_a_hole_names_the_hole_and_only_fields_of_the_page` | #4889 |
+| `stepdown` | yes | planned | Rings: no level is deeper than it or than the flute; Helical: the pitch, over 15 degrees or over the flute is refused | `bore_v2_edge_tests::the_smallest_hole_and_the_steepest_helix_are_planned_and_the_next_one_is_not` | #4889 |
+| `feed` | yes | planned | each arc; the wall helix too, because it is the cut | `bore_v2_check_tests::each_claim_of_the_helix_goes_red_on_its_own_fault` | #4889 |
+| `plunge_feed` | yes | planned | Rings: the way down; Helical has no way down at this feed | `planner_compare_bore::the_usual_bores_are_planned_and_have_no_mark_on_the_wall` | #4889 |
+| `climb` | yes | planned | off: the exact mirror | `bore_v2_check_tests::each_claim_of_the_helix_goes_red_on_its_own_fault` | #4889 |
+| `tolerance` | yes | ignored | the arcs are exact; a note names a value that is not the default | `bore_v2_tests::settings_with_no_use_are_named_and_change_nothing` | #4889 |
+| `holes` | yes | planned | one or more, each with its own mouth and floor, in the order of the picks; a hole with a counterbore fold is refused, as on the old planner | `planner_compare_bore_cases::two_holes_are_cut_in_the_order_of_the_picks_and_the_way_between_them_is_read` | #4889 |
+| `links` | yes | partly planned | equal steps for Rings, and Helix angle for the Helix entry; a typed pitch, another transition, a stay-down level link, a lead-out and compensation in the control are refused | `bore_v2_tests::each_setting_that_is_not_planned_is_refused_by_name_on_both_strategies` | #4889 |
+| `break_through` | yes | planned | the tip goes that far under a through hole; no level is cut in the air there, and steel in its way is refused | `planner_compare_bore_cases::steel_under_the_hole_is_named_and_steel_beside_it_is_free` | #4889 |
+| `strategy` | yes | planned | Rings: the levels of the V2 Circular; Helical: one unbroken helix on the wall, a circle at the bottom, one more as the spring pass | `planner_compare_bore::the_usual_bores_are_planned_and_have_no_mark_on_the_wall` | #4889 |
+| `pass_start` | yes | partly planned | Rings: Auto and Inside; Outside is refused; Helical: Auto only, as on the old planner | `planner_compare_bore_cases::each_setting_that_v2_bore_does_not_plan_is_refused_and_keeps_the_old_path` | #4889 |
+| `entry` | yes | partly planned | Rings: Plunge, and Helix as wide as the ring or the tool, at 10 degrees (3 for a tool that does not cut at its centre) and the cut feed; Ramp is refused; Helical: its helix is the entry | `planner_compare_bore_cases::each_setting_that_v2_bore_does_not_plan_is_refused_and_keeps_the_old_path` | #4889 |
+| `picks` | yes | planned | they choose the first and the last hole | `planner_compare_bore_cases::two_holes_are_cut_in_the_order_of_the_picks_and_the_way_between_them_is_read` | #4889 |
+
+Inputs of the job that are not fields: Stock, a whole model and picked holes are planned; stock of any shape is taken as solid up to its highest point in the reach of each band of the tool, and an operation ahead lowers that. A hole that a drill opened first is read by the moves and the point of the drill, with no slack: it can take the core of a wide helix and the place for a tool that does not cut at its centre. A fixture is read as its box, so a hole between the jaws of a vise is refused (#9021). A DXF source, Boundary settings, 'Do not touch' items, a rotated WCS, a tool with no flat bottom or with a diameter that is not its swept one, a shank or a holder that would stand in the wall, a fixture in the reach of the tool or over the way between two holes, a floor under the bottom of the stock and an unknown top or bottom of the stock are refused by name (`v2::bore::plan`; the unit test `each_job_value_that_v2_does_not_plan_is_refused_by_name` of app v2/circular.rs reads the shared list).
 
 ## Thread
 
@@ -324,21 +314,21 @@ name.
 | `a` | yes | planned | the end where the cut starts | `planner_compare_slot::v2_trochoidal_slot_clears_the_slot_within_the_limit_and_is_held` | #4897 |
 | `b` | yes | planned | the other end of the straight slot | `planner_compare_slot::v2_trochoidal_slot_clears_the_slot_within_the_limit_and_is_held` | #4897 |
 | `width` | yes | partly planned | each width in which the kernel finds a turn-back; a slot not much wider than the tool is refused | `trochoid_v2_tests::what_v2_does_not_plan_is_refused_by_name` | #4897 |
-| `loop_width` | yes | refused by name | Auto only: the slot is cut to its walls | motion trochoid_v2.rs:88-90 | #4897 |
+| `loop_width` | yes | refused by name | Auto only: the slot is cut to its walls | motion trochoid_v2.rs:84-86 | #4897 |
 | `step` | yes | planned | the largest forward step; smaller where the engagement limit asks for it | `trochoid_v2_tests::a_coarse_step_is_cut_to_hold_the_limit_and_the_note_says_so` | #4897 |
 | `max_engagement` | yes | planned | the limit of the measured contact angle | `trochoid_v2_tests::a_slot_is_cleared_to_its_walls_within_the_engagement_limit` | #4897 |
 | `ret` | yes | planned | Microlift and Retract | `trochoid_v2_tests::the_returns_are_lifted_by_the_user_setting` | #4897 |
-| `smoothing` | yes | ignored | the strokes round each turn by the forward step; a note of the path says so | motion trochoid_v2.rs:380-385 | #4897 |
+| `smoothing` | yes | ignored | the strokes round each turn by the forward step; a note of the path says so | motion trochoid_v2.rs:361-366 | #4897 |
 | `stock_to_leave` | yes | planned | stays on the walls | `trochoid_v2_tests::each_level_is_cleared_and_stock_to_leave_stays_on_the_walls` | #4897 |
-| `clearance_z` | yes | planned | the rapid plane between levels | motion trochoid_v2.rs:302 | #4897 |
-| `retract_z` | yes | planned | the plane of the hops of one level | motion trochoid_v2.rs:297 | #4897 |
+| `clearance_z` | yes | planned | the rapid plane between levels | motion trochoid_v2.rs:298 | #4897 |
+| `retract_z` | yes | planned | the plane of the hops of one level | motion trochoid_v2.rs:293 | #4897 |
 | `top_z` | yes | planned | the first level; stock over it is cut too | `planner_compare_slot::v2_trochoidal_slot_cuts_stock_over_top_of_part_and_follows_a_rotated_wcs` | #4897 |
 | `bottom_z` | yes | planned | the last level | `planner_compare_slot::v2_trochoidal_slot_clears_the_slot_within_the_limit_and_is_held` | #4897 |
-| `stepdown` | yes | planned | the level ladder | motion trochoid_v2.rs:319 | #4897 |
-| `feed` | yes | planned | the feed of the strokes and the lap | motion trochoid_v2.rs:287 | #4897 |
-| `return_feed` | yes | planned | the feed of a lifted return | motion trochoid_v2.rs:218 | #4897 |
-| `plunge_feed` | yes | planned | the feed of the helix and of each move down | motion trochoid_v2.rs:287 | #4897 |
-| `climb` | yes | partly planned | climb; conventional is refused | motion trochoid_v2.rs:85-87 | #4897 |
+| `stepdown` | yes | planned | the level ladder | motion trochoid_v2.rs:330 | #4897 |
+| `feed` | yes | planned | the feed of the strokes and the lap | motion trochoid_v2.rs:283 | #4897 |
+| `return_feed` | yes | planned | the feed of a lifted return | motion trochoid_v2.rs:214 | #4897 |
+| `plunge_feed` | yes | planned | the feed of the helix and of each move down | motion trochoid_v2.rs:283 | #4897 |
+| `climb` | yes | partly planned | climb; conventional is refused | motion trochoid_v2.rs:81-83 | #4897 |
 | `picks` | yes | refused by name | no start pick and no exit pick; the equal-steps ladder is planned | app v2/trochoid.rs:45-47 | #4897 |
 
 Inputs of the job that are not fields: a curved centerline, a 3+2 tilt, a DXF
@@ -384,7 +374,10 @@ Adaptive (the relief leaves the stock), and 2D Adaptive `rest` (an entered
 previous tool; the previous-operations source plans). 2D Contour
 `chain_overrides` is read by the sketch contour
 (`crates/app/src/operation/contour_sketch_pick.rs:328-330`) and was not
-probed. The `picks` cells follow `KindInfo::pick()`.
+probed; #8185 pins that on picked walls an Inside, Outside or reverse-only
+row changes no move of either planner, and that the door of each job
+(`crates/app/src/operation/contour_chain_rows.rs:27-36`) refuses a Left or
+Right row that names no picked chain. The `picks` cells follow `KindInfo::pick()`.
 
 Result: each other field changed the path. 2D Adaptive `stepover` did
 not: 2 against 3 and 0.5 against 50 give the same moves on the square

@@ -9,15 +9,13 @@
 
 use camcraft_app::schema::AssemblyLink;
 use camcraft_app::tool_assembly as ta;
-use egui::accesskit::Role;
-use egui_kittest::kittest::Queryable;
 
 use super::super::tool_library_assembly::{body, holder, open_body, pick, reference, tall_window, window};
 use super::super::tool_library_components::{A, INSERT, done, lib_dir, shell, shop};
-use super::super::tool_library_editor::{H, click_window_button, library_window, open_in_window, two_tools};
+use super::super::tool_library_editor::{H, click_window_button, open_in_window, two_tools};
 use super::super::*;
-use super::{TOOL, asking, discard, keep_editing, open_tool};
-use crate::egui_app::tool_library_dialog::frame::{APPLY, CANCEL};
+use super::{TOOL, open_tool};
+use crate::egui_app::tool_library_dialog::frame::{APPLY, CLOSE_EDITOR};
 use crate::egui_app::tool_library_dialog::stack;
 
 const LATHE: &str = "TN-1600-0R8";
@@ -34,10 +32,6 @@ fn stored_stack(h: &H, name: &str) -> Option<Vec<AssemblyLink>> {
 
 fn drafts(h: &H) -> Vec<&'static str> {
     h.state().state.unapplied_drafts()
-}
-
-fn asks_about(h: &H, name: &str) -> bool {
-    h.query_by_label(&format!("Discard {name}")).is_some()
 }
 
 /// The stack draft of tool A: the links of `wants`, in order.
@@ -71,7 +65,7 @@ fn a_lathe_body_from_the_footer_is_applied() {
     let step = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/lathe_holder_offset.step");
     h.state_mut().state.with_library_draft(|st, _| st.import_tool_body_from(&step));
     h.run_steps(3);
-    assert_eq!(drafts(&h), ["the body (Apply body)"], "the import is a draft");
+    assert_eq!(drafts(&h), ["the body"], "the import is a draft");
     let before = done(&h);
     click_window_button(&mut h, APPLY);
     h.run_steps(6);
@@ -83,8 +77,7 @@ fn a_lathe_body_from_the_footer_is_applied() {
     );
     assert_eq!(done(&h), before + 1, "one undo step");
     assert!(drafts(&h).is_empty(), "the applied lathe body is not unapplied: {:?}", drafts(&h));
-    click_window_button(&mut h, CANCEL);
-    assert!(!asks_about(&h, LATHE), "Cancel asks nothing after the Apply");
+    click_window_button(&mut h, CLOSE_EDITOR);
     assert_eq!(open_tool(&h), None, "Cancel went back to the list");
 }
 
@@ -114,15 +107,15 @@ fn an_emptied_stack_lands_as_detach() {
     open_in_window(&mut h, A);
     assert!(stored_stack(&h, A).is_some_and(|s| !s.is_empty()), "the tool has a stack");
     draft_stack(&mut h, &[]);
-    assert_eq!(drafts(&h), ["the component stack (Apply stack)"]);
+    assert_eq!(drafts(&h), ["the component stack"]);
     let before = done(&h);
     click_window_button(&mut h, APPLY);
     h.run_steps(2);
     assert_eq!(stored_stack(&h, A), None, "the stack was detached; status: {}", h.state().state.status);
     assert_eq!(done(&h), before + 1, "one undo step");
     assert!(drafts(&h).is_empty(), "{:?}", drafts(&h));
-    click_window_button(&mut h, CANCEL);
-    assert!(!asks_about(&h, A), "Cancel asks nothing after the Apply");
+    click_window_button(&mut h, CLOSE_EDITOR);
+    assert!(open_tool(&h).is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -141,7 +134,7 @@ fn a_holder_and_a_stack_are_refused_together() {
     let before = done(&h);
     click_window_button(&mut h, APPLY);
     h.run_steps(3);
-    let status = h.state().state.status.clone();
+    let status = crate::egui_app::tool_library_dialog::leave::tool_refusal(&h.state().state).expect("refused");
     assert!(status.contains("the holder") && status.contains("the component stack"), "the refusal names both: {status}");
     assert_eq!(done(&h), before, "nothing landed");
     assert_eq!((reference(&h, A), stored_stack(&h, A)), (None, None), "neither the holder nor the stack is the tool's");
@@ -171,51 +164,31 @@ fn a_holder_and_a_body_are_refused_together() {
     let before = done(&h);
     click_window_button(&mut h, APPLY);
     h.run_steps(3);
-    let status = h.state().state.status.clone();
+    let status = crate::egui_app::tool_library_dialog::leave::tool_refusal(&h.state().state).expect("refused");
     assert!(status.contains("the holder") && status.contains("the body"), "the refusal names both: {status}");
     assert_eq!(done(&h), before, "nothing landed");
     assert!(landed(&h, TOOL).is_none(), "the tool has no body");
     assert_eq!(body(&mut h).source, "holder.stl", "the import is kept");
+    // The refusal says "Revert": the button is open.
+    click_window_button(&mut h, crate::egui_app::tool_library_dialog::frame::REVERT);
+    h.run_steps(3);
+    assert!(drafts(&h).is_empty() && done(&h) == before, "{:?}", drafts(&h));
     let _ = std::fs::remove_dir_all(path.parent().unwrap_or(std::path::Path::new(".")));
 }
 
-/// The rail refuses to open another tool while a holder draft (not the
-/// form) holds edits, and names it; the pick stays.
+/// Properties follows the list's rule. The same tool keeps its draft,
+/// switching applies the pick before the next editor opens.
 #[test]
-fn the_rail_refuses_over_a_holder_draft() {
-    let mut h = window();
-    let (a, b) = two_tools(&mut h);
-    let other = if a == TOOL { b } else { a };
-    pick(&mut h, "BT30 ER20");
-    library_window(&h).get_by_role_and_label(Role::Button, &other).click();
-    h.run_steps(3);
-    assert_eq!(open_tool(&h).as_deref(), Some(TOOL), "the editor stays on {TOOL}");
-    assert!(h.state().state.status.contains("unapplied changes in the holder"), "status: {}", h.state().state.status);
-    assert_eq!(holder(&mut h).library.as_deref(), Some("BT30 ER20"), "the pick is kept");
-}
-
-/// SF-3: Properties' door to the library asks before it opens another tool
-/// over a holder draft; Keep editing keeps it, Discard opens the other
-/// tool. The door to the same tool keeps the draft without a question.
-#[test]
-fn the_properties_door_asks_before_it_drops_a_holder() {
+fn the_properties_door_never_loses_the_holder() {
     let mut h = window();
     let (a, b) = two_tools(&mut h);
     let other = if a == TOOL { b } else { a };
     pick(&mut h, "BT30 ER20");
     crate::egui_app::tool_summary::open_numbers(&mut h.state_mut().state, TOOL, None);
     h.run_steps(3);
-    assert!(!asking(&h), "the same tool does not ask");
     assert_eq!(holder(&mut h).library.as_deref(), Some("BT30 ER20"), "the same tool keeps the pick");
     crate::egui_app::tool_summary::open_numbers(&mut h.state_mut().state, &other, None);
     h.run_steps(3);
-    assert!(asking(&h), "another tool asks while the holder is not applied");
-    assert_eq!(open_tool(&h).as_deref(), Some(TOOL), "the editor stays while it asks");
-    keep_editing(&mut h);
-    assert_eq!(holder(&mut h).library.as_deref(), Some("BT30 ER20"), "Keep editing keeps the pick");
-    crate::egui_app::tool_summary::open_numbers(&mut h.state_mut().state, &other, None);
-    h.run_steps(3);
-    discard(&mut h);
-    assert_eq!(open_tool(&h), Some(other), "Discard opens the other tool");
-    assert_eq!(reference(&h, TOOL), None, "nothing was stored");
+    assert_eq!(open_tool(&h), Some(other));
+    assert_eq!(reference(&h, TOOL), Some(super::bt30()));
 }

@@ -337,9 +337,11 @@ impl Body {
             if chi.x < x.0 - xy_tol || clo.x > x.1 + xy_tol || chi.y < y.0 - xy_tol || clo.y > y.1 + xy_tol || chi.z <= active_z.0 || clo.z >= active_z.1 {
                 continue;
             }
-            match cut_effect(cut, x, y, active_z, xy_tol, z_tol, &offsets) {
+            let effect = cut_effect(cut, x, y, active_z, xy_tol, z_tol, &offsets);
+            straddles |= matches!(effect, CutRegion::RemovesOver(..));
+            match effect {
                 CutRegion::RemovesAll => return RegionStock::Empty,
-                CutRegion::UniformRemove(u0, u1) => {
+                CutRegion::UniformRemove(u0, u1) | CutRegion::RemovesOver(u0, u1) => {
                     spans = subtract_span(&spans, u0, u1);
                     (max_reach, active_z) = span_z_overlap(&spans, z_keep);
                     if max_reach <= z_tol {

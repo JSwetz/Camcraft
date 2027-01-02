@@ -17,7 +17,7 @@ use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour, contour_a
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
-use super::contour_blend_ramp::{assert_one_stepdown, keep_down, params, ring};
+use super::contour_blend_ramp::{assert_one_stepdown, assert_one_stepdown_under, keep_down, params, ring};
 
 const LEADS: [Lead; 2] = [Lead::Linear { length: 1.5 }, Lead::Arc { radius: 1.5 }];
 /// Three depths with a thin last level, whose arc has its own chord, and
@@ -63,6 +63,48 @@ fn the_feed_back_to_a_stay_down_arc_cuts_one_stepdown() {
                 assert_stays_down(&t, &case);
                 assert_one_stepdown(&t, &case);
             }
+        }
+    }
+}
+
+/// #9043: the arc contour with stock carried `carried` mm over Top Z, as the
+/// application states it. Its first level is Top Z.
+fn carried_params(blend_turns: bool, lead: Lead, bottom_z: f64, carried: f64) -> ContourParams {
+    let mut p = arc_params(blend_turns, lead, bottom_z);
+    p.links.approach.stock_top = Some(p.top_z + carried);
+    p.links.approach.material_top = Some(p.top_z + carried);
+    p
+}
+
+/// Bottom Z 30.5 is the issue's: the levels are 36.5, 32.5 and a thin 30.5.
+/// A sharp ring cut its own chord, so it keeps its arc.
+#[test]
+fn under_carried_stock_the_feed_back_to_the_arc_cuts_one_stepdown() {
+    for carried in [1.0, 5.0] {
+        for lead in LEADS {
+            for bottom in [30.5, 32.0, 31.5, 28.5, 26.0] {
+                for blend in [true, false] {
+                    let t = contour(&cross(), &carried_params(blend, lead, bottom, carried)).expect("a legal contour");
+                    let case = format!("{carried} mm carried, {lead:?}, Bottom Z {bottom}, blend {blend}");
+                    assert_stays_down(&t, &case);
+                    assert_one_stepdown_under(&t, carried, &case);
+                    assert!(blend || !t.notes.iter().any(|n| n.contains("no stay-down arc")), "{case}: {:?}", t.notes);
+                }
+            }
+        }
+    }
+}
+
+/// The same law beside a "Do not touch" item, which has an emitter of its own.
+#[test]
+fn under_carried_stock_the_same_feed_beside_an_item_cuts_one_stepdown() {
+    let item = box_item([12.0, 12.0, 10.0], [16.0, 16.0, 45.0]);
+    for carried in [1.0, 5.0] {
+        for lead in LEADS {
+            let t = contour_avoid(&cross(), &carried_params(true, lead, 30.5, carried), &item).expect("a legal contour");
+            let case = format!("Do not touch, {carried} mm carried, {lead:?}");
+            assert_stays_down(&t, &case);
+            assert_one_stepdown_under(&t, carried, &case);
         }
     }
 }

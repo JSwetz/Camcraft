@@ -52,17 +52,38 @@ needs a lower speed. Lighter radial engagement is usually the first change.
 
 On an operation's **Feeds** tab:
 
-- **Spindle speed** is shown and editable as rpm, or as surface speed
-  through the tool's diameter: m/min in a millimetre document, surface
-  feet per minute (SFM) in an inch one. The speed lives on the tool.
+- **Spindle speed** is the speed that the program gets. "(tool)" behind the
+  number says that it is the one of the tool for the material of the stock. A
+  number that you type is for this operation only, and its feed stays as it
+  is; **Clear** goes back to the speed of the tool. To change that one, use
+  the tool library. Click **rpm** beside the number to type a surface speed: m/min
+  in a millimetre document, surface feet per minute (SFM) in an inch one.
 - **Feed** and **Plunge feed** are separate numbers on the operation.
+- A new milling operation takes its feed from its tool: the cutting-data row for
+  the material of the stock, else the feed that the tool states, 1200 mm/min at
+  most. The plunge feed is a quarter of the feed, 300 mm/min at most. When the
+  tool or the material changes, the two change too. A feed that you type stays,
+  unless the new tool has a row for the material: then the feed is that of the
+  row. A feed that a row has lowered does not go up again until the tool has a row
+  for the new material. When the tool states no feed, the operation runs 1200 and 300
+  and a warning says it. When the tool (or its row for the material) states less than
+  10 mm/min, the program does not post until you type the feed and the plunge feed of
+  the operation; until then the page shows the start values. A Face runs a feed of less
+  than 10 too. A Slot Undercut runs 1200 at most, also with a row. A Drill and a Thread take
+  the full feed of the tool. One line in **Cutting data** says where the values
+  come from; click it to see the stock, which states the material.
+- When a tool has no values for the material, the operation page and
+  **Issues** say it.
 - **Climb milling** is a check box (see
   [Toolpath strategy](@/guide/fundamentals/toolpath-strategy.md)).
-- The **Cutting data** group holds the document's workpiece material, the
-  tool's edge material (HSS or carbide) and flute count. With all three
-  stated, **Suggested** shows a starting rpm and feed from
-  the formulas above. Nothing changes until you click **Apply
-  suggestion**, and the apply is one undoable step.
+- The **Cutting data** group shows the tool's edge material (HSS or carbide)
+  and flute count. With these and the material of the stock stated,
+  **Suggested** shows a starting rpm and feed from the formulas above.
+  **Use suggestion** gives them to this operation only. **Save in the tool**
+  writes them in the row of the tool for the material of the stock, as you can
+  do in the tool library: each operation on it in that material that has no
+  speed of its own runs the speed. Each click is one undoable step. A Drill, a
+  Thread and a turning operation have the one button **Apply suggestion**.
 - `camcraft-tools speeds` refuses a tool diameter that is zero, negative,
   not finite or above 1000 mm, and a diameter so small that the spindle
   speed or the feed overflows. It prints no figure then. The refusal names

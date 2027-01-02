@@ -285,4 +285,4 @@ pub(crate) const CALLBACK_GUARDS_JS: &str = r#"
 
 #[cfg(test)]
 #[path = "js_callbacks_tests.rs"]
-mod tests;
+pub(crate) mod tests;

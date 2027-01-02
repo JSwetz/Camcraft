@@ -35,17 +35,24 @@ impl ChangeTool {
     /// limit refuses the edit, and the tool stays as it was - the post
     /// stays refused by the machine check.
     pub(super) fn cap(world: &World, name: &str, next: Tool) -> Result<(Tool, Option<String>), CommandError> {
+        // The stored `Unknown` row follows the running numbers first (#2015, the judge's own
+        // step): a held row must not read as an edit of the table that stops it.
+        let prev = crate::model::find_by_name(world, name).and_then(|e| crate::model::tool_of(world, &e));
+        let followed = |mut tool: Tool| {
+            if let Some(prev) = &prev {
+                crate::cutting_rows::follow_running(prev, &mut tool, crate::cutting::material_of(world));
+            }
+            tool
+        };
+        // The tool as it would land without a hold.
+        let asked = followed(next.clone());
         let mut held = next.clone();
         let mut notes = Vec::new();
         if let Some(top) = held_speed(crate::machine::of(world).1.as_ref(), next.rpm) {
             held.rpm = top;
             notes.push(format!("spindle speed {:.0} rpm held to the machine's maximum {top:.0}", next.rpm));
         }
-        // The stored `Unknown` row follows the running numbers first (#2015, the judge's own
-        // step): a held row must not read as an edit of the table that stops it.
-        if let Some(prev) = crate::model::find_by_name(world, name).and_then(|e| crate::model::tool_of(world, &e)) {
-            crate::cutting_rows::follow_running(&prev, &mut held, crate::cutting::material_of(world));
-        }
+        let mut held = followed(held);
         for setup in setups_of(world, name) {
             let machine = crate::machine::of_setup(world, setup.as_deref()).1;
             let material = crate::stock_material::in_force(world, setup.as_deref());
@@ -64,7 +71,7 @@ impl ChangeTool {
         if notes.is_empty() {
             return Ok((next, None));
         }
-        if let Some(why) = Self::chip_load_refusal(world, name, &next, &held) {
+        if let Some(why) = Self::chip_load_refusal(world, name, [&next, &asked], &held) {
             return Err(why);
         }
         Ok((held, Some(notes.join("; "))))
@@ -74,13 +81,15 @@ impl ChangeTool {
     /// the material's stated upper limit - the fz10 window maximum times
     /// the diameter's chip scale, the table's own reading. An operation
     /// with its own spindle speed states its own pair and is skipped, and
-    /// so is one whose row the hold did not move (#8143). A
+    /// so is one whose row the hold did not move (#8143): neither from the
+    /// speed as `asked` nor from the one of the row as it stood. The feed is
+    /// that of the tool that lands, `held` (#9636). A
     /// speed the table cannot judge (no stated material, tool material or
     /// flutes, or no readable feed) is skipped: the refusal is for the
     /// pair the edit lands, not for data the tool does not state.
-    fn chip_load_refusal(world: &World, name: &str, tool: &Tool, held: &Tool) -> Option<CommandError> {
-        let tool_material = tool.tool_material?;
-        let flutes = tool.flutes?;
+    fn chip_load_refusal(world: &World, name: &str, asked: [&Tool; 2], held: &Tool) -> Option<CommandError> {
+        let tool_material = held.tool_material?;
+        let flutes = held.flutes?;
         if flutes == 0 {
             return None;
         }
@@ -92,28 +101,36 @@ impl ChangeTool {
             }
             // #8143: each operation is judged at the speed of its own row, on the material in force on its setup.
             let top = crate::cutting_rows::rpm_in(world, op.setup.as_deref(), held);
-            if top >= crate::cutting_rows::rpm_in(world, op.setup.as_deref(), tool) {
+            if asked.iter().all(|tool| top >= crate::cutting_rows::rpm_in(world, op.setup.as_deref(), tool)) {
                 continue;
             }
             let Some(material) = crate::stock_material::in_force(world, op.setup.as_deref()) else { continue };
             // #3068's reading: a V-bit on a router material cuts near its tip.
-            let d = if material.router() && tool.kind == crate::tools::ToolKind::Taper {
-                0.5 * tool.diameter
+            let d = if material.router() && held.kind == crate::tools::ToolKind::Taper {
+                0.5 * held.diameter
             } else {
-                tool.diameter
+                held.diameter
             };
             if !(d.is_finite() && d > 0.0) {
                 continue;
             }
             let upper = material.window(tool_material).fz10.1 * material.chip_scale(d);
-            let Some(feed) = crate::cutting::feed_of(&op.params) else { continue };
+            // The stored feed, also where nobody gave it: a tool has more than one operation, and an edit
+            // goes in for all of them. A Face is judged as it will run (#9636).
+            let over = |feed: f64| feed / (top * f64::from(flutes)) > upper + 1e-9;
+            let Some(stored) = crate::model::stored_operation_of(world, e) else { continue };
+            let open = crate::open_feeds::of(world, e);
+            let Some(feed) = face_feed(world, &stored, open, held, over).or_else(|| crate::cutting::feed_of(&stored.params)) else { continue };
             if !(feed.is_finite() && feed > 0.0) {
                 continue;
             }
             let fz = feed / (top * f64::from(flutes));
             if fz > upper + 1e-9 {
+                let is_face = matches!(stored.params, crate::operation::OpParams::Face { .. });
+                let plunges = is_face && crate::open_feeds::with_tool(world, &stored, open, held).is_some_and(|(cut, plunge)| feed == plunge && feed > cut);
+                let runs = if plunges { "plunges at" } else if open.feed && !is_face { "has the stored feed" } else { "runs" };
                 return Some(CommandError::Invalid(format!(
-                    "tool '{name}': {op_name} runs {feed:.0} at the held {top:.0} rpm. \
+                    "tool '{name}': {op_name} {runs} {feed:.0} at the held {top:.0} rpm. \
                      The chip load is {fz:.4} mm/tooth, over the material's stated {upper:.4}. \
                      State a lower speed, or lower the feed."
                 )));
@@ -136,6 +153,14 @@ impl ChangeTool {
     pub fn hold_note(&self) -> Option<String> {
         self.hold.clone()
     }
+}
+
+/// The feed at which the Face `op` is judged on the tool `held`: the cutting feed that will run. Where the
+/// stored one is `over` the limit, a plunge feed that the user gave keeps the refusal too. `None`: no Face.
+fn face_feed(world: &World, op: &crate::schema::Operation, open: crate::open_feeds::OpenFeeds, held: &Tool, over: impl Fn(f64) -> bool) -> Option<f64> {
+    let stored = crate::open_feeds::pair(&op.params).filter(|_| matches!(op.params, crate::operation::OpParams::Face { .. }))?;
+    let (feed, plunge) = crate::open_feeds::with_tool(world, op, open, held)?;
+    Some(if open.feed && over(stored.0) && over(plunge) { feed.max(plunge) } else { feed })
 }
 
 /// The speed that `rpm` is held to: the whole speed at or under the stated

@@ -107,14 +107,42 @@ pub(super) enum LineMeet {
 /// no direction returns [`LineMeet::Enclosure`] and does not clear.
 #[must_use]
 pub(super) fn line_meets(a: &[f64; 3], above: f64, r: f64, len: f64, dx: f64, dy: f64) -> LineMeet {
+    match line_span_raw(a, above, r, len, dx, dy) {
+        LineSpan::Miss => LineMeet::Miss,
+        LineSpan::Hit { z_min, .. } => LineMeet::Hit { z_min },
+        LineSpan::Enclosure { over_mm } => LineMeet::Enclosure { over_mm },
+    }
+}
+
+/// The `[z_min, z_max]` span (relative to tip) of the band `above..above+len`
+/// of radius `r` on axis `a` along the vertical line `(dx, dy)`. Returns `None`
+/// on a miss or an unreadable axis (never over-clears when used for cuts).
+#[must_use]
+pub(super) fn line_span(a: &[f64; 3], above: f64, r: f64, len: f64, dx: f64, dy: f64) -> Option<(f64, f64)> {
+    match line_span_raw(a, above, r, len, dx, dy) {
+        LineSpan::Hit { z_min, z_max } => Some((z_min, z_max)),
+        LineSpan::Miss | LineSpan::Enclosure { .. } => None,
+    }
+}
+
+/// [`LineMeet`] with the two ends of the meeting: `z_max` is the `-z_min` of the
+/// band upside down, from the same one solution.
+pub(super) enum LineSpan {
+    Miss,
+    Hit { z_min: f64, z_max: f64 },
+    Enclosure { over_mm: f64 },
+}
+
+/// [`line_meets`] with the two ends of the meeting.
+pub(super) fn line_span_raw(a: &[f64; 3], above: f64, r: f64, len: f64, dx: f64, dy: f64) -> LineSpan {
     let finite = |v: &[f64; 3]| v.iter().all(|c| c.is_finite());
     let over = enclosure_over_mm(a, r, len);
     if !finite(a) || !above.is_finite() || !r.is_finite() || !len.is_finite() || !dx.is_finite() || !dy.is_finite() {
-        return LineMeet::Enclosure { over_mm: over };
+        return LineSpan::Enclosure { over_mm: over };
     }
     let alen = a[0].hypot(a[1]).hypot(a[2]);
     if !(alen.is_finite() && alen > 0.0) {
-        return LineMeet::Enclosure { over_mm: over };
+        return LineSpan::Enclosure { over_mm: over };
     }
     let a = [a[0] / alen, a[1] / alen, a[2] / alen];
     let r = r.abs();
@@ -128,33 +156,33 @@ pub(super) fn line_meets(a: &[f64; 3], above: f64, r: f64, len: f64, dx: f64, dy
     let (b, cc) = (-2.0 * c * az, horiz2 - c * c - r2);
     if h2 <= 1e-24 {
         if horiz2 > r2 {
-            return LineMeet::Miss;
+            return LineSpan::Miss;
         }
         let (z0, z1) = (s0 * az, s1 * az);
-        return LineMeet::Hit { z_min: z0.min(z1) };
+        return LineSpan::Hit { z_min: z0.min(z1), z_max: z0.max(z1) };
     }
     let disc = b * b - 4.0 * h2 * cc;
     // A tiny negative discriminant is a graze the float split. Fail closed.
     if disc < -1e-9 * r2.max(1.0) {
-        return LineMeet::Miss;
+        return LineSpan::Miss;
     }
     let root = disc.max(0.0).sqrt();
     let inv = 0.5 / h2;
     let (u_lo, u_hi) = ((-b - root) * inv, (-b + root) * inv);
     if az.abs() < 1e-15 {
         if c < s0 || c > s1 {
-            return LineMeet::Miss;
+            return LineSpan::Miss;
         }
-        return LineMeet::Hit { z_min: u_lo };
+        return LineSpan::Hit { z_min: u_lo, z_max: u_hi };
     }
     let u_at = |s: f64| (s - c) / az;
     let (ua, ub) = (u_at(s0).min(u_at(s1)), u_at(s0).max(u_at(s1)));
     let lo = u_lo.max(ua);
     let hi = u_hi.min(ub);
     if lo <= hi {
-        LineMeet::Hit { z_min: lo }
+        LineSpan::Hit { z_min: lo, z_max: hi }
     } else {
-        LineMeet::Miss
+        LineSpan::Miss
     }
 }
 

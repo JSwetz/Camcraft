@@ -1,8 +1,9 @@
 //! #8368: the depth law of a 2D Contour keep-down pass link. A ring-to-ring
 //! feed at a level stays down only where the stock above it is at most one
-//! stepdown thick: on the path's first level (the drop from the entry top,
-//! with any stock carried above Top Z), or where a level above already fed
-//! the same way within one stepdown. Elsewhere the level above lifted on
+//! stepdown thick: on the path's first level (Top Z itself with stock
+//! carried over it, else one stepdown under it), where the raw stock is no
+//! thicker than that, or where a level above already fed the same way
+//! within one stepdown. Elsewhere the level above lifted on
 //! that way (or took another one), the stock there stands at full height,
 //! and the link lifts and dives at the next ring's lead-in `e2`, whose
 //! column the level above opened (`lifted_dive`). Provenance: our own law
@@ -29,8 +30,10 @@ const SLACK: f64 = 1e-6;
 /// stepdown thick? `moves` is the path so far.
 pub(super) fn cut_above(p: &ContourParams, moves: &[Move], a: Point2, e: Point2, z: f64) -> bool {
     let step = p.stepdown + SLACK;
-    // The path's first level: the carried stock over Top Z plus one stepdown.
-    if p.entry_top() - z <= (p.entry_top() - p.top_z).max(0.0) + step {
+    // The first level: Top Z itself with stock carried over it (#8596). And
+    // a level at most one stepdown under the top of that stock: a ring of a
+    // later depth band can start there, under Top Z (`upper_levels`).
+    if z >= p.first_cut_z() - SLACK || p.raw_stock_top() - z <= step {
         return true;
     }
     let near = |q: Point3, r: Point2| (q.x - r.x).hypot(q.y - r.y) <= SAME;
@@ -54,6 +57,8 @@ pub(super) fn cut_above(p: &ContourParams, moves: &[Move], a: Point2, e: Point2,
 /// or has none of the setup's stock solid above that height, so the
 /// plunge meets at most one stepdown of stock; elsewhere the operation is
 /// refused by name. Always `true`: the tool stands on `e2` at `z`.
+/// Where only `stock_top` states the carried stock, the hop goes over it
+/// (#8596): `hop_z` can be under that stock, and the link crosses it.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn lifted_dive(
     b: &mut PathBuilder,
@@ -75,6 +80,11 @@ pub(super) fn lifted_dive(
             e2.y
         ));
     }
+    let hop_z = if p.raw_stock_top() > p.entry_top() { super::contour_arc_lane::lift_plane(p, hop_z) } else { hop_z };
+    // A tilted frame does not plan again with the stock that its rapids meet,
+    // so the rapid down stops over the stock's own top (#4131, as #9037).
+    let cap = super::contour_arc_lane::rapid_top(p);
+    let mat_top = mat_top.or_else(|| (cap > p.entry_top()).then_some(cap));
     super::contour_ring_link::ring_dive(b, p, e2, z, hop_z, asked, mat_top);
     true
 }
@@ -120,3 +130,6 @@ pub(super) fn opened_dive(b: &mut PathBuilder, d: Point2, e2: Point2, z: f64, ab
 #[cfg(test)]
 #[path = "contour_pass_depth_tests.rs"]
 mod depth_tests;
+#[cfg(test)]
+#[path = "contour_keep_down_carried_tests.rs"]
+mod carried_tests;

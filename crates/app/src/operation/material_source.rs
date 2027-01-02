@@ -65,7 +65,9 @@ pub(super) fn section_z_of(
     Some(
         // #2389: a tilted section stands along the tool axis.
         fold_height(world, setup, src, frame, top_z)
-            .ok_or_else(|| unresolved_err("Top of Part Z", top_z, world, setup, src)),
+            .ok_or_else(|| unresolved_err("Top of Part Z", top_z, world, setup, src))
+            // #9170: a V-Carve of the stock reads the parts that stand in it.
+            .and_then(|z| super::vcarve_op::stock::check(world, setup, src, params, frame, z).map(|()| z)),
     )
 }
 
@@ -209,12 +211,13 @@ fn source_region(
         | OpParams::Pocket { .. }
         | OpParams::Adaptive2D { .. }
         | OpParams::Offset2D { .. }
-        | OpParams::VCarve { .. }
         | OpParams::Engrave { .. }
         | OpParams::Trace { .. } => {
             let z = z?;
             section(&material.facets, &material.bodies, z - oz)
         }
+        // #9097: the carve is inside the section, so an engraved part is refused.
+        OpParams::VCarve { .. } => super::vcarve_op::whole_outline(material, z? - oz),
         // The chamfer ride's machine area is the edge the cone lies
         // along - a boundary ride the contour's way (M2.4 B). #2435: the
         // inner cone radius touches the WALL at the corner depth, not the top plane's

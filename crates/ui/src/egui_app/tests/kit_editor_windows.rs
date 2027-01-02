@@ -23,7 +23,7 @@ fn machine_harness() -> MachineH {
     state.pending.push_back(CommandKind::LoadBuiltinMachine(first));
     state.drain_actions();
     let m = camcraft_app::machine::of(&state.world).1.expect("the machine is mounted");
-    state.machine_editor = Some(MachineEditor { path: "kit.mch".to_owned(), machine: m });
+    state.machine_editor = Some(MachineEditor { path: "kit.mch".to_owned(), machine: m, setup: None });
     let mut h = Harness::builder()
         .with_size(egui::Vec2::new(900.0, 900.0))
         .build_ui_state(crate::egui_app::machine_editor::test_frame(), state);
@@ -133,7 +133,7 @@ fn the_tool_shape_editor_closes_by_its_title_row_and_never_by_a_key() {
 fn both_editors() -> H {
     let mut h = shape_harness();
     h.state_mut().state.machine_editor =
-        Some(MachineEditor { path: "kit.mch".to_owned(), machine: camcraft_app::machine::Machine::default() });
+        Some(MachineEditor { path: "kit.mch".to_owned(), machine: camcraft_app::machine::Machine::default(), setup: None });
     h.run_steps(3);
     h
 }

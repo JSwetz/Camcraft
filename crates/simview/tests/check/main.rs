@@ -17,6 +17,8 @@ mod job_shapes;
 mod linuxcnc_dialect;
 // #4124: the shipped machine files that nest their head under Z.
 mod shipped_nested;
+// #9517: a part of the generated machine model that has no body.
+mod model_bodies;
 // #3641: a `.mch` that states a URDF machine model.
 mod urdf;
 mod urdf_mill;
@@ -24,12 +26,18 @@ mod urdf_mill;
 mod viewer;
 // #2587: the 3D playback, with no UI and in the window.
 mod playback;
+// #2587: the sections cut at an A index.
+mod indexed_play;
 // #2587: the machine at the playhead.
 mod machine_pose;
+// #9060: the tool length between the tip and the spindle nose.
+mod gauge;
 #[cfg(feature = "window")]
 mod window;
 #[cfg(feature = "window")]
 mod window_contrast;
+#[cfg(feature = "window")]
+mod window_look;
 #[cfg(feature = "window")]
 mod window_playback;
 #[cfg(feature = "window")]
@@ -86,6 +94,9 @@ pub const TOOLS: &str = "T1=10:flute=20:holder=40x50:center-cut";
 // #4723: the `--passive-m` flag.
 mod passive_m;
 
+// #9044: the corner smoothing words in the report.
+mod smoothing;
+
 // #5091: the `--indexed-a` flag.
 mod indexed_a;
 
@@ -98,5 +109,17 @@ mod comp_reading;
 // #7967: a straight plunge that the tool cannot make.
 mod entry;
 
+// #9516: the fixture law of a run that states no fixture.
+mod no_fixture;
+
 // #2587: the play seed of a posted program (no world, no UI).
 mod play_seed;
+
+// #9519: the cutter ends of the T map.
+mod tmap_ends;
+
+// #9577: a tool of the T map that is no cylinder (`form`).
+mod tmap_form;
+
+// #9518: the tool length compensation (`G43 H`, `G49`, `--length-comp`).
+mod length_comp;

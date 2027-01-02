@@ -169,7 +169,7 @@ impl Dexel {
         let kept = dex
             .history
             .as_deref()
-            .filter(|h| !h.active && h.cuts.is_empty() && h.clips.is_empty())
+            .filter(|h| h.is_uncut())
             .cloned()
             .map(|mut h| {
                 h.laid = Some(cylinder.clone());

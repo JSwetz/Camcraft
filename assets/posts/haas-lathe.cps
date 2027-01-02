@@ -90,7 +90,7 @@ declaredOptions = {
     type: "enum",
     title: "Feed mode",
     group: "Behavior",
-    description: "Section feed mode: G99 (feed per revolution, default) or G98 (feed per minute)",
+    description: "Section feed mode: G99 (feed per revolution, default) or G98 (feed per minute; refused with G96 constant surface speed)",
     choices: [
       { id: "G99", title: "G99 feed per revolution" },
       { id: "G98", title: "G98 feed per minute" }
@@ -686,6 +686,7 @@ function cssCap() {
   return mm > 0 ? mm : tm;
 }
 var UNCLAMPED = "constant surface speed (G96) with no rpm clamp - state a machine spindle maximum or tool max rpm";
+var CSS_PER_MINUTE = "G96 constant surface speed cannot be used with G98 feed per minute - use G99 feed per revolution";
 
 function startPreamble() {
   if (sectionOpen) return;
@@ -735,7 +736,10 @@ function startPreamble() {
     if (spinRev) note("SPINDLE M04 - REVERSE ROTATION");
     if (sCss > 0) {
       var cap = cssCap();
-      if (!(cap > 0)) refuse(UNCLAMPED);
+      if (opt("feedMode", "G99") === "G98") {
+        // #9661: F is mm/min at the stated rpm, but G96 turns at the rpm of each diameter.
+        refuse(CSS_PER_MINUTE);
+      } else if (!(cap > 0)) refuse(UNCLAMPED);
       else {
         if (cap !== clampS) { block(["G50", "S" + ff(cap)]); clampS = cap; }
         block(["G96", "S" + ff(inch ? sCss / 0.3048 : sCss), m]);

@@ -87,5 +87,5 @@ fn floor_stock_is_explained_on_the_effective_bottom_plane() {
     assert_eq!(cut.z, 6.0);
     let rows = crate::egui_app::heights_key::rows(&state);
     let row = rows.iter().find(|row| row.name == "Bottom").expect("bottom row");
-    assert!(row.value.contains("6.00") && row.value.contains("Floor stock +1.00"), "{}", row.value);
+    assert!(row.value.contains("Z +6.000 mm") && row.value.contains("Floor stock +1.00"), "{}", row.value);
 }

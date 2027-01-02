@@ -16,6 +16,7 @@
 //! Gate map (M13.7 B, cut order): covers camcraft_sim::verify (rest,
 //! cut_index, hidden, reach, sweep, rapids).
 
+use super::open_ground::verify_after_clearing;
 use camcraft_sim::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::{Point3, Triangle, cube};
@@ -64,9 +65,23 @@ fn part(ledge: bool) -> Vec<Triangle> {
 /// Check `p` against the part with a stock box Z top 20 and `tool`.
 fn judge(p: &Toolpath, facets: &[Triangle], tool: &ToolGeom) -> Vec<Warning> {
     let region = rect(-40.0, -40.0, 60.0, 60.0);
-    let cx = VerifyContext {
-        region: &region,
-        stock: Some(&region),
+    verify(p, &context(&region, facets, tool))
+}
+
+/// [`judge`] after a program ahead cut the open ground to Z 0 (#9000: in
+/// the raw block a wide shank meets open stock on every floor cut). The
+/// post, or the ledge with the stock it hides, still stands.
+fn judge_cleared(p: &Toolpath, ledge: bool, tool: &ToolGeom) -> Vec<Warning> {
+    let region = rect(-40.0, -40.0, 60.0, 60.0);
+    let stands = if ledge { ([-5.0, -5.0, 15.0, 5.0], 12.0) } else { ([-5.0, -5.0, 5.0, 5.0], 10.0) };
+    let facets = part(ledge);
+    verify_after_clearing(p, &context(&region, &facets, tool), [-40.0, -40.0, 60.0, 60.0], stands)
+}
+
+fn context<'a>(region: &'a Region, facets: &'a [Triangle], tool: &'a ToolGeom) -> VerifyContext<'a> {
+    VerifyContext {
+        region,
+        stock: Some(region),
         model: Some(facets),
         tool,
         cutter: None,
@@ -80,8 +95,7 @@ fn judge(p: &Toolpath, facets: &[Triangle], tool: &ToolGeom) -> Vec<Warning> {
         fixtures: &[],
         spindle: None,
         ..Default::default()
-    };
-    verify(p, &cx)
+    }
 }
 
 /// A short-flute tool with a NARROW neck: its 4 mm flute disc can sit
@@ -213,21 +227,23 @@ fn the_same_rapid_beside_a_post_without_a_ledge_is_clean() {
 fn a_shank_under_the_ledge_in_hidden_stock_is_a_shank_hit() {
     let w = judge(&shank_under(0.0, 19.0), &part(true), &wide_shank());
     assert_eq!(w, vec![Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }], "{w:?}");
+    // With the open ground cut away, the hidden stock alone holds the word.
+    assert_eq!(judge_cleared(&shank_under(0.0, 19.0), true, &wide_shank()), w);
 }
 
 #[test]
 fn the_same_shank_above_the_ledge_is_clean() {
-    let w = judge(&shank_under(12.5, 19.0), &part(true), &wide_shank());
+    let w = judge_cleared(&shank_under(12.5, 19.0), true, &wide_shank());
     assert!(w.is_empty(), "{w:?}");
 }
 
 #[test]
 fn a_shank_whose_annulus_misses_the_hidden_stock_is_clean() {
     // X 22: the annulus reaches X 16, past the ledge's edge at X 15.
-    let w = judge(&shank_under(0.0, 22.0), &part(true), &wide_shank());
+    let w = judge_cleared(&shank_under(0.0, 22.0), true, &wide_shank());
     assert!(w.is_empty(), "{w:?}");
     // And the bare post never hides anything.
-    let w = judge(&shank_under(0.0, 19.0), &part(false), &wide_shank());
+    let w = judge_cleared(&shank_under(0.0, 19.0), false, &wide_shank());
     assert!(w.is_empty(), "{w:?}");
 }
 

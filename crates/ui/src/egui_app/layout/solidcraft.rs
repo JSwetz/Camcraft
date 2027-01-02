@@ -36,12 +36,6 @@ pub(crate) fn kit_primary(ui: &mut Ui, enabled: bool, label: &str) -> Response {
     ui.add_enabled_ui(enabled, |ui| solidcraft_ui_kit::button(ui, label, Button::Primary)).inner
 }
 
-/// The kit's outlined danger button (a destructive verb), greyed out
-/// while `enabled` is false.
-pub(crate) fn kit_danger(ui: &mut Ui, enabled: bool, label: &str) -> Response {
-    ui.add_enabled_ui(enabled, |ui| solidcraft_ui_kit::button(ui, label, Button::DangerOutlined)).inner
-}
-
 /// The kit's dropdown at `width` over `names`.
 pub(crate) fn kit_dropdown(ui: &mut Ui, id: &str, selected: &mut usize, names: &[&str], width: f32) -> Response {
     // The kit draws its arrow from the host's icon set.
@@ -92,16 +86,6 @@ pub(crate) fn kit_menu(ui: &mut Ui, id: impl egui::AsIdSalt, shown: &str, min_wi
     let width = fit_width(ui, min_width, &[shown]);
     let r = ui.allocate_ui(Vec2::new(width, h), |ui| solidcraft_ui_kit::dropdown_menu(ui, id, shown, rows)).inner;
     clear_empty_name(&r);
-    r
-}
-
-/// The kit's compact dropdown menu (#6302): as wide as `shown` needs, for a
-/// toolbar row where the width is tight. Rows are drawn by the caller.
-pub(crate) fn kit_menu_compact(ui: &mut Ui, id: impl egui::AsIdSalt, shown: &str, rows: impl FnOnce(&mut Ui)) -> Response {
-    crate::egui_app::icons::ensure_kit_icons();
-    let r = solidcraft_ui_kit::compact_dropdown_menu(ui, id, shown, rows);
-    clear_empty_name(&r);
-    super::shelf_popup::watch(&r);
     r
 }
 

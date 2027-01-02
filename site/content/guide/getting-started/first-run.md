@@ -29,25 +29,22 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
 (Cmd+N, Cmd+O and so on): CamCraft binds them to the command key there.
 
 - **The application bar** is the dark strip at the very top. At its left it
-  has the CamCraft name and the menus **File**, **Edit**, **View**,
-  **Operations**, **Window** and **Help**; then the quick actions **Save**,
+  has the CamCraft name and the menus **File**, **View** and **Library**; then the quick actions **Save**,
   **Undo** and **Redo**, the **Home** button (the start page, below) and a tab
   for the open document with a close button. At its right are **Donate**,
   **Feedback**, **Help** and **Settings**. Each menu is built from the same
   command table as the ribbon, so a command is on one menu only, and a row that
   opens a dialog ends with "…". **File** also lists the recent projects (**Open
-  recent**) and models (**Import recent**). **Operations** lists Setup, Stock and Origin,
-  one submenu for each operation section, Generate, and Simulate, Paths and
-  Deviate. **View** has the **Panels** submenu (show or hide the browser,
-  properties and AI Chat panes, fold the ribbon, panel setups, reset layout) and the
-  **Theme** submenu (the themes, **Browse…** and the colour-vision modes).
-  When the window is too narrow, the menus that do not fit move behind a
-  **More** menu.
+  recent**) and models (**Import recent**). **View** stands beside **File**: a
+  row for each card (Browser, Properties, AI Chat), **Ribbon**, the group
+  **Debug** (Operation graph, Debug info) and the group **Panel setups** (each
+  saved setup by name, **Save current setup…**, **Delete setup**, **Open as at
+  the last close**, **Reset to default**). The themes are in **Settings > Appearance**. **Library** opens the Tool library, Machines, Post processors, Fixtures and Cut recipes.
 - **The ribbon** is a card under the application bar: one row of buttons with
   their names. It has no tabs. The machine of the active setup decides what is
   in it, so it stays the same while you select operations.
-  - **Setup** has {{ <icon name="tree-setup" /> }} **Setup** (the page of the
-    active setup) and {{ <icon name="tools" /> }} **Tools** (the Tool library).
+  - **Setup** has {{ <icon name="tree-setup" /> }} **Setup**: it adds the next
+    setup and opens its page. The libraries are in the **Library** menu.
   - **The operation groups** come next. A mill has 2D, Drill, 3D and Probe, and
     also Multi-axis when the machine file has a rotary axis. A lathe has
     Turning and Drill. A wire EDM machine has Wire EDM. One click on a button
@@ -61,27 +58,30 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
     (Ctrl+G), {{ <icon name="act-simulate" /> }} **Simulate** (Ctrl+M) and
     {{ <icon name="act-post" /> }} **Post** (Ctrl+P). The lower half of
     **Generate** opens a menu with **Regenerate stale** and **Regenerate all**.
-  - Click the name of a group to open a menu of all its commands. Setup then
-    also has **Stock** and **Origin** (the work offset), and Run has
-    **Deviate**.
+  - Click the name of a group to open a menu of all its commands. Run has
+    **Deviate** there. Setup has no menu: its **Stock** and **Work zero** are
+    rows of the setup in the Browser.
   - A document with more than one setup shows the active setup and its machine
-    type as the name of the Setup group, for example "Setup2 · Wire EDM". The
-    menu of that group makes another setup active.
+    type as the name of the Setup group, for example "Setup2 · Wire EDM".
+    The radio on a setup row of the Browser makes another setup active.
   - In a narrow window the last groups move into the **»** menu at the end of
     the row; no command is dropped.
-  - **View > Panels > Ribbon** folds the ribbon to the names of its groups, so
-    that the view gains the room. Each name still opens its menu. **Open
+  - **View > Ribbon** folds the ribbon to the names of its groups, so
+    that the view gains the room. Each name still opens its menu, and the name
+    **Setup** adds the next setup, as its button does. **Open
     ribbon** brings the buttons back. CamCraft keeps the choice for the next
     start.
-  - **Show machine type on the ribbon** (Settings > Appearance) adds a button
-    at the left of the row. It names the machine type of the active setup, and
-    its list changes that setup's machine.
+  - The **machine type** button stands at the left of the row, always. It
+    names the machine type of the active setup (Milling, Turning, Wire EDM and
+    so on), and its list changes that setup's machine. If the setup has
+    operations, CamCraft asks first, and one Undo gives the machine back.
 - **Search commands** is the field at the right of the application bar. Press
   **S** (when no text field has the keyboard) or click it, type a part of a
   name, a group or a menu path, and press Enter or click a row to run the
   command. A command that cannot run now is listed greyed.
-- **The browser** lists the document: {{ <icon name="tree-part" /> }} models, {{ <icon name="tree-setup" /> }} setups with their {{ <icon name="tree-stock" /> }} stock,
-  {{ <icon name="tree-machine" /> }} machine, {{ <icon name="act-post" /> }} post, {{ <icon name="tree-fixture" /> }} fixtures and {{ <icon name="tools" /> }} tools, and the {{ <icon name="tree-op-group" /> }} operations.
+- **The browser** lists the document. Each {{ <icon name="tree-setup" /> }} setup is a row with its machine and its post under its name.
+  Under it stand its {{ <icon name="tree-stock" /> }} **Stock**, **Work zero**, {{ <icon name="tools" /> }} **Tools** and {{ <icon name="tree-fixture" /> }} **Fixtures**, then its {{ <icon name="tree-op-group" /> }} operations.
+  The {{ <icon name="tree-part" /> }} models follow. A click on Stock, Work zero, Tools or Fixtures opens that group of the setup's page.
   - Each operation row has a state word: **current**, **never** (not
     generated yet), **stale**, **review**, **refused** (the post refuses
     it) or **blocked**. A quiet or warned row shows its word at the end of
@@ -98,19 +98,19 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
     puts it before that row, and a drop on the rest puts it after.
   - The keyboard works in the tree: the arrow keys walk the rows, Left and
     Right fold and unfold, Enter opens a row as a click does, and F2
-    renames a model group.
-  - The document's tools are the **Tool library** window's - the ribbon's
-    Tools cell, or this Browser's View menu: it lists every tool and opens,
-    edits and deletes one. Under a setup, **Tools in this setup** lists the
-    tools that the setup's operations use, with their tool numbers.
-  - The Machine row reads **not set** with a warning mark when the setup has
-    no machine; a click opens the machine page.
-  - While the program has no operation, a hint at the foot of the browser
-    reads "Setup first: machine, stock and work zero, then the operations in
-    program order."
+    renames an operation or a model group.
+  - A right-click on an operation, or the "..." button of the row under the
+    pointer, opens its menu: edit, generate, simulate from here, duplicate,
+    suppress, rename, change kind, move and delete.
+  - The document's tools are the **Tool library** window's - **Library > Tools…**
+    in the bar: it lists every tool and opens,
+    edits and deletes one. The **Tools** group of a setup lists the tools that
+    its operations use, with their tool numbers.
+  - A setup without a machine has a warning mark; its page opens at **Choose
+    machine…**. The **Stock** row reads **not set** while the setup has no stock.
   - The same state, warning count and post-refusal count show in the
     Properties band, the pills, the browser row and the status line. An
-    operation that the post refuses never reads "OK" or "up to date".
+    operation that the post refuses never reads "Up to date".
 - **The properties pane** shows the page of whatever you selected. For a
   tool, it shows that tool's settings; browsing the tool library happens in
   the separate **Tool library** window (see [Tools](@/guide/set-up/tools.md)).
@@ -132,7 +132,7 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
 The browser, the properties pane and the other panes are cards with rounded
 corners, a small gap between them and a soft shadow. The workspace runs on
 SolidCraft's panel host: you can open, close, fold, resize, stack and float
-a card, and save the layout as a panel setup (**View > Panels**). Panel setups
+a card, and save the layout as a panel setup (**View > Save current setup…**). Panel setups
 saved by an older build are converted when they load. A setup that cannot be
 converted is refused by name and the default layout stays; loading never
 rewrites the saved file, so an older build can still read it.
@@ -148,11 +148,13 @@ view. A fold is a view state: it is not a command and adds nothing to Undo.
 
 - **The Display pill** at the bottom centre is the viewport toolbar. It
   holds **Display** and, by default, the view controls: the front, top,
-  right and isometric views, orbit, pan, zoom and fit all. Toolpaths and
-  the wireframe switch are not on the default bar. Show the toolpaths with
-  **Operations > Paths**, and pick the wireframe look
-  in the Display menu, under **Display mode**. You can put both buttons
-  back on the bar. Right-click the toolbar, or open
+  right and isometric views, orbit, pan, zoom and fit all, then the
+  **Show or hide toolpaths** button. Pick the wireframe look in the Display
+  menu, under **Display mode**. It also has **Grid**, **Origin axes** and the
+  flyout **Show** (**All toolpaths**, **Machine**, **Work envelope**,
+  **Operator side**).
+  **All toolpaths** shows or hides the path of every operation. The compass gives all six standard views: click a tip
+  of an axis, and again to turn to the opposite side. Right-click the toolbar, or open
   **Settings > Viewport toolbar**, to add a button (other views,
   projection, toolpaths, wireframe, Generate, Simulate, Post), remove one,
   move one left or right, or restore the default buttons. The bar holds up
@@ -218,7 +220,7 @@ Hover any ribbon button to read what it does. An operation that has no tool yet
 is not grey: its tooltip says what it needs, for example "Chamfer needs a chamfer
 mill or spot drill; add one in Tools", and a click opens the tool library.
 A greyed-out operation says why, for example "No stock yet - set up stock first
-(Setup > Stock)".
+(the Stock row of the setup, in the Browser)".
 
 Every keyboard shortcut and mouse gesture, for Windows, Linux and macOS, is
 on the [Keyboard and mouse](@/guide/getting-started/keyboard-and-mouse.md) page.
@@ -303,9 +305,7 @@ reader or an automated test can name them.
 
 The theme list on the **Appearance** page of **Settings** has **Dark** and
 **Light** first, then the built-in themes of SolidCraft's look, such as
-Nord, Gruvbox, Tokyo Night and SolidCraft 95. The short theme list
-(**View > Theme**) ends in **More themes…**,
-which opens that page. A theme changes the windows, menus and panels; the
+Nord, Gruvbox, Tokyo Night and SolidCraft 95. A theme changes the windows, menus and panels; the
 3D view keeps the ground of Dark or Light, so toolpaths, moves and
 warnings read the same in every theme. **Browse…** loads a theme file in
 CamCraft's own format or in SolidCraft's theme format. A theme that the
@@ -414,11 +414,11 @@ issues go when their causes are fixed.
    **Incomplete** for viewing and setup. Its page names the hole; every
    operation on it is refused at the post. Re-export a sound model or
    import an STL; raising the facet budget does not repair missing walls.
-2. **Set the stock.** Click {{ <icon name="tree-stock" /> }} **Stock**. The stock is a box, a cylinder, or a
+2. **Set the stock.** In the Browser, click {{ <icon name="tree-stock" /> }} **Stock** under the setup. The stock is a box, a cylinder, or a
    copy of a model.
-3. **Place the work offset.** Click {{ <icon name="tree-wcs" /> }} **Origin** to set the work coordinate
+3. **Place the work offset.** In the Browser, click {{ <icon name="tree-wcs" /> }} **Work zero** under the setup to set the work coordinate
    system (WCS) the program is written in.
-4. **Add a tool.** Click {{ <icon name="tools" /> }} **Tools**, then **New tool…**. Fill in the
+4. **Add a tool.** Open **Library > Tools…**, then **New...** and **New tool…**. Fill in the
    cutter's type and size, then choose **Add tool**. See
    [Tools and tool libraries](@/guide/set-up/tools.md) for holders, tool numbers,
    and import and export of `.camtools` libraries.

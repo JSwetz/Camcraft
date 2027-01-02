@@ -24,8 +24,10 @@ use crate::schema::Toolpath;
 /// The most paths remembered at one time.
 const CAP: usize = 512;
 
-/// What identifies one path's tally: signature, move count, dwell digest.
-type Key = (u64, usize, u64);
+/// What identifies one path's tally: path signature, pose signature
+/// (tool axis and C angle), move count, dwell digest, and the mounted
+/// machine's rotary-rate digest (#9099).
+type Key = (u64, u64, usize, u64, u64);
 
 static MEMO: Mutex<Vec<(Key, OpTime)>> = Mutex::new(Vec::new());
 
@@ -34,18 +36,18 @@ thread_local! {
     static WALKS: Cell<u64> = const { Cell::new(0) };
 }
 
-fn key(tp: &Toolpath) -> Key {
+fn key(tp: &Toolpath, rotary_digest: u64) -> Key {
     let mut h = std::hash::DefaultHasher::new();
     h.write_u64(tp.path.cycles.len() as u64);
     for c in &tp.path.cycles {
         h.write_u64(c.dwell.to_bits());
     }
-    (tp.path_sig(), tp.path.moves.len(), h.finish())
+    (tp.path_sig(), tp.pose_sig(), tp.path.moves.len(), h.finish(), rotary_digest)
 }
 
 /// `walk(tp)`, or the answer an earlier walk of the same path gave.
-pub(crate) fn of(tp: &Toolpath, walk: impl FnOnce(&Toolpath) -> OpTime) -> OpTime {
-    let k = key(tp);
+pub(crate) fn of(tp: &Toolpath, rotary_digest: u64, walk: impl FnOnce(&Toolpath) -> OpTime) -> OpTime {
+    let k = key(tp, rotary_digest);
     if let Some((_, t)) = MEMO.lock().unwrap_or_else(PoisonError::into_inner).iter().find(|(e, _)| *e == k) {
         return *t;
     }

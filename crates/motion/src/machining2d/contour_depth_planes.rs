@@ -131,6 +131,22 @@ impl Drop for Scope {
 thread_local! {
     /// Fresh plane readings of this thread, for the work-bound pins.
     pub(super) static FRESH_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Fault injection (#8556): a fresh reading of a plane strictly inside this Z range sets
+    /// the thread's cancel flag, as a user's cancel during that read would.
+    pub(super) static CANCEL_ON_READ: std::cell::Cell<Option<(f64, f64)>> = const { std::cell::Cell::new(None) };
+    /// Cancel points (outer and inner) this thread had reached when that hook first set the flag.
+    pub(super) static CANCEL_SET_AT: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+fn cancel_on_read(z: f64) {
+    if CANCEL_ON_READ.with(std::cell::Cell::get).is_some_and(|(lo, hi)| z > lo && z < hi)
+        && let Some(flag) = crate::cancel::current_flag()
+    {
+        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        let reached = crate::cancel::points_reached().wrapping_add(crate::cancel::inner_points_reached());
+        CANCEL_SET_AT.with(|c| c.set(c.get().or(Some(reached))));
+    }
 }
 
 struct Plane {
@@ -240,6 +256,8 @@ impl<'a> Sections<'a> {
             Entry::Vacant(entry) => entry.insert((|| {
                 #[cfg(test)]
                 FRESH_READS.with(|c| c.set(c.get() + 1));
+                #[cfg(test)]
+                cancel_on_read(z);
                 let (mut count, mut charged, mut section) = (total, 0, None);
                 if let Some((f, b)) = self.spans.reaching(self.facets, z) {
                     count = f.len();

@@ -1,6 +1,6 @@
 //! The machine of the 3D playback (#2587): the model that `check` judges
-//! on, posed with the tool tip at the playhead and drawn as its edges in
-//! the stock's frame. It shows the machine; it judges nothing (the
+//! on, posed with the spindle nose one tool length over the tip at the
+//! playhead (#9060) and drawn as its edges in the stock's frame. It shows the machine; it judges nothing (the
 //! `machine model` check does).
 //! Provenance: our own mapping over `check::model` (the work position
 //! plus the origin is the machine position, NISTIR 6556 G54..G59); the
@@ -106,9 +106,9 @@ pub struct Rig {
     /// the work-side part with the most parents, drawn or not. Its movement
     /// is what the picture undoes, so that the stock stands still.
     carrier: Option<usize>,
-    /// The joints at the pose with the tool tip at the stock's origin.
+    /// The joints at the pose with the spindle nose at the stock's origin.
     at_rest: Vec<(String, f64)>,
-    /// The spindle nose (machine frame) with the tip at the stock's origin.
+    /// The spindle nose (machine frame) of that pose.
     nose: Point3,
 }
 
@@ -184,21 +184,20 @@ impl Rig {
         self.model.source
     }
 
-    /// The edges of the machine with the tool tip at `tip`, in the stock's
-    /// frame: posed at the machine position `tip + origin`, then moved so
-    /// that the body that carries the work stands still and the spindle
-    /// nose is at the tip when the tip is at the stock's origin.
+    /// The edges of the machine with the spindle nose at `at`, in the stock's
+    /// frame: posed at the machine position `at + origin`, then moved so
+    /// that the body that carries the work stands still.
     ///
     /// # Errors
     /// The refusal of the pose, such as a position that is not finite.
-    pub fn edges_at(&self, tip: Point3) -> Result<Vec<Edge>, String> {
+    pub fn edges_at(&self, at: Point3) -> Result<Vec<Edge>, String> {
         let o = self.origin;
-        let bodies = self.model.pose([tip.x + o[0], tip.y + o[1], tip.z + o[2]])?;
+        let bodies = self.model.pose([at.x + o[0], at.y + o[1], at.z + o[2]])?;
         // How far the part that carries the work has moved since the pose with
-        // the tool tip at the stock's origin.
+        // the spindle nose at the stock's origin.
         let moved = match self.carrier {
             Some(part) => {
-                let now = self.model.model.part_origin(part, &self.model.values([tip.x + o[0], tip.y + o[1], tip.z + o[2]])).map_err(|e| e.to_owned())?;
+                let now = self.model.model.part_origin(part, &self.model.values([at.x + o[0], at.y + o[1], at.z + o[2]])).map_err(|e| e.to_owned())?;
                 let rest: Vec<(&str, f64)> = self.at_rest.iter().map(|(k, v)| (k.as_str(), *v)).collect();
                 let rest = self.model.model.part_origin(part, &rest).map_err(|e| e.to_owned())?;
                 Point3::new(now[0] - rest[0], now[1] - rest[1], now[2] - rest[2])

@@ -226,5 +226,5 @@ fn index_requires_a_homed_retract_and_the_supported_table() {
     );
     let mut head = table();
     head["kinematics"]["static"]["rotaries"][0]["turnsPart"] = json!(false);
-    assert!(!refused(&head, INDEXED, "single work-turning A about +X").contains("G0 A"));
+    assert!(!refused(&head, INDEXED, "has its A axis in the head").contains("G0 A")); // #9864
 }

@@ -210,8 +210,9 @@ pub(crate) fn furniture_lines(state: &State) -> Vec<[f32; 6]> {
         // the chosen level, so the box points can be picked where they
         // actually are; the pane-highlighted one is drawn brighter.
         let arm = (gizmo_len(state) * 0.09).max(0.5);
+        let lit = crate::wcs_anchor_z::bracket_cell(state); // #8281: the live cell only
         for (k, (pt, _)) in anchor_points(state).iter().enumerate() {
-            let c = if k == state.wcs_ui.anchor_xy.min(8) {
+            let c = if lit == Some(k) {
                 [0.98, 0.98, 0.60]
             } else {
                 [0.82, 0.68, 0.22]

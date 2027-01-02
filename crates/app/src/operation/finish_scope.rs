@@ -7,7 +7,7 @@
 use flecs_ecs::prelude::World;
 
 use super::area::apply_area_full;
-use super::job::{collect_job, region_for_job};
+use super::job::{collect_one, region_for_job};
 use super::material::{GOUGE_TOL, Z_TOL};
 use super::*;
 use crate::cl::Toolpath;
@@ -109,7 +109,7 @@ pub(crate) fn copy_finish_problems(
     if !shift.iter().all(|v| v.is_finite()) || shift[2].abs() > 1e-9 {
         return vec![format!("{at}: cannot verify 3D Finish pattern copy with non-planar offset {shift:?}")];
     }
-    let mut job = match collect_job(world, op, op_name) {
+    let mut job = match crate::rest::as_alone(|| collect_one(world, op, op_name)) {
         Ok(j) => j,
         Err(e) => return vec![format!("{at}: cannot verify 3D Finish pattern copy: {e}")],
     };
@@ -147,6 +147,7 @@ pub(crate) fn copy_finish_problems(
     let ctx = VerifyContext {
         region: &empty_region,
         stock: None,
+        stock_outline: None,
         model: Some(&job.material.facets[..]),
         stock_model: judged_stock.filter(|_| job.stock_fidelity_known),
         finish_scope: copy_scope.as_ref(),
@@ -174,6 +175,10 @@ pub(crate) fn copy_finish_problems(
         level_stepdown: *stepdown,
         thin_stock: None,
         cap_solids: &[],
+        analytic_stock: false,
+        round_bar: None,
+        stock_facets: None,
+        cut_ahead: false, // the rapid law does not run here
         // #5447: no ramp limit stated, so the ramp law stays silent.
         max_ramp_deg: None,
         open_centerline: false,

@@ -103,6 +103,57 @@ fn an_unrecognised_place_needs_a_new_pick_after_turning() {
     requires_new_picks(&world);
 }
 
+/// The operation page lands its edit through its own command. Main's rule of
+/// the parameter door stays: new places after a turn clear the hold, and undo
+/// brings it back (#8412).
+#[test]
+fn a_page_edit_with_new_places_clears_the_hold_of_a_turn_and_undo_brings_it_back() {
+    use camcraft_app::commands::{EditOperationPage, PageEdit};
+    let (world, mut h) = upright_drill();
+    let entity = model::find_by_name(&world, "Cut").unwrap();
+    let mut op = model::operation_of(&world, &entity).unwrap();
+    let OpParams::Drill { holes, .. } = &mut op.params else { panic!("expected Drill") };
+    holes[0].xy.x = 100.0;
+    h.execute(&world, EditOperationParams::new(&world, "Cut", op.params.clone()).unwrap());
+    GenerateOperation::new(&world, "Cut").expect("a typed hole is allowed as modelled");
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 180.0]).unwrap());
+    requires_new_picks(&world);
+    let found = operation::detect_holes(&world, "Cut", &op.params, Some("Setup1"), &op.src).unwrap();
+    let edit = PageEdit { params: Some(found.params), ..Default::default() };
+    h.execute(&world, EditOperationPage::new(&world, "Cut", &edit).unwrap());
+    GenerateOperation::new(&world, "Cut").expect("the new list generates");
+    assert!(h.undo(&world));
+    requires_new_picks(&world);
+    assert!(h.redo(&world));
+    GenerateOperation::new(&world, "Cut").expect("redo clears it again");
+}
+
+/// A page edit that the document refuses, and one that is only checked, leave
+/// the hold of a turned part as it was (the check runs the doors on the live
+/// operation and puts it back).
+#[test]
+fn a_refused_page_edit_leaves_the_hold_of_a_turn_in_place() {
+    use camcraft_app::commands::{EditOperationPage, PageEdit};
+    let (world, mut h) = upright_drill();
+    let entity = model::find_by_name(&world, "Cut").unwrap();
+    let mut op = model::operation_of(&world, &entity).unwrap();
+    let OpParams::Drill { holes, .. } = &mut op.params else { panic!("expected Drill") };
+    holes[0].xy.x = 100.0;
+    h.execute(&world, EditOperationParams::new(&world, "Cut", op.params.clone()).unwrap());
+    GenerateOperation::new(&world, "Cut").expect("a typed hole is allowed as modelled");
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 180.0]).unwrap());
+    requires_new_picks(&world);
+    let found = operation::detect_holes(&world, "Cut", &op.params, Some("Setup1"), &op.src).unwrap();
+    // The numbers land, then the tool is refused: the check ran the new places
+    // on the live operation before it failed.
+    let refused = PageEdit { params: Some(found.params.clone()), tool: Some("NoSuchTool".into()), ..Default::default() };
+    assert!(EditOperationPage::new(&world, "Cut", &refused).is_err(), "a tool that the document lacks is refused");
+    requires_new_picks(&world);
+    let checked = PageEdit { params: Some(found.params), ..Default::default() };
+    drop(EditOperationPage::new(&world, "Cut", &checked).unwrap());
+    requires_new_picks(&world);
+}
+
 #[test]
 fn bore_and_thread_keep_the_selected_hole_after_a_quarter_turn() {
     for kind in [OpType::Bore, OpType::Thread] {

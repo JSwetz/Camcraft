@@ -255,6 +255,19 @@ impl OpFrame {
             None => local.clone(),
         }
     }
+
+    /// [`OpFrame::world_path`] with the map of local moves to world
+    /// indices (#9475 blocker): the refusal words name a move of the
+    /// path the verdict is read on - the returned one - and a warning
+    /// that judged the local path is re-pointed through this map. No
+    /// tilt: the identity map (local move i is world move i).
+    #[must_use]
+    pub fn world_path_with_starts(&self, local: &Toolpath, chord_tol: f64) -> (Toolpath, Vec<usize>) {
+        match &self.frame {
+            Some(f) => f.world_path_with_starts(local, chord_tol),
+            None => (local.clone(), (0..local.moves.len()).collect()),
+        }
+    }
 }
 
 /// The box of points (the `setup_align::bounds` law, mirrored here for

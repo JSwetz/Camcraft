@@ -64,6 +64,8 @@ mod laser;
 pub mod wire_edm;
 mod sheet;
 pub mod validate;
+// #9818: a limit that stands one level too high is refused by name.
+mod limit_level;
 // #383: the machine editor - property grid, draft, user folder and save.
 pub mod chain;
 // #2756: the axis chain's rows, built once per edit (#2238).
@@ -223,15 +225,15 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         // input must be stated - machine power, the material in force (#8143),
         // tool flutes, an engagement the op's numbers fix - or no
         // claim is made (the unstated-limit law, `crate::cutting`).
-        // #7211: an estimate over the limit is read again at the depth
-        // and the wall skin the pass bites in the stock the ops ahead
-        // leave; a read that fails keeps the nominal ceiling.
+        // #7211: an estimate over the limit is read again at the depth and the wall skin the
+        // pass bites in the stock the ops ahead leave; a read that fails keeps the nominal ceiling.
         if let Some(limit) = machine.spindle_power
             && let Some(mat) = crate::stock_material::in_force(world, op.setup.as_deref())
-            && let Some(p) = crate::cutting::power_of_rpm(&op.params, &tool, mat, rpm)
+            && let params = crate::open_feeds::for_one_feed(world, e, &op)
+            && let Some(p) = crate::cutting::power_of_rpm(&params, &tool, mat, rpm)
             && p.kw > limit
             && let p = crate::cutting_bite::bitten(world, name, &op, &tool, &cache.path.moves)
-                .and_then(|b| crate::cutting_bite::power_bitten(&op.params, &tool, mat, rpm, b))
+                .and_then(|b| crate::cutting_bite::power_bitten(&params, &tool, mat, rpm, b))
                 .filter(|q| q.kw < p.kw)
                 .unwrap_or(p)
             && p.kw > limit

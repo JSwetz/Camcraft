@@ -2,7 +2,10 @@
 //! the machine's stated strokes and feed ceilings, by the pure machine
 //! check of #2585. A stroke of the machine file is in PROGRAM
 //! coordinates (`assets/machines/AGENTS.md`, `travel`), so the moves are
-//! judged as the program states them, with no work offset. A move cut at
+//! judged as the program states them, with no work offset. A Z that `G28`,
+//! `G30` or `G53` states is the place of the spindle nose, so its move is
+//! judged at the tip, one tool length lower (#9060, [`gauge`]). The stop of the slide is in
+//! the URDF model only: with no such model these lines are named as not judged. A move cut at
 //! an A index is judged at its program words too, before the part-frame
 //! turn (#5120); the travel of the A axis itself is not judged here. A
 //! stroke that the machine file does not state is named as not judged.
@@ -19,22 +22,17 @@ use camcraft_sim::cl::Toolpath;
 
 use super::args::ToolSpec;
 use super::frames::unturned;
+use super::gauge;
 use super::inputs::MachineFile;
 use super::program::Program;
 use super::report::Report;
 
 const CHECK: &str = "machine limits";
 
-/// The name and the whole length (flute + shank + holder, mm) of the tool
-/// of a section from the T map, the stack that the fixture law reads. A
-/// tool that the map does not state with a flute and a holder has NaN.
+/// The name and the whole length of the tool of a section ([`gauge`]). A
+/// length that is not known is NaN.
 fn tool_length(tool: Option<u32>, tools: &BTreeMap<u32, ToolSpec>) -> (String, f64) {
-    let name = tool.map_or_else(|| "(no T word)".to_owned(), |n| format!("T{n}"));
-    let length = tool
-        .and_then(|n| tools.get(&n))
-        .and_then(|t| Some(t.flute? + t.shank.map_or(0.0, |s| s.1) + t.holder?.1))
-        .unwrap_or(f64::NAN);
-    (name, length)
+    (gauge::name(tool), gauge::length(tool, tools).unwrap_or(f64::NAN))
 }
 
 /// Judge each move that the run knows against `m`; `tools` is the T map.
@@ -50,6 +48,13 @@ pub fn check(program: &Program, m: Option<&MachineFile>, tools: &BTreeMap<u32, T
         .collect();
     if !unstated.is_empty() {
         report.not_judged(CHECK, &format!("{} states no stroke for {}: travel is not judged on it", m.name, unstated.join(", ")));
+    }
+    // #9060: `travel` is a limit of the tip, so it does not say whether the slide gets there.
+    let stated = gauge::stated_lines(program);
+    if m.urdf.is_none() && !stated.is_empty() {
+        let word = if stated.len() == 1 { "line" } else { "lines" };
+        let list: Vec<String> = stated.iter().map(ToString::to_string).collect();
+        report.not_judged(CHECK, &format!("{word} {}: G28, G30 or G53 states the Z of the spindle nose, and {} has no URDF model that gives the stop of the Z slide", list.join(", "), m.name));
     }
     let (mut judged, mut found) = (0usize, 0usize);
     // #5817: one set-up is one work offset at one origin (the frame of the
@@ -107,7 +112,7 @@ mod tests {
     use super::*;
 
     fn spec(flute: Option<f64>, shank: Option<(f64, f64)>, holder: Option<(f64, f64)>) -> ToolSpec {
-        ToolSpec { diameter: 6.0, ball: false, probe: false, flute, shank, holder, center_cut: None }
+        ToolSpec { diameter: 6.0, ball: false, probe: false, flute, shank, holder, center_cut: None, flat: false, corner: None, point: None, form: false }
     }
 
     #[test]

@@ -118,8 +118,12 @@ fn labels_containing(h: &Harness<'static, State>, text: &str) -> usize {
 fn clear_toolpath_sits_beside_generate_and_keeps_the_operation() {
     let mut harness = page(opened());
     harness.run();
-    assert!(harness.query_by_label("Delete operation").is_some(), "the destructive verb says what it deletes");
+    // Flow slice 19: the footer is Close, Apply, Generate; the rest is in the
+    // page's menu.
     assert!(harness.query_by_label("Delete").is_none(), "no bare Delete on the page");
+    harness.get_by_label(super::op_page::MENU_NAME).click();
+    harness.run();
+    assert!(harness.query_by_label("Delete operation").is_some(), "the destructive verb says what it deletes");
     harness.get_by_label("Clear toolpath").click();
     harness.run();
     harness.state_mut().drain_actions();
@@ -127,7 +131,7 @@ fn clear_toolpath_sits_beside_generate_and_keeps_the_operation() {
     let state = harness.state();
     assert!(!has_path(state), "the generated path is gone");
     assert!(model::find_by_name(&state.world, "P1").is_some(), "the operation is kept");
-    assert!(labels_containing(&harness, "never generated") > 0, "the page says so");
+    assert!(labels_containing(&harness, "Never generated") > 0, "the page says so");
 }
 
 #[test]

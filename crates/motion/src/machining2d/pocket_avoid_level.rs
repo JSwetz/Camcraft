@@ -23,11 +23,21 @@ use super::pocket_avoid::{AvoidSource, pocket_avoid_over};
 use super::pocket_emit::{PocketWalks, emit_pocket_passes};
 use super::pocket_hsm::EntryRoom;
 use super::pocket_hsm_start::adaptive_passes_from;
-use super::pocket_zigzag::rest_passes;
+use super::pocket_zigzag::closed_zigzag_passes;
 use super::rest2d::{RELIEF_START_TOL, RestPlan};
 
 pub(super) type LevelPlan =
     (Vec<Vec<Point2>>, PocketStrategy, Option<EntryRoom>, super::pocket_hsm::Joins, Region);
+
+impl AvoidSource<'_> {
+    /// The area whose corners Blend turns can leave standing (#9219).
+    pub(super) fn blend_stock(&self, p: &PocketParams) -> Option<Region> {
+        match self {
+            Self::Plain { region, .. } if p.blend_turns => Some((*region).clone()),
+            _ => None,
+        }
+    }
+}
 
 pub(super) fn check_reliefs_avoid(
     reliefs: &[ResolvedRelief],
@@ -69,7 +79,7 @@ pub(super) fn plan_avoid_level(
                 Ok(Some((ps, act, rm, js, level_center.clone())))
             } else if matches!(strategy, PocketStrategy::Zigzag | PocketStrategy::Auto) {
                 Ok(Some((
-                    rest_passes(level_center, p.tiling_step(), p.climb)?,
+                    closed_zigzag_passes(level_center, p.tiling_step(), p.climb)?,
                     strategy,
                     None,
                     Vec::new(),
@@ -94,7 +104,7 @@ pub(super) fn plan_avoid_level(
                 entry: plan.entry.clone(),
             };
             if strategy == PocketStrategy::Zigzag {
-                let mut ps = rest_passes(level_center, p.tiling_step(), p.climb)?;
+                let mut ps = closed_zigzag_passes(level_center, p.tiling_step(), p.climb)?;
                 if p.entry == crate::entry::Entry3D::Plunge {
                     super::rest_entry::seat_passes(&mut ps, &level_plan, p.tool_diameter * 0.5, super::rest_entry::Guards::ALL)?;
                 }
@@ -247,7 +257,7 @@ pub(super) fn emit_rest_avoid_guarded(
     }
     let (mut passes, cut_center) = super::rest_rings::rest_passes(plan, p.tool_diameter, p.tiling_step(), p.climb)?;
     if p.strategy == PocketStrategy::Zigzag {
-        passes = rest_passes(&plan.center, p.tiling_step(), p.climb)?;
+        passes = closed_zigzag_passes(&plan.center, p.tiling_step(), p.climb)?;
     }
     super::rest_anchor::anchor_first_pass(&mut passes, plan, p);
     if plunge {
@@ -279,6 +289,7 @@ pub(super) fn emit_rest_avoid_guarded(
             air: None,
             seam: LevelSeam::default(),
             stock_footprint: None,
+            blend_stock: None,
         },
     )
 }

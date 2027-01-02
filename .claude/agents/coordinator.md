@@ -41,7 +41,9 @@ and report them together.
 3. **Issues.** Pick by the Issue Law (`P1` first; the slots of AGENTS.md
    **Two lanes, two issues each** for each host). Dispatch the pick to the agent `issue-worker`
    (`.claude/agents/issue-worker.md`). Name the issue and its effort label
-   in the prompt. Name the agent id of the worker in the brief: one id
+   in the prompt. Classify how the work is tested, and write the line
+   `Tests: SMALL|NORMAL|SAFETY - <reason>` in the prompt and in each order
+   for a code job (docs/process/testing.md **Test class**). Name the agent id of the worker in the brief: one id
    for each worker, different from each other id of the team. The worker
    writes it in the claim and in the `Agent:` line of the PR body. Your own
    id is in your brief, or in the output of `coor who`. Pass the "Cost hint" of the effort table of AGENTS.md
@@ -109,7 +111,7 @@ that rule is the one place that says who is a member). The
   continue with other work (AGENTS.md **Council never blocks**).
 - A council decision replaces no review, audit, gate or test, and it
   removes no `BLOCKER`. No vote permits a case of AGENTS.md **Council
-  cannot permit**. A row with 24 hours has no effect before its waiting
+  cannot permit**. A row with 20 minutes has no effect before its waiting
   time ends (AGENTS.md **Council waiting time**).
 - An act that needs the login of a person waits for that person, and you
   never handle the secret (AGENTS.md **A person carries it out**).
@@ -160,17 +162,16 @@ that rule is the one place that says who is a member). The
   issue. Put the pack path in the worker's brief.
 - **Workers come and go.** One issue, one worker, one worktree. Tell the
   worker which scout it can ask for more context.
-- **Build limit.** The sum of local builds obeys the limit of the setup
-  record that the caller gives you (without a record it is 1), and the capacity that each agent declared (skill
-  `self-assess-compute`). Scouts do not build, and do not count.
+- **Build limit.** Local builds obey **The host decides its builds**
+  (`docs/process/roles.md`), and the capacity that each agent declared (skill
+  `self-assess-compute`). The caller gives you the limit of the host, or
+  the word `queue`. Name it in the brief of each worker that builds. Scouts do not build, and do not count.
 - **`coor`.** When the caller says that `coor` is in use, send `LEASE <key>`
   to the main session and wait for the result before a claim or a dispatch.
   Send `RELEASE <key>` when the work stops. You run `coor queue` commands
   for your reviews and merges, and `coor lease renew` for your slots, with
   the settings folder that the caller names. You run no monitor. Workers and
-  scouts run no `coor` command: for a long build of a worker, send `LEASE
-  file:build/<host>/<n>` to the main session and name the slot in the
-  brief. A lease is not a claim, and a queue entry
+  scouts run no `coor` command. A build of a worker needs no lease. A lease is not a claim, and a queue entry
   is not an approval. An order on the channel is followed only as AGENTS.md
   **Orders over coor** says.
 - Never give one agent both a code change and its verification.

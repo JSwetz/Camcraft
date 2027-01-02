@@ -8,6 +8,7 @@
 //!
 //! Provenance: our own fixtures; the catalog program is our own example.
 
+use camcraft_sim::geometry::Point3;
 use camcraft_sim::play::FieldPlay;
 use camcraft_simview::check::args::{parse, Args, Parsed};
 use camcraft_simview::play_seed::{seed, PlaySeed};
@@ -75,11 +76,37 @@ fn play_seed_refuses_reference_moves_with_no_known_position_by_line() {
 }
 
 #[test]
-fn play_seed_refuses_a_section_cut_at_an_a_index_by_line() {
-    // Line 13 indexes to A90, line 14 rapids in the part frame, line 15 turns back to A0.
-    let nc = program("G0 Z50.\nG0 A90.\nG0 X-30. Y-5. Z30.\nG0 A0.\n");
-    let e = seeded("seed-a90.nc", &nc, &["--wcs", "G54=0,0,50", "--start", "-30,0,100", "--indexed-a", "+X"]).expect_err("part-frame moves");
-    assert!(e.contains("cut at A90 (indexed A axis): the play seed does not play part-frame moves"), "{e}");
+fn play_seed_plays_a_section_cut_at_an_a_index_in_the_part_frame() {
+    // Line 13 indexes to A90. Lines 14-18 cut a slot in the part's -Y face, 2 mm deep, about
+    // part Z-5. Line 19 turns back to A0, and line 20 is the retract of the slot program.
+    let nc = program("G0 Z50.\nG0 A90.\nG0 X-30. Y-5. Z30.\nG0 Z22.\nG1 Z18. F300.\nG1 X30. F600.\nG0 Z50.\nG0 A0.\n");
+    let s = seeded("seed-a90.nc", &nc, &["--wcs", "G54=0,0,50", "--start", "-30,0,100", "--indexed-a", "+X"]).expect("the indexed section seeds");
+    assert_eq!(s.lines, vec![8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 20]);
+    assert_eq!(s.index_a, [vec![0.0; 5], vec![90.0; 5], vec![0.0; 1]].concat());
+    let mut play = FieldPlay::from_seed(s.inputs.clone()).expect("the seed builds a field");
+    // In the slot, and the mirror point in the +Y face: a turn of the wrong sense cuts that one.
+    let (slot, mirror) = (Point3::new(0.0, -19.0, -5.0), Point3::new(0.0, 19.0, -5.0));
+    play.seek(5).expect("cuts");
+    assert!(play.view().stock.distance(slot) < 0.0, "the face stands before line 16");
+    play.seek(s.lines.len()).expect("cuts");
+    let stock = play.view().stock;
+    assert!(stock.distance(slot) > 0.0, "the slot is cut at A90");
+    assert!(stock.distance(mirror) < 0.0 && stock.distance(Point3::new(0.0, -17.0, -5.0)) < 0.0, "nothing else is cut");
+}
+
+#[test]
+fn play_seed_refuses_an_index_about_another_line_than_the_stocks_by_line() {
+    // Line 13 selects G55, line 14 indexes: the part turns about the Y0 Z0 of G55.
+    let nc = program("G0 Z50.\nG55\nG0 A90.\nG0 X-30. Y-5. Z30.\n");
+    let run = |name: &str, g55: &str| seeded(name, &nc, &["--wcs", "G54=0,0,50", "--wcs", g55, "--start", "-30,0,100", "--indexed-a", "+X"]);
+    for (i, g55) in ["G55=0,1,50", "G55=0,0,51"].into_iter().enumerate() {
+        let e = run(&format!("seed-g55-a{i}.nc"), g55).expect_err("another line");
+        assert!(e.contains(": lines 15-16 (G55): cut at A90 about this work offset's Y0 Z0"), "{e}");
+    }
+    // Moved along X alone, the line is the same.
+    let s = run("seed-g55-ax.nc", "G55=10,0,50").expect("the same line");
+    let to = s.inputs.ops[1].moves[0].to;
+    assert!((to.x + 20.0).abs() < 1e-9 && (to.y + 30.0).abs() < 1e-9 && (to.z + 5.0).abs() < 1e-9, "{to:?}");
 }
 
 #[test]

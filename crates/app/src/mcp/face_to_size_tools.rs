@@ -12,13 +12,9 @@ use crate::script::Env;
 
 use serde_json::{json, Map, Value};
 
-/// The feeds a face takes when the caller states none (the seed's).
-const FEED: f64 = 1200.0;
-const PLUNGE_FEED: f64 = 300.0;
-
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "face_to_size",
-    description: "Face a block to height from numbers, as one undo step: optionally set the active setup's stock to a box (stock {dx, dy, dz}, its top at top_z), then add a Face on the stock that steps from top_z down to final_z in passes of stepdown, rows stepover apart. Z values are program Z (from the setup's WCS, else the world origin), sizes in mm, feeds in mm/min. Refused by name: final_z not below top_z, stepdown or stepover not above 0, a missing tool or one narrower than the stepover, no stock and no size, top_z under the stock top, final_z at or under the stock bottom. Not generated until generate runs.",
+    description: "Face a block to height from numbers, as one undo step: optionally set the active setup's stock to a box (stock {dx, dy, dz}, its top at top_z), then add a Face on the stock that steps from top_z down to final_z in passes of stepdown, rows stepover apart. Z values are program Z (from the setup's WCS, else the world origin), sizes in mm, feeds in mm/min. Refused by name: final_z not below top_z, stepdown or stepover not above 0, a missing tool or one narrower than the stepover, no stock and no size, top_z under the stock top, final_z at or under the stock bottom. A WCS origin anchored on a stock point (set_wcs stock_point) that the new box would move along Z stays where it is, as a fixed origin, so the program Z values hold; origins_fixed names each such WCS (an empty list when none), and origins_moved each anchored WCS the new box carried in X and Y (absent when none). Not generated until generate runs.",
     schema: s_face_to_size,
     run: face_to_size,
 }];
@@ -66,13 +62,13 @@ fn face_to_size(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
         need(a, "stepdown")?,
         need(a, "stepover")?,
         climb,
-        num(a, "feed")?.unwrap_or(FEED),
-        num(a, "plunge_feed")?.unwrap_or(PLUNGE_FEED),
+        num(a, "feed")?,
+        num(a, "plunge_feed")?,
     );
     let cmd = FaceToSize::new(env.session.world(), &spec).map_err(cmd_err)?;
-    let (operation, stock_set) = (cmd.operation().to_owned(), cmd.stock_set());
+    let (operation, stock_set, fixed) = (cmd.operation().to_owned(), cmd.stock_set(), cmd.origins_fixed().to_vec());
     env.session.execute(cmd);
-    Ok(json!({ "operation": operation, "stock_set": stock_set }))
+    Ok(json!({ "operation": operation, "stock_set": stock_set, "origins_fixed": fixed }))
 }
 
 fn s_face_to_size() -> Value {
@@ -89,8 +85,8 @@ fn s_face_to_size() -> Value {
             "stepdown": { "type": "number", "description": "Depth per pass, mm." },
             "stepover": { "type": "number", "description": "Radial stepover between rows, mm; not wider than the tool clears in one row (its cutting diameter at the tip, DC for an indexable mill, less two corner radii)." },
             "climb": { "type": "boolean", "description": "Climb cut (default true); false cuts conventional." },
-            "feed": { "type": "number", "description": "Cutting feed, mm/min (default 1200)." },
-            "plunge_feed": { "type": "number", "description": "Plunge feed, mm/min (default 300)." },
+            "feed": { "type": "number", "description": "Cutting feed, mm/min (default: the feed of the tool for the material of the stock, at most 1200)." },
+            "plunge_feed": { "type": "number", "description": "Plunge feed, mm/min (default: a quarter of the default feed, or of a lower feed that is given)." },
             "name": { "type": "string", "description": "The operation's name (default: Face to size, then Face to size 2, ...)." }
         }),
         &["tool", "top_z", "final_z", "stepdown", "stepover"],

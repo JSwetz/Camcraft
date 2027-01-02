@@ -4,7 +4,7 @@
 //! no machine control. Provenance: our own window law.
 
 use super::*;
-use crate::egui_app::machines_window::{IN_WINDOW, SETUP_W, TITLE};
+use crate::egui_app::machines_window::{SETUP_W, TITLE};
 use crate::state::SetupPage;
 
 type H = Harness<'static, ShellUi>;
@@ -93,7 +93,7 @@ fn the_setup_machine_node_opens_the_window_and_keeps_the_properties_subject() {
     h.run_steps(3);
     assert_eq!(h.state().state.machines_pane.window.as_deref(), Some("Setup1"));
     assert_eq!(h.state().state.ui_target, before, "Properties keeps its subject");
-    assert!(h.query_by_label("This setup has its own machine").is_some(), "the setup's machine page is in the window");
+    assert!(h.query_by_label("A machine for this setup only").is_some(), "the setup's machine page is in the window");
     assert!(h.query_by_label("Change...").is_some());
     for page in crate::egui_app::machines_window::PAGES {
         h.get_by_role_and_label(egui::accesskit::Role::Tab, page);
@@ -105,7 +105,7 @@ fn properties_shows_no_machine_control_for_the_machine_page() {
     let mut h = with_setup();
     h.state_mut().state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Machine);
     h.run_steps(3);
-    assert!(h.query_by_label(IN_WINDOW).is_some());
+    assert!(h.query_by_label("Change Machine").is_some(), "the Machine group names the machine and opens the window");
     for control in ["Change...", "Load other", "Load machine (.mch)", "Choose machine", "Use for this setup"] {
         assert!(h.query_by_label(control).is_none(), "{control:?} is not in Properties");
     }
@@ -138,7 +138,7 @@ fn layout_window_machines_setup() {
             .copied()
             .unwrap_or_else(|| panic!("Machines window: no widget labelled {a:?} in the left column"))
     };
-    let stack = ["This setup has its own machine", "Change...", "Load machine (.mch)"];
+    let stack = ["A machine for this setup only", "Change...", "Load machine (.mch)"];
     let tops: Vec<f32> = stack
         .iter()
         .map(|a| {
@@ -160,6 +160,7 @@ fn the_settings_page_summarises_machine_and_post_and_opens_the_windows() {
     let mut h = with_setup();
     h.state_mut().state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Settings);
     h.run_steps(3);
+    // The seed has no machine: its group is open.
     assert!(h.query_by_label("Change Machine").is_some() && h.query_by_label("Change Post").is_some(), "one summary row each");
     assert!(h.query_by_label_contains("Machine: ").is_none(), "the words are a row value, not one sentence");
     let props = h.state().dock.body_of(&Tab::Properties).expect("the properties leaf");

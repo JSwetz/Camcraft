@@ -36,8 +36,11 @@ fn flush_avoid(
     sink: &mut AvoidSink,
 ) -> Result<(), GenError> {
     let rooms = (0..planned.len()).map(|i| room(planned, i, false)).collect::<Result<Vec<_>, _>>()?;
-    for (mut pl, rm) in planned.drain(..).zip(rooms) {
+    for (pl, rm) in planned.iter_mut().zip(rooms) {
         pl.band.room = rm;
+    }
+    super::tab_band::line_up(planned, p); // #8995: as `contour_whole_fence::flush`
+    for pl in planned.drain(..) {
         emit_band_avoid(b, &pl.band, p, &pl.lad, pl.pick, pl.exit, avoid, sink)?;
     }
     Ok(())
@@ -93,7 +96,7 @@ pub fn contour_whole_bodies_with_avoid(
         let exit = match_pick(contour_start::pick_exit(&refs, p), &mut exit_matched, &mut deferred_exit)?;
 
         let mut ring_notes = Vec::new();
-        let lad = ladder(&band.plan, part, bodies, remaining, ceiling, r, p.stock_to_leave, &mut ring_notes);
+        let lad = ladder(&band.plan, part, bodies, remaining, ceiling, r, p.stock_to_leave, &mut ring_notes)?;
         if check_unread(&lad, remaining, p, &b).is_err() {
             flush_avoid(&mut b, &mut planned, p, avoid, &mut sink)?;
             check_unread(&lad, remaining, p, &b)?;

@@ -135,10 +135,10 @@ fn a_new_tools_typed_number_is_compared_with_the_reserved_aware_allocation() {
         })
     };
     state.tool_ui.number = 1;
-    super::tool_settings::push_number_if_changed(&mut state, TOOL);
+    state.pending.extend(super::tool_settings::number_if_changed(&state, TOOL));
     assert!(queued(&state), "T1 is reserved, so a typed 1 is not what AddTool gives");
     state.pending.clear();
     state.tool_ui.number = 2;
-    super::tool_settings::push_number_if_changed(&mut state, TOOL);
+    state.pending.extend(super::tool_settings::number_if_changed(&state, TOOL));
     assert!(state.pending.is_empty(), "AddTool gives T2, so nothing is queued");
 }

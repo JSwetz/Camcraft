@@ -18,7 +18,7 @@ pub(crate) fn shown_paths(state: &State) -> Arc<Vec<Entity>> {
     let cache = &state.frame_cache.paths;
     if let Some(old) = &lock(cache).shown
         && old.revision == revision
-        && old.selection == state.selection
+        && old.selection == *state.selection()
         && old.all == state.show_all_paths
         && old.hidden == state.hidden_paths
         && old.setups == state.shown_setups
@@ -30,7 +30,7 @@ pub(crate) fn shown_paths(state: &State) -> Arc<Vec<Entity>> {
         .into_iter().filter(|(name, e)| path_shown(state, name, e)).map(|(_, e)| e).collect());
     lock(cache).shown = Some(Shown {
         revision,
-        selection: state.selection.clone(),
+        selection: state.selection().clone(),
         all: state.show_all_paths,
         hidden: state.hidden_paths.clone(),
         setups: state.shown_setups.clone(),
@@ -39,8 +39,9 @@ pub(crate) fn shown_paths(state: &State) -> Arc<Vec<Entity>> {
     paths
 }
 
-/// Program availability includes hidden paths. Its inputs are independent
-/// of the browser eyes and the selection.
+/// Program availability includes hidden paths, and leaves out suppressed
+/// operations. Its inputs are independent of the browser eyes and the
+/// selection; to suppress is a command, so the revision moves with it.
 pub(crate) fn has_paths(state: &State) -> bool {
     use camcraft_app::model;
     let revision = (state.history.revision().get(), camcraft_app::operation::display_revision(&state.world));
@@ -51,7 +52,7 @@ pub(crate) fn has_paths(state: &State) -> bool {
     let _span = crate::frame_cost::span("view/has_paths.build");
     let any = model::named_entities(&state.world).into_iter()
         .filter(|(_, e)| model::is_operation(&state.world, e))
-        .any(|(_, e)| model::has_toolpath(&state.world, &e));
+        .any(|(_, e)| !camcraft_app::active_program::is_suppressed(&state.world, &e) && model::has_toolpath(&state.world, &e));
     lock(cache).has_paths = Some((revision, any));
     any
 }

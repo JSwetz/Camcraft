@@ -8,7 +8,7 @@ use std::thread::Builder;
 
 use camcraft_sim::play_worker::{PlayFrame, PlayWorker};
 
-use super::{Camera, Picture, Playback, Shot, Tracer};
+use super::{Camera, Picture, Playback, Shot, Tracer, Turn};
 
 /// The worker that cuts. Its drop joins its thread, and a stock that is
 /// being built does not read the stop flag, so that takes seconds: it is
@@ -29,6 +29,8 @@ impl Drop for Detached {
 pub struct Engine {
     worker: Detached,
     tracer: Tracer,
+    /// How the part stands at each move.
+    turns: Vec<Turn>,
     frame: Option<PlayFrame>,
     /// What the last shot asked for.
     sent: Option<(usize, u64, Camera, u32, u32)>,
@@ -41,7 +43,7 @@ impl Engine {
     pub fn spawn(playback: &Playback) -> Result<Self, String> {
         // Wrapped at once: a tracer that does not start drops it too.
         let worker = Detached(Some(PlayWorker::spawn(playback.inputs().clone())?));
-        Ok(Self { worker, tracer: Tracer::spawn()?, frame: None, sent: None, picture: None })
+        Ok(Self { worker, tracer: Tracer::spawn()?, turns: playback.turns().to_vec(), frame: None, sent: None, picture: None })
     }
 
     /// Ask for a `w` x `h` picture from `camera` with the stock cut to the
@@ -63,7 +65,8 @@ impl Engine {
         if let Some(frame) = &self.frame {
             let want = (frame.at, frame.frac.to_bits(), camera, w, h);
             if self.sent != Some(want) {
-                self.tracer.request(Shot { stock: Arc::clone(&frame.view), camera, w, h, at: frame.at, frac: frame.frac });
+                let turn = self.turns.get(frame.at).or(self.turns.last()).copied().unwrap_or(Turn::NONE);
+                self.tracer.request(Shot { stock: Arc::clone(&frame.view), turn, camera, w, h, at: frame.at, frac: frame.frac });
                 self.sent = Some(want);
             }
         }

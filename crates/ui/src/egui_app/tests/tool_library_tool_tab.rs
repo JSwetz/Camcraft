@@ -34,6 +34,7 @@ fn painted(h: &super::tool_library_editor::H) -> Vec<String> {
 #[test]
 fn each_tool_tab_field_lands_through_apply_and_undoes() {
     let mut h = tall_window(TOOL);
+    click_window_button(&mut h, "Tool");
     let win = library_window(&h);
     for label in [tool_tab::NAME, "Type", "Tool number", tool_tab::CUTTER, "Flutes", "Helix angle", "Tool material", tool_tab::SHANK] {
         assert!(win.query_all_by_label(label).next().is_some(), "the Tool tab has {label:?}");
@@ -78,14 +79,14 @@ fn each_tool_tab_field_lands_through_apply_and_undoes() {
 fn the_stick_out_changes_the_gauge_length() {
     let mut h = tall_window(TOOL);
     pick(&mut h, "BT30 ER20");
-    assert!(shows(&h, "Stick-out") && shows(&h, "Holder gauge length"), "the group has the two typed lengths");
+    assert!(shows(&h, "Stick-out (tip to holder)") && shows(&h, "Holder gauge length"), "the group has the two typed lengths");
     assert!(shows(&h, "115 mm"), "60 mm of the holder + 55 mm stick-out = 115 mm: {:?}", painted(&h));
-    holder(&mut h).projection = 70.0;
+    holder(&mut h).projection = 50.0;
     h.run_steps(2);
-    assert!(shows(&h, "130 mm"), "60 mm of the holder + 70 mm stick-out = 130 mm");
-    assert!(shows(&h, "= 60 mm of the holder + 70 mm stick-out."), "the sum is shown");
+    assert!(shows(&h, "110 mm"), "60 mm of the holder + 50 mm stick-out = 110 mm");
+    assert!(shows(&h, "= 60 mm of the holder + 50 mm stick-out."), "the sum is shown");
     let dims = preview_model::last().unwrap_or_else(|| panic!("the preview built a model")).dims;
-    assert!((dims.gauge - 130.0).abs() < 1e-6, "the drawing's gauge length follows the stick-out: {dims:?}");
+    assert!((dims.gauge - 110.0).abs() < 1e-6, "the drawing's gauge length follows the stick-out: {dims:?}");
 }
 
 /// The check line says when the shank is in the clamping range, and names
@@ -133,15 +134,17 @@ fn the_clamp_check_states_the_range_or_the_refusal() {
 fn open_holder_shows_the_holder_view_and_keeps_the_draft() {
     let mut h = tall_window(TOOL);
     pick(&mut h, "BT30 ER20");
-    holder(&mut h).projection = 61.0;
+    holder(&mut h).projection = 51.0;
     h.run_steps(2);
     let link = format!("{OPEN_HOLDER} \"BT30 ER20\"");
+    library_window(&h).get_by_label(&link).scroll_to_me();
+    h.run_steps(10);
     library_window(&h).get_by_label(&link).click();
     h.run_steps(3);
     let v = h.state().state.tool_library.as_ref().unwrap_or_else(|| panic!("the window stays open"));
     assert_eq!((v.page, v.holders.open.as_deref()), (LibraryPage::Holders, Some("BT30 ER20")), "the holder view opens");
     let kept = v.editor.as_ref().map(|e| (e.draft.name.clone(), e.holder.projection));
-    assert_eq!(kept, Some((TOOL.to_owned(), 61.0)), "the tool's draft and its stick-out stay");
+    assert_eq!(kept, Some((TOOL.to_owned(), 51.0)), "the tool's draft and its stick-out stay");
 }
 
 /// The side drawing is the default view. It is drawn to scale with the

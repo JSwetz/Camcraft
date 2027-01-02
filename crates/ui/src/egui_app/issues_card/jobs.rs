@@ -97,7 +97,7 @@ fn standing_of(st: OperationState) -> Option<Standing> {
         Word::PostRefused => (JobEnd::Refused, format!("the post refuses its toolpath: {}", st.refusal_line().unwrap_or_default())),
         Word::Blocked => (JobEnd::Refused, st.blocked.unwrap_or_else(|| "the tool law refuses it".to_owned())),
         // #5942: an incomplete path is current and posts; it is no failed job.
-        Word::Never | Word::Stale | Word::Incomplete | Word::Review | Word::UpToDate => return None,
+        Word::Never | Word::Stale | Word::Incomplete | Word::Review | Word::UpToDate | Word::Suppressed => return None,
     };
     Some(Standing { end, why, in_issues: true })
 }
@@ -185,15 +185,6 @@ pub(crate) fn clock(secs: f64) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
-/// "Calculating Contour1 · 0:42 · 42 %" (the amount only when known), and
-/// "(2 of 3)" when more jobs wait.
-pub(crate) fn running_text(p: &GenProgress) -> String {
-    let count = if p.total > 1 { format!(" ({} of {})", p.index, p.total) } else { String::new() };
-    let amount = p.amount_text();
-    let amount = if amount.is_empty() { amount } else { format!(" \u{b7} {amount}") };
-    format!("Calculating {}{count} \u{b7} {}{amount}", p.label, clock(p.secs))
-}
-
 /// The live bar: filled to the percent, or a sweeping segment when no total
 /// is known. Drawn from the theme's track and accent.
 fn bar(ui: &mut Ui, p: &GenProgress, pal: &Tokens) {
@@ -214,16 +205,6 @@ fn bar(ui: &mut Ui, p: &GenProgress, pal: &Tokens) {
     if fill.width() > 0.0 {
         ui.painter().rect_filled(fill, r, pal.accent);
     }
-}
-
-/// The header's readout at the right of the tab row, while a job runs:
-/// text, bar, Cancel. Returns whether Cancel was clicked.
-pub(crate) fn header(ui: &mut Ui, p: &GenProgress, pal: &Tokens) -> bool {
-    let clicked = ui.button(CANCEL).on_hover_text(format!("Stop generating {}; its old toolpath stays", p.label)).clicked();
-    bar(ui, p, pal);
-    ui.label(RichText::new(running_text(p)).color(pal.accent));
-    ui.ctx().request_repaint();
-    clicked
 }
 
 /// Draw the Jobs tab's rows. Returns what a click asked for.

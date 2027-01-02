@@ -23,7 +23,7 @@
 
 use crate::approach::{CENTER_CUT_REFUSAL, NOT_CENTER_CUTTING, RAMP_ENTRY_REFUSAL};
 use crate::cl::{MoveKind, PathBuilder};
-use crate::entry::{Entry3D, helix_about};
+use crate::entry::{Entry3D, helix_about, helix_closed};
 use crate::entry_arc::{ArcLead, arc_lead_swept, pts_dir, push_arc_lead, seg_dir};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
@@ -197,7 +197,7 @@ pub(super) fn ramp_fallback(l: &Lvl, z: f64, prev_z: f64, m: &Motion) -> Option<
 /// The angle (deg) of the ramp fallback: the entry's, 3 deg when it sets
 /// none (#3567 plans a dead end's ramp by it too).
 pub(super) fn fallback_ramp_angle(a: &crate::approach::Approach) -> f64 {
-    if a.ramp_zigs() { a.ramp_angle } else { crate::links::DEFAULT_RAMP_ANGLE }
+    a.ramp_angle_or_default()
 }
 
 pub(super) fn plan_arm(arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, z: f64, prev_z: f64, m: &Motion) -> Descent {
@@ -240,8 +240,7 @@ pub(super) fn plan_arm(arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, z: f64, pr
             let s = a.ramp_start(leg, e);
             let s = if l.cen.chord_ok(s, e) { s } else { leg };
             let run = (e.x - s.x).hypot(e.y - s.y);
-            let gentle = run.is_finite() && zf - z <= crate::links::DEFAULT_RAMP_ANGLE.to_radians().tan() * run;
-            if gentle && l.cen.chord_ok(s, e) {
+            if crate::links::gentle_ramp(run, zf - z) && l.cen.chord_ok(s, e) {
                 Descent::Ramp(s, zf)
             } else {
                 ramp_fallback(l, z, prev_z, m).unwrap_or(Descent::Sub("the first cut is too short to ramp at the default angle"))
@@ -390,7 +389,9 @@ pub(super) fn push(b: &mut PathBuilder, d: &Descent, l: &Lvl, z: f64, tz: f64, m
                 ));
             }
             crate::fed_retract::lift_approach(b, h.from, l.lift_mat_top, m.hop_z, a);
-            helix_about(b, start, center, h.from, z, turns, fd, !a.helix_cw);
+            // #9231: a vault ring's helix starts on the ring's raw point.
+            let fly = if matches!(l.cen, Cert::RingDisk { .. }) { helix_closed } else { helix_about };
+            fly(b, start, center, h.from, z, turns, fd, !a.helix_cw);
             match use_link_arc {
                 Some((arc_c, arc_ccw)) => {
                     super::circular::circular_flat::push_helix_link(b, start, e, arc_c, arc_ccw, z, a.lead_feed(m.feed))

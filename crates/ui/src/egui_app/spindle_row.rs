@@ -1,22 +1,33 @@
-//! The Feeds tab's editable spindle speed (#225): rpm, or the cutting
-//! (surface) speed through the tool's diameter - m/min in a millimetre
-//! document, SFM in an inch one. The speed lives on the op's tool (the
-//! post reads `Tool::rpm`), so a committed value is one undoable
-//! `ChangeTool`, the same law the tool-material and flutes rows beside it
-//! keep; a drag commits on release, typing on Enter / focus loss, never
-//! once per frame. Provenance: the handbook relation Vc = pi D n
-//! (machine-tool handbooks; `camcraft_tools::cutting` uses the same).
+//! The spindle speed of an operation: one field on every page. It shows the speed that the program commands: that
+//! of its tool for the material of the stock, "(tool)", or the operation's own. A number that is typed there is
+//! this operation's own and never writes the tool, which other operations use too; "Clear" takes it away again.
+//! The field takes rpm, or the cutting (surface) speed: m/min in a millimetre document, SFM in an inch one; the
+//! button with the unit behind it changes that, and so does its menu. The surface speed stands under it.
+//!
+//! Two kinds have no field: a turning operation at constant surface speed (G96), until it is switched to a fixed
+//! speed, and a tapping cycle, whose feed is its pitch at the speed of the tool. A turning operation keeps its
+//! feed per revolution when its speed changes, because the post writes that one.
+//!
+//! Provenance: the handbook relation Vc = pi D n (machine-tool handbooks; `camcraft_tools::cutting` uses the same).
 
-use egui::{Id, Ui};
+use egui::Ui;
 
-use camcraft_app::posting;
+use camcraft_app::operation::{Family, OpParams};
 use camcraft_app::schema::Operation;
-use camcraft_app::tool_cutting;
 use camcraft_app::tools::Tool;
 use camcraft_app::units::{self, Unit};
+use camcraft_app::{cutting, cutting_rows, cutting_turn, machine, model, posting, setup_workholding, stock_material, tool_cutting};
 
-use super::layout::prop_row_hint;
-use crate::state::{CommandKind, State};
+use super::layout::{self, button, list_row, list_row_wrapped, prop_row, prop_row_hint};
+use crate::state::State;
+
+/// The label of the field.
+const SPINDLE: &str = "Spindle speed";
+/// The items of the menu of the field.
+pub(crate) const SHOW_VC: &str = "Show surface speed";
+pub(crate) const SHOW_RPM: &str = "Show rpm";
+/// The button that ends the constant surface speed of a turning operation.
+pub(crate) const FIXED: &str = "Use fixed rpm";
 
 /// The cutting speed of `rpm` on a cutter of diameter `d_mm`: m/min in a
 /// millimetre document, SFM (surface feet per minute) in an inch one.
@@ -35,17 +46,6 @@ pub(super) fn rpm_for(vc: f64, d_mm: f64, u: Unit) -> Option<f64> {
     let m_per_min = units::cutting_speed_from_display(vc, u);
     let rpm = tool_cutting::rpm_for(m_per_min, d_mm);
     rpm.is_finite().then_some(rpm)
-}
-
-/// #8143: the `ChangeTool` that sets the speed that posts for `material` to
-/// `rpm`: it writes the tool's row in force (`cutting_rows::with_row_speed`),
-/// or `None` when `rpm` is not usable or is the speed that posts already.
-pub(super) fn set_row_rpm(name: &str, tool: &Tool, material: Option<camcraft_app::tools::WorkMaterial>, now: f64, rpm: f64) -> Option<CommandKind> {
-    if !(rpm.is_finite() && rpm > 0.0) || (rpm - now).abs() < 1e-6 {
-        return None;
-    }
-    let tool = camcraft_app::cutting_rows::with_row_speed(tool, material, rpm, None);
-    Some(CommandKind::ChangeTool { name: name.to_owned(), tool })
 }
 
 /// Why a committed value `v` set no speed, for the status line, or
@@ -73,197 +73,248 @@ pub(super) fn hold_to_machine(rpm: f64, spindle_max: Option<f64>) -> (f64, Optio
     }
 }
 
-/// The row: the speed in the chosen unit, the rpm / surface switch, and
-/// the commit law above.
-pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool, op: &Operation) {
-    let u = state.units();
-    let as_vc = state.spindle_as_vc;
-    // #8143: the speed that posts is the row's for the op's material, not `tool.rpm`.
-    let material = camcraft_app::stock_material::in_force(&state.world, op.setup.as_deref());
-    let posted = camcraft_app::cutting_rows::rpm_in(&state.world, op.setup.as_deref(), tool);
-    let source = camcraft_app::cutting_rows::speed_source(tool, material);
-    let shown = if as_vc { surface_speed(posted, tool.diameter, u) } else { posted };
-    let suffix = match (as_vc, u) {
-        (false, _) => " rpm",
-        (true, Unit::Millimeters) => " m/min",
-        (true, Unit::Inches) => " SFM",
-    };
-    let spindle_max = camcraft_app::machine::of_setup(&state.world, op.setup.as_deref()).1.and_then(|m| m.spindle_max);
-    let help = match spindle_max {
-        Some(hi) => format!("{posted:.0} rpm from {source} of tool '{name}': an edit writes that row, for every operation with this material; the machine's maximum is {hi:.0} rpm"),
-        None => format!("{posted:.0} rpm from {source} of tool '{name}': an edit writes that row, for every operation with this material"),
-    };
-    let mut flip = false;
-    let mut commit = None;
-    prop_row_hint(ui, "Spindle speed", &help, |ui| {
-        // A draft rides egui's temp memory while the field is held, so
-        // a drag or a half-typed number is not a command per frame.
-        let id = Id::unique(("spindle_speed", name, as_vc));
-        let mut v = ui.data(|d| d.get_temp::<f64>(id)).unwrap_or(shown);
-        // #5038: the seam's commit policy - typed text waits for Enter, Tab
-        // or focus loss, and focus without typing writes nothing.
-        let field = super::fields::numeric::Field { suffix, max_decimals: Some(1), ..super::fields::numeric::Field::new(10.0) };
-        let resp = super::fields::numeric::add(ui, &mut v, 0.0..=200_000.0, field);
-        let resp = super::layout::name_by_row(ui, resp);
-        if resp.dragged() || resp.has_focus() {
-            ui.data_mut(|d| d.insert_temp(id, v));
-        }
-        if resp.drag_stopped() || (resp.changed() && !resp.dragged() && !resp.has_focus()) {
-            ui.data_mut(|d| d.remove::<f64>(id));
-            // A drag that ends where it began is no edit.
-            if v.to_bits() != shown.to_bits() {
-                commit = Some(v);
-            }
-        }
-        // #5268: a field that is neither focused nor dragged holds no
-        // draft, so a Tab out or an Escape never keeps a stale number.
-        if !resp.has_focus() && !resp.dragged() {
-            ui.data_mut(|d| d.remove::<f64>(id));
-        }
-        // Left to right (#5962): the field, then the unit toggle beside it.
-        let label = if as_vc { "surface" } else { "rpm" };
-        if ui.small_button(label).on_hover_text("show the speed as rpm or as surface (cutting) speed").clicked() {
-            flip = true;
-        }
-    });
-    if flip {
-        state.spindle_as_vc = !as_vc;
-    }
-    if let Some(v) = commit {
-        let rpm = if as_vc { rpm_for(v, tool.diameter, u) } else { Some(v) };
-        if let Some(why) = refusal(rpm, as_vc, tool.diameter) {
-            *state.status = String::from(why);
-        } else if let Some(r) = rpm {
-            // #6878, #8143: `ChangeTool` holds the row in force to its setup's machine maximum and says so.
-            if let Some(cmd) = set_row_rpm(name, tool, material, posted, r) {
-                state.pending.push_back(cmd);
-            }
-        }
+fn vc_unit(u: Unit) -> &'static str {
+    match u {
+        Unit::Millimeters => "m/min",
+        Unit::Inches => "SFM",
     }
 }
 
-/// Format an optional per-operation spindle speed for the edit box:
-/// blank when `None`, else rounded in the active unit (`rpm` or surface).
-pub(super) fn op_shown_text(spindle_rpm: Option<f64>, as_vc: bool, d_mm: f64, u: Unit) -> String {
-    match spindle_rpm {
-        None => String::new(),
-        Some(rpm) => {
-            if as_vc {
-                format!("{:.1}", surface_speed(rpm, d_mm, u))
-            } else {
-                format!("{rpm:.0}")
-            }
-        }
-    }
+/// The highest speed that the machine of `op` states.
+fn machine_max(state: &State, op: &Operation) -> Option<f64> {
+    machine::of_setup(&state.world, op.setup.as_deref()).1.and_then(|m| m.spindle_max)
 }
 
-/// Per-operation spindle speed override row (#5172): blank by default
-/// (posts the tool's speed), accepts rpm or surface speed following the
-/// Feeds tab's `rpm` / `surface` switch, and clears back to blank.
-pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operation, tool: &Tool) {
+/// That speed, as the last words of a help text.
+fn most(max: Option<f64>) -> String {
+    max.map_or_else(String::new, |hi| format!(" The machine turns {hi:.0} rpm at most."))
+}
+
+fn turns(op: &Operation) -> bool {
+    op.params.kind().info().family() == Family::Turn
+}
+
+/// The diameter that the surface speed is read at: a lathe turns the work, so it is the swing of the stock and
+/// not the size of the insert. `None`: not known.
+fn speed_diameter(state: &State, op: &Operation, tool: &Tool) -> Option<f64> {
+    let d = if turns(op) { state.frame_cache.turning_diameter.read(&state.world, op.setup.as_deref()) } else { Some(tool.diameter) };
+    d.filter(|d| d.is_finite() && *d > 0.0)
+}
+
+/// The rows of the speed of the operation `name`: `op`, as the page shows it, with its tool.
+pub(super) fn rows(ui: &mut Ui, state: &mut State, name: &str, op: &Operation, tool: &Tool) {
     if !posting::spins_spindle(tool.kind) {
         return;
     }
-    let u = state.units();
-    let as_vc = state.spindle_as_vc;
-    let shown = op_shown_text(op.spindle_rpm, as_vc, tool.diameter, u);
-    let tool_shown = if as_vc {
-        format!("{:.1} {}", surface_speed(tool.rpm, tool.diameter, u), match u { Unit::Millimeters => "m/min", Unit::Inches => "SFM" })
-    } else {
-        format!("{:.0} rpm", tool.rpm)
-    };
-    let hint_text = format!("tool ({tool_shown})");
-    let source = camcraft_app::cutting_rows::speed_source(tool, camcraft_app::stock_material::in_force(&state.world, op.setup.as_deref()));
-    let suffix = match (as_vc, u) {
-        (false, _) => "rpm",
-        (true, Unit::Millimeters) => "m/min",
-        (true, Unit::Inches) => "SFM",
-    };
-    let spindle_max = camcraft_app::machine::of_setup(&state.world, op.setup.as_deref())
-        .1
-        .and_then(|m| m.spindle_max);
-    let help = match spindle_max {
-        Some(hi) => format!(
-            "optional spindle speed for '{op_name}' only (blank uses tool '{}' at {tool_shown} from {source}); the machine's maximum is {hi:.0} rpm",
-            op.tool
-        ),
-        None => format!(
-            "optional spindle speed for '{op_name}' only (blank uses tool '{}' at {tool_shown} from {source})",
-            op.tool
-        ),
-    };
-    let id = ui.scope_id().with(("op_spindle_rpm", op_name, as_vc));
-    let mut draft = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| shown.clone());
-    let mut clear_clicked = false;
-    let mut committed: Option<String> = None;
-    prop_row_hint(ui, "Operation spindle speed", &help, |ui| {
-        if op.spindle_rpm.is_some()
-            && ui.small_button("Clear").on_hover_text("clear this operation's override and use the tool's speed").clicked()
-        {
-            clear_clicked = true;
+    if posting::feed_depends_on_spindle(&op.params, Some(tool.kind)) {
+        tap_rows(ui, state, op, tool);
+    } else if !surface_rows(ui, state, name, op, tool) {
+        field_row(ui, state, name, op, tool);
+    }
+    // The limits of the machine, the tool and the chuck are facts of the job: in view.
+    for note in cutting::spindle_override_notes(&state.world, op, tool) {
+        layout::consequence_wide(ui, &note);
+    }
+}
+
+/// "Surface speed", under the speed that it follows from.
+fn vc_row(ui: &mut Ui, rpm: f64, d: Option<f64>, turns: bool, u: Unit) {
+    let at = if turns { "the largest diameter that turns" } else { "the diameter of the tool" };
+    let help = format!("How fast the cutting edge moves over the material (Vc): the spindle speed of this operation at {at}. It is read only, and changes with the speed.");
+    let words = d.map_or_else(|| "not stated".to_owned(), |d| format!("{:.0} {}", surface_speed(rpm, d, u), vc_unit(u)));
+    prop_row_hint(ui, "Surface speed", &help, |ui| list_row(ui, words));
+}
+
+/// A tap feeds at its pitch times the speed of the tool, which is set on the tool.
+fn tap_rows(ui: &mut Ui, state: &mut State, op: &Operation, tool: &Tool) {
+    let rpm = cutting_rows::rpm_in(&state.world, op.setup.as_deref(), tool);
+    let max = machine_max(state, op);
+    let help = format!("A tap feeds at its pitch, so it runs the speed of its tool '{}'. Change it in the tool library: each operation on that tool runs the new speed.{}", op.tool, most(max));
+    let open = prop_row_hint(ui, SPINDLE, &help, |ui| {
+        list_row(ui, format!("{rpm:.0} rpm"));
+        layout::small_button(ui, "Open the tool").on_hover_text("the speed of a tap is set in the tool library").clicked()
+    });
+    if open {
+        super::tool_library_dialog::leave::open_tool(state, &op.tool);
+    }
+    vc_row(ui, rpm, speed_diameter(state, op, tool), false, state.units());
+    if let Some(hi) = max.filter(|hi| rpm > *hi) {
+        layout::consequence_wide(ui, &format!("the tap runs {rpm:.0} rpm, above the machine's maximum {hi:.0}"));
+    }
+    if let Some(own) = op.spindle_rpm {
+        layout::consequence_wide(ui, &format!("a tap takes no speed of its own: this operation has {own:.0} rpm"));
+        if prop_row(ui, "", |ui| button(ui, "Clear").on_hover_text("take the speed of this operation away: the tap runs the speed of its tool").clicked()) {
+            state.op_ui.spindle_rpm = None;
         }
-        ui.small(format!("({suffix})"));
-        // #5962 slice 2: the kit's own text field, drawn last in the row so
-        // it fills the room left in the control column.
-        let size = egui::vec2(super::layout::field_width(ui, 84.0), solidcraft_ui_kit::row_height());
-        let resp = ui
-            .push_id(id, |ui| ui.allocate_ui(size, |ui| solidcraft_ui_kit::text_field_reserving(ui, &mut draft, &hint_text, 0.0).1).inner)
-            .inner;
-        let resp = super::layout::name_by_row(ui, resp);
-        if resp.has_focus() {
-            ui.data_mut(|d| d.insert_temp(id, draft.clone()));
+    }
+}
+
+/// The constant surface speed of a turning operation, as the lathe post writes it (G96, with the lowest of the
+/// ceilings of the tool, the chuck and the machine). Only the button chooses a fixed speed, at the swing of the
+/// work. False: the operation runs a fixed speed.
+fn surface_rows(ui: &mut Ui, state: &mut State, name: &str, op: &Operation, tool: &Tool) -> bool {
+    let setup = op.setup.as_deref();
+    let css = setup_workholding::css_of(&state.world, setup, cutting_turn::css_of(&op.params, tool));
+    let Some(css) = css.filter(|_| op.spindle_rpm.is_none()) else { return false };
+    let max = machine_max(state, op);
+    let cap = [css.max_rpm, max].into_iter().flatten().filter(|r| r.is_finite() && *r > 0.0).reduce(f64::min);
+    let u = state.units();
+    let limit = cap.map_or_else(|| "no rpm limit".to_owned(), |r| format!("max {r:.0} rpm"));
+    let words = format!("G96 S{:.0} {} \u{b7} {limit}", units::cutting_speed_to_display(css.vc, u), vc_unit(u));
+    let help = format!("The surface speed that the tool '{}' states: the spindle turns faster at a smaller diameter. It is set in the tool library.{}", op.tool, most(max));
+    prop_row_hint(ui, SPINDLE, &help, |ui| list_row_wrapped(ui, words));
+    let help = "one speed at each diameter (G97), for this operation only: it starts from the speed at the largest diameter that turns, and the feed per revolution stays";
+    if prop_row(ui, "", |ui| button(ui, FIXED).on_hover_text(help).clicked()) {
+        // Without a stock the speed that the tool states is the one to start from.
+        let of_tool = cutting_rows::rpm_in(&state.world, setup, tool);
+        let at = speed_diameter(state, op, tool).and_then(|d| rpm_for(css.vc, d, Unit::Millimeters));
+        let (rpm, _) = hold_to_machine(at.unwrap_or(of_tool).floor(), cap);
+        if let Some(why) = refusal(Some(rpm), false, 0.0) {
+            *state.status = why.to_owned();
         } else {
-            ui.data_mut(|d| d.remove::<String>(id));
-            let escaped = ui.input(|i| i.key_pressed(egui::Key::Escape));
-            if resp.lost_focus() && !escaped && draft.trim() != shown {
-                committed = Some(draft);
+            if put(state, name, op, tool, Some(rpm)) {
+                state.spindle_as_vc = false;
             }
         }
-    });
-    if clear_clicked {
-        ui.data_mut(|d| d.remove::<String>(id));
-        state.pending.push_back(CommandKind::EditOperationSpindleRpm {
-            name: op_name.to_owned(),
-            spindle_rpm: None,
-            note: None,
+    }
+    true
+}
+
+/// The feeds of a turning operation that the program writes per revolution. The cutting feed of a thread is its
+/// lead, whatever the speed.
+fn per_rev_feeds(params: &mut OpParams) -> Vec<&mut f64> {
+    match params {
+        OpParams::Threading { plunge_feed, .. } => vec![plunge_feed],
+        other => cutting_turn::turn_feeds_mut(other).map_or_else(Vec::new, |(feed, plunge)| vec![feed, plunge]),
+    }
+}
+
+/// The program is written from feeds of 0.001 mm/min. A feed near that has no word in it, or a wrong one.
+fn too_low(feed: f64) -> bool {
+    feed < 0.01 || ((feed * 1e3).round() / 1e3 - feed).abs() > 0.005 * feed
+}
+
+/// Give the draft of the operation `name` the speed `rpm`, or that of the tool. A turning feed is stored per
+/// minute and posted per revolution, so it goes with the speed there: the chip stays what it was. A speed that
+/// makes a feed too low to write changes nothing, and the status line says it.
+fn put(state: &mut State, name: &str, op: &Operation, tool: &Tool, rpm: Option<f64>) -> bool {
+    let of_tool = cutting_rows::rpm_in(&state.world, op.setup.as_deref(), tool);
+    let (was, now) = (op.spindle_rpm.unwrap_or(of_tool), rpm.unwrap_or(of_tool));
+    let mut first = model::find_by_name(&state.world, name).and_then(|e| model::stored_operation_of(&state.world, &e)).map(|op| op.params);
+    let first: Vec<f64> = first.as_mut().map(per_rev_feeds).unwrap_or_default().into_iter().map(|f| *f).collect();
+    let mut params = state.op_ui.params.clone();
+    if was > 0.0 && now > 0.0 {
+        for (i, feed) in per_rev_feeds(&mut params).into_iter().enumerate() {
+            let next = near(*feed * now / was, first.get(i).copied());
+            if next < *feed && too_low(next) {
+                let u = state.units();
+                *state.status = format!("spindle speed not changed: at {now:.0} rpm the feed of {} {}/rev is too low to write", units::len(*feed / was, u, 4), u.suffix());
+                return false;
+            }
+            *feed = next;
+        }
+    }
+    (state.op_ui.spindle_rpm, state.op_ui.params) = (rpm, params);
+    true
+}
+
+/// `v`, or the number that it was before the last bits of the changes of speed: the one of the document, `first`,
+/// or one with six decimals. So the first speed gives the first number back, after any speeds between.
+fn near(v: f64, first: Option<f64>) -> f64 {
+    first.into_iter().chain([(v * 1e6).round() / 1e6]).find(|n| (n - v).abs() <= 1e-12 * v.abs()).unwrap_or(v)
+}
+
+fn clear_button(ui: &mut Ui) -> bool {
+    layout::small_button(ui, "Clear").on_hover_text("clear this operation's own speed and use the tool's").clicked()
+}
+
+fn field_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operation, tool: &Tool) {
+    let u = state.units();
+    let diameter = speed_diameter(state, op, tool);
+    let as_vc = state.spindle_as_vc && diameter.is_some();
+    let d = diameter.unwrap_or_default();
+    let shown = |rpm: f64| if as_vc { surface_speed(rpm, d, u) } else { rpm };
+    let unit = if as_vc { vc_unit(u) } else { "rpm" };
+    let own = op.spindle_rpm;
+    let of_tool = cutting_rows::rpm_in(&state.world, op.setup.as_deref(), tool);
+    let source = cutting_rows::speed_source(tool, stock_material::in_force(&state.world, op.setup.as_deref()));
+    let max = machine_max(state, op);
+    let feed = if turns(op) { "the feed per revolution stays" } else { "the feed stays as it is" };
+    let menu = if as_vc { "rpm" } else { "a surface speed" };
+    let help = format!(
+        "The speed that '{op_name}' runs. \"(tool)\" says that it is the one of the tool '{}': {:.*} {unit} ({source}). A number that you type here is for this operation only, and {feed}. \"Clear\" goes back to the speed of the tool, which is set in the tool library. Click \"{unit}\" beside it to type {menu}.{}",
+        op.tool,
+        usize::from(as_vc),
+        shown(of_tool),
+        most(max)
+    );
+    let mut v = shown(own.unwrap_or(of_tool));
+    let stood = v;
+    let (mut clear, mut changed, mut switched, mut under) = (false, false, false, false);
+    let typed = super::fields::text_number(ui, |ui| {
+        prop_row_hint(ui, SPINDLE, &help, |ui| {
+            // The field starts where its neighbours start, and leaves its unit, a button, and "Clear" their room
+            // at the end. Where "Clear" does not fit it stands under the field; where the button does not fit,
+            // the unit is in the field and the menu changes it.
+            let number = |tail: &str| text_width(ui, &format!("{v:.1}{tail}")) + 2.0 * ui.spacing().button_padding.x;
+            let (sign, end) = (button_room(ui, unit), button_room(ui, "Clear"));
+            let has = |after: f32, tail: &str| ui.available_width() - after >= number(tail);
+            let switch = diameter.is_some() && has(sign, "");
+            let sign = if switch { sign } else { 0.0 };
+            let word = if switch { String::new() } else { format!(" {unit}") };
+            under = own.is_some() && !has(sign + end, &word);
+            let after = sign + if own.is_some() && !under { end } else { 0.0 };
+            let size = layout::number_size(ui, after);
+            // In a panel too narrow for "(tool)" the number stays whole.
+            let tail = format!("{word} (tool)");
+            let suffix = if own.is_none() && has(after, &tail) { &tail } else { &word };
+            let field = super::fields::numeric::Field { suffix, max_decimals: Some(1), size, ..super::fields::numeric::Field::new(10.0) };
+            let r = super::fields::numeric::add(ui, &mut v, 0.0..=200_000.0, field);
+            let r = layout::name_by_row(ui, r);
+            changed = r.changed();
+            let item = if as_vc { SHOW_RPM } else { SHOW_VC };
+            let picked = solidcraft_ui_kit::Menu::context_items(&r, &[solidcraft_ui_kit::Item::action(item, item, "").on_if(diameter.is_some())]);
+            switched = picked.is_some() || switch && layout::small_button(ui, unit).on_hover_text(format!("type {menu} here")).clicked();
+            clear = own.is_some() && !under && clear_button(ui);
         });
+    });
+    if under {
+        clear = prop_row(ui, "", clear_button);
+    }
+    vc_row(ui, own.unwrap_or(of_tool), diameter, turns(op), u);
+    if switched {
+        state.spindle_as_vc = !as_vc;
         return;
     }
-    if let Some(raw) = committed {
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            if op.spindle_rpm.is_some() {
-                state.pending.push_back(CommandKind::EditOperationSpindleRpm {
-                    name: op_name.to_owned(),
-                    spindle_rpm: None,
-                    note: None,
-                });
-            }
+    if clear {
+        put(state, op_name, op, tool, None);
+        return;
+    }
+    // The number that the field showed, typed again, keeps an own speed as it is.
+    let again = typed.filter(|n| own.is_none() || (n - (stood * 10.0).round() / 10.0).abs() > 1e-9);
+    let Some(v) = again.or_else(|| (changed && typed.is_none()).then_some(v)) else { return };
+    let rpm = if as_vc { rpm_for(v, d, u) } else { Some(v) };
+    if let Some(why) = refusal(rpm, as_vc, d) {
+        *state.status = String::from(why);
+    } else if let Some(r) = rpm {
+        let (r, held) = hold_to_machine(r, max);
+        if own.is_none_or(|cur| (r - cur).abs() >= 1e-6) && !put(state, op_name, op, tool, Some(r)) {
             return;
         }
-        let parsed = solidcraft_ui_kit::parse_number(trimmed);
-        let rpm = match parsed {
-            Some(v) if as_vc => rpm_for(v, tool.diameter, u),
-            Some(v) => Some(v),
-            None => None,
-        };
-        if let Some(why) = refusal(rpm, as_vc, tool.diameter) {
-            *state.status = String::from(why);
-        } else if let Some(r) = rpm {
-            let (r, held) = hold_to_machine(r, spindle_max);
-            let same = op.spindle_rpm.is_some_and(|cur| (r - cur).abs() < 1e-6);
-            if !same {
-                state.pending.push_back(CommandKind::EditOperationSpindleRpm {
-                    name: op_name.to_owned(),
-                    spindle_rpm: Some(r),
-                    note: held.clone(),
-                });
-            }
-            if let Some(note) = held {
-                *state.status = note;
-            }
+        state.op_page.speed_held = held.clone().map(|note| (r, note));
+        if let Some(note) = held {
+            *state.status = note;
         }
     }
+}
+
+/// The room that a small button with the text `words` takes after a field.
+fn button_room(ui: &Ui, words: &str) -> f32 {
+    text_width(ui, words) + 2.0 * ui.spacing().button_padding.x + ui.spacing().item_spacing.x
+}
+
+fn text_width(ui: &Ui, words: &str) -> f32 {
+    ui.painter().layout_no_wrap(words.to_owned(), egui::TextStyle::Button.resolve(ui.style()), ui.visuals().text_color()).size().x.ceil()
 }
 
 #[cfg(test)]
@@ -284,60 +335,6 @@ mod tests {
         }
         assert!(rpm_for(100.0, 0.0, Unit::Millimeters).is_none(), "no diameter, no rpm");
         assert!(rpm_for(-1.0, 6.0, Unit::Millimeters).is_none(), "a negative speed is none");
-    }
-
-    #[test]
-    fn a_new_speed_is_one_change_tool_and_a_same_or_bad_one_is_none() {
-        let (name, tool) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("catalog");
-        match set_row_rpm(name, &tool, None, tool.rpm, 9000.0) {
-            Some(CommandKind::ChangeTool { name: n, tool: t }) => {
-                assert_eq!(n, name);
-                assert_eq!(t.rpm, 9000.0);
-                assert_eq!(Tool { rpm: tool.rpm, ..t }, tool, "only the speed changes");
-            }
-            other => panic!("expected a ChangeTool, got {other:?}"),
-        }
-        assert!(set_row_rpm(name, &tool, None, tool.rpm, tool.rpm).is_none(), "the same speed is no command");
-        assert!(set_row_rpm(name, &tool, None, tool.rpm, 0.0).is_none() && set_row_rpm(name, &tool, None, tool.rpm, f64::NAN).is_none());
-    }
-
-    #[test]
-    fn the_speed_field_writes_the_row_that_posts() {
-        use camcraft_app::tool_cutting_rows::CuttingRow;
-        use camcraft_app::tools::WorkMaterial;
-        let (name, tool) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("catalog");
-        let steel = Some(WorkMaterial::MildSteel);
-        let tool = Tool { cutting: vec![CuttingRow::plain(steel, 1500.0, 120.0)], ..tool };
-        let Some(CommandKind::ChangeTool { tool: t, .. }) = set_row_rpm(name, &tool, steel, 1500.0, 1800.0) else {
-            panic!("a new speed is one ChangeTool");
-        };
-        assert_eq!((t.rpm, t.cutting[0].rpm), (tool.rpm, 1800.0), "the steel row moves; the tool's own speed stays");
-        let Some(CommandKind::ChangeTool { tool: t, .. }) = set_row_rpm(name, &tool, None, tool.rpm, 8000.0) else {
-            panic!("a new speed is one ChangeTool");
-        };
-        assert_eq!((t.rpm, t.cutting[0].rpm), (8000.0, 1500.0), "no row names the material: the tool's own speed moves");
-        assert!(set_row_rpm(name, &tool, steel, 1500.0, 1500.0).is_none());
-    }
-
-    #[test]
-    fn a_row_speed_over_the_machine_maximum_lands_held_and_the_status_line_says_so() {
-        use camcraft_app::commands::{AddTool, LoadMachine, SetStock, SetStockMaterial};
-        use camcraft_app::{machine::Machine, model, stock::StockShape, tool_cutting_rows::CuttingRow, tools::WorkMaterial};
-        let steel = Some(WorkMaterial::MildSteel);
-        let (_, tool) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("catalog");
-        let tool = Tool { cutting: vec![CuttingRow::plain(steel, 1500.0, 120.0)], ..tool };
-        let mut st = State::new();
-        let mill = Machine { model: "HoldMill".into(), spindle_max: Some(12_000.0), ..Default::default() };
-        st.history.execute(&st.world, LoadMachine::new(&st.world, "hold.mch".into(), Some(mill)).expect("machine"));
-        st.history.execute(&st.world, AddTool::new(&st.world, "EM", tool.clone()).expect("tool"));
-        st.history.execute(&st.world, SetStock::new(&st.world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
-        st.history.execute(&st.world, SetStockMaterial::new(&st.world, steel).expect("steel stock"));
-        // What the field commits for a typed 30000.
-        st.pending.push_back(set_row_rpm("EM", &tool, steel, 1500.0, 30_000.0).expect("a new speed"));
-        st.drain_actions();
-        let t = model::find_by_name(&st.world, "EM").and_then(|e| model::tool_of(&st.world, &e)).expect("tool");
-        assert_eq!((t.cutting[0].rpm, t.rpm), (12_000.0, tool.rpm), "the row lands at the maximum");
-        assert!(st.status.contains("Mild steel row held to the machine's maximum 12000"), "{}", *st.status);
     }
 
     #[test]

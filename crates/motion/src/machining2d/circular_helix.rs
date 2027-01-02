@@ -29,7 +29,7 @@ use crate::verify::crossed_pairs;
 use super::levels::Cert;
 
 /// An orbit this near the helix radius is a helix orbit.
-const TOUCH: f64 = 1e-6;
+pub(super) const TOUCH: f64 = 1e-6;
 
 /// The clear gap a predicted orbit keeps from every orbit flown, so a
 /// lattice snap or a chord of the crossing law cannot close it.
@@ -95,6 +95,24 @@ impl Bounds {
     }
 }
 
+/// The first pair in which a descent of `ring` crosses one of `flown` at a
+/// shared depth, as (earlier, later). Both hold descents only.
+pub(super) fn first_crossing(flown: &[Move], ring: &[Move]) -> Option<[Move; 2]> {
+    // Only an earlier descent whose band and box meet one of this
+    // ring's can cross it; the law reads those and the ring.
+    let boxes: Vec<Bounds> = ring.iter().map(Bounds::of).collect();
+    let mut moves: Vec<Move> =
+        flown.iter().filter(|m| boxes.iter().any(|b| b.meets(&Bounds::of(m)))).copied().collect();
+    let old = moves.len();
+    moves.extend(ring.iter().copied());
+    let path = Toolpath::new(moves);
+    let [a, b] = READ_TOLS
+        .iter()
+        .flat_map(|&tol| crossed_pairs(&path, tol))
+        .find(|&[a, b]| a < old && b >= old)?;
+    Some([*path.moves.get(a)?, *path.moves.get(b)?])
+}
+
 /// The descents flown so far, ring by ring.
 #[derive(Default)]
 pub(super) struct Descents {
@@ -106,28 +124,11 @@ impl Descents {
     /// which a descent of this ring crosses a descent of an earlier ring
     /// at a shared depth - the program verification would refuse.
     pub(super) fn add(&mut self, ring: Vec<Move>) -> Result<(), String> {
-        // Only an earlier descent whose band and box meet one of this
-        // ring's can cross it; the law reads those and the ring.
-        let boxes: Vec<Bounds> = ring.iter().map(Bounds::of).collect();
-        let mut moves: Vec<Move> =
-            self.moves.iter().filter(|m| boxes.iter().any(|b| b.meets(&Bounds::of(m)))).cloned().collect();
-        let old = moves.len();
-        moves.extend(ring.iter().cloned());
-        let path = Toolpath::new(moves);
-        let hit = READ_TOLS
-            .iter()
-            .flat_map(|&tol| crossed_pairs(&path, tol))
-            .find(|&[a, b]| a < old && b >= old);
-        let Some([a, b]) = hit else {
+        let Some(hit) = first_crossing(&self.moves, &ring) else {
             self.moves.extend(ring);
             return Ok(());
         };
-        let at = |i: usize| {
-            path.moves
-                .get(i)
-                .map_or(Point2::new(f64::NAN, f64::NAN), |m| m.arc.map_or(Point2::new(m.to.x, m.to.y), |a| a.center))
-        };
-        let (n, o) = (at(b), at(a));
+        let [o, n] = hit.map(|m| m.arc.map_or(Point2::new(m.to.x, m.to.y), |a| a.center));
         Err(format!(
             "helix entry: the descent at X{:.3} Y{:.3} crosses the descent of an earlier ring at X{:.3} Y{:.3} \
              at a shared depth - use a smaller helix radius, a wider stepover, or a plunge or ramp entry",
@@ -164,8 +165,8 @@ pub(super) fn tangent_center(axis: Point2, radius: f64, q: Point2, r: f64) -> Op
     let c = Point2::new(lattice(q.x - r * dx / d), lattice(q.y - r * dy / d));
     let far = Point2::new(lattice(2.0 * c.x - q.x), lattice(2.0 * c.y - q.y));
     let near = Point2::new(lattice(q.x), lattice(q.y));
-    // The first and last half-turn meet q. Intermediate half-turns meet
-    // the lattice-snapped near point. Either chord can round shut at post.
+    // Each turn of the helix meets q (#9231). The lattice-snapped near point
+    // is checked too: it can only refuse more. A chord can round shut at post.
     if ![q, near].iter().all(|p| (p.x - far.x).hypot(p.y - far.y) >= MIN_ARC_CHORD) {
         return None;
     }

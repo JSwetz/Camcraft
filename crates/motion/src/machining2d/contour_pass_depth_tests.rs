@@ -352,20 +352,25 @@ fn a_lifted_ring_link_refuses_stock_between_dive_open_grid_points() {
     use crate::approach::KEEP_DOWN_DIVE_REFUSAL;
     use crate::cl::PathBuilder;
     use crate::geometry::cube;
-    // Grid pitch is 0.1 * r = 0.3 mm and StockSolid pad is 0.01 mm: a lug on
-    // [0.10, 0.20]^2 from e2 misses every grid point (stock.contains(p) is
-    // false for all p), yet sits inside the tool disc within delta (0.212 mm)
-    // of the grid point at e2.
+    // Grid pitch is 0.1 * r = 0.3 mm, the margin delta 0.212 mm and the
+    // StockSolid pad 0.01 mm. A lug to Z 36.5 on `[lo, hi]` (x and y from e2).
     let e2 = Point2::new(10.0, 12.0);
-    let mut p = params(Some(Entry3D::Arc), 4.0, 21.5);
-    let lug = cube(Point3::new(e2.x + 0.10, e2.y + 0.10, 0.0), Point3::new(e2.x + 0.20, e2.y + 0.20, 36.5));
-    p.stock_solid = StockSolid::new(lug.facets.to_vec(), 0.0);
-    let mut b = PathBuilder::new(Point3::new(e2.x - 10.0, e2.y, p.clearance_z));
-    assert!(lifted_dive(&mut b, &p, e2, 28.5, p.retract_z, Some(Entry3D::Arc), None));
-    assert!(
-        b.notes().iter().any(|n| n.starts_with(KEEP_DOWN_DIVE_REFUSAL)),
-        "stock strictly between grid points must still be refused via margin delta"
-    );
+    let refused = |lo: (f64, f64), hi: (f64, f64)| {
+        let mut p = params(Some(Entry3D::Arc), 4.0, 21.5);
+        let lug = cube(Point3::new(e2.x + lo.0, e2.y + lo.1, 0.0), Point3::new(e2.x + hi.0, e2.y + hi.1, 36.5));
+        p.stock_solid = StockSolid::new(lug.facets.to_vec(), 0.0);
+        assert!(p.stock_solid.is_some(), "valid stock solid: else the column check refuses");
+        let mut b = PathBuilder::new(Point3::new(e2.x - 10.0, e2.y, p.clearance_z));
+        assert!(lifted_dive(&mut b, &p, e2, 28.5, p.retract_z, Some(Entry3D::Arc), None));
+        b.notes().iter().any(|n| n.starts_with(KEEP_DOWN_DIVE_REFUSAL))
+    };
+    // Mid-cell (#8789): padded to [0.13, 0.17]^2, 0.184 mm from its four
+    // nearest grid points; a margin under 0.184 mm misses it.
+    assert!(refused((0.14, 0.14), (0.16, 0.16)), "stock in the middle of a grid cell is refused");
+    // Near e2: padded 0.127 mm from the grid point at e2.
+    assert!(refused((0.10, 0.10), (0.20, 0.20)), "stock between grid points near e2 is refused");
+    // Control: 0.29 mm past the rim (x 3.29 padded), over a margin's reach.
+    assert!(!refused((3.30, -0.05), (3.40, 0.05)), "a lug outside the tool disc is posted");
 }
 
 #[test]

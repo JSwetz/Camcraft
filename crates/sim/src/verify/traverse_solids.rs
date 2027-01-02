@@ -123,7 +123,7 @@ pub(super) fn top_over<'t>(facets: impl IntoIterator<Item = &'t Triangle>, a: Po
 /// `poly` (planar, convex, in space) cut to the half-space `keep(p) >= 0`
 /// (Sutherland-Hodgman): the crossings are linear in the edge, so they
 /// stay on the facet's plane. A non-finite `keep` drops the point.
-fn clip(poly: &[Point3], keep: impl Fn(&Point3) -> f64) -> Vec<Point3> {
+pub(super) fn clip(poly: &[Point3], keep: impl Fn(&Point3) -> f64) -> Vec<Point3> {
     let mut out = Vec::with_capacity(poly.len() + 1);
     for (i, p) in poly.iter().enumerate() {
         let Some(q) = poly.get((i + 1) % poly.len()) else { continue };

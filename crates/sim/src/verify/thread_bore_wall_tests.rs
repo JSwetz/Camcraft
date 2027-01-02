@@ -270,3 +270,53 @@ fn a_shank_inside_the_major_circle_of_a_coarse_thread_is_refused() {
     assert_eq!(run(0.9), Vec::new());
     assert!(run(1.25).iter().any(|w| matches!(w, Warning::ShankHit { part: true, .. })), "{:?}", run(1.25));
 }
+
+#[test]
+fn a_lower_feature_wall_below_exit_is_refused_while_a_straight_hole_stays_clean() {
+    // Threaded ear from z 5..TOP (exit at z 5.0) over a lower cylindrical wall z 0..4.5
+    // whose radius (WALL + 0.01) falls inside the ear bore's chord credit band.
+    let bore = ThreadBore { exit: Some(5.0), ..thread() };
+    let straight_tri = Triangle::new(
+        Point3::new(WALL, 0.0, 0.0),
+        Point3::new(WALL, 0.0, TOP),
+        Point3::new(WALL * 0.999, 0.15, TOP),
+    );
+    assert!(bore.reach(&straight_tri).is_some(), "continuous hole stays excused");
+
+    let lower_tri = Triangle::new(
+        Point3::new(WALL + 0.01, 0.0, 0.0),
+        Point3::new(WALL + 0.01, 0.0, 4.5),
+        Point3::new((WALL + 0.01) * 0.999, 0.15, 4.5),
+    );
+    assert_eq!(bore.reach(&lower_tri), None, "lower plate wall below exit must not be excused");
+    assert!(!law(&[lower_tri], bore, helix(MAJOR, 3.0), 1.0, SLIM, SLIM).is_empty(), "cut into lower wall must be refused");
+
+    let straight = plate_through(&[(WALL, TOP), (WALL, 0.0)], 6.6);
+    assert_eq!(law(&straight, bore, helix(MAJOR, 3.0), 1.0, SLIM, SLIM), Vec::new(), "continuous hole stays clean");
+
+    // #10101 (4a): two-ring straight hole meshed with a seam at exit Z5 stays clean.
+    let two_ring = plate_through(&[(WALL, TOP), (WALL, 5.0), (WALL, 0.0)], 6.6);
+    assert_eq!(law(&two_ring, bore, helix(MAJOR, 3.0), 1.0, SLIM, SLIM), Vec::new(), "two-ring straight hole stays clean");
+
+    // #10101 (4b): lower plate wall 0..5.0 sits below exit=4.8 (0.2 mm under ear step);
+    // it shares no wall edge with the ear in the threaded span and must be refused.
+    let mut stacked = Plate(plate_through(&[(WALL, TOP), (WALL, 5.0)], 6.6));
+    stacked.band((16.0, 5.0), (16.0, 0.0), |a| Point3::new(a.cos(), a.sin(), 0.0));
+    stacked.band((WALL, 5.0), (WALL, 0.0), |a| Point3::new(-a.cos(), -a.sin(), 0.0));
+    stacked.band((WALL, 5.0), (16.0, 5.0), |_| UP);
+    stacked.band((WALL, 0.0), (16.0, 0.0), |_| DOWN);
+    let under_step = ThreadBore { exit: Some(4.8), ..thread() };
+    assert!(!law(&stacked.0, under_step, helix(MAJOR, 3.0), 1.0, SLIM, SLIM).is_empty(), "lower plate wall below step must be refused");
+}
+
+#[path = "thread_bore_upper_tests.rs"]
+mod upper_tests;
+
+#[path = "thread_bore_own_wall_tests.rs"]
+mod own_wall_tests;
+
+#[path = "thread_bore_wall_lines_tests.rs"]
+mod wall_lines_tests;
+
+#[path = "thread_bore_grant_law_tests.rs"]
+mod grant_law_tests;

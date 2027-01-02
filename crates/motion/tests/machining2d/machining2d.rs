@@ -918,7 +918,7 @@ fn contour_refuses_bad_input() {
         },
     ];
     for p in cases {
-        assert!(matches!(contour(&sq, &p), Err(GenError::Invalid(_))), "{p:?}");
+        assert!(matches!(contour(&sq, &p), Err(GenError::Invalid(_) | GenError::Field { .. })), "{p:?}");
     }
     assert!(matches!(
         contour(&Region::empty(), &cp()),
@@ -1715,7 +1715,7 @@ fn pocket_refuses_bad_input() {
         },
     ];
     for p in cases {
-        assert!(matches!(pocket(&sq, &p), Err(GenError::Invalid(_))), "{p:?}");
+        assert!(matches!(pocket(&sq, &p), Err(GenError::Invalid(_) | GenError::Field { .. })), "{p:?}");
     }
     // The same numbers zigzag accepts.
     let mut ok = pp();
@@ -1903,24 +1903,24 @@ fn retract_inside_material_refuses() {
     {
         let mut p = pp();
         p.retract_z = Some(-1.0); // below top_z 0.0
-        assert!(matches!(pocket(&region, &p), Err(GenError::Invalid(r)) if r.contains("retract")));
+        assert!(matches!(pocket(&region, &p), Err(e) if e.field() == Some(GenError::RETRACT_FIELD) && e.to_string().contains("retract")));
     }
     {
         let mut c = cp();
         c.retract_z = -1.0;
-        assert!(matches!(contour(&region, &c), Err(GenError::Invalid(r)) if r.contains("retract")));
+        assert!(matches!(contour(&region, &c), Err(e) if e.field() == Some(GenError::RETRACT_FIELD) && e.to_string().contains("retract")));
     }
     {
         let mut s = sp();
         s.retract_z = Some(-1.0);
         assert!(
-            matches!(slot(Point2::new(-10.0, 0.0), Point2::new(10.0, 0.0), &s), Err(GenError::Invalid(r)) if r.contains("retract"))
+            matches!(slot(Point2::new(-10.0, 0.0), Point2::new(10.0, 0.0), &s), Err(e) if e.field() == Some(GenError::RETRACT_FIELD) && e.to_string().contains("retract"))
         );
     }
     {
         let mut tr = tp();
         tr.retract_z = Some(-1.0);
-        assert!(matches!(trace(&region, &tr), Err(GenError::Invalid(r)) if r.contains("retract")));
+        assert!(matches!(trace(&region, &tr), Err(e) if e.field() == Some(GenError::RETRACT_FIELD) && e.to_string().contains("retract")));
     }
 }
 
@@ -2179,16 +2179,16 @@ fn slot_refuses_bad_input() {
     ];
     for (name, p) in cases {
         assert!(
-            matches!(slot(a, b, &p), Err(GenError::Invalid(_))),
+            matches!(slot(a, b, &p), Err(GenError::Invalid(_) | GenError::Field { .. })),
             "{name}: expected a clean refusal"
         );
     }
     assert!(
-        matches!(slot(a, a, &sp()), Err(GenError::Invalid(_))),
+        matches!(slot(a, a, &sp()), Err(GenError::Invalid(_) | GenError::Field { .. })),
         "coincident endpoints"
     );
     assert!(
-        matches!(slot(a, Point2::new(f64::INFINITY, 0.0), &sp()), Err(GenError::Invalid(_))),
+        matches!(slot(a, Point2::new(f64::INFINITY, 0.0), &sp()), Err(GenError::Invalid(_) | GenError::Field { .. })),
         "non-finite endpoints"
     );
 }
@@ -2451,7 +2451,7 @@ fn trace_refuses_bad_input() {
         ("zero plunge feed", TraceParams { plunge_feed: 0.0, ..tp() }),
     ];
     for (name, p) in cases {
-        assert!(matches!(trace(&r, &p), Err(GenError::Invalid(_))), "{name}");
+        assert!(matches!(trace(&r, &p), Err(GenError::Invalid(_) | GenError::Field { .. })), "{name}");
     }
 }
 

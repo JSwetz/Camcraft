@@ -32,6 +32,9 @@ use super::layout::{button, checkbox, list_row, text_field};
 pub struct MachineEditor {
     pub path: String,
     pub machine: Machine,
+    /// The setup that the editor was opened for: Apply and Revert act on it, whichever setup is
+    /// active later (`None`: a document with no named setup).
+    pub setup: Option<String>,
 }
 
 const KIND_WORDS: [&str; 9] = [
@@ -101,9 +104,10 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         940.0,
         ("Apply", Some("Revert to mounted")),
         |ui| {
-            // #8935: a number belongs to the machine that it was typed for.
+            // #8935: a number belongs to the machine that it was typed for;
+            // each document tab has its own editor, also on the same machine.
             let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
-            let id = format!("machine {}", ed.path);
+            let id = format!("machine {}|{}", ed.path, state.document_key());
             fields::owner::owned(ui, &id, &title, |ui| body(ui, u, &mut ed.machine, warn));
         },
     );
@@ -119,7 +123,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         state.machine_editor = Some(ed);
     } else {
         if revert {
-            ed.machine = machine::of(&state.world).1.unwrap_or_default();
+            ed.machine = machine::of_setup(&state.world, ed.setup.as_deref()).1.unwrap_or_default();
         }
         if open {
             state.machine_editor = Some(ed);

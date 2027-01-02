@@ -141,7 +141,7 @@ fn a_typed_number_does_not_go_to_the_tool_of_another_tab() {
         h.run_steps(3);
         type_in(&mut h, label, text);
         crate::actions::activate_document(&mut h.state_mut().state, two);
-        h.run_steps(3);
+        h.run_steps(8); // the switch waits until the field has ended
         assert_eq!(open_tool(&h).as_deref(), Some("In tab 2"));
         press_beside(&mut h);
         assert_eq!((draft(&mut h).diameter, draft(&mut h).number), (same.diameter, 1), "{label}: {}", status(&h));

@@ -37,7 +37,7 @@ fn dense_box(w: f64, d: f64, h: f64, strips: usize) -> Vec<Triangle> {
     f
 }
 
-fn params(side: Side, top_z: f64, bottom_z: f64) -> ContourParams {
+pub(super) fn params(side: Side, top_z: f64, bottom_z: f64) -> ContourParams {
     ContourParams {
         tool_diameter: 6.0,
         stock_to_leave: 0.0,
@@ -187,7 +187,7 @@ fn spent_plane_budget_refuses_by_name_through_the_ladder_for_proven_and_unproven
         let mut notes = Vec::new();
         let _scope = Scope::enter();
         exhaust_scope_for_test();
-        let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &zs, 10.0, 3.0, 0.0, &mut notes);
+        let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &zs, 10.0, 3.0, 0.0, &mut notes).expect("not cancelled");
         let why = lad.unread[0].as_deref().expect("a spent budget is an unreadable plane, not a dropped level");
         assert!(why.contains("work budget"), "named refusal: {why}");
         assert!(lad.per_ring[0].is_empty(), "no level is walked: {:?}", lad.per_ring[0]);
@@ -210,11 +210,11 @@ fn the_plane_budget_is_per_generate_and_clears_with_its_scope() {
         exhaust_scope_for_test();
         let _inner = Scope::enter(); // a nested scope joins the spent budget
         let mut notes = Vec::new();
-        let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes);
+        let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes).expect("not cancelled");
         assert!(lad.unread[0].is_some(), "the nested scope shares the spent budget");
     }
     let mut notes = Vec::new();
-    let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes);
+    let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes).expect("not cancelled");
     assert!(lad.unread[0].is_none(), "the next generate starts from zero: {:?}", lad.unread);
     assert_eq!(lad.per_ring[0], vec![8.0]);
 }
@@ -226,7 +226,7 @@ fn a_shadow_failure_at_a_tip_plane_still_refuses_for_a_hull_clear_ring() {
     let ring = ring_outside();
     SHADOW_FAULT.with(|f| f.set(Some(8.0)));
     let mut notes = Vec::new();
-    let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes);
+    let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes).expect("not cancelled");
     SHADOW_FAULT.with(|f| f.set(None));
     let why = lad.unread[0].as_deref().expect("a shadow failure at the tip is an unreadable plane");
     assert!(why.contains("injected shadow failure"), "{why}");
@@ -239,7 +239,7 @@ fn a_shadow_failure_at_a_sampled_flank_refuses_for_a_hull_clear_ring() {
     let ring = ring_outside();
     SHADOW_FAULT.with(|f| f.set(Some(facets[14].a.z)));
     let mut notes = Vec::new();
-    let lad = ladder(&[ring], &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes);
+    let lad = ladder(&[ring], &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes).expect("not cancelled");
     SHADOW_FAULT.with(|f| f.set(None));
     let why = lad.unread[0].as_deref().expect("a shadow failure at a sampled flank refuses");
     assert!(why.contains("injected shadow failure"), "{why}");
@@ -252,7 +252,7 @@ fn shadow_failure_in_floor_search_is_an_unreadable_plane() {
     let ring = ring_inside();
     SHADOW_FAULT.with(|f| f.set(Some(facets[14].a.z)));
     let mut notes = Vec::new();
-    let lad = ladder(&[ring], &facets, &[], &[10.0, 5.0], 11.0, 3.0, 0.0, &mut notes);
+    let lad = ladder(&[ring], &facets, &[], &[10.0, 5.0], 11.0, 3.0, 0.0, &mut notes).expect("not cancelled");
     SHADOW_FAULT.with(|f| f.set(None));
     let why = lad.unread[0].as_deref().expect("an unreadable floor must refuse by name");
     assert!(why.contains("injected shadow failure"), "{why}");

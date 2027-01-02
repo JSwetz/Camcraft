@@ -54,7 +54,7 @@ var __cam_decl_opt_json = (function() {
 ///
 /// Scripts without `declaredOptions` return an empty vector.
 pub fn declared_options(cps: &str) -> Result<Vec<DeclaredOption>, PostError> {
-    declared_options_from(&mut Script::load(cps)?)
+    super::script_answers::answer(cps, "declared_options", declared_options_from)
 }
 
 /// Extract and validate `declaredOptions` from an already-loaded [`Script`].

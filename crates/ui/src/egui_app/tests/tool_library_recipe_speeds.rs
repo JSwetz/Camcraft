@@ -60,6 +60,8 @@ pub(super) fn brass(h: &mut H) -> CuttingRow {
 }
 
 pub(super) fn open(h: &mut H) -> String {
+    // The editor is one scroll (flow v2 slice 36): room for the whole section.
+    h.set_size(egui::Vec2::new(1280.0, 1400.0));
     h.run_steps(2);
     let name = mill(h, vec![CuttingRow::plain(Some(WorkMaterial::Brass), 8000.0, 1200.0)]);
     open_in_window(h, &name);

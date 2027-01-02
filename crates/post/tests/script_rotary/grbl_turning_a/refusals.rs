@@ -158,8 +158,12 @@ fn a_feed_with_no_rate_is_refused_in_and_after_a_turning_operation() {
     refused(&four(), &then(vec![at_feed(on(Feed, 1.0, 20.0, 11.0), None)]), "a feed that turns A has no feed rate", 1, &["A10"]);
     let said = "a feed move with no feed rate in or after an operation that turns A";
     refused(&four(), &then(vec![at_feed(on(Feed, 1.0, 20.0, 10.0), None)]), said, 1, &["A10"]);
-    // 0.4 mm/min would be written F0.
-    refused(&four(), &then(vec![at_feed(on(Feed, 1.0, 20.0, 10.0), Some(0.4))]), said, 1, &["A10"]);
+    // #9426: 0.4 mm/min keeps its fraction - the move posts at its own F
+    // word and no feed refusal stands. The refusal is for a feed that
+    // states no rate, or one that formats to zero.
+    let out = post(&four(), &then(vec![at_feed(on(Feed, 1.0, 20.0, 10.0), Some(0.4))]));
+    assert!(!out.warnings.iter().any(|w| w.contains("no feed rate")), "{:?}", out.warnings);
+    assert!(out.program.split_whitespace().any(|w| w.starts_with('F') && w != "F0"), "{}", out.program);
     // The next operation, whose first feed would run at the F of the last G93 line.
     let mut next = section("Next", "3-axis", vec![mv(Rapid, 5.0, 2.0, 32.0, None)]);
     let end = next.len() - 1;

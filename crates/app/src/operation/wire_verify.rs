@@ -10,7 +10,7 @@ use flecs_ecs::prelude::*;
 
 use crate::geometry::{slice, Triangle};
 use crate::model;
-use crate::verify::wire::{cut_stock, judge, CutSide, PriorCut, WireFinding, WireJob, WireSection, WireVerdict};
+use crate::verify::wire::{cut_sections, judge, CutSide, PriorCut, WireFinding, WireJob, WireSection, WireVerdict};
 
 use super::types::{OpParams, WireSide};
 use super::SrcRef;
@@ -106,7 +106,7 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             let (lo, hi) = (sketch.stock.min.z, sketch.stock.max.z);
             check_guide_span(world, setup, lo, hi)?;
             // Both sections are constant through the complete analytic prism.
-            [lo, hi].into_iter().map(|z| WireSection { z, part: part.clone(), stock: Some(stock.clone()) }).collect()
+            [lo, hi].into_iter().map(|z| WireSection { z, part: part.clone(), stock: Some(stock.clone()), material: None, removed: None }).collect()
         } else {
             model_sections(world, e, &op, &hs, closed)?
         };
@@ -124,7 +124,6 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             capture: w.capture,
             // #537: a 4-axis cut's poses are its rulings.
             taper: w.taper_deg != 0.0 || w.four_axis.is_some(),
-
             burnout: w.burnout.is_some(),
             // #1170: the 4-axis cut's stated verify tolerance; #3210: a
             // constant taper's is the model's chord tolerance.
@@ -354,14 +353,11 @@ fn model_sections(
     let mut sections = Vec::new();
     for z in planes(lo, hi) {
         let part = slice_at(&material.facets, z, "part")?;
-        let mut sec_stock = stock.as_deref().map(|f| slice_at(f, z, "stock")).transpose()?;
-        if let Some(st) = sec_stock.as_mut() {
-            for prior in &priors {
-                *st = cut_stock(st, z, &prior.as_ref(), closed_follower)?;
-            }
-        }
-        sections.push(WireSection { z, part, stock: sec_stock });
+        let stock = stock.as_deref().map(|f| slice_at(f, z, "stock")).transpose()?;
+        sections.push(WireSection { z, part, stock, material: None, removed: None });
     }
+    let refs: Vec<PriorCut<'_>> = priors.iter().map(OwnedPriorCut::as_ref).collect();
+    cut_sections(&mut sections, &refs, closed_follower)?;
     Ok(sections)
 }
 

@@ -418,7 +418,7 @@ fn stepover_of(p: &OpParams) -> Option<f64> {
     }
 }
 
-fn stepdown_of(p: &OpParams) -> Option<f64> {
+#[must_use] pub fn stepdown_of(p: &OpParams) -> Option<f64> { // what `p` states; a radial step for a turning or a rotary kind
     match p {
         OpParams::Contour { stepdown, .. }
         | OpParams::Pocket { stepdown, .. }

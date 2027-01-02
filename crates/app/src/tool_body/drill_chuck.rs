@@ -18,6 +18,15 @@ pub(super) fn entry(reference: &HolderRef) -> Option<HolderEntry> {
         .filter(|e| matches!(e.clamp, Clamp::DrillChuck { .. }))
 }
 
+/// Whether the tool `name` of the document sits in a drill chuck of the library.
+#[must_use]
+pub fn on_tool(world: &World, name: &str) -> bool {
+    model::find_by_name(world, name)
+        .and_then(|tool| super::body_of(world, &tool)?.library)
+        .and_then(|r| entry(&r))
+        .is_some()
+}
+
 /// Identify the jaws by their connection, even after a copy, rename or outline edit.
 pub(crate) fn holder(world: &World, tool: &Entity) -> Option<String> {
     let body = super::body_of(world, tool)?;

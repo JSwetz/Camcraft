@@ -11,16 +11,27 @@ use crate::state::{State, UiTarget};
 use camcraft_app::model;
 
 /// What the page edits, as an id: the entity of an operation, a tool or a
-/// model, else the target itself, and always the document and the active
-/// setup (two documents can have the same page open).
+/// model, else the target itself, and always the document (two documents can
+/// have the same page open). The page of the stock, of the work zero and the
+/// like is one of the active setup, so they have that setup too; an operation
+/// is the same one whatever setup is active.
 pub(in crate::egui_app) fn of(state: &State) -> String {
     let target = state.pane_target();
     let thing = match &target {
         UiTarget::Operation(n) | UiTarget::Tool(n) | UiTarget::Model(n) => entity(state, n),
         other => format!("{other:?}"),
     };
+    let setup = if matches!(target, UiTarget::Operation(_)) { None } else { camcraft_app::setup::active(&state.world) };
+    // The page of a setup is one page: its rows in the Browser only open a group.
+    if let UiTarget::None | UiTarget::Stock | UiTarget::Wcs | UiTarget::SetupNode(..) = &target {
+        let of = match &target {
+            UiTarget::SetupNode(n, _) => Some(n.clone()).filter(|n| !n.is_empty()),
+            _ => setup.clone(),
+        };
+        return format!("setup {of:?}|{}|{setup:?}", state.document_key());
+    }
     let kind = std::mem::discriminant(&target);
-    format!("{kind:?}|{thing}|{}|{:?}", state.document_key(), camcraft_app::setup::active(&state.world))
+    format!("{kind:?}|{thing}|{}|{setup:?}", state.document_key())
 }
 
 /// The thing `name` in a window or a row of its own, as an id: its entity
@@ -50,8 +61,8 @@ fn entity(state: &State, name: &str) -> String {
 pub(in crate::egui_app) fn label(state: &State) -> String {
     match state.pane_target() {
         UiTarget::Operation(n) | UiTarget::Tool(n) | UiTarget::Model(n) | UiTarget::SetupNode(n, _) if !n.is_empty() => n,
-        UiTarget::Stock => "Stock".to_owned(),
-        UiTarget::Wcs => "Work zero".to_owned(),
+        // The page of the active setup, with any of its groups open.
+        UiTarget::None | UiTarget::Stock | UiTarget::Wcs | UiTarget::SetupNode(..) => camcraft_app::setup::active(&state.world).unwrap_or_else(|| "The setup".to_owned()),
         _ => "The page".to_owned(),
     }
 }

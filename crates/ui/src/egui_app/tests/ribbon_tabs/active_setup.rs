@@ -37,11 +37,11 @@ fn two_machines(first: &str, second: &str, tools: &[&str]) -> H {
     h
 }
 
-/// Make `name` active with the radio on its Settings page.
+/// Make `name` active with the button on its page.
 fn activate(h: &mut H, name: &str) {
-    h.state_mut().state.ui_target = UiTarget::SetupNode(name.into(), crate::state::SetupPage::Settings);
-    h.run_steps(3);
-    h.get_by_label(crate::egui_app::setup_pages::ACTIVE_SETUP_LABEL).click();
+    h.get_by_label(&format!("Browser: {name}")).click();
+    h.run_steps(4);
+    h.get_by_label(&format!("Activate {name}")).click();
     h.run_steps(4);
     assert_eq!(camcraft_app::setup::active(&h.state().state.world).as_deref(), Some(name));
 }

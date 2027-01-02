@@ -16,7 +16,10 @@
 //! (`Body::deviate_with_credits`) and declared-cut credit rules (#303, #1595,
 //! #2400). No vendor material consulted.
 
-use super::{InsertBore, Overcut, Planned, credit_breaks, credit_corner_reliefs, credit_insert_bores, credit_marks, overcut};
+use super::{
+    InsertBore, Overcut, Planned, TapBore, credit_breaks, credit_corner_reliefs, credit_insert_bores, credit_marks, credit_tap_bores,
+    overcut,
+};
 use crate::cl::{ArcMove, ArcPlane, BreakFrame, EdgeBreak, EdgeBreakVolume, Move};
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle, transform_point};
@@ -138,6 +141,13 @@ fn map_relief(r: CornerReliefZone, map: Mapping) -> CornerReliefZone {
     }
 }
 
+/// #9909: the bore's axis and tip in the face's frame. The mirror of the
+/// underside gives the cut direction back, so the tip stays the lowest end.
+fn map_tap(b: TapBore, map: Mapping) -> TapBore {
+    let tip = map.point(Point3::new(b.x, b.y, b.tip));
+    TapBore { x: tip.x, y: tip.y, tip: tip.z, wall: b.wall.raised(tip.z - b.tip), ..b }
+}
+
 struct OwnedMark {
     moves: Vec<Move>,
     radius: f64,
@@ -173,6 +183,7 @@ pub(super) fn credit_face(
     let mut owned_marks = Vec::new();
     let mut reliefs = Vec::new();
     let mut inserts: Vec<InsertBore> = Vec::new();
+    let mut taps: Vec<TapBore> = Vec::new();
 
     for p in ops {
         let Some(map) = classify(world, p.setup.as_deref(), spanned, frame, want_bot) else {
@@ -239,6 +250,7 @@ pub(super) fn credit_face(
         if matches!(map, Mapping::Identity) {
             inserts.extend(p.insert_bores.iter().copied());
         }
+        taps.extend(p.tap_bores.iter().map(|&b| map_tap(b, map)));
     }
 
     if !breaks.is_empty() {
@@ -257,6 +269,12 @@ pub(super) fn credit_face(
     }
     if !reliefs.is_empty() {
         credit_corner_reliefs(dev, dex, facets, &reliefs);
+    }
+    // #9909: before the insert bores. Each credit answers only a column that
+    // still has the model's own verdict, and a tap drill goes deeper than the
+    // thread whose floor an insert bore states.
+    if !taps.is_empty() {
+        credit_tap_bores(dev, dex, facets, &taps);
     }
     if !inserts.is_empty() {
         credit_insert_bores(dev, dex, facets, &inserts);

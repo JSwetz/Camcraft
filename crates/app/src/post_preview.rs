@@ -149,7 +149,7 @@ pub(crate) fn preview_or_refused(world: &World, req: PreviewRequest<'_>) -> Resu
     let file = req.path.map(|p| PostRef::File(p.to_owned()));
     let document = req.sample.is_none();
     let mut records = Vec::new();
-    let mut text = None;
+    let (mut text, mut one_piece) = (None, Vec::new());
     let (id, post, mch, setup, setups, not_judged) = match req.sample {
         Some(s) => {
             let mch = match req.machine {
@@ -181,6 +181,7 @@ pub(crate) fn preview_or_refused(world: &World, req: PreviewRequest<'_>) -> Resu
                 .map(|m| m.setups)
                 .unwrap_or_else(|| vec![context.setup.clone().unwrap_or_default()]);
             let id = posting::document_program_id_for_setups(world, 1, &setups)?;
+            one_piece = context.one_piece;
             (id, file.as_ref(), context.machine, context.setup, setups, context.not_judged)
         }
     };
@@ -238,6 +239,7 @@ pub(crate) fn preview_or_refused(world: &World, req: PreviewRequest<'_>) -> Resu
             for (kind, texts) in [
                 (PostWarningKind::ExampleCondition, out.notices),
                 (PostWarningKind::YawBake, bake),
+                (PostWarningKind::OnePieceNoMaterial, one_piece),
                 (PostWarningKind::SpindlePower, spindle_power),
             ] {
                 findings.extend(texts.iter().map(|t| posting::warning_finding(Some(kind), t)));

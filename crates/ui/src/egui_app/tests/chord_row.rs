@@ -36,7 +36,8 @@ fn the_chord_tolerance_row_shows_only_for_the_patterns_that_read_it() {
         &mut harness.state_mut().state,
         camcraft_app::operation::OpType::Finish3D as usize,
     );
-    harness.state_mut().state.op_tab = 2; // Passes - the row's own tab
+    // Flow slice 17: the row is in Accuracy and output.
+    harness.state_mut().state.op_tab = crate::egui_app::op_tabs::SEC_ACCURACY;
     harness.run_steps(2);
     for pat in [
         FinishPattern::Waterline,

@@ -25,6 +25,9 @@ use flecs_ecs::prelude::{Entity, World};
 pub struct PostHold {
     pub warnings: usize,
     pub blocking: usize,
+    /// Of [`Self::warnings`], the notes that the cut is deeper than the flutes.
+    /// They hold nothing, and alone they ask for nothing.
+    pub flute_notes: usize,
     pub review: usize,
     pub suppressed: bool,
 }
@@ -46,10 +49,11 @@ pub fn post_hold(world: &World, entity: &Entity) -> PostHold {
     PostHold {
         warnings: warns.len() + usize::from(chip.is_some()) + usize::from(crate::tool_body::drill_chuck::side_load(world, entity)),
         blocking: warns.iter().filter(|w| w.blocks_post()).count() + usize::from(chip.is_some_and(|f| f > crate::chip_pair::BLOCK_FACTOR)),
+        flute_notes: warns.iter().filter(|w| matches!(w, crate::verify::Warning::FluteShort { .. })).count(),
         // #7774: a V2 path holds the post like a review note.
         review: crate::commands::turn_places::review_notes(world, entity).len()
             + usize::from(crate::posting::is_experimental(world, entity)),
-        suppressed: model::operation_of(world, entity).is_some_and(|op| op.suppressed),
+        suppressed: model::stored_operation_of(world, entity).is_some_and(|op| op.suppressed),
     }
 }
 

@@ -21,6 +21,7 @@ pub mod catalog;
 pub mod tips;
 mod provider_calls;
 mod fallback;
+mod origin_answer;
 // #3425: the system prompt of a Native chat turn.
 mod native_system;
 // #6883: the nested-key checks live with the operation commands' params patch.
@@ -286,7 +287,7 @@ impl Server {
     /// One JSON-RPC message. Requests (with an `id`) get a response;
     /// notifications (no `id`) get none, as the spec requires.
     pub fn handle(&mut self, msg: &Value) -> Option<Value> {
-        let Value::Object(obj) = msg else {
+        let _fresh = crate::looked_up::fresh(); let Value::Object(obj) = msg else {
             // Batches left the protocol at 2025-06-18; a bare array or
             // scalar is an invalid request, answered once.
             return Some(rpc_error(Value::Null, INVALID_REQUEST, "a single JSON-RPC object was expected"));
@@ -337,6 +338,7 @@ impl Server {
         // Backstop only: no tool path panics by law, but a bug in a
         // generator must still come back as a refusal, not kill the
         // session the agent is driving.
+        // #8281: `tools::call` names the origins its call carried.
         let env = &mut self.env;
         env.refused.clear();
         let headless = self.headless;

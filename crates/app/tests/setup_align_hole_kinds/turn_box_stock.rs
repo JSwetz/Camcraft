@@ -97,6 +97,22 @@ fn only_a_body_that_can_be_the_part_of_the_box_asks() {
     assert_eq!(notes(&world, "Cut"), [LOOSE], "no body was in the box");
 }
 
+/// #9754: a second body comes into the box from beside it, while the part is in it.
+#[test]
+fn a_second_body_that_comes_into_the_box_asks() {
+    for (tagged, x) in [false, true].into_iter().flat_map(|t| [(t, -305.0), (t, 50.0)]) {
+        let (world, mut h) = drill_on_the_box(false);
+        body_beside(&world, &mut h, 0);
+        if tagged {
+            h.execute(&world, TagFixture::new(&world, "block0", Some("Setup1")).expect("tag"));
+            h.execute(&world, MoveFixture::new(&world, "block0", to(x)).expect("move the fixture"));
+        } else {
+            h.execute(&world, MoveModel::new(&world, "block0", to(x)).expect("move the body"));
+        }
+        assert_eq!(notes(&world, "Cut"), vec![LOOSE; usize::from(x < 0.0)], "tagged={tagged}, by X{x}");
+    }
+}
+
 /// A body that stands out of the box has a share of it from 0.05 mm on, along
 /// each axis.
 #[test]

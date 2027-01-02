@@ -66,6 +66,11 @@ pub(crate) fn source_facets(world: &World, setup: Option<&str>, src: &SrcRef) ->
     material_of(world, setup, src).map(|m| m.facets).map_err(|e| e.to_string())
 }
 
+/// The facets of a stock as an operation on it reads them. `None`: there is none.
+pub(crate) fn stock_facets(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<Vec<Triangle>> {
+    material_of(world, setup, src).ok().map(|m| m.facets.to_vec())
+}
+
 pub(super) fn material_of(
     world: &World,
     setup: Option<&str>,
@@ -150,6 +155,26 @@ pub(super) fn judged_material(world: &World, setup: Option<&str>, src: &SrcRef) 
         m.excess = m.excess.max(stock_excess);
     }
     Ok(m)
+}
+
+/// The excess of [`judged_material`] alone, with no facet read (#9049: the
+/// stale rule of the rapid law asks for it at each digest). A source that is
+/// gone has none here: generation refuses it by name. Nor has a mesh of
+/// unknown fidelity: its mark is no number, the post gate refuses it by name,
+/// and a vouch or a fresh import clears it with no change of the path. So the
+/// stamp must not read it, as `model_fidelity::write_stamp` does not. A known
+/// chord is in the stamp itself.
+pub(super) fn judged_excess(world: &World, setup: Option<&str>, src: &SrcRef) -> f64 {
+    use crate::model_fidelity::{chord_behind, excess, is_unknown};
+    let of = |name: &str| chord_behind(world, name).filter(|c| !is_unknown(*c)).map_or(0.0, excess);
+    let stock = || crate::setup_stock::effective_stock_entity_name(world, setup).map_or(0.0, |s| of(&s));
+    match src {
+        // The carried stock is read as its box.
+        SrcRef::Stock if crate::setup_stock::uses_carried_stock(world, setup) => 0.0,
+        SrcRef::Stock => of(&crate::setup::stock_entity_name(world, setup)),
+        SrcRef::Entity(name) => of(name).max(stock()),
+        SrcRef::Selection(items) => items.iter().map(|g| of(&g.entity)).fold(stock(), f64::max),
+    }
 }
 
 /// A named entity's facets in its setup's frame (#326: a part of an

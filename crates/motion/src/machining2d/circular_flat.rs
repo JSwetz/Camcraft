@@ -23,7 +23,7 @@ use super::super::ring_links::{
 };
 use super::super::{Lead, PASS_START_NOTE, PassStart};
 use super::circular_picks::Seat;
-use super::{CircularParams, circular_exit, circular_picks, ring_levels};
+use super::{CircularParams, circular_exit, circular_picks, circular_turn, ring_levels};
 
 /// Analytic cutter-center disk geometry carried by flat Circular's `RingLinks`
 /// so ring-to-ring links and helix entries join every ring tangentially (#5872).
@@ -35,7 +35,24 @@ pub(in super::super) struct CircularDisk {
     pub stepover: f64,
     pub inside_out: bool,
     pub rings: usize,
+    pub exit: ExitLink,
 }
+
+/// How the walk reaches the ring that an exit pick seats (#3325). Each other
+/// ring, and each ring of a bore, is reached by the plain half circle.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in super::super) enum ExitLink {
+    /// No ring is seated by an exit pick.
+    Plain,
+    /// By the tangent arcs of `circular_turn`, clear of a lead-out from that
+    /// ring of the length `lead` (0: none).
+    Turn { lead: f64 },
+    /// From a lift.
+    Lift,
+}
+
+/// No tangent link joins these two rays, or the plan asks for a lift.
+const NO_TURN: &str = "no in-plane link to the exit ring clears the cuts of this level";
 
 /// Walk the rings `0..=last` of the flat disk level by level. Each level
 /// has one entry, on the first ring of the order; each next ring starts
@@ -67,6 +84,11 @@ pub(super) fn walk(
         b.note_once(&format!("{PASS_START_NOTE} {}: the first ring can cut the full tool width in solid stock", p.pass_start.label()));
     }
     let mut links = RingLinks::new(None, p.tool_diameter * 0.5, None).map_err(|e| e.with_ghost_moves(b.moves()))?;
+    // `validate` refused every other shape by name.
+    let lead = match p.links.approach.lead_out {
+        Some(Lead::Perpendicular { length }) => Some(length),
+        _ => None,
+    };
     links.circular = Some(CircularDisk {
         center: p.center,
         radius: rc,
@@ -74,13 +96,13 @@ pub(super) fn walk(
         stepover: p.stepover,
         inside_out: p.pass_start == PassStart::Inside,
         rings: passes.len(),
+        exit: match (rings.has_exit(), seat.second) {
+            (false, _) => ExitLink::Plain,
+            (true, false) => ExitLink::Turn { lead: lead.unwrap_or(0.0) },
+            (true, true) => ExitLink::Lift,
+        },
     });
     let motion = motion.with_ring_links(Some(links));
-    // `validate` refused every other shape by name.
-    let lead = match p.links.approach.lead_out {
-        Some(Lead::Perpendicular { length }) => Some(length),
-        _ => None,
-    };
     if lead.is_none() && !rings.has_exit() {
         run_level_walks(b, passes, &zs, &motion, Some(runs), cert.as_ref(), cert.as_ref());
         return Ok(());
@@ -104,9 +126,10 @@ pub(super) fn walk(
 }
 
 /// Link consecutive flat Circular rings on opposite rays of `disk.center` by a
-/// tangent half-circle arc of radius `(r1 + r2) / 2`, proved under the ring
-/// law (`within_stay_down`, certified disk, no crossing of prior level links,
-/// and cleared-column swath check).
+/// tangent half-circle arc of radius `(r1 + r2) / 2`, and rings on other rays
+/// (an exit pick, #3325) by the tangent arcs of `circular_turn`. Each is proved
+/// under the ring law (`within_stay_down`, certified disk, no crossing of prior
+/// level links, and cleared-column swath check).
 #[allow(clippy::too_many_arguments)]
 pub(in super::super) fn ring_link(
     b: &mut PathBuilder,
@@ -131,15 +154,27 @@ pub(in super::super) fn ring_link(
         return super::super::ring_links::link(b, rl, m, cert, &[passes, level_cuts], e, z);
     }
     let r_arc = 0.5 * chord;
-    if !m.links.within_stay_down(PI * r_arc) {
+    let plain = disk.exit == ExitLink::Plain || circular_turn::opposite(disk.center, at, e);
+    let arc_c = Point2::new(0.5 * (at.x + e.x), 0.5 * (at.y + e.y));
+    let turned = match disk.exit {
+        _ if plain => Some(vec![(arc_c, e)]),
+        ExitLink::Turn { lead } => circular_turn::arcs(disk.center, at, e, disk.climb, lead),
+        ExitLink::Plain | ExitLink::Lift => None,
+    };
+    let Some(arcs) = turned else {
+        circular_turn::note_plunge(b, &disk, m, e, z);
+        return Err(NO_TURN);
+    };
+    let length = if plain { PI * r_arc } else { circular_turn::length(at, &arcs, disk.climb) };
+    if !m.links.within_stay_down(length) {
         return Err(TOO_LONG);
     }
     let r = m.tool_r();
     if cert.is_none() || r <= 0.0 {
         return Err(NO_AREA);
     }
-    let arc_c = Point2::new(0.5 * (at.x + e.x), 0.5 * (at.y + e.y));
-    let pts = half_arc_samples(at, e, arc_c, disk.climb, (0.25 * r).min(0.25 * r_arc));
+    let step = (0.25 * r).min(0.25 * r_arc);
+    let pts = if plain { half_arc_samples(at, e, arc_c, disk.climb, step) } else { circular_turn::samples(at, &arcs, disk.climb, step) };
     if rl.fixtures.as_ref().is_some_and(|f| pts.iter().any(|&q| f.contains(q))) {
         return Err(HITS_FIXTURE);
     }
@@ -147,6 +182,9 @@ pub(in super::super) fn ring_link(
         return Err(CUTS_PART);
     }
     if pts.windows(2).any(|w| chord_hits_plan(w[0], w[1], level_cuts)) {
+        if !plain {
+            circular_turn::note_plunge(b, &disk, m, e, z);
+        }
         return Err(CROSSES_CUT);
     }
     let reach = r * SWATH / (1.0 - plunge_law::CORE);
@@ -156,7 +194,9 @@ pub(in super::super) fn ring_link(
     {
         return Err(UNCUT_STOCK);
     }
-    b.push_arc(MoveKind::Feed, Point3::new(e.x, e.y, z), Some(m.feed), arc_c, disk.climb);
+    for (c, to) in arcs {
+        b.push_arc(MoveKind::Feed, Point3::new(to.x, to.y, z), Some(m.feed), c, disk.climb);
+    }
     Ok(pts)
 }
 
@@ -344,50 +384,5 @@ fn dist(a: Point2, b: Point2) -> f64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::entry::Entry3D;
-    use crate::links::Links;
-
-    /// #5872 quick-pass fix: on `!inside_out` with `rings > 1`, calling
-    /// `plan_helix` on an inner ring (`rho < disk.radius`) must bound the
-    /// concentric fallback under `rho + stepover` so it does not propose a
-    /// link arc crossing the outer neighbor ring.
-    #[test]
-    fn plan_helix_bounds_concentric_fallback_inside_outer_neighbor_ring() {
-        let disk = CircularDisk {
-            center: Point2::new(0.0, 0.0),
-            radius: 6.0,
-            climb: true,
-            stepover: 2.0,
-            inside_out: false,
-            rings: 3,
-        };
-        let fixed = Motion::new(30.0, Some(25.0), 1000.0, 300.0)
-            .with_entry(Entry3D::Helix, 5.0)
-            .with_arc_radius(20.0)
-            .with_links(Links::PLANAR, 5.0)
-            .with_top(20.0);
-        // Fixed r = 5.0 on inner ring rho = 2.0 fails direct (2*5 - 2 = 8 > 6)
-        // and exceeds outer neighbor ring rho + stepover = 4.0, so it must refuse
-        // rather than propose a crossing concentric link arc.
-        assert!(plan_helix(&disk, Point2::new(2.0, 0.0), 17.0, 21.0, |_| 2.0, &fixed).is_err());
-
-        // When shrinking is allowed (helix_min_radius = 1.0), plan_helix skips
-        // the crossing r = 5.0 concentric candidate and picks a radius <= 4.0.
-        let mut shrink_links = Links::PLANAR;
-        shrink_links.approach.helix_min_radius = 1.0;
-        let shrink = Motion::new(30.0, Some(25.0), 1000.0, 300.0)
-            .with_entry(Entry3D::Helix, 5.0)
-            .with_arc_radius(20.0)
-            .with_links(shrink_links, 5.0)
-            .with_top(20.0);
-        let hel = plan_helix(&disk, Point2::new(2.0, 0.0), 17.0, 21.0, |_| 2.0, &shrink)
-            .expect("smaller radius fits inside outer neighbor ring");
-        assert!(
-            hel.r <= 4.0 + 1e-9,
-            "concentric fallback must not exceed outer neighbor ring 4.0, got r={}",
-            hel.r
-        );
-    }
-}
+#[path = "circular_flat_tests.rs"]
+mod tests;

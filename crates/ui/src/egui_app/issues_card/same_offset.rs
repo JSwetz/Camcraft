@@ -57,7 +57,7 @@ pub(crate) fn rows(w: &World) -> Vec<IssueRow> {
                 "{list} both post {offset}. A setup name does not move the part: check that they share one zero."
             );
             // The later setup is the one to change; its offset picker is on its WCS page.
-            IssueRow { level: Level::Review, cause, fix: Fix::ChooseOffset(group.last().copied().unwrap_or_default().to_owned()), op: None }
+            IssueRow { level: Level::Review, cause, fix: Fix::ChooseOffset(group.last().copied().unwrap_or_default().to_owned()), op: None, say: Default::default() }
         })
         .collect()
 }

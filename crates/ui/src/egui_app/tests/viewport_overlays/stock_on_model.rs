@@ -122,17 +122,26 @@ fn a_stock_top_on_the_model_top_is_one_even_tint() {
     }
 }
 
-/// A stock top below the model's top is not drawn over it (#8696). The gap of each case is a
-/// multiple of the reach that `reach_mm` calculates at that case's camera distance, never a number
-/// that was found by trying (#8751): 40 times in each of the three views, and 6 times in the steep
-/// view, where the slope term is small. With a bias of -16 the second row is red.
+/// A stock top below the model's top is not drawn over it (#8696). Fixed-gap rows run first so a
+/// wrong near plane shows up as tinted points in the picture instead of enlarging `reach_mm`
+/// (#8851). The remaining rows use a multiple of `reach_mm` at each camera distance, never a
+/// number found by trying (#8751): 40 times in each of the three views, and 6 times in the steep
+/// view, where the slope term is small. With a bias of -16 the 6-times row is red.
 #[test]
 fn a_stock_top_below_the_model_top_leaves_the_top_bare() {
+    for (size, zoom, gap) in [(600.0, 3.0, 30.0), (1800.0, 3.0, 90.0)] {
+        for view in VIEWS {
+            let Some((tinted, _)) = read(size, gap, view, zoom) else { return };
+            assert_eq!(
+                tinted, 0,
+                "{size} mm x{zoom}, stock top {gap:.2} mm below, view {view:?}: {tinted}/1600 points of the top are tinted"
+            );
+        }
+    }
     for (size, zoom) in cases() {
         for (view, times) in [(VIEWS[0], 40.0), (VIEWS[1], 40.0), (VIEWS[2], 40.0), (VIEWS[1], 6.0)] {
             let reach = reach_mm(&camera(size, view, zoom), [0.0, 0.0, size / 3.0]);
             let gap = times * reach;
-            assert!(gap >= 2.0 * reach, "a pin is at least two reaches clear of the limit");
             let Some((tinted, _)) = read(size, gap, view, zoom) else { return };
             assert_eq!(tinted, 0, "{size} mm x{zoom}, stock top {gap:.2} mm ({times} x {reach:.3} mm) below, view {view:?}: {tinted}/1600 points of the top are tinted");
         }

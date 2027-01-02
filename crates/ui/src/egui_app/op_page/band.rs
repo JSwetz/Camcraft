@@ -33,6 +33,8 @@ pub(crate) struct Band {
     /// #6108: a current op's estimated time ("est 0:48"), drawn after the
     /// state word; `None` (no time, not 0) for any other state.
     pub est: Option<String>,
+    /// An Issues row has the reason: the link "See Issues".
+    pub see_issues: bool,
 }
 
 /// The band of operation `target` from its state `os` and the legacy
@@ -47,6 +49,7 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
         Word::UpToDate => format!("{moves} moves"),
         Word::Review if count.is_empty() => format!("{moves} moves \u{b7} entry notes to review"),
         Word::Review => format!("{moves} moves \u{b7} {count}"),
+        Word::Suppressed => "Left out of the program".to_owned(),
         // #6185 (owner, #6176): the Stale band is the word alone; the facts
         // and the reason are in the Issues card, once.
         Word::Stale => String::new(),
@@ -64,11 +67,15 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
     let word = match (busy.is_some(), os.word) {
         (true, Word::Failed) => "last run failed",
         (true, Word::UpToDate) => "was up to date",
-        _ if stale => "Stale",
         _ => os.headline(),
     };
     let est = model::find_by_name(&state.world, target).and_then(|e| crate::operation_state::estimate_text(&state.world, &e, os.word));
-    Band { word, state: os.word, sub, tone, details, busy, est }
+    // The word is about the toolpath. A gouge that only the stock simulation
+    // finds stops the post of a path that is up to date (flow v2, 10.2).
+    let told = matches!(os.word, Word::Failed | Word::Blocked | Word::PostRefused | Word::Incomplete)
+        || (os.word == Word::Review && os.warnings > 0);
+    let see_issues = told || super::super::issues_card::sim_rows::held_operation(state).as_deref() == Some(target);
+    Band { word, state: os.word, sub, tone, details, busy, est, see_issues }
 }
 
 /// The kit tone of a status tone: Ok reads as success, Quiet as neutral.
@@ -132,7 +139,7 @@ pub(crate) fn band_inks(t: &solidcraft_theme::Tokens, tone: Tone, ground: Color3
 /// Draw the band. `key` holds the Details open flag (view state);
 /// `sub_max` caps the sub line's own scroll, so a long reason never
 /// pushes the action band off the card. Returns whether the details are
-/// open, and whether the failed band's "See Issues" link was clicked.
+/// open, and whether the "See Issues" link was clicked.
 pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui::Id, sub_max: f32) -> (bool, bool) {
     let inks = text_inks(ui, &state.session_prefs);
     let vision_ink = match b.tone {
@@ -172,7 +179,7 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
                 ui.label(RichText::new(format!("\u{b7} {est}")).color(body));
             }
         });
-        if failed || !b.sub.is_empty() {
+        if failed || b.see_issues || !b.sub.is_empty() {
             // #6441: not in `ui.horizontal` (a one-line row: the scroll area showed one line).
             // The text wraps and scrolls only past `sub_max`.
             ScrollArea::vertical()
@@ -181,7 +188,7 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
                 .min_scrolled_height(0.0)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
-                    if failed {
+                    if failed || b.see_issues {
                         ui.horizontal_wrapped(|ui| {
                             let link = Label::new(RichText::new("See Issues").color(body).underline()).wrap().sense(Sense::click());
                             see_issues = ui.add(link).on_hover_text("open the Issues card at this operation").clicked();

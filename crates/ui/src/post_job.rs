@@ -276,11 +276,22 @@ impl State {
     /// The post timer preserves queued window commands without polling the
     /// generation, import or other frame services.
     pub(crate) fn drain_window_commands(&mut self) {
+        self.page_before_commands();
         self.sync_planner_choice();
-        while let Some(action) = self.pending.pop_front() {
-            let _span = crate::frame_cost::span("commands/run");
-            self.run(action);
+        // #8281: one watch over the frame's batch, so a click that queues
+        // two commands (the Stock page's Fit: the drafted pose, then the
+        // fit) names each origin it carried, from where it stood before
+        // the click, after the last command's status.
+        let watch = camcraft_app::wcs_origin_watch::OriginWatch::take(&self.world);
+        // The pages that the click left: their edits first. A refusal keeps
+        // the user there, and drops what the click queued.
+        self.settle_left_pages();
+        if !self.run_queue() {
+            // What waited for a field to commit goes after the edit that it made.
+            self.release_held_for_caret();
+            self.run_queue();
         }
+        self.tell_moved_origins(&watch);
     }
 
     /// The non-interactive drain also lands completed posts. Interactive

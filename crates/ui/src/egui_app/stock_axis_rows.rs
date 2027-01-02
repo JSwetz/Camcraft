@@ -10,7 +10,7 @@
 
 use egui::{RichText, Ui};
 
-use camcraft_app::geometry::stock_axis::StockAxis;
+use camcraft_app::geometry::stock_axis::{StockAxis, angles_deg_of};
 
 use crate::state::StockUi;
 
@@ -37,7 +37,15 @@ pub(super) fn axis_rows(ui: &mut Ui, s: &mut StockUi) {
     choice_line(ui, true, |ui| {
         ui.label("Stock axis").on_hover_text(AXIS_HINT);
         let opts = StockAxis::ALL.map(|axis| Seg::new(axis, axis.label()));
+        let before = s.axis;
         kit_segments(ui, "Stock axis", &mut s.axis, &opts, Look::Inline);
+        // Custom opens on the turn that the stock has, not on zero: the
+        // choice turns nothing.
+        if before != StockAxis::Custom && s.axis == StockAxis::Custom
+            && let Some(turn) = before.preset()
+        {
+            s.angles_deg = angles_deg_of(turn);
+        }
     });
     if s.axis == StockAxis::Custom {
         prop_grid(ui, "stock_axis_grid", |ui| {

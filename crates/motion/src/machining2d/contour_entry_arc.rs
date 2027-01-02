@@ -16,6 +16,7 @@ use crate::geometry::Point3;
 
 use super::arcs::Seg;
 use super::contour::ContourParams;
+use super::contour_arc_lane::{lane_open, lift_plane, rapid_top, stock_ceiling};
 use super::contour_entry::Engage;
 use super::lead_fit::{segs_hold, slack};
 use super::ring::dist;
@@ -108,7 +109,7 @@ pub(super) fn seg_dist(a: Point2, b: Point2, q: Point2) -> f64 {
 }
 
 /// Fit one wall-side arc entry without mutating the path.
-fn wall_arc_fit(eng: &Engage, e2: Point2, z: f64, z_top: f64, first: Option<&Seg>) -> Result<ArcLead, &'static str> {
+pub(super) fn wall_arc_fit(eng: &Engage, e2: Point2, z: f64, z_top: f64, first: Option<&Seg>) -> Result<ArcLead, &'static str> {
     let p = eng.p;
     let tol = slack(p);
     let holds = |a: Point2, q: Point2| segs_hold(eng.legal, a, &[Seg::Line(vec![q])], tol);
@@ -118,23 +119,23 @@ fn wall_arc_fit(eng: &Engage, e2: Point2, z: f64, z_top: f64, first: Option<&Seg
     arc_lead_swept(e2, dir, z_top, z, r, a.arc_sweep_rad(), p.tolerance, holds)
 }
 
-/// Emit one fitted wall-side arc entry onto `b`.
-fn wall_arc_push(b: &mut PathBuilder, eng: &Engage, z_top: f64, hop_z: f64, arc: &ArcLead) {
+/// Emit one fitted wall-side arc entry onto `b`, in stock up to `mat_top`.
+fn wall_arc_push(b: &mut PathBuilder, eng: &Engage, z_top: f64, hop_z: f64, mat_top: f64, arc: &ArcLead) {
     let p = eng.p;
     let a = &p.links.approach;
     let s = arc.start;
     let cur = b.at();
-    let lift = cur.z.max(hop_z);
+    let lift = cur.z.max(lift_plane(p, hop_z));
     b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, lift), None);
     b.push(MoveKind::Rapid, Point3::new(s.x, s.y, lift), None);
     // The rapid stops at the plunge height above the stock, carried
     // (#1559) or not (#8279); the plunge below feeds the rest.
-    let over = p.entry_top() + a.plunge_height;
+    let over = rapid_top(p) + a.plunge_height;
     let air = z_top.max(over).min(lift);
     b.push(MoveKind::Rapid, Point3::new(s.x, s.y, air), None);
     // The axial part of the drop (to the arc's top, under a sweep cap
     // lower still) answers the one plunge law (`plunge_law`).
-    super::contour_link::guard(b, p, s, arc.top.min(z_top), p.entry_top(), "the arc entry's axial drop");
+    super::contour_link::guard(b, p, s, arc.top.min(z_top), mat_top, "the arc entry's axial drop");
     if z_top < air {
         // #6262: this plunge is the wall arc's own drop, at the new arc
         // start, from the rapid's stop down to the arc. A centre-cutting
@@ -143,7 +144,7 @@ fn wall_arc_push(b: &mut PathBuilder, eng: &Engage, z_top: f64, hop_z: f64, arc:
         // above already refused a tool that may not plunge, and that
         // refusal is not also a stand-in.
         let tool_r = p.tool_diameter * 0.5;
-        if a.center_cutting && p.over_stock(s) && crate::plunge_law::into_solid(b, s, z_top, p.entry_top(), tool_r) {
+        if a.center_cutting && p.over_stock(s) && crate::plunge_law::into_solid(b, s, z_top, mat_top, tool_r) {
             super::entry_warn::contour_stand_in_dive(b, Entry3D::Arc, s, z_top);
         }
         b.push(MoveKind::Plunge, Point3::new(s.x, s.y, z_top), Some(p.plunge_feed));
@@ -160,6 +161,11 @@ fn wall_arc_push(b: &mut PathBuilder, eng: &Engage, z_top: f64, hop_z: f64, arc:
 /// above `z_top` is still uncut; pre-step it in increments of `stepdown`
 /// before descending from `z_top` to `z`. Nothing is pushed on `Err`:
 /// the caller substitutes and says why.
+///
+/// #9038: a ring's first level (`rzi == 0`) under the first level of the job
+/// is the start of a later depth band. It has no record of an arc in the
+/// bands above, so the posted cuts say if the lane is open
+/// (`contour_arc_lane`).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn wall_arc_to(
     b: &mut PathBuilder,
@@ -174,10 +180,12 @@ pub(super) fn wall_arc_to(
 ) -> Result<(), &'static str> {
     let target = wall_arc_fit(eng, e2, z, z_top, first)?;
     let p = eng.p;
+    let top = stock_ceiling(p);
     let lane_top = if rzi == 0 {
-        z_top
+        let later_band = z < p.first_cut_z() - 1e-6;
+        if later_band && !lane_open(b.moves(), &target, e2, z, top, p.stepdown) { top } else { z_top }
     } else {
-        opened.filter(|o| o.covers_wall(e2, &target, z, p.stepdown)).map_or_else(|| p.entry_top(), |o| o.z)
+        opened.filter(|o| o.covers_wall(e2, &target, z, p.stepdown)).map_or(top, |o| o.z)
     };
     let mut pairs = Vec::new();
     if lane_top > z_top + 1e-6 && p.stepdown.is_finite() && p.stepdown > 0.0 {
@@ -188,7 +196,7 @@ pub(super) fn wall_arc_to(
             cur += p.stepdown;
         }
         bots.reverse();
-        let lift = b.at().z.max(hop_z);
+        let lift = b.at().z.max(lift_plane(p, hop_z));
         for (i, &bot) in bots.iter().enumerate() {
             let top = if i == 0 {
                 (bot + (z_top - z).max(p.stepdown)).min(lift.max(lane_top)).max(lane_top)
@@ -207,8 +215,10 @@ pub(super) fn wall_arc_to(
         arcs.push((top, arc_lead_at_radius(e2, t_dir, top, bot, target.radius, a.arc_sweep_rad(), p.tolerance, holds)?));
     }
     arcs.push((z_top, target));
-    for (top, arc) in &arcs {
-        wall_arc_push(b, eng, *top, hop_z, arc);
+    // #9115: the drop to the arc is in solid up to the stock's own top, also
+    // where the rapid stops over a lower one (`rapid_top`).
+    for (z_from, arc) in &arcs {
+        wall_arc_push(b, eng, *z_from, hop_z, top, arc);
     }
     if let Some((_, last)) = arcs.last() {
         *opened = Some(OpenedArc::from_lead(e2, last, z));
@@ -246,7 +256,9 @@ fn same_dir(e2: Point2, start: Point2, dir: Point2) -> bool {
 }
 
 /// #8267: bore-side `Entry3D::Arc` fit-and-push with optional pre-stepping
-/// when an upper level left the arc lane uncut or narrower.
+/// when an upper level left the arc lane uncut or narrower. The arcs start
+/// over `mat_top`; the axial drop to an arc's start is judged under
+/// `solid_top`, the stock's own top (#9115).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn bore_arc_entry(
     b: &mut PathBuilder,
@@ -259,6 +271,7 @@ pub(super) fn bore_arc_entry(
     tz: f64,
     zf: f64,
     mat_top: f64,
+    solid_top: f64,
     first_entry: bool,
     rzi: usize,
     first: Option<&Seg>,
@@ -330,7 +343,7 @@ pub(super) fn bore_arc_entry(
     let (fd, pf) = (a.descent_feed(p.feed), a.plunge(p.plunge_feed));
     for (step, is_pre) in mids.iter().map(|m| (m, true)).chain(std::iter::once((&l, false))) {
         if step.top < zf {
-            super::contour_link::guard(b, p, step.start, step.top, mat_top, "the arc entry's axial drop");
+            super::contour_link::guard(b, p, step.start, step.top, solid_top, "the arc entry's axial drop");
         }
         push_arc_lead(b, step, tz, zf, fd, pf);
         if is_pre {

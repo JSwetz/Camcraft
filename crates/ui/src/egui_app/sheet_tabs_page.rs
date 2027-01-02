@@ -40,7 +40,10 @@ fn auto_rows(ui: &mut Ui, u: Unit, id: &str, what: &str, auto: &mut Option<AutoT
         Some(AutoTabs::Count(n)) => {
             let mut v = f64::from(*n);
             prop_row(ui, &format!("{what} count"), |ui| num_plain(ui, &mut v));
-            *n = v.clamp(1.0, 256.0).round() as u32;
+            // Only a typed count is brought into the range.
+            if v != f64::from(*n) {
+                *n = v.clamp(1.0, 256.0).round() as u32;
+            }
         }
         Some(AutoTabs::Spacing(s)) => {
             prop_row(ui, &format!("{what} spacing"), |ui| num(ui, u, s));

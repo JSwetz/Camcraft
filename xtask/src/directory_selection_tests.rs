@@ -114,7 +114,9 @@ fn an_unreadable_module_keeps_the_heavy_step() {
 
 #[test]
 fn a_mod_token_the_scan_cannot_read_keeps_the_heavy_step() {
-    // Two declarations on one line: the scan reads only `a`, so `b` is unknown.
+    // An inline module with a nested declaration on the same line: the scan stops at `{`.
+    assert!(heavy_with("mod a { mod b; }\n", &[("a/b.rs", CLEAN)]));
+    // Two declarations on one line with an ignored child still keep the heavy step.
     assert!(heavy_with("mod a; mod b;\n", &[("a.rs", CLEAN), ("b.rs", IGNORED)]));
     // An attribute before the declaration on the same line.
     assert!(heavy_with("#[cfg(test)] mod b;\n", &[("b.rs", IGNORED)]));
@@ -168,6 +170,41 @@ fn a_one_line_path_module_with_a_gate_map_selects_its_suite() {
             args(&p)
         );
     }
+}
+
+#[test]
+fn two_path_modules_on_one_line_each_select_the_suite() {
+    let f = fixture();
+    f.write(
+        "crates/app/tests/two_on_one.rs",
+        "#[path = \"two_on_one/first.rs\"] mod first; #[path = \"two_on_one/second.rs\"] pub(crate) mod second;\n",
+    );
+    f.write(
+        "crates/app/tests/two_on_one/first.rs",
+        "//! Gate map: covers app::stock_play.\n#[test]\nfn from_first() {}\n",
+    );
+    f.write(
+        "crates/app/tests/two_on_one/second.rs",
+        "//! Gate map: covers app::view_mode.\n#[test]\nfn from_second() {}\n",
+    );
+    f.write("crates/app/src/stock_play.rs", "pub fn step() {}\n");
+    f.write("crates/app/src/view_mode.rs", "pub fn toggle() {}\n");
+    for file in ["crates/app/src/stock_play.rs", "crates/app/src/view_mode.rs"] {
+        let p = quick_files(&f, &[file], "@@ -1 +1 @@");
+        assert!(
+            args(&p).iter().any(|a| a.contains("--test two_on_one")),
+            "{file}: two_on_one missing from {:?}",
+            args(&p)
+        );
+    }
+    assert!(!heavy_with(
+        "#[path = \"two/a.rs\"] mod a; #[path = \"two/b.rs\"] mod b;\n",
+        &[("two/a.rs", CLEAN), ("two/b.rs", CLEAN)],
+    ));
+    assert!(heavy_with(
+        "#[path = \"two/a.rs\"] mod a; #[path = \"two/b.rs\"] mod b;\n",
+        &[("two/a.rs", CLEAN), ("two/b.rs", IGNORED)],
+    ));
 }
 
 /// A directory suite `many` with two private submodules, a shared helper module and a cfg-gated one.

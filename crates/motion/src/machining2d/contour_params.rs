@@ -235,17 +235,17 @@ impl ContourParams {
             return Err(GenError::Invalid(why));
         }
         if self.top_z < self.bottom_z {
-            return Err(GenError::Invalid("cut top below cut bottom".into()));
+            return Err(GenError::invalid_field("cut top below cut bottom", GenError::BOTTOM_FIELD));
         }
         if self.clearance_z < self.top_z {
-            return Err(GenError::Invalid("clearance plane below the first cut level".into()));
+            return Err(GenError::invalid_field("clearance plane below the first cut level", GenError::CLEARANCE_FIELD));
         }
         if self.retract_z < self.top_z {
             // Hops travel at the retract plane; one at or below the
             // material top would drag across solid - a gouge by
             // definition, refused by name. Above clearance is legal in
             // old files and gets clamped, not refused (see `contour`).
-            return Err(GenError::Invalid("retract plane sits inside the material".into()));
+            return Err(GenError::invalid_field("retract plane sits inside the material", GenError::RETRACT_FIELD));
         }
         if self.tolerance <= 0.0 {
             return Err(GenError::Invalid("tolerance must be positive".into()));
@@ -303,6 +303,27 @@ impl ContourParams {
     /// cut, or the stock the application says is carried above it.
     pub(super) fn entry_top(&self) -> f64 {
         self.links.approach.entry_top(self.top_z)
+    }
+
+    /// The lowest Z that the path's first level can have: Top Z itself with
+    /// stock carried over it, else one stepdown lower (#9043). Only a feed
+    /// down to here can meet stock that no level above could cut. It reads
+    /// the stock as `levels::cut_levels_under` does.
+    pub(super) fn first_cut_z(&self) -> f64 {
+        let tol = (self.top_z - self.bottom_z).max(0.0) * 1e-9;
+        if super::levels::stock_over(self.top_z, self.links.approach.stock_top, tol) {
+            self.top_z
+        } else {
+            self.top_z - self.stepdown
+        }
+    }
+
+    /// The highest Z that uncut stock can have: Top Z, or the top of the
+    /// stock carried over it, by each of the two values that state one.
+    /// `contour_arc_lane::stock_ceiling` stops at the clearance plane. This
+    /// value does not: a feed that needs no proof must see the full stock.
+    pub(super) fn raw_stock_top(&self) -> f64 {
+        self.entry_top().max(self.links.approach.stock_top.unwrap_or(self.top_z))
     }
 
     /// Safe traverse plane over carried stock (`entry_top + plunge_height`,

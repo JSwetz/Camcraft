@@ -167,12 +167,13 @@ fn a_refused_carry_disables_the_option_with_its_reason() {
     assert_eq!(row.level, Level::Failed);
     assert!(row.cause.contains(CARRY_MACHINE_CHANGE_REFUSAL), "{}", row.cause);
     assert!(row.cause.contains("To go on, choose \"Its own stock\" for this setup"), "what to do");
-    h.get_by_label("Its own stock (the Stock node)").click();
+    h.get_by_label("Its own stock").click();
     h.run();
     assert_eq!(setup_stock::stored(&h.state().world, "Setup2"), Some(StockSource::Own), "a new block can still be picked");
     assert!(h.query_by_label_contains("Cannot take what Setup1 leaves behind - see Issues").is_some());
-    // An own-stock setup keeps its reason as a Note while its Settings page is open.
-    assert!(collect(h.state()).iter().all(|r| r.fix != Fix::ShowStockSource("Setup2".into())), "closed page: no note");
+    // An own-stock setup keeps its reason as a Note while its page is open.
+    crate::actions::target(h.state_mut(), UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
+    assert!(collect(h.state()).iter().all(|r| r.fix != Fix::ShowStockSource("Setup2".into())), "the page of another setup: no note");
     crate::actions::target(h.state_mut(), UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
     let rows = collect(h.state());
     let note = rows.iter().find(|r| r.fix == Fix::ShowStockSource("Setup2".into())).expect("the note");
@@ -180,25 +181,29 @@ fn a_refused_carry_disables_the_option_with_its_reason() {
     assert!(note.cause.contains(CARRY_MACHINE_CHANGE_REFUSAL), "{}", note.cause);
 }
 
-/// #866: the setup's Settings page speaks the user's words - the
-/// active-setup radio no longer says "furniture" (our in-code word for a
-/// setup's stock, WCS and fixtures).
+/// #866: the setup's page speaks the user's words - it never says "furniture"
+/// (our in-code word for a setup's stock, WCS and fixtures).
 #[test]
 fn the_settings_page_has_no_in_code_jargon() {
     let mut h = Harness::builder().with_size(Vec2::new(900.0, 1200.0)).build_ui_state(
-        |ui, st: &mut State| super::setup_pages::page(ui, st, "Setup2", crate::state::SetupPage::Settings),
-        two_setups(),
+        |ui, st: &mut State| {
+            let pal = crate::egui_app::theme::current();
+            super::setup_home::page(ui, st, &UiTarget::SetupNode("Setup2".into(), SetupPage::Settings), &pal);
+        },
+        {
+            let mut state = two_setups();
+            (state.setup_groups.all, state.setup_groups.all_more) = (true, true);
+            state
+        },
     );
     h.run();
-    let radio = h.get_by(|n| n.role() == Role::RadioButton && n.label().as_deref() == Some(super::setup_pages::ACTIVE_SETUP_LABEL));
-    assert!(!radio.accesskit_node().is_disabled(), "the active-setup radio is live");
     assert!(h.query_by_label_contains("furniture").is_none(), "no in-code jargon on the page");
 }
 
-/// #6300: the Issues row of a setup opens the Settings page of that setup,
-/// not the page of the active one.
+/// #6300: the Issues row of a setup opens the Stock group of that setup, where its
+/// stock source is set, and not the one of the active setup.
 #[test]
-fn the_stock_row_fix_opens_the_settings_page_of_the_named_setup() {
+fn the_stock_row_fix_opens_the_stock_group_of_the_named_setup() {
     let mut state = two_setups();
     // A different hold carries by default; any turn carries since #5435,
     // so a machine change is what refuses.
@@ -213,5 +218,7 @@ fn the_stock_row_fix_opens_the_settings_page_of_the_named_setup() {
     let row = collect(&state).into_iter().find(|r| matches!(r.fix, Fix::ShowStockSource(_))).expect("the stock row");
     assert_eq!(row.fix, Fix::ShowStockSource("Setup2".into()));
     crate::egui_app::issues_card::apply(&mut state, row.fix);
-    assert_eq!(state.pane_target(), UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
+    state.drain_actions();
+    assert_eq!(state.pane_target(), UiTarget::Stock);
+    assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup2"));
 }

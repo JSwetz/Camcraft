@@ -1,10 +1,15 @@
 //! Setup deletion and its guards, split from commands::setup (#398).
 //! Provenance: our own design over general re-clamp practice; no vendor implementation inspected.
+//!
+//! The setup after the deleted one can take another block then
+//! (`setup_stock::previous`). Where that block turns, or is another one, under a
+//! fixture that an operation can cut, that operation asks for a check (#8877).
 
 use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
 use super::DeleteEntity;
+use super::turn_places::Changes;
 use crate::commands::{Command, CommandError};
 use crate::model;
 use crate::schema::{STOCK_NAME, SetupDef, LEGACY_WCS_NAMES};
@@ -19,9 +24,15 @@ pub struct DeleteSetup {
     /// names. Shared legacy names (`Stock`, `G54`..) and anything
     /// another setup points at are NOT deleted.
     stock: Option<Box<DeleteEntity>>,
-    /// The owned WCS: its name, placement and (#1720) flipped axes.
+    /// The owned WCS: its name, placement, (#1720) flipped axes and
+    /// (#8281) stock anchor (`DeleteEntity` keeps them all).
     wcs: Option<Box<DeleteEntity>>,
     prev_active: Option<String>,
+    /// #8281: the origin of the setup after it, when that one takes a
+    /// carried stock from now on.
+    follow: super::wcs_follow_stock::WcsFollow,
+    /// The operations of the setups that stay and that ask for a check.
+    places: Changes,
 }
 
 impl DeleteSetup {
@@ -74,14 +85,59 @@ impl DeleteSetup {
         } else {
             None
         };
+        let rehold = crate::setup_rehold::Rehold { removed: Some(name), ..Default::default() };
         Ok(DeleteSetup {
+            follow: super::wcs_follow_stock::WcsFollow::after(world, &rehold)?,
             name: name.to_string(),
             def,
             stock,
             wcs,
             prev_active: setup::active(world),
+            places: Changes::without(world, name)?,
         })
     }
+}
+
+/// What a document would lose with its only setup `name`. A document without a
+/// named setup has one all the same: the shared stock, the shared work zero
+/// and the document's machine and post. Empty when the setup is just that, so
+/// it can go and the document posts as before, but for the setup's name.
+#[must_use]
+pub fn only_setup_holds(world: &World, name: &str) -> Vec<&'static str> {
+    let Some(def) = setup::def_of(world, name) else { return Vec::new() };
+    let shared = SetupDef {
+        stock: STOCK_NAME.to_owned(),
+        wcs: LEGACY_WCS_NAMES[0].to_owned(),
+        datum_from: String::new(),
+        work_offset: setup::document_work_offset(world),
+        part_alignment: None,
+        machine: None,
+        post: None,
+        post_source: Default::default(),
+        relative_to: None,
+        stock_source: None,
+        post_options: None,
+        post_properties: None,
+        nose_to_axis: None,
+        workholding_max_rpm: None,
+        sheet_job: None,
+        part_in_spindle: None,
+        trunnion_pivot: None,
+        work_datum: None,
+        wcs_from_pivot: None,
+        order: def.order,
+    };
+    let parts = [
+        ("its machine", def.machine != shared.machine),
+        ("its post", def.post != shared.post || def.post_source != shared.post_source || def.post_options != shared.post_options || def.post_properties != shared.post_properties),
+        ("its stock", def.stock != shared.stock),
+        ("its work zero", def.wcs != shared.wcs || def.work_offset != shared.work_offset),
+    ];
+    let mut out: Vec<&'static str> = parts.into_iter().filter(|(_, own)| *own).map(|(what, _)| what).collect();
+    if out.is_empty() && def != (SetupDef { datum_from: def.datum_from.clone(), ..shared }) {
+        out.push("its settings");
+    }
+    out
 }
 
 impl Command for DeleteSetup {
@@ -92,12 +148,16 @@ impl Command for DeleteSetup {
         if let Some(e) = model::find_by_name(world, &self.name) {
             model::remove(world, &e);
         }
+        self.follow.apply(world);
+        self.places.write(world, true);
         // The active-setup singleton is left pointing where it pointed:
         // `setup::active`'s existence fallback makes a deleted name read
         // as the first remaining setup, exactly the law.
     }
 
     fn invert(&self, world: &World) {
+        self.follow.invert(world);
+        self.places.write(world, false);
         let entity = model::spawn(world, &self.name);
         entity.entity_view(world).set(self.def.clone());
         for furniture in [&self.wcs, &self.stock].into_iter().flatten() {

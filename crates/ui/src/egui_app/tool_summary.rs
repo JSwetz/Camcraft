@@ -18,7 +18,7 @@ use camcraft_app::tools::ToolKind;
 use camcraft_app::units::{self, Unit};
 
 use super::layout::{list_row_truncated, note, prop_row, small_button};
-use crate::state::{State, ToolEditorTab};
+use crate::state::{State, ToolSection};
 
 /// The button that opens the tool library window on the tool.
 pub(crate) const EDIT_IN_LIBRARY: &str = "Edit in tool library";
@@ -50,13 +50,13 @@ pub(super) fn edit_button(ui: &mut Ui, state: &mut State, name: &str) {
 
 /// #7414: open `name` in the tool library window on its Tool tab, where
 /// its numbers are, whatever tab the window showed last; with `field`, the
-/// Tool tab focuses the row of that label when it draws it. #8275: while
-/// the editor holds unapplied drafts of another tool it asks first
-/// (`leave_prompt::open_tool`); the tab and the focus are then not moved.
+/// Tool tab focuses the row of that label when it draws it.
 pub(crate) fn open_numbers(state: &mut State, name: &str, field: Option<&'static str>) {
-    super::tool_library_dialog::leave_prompt::open_tool(state, name);
+    super::tool_library_dialog::leave::open_tool(state, name);
     if let Some(editor) = state.tool_library.as_mut().and_then(|v| v.editor.as_mut()).filter(|e| e.draft.name == name) {
-        editor.face.tab = ToolEditorTab::Tool;
+        for of in [ToolSection::Tool, ToolSection::Geometry] {
+            editor.face.set_open(of, true);
+        }
         editor.focus = field;
     }
 }
@@ -131,7 +131,7 @@ pub(super) fn rows(ui: &mut Ui, state: &State) -> Option<&'static str> {
     }
     edit_row(ui, "Flute length", &l(t.flute_len), "Flute length", EDIT_HOVER, &mut edit);
     edit_row(ui, "Shank diameter", &l(t.shank_d), "Shank diameter", EDIT_HOVER, &mut edit);
-    edit_row(ui, "Shank length", &l(t.shank_len), "Shank length", EDIT_HOVER, &mut edit);
+    edit_row(ui, super::tool_settings_grid::SHANK_OUT, &l(t.shank_len), super::tool_settings_grid::SHANK_OUT, EDIT_HOVER, &mut edit);
     edit_row(ui, "Holder", &holder(state, u), super::tool_holder_picker::HOLDER, EDIT_HOVER, &mut edit);
     if !matches!(kind, ToolKind::Torch | ToolKind::Waterjet | ToolKind::Electrode | ToolKind::Wire) {
         row(ui, "Spindle rpm", &format!("{:.0}", t.rpm));

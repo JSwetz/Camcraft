@@ -367,5 +367,14 @@ mod tests {
             "the raw top is 2 mm above what is left: {}",
             row.cause
         );
+        // The Work zero group of the setup page has no tick over that row, also when
+        // the setup shares its offset with no other one.
+        state.run(crate::state::CommandKind::SetSetupWorkOffset { setup: "S2".into(), slot: Some(1) });
+        assert!(!crate::egui_app::issues_card::stock_corner_row::ticked(&state, "S2"));
     }
 }
+
+// #8731: the changed-input test of the `origin_words` cache (kept out of
+// this file for the 400-line rule).
+#[cfg(test)]
+mod words_tests;

@@ -13,11 +13,14 @@
 use crate::geometry::{Point3, Triangle};
 
 use super::probe::Atom;
+use super::RoundBar;
 use super::rotary::RotaryAxis;
 use super::rotary_geom::{add_s, cross, dot, p3, ray_tri, shapes, sub, unit, Shape, V3};
 
 /// Field size cap: the cell grows until the grid fits.
 const MAX_CELLS: usize = 2_000_000;
+/// Two stations nearer than this (mm) are one.
+const SAME: f64 = 1e-6;
 
 /// A convicted cell's reading, named for the finding (#6716): the point
 /// on the struck material's surface at the cell's ray, and the radial
@@ -74,23 +77,42 @@ impl Hit {
 
 /// The developed field: rows of stations, columns of azimuth.
 pub(super) struct Field {
-    o: V3,
-    u: V3,
-    e1: V3,
-    e2: V3,
+    pub(super) o: V3,
+    pub(super) u: V3,
+    pub(super) e1: V3,
+    pub(super) e2: V3,
     v0: f64,
     dv: f64,
     nv: usize,
     dth: f64,
-    nth: usize,
+    pub(super) nth: usize,
     cs: Vec<(f64, f64)>,
     m: Vec<f64>,
-    p: Vec<f64>,
-    top: f64,
+    pub(super) p: Vec<f64>,
+    pub(super) top: f64,
 }
 
 impl Field {
-    pub(super) fn build(ax: &RotaryAxis, stock: Option<&[Triangle]>, part: &[Triangle], cell: f64) -> Option<Self> {
+    /// `round`: the bar that `stock` is the mesh of, where it is declared as a
+    /// round (#9852). Its mesh is inside it, so the field reads the round.
+    pub(super) fn build(ax: &RotaryAxis, stock: Option<&[Triangle]>, round: Option<RoundBar>, part: &[Triangle], cell: f64) -> Option<Self> {
+        let mut f = Self::grid(ax, stock, round, part, cell)?;
+        if f.nv == 0 {
+            return Some(f); // no material: nothing to meet
+        }
+        let stock_m = round.map(|b| f.cast_round(&b)).or_else(|| stock.map(|s| f.cast(s)));
+        f.p = f.cast(part);
+        f.m = match stock_m {
+            Some(s) => s.iter().zip(&f.p).map(|(a, b)| a.max(*b)).collect(),
+            None => f.p.clone(),
+        };
+        f.top = f.m.iter().copied().fold(0.0, f64::max);
+        Some(f)
+    }
+
+    /// The cells over the stock and the part, no radius cast yet; none
+    /// (`nv` 0) where there is no material.
+    pub(super) fn grid(ax: &RotaryAxis, stock: Option<&[Triangle]>, round: Option<RoundBar>, part: &[Triangle], cell: f64) -> Option<Self> {
         let u = unit(ax.dir)?;
         let o = p3(ax.origin);
         if !o.iter().all(|x| x.is_finite()) || !(cell.is_finite() && cell > 0.0) {
@@ -113,9 +135,18 @@ impl Field {
                 rmax = rmax.max(dot(add_s(d, u, -v), add_s(d, u, -v)).sqrt());
             }
         }
+        // A round that is not on the axis goes out over its mesh along it too.
+        // The ends of one that is are the ends of its mesh: float noise.
+        if let Some((lo, hi)) = round.map(|b| b.along(o, u)) {
+            if !(lo.is_finite() && hi.is_finite()) {
+                return None;
+            }
+            vlo = if lo < vlo - SAME { lo } else { vlo };
+            vhi = if hi > vhi + SAME { hi } else { vhi };
+        }
         let mut f = Field { o, u, e1, e2, v0: 0.0, dv: 1.0, nv: 0, dth: 1.0, nth: 0, cs: Vec::new(), m: Vec::new(), p: Vec::new(), top: 0.0 };
         if vhi < vlo || rmax <= 0.0 {
-            return Some(f); // no material: nothing to meet
+            return Some(f);
         }
         let mut cell = cell;
         let (nth, nv) = loop {
@@ -132,26 +163,18 @@ impl Field {
         f.nth = nth;
         f.dth = std::f64::consts::TAU / nth as f64;
         f.cs = (0..nth).map(|j| ((j as f64 + 0.5) * f.dth).sin_cos()).collect();
-        let stock_m = stock.map(|s| f.cast(s));
-        f.p = f.cast(part);
-        f.m = match stock_m {
-            Some(s) => s.iter().zip(&f.p).map(|(a, b)| a.max(*b)).collect(),
-            None => f.p.clone(),
-        };
-        f.top = f.m.iter().copied().fold(0.0, f64::max);
         Some(f)
     }
 
-    fn ray(&self, iv: usize, j: usize) -> (V3, V3) {
+    pub(super) fn ray(&self, iv: usize, j: usize) -> (V3, V3) {
         let v = self.v0 + (iv as f64 + 0.5) * self.dv;
         let (s, c) = self.cs[j];
         let d = [self.e1[0] * c + self.e2[0] * s, self.e1[1] * c + self.e2[1] * s, self.e1[2] * c + self.e2[2] * s];
         (add_s(self.o, self.u, v), d)
     }
 
-    /// The outermost radius each cell's ray meets the mesh at, 0 where
-    /// it meets nothing. Facets bucket by station row.
-    fn cast(&self, tris: &[Triangle]) -> Vec<f64> {
+    /// The facets that reach into each station row.
+    pub(super) fn rows(&self, tris: &[Triangle]) -> Vec<Vec<usize>> {
         let mut rows: Vec<Vec<usize>> = vec![Vec::new(); self.nv];
         for (k, t) in tris.iter().enumerate() {
             let vs = [t.a, t.b, t.c].map(|q| dot(sub(p3(q), self.o), self.u));
@@ -161,8 +184,14 @@ impl Field {
                 row.push(k);
             }
         }
+        rows
+    }
+
+    /// The outermost radius each cell's ray meets the mesh at, 0 where
+    /// it meets nothing.
+    fn cast(&self, tris: &[Triangle]) -> Vec<f64> {
         let mut out = vec![0.0; self.nv * self.nth];
-        for (iv, row) in rows.iter().enumerate() {
+        for (iv, row) in self.rows(tris).iter().enumerate() {
             for j in 0..self.nth {
                 let (o, d) = self.ray(iv, j);
                 let mut best = 0.0f64;
@@ -177,14 +206,25 @@ impl Field {
         out
     }
 
-    fn row(&self, v: f64) -> usize {
+    /// [`Self::cast`] for a round bar: the radius where each ray leaves it. The
+    /// reading is exact, so no flat side of a mesh hides metal.
+    fn cast_round(&self, bar: &RoundBar) -> Vec<f64> {
+        let solid = bar.shape();
+        let cell = |k: usize| {
+            let (o, d) = self.ray(k / self.nth, k % self.nth);
+            solid.interval(o, d).map_or(0.0, |(_, out)| out)
+        };
+        (0..self.nv * self.nth).map(cell).collect()
+    }
+
+    pub(super) fn row(&self, v: f64) -> usize {
         let r = ((v - self.v0) / self.dv).floor();
         if r.is_finite() { r.clamp(0.0, (self.nv.max(1) - 1) as f64) as usize } else { 0 }
     }
 
     /// The cells whose rays may meet `s`, or none when its nearest
     /// point stands outside every standing radius.
-    fn cells(&self, s: &Shape, mut each: impl FnMut(usize, usize)) {
+    pub(super) fn cells(&self, s: &Shape, mut each: impl FnMut(usize, usize)) {
         if self.nv == 0 || self.nth == 0 {
             return;
         }
@@ -317,5 +357,17 @@ impl Field {
             (true, Some(spot)) => Some(Hit { part, spot, part_spot: worst_part }),
             _ => None,
         }
+    }
+
+    /// The least and the largest standing radius.
+    #[cfg(test)]
+    pub(super) fn standing(&self) -> (f64, f64) {
+        self.m.iter().fold((f64::INFINITY, 0.0), |(lo, hi), &m| (m.min(lo), m.max(hi)))
+    }
+
+    /// The first and the last station.
+    #[cfg(test)]
+    pub(super) fn ends(&self) -> (f64, f64) {
+        (self.v0, self.v0 + self.dv * self.nv as f64)
     }
 }

@@ -3,7 +3,8 @@
 //! checked" for a model with no record, and never reads that as "no
 //! threads". A scan that would not stand on the facets of the model is
 //! refused by name.
-//! Provenance: our own pins over the repo's own plate fixture.
+//! Provenance: our own pins over the repo's own small thread plate: M6x1 at
+//! x 10, M8x1.25 at x 26 and a plain hole at x 42, all at y 12 (#9506).
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -24,13 +25,13 @@ use serde_json::{Value, json};
 static PLATE_IMPORT_COUNT: AtomicUsize = AtomicUsize::new(0);
 static CACHED_PLATE: OnceLock<ImportModel> = OnceLock::new();
 
-/// Shared read-only STEP import of `interface_plate_y.step` (#8679): imported
+/// Shared read-only STEP import of `thread_plate.step` (#8679): imported
 /// once per test binary so parallel tests do not re-parse the plate under load.
 fn cached_plate() -> &'static ImportModel {
     CACHED_PLATE.get_or_init(|| {
         PLATE_IMPORT_COUNT.fetch_add(1, Ordering::Relaxed);
         let p: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../testdata/models/plate/interface_plate_y.step");
+            .join("../../testdata/models/plate/thread_plate.step");
         ImportModel::new(&p).expect("the plate reads")
     })
 }
@@ -93,7 +94,7 @@ fn detect_threads_lands_the_record_of_a_model_with_none_in_one_undo_step() {
     assert!(!failed, "{d}");
     assert_eq!((d["checked"].as_str(), d["ranges_valid"].as_bool()), (Some("complete"), Some(true)), "{d}");
     assert_eq!(d["threads"].as_array().map(Vec::len), Some(2), "{d}");
-    assert_eq!(d["threads"][0]["label"], json!("M8x1.25"), "{d}");
+    assert_eq!((&d["threads"][0]["label"], &d["threads"][1]["label"]), (&json!("M6x1"), &json!("M8x1.25")), "{d}");
     let e = model::find_by_name(&world, "part").expect("the model");
     assert!(raw(&world, &e).is_some());
     assert!(h.undo(&world), "one undo step");
@@ -133,7 +134,7 @@ fn detect_holes_says_threads_not_checked_for_a_model_with_no_record() {
     assert_eq!(d["threads_checked"], json!("not_checked"), "{d}");
     assert!(d["threads_reason"].as_str().is_some_and(|r| r.contains("not checked")), "{d}");
     assert_eq!(d["threads"], json!([]), "an empty list is not 'no threads': threads_checked says so: {d}");
-    assert_eq!(d["hole_count"], json!(14), "{d}");
+    assert_eq!(d["hole_count"], json!(3), "{d}");
     let any_tag = d["groups"].as_array().into_iter().flatten().flat_map(|g| g["holes"].as_array().cloned().unwrap_or_default()).any(|h| h.get("modeled_thread").is_some());
     assert!(!any_tag, "no record, no tag: {d}");
 }

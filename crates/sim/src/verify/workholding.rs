@@ -149,6 +149,32 @@ pub fn rapids_vs_workholding_held(
     merge(warns, &fixed_hits(path, tool, holder, wh.fixed, wh.rotary().as_ref(), spindle, 0.01, true))
 }
 
+/// The first move of `path` that the sweep about `line` cannot read, as a
+/// move index (#9833): a pose on it is off the plane that this one rotary
+/// turns upright. [`judge`] keeps the part-frame verdict for such a move,
+/// which is no reading of steel that stands still. A caller that must not
+/// fall back refuses it by name. The walk is the law's own, over a box that
+/// no tool reaches.
+#[must_use]
+pub fn unstated_on_line(
+    path: &Toolpath,
+    tool: &ToolGeom,
+    holder: &HolderStack,
+    line: &RotaryAxis,
+    spindle: Option<(f64, f64)>,
+    chord_tol: f64,
+    a_turn_short: bool,
+) -> Option<usize> {
+    const FAR: f64 = 1e9;
+    let path = &*station_poses(path);
+    let far = |d: f64| crate::geometry::Point3::new(FAR + d, FAR + d, FAR + d);
+    let nowhere = [FixtureBox { min: far(0.0), max: far(1.0) }];
+    let unread = |rapids: bool, tol: f64| {
+        sweep_on(path, tool, holder, &nowhere, spindle, tol, rapids, Some(line), a_turn_short).iter().position(|v| *v == Verdict::Unjudged)
+    };
+    [unread(false, chord_tol), unread(true, 0.01)].into_iter().flatten().min()
+}
+
 /// The machine frame the fixed boxes are judged in.
 #[derive(Clone, Copy)]
 enum Frame<'a> {

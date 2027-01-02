@@ -154,10 +154,23 @@ impl LibraryTool {
 /// cutter as `cutter`; #3645: its component stack as `assembly`, with the
 /// rows the stacks name in the file's `components`.
 pub fn export_tool_library(world: &World) -> Result<String, String> {
+    export(world, None)
+}
+
+/// The tool `name` alone, as [`export_tool_library`] writes it: no other tool
+/// of the document can refuse it (#7637).
+pub fn export_tool(world: &World, name: &str) -> Result<String, String> {
+    export(world, Some(name))
+}
+
+fn export(world: &World, only: Option<&str>) -> Result<String, String> {
     let mut tools: Vec<Value> = Vec::new();
     let mut version = VERSION;
     let mut used: Vec<String> = Vec::new();
     for (n, e) in model::named_entities(world) {
+        if only.is_some_and(|name| name != n) {
+            continue;
+        }
         let Some(t) = model::tool_of(world, &e) else { continue };
         if t.kind == crate::tools::ToolKind::Tap
             && t.thread_hand == camcraft_tools::thread_hand::ThreadHand::Left
@@ -219,7 +232,7 @@ pub fn export_tool_library(world: &World) -> Result<String, String> {
         tools.push(entry);
     }
     if tools.is_empty() {
-        return Err("the document has no tools to export".into());
+        return Err(only.map_or_else(|| "the document has no tools to export".into(), |name| format!("the document has no tool '{name}'")));
     }
     let mut doc = json!({ "format": FORMAT, "version": version, "units": "mm", "tools": tools });
     if !used.is_empty()

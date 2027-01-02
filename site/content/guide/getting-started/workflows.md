@@ -15,19 +15,18 @@ passing post is not a guarantee; read the program and dry-run it
 The recipes use one sample part: `testdata/models/Milling-test.step` in the
 repository, a small STEP model. Any STEP part of your own works the same.
 
-All recipes start the same way: **File > Import model…** to import the part, {{ <icon name="tree-stock" /> }} **Stock** to
-describe the block, {{ <icon name="tree-wcs" /> }} **Origin** to place the work offset, {{ <icon name="tools" /> }} **Tools** >
-**New tool…** to make the cutters
+All recipes start the same way: **File > Import model…** to import the part, {{ <icon name="tree-stock" /> }} **Stock** (a row of the setup in the Browser) to
+describe the block, {{ <icon name="tree-wcs" /> }} **Work zero** (the next row) to place the work offset, {{ <icon name="tools" /> }} **Library > Tools…** >
+**New...** > **New tool…** to make the cutters
 ([First run](@/guide/getting-started/first-run.md)).
 
 ## Face the stock top
 
-1. On the **Stock** page pick Box, and use **Fit to Models** so the block
-   covers the part. Fit to Models first applies the stock axis, shape,
-   place and turn that you drafted on the page, so you need not click Apply
-   before it. Each face of the box has its own allowance: give the top
-   the extra material you want faced off.
-2. Make a flat or face mill under **Tools** > **New tool…**, larger than the
+1. The first import puts a block around the part. Check it on the **Stock**
+   page and click **Use this stock**, or change it: with **Around the
+   model** the block follows the part, and **Add top** gives the extra
+   material you want faced off. A value applies when you leave its field.
+2. Make a flat or face mill under **Tools** > **New...** > **New tool…**, larger than the
    pass width you want.
 3. Add **Face** on the **2D** tab. It cuts from the stock top down to the
    top of the part, in steps. To change this, use **Cut Z** and, under
@@ -41,13 +40,13 @@ More: [Operations](@/guide/operations/_index.md).
 
 1. Set up the first side as above: **Face**, then **Contour** around the
    outside, leaving the stock you want to keep for the final pass.
-2. Setup > **Setups** > **New setup**, with **Carry stock and WCS over**
-   ticked. The new setup starts from a copy of the first one's stock and
+2. In the menu of the setup, click **New setup with this stock and work
+   zero**. The new setup starts from a copy of the first one's stock and
    work offset.
 3. Re-place the stock and work offset to describe the flipped block (the
-   setup's Settings page has the alignment, including flips such as
+   Work zero group has the alignment under Advanced, including flips such as
    **Flip over X**).
-4. On the new setup's Settings page, set the stock source to what the first
+4. In the new setup's Stock group, set the stock source to what the first
    setup leaves behind, so verification sees the faced and profiled block.
 5. Add **Face** to the final thickness. **Generate**, **Simulate**.
 6. **Post** writes the program for each setup. CamCraft refuses a carried
@@ -151,10 +150,11 @@ library…** reads one back, so tools are reused across jobs.
 
 ## Save a panel arrangement
 
-Open **View > Panels > Panel setups...** after arranging the panels. Enter
-a name and choose **Save current setup**. Choose **Load** beside a saved
-arrangement to restore it, or **Delete** to remove it. **Reset layout** returns to the
-default arrangement.
+Open **View > Save current setup…** after arranging the panels. Enter
+a name and choose **Save current setup**. Each saved arrangement is a row of
+**View** under **Panel setups**: click it to restore it, or use
+**View > Delete setup** to remove it. **View > Reset to default** returns to the
+layout of a new window: closed, moved, floating, folded and resized cards all go back.
 
 The saved arrangement keeps open panels, split sizes, tab order, active
 tabs, collapsed panels and floating-window positions.
@@ -162,10 +162,9 @@ tabs, collapsed panels and floating-window positions.
 You do not need a saved setup to keep the panels where you put them. When
 CamCraft closes, it keeps the arrangement of that moment, and the next
 start opens with it: a Properties pane that you moved to the left, under
-the Browser, is still there. **Open with the panels as they were at the
-last close** is on by default. Turn it off to start with the default
-layout. A reset (**Reset layout**, or **Reset to default** in this
-window) before you close gives the default layout at the next start. If
+the Browser, is still there. **View > Open as at the last close** is on by default (the switch
+"Open with the panels as they were at the last close"). Turn it off to start
+with the default layout. A reset (**View > Reset to default**) before you close gives the default layout at the next start. If
 the arrangement of the last close cannot be read, the last setup you
 saved or loaded is used, else the default layout, and the status line
 says why.

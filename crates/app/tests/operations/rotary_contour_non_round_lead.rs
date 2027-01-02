@@ -28,7 +28,7 @@ use camcraft_app::multiaxis::RotaryLead;
 use camcraft_app::operation::OpParams;
 
 use super::{R, cam, centre, contour, ellipse, generate, world_of};
-use crate::rotary_contact::nearest_point;
+use crate::rotary_contact::Facets;
 
 /// The op "RC" on `mesh` with a 2 mm tangential lead.
 fn led(mesh: Vec<Triangle>) -> World {
@@ -53,7 +53,7 @@ fn the_ring_leads_keep_the_ball_off_the_part() {
         let path = generate(&led(mesh.clone())).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(path.notes.iter().any(|n| n.contains("not a shape of revolution")), "{name}: the rings: {:?}", path.notes);
         assert!(lead_ins(&path) > 0, "{name}: leads are written: {:?}", path.notes);
-        let solid = Mesh::from_facets(mesh.clone());
+        let solid = Facets::of(&Mesh::from_facets(mesh.clone()));
         let mut prev: Option<Point3> = None;
         for m in &path.moves {
             let c = centre(m.to, m.axis);
@@ -62,7 +62,7 @@ fn the_ring_leads_keep_the_ball_off_the_part() {
                 for k in 0..=8 {
                     let t = f64::from(k) / 8.0;
                     let q = Point3::new(p.x + (c.x - p.x) * t, p.y + (c.y - p.y) * t, p.z + (c.z - p.z) * t);
-                    let n = nearest_point(&solid, q);
+                    let n = solid.nearest(q);
                     let d = ((q.x - n.x).powi(2) + (q.y - n.y).powi(2) + (q.z - n.z).powi(2)).sqrt();
                     assert!(d >= R - 1e-6, "{name}: a swept ball centre {d:.6} mm off the part, inside R, at {q:?}");
                 }

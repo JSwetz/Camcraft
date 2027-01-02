@@ -35,7 +35,7 @@ fn form(test: &str) -> H {
     holder_shop(&mut h);
     open_holders(&mut h);
     set_filter(&mut h, "shrink 20");
-    click_window_button(&mut h, "Shrink 20");
+    super::super::tool_library_holders_ui::edit_holder(&mut h, "Shrink 20");
     assert!(shows(&h, holder_form::GAUGE), "the holder opens in the form");
     h
 }

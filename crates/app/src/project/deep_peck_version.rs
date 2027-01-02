@@ -4,7 +4,6 @@
 
 use super::file::PROJECT_VERSION;
 use super::contour_tab_version::CONTOUR_TAB_PROJECT_VERSION;
-use super::{EntityDto, ParamsDto};
 
 /// v108 (#4095), conditional: a Drill operation turns the deep-hole pecking
 /// group on (`deep_peck`), or a cached cycle carries the numbers that made
@@ -27,21 +26,6 @@ const _: () = assert!(
 /// `NEWEST_PROJECT_VERSION` (`file.rs`).
 pub(super) const fn newest_with(prev: u32) -> u32 {
     if DEEP_PECK_PROJECT_VERSION > prev { DEEP_PECK_PROJECT_VERSION } else { prev }
-}
-
-/// Whether the document holds the group: an operation that states it, or a
-/// plain cached path with a cycle that carries it.
-pub(super) fn holds(entities: &[EntityDto]) -> bool {
-    entities.iter().filter_map(|entity| entity.operation.as_ref()).any(|op| {
-        matches!(&op.params, ParamsDto::Drill { deep_peck: Some(_), .. })
-            || op.cache.as_ref().is_some_and(|c| c.cycles.iter().any(|cy| cy.deep.is_some()))
-    })
-}
-
-/// The version a save writes: `below` (the version of every other step),
-/// or v108 when the document holds the group.
-pub(super) fn written(below: u32, holds_group: bool) -> u32 {
-    if holds_group { below.max(DEEP_PECK_PROJECT_VERSION) } else { below }
 }
 
 /// The version a loaded file reads as: the v108 step adds `deep_peck` to the

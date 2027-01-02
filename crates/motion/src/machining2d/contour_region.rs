@@ -6,6 +6,7 @@ use crate::geometry::{Point3, Triangle};
 
 use super::contour::{ContourParams, emit_band, finish_contour, prepare_band};
 use super::contour_comp;
+use super::contour_keep::{Fence, fence_band};
 use super::contour_depth::{Ladder, check_band_unread, ladder, ladder_picked, picked_law};
 use super::contour_start;
 use super::contour_step::Said;
@@ -86,6 +87,17 @@ pub fn contour_on_picked(
     contour_impl(region, p, Some((part, bodies, true)))
 }
 
+/// [`contour`] with the walls and the feeds of `fence` taken out of the
+/// air of its entry, leads and links (#10214).
+pub(super) fn contour_kept(region: &Region, p: &ContourParams, fence: &Fence<'_>) -> Result<Toolpath, GenError> {
+    p.validate()?;
+    contour_comp::door(p)?;
+    let (mut planned, mut lead_notes) = plan_ring_band(region, p, None, p.stock_to_leave)?;
+    fence_band(&mut planned.band, p, fence)?;
+    super::contour_part_gap::say_part_gaps(&mut lead_notes, std::slice::from_ref(region), p);
+    emit_planned(&planned, p, lead_notes)
+}
+
 /// The part a contour reads: its facets, its body ranges, and whether the
 /// rings were picked (the #1927 law applies).
 pub(super) type PartRef<'a> = (&'a [Triangle], &'a [std::ops::Range<usize>], bool);
@@ -126,9 +138,9 @@ pub(super) fn plan_ring_band(
     let lad = match part {
         None => Ladder::uniform(&flat, band.loops.len()),
         Some((f, bodies, true)) => {
-            ladder_picked(&band.plan, f, bodies, &flat, p.top_z, r, floor_leave, &mut lead_notes)
+            ladder_picked(&band.plan, f, bodies, &flat, p.top_z, r, floor_leave, &mut lead_notes)?
         }
-        Some((f, bodies, false)) => ladder(&band.plan, f, bodies, &flat, p.top_z, r, floor_leave, &mut lead_notes),
+        Some((f, bodies, false)) => ladder(&band.plan, f, bodies, &flat, p.top_z, r, floor_leave, &mut lead_notes)?,
     };
     // A picked ring on the wrong side is refused by its own name first
     // (#1927), also when it was the only ring (#2004: with no air level

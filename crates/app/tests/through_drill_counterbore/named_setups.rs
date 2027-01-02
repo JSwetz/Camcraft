@@ -24,7 +24,7 @@ const GOUGE_IN_FIRST: (f64, f64) = (10.0, -6.0);
 const GOUGE_IN_SECOND: (f64, f64) = (6.0, 10.0);
 const MAIN_GOUGE: &str = concat!(
     "gouge: program cuts below the model in 202 cell(s), worst 15.78 mm into the part ",
-    "at (6.11, 7.30, z -1.03) (a column cut 17.58 mm below the model top)"
+    "at (6.11, 7.30, z -1.03) in setup Setup2 (a column cut 17.58 mm below the model top)"
 );
 
 fn program(first_gouges: bool, second_gouges: bool) -> World {

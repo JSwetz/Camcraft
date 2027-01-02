@@ -69,7 +69,7 @@ fn stale_row(h: &H) -> rows::IssueRow {
 #[test]
 fn a_current_path_has_no_row_for_its_typed_heights() {
     let h = current_face();
-    assert!(rows_of(&h).iter().all(|r| r.operation() != Some(FACE)), "{:?}", rows_of(&h));
+    assert!(rows_of(&h).iter().all(|r| r.operation() != Some(FACE) || r.say.quiet), "{:?}", rows_of(&h));
 }
 
 /// A re-pick to a feature with the same bounds: the path is to regenerate,
@@ -100,7 +100,7 @@ fn a_stock_edit_and_a_tool_change_each_read_regenerate() {
     assert_eq!(stale_row(&h).fix, Fix::Regenerate(FACE.into()), "stock edit");
     h.state_mut().state.pending.push_back(CommandKind::GenerateOperation(FACE.into()));
     h.run_steps(4);
-    assert!(rows_of(&h).iter().all(|r| r.operation() != Some(FACE)), "generated again: {:?}", rows_of(&h));
+    assert!(rows_of(&h).iter().all(|r| r.operation() != Some(FACE) || r.say.quiet), "generated again: {:?}", rows_of(&h));
     h.state_mut().state.pending.push_back(CommandKind::EditOperationLinks { name: FACE.into(), tool: Some("Second".into()), src: None });
     h.run_steps(3);
     let row = stale_row(&h);
@@ -123,10 +123,7 @@ fn a_deleted_pick_reads_unresolved_and_its_fix_opens_the_operation() {
     assert!(!row.cause.contains("Generate it again"), "{}", row.cause);
     assert_eq!(row.operation(), Some(FACE));
     crate::egui_app::issues_card::apply(&mut h.state_mut().state, row.fix);
-    assert!(
-        h.state().state.pending.iter().any(|c| matches!(c, CommandKind::Select(Some(n)) if n == FACE)),
-        "the fix selects the operation"
-    );
+    assert_eq!(h.state().state.selected_names(), [FACE], "the fix selects the operation");
 }
 
 /// The words are built once for each input change: a still frame builds

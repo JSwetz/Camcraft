@@ -102,6 +102,8 @@ fn every_catalog_row_paints_its_kind_glyph() {
     // Document source; the catalog is its other source.
     if let Some(view) = h.state_mut().state.tool_library.as_mut() {
         view.source = crate::state::ToolSource::Catalog;
+        view.shelf.fits = false;
+        view.shelf.library.browse.open = Some((0..12).collect());
     }
     h.run();
     h.run();
@@ -144,7 +146,7 @@ fn every_picker_item_paints_its_kind_glyph() {
     let names: Vec<&str> = tools::catalog().iter().map(|(n, _)| *n).collect();
     rack(&mut h.state_mut().state, &names);
     crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
-    // #5502: the Tool row is in the Contour's "Tool and cutting data" group.
+    // #5502: the Tool row is in the Contour's Tool group.
     h.state_mut().state.op_groups.set_open(camcraft_app::operation::OpType::Contour, super::super::op_tabs::SEC_FEEDS, true);
     h.run();
     h.run();

@@ -77,6 +77,7 @@ fn tree_rows_badges_and_actions_are_svg_mastered() {
         (Icon::Setup, "tree-"), (Icon::Model, "tree-"), (Icon::Stock, "tree-"), (Icon::WorkOffset, "tree-"),
         (Icon::Fixture, "tree-"), (Icon::Machine, "tree-"), (Icon::OpGroup, "tree-"),
         (Icon::BadgeNever, "badge-"), (Icon::BadgeOk, "badge-"), (Icon::BadgeStale, "badge-"), (Icon::BadgeWarning, "badge-"),
+        (Icon::BadgeRefused, "badge-"), (Icon::BadgeFailed, "badge-"), (Icon::BadgeSuppressed, "badge-"),
         (Icon::Generate, "act-"), (Icon::Post, "act-"), (Icon::Simulate, "act-"), (Icon::Toolpaths, "act-"),
         (Icon::EyeOff, "act-"), (Icon::FrameAll, "act-"), (Icon::DebugInfo, "act-"), (Icon::Report, "act-"),
     ];
@@ -99,6 +100,7 @@ fn status_badge_follows_the_row_status() {
     for (word, mark) in [
         (Word::Never, None),
         (Word::UpToDate, None),
+        (Word::Suppressed, None),
         (Word::Stale, Some(Status::Warning)),
         (Word::Review, Some(Status::Warning)),
         (Word::Failed, Some(Status::Error)),

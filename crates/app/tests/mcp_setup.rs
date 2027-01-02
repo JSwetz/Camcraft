@@ -145,6 +145,14 @@ fn g54_off_the_stock_corner_a_machine_and_fixture_findings_as_data() {
     let placed = c.ok("move_fixture", json!({ "name": "vise", "position": [0.0, 0.0, 10.0] }));
     assert_eq!(placed["origin"], json!([0.0, 0.0, 10.0]), "{placed}");
 
+    // The vise stood in the block, where the import put it. A tagged body in the
+    // block can be the part, so its move asks for a check (#8952). Until the user
+    // confirms it there is no verdict, and never "clear".
+    let held = c.ok("get_fixture_findings", json!({}));
+    assert_eq!(held["judged"], json!(false), "{held}");
+    assert!(held["skipped"].as_str().is_some_and(|s| s.contains("Face1: needs review before posting")), "{held}");
+    c.ok("mark_operation_reviewed", json!({ "name": "Face1" }));
+
     let hit = c.ok("get_fixture_findings", json!({}));
     assert_eq!(hit["judged"], json!(true), "{hit}");
     assert_eq!(hit["ok"], json!(false), "{hit}");
@@ -165,13 +173,16 @@ fn g54_off_the_stock_corner_a_machine_and_fixture_findings_as_data() {
     let ver = c.ok("verify", json!({}));
     assert_eq!(ver["gate"]["ok"], json!(false), "{ver}");
 
-    // Undo the move: the vise goes back to the origin, z 0..15, below the pass.
+    // Undo the review and the move: the vise goes back to the origin, z 0..15,
+    // below the pass.
+    c.ok("undo", json!({}));
     c.ok("undo", json!({}));
     let back = c.ok("get_fixture_findings", json!({}));
     assert_eq!(back["workholding"][0]["fixtures"][0]["bounds"]["max"][2], json!(15.0), "{back}");
     // Unmarked, it is a plain model again: nothing to strike.
     c.ok("move_fixture", json!({ "name": "vise", "position": [0.0, 0.0, 10.0] }));
     c.ok("remove_fixture", json!({ "name": "vise" }));
+    c.ok("mark_operation_reviewed", json!({ "name": "Face1" }));
     let gone = c.ok("get_fixture_findings", json!({}));
     assert_eq!(gone["findings"], json!([]), "{gone}");
     assert_eq!(gone["workholding"][0]["fixtures"], json!([]), "{gone}");

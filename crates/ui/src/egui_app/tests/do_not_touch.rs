@@ -139,7 +139,7 @@ fn geometry_boundaries_shows_do_not_touch_controls_rows_and_viewport_marks() {
     let edge_row = h.get_by_label(&camcraft_app::operation::describe_sel(&edge)).rect();
     assert!(clearance.bottom() < face_row.top(), "protected face row below clearance");
     assert!(face_row.bottom() < edge_row.top(), "protected rows preserve selection order");
-    let page = h.get_by_label("Operation: OpTest").rect();
+    let page = h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").rect();
     assert!(face_row.left() >= page.left() && edge_row.left() >= page.left());
 
     // Clicking the remove button removes one row from Do not touch.

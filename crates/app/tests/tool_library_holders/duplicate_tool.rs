@@ -127,3 +127,31 @@ fn mcp_duplicate_tool_runs_the_command_and_undo_removes_it() {
     let (err, why) = call(&mut s, 6, "duplicate_tool", json!({ "name": "Nope" }));
     assert!(err && why.as_str().unwrap_or_default().contains("Nope"), "{why}");
 }
+
+/// The guided builder refused a copy that the machine or the material would have
+/// changed (D15). A duplicate is of the record: the machine's default holder is
+/// not put on a tool that has none, and a material that the speeds were not made
+/// for does not seed them again.
+#[test]
+fn duplicate_takes_no_default_holder_and_no_speeds_of_the_material() {
+    use camcraft_app::commands::{AddTool, ChangeTool, History, HolderPick, LoadMachine, SetWorkMaterial};
+    use camcraft_app::tools::WorkMaterial;
+    let w = camcraft_app::world::new_world();
+    let mut h = History::default();
+    let base = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("catalog tool").1;
+    let rows = [(WorkMaterial::MildSteel, 1500.0, 120.0), (WorkMaterial::Aluminium6061, 12000.0, 2400.0)];
+    let cutting = rows.iter().map(|(m, s, f)| camcraft_app::tool_cutting_rows::CuttingRow::plain(Some(*m), *s, *f)).collect();
+    let tool = camcraft_app::tools::Tool { rpm: 7777.0, feed: 777.0, cutting, ..base };
+    h.execute(&w, AddTool::with_holder(&w, "Own", tool.clone(), HolderPick::Bare).expect("a tool without a holder"));
+    let machine = camcraft_app::machine::Machine { model: "M".into(), default_holder: Some("BT30 ER20".into()), ..Default::default() };
+    h.execute(&w, LoadMachine::new(&w, "m.mch".into(), Some(machine)).expect("a machine with a default holder"));
+    h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::Aluminium6061)).expect("aluminium"));
+    // The user's own numbers, typed after the material was stated.
+    h.execute(&w, ChangeTool::new(&w, "Own", tool).expect("typed speeds"));
+    let src = records(&w, "Own");
+    let cmd = DuplicateTool::new(&w, "Own").expect("duplicate");
+    let name = cmd.name().to_string();
+    h.execute(&w, cmd);
+    assert_eq!(without_number(&records(&w, &name)), without_number(&src));
+    assert_eq!((src.0.rpm, src.1.as_str()), (7777.0, "None"), "typed, and no holder came with the machine");
+}

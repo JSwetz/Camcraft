@@ -170,3 +170,24 @@ fn cylinder_cover_contains_true_rim_between_mesh_chords_in_rotated_frame() {
         }
     }
 }
+
+/// #9258: the wider mesh holds each point of the true round and moves no end.
+#[test]
+fn round_cover_holds_the_true_circle_between_the_same_ends() {
+    use camcraft_geometry::geometry::stock::{StockShape, stock_mesh};
+    for diameter in [6.0, 100.0, 300.0] {
+        let shape = StockShape::Cylinder { diameter, height: 30.0 };
+        let cover = stock_cover::round_cover(&shape).expect("a round");
+        let r = diameter * 0.5;
+        // Each side stands on or past the circle, and no corner is far from it.
+        for t in cover.iter().filter(|t| (t.a.z - t.b.z).abs().max((t.a.z - t.c.z).abs()) > 1.0) {
+            let (a, b) = if (t.a.z - t.b.z).abs() < 1e-9 { (t.a, t.b) } else if (t.b.z - t.c.z).abs() < 1e-9 { (t.b, t.c) } else { (t.a, t.c) };
+            let gap = (a.x * b.y - b.x * a.y).abs() / (b.x - a.x).hypot(b.y - a.y);
+            assert!(gap >= r - 1e-9 && gap < r + 1e-6, "{diameter}: a side at {gap}");
+        }
+        let ends = |f: &[Triangle]| f.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold((f64::MAX, f64::MIN), |(lo, hi), z| (lo.min(z), hi.max(z)));
+        assert_eq!(ends(&cover), ends(&stock_mesh(&shape).expect("mesh")));
+    }
+    assert!(stock_cover::round_cover(&StockShape::Box { dx: 10.0, dy: 10.0, dz: 10.0 }).is_none());
+    assert!(stock_cover::round_cover(&StockShape::Cylinder { diameter: 0.0, height: 10.0 }).is_none());
+}

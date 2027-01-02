@@ -79,8 +79,8 @@ pub(in crate::egui_app) fn open_save(ctx: &Context, operation: &str) {
 }
 
 pub(in crate::egui_app) fn open_apply(ctx: &Context, state: &State) {
-    let recipes =
-        library_path(ctx).and_then(|path| cut_recipe::load(&path).map_err(|e| e.to_string()));
+    if prompts::is_open(ctx) { return; } // a cut recipe window is open: its draft stays
+    let recipes = library_path(ctx).and_then(|path| cut_recipe::load(&path).map_err(|e| e.to_string()));
     let draft = ApplyDraft {
         recipes,
         selected: None,
@@ -144,10 +144,11 @@ pub(in crate::egui_app) fn window(ctx: &Context, state: &mut State) {
     let Some(mut draft) =
         ctx.data_mut(|data| data.remove_temp::<Option<Dialog>>(draft_id()).flatten())
     else {
+        state.cut_recipe_open = false;
         return;
     };
     let _span = crate::frame_cost::span("browser/cut_recipe_dialog");
-    let id = Id::unique("cut-recipe-dialog");
+    let id = crate::egui_app::panes::library_menu::window_id(crate::egui_app::panes::library_menu::Library::Recipes);
     // #6301: both windows keep their buttons in the kit footer (the kit
     // order: confirm, Cancel, left action); the title-row close or Escape
     // drops the draft. A typed name or a pending question is dropped by
@@ -155,14 +156,13 @@ pub(in crate::egui_app) fn window(ctx: &Context, state: &mut State) {
     let (closed, answer) = match &mut draft {
         Dialog::Save(save) => {
             let valid = !save.name.trim().is_empty() || save.replace.is_some();
-            let (closed, answer) = kit_window::dialog(ctx, id, ("settings", SAVE_TITLE), WIDTH, ("Save", "Cancel", None), valid, |ui| draw_save(ui, save));
-            (closed, answer)
+            kit_window::dialog(ctx, id, ("settings", SAVE_TITLE), WIDTH, ("Save", "Cancel", None), valid, |ui| draw_save(ui, save))
         }
         Dialog::Apply(apply) => {
+            apply.pick = current_pick(state); // the pick of now (#9962: a reopened idle window is not for the old one)
             let footer = apply.footer();
             let valid = apply.footer_valid();
-            let (closed, answer) = kit_window::dialog(ctx, id, ("settings", APPLY_TITLE), WIDTH, footer, valid, |ui| draw_apply(ui, apply));
-            (closed, answer)
+            kit_window::dialog(ctx, id, ("settings", APPLY_TITLE), WIDTH, footer, valid, |ui| draw_apply(ui, apply))
         }
     };
     let mut close = closed || matches!(draft, Dialog::Save(_)) && answer == Action::Cancel;
@@ -179,6 +179,7 @@ pub(in crate::egui_app) fn window(ctx: &Context, state: &mut State) {
         }
         _ => {}
     }
+    state.cut_recipe_open = !close;
     if !close {
         ctx.data_mut(|data| data.insert_temp(draft_id(), Some(draft)));
     }
@@ -200,7 +201,9 @@ impl SaveDraft {
             let path = library_path(ctx)?;
             let recipe = match self.replace.as_deref() {
                 Some(recipe) => recipe.clone(),
-                None => CutRecipe::capture(&state.world, &self.operation, &self.name)?,
+                None => state
+                    .flush_page_of(&self.operation, "recipe not saved")
+                    .and_then(|()| CutRecipe::capture(&state.world, &self.operation, &self.name))?,
             };
             match cut_recipe::add(&path, recipe.clone(), self.replace.is_some()) {
                 Ok(()) => {
@@ -361,7 +364,7 @@ fn draw_apply(ui: &mut Ui, draft: &mut ApplyDraft) {
 fn draw_list(ui: &mut Ui, draft: &mut ApplyDraft) {
     match &draft.recipes {
         Ok(recipes) if recipes.is_empty() => {
-            ui.label("The recipe library is empty.");
+            ui.label("The recipe library is empty: save a recipe first (right-click an operation in the Browser, then Save as Cut Recipe).");
         }
         Ok(recipes) => {
             ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
@@ -388,11 +391,7 @@ fn draw_list(ui: &mut Ui, draft: &mut ApplyDraft) {
         }
     });
     match &draft.pick {
-        Some((_, label)) => {
-            ui.label(format!("Current pick is {label}"));
-        }
-        None => {
-            ui.label("Apply to Current Pick needs a pick: pick a model or operation geometry and reopen this list.");
-        }
-    }
+        Some((_, label)) => ui.label(format!("Current pick is {label}")),
+        None => ui.label("Apply to Current Pick needs a pick: pick a model or operation geometry and reopen this list."),
+    };
 }

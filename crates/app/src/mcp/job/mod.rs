@@ -269,6 +269,23 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
                     if absent {
                         f["blocks_post"] = json!(false);
                     }
+                    // #7469: a non-centre-cutting plunge names its tool
+                    // and the place of the move, as the post's refusal does; #9342: a holder its copy.
+                    if let crate::verify::Warning::CenterCutPlunge { .. } | crate::verify::Warning::ShankHit { .. } = w {
+                        let named = model::operation_of(env.session.world(), &e)
+                            .and_then(|op| model::toolpath_of(env.session.world(), &e).map(|cache| operation::plunge_named(w, &op, &cache.path)));
+                        if let (Some(extra), Some(msg)) = (named, f.get("message").and_then(Value::as_str)) {
+                            f["message"] = json!(format!("{msg}{extra}"));
+                        }
+                    }
+                    // #10189: a tap in a smaller hole has the ways round here too.
+                    let world = env.session.world();
+                    let way = model::operation_of(world, &e)
+                        .and_then(|op| model::toolpath_of(world, &e).map(|cache| operation::way_round(world, w, (key, &op), &cache.path)))
+                        .unwrap_or_default();
+                    if let (false, Some(msg)) = (way.is_empty(), f.get("message").and_then(Value::as_str)) {
+                        f["message"] = json!(format!("{msg}{way}"));
+                    }
                     f
                 }),
         );
@@ -309,7 +326,7 @@ mod tests {
             (Warning::RapidInPart { at: 7 }, "rapid_in_part", "tool meets the part on rapid move 7"),
             (Warning::RapidInStock { at: 7 }, "rapid_in_stock", "rapid move 7 travels through stock (below the clearance plane, or at it below the stock top)"),
             // #5681: law (d4), a face mill's plunge into stock.
-            (Warning::CenterCutPlunge { at: 7 }, "center_cut_plunge", "move 7: a tool that is not centre-cutting plunges into stock that the cuts before it left standing - use a ramp or helix entry, or a centre-cutting tool"),
+            (Warning::CenterCutPlunge { at: 7 }, "center_cut_plunge", "move 7: a tool that is not centre-cutting plunges into stock that the cuts before it left standing - use a ramp or helix entry, a centre-cutting tool, or a pre-drilled hole"),
         ] {
             let f = finding("op", &warning);
             assert_eq!(f["kind"], kind, "{f}");

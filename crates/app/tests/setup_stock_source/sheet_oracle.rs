@@ -261,14 +261,29 @@ fn a_stock_from_a_model_is_right_or_not_known() {
     assert_eq!((right, said), (0, 4));
 }
 
-/// #8842: the repro of the issue. A prism (X -20..20, Y -20..20, Z 0..16) ends in an
-/// upright edge 1 mm inside the block (X -20..21, Y -20..20, Z -2..18). Setup1 has a
-/// Contour round the prism down to Z -2; Setup2 takes the stock over, turned -90 about
-/// Y, so the contoured side stands up in Z.
+/// A convex prism over `ring` (counter-clockwise from above), Z `z0..z1`, as facets.
+fn prism(ring: &[(f64, f64)], z0: f64, z1: f64) -> Mesh {
+    let at = |k: usize, z: f64| Point3::new(ring[k % ring.len()].0, ring[k % ring.len()].1, z);
+    let mut t = Vec::new();
+    for k in 0..ring.len() {
+        t.push(Triangle::new(at(k, z0), at(k + 1, z0), at(k + 1, z1)));
+        t.push(Triangle::new(at(k, z0), at(k + 1, z1), at(k, z1)));
+        if k >= 2 {
+            t.push(Triangle::new(at(0, z0), at(k, z0), at(k - 1, z0)));
+            t.push(Triangle::new(at(0, z1), at(k - 1, z1), at(k, z1)));
+        }
+    }
+    Mesh::from_facets(t)
+}
+
+/// #8842: the repro of the issue. A prism (corners (-20,-20), (10,-20), (20,0), (10,20),
+/// (-20,20), Z -2..18) ends in an upright edge at X 20, 1 mm inside the block
+/// (X -20..21, Y -20..20, Z -2..18). Setup1 has a Contour round the prism down to Z -2;
+/// Setup2 takes the stock over, turned -90 about Y, so the contoured side stands up in Z.
 fn side_job() -> World {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-20.0, -20.0, -2.0), Point3::new(20.0, 20.0, 18.0))));
+    h.execute(&world, ImportModel::from_mesh("part", prism(&[(-20.0, -20.0), (10.0, -20.0), (20.0, 0.0), (10.0, 20.0), (-20.0, 20.0)], -2.0, 18.0)));
     let at = Location { pos: Point3::new(0.5, 0.0, -2.0), ..Default::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 41.0, dy: 40.0, dz: 20.0 }, at).expect("stock"));
     let tool = catalog().into_iter().find(|(n, _)| *n == WIDE).map(|(_, t)| t).expect("tool");
@@ -334,6 +349,7 @@ fn a_side_cut_turned_up_into_z_says_the_height_is_not_exact() {
     let (size, ends) = (numbers(&stock, "box "), numbers(&stock, "incoming min"));
     // Every number is judged by the figure the sheet states.
     let tol = numbers(&stock, "these numbers")[0];
+    assert!(tol < 1.0, "the figure must be smaller than the cut: {stock}");
     for k in 0..3 {
         assert!(
             near(ends[k], lo[k], tol) && near(ends[k + 3], hi[k], tol) && near(size[k], ends[k + 3] - ends[k], 2e-3),

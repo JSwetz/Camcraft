@@ -54,8 +54,8 @@ impl State {
         }
     }
 
-    /// Is there anything to simulate: an operation carrying a cached
-    /// path. The walk mirrors the post gate's exactly
+    /// Is there anything to simulate: an operation of the program
+    /// carrying a cached path (a suppressed one is out of it). The walk mirrors the post gate's exactly
     /// (`posting::stream_records`: `named_entities` filtered by
     /// `is_operation`) - and display-hidden paths are included, by
     /// the same law that keeps them posted: hidden is display, not

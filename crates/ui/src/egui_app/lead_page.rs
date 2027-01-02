@@ -20,7 +20,7 @@ use camcraft_app::machining2d::{PassStart, entry_advice};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::units::Unit;
 
-use super::approach_page::{arm_fields, arm_fields_as, engagement_group, feed_start_group, feeds_group, plunge_group};
+use super::approach_page::{RAMP_AUTO, arm_fields, arm_fields_as, engagement_group, feed_start_group, feeds_group, plunge_group};
 use super::fields::{combo, num, num_unit};
 use super::layout::{auto_value, check_row, consequence, group, hint, prop_row, prop_row_hint};
 
@@ -134,17 +134,35 @@ fn entry_group(ui: &mut Ui, u: Unit, tag: &str, entry: &mut Entry3D, helix_radiu
     if e_idx != before {
         *entry = entry_of(e_idx);
     }
+    // #6481: a constraint on all entries, including later links.
+    if matches!(tag, "p" | "adaptive" | "p3") {
+        let a = &mut links.approach;
+        check_row(ui, "Air only", &mut a.air_only)
+            .on_hover_text("Require 0.1 mm of clearance around the cutter throughout every descent.");
+        if a.air_only {
+            let text = if a.predrilled_only || a.typed_hole.is_some() {
+                "Turn off Pre-drilled only and clear any typed hole before you apply Air only."
+            } else {
+                "Descend only outside the stock or in a cleared column. Any unproved descent stops generation."
+            };
+            consequence(ui, text);
+        }
+    }
     // #3748: every type stays selectable; a type that is not the
     // recommended Arc on an Inside or Outside pass says why, next to the
     // selector (the same text as the op's warning).
     if let Some(advice) = entry_advice(start, *entry) {
         consequence(ui, advice);
     }
-    if *entry == Entry3D::Helix {
+    // #10184: in the 3D roughs a helix stands in for a Ramp with no angle, and
+    // the refusal names this field.
+    let stands_in =
+        matches!(tag, "p3" | "ma") && *entry == Entry3D::Ramp && !links.approach.ramp_zigs();
+    if *entry == Entry3D::Helix || stands_in {
         prop_row(ui, "Helix radius", |ui| num(ui, u, helix_radius));
     }
     // #7479: on the wrap an unset ramp angle zig-zags (`developed_entry`).
-    let ramp_auto = if tag == "ro" { "zig-zag at the level-to-level ramp angle" } else { "one straight chord" };
+    let ramp_auto = if tag == "ro" { "zig-zag at the level-to-level ramp angle" } else { RAMP_AUTO };
     arm_fields_as(ui, u, *entry, &mut links.approach, ramp_auto);
 }
 

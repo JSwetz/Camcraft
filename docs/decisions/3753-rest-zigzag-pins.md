@@ -63,3 +63,33 @@ and the move count grows by that approach. Re-recorded with
 - `rest_rings_offset_rings_climb.cl`: 94, then 112
 - `rest_rings_avoid_waterline_climb.cl`: 38, then 42
 - `zigzag_closing_rest_climb.cl`: 521, then 535
+
+## #3753 - One chain law for the old 2D planner (2026-12-27)
+
+**What was decided.** The copies of the ring and chain code of the old
+planner become one module, `crates/motion/src/machining2d/ring_chain.rs`:
+the ring family, the interior-out order, the chain law with its sweep, and
+the travel direction of a loop. `waterscan.rs` (Waterline), `rest_rings.rs`
+(rest rings) and `pocket_zigzag.rs` (closing rings) call it. The old text
+of the issue names `ring_set` and `ring_links`; no `ring_set` module exists
+on `main`, and `ring_links` holds the links of the 2D Offset, not this law.
+The Zigzag function `rest_passes` is now `closed_zigzag_passes`, so no two
+functions share that name.
+
+**Kept as it was, on purpose.** The output does not change, thus three
+differences of the callers stay in the callers:
+
+- Waterline refuses a plan past the pass budget before the first ring
+  (#6069). The rest rings do not have this refusal.
+- Waterline skips a pair of rings in two parts of the area (#7121). The
+  rest rings give no parts, so each pair gets the full chord test.
+- The rest rings drop a point that is equal to the point before it.
+
+**What stays in `pocket_zigzag.rs`.** The rows, and the seam law of the
+rotary wrap (#3168). That law has no second copy.
+
+**Dropped.** The pass budget and the parts for the rest rings: each can
+change a refusal or the time of a plan, and this change is without a change
+of behaviour. A move of the rest rings to the path kernel: that is #7795.
+
+**Cost to change later.** Low: one module and three callers.

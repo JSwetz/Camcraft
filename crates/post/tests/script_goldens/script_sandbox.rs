@@ -226,6 +226,33 @@ fn each_array_wrapper_counts_the_steps_of_its_callback() {
     }
 }
 
+/// #8430: `call`, `apply` and a `JSON.parse`
+/// reviver count the steps of the function that they start.
+#[test]
+fn each_call_wrapper_counts_the_steps_of_its_function() {
+    let run = |call: &str| {
+        let mut spent = 0;
+        let cps = format!("function f() {{ for (var i = 0; i < 900000; i++) {{}} return 0; }}\n{call}");
+        Script::load_metered(&cps, &mut spent).unwrap_or_else(|e| panic!("{call}: {e}"));
+        spent
+    };
+    let direct = run("f();");
+    for call in [
+        "f.call(null);",
+        "f.apply(null, []);",
+        "Reflect.apply(f, null, []);",
+        "JSON.parse('1', f);",
+        "JSON.stringify(1, f);",
+        "new Float64Array(1).forEach(f);",
+        "new Int8Array(1).map(f, {z: 5});",
+        "'a'.replace('a', f);",
+        "'a'.replace(/a/g, f);",
+    ] {
+        let spent = run(call);
+        assert!(spent.abs_diff(direct) <= 65_536, "{call}: {spent} steps, a direct call uses {direct}");
+    }
+}
+
 /// #8430: a frozen, sealed or usual `thisArg` reaches the callback, so the
 /// posted block keeps its Z word.
 #[test]
@@ -295,4 +322,22 @@ fn output_and_message_byte_limits_refuse_giant_lines_and_messages() {
             .to_string();
         assert!(err.contains("limit"), "{bypass}: {err}");
     }
+}
+
+/// Audit 8297459894 of #10486: a post walks a small `Set` and a `Map` on each
+/// of many moves. A wrapper that left an iterator of one to the collector
+/// panicked here. `forEach` of both stays native: a run alone does not catch a
+/// wrapper that comes back (it depends on the collector), thus that is read too.
+#[test]
+fn many_for_each_calls_on_one_map_and_one_set_do_not_crash() {
+    Script::load(
+        "var axes = new Set(['X', 'Y', 'Z']); var m = new Map([[1, 1], [2, 2], [3, 3]]); var n = 0; \
+         function words() { var w = []; axes.forEach(function (a) { w.push(a + n.toFixed(3)); }); return w.join(' '); } \
+         for (var i = 0; i < 500; i++) words(); \
+         for (var j = 0; j < 100000; j++) m.forEach(function (v) { n += v; }); \
+         if (n !== 600000) throw new Error('n ' + n); \
+         if ('prototype' in Map.prototype.forEach || 'prototype' in Set.prototype.forEach) throw new Error('not native'); \
+         if (words() !== 'X600000.000 Y600000.000 Z600000.000') throw new Error(words());",
+    )
+    .expect("a correct script loads");
 }

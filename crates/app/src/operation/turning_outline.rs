@@ -123,7 +123,13 @@ impl<'a> Revolved<'a> {
     /// radius ([`Self::inner`]: 0 for a solid core, `INFINITY` with no
     /// wall) and the skin's (0 where the body has no material).
     pub(super) fn annulus(&self, s: f64) -> (f64, f64) {
-        (self.inner(s), self.outer.radius(s))
+        (self.inner(s), self.skin(s))
+    }
+
+    /// The skin's radius at station `s` alone (#10155), without the hole's
+    /// ray parity: 0 where the body has no material.
+    pub(super) fn skin(&self, s: f64) -> f64 {
+        self.outer.radius(s)
     }
 
     /// The hole's radius at station `s`: 0 when the axis is inside the

@@ -11,8 +11,12 @@
 //! face ahead that takes the block down to the mouth acquits the dive
 //! (`verify::acquit_by_prior`).
 //! Since #1559 the 2D Pocket and Contour read that taller block as
-//! carried stock and enter over it (no dive, the program posts); the
-//! Bore, which is not carried, keeps the rapid law's refusal.
+//! carried stock and enter over it (no dive, the program posts). Since
+//! #9019 the Bore stops its first rapid the plunge height above the
+//! stock over the hole (the disc the tool sweeps, not the whole box)
+//! and the program posts. A face ahead that has cut that stock down
+//! keeps the short rapid. The rapid law still names a rapid that ends
+//! in stock this read does not clear.
 //!
 //! The Bore case was the hole in it: a Bore whose source is the stock
 //! reads a region with the holes' rims punched out, and the column law
@@ -257,19 +261,14 @@ fn run(kind: Kind, lift: f64, faced: bool) -> ((usize, f64), Vec<Warning>, Resul
 }
 
 #[test]
-fn a_bore_entry_rapid_under_a_taller_block_is_named_and_blocks_the_post() {
-    // The block stands 5 mm over the mouth: the Bore's entry rapid from
-    // clearance to the plunge height (Z 22) ends 3 mm inside uncut stock.
-    let ((at, z), warns, posted) = run(Kind::Bore, 5.0, false);
-    assert!(z < MOUTH + 5.0 - 1e-6, "the fixture must rapid down under the block's top, not to Z {z}");
-    assert!(warns.contains(&Warning::RapidInStock { at }), "the entry dive went unnamed: {warns:?}");
-    match posted {
-        Ok(()) => panic!("a program with a rapid into the block posted"),
-        Err(e) => assert!(
-            e.contains("post blocked") && e.contains(&format!("rapid move {at} ")),
-            "refused, but not by the rapid law: {e}"
-        ),
-    }
+fn a_bore_entry_rapid_stops_above_a_taller_block_and_posts() {
+    // The block stands 5 mm over the mouth, and that stock is over the
+    // hole. The entry rapid stops the plunge height above the block and
+    // the program posts (#9019).
+    let ((_, z), warns, posted) = run(Kind::Bore, 5.0, false);
+    assert!(z >= MOUTH + 5.0 - 1e-6, "the entry rapid dove under the block's top to Z {z}");
+    assert!(!warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{warns:?}");
+    assert!(posted.is_ok(), "{posted:?}");
 }
 
 #[test]

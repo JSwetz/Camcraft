@@ -382,7 +382,7 @@ fn op_stamp_salted(world: &World, op: &Operation, op_name: &str, version: u64, s
             }
             h.write_u64(model::geometry_signature(world, &e)?);
         }
-        super::stamp_8488::write_protected(&a.do_not_touch.picks, &mut h);
+        super::stamp_8488::write_protected(&a.do_not_touch.picks, &mut h); super::stamp_8648::write_housing(world, op, &mut h);
     }
     salts::write(op, salt_5678, salt_5998, salt_8063, &mut h);
     Some(GenStamp(h.finish()))

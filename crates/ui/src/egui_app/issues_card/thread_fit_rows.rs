@@ -95,7 +95,7 @@ pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
         #[cfg(test)]
         BUILDS.with(|n| n.set(n.get() + 1));
         let row = operation::thread_fit_advice(w, &name.0, op)
-            .map(|cause| IssueRow { level: Level::Review, cause, fix: Fix::ChooseTool(name.0.clone()), op: None });
+            .map(|cause| IssueRow { level: Level::Review, cause, fix: Fix::ChooseTool(name.0.clone()), op: None, say: Default::default() });
         let entry = Entry { name: name.0.clone(), tool_seen: seen, pitch: *pitch, tolerance: *tolerance, row, seen: true };
         match at {
             Some(i) => entries[i] = entry,

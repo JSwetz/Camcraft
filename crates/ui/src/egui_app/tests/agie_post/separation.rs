@@ -103,12 +103,14 @@ fn choosing_classic_2s_with_zero_separation_shows_the_word_and_its_reason_and_th
     let after = rows::Counts::of(&h.state().state);
     assert_eq!(after.failed, before.failed + 1, "the pill counts a missing separation as failed");
     assert_eq!(after.notes, before.notes, "a missing separation does not count as a note");
-    assert!(after.text().contains("1 failed"), "the pill shows the stop count: {}", after.text());
+    assert_eq!(after.stops, before.stops + 1, "the post refuses the job while the row stands");
+    assert!(after.text().starts_with("1 stops the post"), "the pill shows the stop count: {}", after.text());
     // The pane says only the word: the sentence is not on the page while the card is folded.
     assert_eq!(h.query_all_by_label_contains("closed contour").count(), 0, "no reason on the pane");
     assert_eq!(h.state().state.checks_cache.separation.len(), 1);
 
     // The row's fix opens the Post page, where the setting is.
+    h.state_mut().state.post_window = None;
     h.state_mut().state.ui_target = UiTarget::Operation("Punch1".into());
     h.run();
     open_card(&mut h);
@@ -128,6 +130,62 @@ fn choosing_classic_2s_with_zero_separation_shows_the_word_and_its_reason_and_th
     h.state_mut().state.settle();
     h.run();
     assert!(!word_shown(&h) && row_of(&h).is_none(), "only the Classic 2S post has this requirement");
+}
+
+/// The row says that it stops the post, and the post itself says so too: the
+/// generated job is refused with the cause of the row, and it is written as
+/// soon as the row is gone. The row stands above a failed action that holds
+/// no post.
+#[test]
+fn the_row_stops_the_post_as_the_post_itself_does() {
+    let (fixture, mut h) = punch("stops");
+    choose_classic(&mut h);
+    let dest = fixture.0.join("SEPSTOP");
+    let st = &mut h.state_mut().state;
+    let generate = camcraft_app::commands::GenerateOperation::new(&st.world, "Punch1").expect("the punch generates");
+    st.history.execute(&st.world, generate);
+    st.doc_version += 1;
+    st.machines_pane.open_error = Some(("other.mch".into(), "it is not a machine file".into()));
+    h.run();
+    let st = &h.state().state;
+    let list = rows::collect(st);
+    let at = |of: fn(&rows::IssueRow) -> bool| list.iter().position(of).unwrap_or_else(|| panic!("no such row: {list:?}"));
+    let own = at(|r| matches!(r.fix, Fix::SetSeparation(_)));
+    assert!(own < at(|r| r.cause.contains("other.mch")), "what stops the post stands first: {list:?}");
+    let counts = rows::Counts::from_rows(&list).text();
+    assert!(counts.starts_with("1 stops the post \u{b7} 1 failed"), "{counts}: {list:?}");
+    let why = camcraft_app::posting::post_mounts(&st.world, &dest).expect_err("the post refuses the job");
+    assert!(why.contains(&list[own].cause), "{why}");
+    assert!(!dest.exists(), "nothing is written");
+
+    set_separation(&mut h, 1.0);
+    let st = &h.state().state;
+    assert!(rows::collect(st).iter().all(|r| !r.say.stops), "nothing stops the post now");
+    camcraft_app::posting::post_mounts(&st.world, &dest).expect("the post writes the job");
+}
+
+/// #8945: the Post dialog said "partial" and "The post lets this program through" for a job that the
+/// post refuses. It says failed now, and Issues has the cause one time: the row of the separation.
+#[test]
+fn the_post_dialog_fails_a_job_without_its_separation_and_issues_says_it_one_time() {
+    for (mm, line) in [(0.0, "Verification: failed - 1 problem"), (1.0, "Verification: partial - 1 check did not run")] {
+        let (_fixture, mut h) = punch("dialog");
+        choose_classic(&mut h);
+        h.state_mut().state.pending.push_back(CommandKind::GenerateOperation("Punch1".into()));
+        h.state_mut().state.settle();
+        if mm > 0.0 {
+            set_separation(&mut h, mm);
+        }
+        h.state_mut().state.post_window = None;
+        h.state_mut().state.pending.push_back(CommandKind::PostProgramDialog);
+        h.run_steps(5);
+        h.get_by_label(line);
+        let list = rows::collect(&h.state().state);
+        let stops: Vec<_> = list.iter().filter(|r| r.say.stops).collect();
+        let through = list.iter().any(|r| r.cause.starts_with("The post lets this program through"));
+        assert_eq!((stops.len(), through), if mm > 0.0 { (0, true) } else { (1, false) }, "{mm} mm: {list:?}");
+        assert!(stops.iter().all(|r| r.fix == Fix::SetSeparation(String::new())), "the row with the setting stays: {stops:?}");
+    }
 }
 
 #[test]
@@ -270,8 +328,8 @@ fn wire_side(h: &H) -> WireSide {
 
 #[test]
 fn the_fix_names_its_setup_and_the_implicit_setup_has_none() {
-    let named = rows::IssueRow { level: Level::Failed, cause: "c".into(), fix: Fix::SetSeparation("Setup2".into()), op: None };
-    let implicit = rows::IssueRow { level: Level::Failed, cause: "c".into(), fix: Fix::SetSeparation(String::new()), op: None };
+    let named = rows::IssueRow { level: Level::Failed, cause: "c".into(), fix: Fix::SetSeparation("Setup2".into()), op: None, say: Default::default() };
+    let implicit = rows::IssueRow { level: Level::Failed, cause: "c".into(), fix: Fix::SetSeparation(String::new()), op: None, say: Default::default() };
     assert_eq!(named.subject(), Some("Setup2"));
     assert_eq!(implicit.subject(), None);
     assert_eq!(named.operation(), None);

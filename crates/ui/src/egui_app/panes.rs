@@ -34,20 +34,20 @@ mod app_bar_controls;
 mod app_bar_doc;
 mod app_bar_row;
 mod cmd;
+mod cmd_typing;
 mod gates;
 mod key_owner;
 mod menu_bar;
 pub(in crate::egui_app) mod menu_rows;
 mod mode_button;
 mod mode_pref;
-pub(crate) use mode_pref::row as machine_type_row;
-mod op_field_search;
+pub(super) mod op_field_search;
 mod ribbon_fit;
 mod ribbon_fold;
 mod ribbon_ids;
 mod ribbon_layout;
 pub(in crate::egui_app) mod ribbon_menus;
-mod ribbon_row;
+pub(in crate::egui_app) mod ribbon_row;
 mod ribbon_search;
 mod ribbon_search_ui;
 mod ribbon_strip;
@@ -57,6 +57,8 @@ mod section_drop;
 mod status_bar;
 pub(crate) mod status_chips;
 pub(super) mod table;
+mod app_bar_view;
+pub(in crate::egui_app) mod library_menu;
 mod view_menus;
 
 pub use app_bar::app_bar;
@@ -69,7 +71,7 @@ pub(super) use cmd::Cmd;
 #[cfg(test)]
 pub(super) use op_field_search::FIELDS as OP_FIELDS;
 #[cfg(test)]
-pub(super) use ribbon_search::{hits as search_hits, run as search_run};
+pub(super) use ribbon_search::{hits as search_hits, run as search_run, run_in as search_run_in};
 #[cfg(test)]
 pub(super) use ribbon_fold::OPEN_NAME;
 #[cfg(test)]
@@ -79,10 +81,19 @@ pub(super) use cmd::{GENERATE_NAME, label_of, ribbon_plan, text_of, tip_of};
 #[cfg(test)]
 pub(super) use app_bar::{FEEDBACK, FILE_MENU, HELP, HELP_URL, HIDE_DONATE, NAME};
 #[cfg(test)]
+pub(super) use app_bar_view::{VIEW_MENU, menu_keys};
+/// The rows of the View menu of the bar (a guard reads what it draws).
+#[cfg(test)]
+pub(super) fn view_menu_rows_for_tests(state: &crate::state::State) -> Vec<solidcraft_ui_kit::Item> {
+    menu_rows::menu_items_of_view(&mut menu_rows::Rows::default(), state)
+}
+
+#[cfg(test)]
 pub(super) use app_bar_doc::{CLOSE_TAB, MORE_TABS, NEW_TAB, QUICK, document_name, tab_fill};
 #[cfg(test)]
 pub(super) use menu_bar::{menu_cmds, ribbon_cmds};
-pub(super) use view_menus::RIBBON;
+#[cfg(test)]
+pub(super) use view_menus::{AUTO_LOAD, DELETE_SETUP, RESET, RIBBON, SAVE_SETUP};
 #[cfg(test)]
 pub(super) use view_menus::dots;
 pub(super) use table::TABLE;
@@ -107,6 +118,7 @@ pub(super) use run::toggle_pin;
 pub(super) use row_plan::{RowFacts, left_groups, run_group};
 #[cfg(test)]
 pub(super) use key_owner::HOLDERS;
+pub(super) use key_owner::window_on_top;
 #[cfg(test)]
 pub(super) use mode_button::MODE_NAME;
 #[cfg(test)]
@@ -131,10 +143,13 @@ pub(crate) const TYPES: [&str; camcraft_app::operation::KIND_COUNT] =
 pub fn shortcuts(ui: &mut Ui, state: &mut State) {
     let typing = ui.memory(|m| m.focused().is_some());
     let held = ui.input(|i| key_owner::holds_scene_keys(i, state, typing));
+    // A number that is typed on the operation page is part of what is saved,
+    // posted or generated: these keys end the field and then run (`op_draft`).
+    let in_page = state.op_page.typing;
     let fired: Vec<Cmd> = ui.input(|i| {
         table::TABLE
             .iter()
-            .filter(|r| r.key.is_some_and(|k| k.fires(i, typing)))
+            .filter(|r| r.key.is_some_and(|k| k.fires(i, typing && !(in_page && r.cmd.ends_typing()))))
             .filter(|r| !(held && key_owner::is_scene_key(r)))
             .map(|r| r.cmd)
             .collect()
@@ -149,7 +164,6 @@ pub fn shortcuts(ui: &mut Ui, state: &mut State) {
 // #343: the browser tree moved to its own modules (the 400-line law) -
 // rows in `browser_tree`, the pane and its click law in `browser_pane`,
 // the operation menu in `tree_menu`. Re-exported so callers keep the path.
-pub(crate) use super::browser_tree::kind_name;
 #[cfg(test)]
 pub(crate) use super::browser_tree::{Leaf, browser_rows, model_row_marks};
 pub use super::browser_pane::browser;

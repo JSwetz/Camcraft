@@ -13,9 +13,11 @@ use camcraft_simview::viewer::{load, load_with, Job, Mark, Model, State};
 
 use super::{at, program, tmp, tree_mch, STOCK, TOOLS};
 
+/// The arguments of a run on `nc` that states each input but `--start`:
+/// the first move sweep is the one check that is not judged.
 pub fn args(nc: &str, tools: &str) -> Args {
     let (post, mch) = (at("assets/posts/fanuc.cps"), tree_mch());
-    let raw: Vec<String> = [nc, "--post", &post, "--machine", &mch, "--stock", STOCK, "--tools", tools, "--wcs", "G54=0,0,50"]
+    let raw: Vec<String> = [nc, "--post", &post, "--machine", &mch, "--stock", STOCK, "--tools", tools, "--wcs", "G54=0,0,50", "--no-fixture"]
         .iter()
         .map(|s| (*s).to_owned())
         .collect();

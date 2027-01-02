@@ -16,7 +16,7 @@ fn click_tree_control(kind: tree_rows::Kind, control: &str, ix: usize) -> Vec<Ac
     let rows: Vec<_> = (0..3)
         .map(|ix| tree_rows::Row {
             label: format!("Row {ix}"),
-            suffix: String::new(),
+            suffix: String::new(), subtitle: String::new(),
             kind,
             icon: None,
             state: None, live: None, mark: None,
@@ -61,7 +61,7 @@ fn large_tree_eye_clicks_stay_in_their_rows() {
 #[test]
 fn large_tree_setup_radio_clicks_stay_in_their_rows() {
     for ix in 0..3 {
-        let acts = click_tree_control(tree_rows::Kind::Setup(false), "radio", ix);
+        let acts = click_tree_control(tree_rows::Kind::Setup { radio: Some(false), open: true }, "radio", ix);
         assert_eq!(acts, vec![Act::Activate(ix)], "the radio click belongs to row {ix}");
     }
 }

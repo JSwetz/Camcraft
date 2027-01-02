@@ -21,11 +21,15 @@ fn run(h: &mut H, action: CommandKind) {
 fn new_document(h: &mut H) {
     h.state_mut().state.history.mark_clean();
     run(h, CommandKind::NewDocument);
-    assert_eq!(h.state().state.status, "new document");
+    assert!(h.state().state.status.starts_with("new document"), "{}", h.state().state.status);
 }
 
+/// The setup of a new document (it starts with one), or a new one where the
+/// document has none.
 fn new_setup(h: &mut H) {
-    run(h, CommandKind::CreateSetup { name: None, datum_from: None });
+    if camcraft_app::setup::names(&h.state().state.world).is_empty() {
+        run(h, CommandKind::CreateSetup { name: None, datum_from: None });
+    }
     assert_eq!(camcraft_app::setup::names(&h.state().state.world), ["Setup1"], "the same name again");
 }
 
@@ -45,6 +49,9 @@ fn asks_for_the_allowance(h: &H) -> bool {
 /// `Setup1`'s page asks for the allowance, and Apply refuses without one.
 #[track_caller]
 fn assert_unstated(h: &mut H, when: &str) {
+    // A document in a new tab has folds of its own: open each group.
+    let folds = &mut h.state_mut().state.setup_groups;
+    (folds.all, folds.all_more) = (true, true);
     open(h, "Setup1");
     assert!(sheet_job::of(&h.state().state.world, "Setup1").is_none(), "{when}: no job to start with");
     assert!(asks_for_the_allowance(h), "{when}: the allowance row is empty");
@@ -110,9 +117,12 @@ fn typed_text_does_not_cross_into_a_new_document() {
 #[test]
 fn a_setup_made_again_under_the_same_name_asks_again() {
     let mut h = stated(true);
+    // A document keeps one setup, so a second one stands in while the first goes.
+    run(&mut h, CommandKind::CreateSetup { name: None, datum_from: None });
     run(&mut h, CommandKind::DeleteSetup("Setup1".into()));
-    assert!(camcraft_app::setup::names(&h.state().state.world).is_empty(), "{}", h.state().state.status);
-    new_setup(&mut h);
+    assert_eq!(camcraft_app::setup::names(&h.state().state.world), ["Setup2"], "{}", h.state().state.status);
+    run(&mut h, CommandKind::CreateSetup { name: Some("Setup1".into()), datum_from: None });
+    run(&mut h, CommandKind::ActivateSetup(Some("Setup1".into())));
     assert_unstated(&mut h, "the setup made again");
 }
 
@@ -152,8 +162,11 @@ fn the_draft_stays_while_its_setup_and_document_do() {
     let mut h = setups(2, "Setup1");
     open(&mut h, "Setup1");
     state_allowance(&mut h, "2");
+    // A page edits the active setup only.
+    run(&mut h, CommandKind::ActivateSetup(Some("Setup2".into())));
     open(&mut h, "Setup2");
     assert!(asks_for_the_allowance(&h), "the other setup has its own draft");
+    run(&mut h, CommandKind::ActivateSetup(Some("Setup1".into())));
     open(&mut h, "Setup1");
     apply(&mut h);
     let job = sheet_job::of(&h.state().state.world, "Setup1");

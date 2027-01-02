@@ -50,7 +50,7 @@ mod touch;
 
 pub use arc_floor::{arc_under_floor, move_under_floor, short_arc_on_lattice, ARC_FLOOR_CHORD};
 pub use comp::{CompSide, CompSpan};
-pub use cycle::{Cycle, CycleKind};
+pub use cycle::{opening_rapid, Cycle, CycleKind};
 pub use deep_peck::DeepPeck;
 pub use edge_break::EdgeBreak;
 pub use edge_volume::{BreakFrame, BreakProfile, EdgeBreakVolume};
@@ -67,8 +67,10 @@ pub use torch::{parse_header as parse_plasma_header, parse_off as parse_torch_of
 pub use touch::ProbeTouch;
 pub use rotary::{stamp_c, unwrap_near};
 pub use rotary_unwind::unwind_c;
+pub mod posted_words;
 pub mod tilt_chain;
-pub use pose::{angles_to_axis, axis_to_angles, is_vertical, normalize_axis, tilt_letters};
+pub mod tilt_unread;
+pub use pose::{angles_to_axis, axis_to_angles, is_vertical, normalize_axis, tilt_letters, x_tool_angle};
 
 #[cfg(test)]
 mod tests;

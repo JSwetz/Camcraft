@@ -22,13 +22,14 @@ wrappers `scripts/gate.ps1` (`-Tier quick`, `-Test <name>`) and
 | Tier | Command | Runs |
 |---|---|---|
 | quick | `cargo xtask gate quick [--base main]` | Only the test binaries that the diff touches, from the gate maps and the touched crates. One build for each crate, then one step for each binary. Debug. No heavy lanes. Then `clippy` with `-D warnings` for the crates the diff touches. The site tests step when the diff touches a path of `site_step::INPUTS` (`site/`, `assets/ui/`, and the source files that the site tests open, #4133). Target: 5 minutes. |
+| quick, wide | `cargo xtask gate quick --wide [--base main]` | The quick plan and each group that the plan of a PR leaves (AGENTS.md **Wide plan**). One time for each train, on its head, and for each PR that merges outside a train, on its final head (AGENTS.md **Wide run**). |
 | batch | `cargo xtask gate batch` | One debug build (`--no-run`) for each crate, then one step for each test target (`<crate> suites: lib`, `<crate> suites: <binary>`) that is not in `SLOW_BINARIES`, the `camcraft-kernel` suites (#1702), the ui suites from `crates/ui`, clippy, and the site tests step (#4133). The steps run in the parallel lanes of `lanes.rs` (#2727). No release-mode heavy lanes. Target: 20 minutes. |
 | heavy | `cargo xtask gate heavy [--base main]` | The release `--ignored` heavy lanes that the diff reaches, also through the crate dependencies (#2568). One release build of the reached crates, then one step for each reached target. A tool, not a merge condition (#3556): a PR never runs the full reach. Only a `P1` PR under the safety floor runs one targeted step with `--only "<crate> heavy: <target>"`. The wave form `--covers <PR>:<head sha>` (#3460) stays as an option. |
 | release | `cargo xtask gate release` | One step for each debug test target (`lib`, `bins`, each binary, `doc`) and the `--ignored` heavy lanes in release, and the site tests step (#4133). Only at a cut. On the cut runner: `cargo xtask gate release --no-snapshots`. |
 | test | `cargo xtask gate test <name> [--crate c] [--binary b] [--exact]` | One test by name. The plain form is `cargo test -p <crate> --test <binary> -- <name> --exact`. |
 
 **Who runs what at review and on a merge train:** AGENTS.md **A review
-runs each test one time**, **Heavy lanes at review** and **Train check**.
+runs each test one time**, **Heavy lanes at review**, **Wide run** and **Train check**.
 
 **The site tests step** (#4133). The step `site tests (python unittest, zola, node)` is not a cargo
 command. It runs `python3 -m unittest discover -s site/tests` (else `python`) at the root, with
@@ -153,12 +154,21 @@ Quick prints its selection before it runs:
   `ui suites: lib` (see the next line, or a change in `crates/ui/src/`), that
   step runs them all.
 - A change in `crates/app/src/commands/`, or of `posting*` or `post_*` in
-  `crates/app/src/`, runs each suite of `camcraft-app` and the whole step `ui suites: lib`, about 18
-  minutes (#8915, `xtask/src/quick_app_rules.rs`). A diff that falls back to
-  batch gets the steps of batch.
+  `crates/app/src/`, runs the lib tests of `camcraft-app` and leaves its other suites and the whole step
+  `ui suites: lib` to the wide plan (#8915, #3557, `xtask/src/quick_app_rules.rs`). A diff that falls back
+  to batch gets the steps of batch.
+- A match by module name alone that selects more than 40 suites, and the suites that do not name the folder
+  of a changed data file, are left to the wide plan too (`xtask/src/quick_wide.rs`). The plan prints
+  `NOT RUN: <count> suite(s) left to the train and to main - <reason>`, then the names.
+- `cargo xtask gate quick --wide` runs the plan with these groups. AGENTS.md **Wide run** says when.
+- `NO SUITE of this name` is a line for an example suite that `example_suites::SUITES` lists and that does
+  not exist. Correct the list.
 - A change below `crates/app/tests/` runs the step `xtask gate map pin`: a
   suite without a `Gate map` line is red there (#8427).
-- A change in geometry, cl or a `Cargo.toml` falls back to batch.
+- A changed file below `src/` of `geometry` or `cl` selects by Gate map, as each other crate (#3557). These fall
+  back to batch: a source file of these two crates that no Gate map names (a crate root too), each other file of
+  the two crates, the `Cargo.toml` and `Cargo.lock` at the root, `.cargo/` and the toolchain file. The
+  `Cargo.toml` of a different crate selects each suite of that crate.
 - A change in `xtask/` runs the unit tests of xtask.
 - `camcraft-kernel` runs in quick only when kernel is touched.
 
@@ -184,6 +194,10 @@ Quick prints its selection before it runs:
   calls. When other builds run, lower the budget of each one (for example
   two gates at `CAMCRAFT_GATE_JOBS=3` on 6 cores). A plain `cargo` call
   takes its own `-j`.
+- **On a host with a shared build queue** (**The host decides its builds**),
+  start the gate through the queue: `buildq cargo xtask gate quick`. The
+  shared threads replace the sum of `-j` for the compilers: add no `-j`.
+  `CAMCRAFT_GATE_JOBS` still sets `--test-threads` and the lanes.
 
 ## Stall watchdog (#3303)
 
@@ -310,6 +324,7 @@ third-party crate again. [sccache](https://github.com/mozilla/sccache) makes
 those compilations cache hits.
 
 - Install: `cargo install sccache --locked` (user account only).
+  `docs/process/roles.md`, "Tools of a build host", says who installs it.
 - `cargo xtask gate` sets `RUSTC_WRAPPER=sccache` and
   `SCCACHE_CACHE_SIZE=20G` for its cargo calls when `sccache` is on PATH.
 - An existing `RUSTC_WRAPPER`, or `CAMCRAFT_NO_SCCACHE=1`, has priority.

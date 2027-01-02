@@ -6,7 +6,7 @@
 //! library (`library`: list, search, detail, favourites). Every change is the
 //! command that the Properties page queued before; the window itself is view
 //! state, never saved, never undoable. The Browser's Post node, the
-//! Browser's View menu and the Issues card open it through
+//! Library menu and the Issues card open it through
 //! `actions::target` / `open_post_window`.
 //! Provenance: our own window over the kit `Window` glue (`kit_window`) and
 //! the kit's `PageSwitch`; no HSMWorks material involved.
@@ -30,8 +30,6 @@ pub(crate) mod rows;
 pub(crate) const TITLE: &str = "Post process";
 /// What the window's ids are salted with.
 const HOST: &str = "post-window";
-/// The one line that Properties keeps where the post page was.
-pub(crate) const IN_WINDOW: &str = "The post of a setup is chosen in the Post process window.";
 
 impl State {
     /// Open the Post process window for setup `name` (`""` - the implicit
@@ -54,7 +52,7 @@ impl State {
 }
 
 fn window_id() -> Id {
-    Id::unique(HOST)
+    super::panes::library_menu::window_id(super::panes::library_menu::Library::Posts)
 }
 
 /// Draw the window when it is open. The title row's close, the footer's

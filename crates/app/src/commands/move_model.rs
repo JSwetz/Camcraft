@@ -113,6 +113,8 @@ pub struct MoveModel {
     stock: Vec<StockMove>,
     places: super::turn_places::Changes,
     warning: Option<String>,
+    /// #8281: the origins anchored on a stock that follows, moved with it.
+    follow: Box<super::wcs_follow_stock::WcsFollow>,
 }
 
 impl MoveModel {
@@ -235,12 +237,32 @@ impl MoveModel {
         }
         let places = super::turn_places::Changes::model(world, name, prev, next, |n| {
             stock.iter().find(|m| m.name == n).map(|m| m.ride(world))
-        })?;
-        let mut command = MoveModel { places, name: name.to_string(), prev, next, stock, warning: None };
+        }, &moved_stock(world, &stock))?;
+        let mut command = MoveModel { places, name: name.to_string(), prev, next, stock, warning: None, follow: Default::default() };
+        Self::carry_origins(world, std::slice::from_mut(&mut command))?;
         if check {
             command.warning = crate::fixture_clash::after_part_move(world, name, next, &command.moved_stock(world));
         }
         Ok(command)
+    }
+
+    /// #8281: one question for all the stocks that `moves`, one undo step,
+    /// take along. The last one holds the answer, so no origin is asked for
+    /// twice with only a part of the stocks moved.
+    pub(super) fn carry_origins(world: &World, moves: &mut [Self]) -> Result<(), CommandError> {
+        let moved: Vec<_> = moves.iter().flat_map(|m| m.moved_stock(world)).collect();
+        let boxes = moved.iter().map(|(n, tris)| (n.as_str(), tris.as_slice(), Location::default()));
+        let mut follow = super::wcs_follow_stock::WcsFollow::of(world, boxes)?;
+        for m in moves.iter_mut().rev() {
+            *m.follow = std::mem::take(&mut follow);
+        }
+        Ok(())
+    }
+
+    /// Several moves in one command agree on each operation, in any order of
+    /// the bodies (#8952).
+    pub(super) fn join(moves: &mut [Self]) -> Result<(), CommandError> {
+        super::turn_places::join(moves.iter_mut().map(|m| &mut m.places))
     }
 
     /// The placement this move stores, as validated (#4565: the
@@ -290,26 +312,21 @@ impl MoveModel {
     /// frame) - what the locate's interpenetration check reads.
     #[must_use]
     pub fn moved_stock(&self, world: &World) -> Vec<(String, Vec<Triangle>)> {
-        self.stock
-            .iter()
-            .filter_map(|m| {
-                let mesh = match &m.reshape {
-                    Some((_, (_, mesh))) => mesh.clone(),
-                    None => model::facets_of(world, &model::find_by_name(world, &m.name)?)?,
-                };
-                let at = m.after;
-                let tris = mesh
-                    .iter()
-                    .map(|t| Triangle::new(
-                        transform_point(t.a, at.pos, at.rot),
-                        transform_point(t.b, at.pos, at.rot),
-                        transform_point(t.c, at.pos, at.rot),
-                    ))
-                    .collect();
-                Some((m.name.clone(), tris))
-            })
-            .collect()
+        moved_stock(world, &self.stock)
     }
+}
+
+fn moved_stock(world: &World, stock: &[StockMove]) -> Vec<(String, Vec<Triangle>)> {
+    stock
+        .iter()
+        .filter_map(|m| {
+            let mesh = match &m.reshape {
+                Some((_, (_, mesh))) => mesh.clone(),
+                None => model::facets_of(world, &model::find_by_name(world, &m.name)?)?,
+            };
+            Some((m.name.clone(), mesh.iter().map(|t| crate::fixture_clash::place(*t, m.after)).collect()))
+        })
+        .collect()
 }
 
 /// Write one stock's placement and, when it was re-sized, its block.
@@ -332,9 +349,11 @@ impl Command for MoveModel {
         for m in &self.stock {
             write_stock(world, &m.name, m.after, m.reshape.as_ref().map(|(_, after)| after));
         }
+        self.follow.apply(world);
     }
 
     fn invert(&self, world: &World) {
+        self.follow.invert(world);
         self.places.write(world, false);
         if let Some(entity) = model::find_by_name(world, &self.name) {
             model::set_transform(world, &entity, self.prev);

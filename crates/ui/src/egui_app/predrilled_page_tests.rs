@@ -118,7 +118,7 @@ fn the_pre_drilled_group_is_on_the_pocket_lead_tab_only_and_off_by_default() {
     assert!(h.query_by_label_contains(SOURCE).is_none(), "the body stays hidden while the group is off");
 
     for tab in ["Geometry", "Heights", "Passes", "Feeds"] {
-        h.state_mut().op_tab = sec_index(tab);
+        { let st = h.state_mut(); st.op_tab = sec_index(tab); st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab); } // slice 14: one group open
         h.run();
         assert!(h.query_by_label(GROUP).is_none(), "the group must not appear on {tab}");
     }
@@ -286,4 +286,31 @@ fn the_pre_drilled_switch_carries_a_descriptive_tooltip() {
         !painted.iter().any(|s| s == &format!("use {GROUP}")),
         "the switch must not fall back to the generic 'use {GROUP}' tooltip, got: {painted:?}"
     );
+}
+
+#[test]
+fn air_only_switch_commits_an_undoable_change() {
+    let mut h = opened_pocket(None);
+    let lab = h.get_by_label("Air only").rect();
+    let check = h.query_all_by(|n| n.role() == Role::CheckBox)
+        .find(|n| (n.rect().center().y - lab.center().y).abs() <= lab.height() / 2.0)
+        .expect("Air only switch");
+    assert_eq!(check.accesskit_node().toggled(), Some(Toggled::False));
+    check.click();
+    h.run();
+    assert!(approach(h.state(), false).air_only);
+    assert!(!approach(h.state(), true).air_only);
+    if let Some(out) = std::env::var_os("CAMCRAFT_6481_SHOT") {
+        let _gpu = crate::headless_gpu::gpu_guard();
+        h.render().expect("render").save(out).expect("save");
+    }
+    h.get_by_label("Apply").click();
+    h.run();
+    h.state_mut().drain_actions();
+    let st = h.state_mut();
+    assert!(approach(st, true).air_only);
+    assert!(st.history.undo(&st.world));
+    assert!(!approach(st, true).air_only);
+    assert!(st.history.redo(&st.world));
+    assert!(approach(st, true).air_only);
 }

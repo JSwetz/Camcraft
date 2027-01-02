@@ -137,8 +137,7 @@ impl State {
                 self.history.execute(&self.world, batch);
                 self.doc_version += 1;
                 if let Some(name) = first {
-                    self.pending.push_back(CommandKind::Select(Some(name.clone())));
-                    self.ui_target = UiTarget::Operation(name);
+                    self.land_on(UiTarget::Operation(name));
                 }
                 *self.status = if count == 1 {
                     String::from("1 hole operation created")

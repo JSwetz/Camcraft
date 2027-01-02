@@ -9,7 +9,7 @@ use camcraft_app::path_picks::{PathPick, PickRole};
 use camcraft_app::schema::PostRef;
 use flecs_ecs::prelude::World;
 
-use crate::common::bore::{bore_params, bore_world, cache, pilot, pilot_of, rho, status};
+use crate::common::bore::{bore_params, bore_world, cache, pilot, pilot_of, rho, set_orientation, status};
 use crate::turning_blade::{blade_world, part_params};
 use crate::turning_form::{form_params, form_world};
 
@@ -32,6 +32,10 @@ fn fixture(ty: OpType) -> (World, History, OpParams, &'static str) {
         OpType::BoringTurning => {
             let (w, mut h) = bore_world();
             pilot(&w, &mut h);
+            // #8351: these picks are written for the bar that rides away
+            // from the chuck (orientation 4): in down the axis to the
+            // window's bottom, out at its top.
+            set_orientation(&w, &mut h, "BR-1000", 4);
             (w, h, bore_params(), "BR-1000")
         }
         _ => unreachable!(),
@@ -191,6 +195,7 @@ fn boring_start_pick_needs_a_real_pilot_for_the_whole_bar() {
     for (drill, hint) in [("DR-0400-L", 2.05), ("DR-1100-L", 5.65)] {
         let (w, mut h) = bore_world();
         pilot_of(&w, &mut h, drill, hint);
+        set_orientation(&w, &mut h, "BR-1000", 4); // #8351: the walk away from the chuck
         let mut p = bore_params();
         // In the smaller pilot the entire centred bar cannot enter. In the
         // larger one its centred entry clears, but the nose at r5.5 reaches
@@ -214,6 +219,7 @@ fn boring_exit_cannot_feed_the_head_through_material_above_the_last_station() {
         camcraft_app::commands::AddTool::new(&w, "pilot-10.7", drill).unwrap(),
     );
     pilot_of(&w, &mut h, "pilot-10.7", 5.4);
+    set_orientation(&w, &mut h, "BR-1000", 4); // #8351: the walk away from the chuck
     let p = bore_params();
     create(&w, &mut h, p.clone(), "BR-1000");
     // The r5.2 centred assembly fits the r5.35 pilot, but the head at

@@ -1,6 +1,6 @@
 //! The Issues card's fold (#5503, revD slice 10): the bottom card folds to
 //! the Issues pill at the lower left of the view, with the counts as text
-//! and a glyph ("1 failed · 1 stale · 1 note"). Since #5953 the pill is the
+//! and a glyph ("2 stop the post · 1 note"). Since #5953 the pill is the
 //! kit's viewport status row (`StatusKind::Attention`); the counts are its
 //! setting text, and a click on them puts the card back. The kit's own collapse
 //! button and the card's close both fold it: the card leaves the engine
@@ -30,7 +30,7 @@ const INSET: f32 = 8.0;
 const GAP: f32 = 6.0;
 /// The pill's largest share of the view width: the job text is dropped
 /// before the pill takes more (the counts always stay).
-const SHARE: f32 = 0.6;
+const SHARE: f32 = 0.66;
 /// What the kit's pill takes round its setting text (disc, name, close).
 const CHROME: f32 = 150.0;
 /// The pill's size before its first frame has measured it.
@@ -88,6 +88,35 @@ fn setting(ui: &egui::Ui, state: &State, counts: issues_card::rows::Counts, room
     text
 }
 
+/// The pill in the error ink while a row stops the post (flow design 2.7).
+/// The kit's status row has an attention kind but no error kind (a kit gap,
+/// #6159), so its outline and its disc are painted over, in its own layer.
+fn paint_stop(ctx: &egui::Context) {
+    let t = solidcraft_theme::Tokens::get();
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::unique("viewport_status_row")));
+    if let Some(pill) = solidcraft_ui_registry::rect_of("viewport_status:issues:item") {
+        let radius = t.control_height / 2.0 + t.space_4;
+        painter.rect_stroke(pill, radius, egui::Stroke::new(t.space_2, t.error), egui::StrokeKind::Inside);
+    }
+    if let Some(disc) = solidcraft_ui_registry::rect_of("viewport_status:issues:icon") {
+        painter.circle_filled(disc.center(), disc.width() / 2.0, t.overlay);
+        painter.circle_filled(disc.center(), disc.width() / 2.0, t.error.gamma_multiply(0.18));
+        solidcraft_ui_kit::icons::paint_ink(&painter, disc.shrink(t.space_3), "warning", t.error);
+    }
+}
+
+/// The walk of 22 Dec: the kit's status row writes its setting in the mono
+/// face on a ghost button, so the counts read like a text field. They are
+/// painted over in the pill's own face and fill (a kit gap, as `paint_stop`);
+/// the button stays under them for the click, the focus and its name.
+fn paint_plain(ctx: &egui::Context, text: &str) {
+    let Some(slot) = solidcraft_ui_registry::rect_of("viewport_status:issues:setting") else { return };
+    let t = solidcraft_theme::Tokens::get();
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::unique("viewport_status_row")));
+    painter.rect_filled(slot.expand(1.0), 0.0, t.overlay.to_opaque());
+    painter.text(egui::pos2(slot.left(), slot.center().y), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(t.font_label), t.text);
+}
+
 /// Draw the Issues pill at the lower left of the view body while the card
 /// is folded, and unfold the card on a click. Returns whether a pill was
 /// drawn (false when the card is open or the view has no room).
@@ -143,11 +172,15 @@ pub(super) fn pill(ui: &mut egui::Ui, engine: &mut Engine, state: &mut State, st
         ctx.data_mut(|d| d.insert_temp(size_key(), drawn.size()));
         ctx.request_repaint();
     }
+    if counts.stops > 0 {
+        paint_stop(&ctx);
+    }
+    paint_plain(&ctx, &item.setting);
     if let Some(drawn) = solidcraft_ui_registry::rect_of("viewport_status:row") {
         issues_tip::show(&ctx, drawn, &issues_tip::text(&rows));
     }
     if unfold {
-        places::show(engine, &Tab::Issues)?;
+        super::issues_height::show_fitted(engine, rows.len(), super::issues_height::view_height(state))?;
         ctx.request_repaint();
     }
     Ok(true)

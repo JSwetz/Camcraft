@@ -9,7 +9,7 @@
 use flecs_ecs::prelude::World;
 
 use super::{minutes, mm};
-use crate::program_time::{self, NOT_COUNTED};
+use crate::program_time;
 use crate::tool_list::TOOL_CHANGE_S;
 
 pub(super) fn render_cut_time(world: &World, ctx: Option<&str>, out: &mut String) {
@@ -66,5 +66,5 @@ pub(super) fn render_cut_time(world: &World, ctx: Option<&str>, out: &mut String
         out.push_str(&format!("  Not current, no time and not in the totals: {}\n", missing.join(", ")));
     }
     out.push_str(&format!("  {}\n", program_time::counted()));
-    out.push_str(&format!("  {NOT_COUNTED}\n\n"));
+    out.push_str(&format!("  {}\n\n", p.not_counted_text()));
 }

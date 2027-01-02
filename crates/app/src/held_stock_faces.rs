@@ -33,14 +33,14 @@ impl Plan {
         let up = quat_rotate_point(pose.rot, Point3::new(0.0, 0.0, 1.0));
         let x = quat_rotate_point(pose.rot, Point3::new(1.0, 0.0, 0.0));
         let long = x.x.hypot(x.y);
-        (up.z > 1.0 - 1e-9 && long > 0.5).then(|| Plan { at: (pose.pos.x, pose.pos.y), along: (x.x / long, x.y / long) })
+        (up.z > 1.0 - 1e-9 && long > 0.5).then_some(Plan { at: (pose.pos.x, pose.pos.y), along: (x.x / long, x.y / long) })
     }
 
     /// The frame at `a` that runs along the line to `b`.
     pub(crate) fn through(a: (f64, f64), b: (f64, f64)) -> Option<Self> {
         let (x, y) = (b.0 - a.0, b.1 - a.1);
         let long = x.hypot(y);
-        (long > 1e-9).then(|| Plan { at: a, along: (x / long, y / long) })
+        (long > 1e-9).then_some(Plan { at: a, along: (x / long, y / long) })
     }
 
     /// (along, across) of a world point.
@@ -103,7 +103,10 @@ impl Held {
     /// # Errors
     /// No material is left, or the exact stock cannot be read.
     pub fn whole(&self) -> Result<Aabb, String> {
-        let gone = || format!("'{}' leaves no material", self.from);
+        // With no declared setup there is no name to say, so the text has no empty quotes.
+        let gone = || {
+            if self.from.is_empty() { "the setup leaves no material".to_owned() } else { format!("'{}' leaves no material", self.from) }
+        };
         let z = self.heights(&Plan::WORLD, (ALL, ALL)).ok_or_else(gone)?;
         self.section(z)?.map(|(x, y)| boxed(x, y, z)).ok_or_else(gone)
     }
@@ -139,6 +142,18 @@ impl Held {
             }
         });
         out.map(|[low, high]| (self.end(plan, foot, low, -1.0), self.end(plan, foot, high, 1.0)))
+    }
+
+    /// Does material stand over a footprint, by more than a touch? A stock that is read
+    /// in columns is known to one of them: there, one within a cell beside it counts.
+    pub(crate) fn stands_over(&self, plan: &Plan, foot: Foot) -> bool {
+        if self.kept.whole.is_some() {
+            return self.heights(plan, foot).is_some();
+        }
+        let (cell, mut any) = (self.kept.body.dex.cell, false);
+        let grown = ((foot.0.0 - cell, foot.0.1 + cell), (foot.1.0 - cell, foot.1.1 + cell));
+        self.over(plan, grown, |_, _, _| any = true);
+        any
     }
 
     /// The lowest Z of each material column over a footprint in X and Y.
@@ -239,6 +254,10 @@ impl Held {
                 }
             }
         });
+        if let Some(w) = self.kept.whole.as_ref().filter(|_| !self.exact()) {
+            let at = |c: &(f64, f64, f64)| plan.local(c.0, c.1).0;
+            return Ok(rows.values().map(at).filter_map(|a| Some((a, uncut::faces(w, plan, z, (a, a))?.1))).collect());
+        }
         let ray = Ray { body: &self.kept.body, plan, side: 1.0, z, least: (TOL, 0.0) };
         rows.values().map(|&(x, y, c)| Ok((plan.local(x, y).0, ray.face(x, y, c, f64::NEG_INFINITY)?))).collect()
     }

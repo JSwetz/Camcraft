@@ -230,6 +230,7 @@ fn finish3d_pattern_copy_over_overhang_blocks_post() {
     )
     .expect("pattern folder");
     h.execute(&world, pat);
+    h.execute(&world, GenerateOperation::new(&world, "Pad finish").expect("again")); // #9281: judged at each copy.
 
     let pat_gate = posting::verification_gate(&world);
     assert!(

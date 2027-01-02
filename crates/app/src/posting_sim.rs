@@ -77,6 +77,7 @@ pub struct SimClause {
 /// carry engine (#1168) ride the visible, non-blocking line.
 #[must_use]
 pub fn sim_clause(world: &World) -> SimClause {
+    let _fresh = crate::looked_up::fresh();
     sim_clause_named(world).0
 }
 
@@ -138,11 +139,23 @@ fn judge_clause(world: &World) -> (SimClause, Vec<String>) {
             let at = worst_at.map_or_else(
                 || "?".to_owned(),
                 |q| {
+                    // #6545: the worst point can sit in a departed setup's
+                    // frame (the left-wins reach reads the departed lattice),
+                    // so the text says which setup the point belongs to; the
+                    // cell carries the frame of its own point.
+                    let setup = if reach.at.is_some() {
+                        gouge.cell.as_ref().and_then(|cell| cell.frame.as_deref())
+                    } else {
+                        None
+                    };
                     format!(
-                        " at ({}, {}, z {})",
+                        " at ({}, {}, z {}){}",
                         crate::units::len(q.x, u, 2),
                         crate::units::len(q.y, u, 2),
-                        crate::units::len(q.z, u, 2)
+                        crate::units::len(q.z, u, 2),
+                        setup.map_or_else(String::new, |name| {
+                            format!(" in setup {}", name.replace("; ", ";\u{a0}"))
+                        })
                     )
                 },
             );

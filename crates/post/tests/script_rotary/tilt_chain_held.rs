@@ -3,7 +3,7 @@
 //! B = +-90, and refuses by name a cut whose only connection is a flip.
 //! The machine check steps the same rule over the same moves.
 //!
-//! Gate map: covers machine::tilt_chain (`JointTrack`, `path_joints`),
+//! Gate map: covers machine::tilt_chain (`JointTrack`, `step_upright`, `path_joints`),
 //! machine::tilt_solve, post::tilt_chain (the `__tiltJoints` host call),
 //! assets/posts/fanuc.cps, assets/posts/doosan-dnm.cps.
 
@@ -133,6 +133,43 @@ fn check_and_posts_agree_on_the_branch_at_a_near_singular_pose() {
         assert_eq!(posted.len(), distinct.len(), "{cps}: {}", out.program);
         for ((a, b), j) in posted.iter().zip(&distinct) {
             assert!((a - j[0]).abs() < 5e-4 && (b - j[1]).abs() < 5e-4, "{cps}: posted A{a} B{b}, judged {j:?}");
+        }
+    }
+}
+
+/// #9778: on a B table that turns without end the posts send an upright move through the
+/// solver too, and hold what it gives. The joints with [`tilt_chain::JointTrack::step_upright`]
+/// are the posted ones, move by move.
+#[test]
+fn an_upright_move_holds_the_whole_turn_that_the_posts_write() {
+    let mut m: serde_json::Value = serde_json::from_str(&read("assets/machines/tilthead.mch")).expect("mch");
+    let parts = &mut m["kinematics"]["default"]["parts"][0]["parts"];
+    let head = parts[1]["parts"][0]["parts"][0]["parts"][0].take();
+    parts[1]["parts"][0]["parts"] = serde_json::json!([head]);
+    parts[0]["parts"][0]["parts"] = serde_json::json!([{
+        "id": "tlb", "name": "B", "type": "rotary", "axis": [0.0, 1.0, 0.0], "rollover": false, "resolution": 0.001
+    }]);
+    let mch = parse_mch(&m.to_string()).expect("parses");
+    /// The letters A, B of each move, and the B that the table then holds.
+    type Row<'a> = (&'a [(MoveKind, f64, f64)], &'a [f64]);
+    let rows: [Row; 3] = [
+        (&[(Rapid, 30.0, 90.0), (Rapid, 0.0, 0.0), (Rapid, 90.0, 0.0)], &[90.0, 0.0, 0.0]),
+        (&[(Rapid, 30.0, 90.0), (Rapid, 0.0, 0.0), (Rapid, 30.0, -90.0)], &[90.0, 0.0, -90.0]),
+        (&[(Rapid, 30.0, 90.0), (Rapid, 30.0, 170.0), (Rapid, 30.0, -170.0), (Rapid, 0.0, 0.0)], &[90.0, 170.0, 190.0, 360.0]),
+    ];
+    let options = serde_json::json!({ "rotaryBrake": true });
+    for (poses, want) in rows {
+        let mut track = tilt_chain::JointTrack::new(&mch);
+        let path = leaning_path(poses);
+        let joints: Vec<[f64; 3]> =
+            path.moves.iter().map(|mv| track.step(mv).or_else(|| track.step_upright(mv)).expect("posed").expect("solved").joints).collect();
+        assert_eq!(joints.iter().map(|j| j[1]).collect::<Vec<_>>(), want, "{poses:?}");
+        for cps in POSTS {
+            let out = engine::run_with(&read(cps), &mirror(&mch), &leaning_stream(poses), &options).expect("post");
+            assert!(out.warnings.is_empty(), "{cps}: {:?}", out.warnings);
+            let posted = posted_angles(&out.program);
+            let judged: Vec<(f64, f64)> = joints.iter().map(|j| (j[0], j[1])).collect();
+            assert_eq!(posted, judged, "{cps}: {}", out.program);
         }
     }
 }

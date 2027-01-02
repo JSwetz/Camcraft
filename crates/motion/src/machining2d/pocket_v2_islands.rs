@@ -380,7 +380,7 @@ pub(super) fn judged(p: &PocketParams, walls: &Region, made: &dyn Fn(Toolpath) -
         };
         let (deg, at) = check::load(&areas, walls, &path)?;
         if deg <= limit {
-            check::proved(&areas, &path, &zs)?;
+            check::proved(&areas, &path, &zs, p.top_z)?;
             path.notes.push(format!(
                 "islands: {circles} circles a level along the centre line at a {step:.3} mm step, in place of offset rings; measured {deg:.1} deg engagement after the helix entry (limit {limit:.1} deg)"
             ));

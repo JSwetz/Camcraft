@@ -19,6 +19,7 @@ use crate::geometry::Point3;
 use crate::links::helix_turns;
 
 use super::arcs::Seg;
+use super::contour_arc_lane::stock_ceiling;
 use super::contour_bore_chord::{ChordColumn, chord_within_step};
 use super::contour_bore_helix::helix_onto;
 use super::contour_entry::{Engage, OpenedArc, bore_arc_entry, flatten, seg_dist};
@@ -30,7 +31,9 @@ use super::descent_pass_room::{along_pass, links_to};
 use super::slots::chord_clears;
 use super::start_plane::{lifted_from, lifted_or_fed, lifted_ramp_top};
 
-/// One bore-side descent's level facts.
+/// One bore-side descent's level facts. `Default` is for the unit tests only:
+/// each production caller names every field.
+#[cfg_attr(test, derive(Default))]
 pub(super) struct BoreStep {
     pub arm: Entry3D,
     /// A transition helix's Z per turn (0: the entry's law).
@@ -78,14 +81,17 @@ pub(super) fn bore_entry(
     // #1559: on the first engagement and in an unopened column, the top is
     // the carried stock's where the application stated one (`entry_top`;
     // the top of the cut otherwise, as before).
-    let fresh = !s.first && !s.opened && prev_z < p.clearance_z && tz > prev_z;
-    let mat_top = if s.first || prev_z >= p.clearance_z {
-        p.entry_top().min(prev_z)
-    } else if fresh {
-        p.entry_top().max(prev_z)
-    } else {
-        prev_z
+    let fresh = s.new_column(p);
+    let top_under = |top: f64| {
+        if s.first || prev_z >= p.clearance_z {
+            top.min(prev_z)
+        } else if fresh {
+            top.max(prev_z)
+        } else {
+            prev_z
+        }
     };
+    let mat_top = top_under(p.entry_top());
     // #6138: an opened column's lower level lifted to `tz` first, so its
     // ramp, arc and helix start the plunge height over the floor above
     // (capped at `tz`), never on that floor - the start plane the pocket
@@ -96,11 +102,9 @@ pub(super) fn bore_entry(
     } else {
         (mat_top + a.plunge_height).min(if fresh { tz } else { prev_z })
     };
-    let ramp_zf = match (a.ramp_to_depth, lower) {
-        (true, true) => lifted_ramp_top(p.entry_top(), a.plunge_height, prev_z, tz),
-        (true, false) => (p.entry_top() + a.plunge_height).min(prev_z),
-        (false, _) => from,
-    };
+    // #9374: elsewhere `from` is over the material's top already, also in a
+    // new column, so a ramp to depth starts there and not on the floor above.
+    let ramp_zf = if a.ramp_to_depth && lower { lifted_ramp_top(p.entry_top(), a.plunge_height, prev_z, tz) } else { from };
     // The level's first cut, as the pocket ladders read theirs: the
     // lead-in and the ring from the lead-in's start - where an entry that
     // cannot close on the start lands a little along it and links back
@@ -184,7 +188,7 @@ pub(super) fn bore_entry(
             // it is a full-depth feed, never a ramp.
             let thin = |b: &PathBuilder, zf: f64| {
                 // `top_at` at each read, with the path and the plunges near the chord taken once.
-                let col = (!(s.first || prev_z >= p.clearance_z)).then(|| ChordColumn::new(b.moves(), &path, st, e2, prev_z, p.entry_top()));
+                let col = (!(s.first || prev_z >= p.clearance_z)).then(|| ChordColumn::new(b.moves(), &path, st, e2, prev_z, stock_ceiling(p)));
                 chord_within_step(st, e2, zf, z, mat_top - z, p.tool_diameter, |q| col.as_ref().map_or(mat_top, |c| c.top(q)))
             };
             let go = |b: &mut PathBuilder, leg: Point2, zf: f64| {
@@ -208,11 +212,18 @@ pub(super) fn bore_entry(
         Entry3D::Arc => {
             // The circular ramp onto the lead-in's own first move,
             // certified by the ramp's chord law (see `entry_arc`).
+            // #9133: in a column that no level opened, the lane is stepped
+            // down from the stock's own top. The rapid stop (`from`) keeps
+            // the entry's top (`contour_arc_lane::rapid_top` says why).
+            let mat_top = if fresh { stock_ceiling(p).max(prev_z) } else { mat_top };
             let first = lead.first().or(walk.first());
             let err = std::cell::Cell::new("the arc entry does not fit");
             let next_open = std::cell::Cell::new(None);
+            // #9115: `entry_top` does not say it where the stock stands over
+            // Top Z by no more than the plunge height.
+            let solid_top = top_under(super::contour_arc_lane::stock_ceiling(p));
             let go = |b: &mut PathBuilder, _: Point2, zf: f64| {
-                bore_arc_entry(b, p, center, *arc_opened, e2, z, prev_z, tz, zf, mat_top, s.first, s.rzi, first)
+                bore_arc_entry(b, p, center, *arc_opened, e2, z, prev_z, tz, zf, mat_top, solid_top, s.first, s.rzi, first)
                     .map(|opened| {
                         next_open.set(Some(opened));
                         (opened.start, None)

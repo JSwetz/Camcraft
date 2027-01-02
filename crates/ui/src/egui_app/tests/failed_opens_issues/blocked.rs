@@ -68,11 +68,11 @@ fn a_deleted_tool_page_paints_no_reason() {
     assert_eq!(state_of(&h).word, Word::Blocked);
     unfold_issues(&mut h);
     let texts = painted_texts(&h);
-    assert!(texts.iter().any(|t| t == "Blocked"), "the word: {texts:?}");
+    assert!(texts.iter().any(|t| t == "Refused"), "the word: {texts:?}");
     assert!(texts.iter().any(|t| t.contains("See Issues")), "the link: {texts:?}");
     let carrying: Vec<&String> = texts.iter().filter(|t| t.contains(GONE_WHY)).collect();
     assert_eq!(carrying.len(), 1, "one place shows the reason: {carrying:?}");
-    assert!(carrying[0].starts_with("Contour1 failed"), "it is the Issues row: {carrying:?}");
+    assert!(carrying[0].starts_with("Contour1: "), "it is the Issues row: {carrying:?}");
 }
 
 #[test]
@@ -90,20 +90,22 @@ fn a_deleted_tool_marks_the_row_and_the_page_blocked() {
         let text = format!("{} {} {}", row.suffix, sx.word, sx.hover);
         (text, crate::egui_app::browser_kit::row_tip(row, leaf))
     };
-    assert!(!marks(&h.state().state).0.contains("blocked"));
+    let word = |st: &State| model::find_by_name(&st.world, "Contour1").map(|e| OperationState::read(st, &e).word);
+    assert_eq!(word(&h.state().state), Some(Word::PostRefused), "the seed is not blocked");
     delete_the_tool(&mut h);
+    assert_eq!(word(&h.state().state), Some(Word::Blocked));
     let (text, tip) = marks(&h.state().state);
-    assert!(text.contains("blocked"), "{text}");
+    assert!(text.contains("Refused"), "{text}");
     for shown in [&text, &tip] {
         assert!(!shown.contains("is gone") && !shown.contains("EM-0600-4FL"), "the row names no reason: {shown}");
     }
-    assert!(h.query_by_label("Blocked").is_some() && h.query_by_label_contains("is gone").is_none(), "the page names the block");
+    assert!(h.query_by_label("Refused").is_some() && h.query_by_label_contains("is gone").is_none(), "the page names the block");
     assert!(issues_row(&h).contains("EM-0600-4FL"), "the reason is in the Issues card: {}", issues_row(&h));
 
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run();
     let (text, _) = marks(&h.state().state);
-    assert!(!text.contains("blocked") && text.contains("refused"), "the seed is refused, not blocked: {text}");
+    assert_eq!(word(&h.state().state), Some(Word::PostRefused), "the seed is refused by the post, not blocked: {text}");
     assert!(h.query_by_label_contains("Status: BLOCKED").is_none(), "undo clears the page");
 }
 
@@ -112,7 +114,7 @@ fn a_deleted_tool_status_text_has_no_reason() {
     let mut h = seeded();
     delete_the_tool(&mut h);
     let (line, _, details) = op_page::status_text(&h.state().state, "Contour1");
-    assert!(line.starts_with("Blocked"), "{line}");
+    assert!(line.starts_with("Refused"), "{line}");
     assert!(!line.contains(GONE_WHY) && details.iter().all(|d| !d.contains(GONE_WHY)), "{line} {details:?}");
 }
 
@@ -169,10 +171,10 @@ fn a_post_refused_page_has_no_refusal_line() {
     assert_eq!(state_of(&h).word, Word::PostRefused, "the seed is post refused");
     unfold_issues(&mut h);
     let texts = painted_texts(&h);
-    assert!(texts.iter().any(|t| t == "Post refused"), "the word: {texts:?}");
+    assert!(texts.iter().any(|t| t == "Refused"), "the word: {texts:?}");
     assert!(texts.iter().any(|t| t.contains("See Issues")), "the link: {texts:?}");
     let carrying: Vec<&String> = texts.iter().filter(|t| t.contains(STOP) || t.contains("post blocked")).collect();
-    assert!(carrying.iter().all(|t| t.starts_with("Contour1")), "only the Issues row says it: {carrying:?}");
+    assert!(carrying.iter().all(|t| t.starts_with("Contour1") || t.starts_with("Last: Contour1")), "only the Issues row and the last command's line say it: {carrying:?}");
     let (line, _, details) = op_page::status_text(&h.state().state, "Contour1");
     assert!(!line.contains(STOP) && details.iter().all(|d| !d.contains(STOP)), "{line} {details:?}");
 }

@@ -130,6 +130,22 @@ pub fn enabled_offsets(def: &PatternDef) -> Vec<(u32, [f64; 3])> {
         .collect()
 }
 
+/// #9101: the operations that the program does not cut at their own place,
+/// as `reader` meets the stock: the members of a folder whose copy 1 is
+/// off. A suppressed folder makes no copies, so its members cut at their
+/// own place. A `reader` in the same folder moves with them: at each copy
+/// it meets the cuts that they made there.
+#[must_use]
+pub fn off_their_place(world: &World, reader: Option<&str>) -> HashSet<String> {
+    folders(world)
+        .into_iter()
+        .map(|(_, def)| def)
+        .filter(|def| !def.suppressed && def.disabled_instances.contains(&1))
+        .filter(|def| reader.is_none_or(|r| !def.members.iter().any(|m| m == r)))
+        .flat_map(|def| def.members)
+        .collect()
+}
+
 /// A unit direction in the XY plane, or a refusal that names `what`.
 fn unit_xy(dir: [f64; 3], what: &str) -> Result<[f64; 3], String> {
     if !dir.iter().all(|v| v.is_finite()) {
@@ -188,6 +204,10 @@ pub fn member_problem(world: &World, op: &str, entity: &Entity) -> Option<String
     };
     if operation.params.kind().info().family() != Family::Mill {
         return Some(format!("'{op}' is not milling work - only milling operations can be patterned"));
+    }
+    // A translated entry has no proof at the new location (#6481).
+    if operation.params.links().is_some_and(|l| l.approach.air_only) {
+        return Some(format!("'{op}' uses Air Only. Generate each copy as a separate operation to check its entries"));
     }
     if matches!(operation.params, OpParams::Probe { .. }) {
         return Some(format!("'{op}' is a probe - its touch sets the work offset, so it cannot be copied"));

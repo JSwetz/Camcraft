@@ -27,7 +27,7 @@ use camcraft_app::commands::{EditOperationParams, History};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::operation::OpParams;
 
-use crate::rotary_contact::nearest_point;
+use crate::rotary_contact::Facets;
 use super::{HALF, LEFT, R, cam, centre, ellipse, generate, parallel, rounded_square, seg_dist, world_of};
 
 /// The stock to leave the pins read, mm.
@@ -58,7 +58,7 @@ fn no_stock_to_leave_takes_the_wrap_passes_as_they_are() {
 fn leaves_s_all_round(name: &str, mesh: Vec<Triangle>) -> f64 {
     let path = generate(&world_with(mesh.clone(), None, S)).unwrap_or_else(|e| panic!("{name}: the stated A line must carry the part: {e}"));
     assert!(path.notes.iter().any(|n| n.contains("0.300 mm stock to leave")), "{name}: the leave is stated: {:?}", path.notes);
-    let solid = Mesh::from_facets(mesh.clone());
+    let solid = Facets::of(&Mesh::from_facets(mesh.clone()));
     let mut cuts: Vec<(Point3, Point3)> = Vec::new();
     let mut prev: Option<Point3> = None;
     for m in &path.moves {
@@ -68,7 +68,7 @@ fn leaves_s_all_round(name: &str, mesh: Vec<Triangle>) -> f64 {
             for k in 0..=8 {
                 let t = f64::from(k) / 8.0;
                 let q = Point3::new(p.x + (c.x - p.x) * t, p.y + (c.y - p.y) * t, p.z + (c.z - p.z) * t);
-                let n = nearest_point(&solid, q);
+                let n = solid.nearest(q);
                 let d = ((q.x - n.x).powi(2) + (q.y - n.y).powi(2) + (q.z - n.z).powi(2)).sqrt();
                 assert!(d >= R + S - 1e-6, "{name}: a swept ball centre {d:.6} mm off the part, inside R + S, at {q:?}");
             }

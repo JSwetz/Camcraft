@@ -296,3 +296,6 @@ mod tnc640_tests;
 
 #[path = "../klartext/turned_setup_tests.rs"]
 mod turned_setup_tests;
+
+#[path = "../klartext/vertical_arc_tests.rs"]
+mod vertical_arc_tests;

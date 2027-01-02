@@ -1,4 +1,5 @@
-//! #6570: what the library pages share (Machines now, Post process next):
+//! #6570, flow v2 slice 31: what the library pages share (Machines, then
+//! Workholding and the others):
 //! the header row (search, source filter, the page's own controls at the
 //! right), the split into list, count line and detail card, and a kit table
 //! whose heads stay while its rows scroll. The caller owns its rows; this
@@ -12,6 +13,10 @@ use egui::{Align, Layout, Rect, ScrollArea, Ui, UiBuilder, pos2, vec2};
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::{Column, Segments, Table, named_control, search_field, segmented, table_custom};
 
+pub(crate) mod card;
+pub(crate) mod frame;
+pub(crate) mod item_menu;
+pub(crate) mod list;
 pub(crate) mod sort;
 pub(crate) mod star;
 
@@ -38,6 +43,9 @@ pub struct Browse {
     pub open: Option<BTreeSet<usize>>,
     /// The groups that the user closed while a filter is on.
     pub closed: BTreeSet<usize>,
+    /// The next frame puts the cursor in the search box (the window opened
+    /// on its library).
+    pub focus: bool,
 }
 
 impl Browse {
@@ -102,10 +110,22 @@ pub(crate) fn header(ui: &mut Ui, id: &str, hint: &str, sources: &[&str], browse
     }
 }
 
+/// The search box alone, for a list that is not on the shared page; `width`
+/// points wide at most.
+pub(crate) fn search_only(ui: &mut Ui, id: &str, hint: &str, query: &mut String, width: f32) {
+    let mut browse = Browse { query: std::mem::take(query), ..Default::default() };
+    let size = vec2(width.min(ui.available_width()), Tokens::get().control_height);
+    ui.allocate_ui(size, |ui| search(ui, id, hint, &mut browse));
+    *query = browse.query;
+}
+
 /// The search box. Escape clears it and stays in the window, so a press
 /// that ends a search does not also close the window.
 fn search(ui: &mut Ui, id: &str, hint: &str, browse: &mut Browse) {
     let r = search_field(ui, egui::Id::unique((id, "search")), &mut browse.query, hint);
+    if std::mem::take(&mut browse.focus) {
+        r.request_focus();
+    }
     if (r.has_focus() || r.lost_focus())
         && !browse.query.is_empty()
         && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))

@@ -81,7 +81,7 @@ fn on_setup_page() -> Harness<'static, ShellUi> {
 fn show_setup_page(harness: &mut Harness<'static, ShellUi>) {
     crate::actions::target(
         &mut harness.state_mut().state,
-        UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Settings),
+        UiTarget::Wcs,
     );
     harness.run();
     assert!(harness.state().state.axis_rows_shown, "the setup page draws the pick rows");
@@ -91,12 +91,7 @@ fn show_setup_page(harness: &mut Harness<'static, ShellUi>) {
 /// dropdown's entries - switch the plane method before clicking their
 /// buttons. `method` is the entry's label ("Face", "Points", ...).
 fn switch_plane_method(harness: &mut Harness<'static, ShellUi>, method: &str) {
-    harness
-        .get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Axes"))
-        .click();
-    harness.run();
-    super::menu_acts::click_off_ribbon(harness, method);
-    harness.run();
+    super::menu_acts::choose(harness, "Axes", method);
 }
 
 /// Leave for Contour1's page, click `p` there: the operation's geometry
@@ -129,7 +124,7 @@ fn op_source(sh: &ShellUi) -> Option<camcraft_app::operation::SrcRef> {
 #[test]
 fn an_axis_edge_pick_disarms_when_its_page_is_left() {
     let mut harness = on_setup_page();
-    harness.get_by_label("+Y by Edge").click();
+    super::menu_acts::scrolled(&mut harness, "+Y by Edge").click();
     harness.run();
     assert!(crate::axis_pick::collecting(&harness.state().state), "choosing the mode arms it");
     let p = beside_an_edge(harness.state());
@@ -152,7 +147,7 @@ fn an_axis_edge_pick_disarms_when_its_page_is_left() {
 #[test]
 fn an_axis_two_points_pick_disarms_when_its_page_is_left() {
     let mut harness = on_setup_page();
-    harness.get_by_label("+Y by Two points").click();
+    super::menu_acts::scrolled(&mut harness, "+Y by Two points").click();
     harness.run();
     assert_eq!(harness.state().state.geo_pick, GeoPick::Vertex);
     let p = a_corner(harness.state());
@@ -187,7 +182,7 @@ fn an_axis_two_points_pick_disarms_when_its_page_is_left() {
 fn a_plane_face_pick_disarms_when_its_page_is_left() {
     let mut harness = on_setup_page();
     switch_plane_method(&mut harness, "Face");
-    harness.get_by_label("Pick a face").click();
+    super::menu_acts::scrolled(&mut harness, "Pick a face").click();
     harness.run();
     assert!(crate::plane_pick::collecting(&harness.state().state), "the plane row arms");
     let p = beside_an_edge(harness.state());
@@ -212,7 +207,7 @@ fn a_plane_face_pick_disarms_when_its_page_is_left() {
     assert_eq!(kept, drafted, "the picked face is kept");
 
     // Re-arming resumes the same draft with its face.
-    harness.get_by_label("Pick a face").click();
+    super::menu_acts::scrolled(&mut harness, "Pick a face").click();
     harness.run();
     assert!(crate::plane_pick::collecting(&harness.state().state));
     let resumed = harness.state().state.plane_pick.as_ref().map(|d| d.picks.clone()).unwrap_or_default();
@@ -243,7 +238,7 @@ fn properties_shown(harness: &Harness<'static, ShellUi>) -> bool {
 #[test]
 fn an_axis_pick_disarms_when_the_properties_tab_is_closed() {
     let mut harness = on_setup_page();
-    harness.get_by_label("+Y by Edge").click();
+    super::menu_acts::scrolled(&mut harness, "+Y by Edge").click();
     harness.run();
     let p = beside_an_edge(harness.state());
     click_viewport(&mut harness, p);
@@ -273,7 +268,7 @@ fn a_plane_pick_disarms_when_another_tab_hides_the_properties_pane() {
     // The Machines pane lists no user folder - never the tester's own.
     harness.state_mut().state.machines_pane.user_dir = Some(None);
     switch_plane_method(&mut harness, "Face");
-    harness.get_by_label("Pick a face").click();
+    super::menu_acts::scrolled(&mut harness, "Pick a face").click();
     harness.run();
     let p = beside_an_edge(harness.state());
     click_viewport(&mut harness, p);
@@ -302,7 +297,7 @@ fn a_plane_pick_disarms_when_another_tab_hides_the_properties_pane() {
 }
 
 /// The pre-dock half of the sweep: the pane is hidden in the SAME frame
-/// a click reaches the viewport. The View door's ask settles before the
+/// a click reaches the viewport. The View menu's ask settles before the
 /// dock draws, and the viewport routes its click inside the dock, before
 /// the after-dock sweep runs - so only the before-dock disarm keeps the
 /// click off the hidden draft. The press lands a frame earlier (the pick
@@ -313,7 +308,7 @@ fn a_plane_pick_disarms_when_another_tab_hides_the_properties_pane() {
 fn a_click_in_the_frame_the_pane_hides_misses_the_hidden_draft() {
     let mut harness = on_setup_page();
     harness.state_mut().state.machines_pane.user_dir = Some(None);
-    harness.get_by_label("+Y by Two points").click();
+    super::menu_acts::scrolled(&mut harness, "+Y by Two points").click();
     harness.run();
     let p = a_corner(harness.state());
     click_viewport(&mut harness, p);
@@ -326,7 +321,7 @@ fn a_click_in_the_frame_the_pane_hides_misses_the_hidden_draft() {
     assert!(properties_shown(&harness), "the pane still shows at the press");
     assert!(crate::axis_pick::collecting(&harness.state().state), "armed at the press");
 
-    // One frame: the View door's ask (the AI Chat tab to the front of
+    // One frame: the View menu's ask (the AI Chat tab to the front of
     // the properties leaf) and the release that completes the click.
     harness.state_mut().state.layout_request =
         Some(crate::state::LayoutRequest::Toggle(crate::state::Panel::AiChat));
@@ -371,7 +366,7 @@ fn a_click_in_the_frame_the_pane_hides_misses_the_hidden_locate_draft() {
         UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Fixtures),
     );
     harness.run();
-    harness.get_by_label("Locate part…").click();
+    crate::egui_app::fixture_menu_util::item_menu(&mut harness, "vise", "Locate part…");
     harness.run();
     assert!(harness.state().state.locate_pick.is_some(), "the locate draft is armed");
     let p = a_corner(harness.state());
@@ -412,7 +407,7 @@ fn a_click_in_the_frame_the_pane_hides_misses_the_hidden_locate_draft() {
 fn a_three_points_pick_disarms_when_its_page_is_left() {
     let mut harness = on_setup_page();
     switch_plane_method(&mut harness, "Points");
-    harness.get_by_label("Pick three points").click();
+    super::menu_acts::scrolled(&mut harness, "Pick three points").click();
     harness.run();
     assert!(harness.state().state.points_pick.is_some(), "the points row arms");
     crate::actions::target(&mut harness.state_mut().state, UiTarget::Operation("Contour1".into()));

@@ -131,7 +131,7 @@ fn the_only_setups_machine_page_names_the_documents_machine() {
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Machine));
     h.run_steps(3);
     let doc = crate::egui_app::setup_pages::target_line("machine", "Setup1", false);
-    assert!(doc.contains("the document's machine"), "{doc}");
+    assert!(doc.contains("every setup without a machine of its own"), "{doc}");
     assert!(h.query_by_label(&doc).is_some(), "the page names the document's machine: {doc}");
 }
 

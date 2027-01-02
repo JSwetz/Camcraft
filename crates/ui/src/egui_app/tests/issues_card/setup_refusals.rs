@@ -27,13 +27,13 @@ fn the_properties_chip_has_the_word_and_no_reason() {
     let mut h = seeded();
     h.state_mut().state.ui_target = UiTarget::Operation("Contour1".into());
     let chip = fold_state::properties_state(&h.state().state).expect("a chip");
-    assert!(chip.text.starts_with("Post refused"), "{}", chip.text);
+    assert!(chip.text.starts_with("Refused"), "{}", chip.text);
     assert!(chip.detail.is_empty(), "no refusal reason on the chip: {}", chip.detail);
     let row = collect(&h.state().state).into_iter().find(|r| r.cause.contains("the post refuses it")).expect("the card keeps it");
     assert!(row.cause.contains("warnings stop the post"), "{}", row.cause);
     make_stale(&mut h);
     let chip = fold_state::properties_state(&h.state().state).expect("a chip");
-    assert_eq!(chip.text, "Stale", "the band's word");
+    assert_eq!(chip.text, "Needs regenerate", "the band's word");
     assert!(chip.detail.is_empty(), "no stale reason on the chip: {}", chip.detail);
     let why = {
         let st = &h.state().state;
@@ -120,6 +120,7 @@ fn row_keys_differ_per_issue_and_stay_the_same_across_frames() {
         cause: format!("The index swing check refuses the {what}: x."),
         fix: Fix::ChooseMachine("Setup1".into()),
         op: None,
+        say: Default::default(),
     };
     assert_ne!(swing("rotary stack").key(), swing("stated figure").key());
     let row = swing("rotary stack");

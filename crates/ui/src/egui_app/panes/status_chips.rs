@@ -19,7 +19,7 @@ pub(crate) fn texts(state: &State) -> [(String, &'static str); 3] {
     let post = posting::post_label(&state.world);
     [
         (state.units().suffix().to_owned(), "Units"),
-        (setup::wcs_name(&state.world, active.as_deref()), "Work offset"),
+        (crate::gizmo_label::offset_words(&state.world, active.as_deref()), "Work offset"),
         (post_chip(state, &post), "Post"),
     ]
 }
@@ -41,10 +41,32 @@ pub(crate) fn experimental(state: &State) -> Option<&'static str> {
     camcraft_app::operation::planner_choice::is_v2_path(&state.world, &entity).then_some(EXPERIMENTAL)
 }
 
+/// The post chip before a machine or a post is chosen.
+pub(crate) const NO_POST: &str = "no post yet";
+
+/// The post that setup `ctx`'s rows name (the setup page, the Browser row):
+/// [`NO_POST`] until a machine or a post is chosen, as the chip says it
+/// (the walk of 22 Dec), else the post's label.
+pub(crate) fn setup_post_words(world: &camcraft_app::world::World, ctx: Option<&str>) -> String {
+    let (path, machine) = camcraft_app::setup_mount::machine_of(world, ctx);
+    let post = camcraft_app::setup_mount::post_of(world, ctx);
+    if machine.is_none() && path.is_empty() && post == camcraft_app::schema::PostRef::Builtin {
+        return NO_POST.to_owned();
+    }
+    posting::post_ref_label(&post)
+}
+
 /// The post chip: the post's name, and (#5489) a mismatch flag when that
 /// post does not serve the document's machine, so a mode switch never
 /// leaves a mill post looking right on an EDM.
 fn post_chip(state: &State, label: &str) -> String {
+    // The walk of 22 Dec: a new document with no machine named the default
+    // post as if it were chosen. Until a machine or a post is chosen, say so.
+    let active = setup::active(&state.world);
+    let (path, machine) = camcraft_app::setup_mount::machine_of(&state.world, active.as_deref());
+    if machine.is_none() && path.is_empty() && posting::post_of(&state.world) == camcraft_app::schema::PostRef::Builtin {
+        return NO_POST.to_owned();
+    }
     let text = post_text(label);
     match crate::machine_modes::post_mismatch(&state.world) {
         Some((_, kind)) => format!("{text} - not for {}", kind.label()),
@@ -99,6 +121,22 @@ mod tests {
         state
     }
 
+    /// A zero that nobody placed is no "G54": the chip says so until it has a
+    /// place, and again after an undo.
+    #[test]
+    fn the_offset_chip_says_that_the_zero_is_not_placed() {
+        let mut state = with_setup();
+        assert_eq!(texts(&state)[1].0, "G54 \u{b7} model origin (not placed)");
+        place(&mut state);
+        assert_eq!(texts(&state)[1].0, "G54");
+        run(&mut state, CommandKind::Undo);
+        assert_eq!(texts(&state)[1].0, "G54 \u{b7} model origin (not placed)");
+    }
+
+    fn place(state: &mut State) {
+        run(state, CommandKind::SetWcs { pos: [0.0; 3], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+    }
+
     /// The chip text and the setup tree's WCS word for the active setup.
     fn chip_and_tree(state: &State) -> (String, String) {
         let tree = setup::wcs_name(&state.world, setup::active(&state.world).as_deref());
@@ -107,7 +145,8 @@ mod tests {
 
     #[test]
     fn the_offset_chip_equals_the_setup_tree_on_fanuc_g54() {
-        let state = with_setup();
+        let mut state = with_setup();
+        place(&mut state);
         let (chip, tree) = chip_and_tree(&state);
         assert_eq!(chip, "G54");
         assert_eq!(chip, tree);
@@ -116,6 +155,7 @@ mod tests {
     #[test]
     fn the_offset_chip_equals_the_setup_tree_on_heidenhain_preset_1() {
         let mut state = with_setup();
+        place(&mut state);
         run(&mut state, CommandKind::SelectPostNamed("Heidenhain".into()));
         let (chip, tree) = chip_and_tree(&state);
         assert_eq!(chip, "preset 1");
@@ -125,6 +165,7 @@ mod tests {
     #[test]
     fn the_offset_chip_equals_the_setup_tree_on_a_named_extended_offset() {
         let mut state = with_setup();
+        place(&mut state);
         run(&mut state, CommandKind::SelectPostNamed("Tormach PathPilot".into()));
         run(&mut state, CommandKind::SetSetupWorkOffset { setup: "Setup1".into(), slot: Some(9) });
         let (chip, tree) = chip_and_tree(&state);
@@ -136,11 +177,33 @@ mod tests {
     fn the_post_chip_flags_a_post_that_does_not_serve_the_machine() {
         // #5489: a mill post on a wire EDM says so on the chip.
         let mut state = State::new();
-        assert_eq!(texts(&state)[2].0, "Fanuc");
         run(&mut state, CommandKind::LoadBuiltinMachine("Sodick ALC400G".into()));
         assert_eq!(texts(&state)[2].0, "Fanuc - not for wire EDM");
         run(&mut state, CommandKind::Undo);
-        assert_eq!(texts(&state)[2].0, "Fanuc", "undo: the mill again, no flag");
+        assert_eq!(texts(&state)[2].0, super::NO_POST, "undo: no machine, and no post chosen");
+    }
+
+    /// The walk of 22 Dec: a new document with no machine names no post;
+    /// a chosen post or a machine names its post.
+    #[test]
+    fn the_post_chip_names_no_post_before_a_machine_or_a_post_is_chosen() {
+        let mut state = State::new();
+        assert_eq!(texts(&state)[2].0, super::NO_POST);
+        run(&mut state, CommandKind::SelectPostNamed("Fanuc".into()));
+        assert_eq!(texts(&state)[2].0, "Fanuc", "a post chosen by name is named");
+        run(&mut state, CommandKind::Undo);
+        run(&mut state, CommandKind::LoadBuiltinMachine("Sodick ALC400G".into()));
+        assert!(texts(&state)[2].0.starts_with("Fanuc"), "a machine: its post is named");
+    }
+
+    /// The walk of 22 Dec: the setup page and the Browser row say what the
+    /// chip says before a machine is chosen.
+    #[test]
+    fn a_setup_names_no_post_before_a_machine_or_a_post_is_chosen() {
+        let mut state = State::new();
+        assert_eq!(super::setup_post_words(&state.world, None), super::NO_POST);
+        run(&mut state, CommandKind::SelectPostNamed("Fanuc".into()));
+        assert!(super::setup_post_words(&state.world, None).starts_with("Fanuc"), "a chosen post is named");
     }
 
     #[test]

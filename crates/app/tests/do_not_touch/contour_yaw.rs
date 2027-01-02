@@ -2,7 +2,7 @@
 //! Provenance: our own integration pins extending #3344 (`contour.rs`) to turned setups;
 //! no vendor material consulted.
 
-use super::{assert_contour_nc_clears_box, finding_kinds, reach_the_plate};
+use super::{assert_contour_nc_clears_box, finding_kinds, pick_each_chain, reach_the_plate};
 use crate::do_not_touch_support::setup_plate_and_tower;
 use camcraft_app::world::new_world;
 use camcraft_app::{model, operation, project};
@@ -194,6 +194,7 @@ fn contour_modes_picked_open_and_dxf_sketch_with_turned_wcs_stay_clear() {
             "retract_z": { "reference": "fixed", "offset": 28.0 }
         }
     }))["operation"].as_str().expect("sk_op").to_owned();
+    pick_each_chain(&mut c, &sk_op);
     c.ok("generate", json!({ "name": sk_op }));
     let plain = finding_kinds(&c.ok("verify", json!({ "name": sk_op })));
     c.ok("set_operation_do_not_touch", json!({

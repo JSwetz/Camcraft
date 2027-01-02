@@ -48,6 +48,22 @@ struct Pending {
     result: Option<mpsc::Receiver<Prepared>>,
 }
 
+impl Pending {
+    /// Take the result if the job has ended. `tris` is the job's mesh. True while it runs.
+    fn running(&mut self, tris: &Arc<[Triangle]>) -> bool {
+        let Some(rx) = &self.result else { return false };
+        match rx.try_recv() {
+            Ok(prepared) => prepared.land(tris, self.source.as_ref()),
+            Err(mpsc::TryRecvError::Empty) => return true,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                tracing::warn!("viewport pick preparation stopped, using direct picks");
+            }
+        }
+        self.result = None;
+        false
+    }
+}
+
 /// How many models are prepared at one time.
 const RUNNING_JOBS: usize = 32;
 
@@ -71,21 +87,21 @@ pub fn prepare_picks(tris: &Arc<[Triangle]>, part: Option<&SourcePartition>) -> 
             _ => false,
         };
         if let Some(job) = jobs.iter_mut().find(|job| job.mesh.ptr_eq(&mesh) && same(&job.source)) {
-            let Some(rx) = &job.result else { return false };
-            match rx.try_recv() {
-                Ok(prepared) => prepared.land(tris, part),
-                Err(mpsc::TryRecvError::Empty) => return true,
-                Err(mpsc::TryRecvError::Disconnected) => {
-                    tracing::warn!("viewport pick preparation stopped, using direct picks");
-                }
-            }
-            job.result = None;
-            return false;
+            return job.running(tris);
         }
         // At most so many jobs run at one time. A model past that waits for its turn: it does
-        // not make its index in the frame, and no finished job counts.
+        // not make its index in the frame. A hidden body does not ask for its job, so at the
+        // limit the finished and stopped jobs of all bodies are collected here.
         if jobs.iter().filter(|job| job.result.is_some()).count() >= RUNNING_JOBS {
-            return true;
+            let mut running = 0;
+            for job in jobs.iter_mut() {
+                if let Some(tris) = job.mesh.upgrade() {
+                    running += usize::from(job.running(&tris));
+                }
+            }
+            if running >= RUNNING_JOBS {
+                return true;
+            }
         }
         let (tx, rx) = mpsc::channel();
         let source = part.cloned();

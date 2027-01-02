@@ -24,19 +24,23 @@ use crate::stock_sim::Columns;
 /// cell whose height is not a number, leaves the conviction standing -
 /// an unknown prior is the raw stock. Lateral rapids keep every
 /// conviction: only the vertical dive's verdict is re-read here.
+///
+/// #9581: a column counts here only where its centre is under the disc, so a
+/// contact thinner than half a cell reads as air. This read holds no post:
+/// generation reads [`super::acquit_dives_by_proof`].
 pub fn acquit_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64, z_tol: f64, warns: &mut Vec<Warning>) {
+    acquit_dives_under(path, z_tol, warns, |_, q, tip| prior_surface(prior, q, tool_r).is_some_and(|top| tip >= top - z_tol));
+}
+
+/// `warns` without each vertical rapid down that `clear` clears, given its move,
+/// its point and the height that its tip goes to.
+pub(super) fn acquit_dives_under(path: &Toolpath, z_tol: f64, warns: &mut Vec<Warning>, clear: impl Fn(usize, Point2, f64) -> bool) {
     warns.retain(|w| {
         let Warning::RapidInStock { at } = *w else { return true };
         let Some(m) = path.moves.get(at) else { return true };
         let (dx, dy) = (m.to.x - m.from.x, m.to.y - m.from.y);
         let vertical_down = m.kind == MoveKind::Rapid && dx * dx + dy * dy <= z_tol * z_tol && m.to.z < m.from.z;
-        if !vertical_down {
-            return true;
-        }
-        match prior_surface(prior, Point2::new(m.to.x, m.to.y), tool_r) {
-            Some(top) => m.to.z < top - z_tol,
-            None => true,
-        }
+        !(vertical_down && clear(at, Point2::new(m.to.x, m.to.y), m.to.z))
     });
 }
 
@@ -120,12 +124,17 @@ pub fn acquit_plunge_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64,
 /// read as law (c)'s re-read reads a disc there: wholly past the stock
 /// it is air, at the grid's rim the boundary column answers - a body
 /// carried in smaller than the declared block leaves air round it.
+///
+/// The words from `kerf_from` on are law (c4)'s. One that only the flutes'
+/// length gives (#9716) says nothing of a wide band: it stands on (c4)'s
+/// question alone, and law (c5) reads the wide bands after it.
 pub(super) fn acquit_reach_by_prior(
     path: &Toolpath,
     cx: &VerifyContext,
     bodies: &[std::ops::Range<usize>],
     prior: &Columns<'_>,
     z_tol: f64,
+    kerf_from: usize,
     warns: &mut Vec<Warning>,
 ) {
     let cutter = super::Cutter::judged(cx.tool, cx.cutter);
@@ -154,13 +163,16 @@ pub(super) fn acquit_reach_by_prior(
     let global_top = prior.grid().and_then(|d| crate::stock_sim::sure_top(d, None));
     // #7104: a band over its disc's block maxima is over the disc itself.
     let blocks = super::prior_bound::BlockMax::new(prior);
+    let mut k = 0;
     warns.retain(|w| {
+        k += 1;
         let Warning::ShankHit { at, .. } = *w else { return true };
         let Some(m) = path.moves.get(at) else { return true };
         if turning.get(at).is_none_or(|&t| t) {
             return true;
         }
-        if m.kind == MoveKind::Rapid || m.axis.is_some_and(|a| !is_upright(&a)) || path.cycles.iter().any(|c| c.first_move == at) {
+        // #9651: the exemption names the cycle's cut, past an opening rapid of no length.
+        if m.kind == MoveKind::Rapid || m.axis.is_some_and(|a| !is_upright(&a)) || path.cycles.iter().any(|c| c.cut(&path.moves).is_some_and(|cut| cut == at)) {
             return true;
         }
         let over = (m.arc.is_none()
@@ -190,21 +202,23 @@ pub(super) fn acquit_reach_by_prior(
                 }
             })
         });
-        !over
-            || rest.as_ref().is_some_and(|rest| {
-                let top = |q: Point2| {
-                    let own = rest.surface_before(q, at);
-                    let ahead = match prior_surface(prior, q, 0.0) {
-                        None if past_the_stock(prior, q, 0.0) => Some(f64::NEG_INFINITY),
-                        None => prior_surface(prior, q, prior.cell()),
-                        t => t,
-                    };
-                    ahead.map_or(own, |t| own.min(t))
-                };
-                super::kerf_reach::buried(m, cx, &kerf, (chord_tol, kerf_step), &top, &|q| rest.in_stock(q))
-                    || rest.failed_slice().is_some()
-            })
+        let Some(rest) = rest.as_ref() else { return !over };
+        let left = super::kerf_reach::left::Left { rest, path, cutter: &cutter, at, tol: cx.tightened(cx.gouge_tol) };
+        let named = |stands: &dyn Fn(Point2, f64) -> bool| super::kerf_reach::buried(m, cx, &kerf, (chord_tol, kerf_step), stands, &|q| rest.in_stock(q));
+        let top = |q: Point2| column_ahead(prior, q).map_or(cx.stock_top_z, |t| cx.stock_top_z.min(t));
+        !(over || k > kerf_from && !named(&|q, h| left.stands_if_cut_whole(q, h))) || named(&|q, h| left.stands(q, top(q), h)) || rest.failed_slice().is_some()
     });
+}
+
+/// The program ahead's top at the point `q`: air past its columns, the
+/// boundary column at its rim, `None` where it cannot be read. Read by
+/// law (c4)'s re-read and by law (c5) ([`super::wide_reach`]).
+pub(super) fn column_ahead(prior: &Columns<'_>, q: Point2) -> Option<f64> {
+    match prior_surface(prior, q, 0.0) {
+        None if past_the_stock(prior, q, 0.0) => Some(f64::NEG_INFINITY),
+        None => prior_surface(prior, q, prior.cell()),
+        t => t,
+    }
 }
 
 /// Whether the disc (q, r) stands wholly past the prior's columns: q's
@@ -216,7 +230,7 @@ pub(super) fn acquit_reach_by_prior(
 /// boundary cell short of its centre is not past the stock, and the
 /// acquittal reads that cell instead. Input that is not a number is not
 /// air either: `false`, the conviction's side.
-fn past_the_stock(dex: &Columns<'_>, q: Point2, r: f64) -> bool {
+pub(super) fn past_the_stock(dex: &Columns<'_>, q: Point2, r: f64) -> bool {
     let cell = dex.cell();
     if !(r.is_finite() && r >= 0.0 && cell > 0.0 && q.x.is_finite() && q.y.is_finite()) {
         return false;
@@ -381,3 +395,7 @@ mod plunge_tests;
 #[cfg(test)]
 #[path = "prior_record_free_tests.rs"]
 mod record_free_tests;
+
+#[cfg(test)]
+#[path = "prior_cycle_tests.rs"]
+mod cycle_tests;

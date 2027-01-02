@@ -50,7 +50,7 @@ fn a_script_warning_with_the_separator_keeps_the_cause_and_the_groups_from_the_w
         h.run();
         assert!(!path.exists(), "a refused post writes nothing");
         let (words, _) = toast(&h).expect("a refused post shows its toast");
-        let cause = format!("Post refused: {HOSTILE}: the 15 mm flute is too short for a cut 32 mm below the stock top.");
+        let cause = format!("Post refused: {HOSTILE}: the shank of EM-0600-4FL goes into the part (flutes 15 mm, the cut is 32 mm deep).");
         assert!(words.starts_with(&cause), "the toast names the cause: {words}");
         open_details(&mut h);
         for group in [

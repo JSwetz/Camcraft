@@ -194,6 +194,20 @@ fn a_chuck_counts_only_with_the_bar_in_it() {
     }
 }
 
+/// #8378: a chuck that lost a stock taken over from another setup keeps its hold, also
+/// when a block carries that stock. Only at the setup's own stock it is a spare one.
+#[test]
+fn an_empty_chuck_at_a_carried_stock_is_held_beside_a_block() {
+    let (world, mut h, low) = law::turned_over(StockShape::Cylinder { diameter: 80.0, height: 29.0 });
+    put(&world, &mut h, &block(20.0), at(0.0, 0.0, low - 20.0));
+    assert!(holds(&world).is_empty(), "{:?}", holds(&world));
+    let three = Accessory::default_of("three_jaw_chuck").expect("chuck");
+    put(&world, &mut h, &three, at(-400.0, 0.0, low));
+    let found = holds(&world);
+    assert!(found.len() == 1 && found[0].fixture == "3-jaw chuck", "{:?}", seat_check::findings(&world));
+    assert!(posting::post_setup_unwritten(&world).is_err(), "it posts");
+}
+
 /// The plate stands 5 mm under the part: only the blocks touch it. Two of them grip,
 /// and one of them is a stop.
 #[test]

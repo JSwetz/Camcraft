@@ -62,7 +62,7 @@ fn five_circles() -> Vec<Vec<Point2>> {
 fn chains(rings: &[Vec<Point2>]) -> Vec<ClosedChain<'_>> {
     rings
         .iter()
-        .map(|pts| ClosedChain { pts, side: Side::Inside, climb: true })
+        .map(|pts| ClosedChain { pts, side: Side::Inside, climb: true, keep: Default::default() })
         .collect()
 }
 

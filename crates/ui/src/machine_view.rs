@@ -38,7 +38,7 @@ use crate::state::State;
 /// Outline colour: a steel grey that stays behind the toolpaths.
 pub(crate) const MACHINE_RGB: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.machine;
 /// The label of the checkbox.
-pub(crate) const LABEL: &str = "Show machine";
+pub(crate) const LABEL: &str = "Machine";
 /// The tooltip with no machine mounted.
 pub(crate) const TIP_NO_MACHINE: &str = "Mount a machine on the active setup to show the machine.";
 /// The tooltip of the enabled box.
@@ -153,7 +153,7 @@ pub(crate) fn switch(state: &State) -> (bool, String) {
     match problem(state) {
         None => (true, TIP.to_owned()),
         Some(Problem::NoMachine) => (false, TIP_NO_MACHINE.to_owned()),
-        Some(Problem::NotThreeAxisMill(what)) => (false, format!("Show machine draws {}: {what}.", model_view::ONLY_THREE_AXIS)),
+        Some(Problem::NotThreeAxisMill(what)) => (false, format!("Machine draws {}: {what}.", model_view::ONLY_THREE_AXIS)),
         Some(Problem::Refused(why)) => (false, format!("The machine model cannot be built: {why}.")),
     }
 }

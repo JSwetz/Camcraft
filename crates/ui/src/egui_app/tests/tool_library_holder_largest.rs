@@ -9,12 +9,10 @@
 
 use camcraft_app::component_geometry::ComponentGeometry;
 use camcraft_app::tool_assembly as ta;
-use egui::accesskit::Role;
 
 use super::tool_library_components::{done, lib_dir, shell, shows};
 use super::tool_library_editor::{H, click_window_button};
-use super::*;
-use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, frame, holder_form, holders};
+use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, frame, holder_form, item_actions};
 
 /// Twice the largest radius of the outline.
 fn outline_d(g: &ComponentGeometry) -> f64 {
@@ -26,7 +24,7 @@ fn copy(h: &mut H, name: &str) -> String {
     h.state_mut().state.open_holder_in_library(Some(name));
     h.run_steps(2);
     let n0 = done(h);
-    click_window_button(h, holders::COPY);
+    click_window_button(h, item_actions::DUPLICATE);
     assert_eq!(done(h), n0 + 1, "{name}: the copy is one undo step");
     let id = h.state().state.tool_library.as_ref().and_then(|v| v.component_edit.as_ref()).map(|d| d.id.clone());
     id.unwrap_or_else(|| panic!("{name}: the copy opens in the editor"))
@@ -36,7 +34,7 @@ fn copy(h: &mut H, name: &str) -> String {
 fn a_copied_holder_shows_the_largest_diameter_of_its_outline_and_applies_as_it_is() {
     let dir = lib_dir("4455-largest");
     let mut h = shell(&dir);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(2);
     click_window_button(&mut h, HOLDERS_PAGE);
     // (built-in, its body steel): an ER32 nut Ø50, a Weldon body, the

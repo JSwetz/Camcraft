@@ -9,13 +9,11 @@
 //! Provenance: our own structural tests; no HSMWorks material involved.
 
 use egui::accesskit::Role;
-use egui_kittest::kittest::NodeT;
 
 use super::tool_library_editor::{H, library_window};
 use super::*;
 use crate::egui_app::tool_library_dialog::components;
-use crate::egui_app::tool_library_dialog::list::{self, NO_MATCH};
-use crate::egui_app::tool_library_dialog::list_header::{PLACEHOLDER, SEARCH};
+use crate::egui_app::tool_library_dialog::list::{NO_MATCH, SEARCH};
 use crate::state::ToolSource;
 
 // #7024: the Holder and Gauge cells of a Document row.
@@ -26,7 +24,7 @@ mod holder_cells;
 fn open_on(source: ToolSource) -> H {
     let mut h = shell_harness();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(2);
     h.state_mut().state.close_tool_in_library();
     if let Some(v) = h.state_mut().state.tool_library.as_mut() {
@@ -36,19 +34,27 @@ fn open_on(source: ToolSource) -> H {
     h
 }
 
+/// The name of the search box of the page that the window shows.
+fn box_name(h: &H) -> &'static str {
+    let components = h.state().state.tool_library.as_ref().is_some_and(|v| v.source == ToolSource::Library);
+    if components { components::SEARCH } else { SEARCH }
+}
+
 /// Type `text` into the search box in place of what it holds.
 fn search(h: &mut H, text: &str) {
-    library_window(h).get_by_role_and_label(Role::TextInput, SEARCH).click();
+    let name = box_name(h);
+    library_window(h).get_by_role_and_label(Role::TextInput, name).click();
     h.run();
     h.input_mut().events.push(Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
     h.run();
-    library_window(h).get_by_role_and_label(Role::TextInput, SEARCH).type_text(text);
+    library_window(h).get_by_role_and_label(Role::TextInput, name).type_text(text);
     h.run_steps(3);
 }
 
 /// Esc in the focused search box.
 fn escape(h: &mut H) {
-    library_window(h).get_by_role_and_label(Role::TextInput, SEARCH).click();
+    let name = box_name(h);
+    library_window(h).get_by_role_and_label(Role::TextInput, name).click();
     h.run();
     h.input_mut().events.push(Event::Key { key: Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
     h.run_steps(3);
@@ -58,19 +64,26 @@ fn has(h: &H, label: &str) -> bool {
     library_window(h).query_all_by_label(label).next().is_some()
 }
 
+/// Set the check "Fits <setup>".
+fn fits(h: &mut H, on: bool) {
+    if let Some(v) = h.state_mut().state.tool_library.as_mut() {
+        v.shelf.fits = on;
+    }
+    h.run_steps(3);
+}
+
 fn quiet(h: &H) {
     let st = &h.state().state;
     assert!(st.pending.is_empty(), "the search queues no command");
 }
 
 #[test]
-fn the_search_box_has_its_name_and_placeholder_and_holds_between_sources() {
+fn the_search_holds_between_the_pages() {
     let mut h = open_on(ToolSource::Catalog);
-    let node = library_window(&h).get_by_role_and_label(Role::TextInput, SEARCH).accesskit_node().placeholder().map(str::to_owned);
-    assert_eq!(node.as_deref(), Some(PLACEHOLDER));
     search(&mut h, "ball");
-    super::tool_library_editor::click_window_button(&mut h, "Document");
-    assert_eq!(h.state().state.tool_search, "ball", "one search for each source");
+    super::tool_library_editor::click_window_button(&mut h, "This document");
+    assert_eq!(h.state().state.tool_search, "ball", "one search for the pages");
+    assert_eq!(h.state().state.tool_library.as_ref().map(|v| v.source), Some(ToolSource::Document));
     quiet(&h);
 }
 
@@ -78,18 +91,21 @@ fn the_search_box_has_its_name_and_placeholder_and_holds_between_sources() {
 fn catalog_search_by_one_term_two_terms_a_diameter_no_match_and_esc() {
     let mut h = open_on(ToolSource::Catalog);
     let total = h.state_mut().state.tool_hits(ToolSource::Catalog, "").rows.len();
-    assert!(has(&h, &list::count_text(total, total)), "the count shows all {total} tools");
+    fits(&mut h, false);
+    assert!(has(&h, &format!("{total} tools")), "the count shows all {total} tools");
     search(&mut h, "ball");
     assert!(has(&h, "BN-0600") && has(&h, "BN-1000") && !has(&h, "EM-0600-4FL"), "one term: the type");
     search(&mut h, "6 ball");
     assert!(has(&h, "BN-0600") && !has(&h, "BN-1000") && !has(&h, "EM-0600-4FL"), "two terms combine");
+    search(&mut h, "6 mm ball");
+    assert!(has(&h, "BN-0600") && !has(&h, "BN-1000"), "a size with its unit, as it is said");
     search(&mut h, "Ø10");
     assert!(has(&h, "BN-1000") && !has(&h, "BN-0600"), "a diameter");
     search(&mut h, "no such tool");
-    assert!(has(&h, NO_MATCH) && has(&h, &list::count_text(0, total)), "no match: the text and 0 of {total}");
+    assert!(has(&h, NO_MATCH) && has(&h, &format!("0 of {total} tools")), "no match: the text and 0 of {total}");
     escape(&mut h);
     assert!(h.state().state.tool_search.is_empty(), "Esc clears the box");
-    assert!(has(&h, "BN-0600") && has(&h, "EM-0600-4FL") && has(&h, &list::count_text(total, total)));
+    assert!(has(&h, &format!("{total} tools")));
     quiet(&h);
 }
 
@@ -105,7 +121,7 @@ fn document_search_by_name_type_diameter_part_number_no_match_and_esc() {
     h.state_mut().state.pending.push_back(CommandKind::ChangeTool { name: name.clone(), tool: tool.clone() });
     h.run_steps(3);
     let u = h.state().state.units();
-    let d = list::compact(tool.diameter, u);
+    let d = crate::egui_app::tool_library_dialog::shelf_rows::size(tool.diameter, u);
     let kind = crate::egui_app::browser_tree::kind_name(tool.kind);
     search(&mut h, &name.to_lowercase());
     assert!(has(&h, &name), "one term: the name");
@@ -139,6 +155,19 @@ fn my_library_search_by_name_two_terms_no_match_and_esc() {
     escape(&mut h);
     assert!(has(&h, &name) && has(&h, &components::count_text(total, total)), "Esc clears the box");
     quiet(&h);
+}
+
+/// The three libraries alike: a new visit has no old search.
+#[test]
+fn a_new_visit_has_no_old_search() {
+    let mut h = open_on(ToolSource::Document);
+    search(&mut h, "no such tool");
+    assert!(has(&h, NO_MATCH));
+    h.state_mut().state.close_tool_library();
+    h.run_steps(2);
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
+    h.run_steps(3);
+    assert!(h.state().state.tool_search.is_empty() && !has(&h, NO_MATCH));
 }
 
 #[test]
@@ -181,11 +210,16 @@ fn the_name_head_sorts_the_rows_and_lands_no_command() {
     let listed = h.state().state.tool_names();
     assert!(listed.len() >= 2, "the document has two tools: {listed:?}");
     let done = h.state().state.history.done_len();
+    // One plain list: a group by machine would keep its own order.
+    if let Some(v) = h.state_mut().state.tool_library.as_mut() {
+        v.shelf.by_machine = false;
+    }
+    h.run_steps(3);
     let order = |h: &H| -> Vec<String> {
         let mut at: Vec<(f32, String)> = listed
             .iter()
             .map(|n| {
-                let top = library_window(h).query_all_by_label(n).next().map_or(f32::MAX, |node| node.rect().top());
+                let top = library_window(h).query_all_by_role_and_label(Role::Button, n).next().map_or(f32::MAX, |node| node.rect().top());
                 (top, n.clone())
             })
             .collect();
@@ -213,13 +247,9 @@ fn the_name_head_sorts_the_rows_and_lands_no_command() {
     quiet(&h);
 }
 
-/// The name cell of the row `name` (the kit's row is a button named by
-/// the tool too).
-fn name_cell<'t>(h: &'t H, name: &'t str) -> egui_kittest::Node<'t> {
-    library_window(h)
-        .query_all_by_label(name)
-        .find(|n| n.accesskit_node().role() != Role::Button)
-        .unwrap_or_else(|| panic!("the row {name} has its name cell"))
+/// The row of tool `name`: the kit's row button.
+fn row<'t>(h: &'t H, name: &'t str) -> egui_kittest::Node<'t> {
+    library_window(h).query_all_by_role_and_label(Role::Button, name).next().unwrap_or_else(|| panic!("the list has the row {name}"))
 }
 
 /// The tool open in the window's editor, if any.
@@ -227,27 +257,39 @@ fn editing(h: &H) -> Option<String> {
     h.state().state.tool_library.as_ref().and_then(|v| v.editor.as_ref()).map(|e| e.draft.name.clone())
 }
 
-/// #5960: the Document row's name is the kit's name cell. A click on it,
-/// and Enter on it with the keyboard, open the tool in this window's
-/// editor (#3893); that is view state, so no command lands.
+/// Flow v2 slice 34a: the whole row reacts. A click selects the tool, a
+/// double click and Enter on the selected row open it in the editor; that is
+/// view state, so no command lands.
 #[test]
-fn a_click_or_enter_on_a_document_row_name_opens_the_tool_in_the_editor() {
-    let mut h = open_on(ToolSource::Document);
+fn a_click_selects_a_document_row_and_enter_or_a_double_click_opens_it() {
+    // Short frames: two presses in 0.3 s are a double click.
+    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).with_step_dt(1.0 / 60.0).build_ui_state(frame, ShellUi::seeded());
+    h.run_steps(2);
+    h.state_mut().state.open_tool_library();
+    h.run_steps(4);
     let Some(name) = h.state().state.tool_names().into_iter().next() else {
         panic!("the seeded document has a tool");
     };
     let done = h.state().state.history.done_len();
-    assert_eq!(editing(&h), None, "the list shows no editor");
-    name_cell(&h, &name).click();
-    h.run_steps(3);
-    assert_eq!(editing(&h).as_deref(), Some(name.as_str()), "a click on the name opens {name}");
-    h.state_mut().state.close_tool_in_library();
-    h.run_steps(3);
-    name_cell(&h, &name).focus();
+    let selected = |h: &H| h.state().state.tool_library.as_ref().and_then(|v| v.shelf.document.selected.clone());
+    // The far end of the row, not its name.
+    let at = row(&h, &name).rect();
+    super::machines_pane::click_steps(&mut h, egui::pos2(at.right() - 6.0, at.center().y));
+    assert_eq!((selected(&h).as_deref(), editing(&h)), (Some(name.as_str()), None), "a click anywhere on the row selects it");
+    row(&h, &name).focus();
     h.run_steps(2);
-    h.input_mut().events.push(Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+    h.key_press(Key::Enter);
     h.run_steps(3);
-    assert_eq!(editing(&h).as_deref(), Some(name.as_str()), "Enter on the focused name opens {name}");
+    assert_eq!(editing(&h).as_deref(), Some(name.as_str()), "Enter on the selected row opens {name}");
+    h.state_mut().state.close_tool_in_library();
+    h.run_steps(60);
+    let at = row(&h, &name).rect().center();
+    for pressed in [true, false, true, false] {
+        h.input_mut().events.push(Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.run_steps(1);
+    }
+    h.run_steps(3);
+    assert_eq!(editing(&h).as_deref(), Some(name.as_str()), "a double click opens {name}");
     assert_eq!(h.state().state.history.done_len(), done, "opening the editor lands no command");
     quiet(&h);
 }
@@ -258,20 +300,17 @@ fn a_click_or_enter_on_a_document_row_name_opens_the_tool_in_the_editor() {
 #[test]
 fn a_focused_row_below_the_fold_scrolls_into_view() {
     let mut h = open_on(ToolSource::Catalog);
-    let hits = h.state_mut().state.tool_hits(ToolSource::Catalog, "");
-    let Some(name) = hits.hits.last().and_then(|i| hits.rows.get(*i)).map(|r| r.name.clone()) else {
-        panic!("the catalog lists tools");
+    let view = h.state().state.tool_list.shelf.view();
+    let Some(name) = view.groups.first().and_then(|g| g.rows.last()).map(|r| r.name.clone()) else {
+        panic!("the library lists tools");
     };
     let win = library_window(&h).rect();
-    let before = name_cell(&h, &name).rect();
+    let before = row(&h, &name).rect();
     assert!(!win.contains(before.center()), "the last row {name} starts below the fold: {before:?} in {win:?}");
-    let Some(row) = library_window(&h).query_all_by_role_and_label(Role::Button, &name).next() else {
-        panic!("the row {name} is the kit's row button");
-    };
-    row.focus();
+    row(&h, &name).focus();
     h.run_steps(4);
-    assert!(library_window(&h).query_all_by_role_and_label(Role::Button, &name).next().is_some_and(|n| n.is_focused()), "the row has the keyboard");
-    let after = name_cell(&h, &name).rect();
+    assert!(row(&h, &name).is_focused(), "the row has the keyboard");
+    let after = row(&h, &name).rect();
     assert!(win.contains(after.center()), "the focused row {name} scrolled into view: {after:?} in {win:?}");
     quiet(&h);
 }
@@ -287,6 +326,8 @@ fn the_catalog_add_button_holds_the_speed_to_the_machine_and_says_so() {
     let mut h = open_on(ToolSource::Catalog);
     h.state_mut().state.pending.push_back(crate::state::CommandKind::LoadBuiltinMachine("Tormach 770MX (ML)".into()));
     h.state_mut().state.tool_search = TOOL.to_owned();
+    h.run_steps(3);
+    row(&h, TOOL).click();
     h.run_steps(3);
     library_window(&h).get_by_role_and_label(Role::Button, crate::egui_app::tool_library_dialog::list::ADD).click();
     h.run_steps(3);

@@ -33,6 +33,8 @@ mod chain_rows;
 mod line_contact;
 #[path = "fixture_stack/mesh_rows.rs"]
 mod mesh_rows;
+#[path = "fixture_stack/no_stock.rs"]
+mod no_stock;
 #[path = "fixture_stack/stand_rows.rs"]
 mod stand_rows;
 #[path = "fixture_stack/word_rows.rs"]

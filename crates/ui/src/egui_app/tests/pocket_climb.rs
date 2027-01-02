@@ -17,9 +17,9 @@ fn open_feeds(h: &mut H, name: &str) {
     crate::actions::target(&mut h.state_mut().state, UiTarget::Operation(name.into()));
     h.run();
     // #5502: a Contour's Climb milling is in its Geometry group, open on
-    // first show; a Pocket keeps the Feeds tab.
+    // first show; a Pocket's is in its Tool group (flow slice 14).
     if name != CONTOUR {
-        h.get_by_label("Feeds").click();
+        h.get_by_label("Tool group").click();
         h.run();
     }
     h.get_by_role_and_label(Role::CheckBox, CLIMB)

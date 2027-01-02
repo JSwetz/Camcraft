@@ -247,7 +247,7 @@ fn detect_for_op(env: &mut Env, a: &Map<String, Value>, op_name: &str) -> Result
         OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => (holes.len(), 0),
         _ => (0, 0),
     };
-    let cmd = EditOperationParams::new(env.session.world(), &key, next).map_err(cmd_err)?;
+    let cmd = EditOperationParams::new(env.session.world(), &key, next).map_err(cmd_err)?.beside_the_feeds();
     env.session.execute(cmd);
     Ok(json!({
         "operation": key,

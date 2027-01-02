@@ -5,13 +5,11 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::cl::Toolpath as ClPath;
 use crate::commands::{Command, CommandError};
 use crate::model;
 use crate::operation::{OpParams, SrcRef};
 use crate::schema::{Location, Operation, OperationMeta, Toolpath};
 use crate::setup;
-use crate::verify::Warning;
 
 use super::gates::{area_gate, family_gate, heights_gate, infeed_plan_gate, name_gate, rotary_radial_gate, sinker_gate, slot_gate, tool_door, tool_gate, valid_src, wire_gate};
 
@@ -169,7 +167,7 @@ impl CreateOperation {
         spindle_rpm: Option<f64>,
     ) -> Result<Self, CommandError> {
         name_gate(name)?;
-        if !model::name_is_free(world, name) {
+        if !crate::row_names::is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_string()));
         }
         tool_door(world, &params, tool)?;
@@ -285,7 +283,7 @@ impl PasteOperation {
         needs_review: Vec<String>,
     ) -> Result<Self, CommandError> {
         if let Some(why) = camcraft_tools::tool_name::refusal_of(camcraft_tools::tool_name::Named::Operation, name) { return Err(CommandError::Invalid(why)); }
-        if name.trim().is_empty() || !model::name_is_free(world, name) {
+        if name.trim().is_empty() || !crate::row_names::is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_owned()));
         }
         if let Some(setup_name) = &operation.setup
@@ -352,16 +350,16 @@ impl Command for PasteOperation {
 pub struct DeleteOperation {
     name: String,
     operation: Operation,
-    cache: Option<(ClPath, Vec<Warning>)>,
+    cache: Option<Toolpath>,
     location: Location,
     meta: OperationMeta,
     /// #3012: the operation leaves its pattern folder; undo puts it back.
     member_drop: Option<crate::commands::pattern_folder::MemberDrop>,
     /// #4480: undo brings the failure record back with the operation.
     failure: Option<crate::operation::GenFailure>,
-    /// #7729: undo brings the imported probe measurements back with the
-    /// operation (the `failure` precedent: the data leaves with it).
+    /// #7729: the imported probe measurements come back too, as `failure`.
     probe_results: Option<crate::operation::ProbeResults>,
+    open: crate::open_feeds::OpenFeeds, // #9636
 }
 
 impl DeleteOperation {
@@ -369,9 +367,9 @@ impl DeleteOperation {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
-        let operation = model::operation_of(world, &entity)
+        let operation = model::stored_operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
-        let cache = model::toolpath_of(world, &entity).map(|t| (t.path, t.warnings));
+        let cache = model::toolpath_of(world, &entity);
         Ok(DeleteOperation {
             name: name.to_string(),
             operation,
@@ -380,7 +378,7 @@ impl DeleteOperation {
             meta: model::operation_meta_of(world, &entity),
             member_drop: crate::commands::pattern_folder::MemberDrop::of(world, name),
             failure: crate::operation::failure_of(world, &entity),
-            probe_results: crate::operation::probe_results_of(world, &entity),
+            probe_results: crate::operation::probe_results_of(world, &entity), open: crate::open_feeds::of(world, &entity),
         })
     }
 }
@@ -409,9 +407,9 @@ impl Command for DeleteOperation {
         let entity = model::spawn(world, &self.name);
         model::set_transform(world, &entity, self.location);
         entity.entity_view(world).set(self.operation.clone());
-        entity.entity_view(world).set(self.meta.clone());
-        if let Some((path, warnings)) = &self.cache {
-            entity.entity_view(world).set(Toolpath::new(path.clone(), warnings.clone()));
+        entity.entity_view(world).set(self.meta.clone()); crate::open_feeds::set(world, &entity, self.open);
+        if let Some(cache) = &self.cache {
+            entity.entity_view(world).set(cache.clone());
         }
         if let Some(f) = &self.failure {
             entity.entity_view(world).set(f.clone());

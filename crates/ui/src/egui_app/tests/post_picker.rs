@@ -109,20 +109,19 @@ fn five_axis_machine_excludes_three_axis_only_posts_and_shows_five_axis_posts() 
 fn machine_without_match_data_shows_all_posts_naturally_sorted() {
     let _g = snapshot_guard();
     let mut h = setup_post_harness();
-    // Blank machine file with neither general.kind nor kinematics axes nor controller.post.
-    let dir = std::env::temp_dir().join(format!("camcraft_6077_blank_{}", std::process::id()));
-    let _ = std::fs::create_dir_all(&dir);
-    let mch = dir.join("blank.mch");
-    std::fs::write(&mch, r#"{ "general": { "model": "Blank Machine" } }"#).expect("write blank mch");
-    h.state_mut().state.pending.push_back(CommandKind::LoadMachineFile(mch));
+    // Blank machine with neither general.kind nor kinematics axes nor controller.post.
+    // Its file is refused by its path (#9770), so it is mounted as a project holds it.
+    let blank = camcraft_app::machine::parse_mch(r#"{ "general": { "model": "Blank Machine" } }"#).expect("the blank machine reads");
+    camcraft_app::testkit::machine(&h.state().state.world, "blank.mch", Some(&blank));
     h.run_steps(3);
+    let mounted = camcraft_app::machine::of(&h.state().state.world).1;
+    assert_eq!(mounted.map(|m| m.model).as_deref(), Some("Blank Machine"), "the blank machine is mounted");
 
     open_library(&mut h);
     let (r810, r840) = (top(&h, "Siemens 810M"), top(&h, "Siemens 840D"));
     assert!(r810 < r840, "Siemens 810M ({r810}) must appear above Siemens 840D ({r840})");
     assert!(listed(&h, "Fanuc Lathe"));
     assert!(listed(&h, "Tormach PathPilot Plasma"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The order of the old list: the machine's own post, the posts that match,

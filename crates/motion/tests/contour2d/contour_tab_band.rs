@@ -17,8 +17,10 @@ use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::links::Links;
-use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour_whole_bodies};
+use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour_whole_bodies, contour_whole_bodies_with_avoid};
 use camcraft_motion::path_picks::{PathPick, PathPicks};
+use camcraft_motion::tools::ToolGeom;
+use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
 const D: f64 = 6.0;
 const R: f64 = D / 2.0;
@@ -143,6 +145,10 @@ fn tab_heights(t: &Toolpath, lower: &Rect) -> Vec<(Point2, f64)> {
 
 fn assert_full_tabs(upper: &Rect, lower: &Rect, tab_height: f64, p: &ContourParams) -> Toolpath {
     let t = contour_whole_bodies(&region(upper), &shoulder_part(upper, lower), &[], p).unwrap();
+    assert_tabs(t, lower, tab_height)
+}
+
+fn assert_tabs(t: Toolpath, lower: &Rect, tab_height: f64) -> Toolpath {
     let hs = tab_heights(&t, lower);
     assert!(hs.len() >= 6, "the holding ring has tab cores at the bottom: {hs:?}\n{:?}", t.notes);
     let short: Vec<_> = hs.iter().filter(|(_, h)| (h - tab_height).abs() > 1e-9).collect();
@@ -163,6 +169,22 @@ fn a_band_boundary_inside_the_tab_height_keeps_the_tab_height() {
     let (u, l) = first();
     let t = assert_full_tabs(&u, &l, 2.5, &params(2.5));
     assert!(!t.notes.iter().any(|n| n.starts_with("tabs:")), "the windows line up with no note: {:?}", t.notes);
+}
+
+/// #8995: the "Do not touch" emitter lines the tabs of the bands up too. The
+/// item stands far from each cut.
+#[test]
+fn a_do_not_touch_item_far_away_keeps_the_tab_height() {
+    let (u, l) = first();
+    let mut tris = Vec::new();
+    walls(&mut tris, &rect(100.0, 0.0, 110.0, 10.0), BOTTOM, 0.0);
+    let tool = ToolGeom { radius: R, nose_radius: 0.0, flute_len: 20.0, shank_radius: R, shank_len: 20.0, holder_radius: 10.0, holder_len: 20.0 };
+    let avoid = AvoidSpec { items: vec![AvoidItem { label: "clamp".into(), tris, edges: vec![] }], cutter: Cutter::flat(&tool), clearance: 1.0 };
+    for lead in [Lead::None, Lead::Arc { radius: 2.0 }] {
+        let p = ContourParams { lead, ..params(2.5) };
+        let (t, _) = contour_whole_bodies_with_avoid(&region(&u), &shoulder_part(&u, &l), &[], &p, &avoid, &mut Ok).unwrap();
+        assert_tabs(t, &l, 2.5);
+    }
 }
 
 #[test]

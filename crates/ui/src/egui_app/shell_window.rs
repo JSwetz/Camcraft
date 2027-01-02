@@ -28,6 +28,8 @@ use super::{gpu, gpu_init, icons, theme, world};
 mod capture;
 mod eye_boot;
 mod frame;
+#[cfg(test)]
+mod sheet_stand_eye;
 mod native_frame;
 mod post_timer;
 mod run;
@@ -104,7 +106,7 @@ struct Shell {
 
 impl Shell {
     fn new(pick: gpu::GpuPick, want: Option<String>) -> Self {
-        // M-d: startup is a plain State::new() - byte-identical in shape to
+        // M-d: startup is a State::new() and its first setup - the shape of
         // imgui's App::new. The demo seed left the window path; world::seed
         // is what the harnesses and the headless proof call directly now.
         // File work is the real thing: New/Model/Project/Save/Save As on the ribbon
@@ -120,6 +122,9 @@ impl Shell {
         state.load_view();
         // #877: the user's theme and colour-vision mode, read once.
         state.load_prefs();
+        // Flow slice 5: the window opens on a document with a setup, on the
+        // default machine that the preferences name.
+        state.start_with_setup_quietly();
         // #2339: the saved panel setups, read once; the dock starts as the
         // last one saved or loaded when the user keeps auto-load on.
         state.load_panel_setups();
@@ -246,13 +251,11 @@ impl Shell {
         // The eye lands on a later frame; until then the sheet stands in.
         self.eye_rx = eye_boot::spawn(device.clone(), VIEW3D_FORMAT, Arc::clone(&window));
         if self.eye_rx.is_none() {
-            self.stock_eye = match crate::trace::eye::StockEye::new(&device, VIEW3D_FORMAT) {
-                Ok(e) => Some(e),
-                Err(err) => {
-                    diag_warn!("stock eye: {err} - the deviate sheet stands in");
-                    None
-                }
-            };
+            super::view_pass::land_stock_eye(
+                &mut self.state,
+                &mut self.stock_eye,
+                Some(crate::trace::eye::StockEye::new(&device, VIEW3D_FORMAT)),
+            );
         }
         let tex =
             renderer.register_native_texture(&device, view.color_view(), wgpu::FilterMode::Linear);

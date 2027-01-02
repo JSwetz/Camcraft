@@ -16,6 +16,7 @@
 //! warnings are computed on read, so a page cannot display a stale claim
 //! about a stale path.
 
+use crate::egui_app::heights_row::{named_z, note_z};
 use flecs_ecs::prelude::World;
 use camcraft_app::operation::{self, Height, HeightReference, OpParams, SrcRef};
 use camcraft_app::units;
@@ -52,7 +53,7 @@ pub fn side_names() -> &'static [&'static str] {
 #[path = "operations_cycle.rs"]
 mod cycle_combo;
 pub use cycle_combo::cycle_names;
-pub(crate) use cycle_combo::{cycle_from_index, cycle_index};
+pub(crate) use cycle_combo::{cycle_from_index, cycle_index, cycle_kind_name};
 
 /// The row-2 caption: under `Fixed` the number *is* the world z, so do
 /// not call it an offset from something (and under the other references
@@ -70,7 +71,9 @@ pub(crate) fn offset_label(reference: HeightReference) -> &'static str {
 /// to, or - never a stale or guessed number - what is missing. Pure so
 /// the tests can pin the exact wording; the draw code only labels it.
 /// `src` is the edited operation's own source - what a From: Selection
-/// height reads (M11.3 A), through the app's one resolver.
+/// height reads (M11.3 A), through the app's one resolver. The Z is the
+/// program Z of the setup, by the one rule of the height rows
+/// (`heights_row::z_text`), so no page shows a second frame.
 pub(crate) fn height_echo(
     world: &World,
     setup: Option<&str>,
@@ -91,7 +94,7 @@ pub(crate) fn height_echo(
     match crate::height_memo::height(world, setup, src, tilt, *h) {
         Ok(z) => match frame.filter(|f| !f.is_upright()) {
             Some(f) => format!("(= {} along tool axis)", units::len(z - f.origin.z, units::of(world), 3)),
-            None => format!("(= Z {})", units::len(z, units::of(world), 3)),
+            None => format!("(= {})", named_z(world, setup, z)),
         },
         Err(reason) => format!("(unresolved: {reason})"),
     }
@@ -130,7 +133,7 @@ pub(crate) fn radial_echo(
 }
 
 /// The first unresolved reason of a set of heights, phrased for a note:
-/// `Err(reason)` when any fails, else every Z in order.
+/// `Err(reason)` when any fails, else every world Z in order.
 fn resolve_all<const N: usize>(
     world: &World,
     setup: Option<&str>,
@@ -138,13 +141,9 @@ fn resolve_all<const N: usize>(
     tilt: Option<operation::Tilt>,
     hs: [&Height; N],
 ) -> Result<[f64; N], &'static str> {
-    let frame = operation::OpFrame::new(setup.map(str::to_owned), tilt)
-        .checked_frame()
-        .map_err(|_| "the 3+2 index commands no direction - its angles are not finite")?;
-    let origin_z = frame.filter(|f| !f.is_upright()).map_or(0.0, |f| f.origin.z);
     let mut out = [0.0; N];
     for (slot, h) in out.iter_mut().zip(hs) {
-        *slot = crate::height_memo::height(world, setup, src, tilt, *h)? - origin_z;
+        *slot = crate::height_memo::height(world, setup, src, tilt, *h)?;
     }
     Ok(out)
 }
@@ -161,13 +160,9 @@ pub(crate) fn retract_note(
     retract: &Height,
     clearance: &Height,
 ) -> Option<String> {
-    match resolve_all(world, setup, src, tilt, [retract, clearance]) {
-        Ok([rz, cz]) => (rz > cz).then(|| {
-            format!(
-                "above clearance - the hop travels at {} (min of the two)",
-                units::len(cz, units::of(world), 3)
-            )
-        }),
+    let read = resolve_all(world, setup, src, tilt, [retract, clearance]).and_then(|[rz, cz]| Ok((rz > cz, note_z(world, setup, tilt, cz)?)));
+    match read {
+        Ok((above, at)) => above.then(|| format!("above clearance - the hop travels at {at} (min of the two)")),
         Err(why) => Some(format!("retract vs clearance unresolved: {why}")),
     }
 }
@@ -182,11 +177,11 @@ pub(crate) fn corner_note(
     top: &Height,
     drop: f64,
 ) -> String {
-    match resolve_all(world, setup, src, tilt, [top]) {
-        Ok([tz]) if (tz - drop).is_finite() => format!(
-            "the virtual cone tip stands at {} - derived: (tip offset + width) x tan(angle) below the top plane",
-            units::len(tz - drop, units::of(world), 3)
-        ),
+    let read = resolve_all(world, setup, src, tilt, [top]).and_then(|[tz]| Ok((tz - drop, note_z(world, setup, tilt, tz - drop)?)));
+    match read {
+        Ok((z, at)) if z.is_finite() => {
+            format!("the virtual cone tip stands at {at} - derived: (tip offset + width) x tan(angle) below the top plane")
+        }
         Ok(_) => "the cone tip is unresolved: (tip offset + width) x tan(angle) is not finite".to_owned(),
         Err(why) => format!("the cone tip is unresolved: {why}"),
     }
@@ -262,8 +257,8 @@ mod height_row_tests {
     #[test]
     fn a_resolved_height_echoes_the_plane_it_lands_on() {
         let world = new_world();
-        assert_eq!(height_echo(&world, None, None, None, &Height::fixed(-7.0)), "(= Z -7.000)");
-        assert_eq!(height_echo(&world, None, None, None, &Height::fixed(25.0)), "(= Z 25.000)");
+        assert_eq!(height_echo(&world, None, None, None, &Height::fixed(-7.0)), "(= Z -7.000 in G54)");
+        assert_eq!(height_echo(&world, None, None, None, &Height::fixed(25.0)), "(= Z +25.000 in G54)");
     }
 
     #[test]
@@ -287,7 +282,7 @@ mod height_row_tests {
         let world = new_world();
         assert_eq!(
             height_echo(&world, None, None, None, &Height::of(HeightReference::TopOfStock, 25.0)),
-            "(unresolved: no stock yet - set it up in Setup > Stock)"
+            "(unresolved: no stock yet - set it up in the Stock row of the setup (Browser))"
         );
         assert_eq!(
             height_echo(&world, None, None, None, &Height::of(HeightReference::BottomOfModel, 0.0)),

@@ -66,6 +66,17 @@ pub(crate) fn clause(state: &State) -> Option<Arc<SimClause>> {
     }
 }
 
+/// The operation whose cut the stock simulation refuses: its path can be up
+/// to date, and it stops the post all the same.
+pub(crate) fn held_operation(state: &State) -> Option<String> {
+    clause(state).filter(|sim| sim.problem.is_some()).and_then(|sim| sim.operation.clone())
+}
+
+/// Whether a row of the stock simulation says the reason `why`.
+pub(super) fn says(state: &State, why: &str) -> bool {
+    clause(state).is_some_and(|sim| [&sim.problem, &sim.not_judged].into_iter().flatten().any(|line| line.contains(why)))
+}
+
 /// The rows of one clause: the gate's refusal fails, a line the sim did
 /// not judge is a note (said once, where the refusal does not already say it).
 /// `taken` are the carry reasons that the stock row of a setup (#6300,
@@ -80,7 +91,7 @@ fn rows_of(sim: &SimClause, taken: &[String]) -> Vec<IssueRow> {
             None => format!("The post gate refuses: {p}. Nothing can be posted until it is fixed."),
         };
         let fix = sim.operation.clone().map_or(Fix::ShowChecks, Fix::Open);
-        out.push(IssueRow { level: Level::Failed, cause, fix, op: None });
+        out.push(IssueRow { level: Level::Failed, cause, fix, op: None, say: super::rows::Say::stops() });
     }
     if let Some(raw) = &sim.not_judged {
         // #8772: peel the missing-part sentence before asking whether the
@@ -98,7 +109,7 @@ fn rows_of(sim: &SimClause, taken: &[String]) -> Vec<IssueRow> {
             !probe.is_empty() && p.contains(probe)
         });
         if mentions_no_part {
-            out.push(IssueRow { level: Level::Note, cause: posting::NO_PART.to_owned(), fix: Fix::ShowChecks, op: None });
+            out.push(IssueRow { level: Level::Note, cause: posting::NO_PART.to_owned(), fix: Fix::ShowChecks, op: None, say: Default::default() });
         }
         if reason_already_in_the_refusal || rest.is_empty() {
             return out;
@@ -108,7 +119,7 @@ fn rows_of(sim: &SimClause, taken: &[String]) -> Vec<IssueRow> {
             taken.iter().any(|w| line.contains(w.as_str()) && !line.replace(w.as_str(), "").chars().any(char::is_alphanumeric));
         if !only_said_by_the_stock_row {
             let cause = format!("The stock simulation did not judge every line: {line}.");
-            out.push(IssueRow { level: Level::Note, cause, fix: Fix::ShowChecks, op: None });
+            out.push(IssueRow { level: Level::Note, cause, fix: Fix::ShowChecks, op: None, say: Default::default() });
         }
     }
     out
@@ -161,6 +172,7 @@ mod tests {
         assert_eq!(note.len(), 1, "{note:?}");
         assert_eq!(note[0].level, Level::Note);
         assert_eq!(note[0].cause, posting::NO_PART);
+        assert!(!note[0].say.stops, "a missing part is a note, it stops no post: {note:?}");
     }
 
     /// #8772: a refusal that already quotes the sim line names the missing

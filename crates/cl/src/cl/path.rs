@@ -153,6 +153,13 @@ impl Toolpath {
     /// post) builds it from its own fields, not by editing this line.
     #[must_use]
     pub fn status_summary_with(&self, name: &str, warnings_text: &str, unit: Unit) -> String {
+        let notes = if self.notes.is_empty() { String::new() } else { format!(" - {}", self.notes.join(" - ")) };
+        format!("generated {name}: {}, {warnings_text}{notes}", self.facts(unit))
+    }
+
+    /// What the moves show: "105 moves (7 plunge(s) @ 300 mm/min, 7 level(s), 35 arc(s))".
+    #[must_use]
+    pub fn facts(&self, unit: Unit) -> String {
         let n = self.moves.len();
         let p = self.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
         let a = self.arc_count();
@@ -181,14 +188,7 @@ impl Toolpath {
             .find(|m| m.kind == MoveKind::Plunge)
             .and_then(|m| m.feed)
             .map_or(String::new(), |f| format!(" @ {}", crate::geometry::units::feed(f, unit)));
-        // The generator's substitutions ride the same line (M8.1): the
-        // status that shows a clean move count also states what the
-        // entry family could not do and where it dived instead.
-        let notes = if self.notes.is_empty() { String::new() } else { format!(" - {}", self.notes.join(" - ")) };
-        format!(
-            "generated {name}: {n} moves ({p} plunge(s){feed}, {} level(s), {a} arc(s)), {warnings_text}{notes}",
-            levels.len()
-        )
+        format!("{n} moves ({p} plunge(s){feed}, {} level(s), {a} arc(s))", levels.len())
     }
 }
 

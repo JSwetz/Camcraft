@@ -72,7 +72,7 @@ fn a_drill_cycle_dwell_is_cutting_time_and_is_also_listed_apart() {
 
 #[test]
 fn an_operation_with_no_time_is_listed_and_left_out_of_the_totals() {
-    let t = OpTime { cut_mm: 100.0, rapid_mm: 20.0, cut_s: 30.0, rapid_s: 10.0, dwell_s: 0.0 };
+    let t = OpTime { cut_mm: 100.0, rapid_mm: 20.0, cut_s: 30.0, rapid_s: 10.0, dwell_s: 0.0, rotary_rate_missing: false };
     let p = ProgramTime { ops: vec![op("F1", Some(t)), op("F2", None)], tool_changes: 2 };
     assert_eq!(p.not_current(), vec!["F2"]);
     assert_eq!(p.share(&p.ops[1]), None);

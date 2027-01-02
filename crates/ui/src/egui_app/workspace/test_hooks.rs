@@ -182,6 +182,12 @@ impl Workspace {
         }]);
     }
 
+    /// Fold or unfold the floating card that holds `tab`, as its own collapse arrow does.
+    pub(crate) fn collapse_float(&mut self, tab: &Tab, collapsed: bool) {
+        let Some(section) = self.layout().and_then(|l| places::section_of(l, tab)).map(|s| s.id.clone()) else { return };
+        self.act(vec![Mutation::Collapse { section, collapsed }]);
+    }
+
     /// Whether `tab` is in the card below the 3D view (#7534).
     pub(crate) fn is_below_view(&self, tab: &Tab) -> bool {
         self.layout().and_then(|l| places::section_of(l, tab)).is_some_and(super::below_view::is_below)
@@ -218,6 +224,17 @@ impl Workspace {
     pub(crate) fn set_width(&mut self, tab: &Tab, width: f32) {
         let Some(column) = self.layout().and_then(|l| places::section_of(l, tab)).and_then(|s| s.column.clone()) else { return };
         self.act(vec![Mutation::SetColumnWidth { column, width }]);
+    }
+
+    /// The landing that the drag in progress shows (#9758): its outline.
+    /// `None` while no card is dragged.
+    pub(crate) fn drag_preview(&self) -> Option<Rect> {
+        self.engine.as_ref()?.frame()?.preview.as_ref().map(|p| egui_rect(p.bounds))
+    }
+
+    /// What the drag in progress would do on release, as the host names it.
+    pub(crate) fn drag_landing(&self) -> Option<String> {
+        self.engine.as_ref()?.frame()?.preview.as_ref().map(|p| format!("{:?} rejected: {:?}", p.destination, p.rejection))
     }
 
     /// Whether a card's actions menu stood open in the last frame.

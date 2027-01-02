@@ -37,6 +37,9 @@ loopback address (127.0.0.1) only, serves one client at a time, and
 disconnects a client that sends no complete line for 300 seconds by default.
 An active `--mcp-port` session also yields after 30 minutes (or after
 `--mcp-idle-timeout` when that is longer) if another client waits to connect.
+A queued client that sent a message before a clean close still counts as
+waiting, because TCP cannot distinguish a clean close from a write-side
+half-close that waits for an answer.
 Port `0` picks a free port.
 
 Set `camcraft-ui --mcp-port 7777 --mcp-idle-timeout 1800` for a longer
@@ -279,7 +282,7 @@ time. The current, authoritative tool list is whatever the client's
 | Document and history | `open_project`, `new_document`, `list_documents`, `activate_document`, `close_document`, `save_project`, `get_job`, `get_selection`, `set_units`, `set_planner`, `undo`, `redo` |
 | Help | `list_tips` |
 | Models, model groups and shared geometries | `import_model`, `duplicate_model`, `move_model`, `align_model_to_z_plane`, `repair_model`, `set_part_axes`, `lay_part_on_points`, `lay_part_on_face`, `align_part_cylinder`, `turn_part`, `delete_model`, `set_model_link`, `model_brep`, `list_threads`, `detect_threads`, `replace_threads`, `restore_threads`, `vouch_model_fidelity`, `create_model_group`, `rename_model_group`, `set_model_group_members`, `delete_model_group`, `move_model_to_group`, `remove_model_from_group`, `move_model_group`, `rotate_model_group`, `create_shared_geometry`, `rename_shared_geometry`, `delete_shared_geometry`, `list_shared_geometries` |
-| DXF and SVG profiles | `import_dxf`, `import_svg`, `move_dxf_profile`, `move_profile_chains`, `split_profile` |
+| DXF and SVG profiles | `import_dxf`, `import_svg`, `move_dxf_profile`, `move_profile_chains`, `split_profile`, `delete_profile` |
 | Engraving text | `insert_text` |
 | Quick ops (shapes by dimensions) | `add_sketch_recipe`, `edit_sketch_recipe`, `add_quick_op` |
 | Outline-font text (closed shapes) | `insert_outline_text` |
@@ -349,7 +352,7 @@ accepts SolidCraft `.sc` and `.solidcraft` files. An update also gives
 or post. `set_model_link` belongs to the core tool set that the AI Chat
 panel sends to a local model.
 
-`turn_part` turns a setup's parts as the turn rows of the Setups page do.
+`turn_part` turns a setup's parts as the turn rows of the setup page do.
 `deg` is three angles about X, Y and Z: the parts turn **to** those angles
 from as modelled, or, with `by: true`, **by** them from where they sit
 now. `pivot` keeps the part's point on the WCS origin (`wcs_origin`, the
@@ -624,7 +627,7 @@ Each call is a `tools/call`; the answers below are shortened.
 ## The AI Chat panel
 
 The window has a dock pane for talking to an AI model without leaving the
-app. Open it from **View > Panels > AI Chat**; it opens beside Properties.
+app. Open it from **View > AI Chat**; it opens beside Properties.
 It calls the same MCP tools as an outside agent, so every edit is an
 undoable command with the same checks.
 

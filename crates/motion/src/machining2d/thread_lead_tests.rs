@@ -126,6 +126,8 @@ fn a_hole_lead_is_on_the_helix_at_every_start_count() {
         let mut p = boss(form, MAX_THREAD_STARTS);
         p.external = false;
         p.holes[0].radius = 5.0;
+        // #9122: deeper than the quarter of the 24 mm lead that the lead-in climbs.
+        p.holes[0].floor_z = -12.0;
         let path = thread_mill(&p).expect("a hole thread of 8 starts");
         assert!(shortfall(&p, &path) <= SLACK, "{form:?}");
     }

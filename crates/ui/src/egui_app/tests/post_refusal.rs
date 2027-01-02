@@ -97,7 +97,7 @@ fn a_refused_post_groups_92_findings_below_the_cause_and_fix() {
 
     let (words, _) = toast(&harness).expect("a refused post shows its toast");
     assert!(
-        words.starts_with("Post refused: Contour1: the 15 mm flute is too short for a cut 32 mm below the stock top. Nothing was written to "),
+        words.starts_with("Post refused: Contour1: the shank of EM-0600-4FL goes into the part (flutes 15 mm, the cut is 32 mm deep). Nothing was written to "),
         "the toast names the cause and that nothing was written: {words}"
     );
     open_details(&mut harness);
@@ -118,12 +118,12 @@ fn a_refused_post_groups_92_findings_below_the_cause_and_fix() {
     let cause = labels
         .iter()
         .position(|label| {
-            label == "Contour1: the 15 mm flute is too short for a cut 32 mm below the stock top."
+            label == "Contour1: the shank of EM-0600-4FL goes into the part (flutes 15 mm, the cut is 32 mm deep)."
         })
         .expect("the reported flute reach explains the attributed collision");
     let fix = labels
         .iter()
-        .position(|label| label == "Use a tool with a longer flute.")
+        .position(|label| label == "Give the tool a neck, or use longer flutes.")
         .expect("one fix");
     let shank = labels
         .iter()
@@ -267,10 +267,12 @@ fn the_refusal_toast_has_no_close_and_never_times_out() {
     harness.run();
     let (_, at) = toast(&harness).expect("a refused post shows its toast");
     // No close on the refusal's toast: no button level with its words at
-    // its right end (the status toast's close is above it).
+    // its right end (the status toast's close is above it), up to the edge of
+    // the view: a button of the Properties card can be as high.
+    let edge = harness.state().dock.rect_of(&Tab::Viewport).expect("the view").right();
     let closes = harness
         .query_all_by_role(egui::accesskit::Role::Button)
-        .filter(|n| n.rect().center().x > at.x + 40.0 && (n.rect().center().y - at.y).abs() < 10.0)
+        .filter(|n| (at.x + 40.0..edge).contains(&n.rect().center().x) && (n.rect().center().y - at.y).abs() < 10.0)
         .count();
     assert_eq!(closes, 0, "the refusal's toast has no close");
     // Long past a status toast's lifetime it still shows.

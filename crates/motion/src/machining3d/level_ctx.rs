@@ -6,6 +6,7 @@
 
 use std::cell::Cell;
 
+use super::descent_ramp::open_column;
 use super::params::Pocket3DParams;
 use super::rest_standing::{StockNow, feed_axial, rest_top, standing};
 use super::shell::Field;
@@ -66,11 +67,12 @@ pub(super) struct LevelCtx<'a> {
 
 /// Traverse to `to` at the level's plane: a rapid at `tz` - or, after a
 /// keep-down link (the tool stands at depth), a hop over at the retract
-/// plane and back down, never a rapid across at depth.
-pub(super) fn traverse(b: &mut PathBuilder, lvl: &LevelCtx, to: Point2) {
+/// plane and back down, stopping at `plunge_height` over the floor there
+/// (or at the retract plane if lower). Returns `true` when it hopped.
+pub(super) fn traverse(b: &mut PathBuilder, lvl: &LevelCtx, to: Point2) -> bool {
     let at = b.at();
     if at.x == to.x && at.y == to.y {
-        return;
+        return false;
     }
     if lvl.kept {
         b.push(MoveKind::Rapid, Point3::new(at.x, at.y, lvl.hop_z), None);
@@ -78,7 +80,10 @@ pub(super) fn traverse(b: &mut PathBuilder, lvl: &LevelCtx, to: Point2) {
     }
     // #8610: over the stock that stands at `to` (the level above may not have cut there).
     let tz = standing(b, lvl, &[to], 0.0, lvl.tz);
-    b.push(MoveKind::Rapid, Point3::new(to.x, to.y, tz), None);
+    let h = lvl.p.links.approach.plunge_height;
+    let rapid_z = if lvl.kept && h > 0.0 && h.is_finite() { (tz + h).min(lvl.hop_z.max(tz)) } else { tz };
+    b.push(MoveKind::Rapid, Point3::new(to.x, to.y, rapid_z), None);
+    lvl.kept
 }
 
 impl LevelCtx<'_> {
@@ -103,6 +108,9 @@ impl LevelCtx<'_> {
     }
 }
 
+/// How a shell's cut that crosses an earlier one goes down again.
+const HOP_DIVE: &str = "entry: a cut of the shell crosses an earlier cut - the tool lifts over it and goes straight down again";
+
 fn hop_over_leg(b: &mut PathBuilder, lvl: &LevelCtx, q: Point2, zq: f64) {
     let at = b.at();
     b.push(MoveKind::Rapid, Point3::new(at.x, at.y, lvl.hop_z), None);
@@ -124,6 +132,10 @@ fn hop_over_leg(b: &mut PathBuilder, lvl: &LevelCtx, q: Point2, zq: f64) {
         rest_top(lvl, q, zq, top),
         "a crossing hop",
     );
+    // #10184: said once for a path, at the first such place.
+    if !b.notes().iter().any(|n| n.starts_with(HOP_DIVE)) && !open_column(b, lvl, b.moves().len(), q, zq) {
+        b.note(format!("{HOP_DIVE} at ({:.3}, {:.3}) onto Z {zq:.3}, where the stock is not proved clear", q.x, q.y));
+    }
     b.push(MoveKind::Plunge, Point3::new(q.x, q.y, zq), Some(lvl.p.plunge_feed));
     let left = lvl.settle.get();
     if left > 0.0 && !left.is_nan() && zq >= at.z - 1e-9 {
@@ -283,8 +295,9 @@ pub(super) fn substituted_dive(b: &mut PathBuilder, lvl: &LevelCtx, e: Point2, a
             b.note(format!(
                 "entry: {why} - the floor has no dive room either; dived at the pass start"
             ));
-            traverse(b, lvl, e);
-            b.push(MoveKind::Rapid, Point3::new(e.x, e.y, lvl.tz), None);
+            if !traverse(b, lvl, e) {
+                b.push(MoveKind::Rapid, Point3::new(e.x, e.y, lvl.tz), None);
+            }
             plunge_from_top(b, lvl, e, pf);
             None
         }

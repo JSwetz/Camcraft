@@ -84,8 +84,8 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
   that has the two. An agent never sets `P?` on a new issue.
 - **Two lanes, two issues each.** Each host has its own two lanes. At most
   four issues are in work on one host: two in the bug lane and two in the
-  enhancement lane. The host label is that of the limit on local builds
-  ("Agent roles"). An issue uses a slot of the host of its claimant. This
+  enhancement lane. The host label is that of the setup record
+  (**Startup**). An issue uses a slot of the host of its claimant. This
   rule does not change the limit on local builds. An issue with
   `enhancement` and without `bug` is in the enhancement lane. All other
   issues are in the bug lane. An issue holds its slot from the claim until
@@ -325,6 +325,30 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
   `source:agent` label with its `P*`, `effort:*` and `area:*` labels. This
   includes a bug that the maintainer reported in chat. An issue that a human
   opens on GitHub never gets the label.
+- **Each issue names its tests.** An issue that an agent opens has a
+  section `## Tests` in its body. The section lists the tests that show
+  that the issue is done. The maintainer ordered this on 2026-12-28.
+  - Each entry gives the input or the steps, the result that is expected,
+    and the crate and the file where the test goes. If a test exists, the
+    entry gives its name. For a bug, one test fails on `main` before the
+    fix.
+  - Name only the tests that this issue needs, in the lowest crate that can
+    hold them. The section does not repeat the gate.
+  - An issue without a change of behaviour (documents, labels, a question)
+    writes `None: <reason>` in the section, and names the check that shows
+    that it is done.
+  - A `P1` or `P2` is filed at once. If its tests are not known yet, the
+    section says `To follow`, and the author or the triager adds them
+    before a worker starts code.
+  - An issue of a person outside the fleet is never refused for this. The
+    triager adds the tests in a comment that starts with `## Tests`.
+  - A `needs-research` umbrella issue needs no section. Each of its
+    sub-issues has one.
+  - No code starts on an issue without the section. For an older issue, the
+    worker writes the tests in a comment first and then starts.
+  - The PR adds each listed test, or says in its body why a test changed.
+    The reviewer compares the list with the diff. A listed test that is
+    missing without a reason is a requested change.
 - **Every issue is weighted by effort.** Each issue has exactly one effort
   label. `P*` decides which issue is next. `effort:*` decides which agent
   works it.
@@ -344,7 +368,7 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
     `P1` is `effort:high` or more.
   - **Who works it.** The coordinator ("Agent roles") picks the issue and
     dispatches it to `.claude/agents/issue-worker.md`, with the effort label
-    and the agent id of the worker in the prompt. The worker runs the `work-issue` skill. It merges only as the merging agent of a PR of another agent (**One merger for each base branch**), never its own PR.
+    the line `Tests: <class> - <reason>` (testing.md **Test class**) and the agent id of the worker in the prompt. The worker runs the `work-issue` skill. It merges only as the merging agent of a PR of another agent (**One merger for each base branch**), never its own PR.
     The dispatcher passes the "Cost hint" of the table as the `model` of
     the Agent call. The hint is set only in that column. If the model is
     not available (a 404), or the session runs no Claude model, run the
@@ -379,7 +403,7 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
     (G-code words, CAM terms), and the fixed strings that agents parse
     (`claimed:`, `/claim`, `<!-- pr-reviewer: ... -->`, `<!-- review-cost:
     ... -->`, `<!-- heavy-wave: ... -->`, `<!-- review-audit: ... -->`, `Fixes #N`, `Refs #N`, `Process
-    change: yes`, `Loosened rules:`, `Agent:`, `Slot:`, `Level:`,
+    change: yes`, `Loosened rules:`, `Agent:`, `Slot:`, `Level:`, `Tests:`,
     `Maintainer:`, `ASK:`, `Sessions:`, `Swarm setup:`, `Council:`,
     `Council issue:`, `Council wait:`, `Council checked:`, `Council stop:`,
     `Council go:`, `Council members:`, `Council digest:`, `Lead:`, the verb words of **Orders over

@@ -65,6 +65,23 @@ impl OpParams {
         feed_start.validate().err().map(str::to_owned)
     }
 
+    fn air_only_refusal(&self) -> Option<&'static str> {
+        let a = &self.links()?.approach;
+        if !a.air_only {
+            return None;
+        }
+        if !matches!(self, Self::Pocket { .. } | Self::Adaptive2D { .. } | Self::Pocket3D { .. }) {
+            return Some("Air only requires 2D Pocket, 2D Adaptive or 3D Pocket. Turn it off for this operation.");
+        }
+        if a.compensation.in_control() {
+            return Some("Air only needs the checked cutter path. Set compensation to In computer.");
+        }
+        // A suggested pilot can guide the planner. It never replaces
+        // the independent check of every descent against remaining stock.
+        (a.predrilled_only || a.typed_hole.is_some())
+            .then_some("Turn off Pre-drilled only and clear any typed hole before you select Air only.")
+    }
+
     /// Named link and approach refusals used by the command and load doors.
     #[must_use]
     pub(super) fn link_param_refusal(&self) -> Option<String> {
@@ -72,6 +89,7 @@ impl OpParams {
         links.approach.approach_distance_refusal()
             .map(str::to_owned)
             .or_else(|| self.feed_start_refusal())
+            .or_else(|| self.air_only_refusal().map(str::to_owned))
             .or_else(|| match links.level {
                 Link::Auto => links.validate().err().map(str::to_owned),
                 _ => None,
@@ -97,6 +115,7 @@ impl OpParams {
     pub(super) fn links_sane(&self) -> bool {
         self.links().is_none_or(|l| l.validate().is_ok() && (l.level != Link::Auto || matches!(self, Self::Contour { .. })))
             && self.feed_start_refusal().is_none()
+            && self.air_only_refusal().is_none()
     }
 
     /// Only 2D Contour and Pocket apply a stated feed start; only 2D Pocket

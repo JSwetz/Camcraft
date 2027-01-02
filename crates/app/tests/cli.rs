@@ -26,6 +26,9 @@ mod symlink_install;
 // #6462: Rotary Guided through the process lane.
 #[path = "cli/rotary_guided.rs"]
 mod rotary_guided;
+// #7469: the issue's own job refused at the process lane, by name.
+#[path = "cli/non_cc_plunge_7469.rs"]
+mod non_cc_plunge_7469;
 
 fn tmp(tag: &str, ext: &str) -> PathBuf {
     let mut p = std::env::temp_dir();

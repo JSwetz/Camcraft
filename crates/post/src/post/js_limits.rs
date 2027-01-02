@@ -62,16 +62,24 @@ pub(crate) const BUILTIN_GUARDS_JS: &str = r#"
 mod callbacks;
 pub(crate) use callbacks::CALLBACK_GUARDS_JS;
 
+#[path = "js_callbacks_call.rs"]
+mod calls;
+pub(crate) use calls::CALL_GUARDS_JS;
+
+#[path = "js_callbacks_more.rs"]
+mod more;
+pub(crate) use more::MORE_GUARDS_JS;
+
 /// Evaluate the user's top-level code in slices and stop it when it has used
 /// `limit` VM steps. `spent` gets the steps used, also after a refusal. The
 /// context of a stopped script is not usable: the caller drops it.
 ///
 /// Boa counts the steps of the script, of the functions that it calls, and
-/// of the pure-JS `Array` callback wrappers in [`CALLBACK_GUARDS_JS`] (#8430).
-/// It does not count a function that a different native built-in starts
-/// (`Function.prototype.call`, `Map.prototype.forEach`, a `toString`): there
-/// only the loop limit of each call applies. The list of these is in
-/// `docs/decisions/8430-post-js-callback-budget.md`.
+/// of the pure-JS wrappers in [`CALLBACK_GUARDS_JS`], [`CALL_GUARDS_JS`] and
+/// [`MORE_GUARDS_JS`] (#8430). It does not count a function that native code
+/// starts by itself (a `toString`, a getter, a Proxy trap, an iterator):
+/// there only the loop limit of each call applies. The list of these is in
+/// `docs/decisions/8430-post-js-callback-paths.md`.
 pub(crate) fn eval_top_level(ctx: &mut Context, cps: &str, limit: u64, spent: &mut u64) -> Result<(), PostError> {
     let failed = |e: boa_engine::JsError| PostError::Script(format!("{e}"));
     let source = Source::from_bytes(cps.as_bytes()).with_path(Path::new("user.cps"));

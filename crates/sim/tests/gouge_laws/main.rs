@@ -29,6 +29,7 @@ mod posed_flat_gouge;
 mod posed_rim_dip;
 mod solid_rotary_unjudged;
 mod undercut_dovetail;
+mod same_metal;
 mod undercut_laws;
 mod verify_avoid;
 mod verify_avoid_undercut;

@@ -33,5 +33,5 @@ pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
     if out.iter().any(|r| r.operation() == Some(n.as_str()) && r.cause.contains(core)) {
         return;
     }
-    out.push(IssueRow { level: Level::Failed, cause: format!("{n}: Apply will be refused: {why}"), fix: Fix::Open(n.clone()), op: Some(n.clone()) });
+    out.push(IssueRow { level: Level::Failed, cause: format!("{n}: Apply will be refused: {why}"), fix: Fix::Open(n.clone()), op: Some(n.clone()), say: Default::default() });
 }

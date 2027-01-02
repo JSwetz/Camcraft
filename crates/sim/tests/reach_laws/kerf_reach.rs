@@ -31,7 +31,7 @@ use camcraft_sim::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::{Point3, Triangle, cube};
 use camcraft_sim::stock_sim::{Columns, Dexel};
-use camcraft_sim::verify::{Mode, ToolGeom, VerifyContext, Warning, acquit_kerf_by_stock_top, verify, verify_bodies_with_prior};
+use camcraft_sim::verify::{Cutter, Mode, ToolGeom, VerifyContext, Warning, acquit_kerf_by_stock_top, verify, verify_bodies_with_prior};
 
 /// The block's top.
 pub(super) const TOP: f64 = 40.0;
@@ -95,6 +95,11 @@ fn path(moves: Vec<Move>) -> Toolpath {
 /// whole block.
 /// `prior`: the program ahead's grid, its top and its bounds (x0, y0, x1, y1).
 pub(super) fn judge_with(moves: &[Move], tool: &ToolGeom, mode: Mode, part: bool, prior: Option<(f64, [f64; 4])>) -> Vec<Warning> {
+    judge_cutter(moves, tool, None, mode, part, prior)
+}
+
+/// [`judge_with`] with the real tip of the tool.
+pub(super) fn judge_cutter(moves: &[Move], tool: &ToolGeom, cutter: Option<Cutter>, mode: Mode, part: bool, prior: Option<(f64, [f64; 4])>) -> Vec<Warning> {
     let block = || sq(-40.0, -30.0, 40.0, 30.0);
     let region = if part { reg(vec![block(), sq(-20.0, -15.0, 20.0, 15.0)]) } else { reg(vec![block()]) };
     let stock = reg(vec![block()]);
@@ -102,6 +107,7 @@ pub(super) fn judge_with(moves: &[Move], tool: &ToolGeom, mode: Mode, part: bool
         region: &region,
         stock: Some(&stock),
         tool,
+        cutter,
         mode,
         stock_top_z: TOP,
         clearance_z: 50.0,

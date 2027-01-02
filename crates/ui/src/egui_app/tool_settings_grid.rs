@@ -1,10 +1,7 @@
-//! The tool settings' property grid (#2014): every field of the selected
-//! tool as a label-left row of `layout::form`, in four collapsible
-//! groups - Geometry, Holder, Cutting data and Catalog. Draft fields
-//! only: Apply / Add carry them through `ChangeTool` / `AddTool`, as
-//! before. #3930: Properties draws the grid for a new tool only; a saved
-//! tool's groups are drawn by the tool library window (the Tool tab, its
-//! Body section, the Recipes tab and the Details tab).
+//! The rows of a tool's settings (#2014): every field of a tool as a
+//! label-left row of `layout::form`. Draft fields only: Apply and Add tool
+//! carry them through `ChangeTool` and `AddTool`. The one tool editor of the
+//! tool library window draws them in its fold sections (flow v2 slice 36).
 //!
 //! Provenance: our own layout over the tool draft, on the form law in
 //! `layout/form.rs` (the generic pattern of desktop property inspectors).
@@ -14,10 +11,9 @@ use camcraft_app::tools;
 use egui::Ui;
 
 use crate::state::State;
-use crate::state::guided_tool::KindChoices;
 
 use super::fields::{check_row, combo_with_missing, int_range_row, num_feed, num_plain_row, num_row};
-use super::layout::{CTRL_W, group_open, hint, prop_row, prop_row_hint, text_row};
+use super::layout::{CTRL_W, hint, prop_row, prop_row_hint, text_row};
 
 /// Tool kind labels, same order as `ToolKind` (mirrors `ToolUi::from_tool`).
 const TOOL_KINDS: [(tools::ToolKind, &str); 28] = [
@@ -58,77 +54,38 @@ const TOOL_KINDS: [(tools::ToolKind, &str); 28] = [
     (tools::ToolKind::SpotDrill, "Spot drill"), (tools::ToolKind::CenterDrill, "Center drill"),
 ];
 
-/// The settings grid: the groups, in the order the tool reads.
-pub(super) fn grid(ui: &mut Ui, state: &mut State) {
-    if !state.tool_ui.exists {
-        // Typing the name is not an event; it rides the Add command.
-        text_row(ui, "Name", &mut state.tool_ui.name, "tool_name", CTRL_W * 1.3);
-    }
-    group_open(ui, "Geometry", None, true, |ui| geometry(ui, state));
-    group_open(ui, "Holder", None, true, |ui| holder(ui, state));
-    group_open(ui, "Cutting data", None, true, |ui| {
-        cutting(ui, state);
-        centre_cutting_row(ui, state);
-    });
-    group_open(ui, "Catalog", None, true, |ui| catalog(ui, state));
-}
-
 /// #3930: the name of the tool kind at `index` (the draft's `kind`), for
 /// the Properties summary.
 pub(super) fn kind_name(index: usize) -> &'static str {
     TOOL_KINDS.get(index).map_or("Tool", |k| k.1)
 }
 
-/// Type, the cutting shape and the tool body's lengths. #3893: the tool
-/// library window's Tool tab draws these same rows (#4336: in its own
-/// order, from the pieces below).
-pub(super) fn geometry(ui: &mut Ui, state: &mut State) {
-    type_row(ui, state);
-    diameter_row(ui, state);
-    kind_specific(ui, state);
-    corner_row(ui, state);
-    flute_row(ui, state);
-    shank_rows(ui, state);
-}
-
-/// The Type combo; a new kind seeds its own rows.
+/// The Type combo: the kinds that a machine of the document can use, and the
+/// tool's own; a new kind seeds its own rows. A new tool whose machine went
+/// away keeps its kind, by name, until the user chooses another one.
 pub(super) fn type_row(ui: &mut Ui, state: &mut State) {
-    let current = state.tool_ui.exists.then_some(state.tool_ui.kind);
-    let choices = type_choices(current, |kind| crate::machine_modes::tool_kind_offered(&state.world, kind));
-    type_row_with(ui, state, &choices, None);
-}
-
-pub(super) fn type_choices(current: Option<usize>, offered: impl Fn(tools::ToolKind) -> bool) -> KindChoices {
-    let (indices, labels) = TOOL_KINDS
+    let before = state.tool_ui.kind;
+    let current = state.tool_ui.exists.then_some(before);
+    let (indices, labels): (Vec<usize>, Vec<&str>) = TOOL_KINDS
         .iter()
         .enumerate()
-        .filter(|&(i, (kind, _))| offered(*kind) || current == Some(i))
+        .filter(|&(i, (kind, _))| crate::machine_modes::tool_kind_offered(&state.world, *kind) || current == Some(i))
         .map(|(i, &(_, label))| (i, label))
         .unzip();
-    KindChoices { indices, labels }
-}
-
-/// The guide supplies the current label so a lost option cannot change the draft.
-pub(super) fn type_row_with(
-    ui: &mut Ui,
-    state: &mut State,
-    choices: &KindChoices,
-    missing_label: Option<&str>,
-) -> bool {
-    let before = state.tool_ui.kind;
-    let fallback = missing_label.map_or(0, |_| choices.indices.len());
-    let mut sel = choices.indices.iter().position(|&i| i == before).unwrap_or(fallback);
-    prop_row(ui, "Type", |ui| {
-        combo_with_missing(ui, "tool_kind", &mut sel, &choices.labels, missing_label)
-    });
-    let Some(&chosen) = choices.indices.get(sel) else { return false };
+    let at = indices.iter().position(|&i| i == before);
+    let missing = at.is_none().then(|| kind_name(before));
+    let mut sel = at.unwrap_or(indices.len());
+    prop_row(ui, "Type", |ui| combo_with_missing(ui, "tool_kind", &mut sel, &labels, missing));
+    let Some(&chosen) = indices.get(sel) else { return };
     if chosen != before {
         let rpm0 = state.tool_ui.rpm;
         state.tool_ui.kind = chosen;
         super::tool_settings::seed_kind(state, before);
+        if state.tool_ui.tool_kind() == tools::ToolKind::Wire {
+            state.tool_ui.shank_d = state.tool_ui.diameter;
+        }
         super::tool_library_dialog::recipes_held::kind_switched(ui, &state.tool_ui, rpm0);
     }
-    true
 }
 
 /// The diameter row, named by what the kind calls its diameter.
@@ -217,11 +174,15 @@ pub(super) fn flute_row(ui: &mut Ui, state: &mut State) {
     }
 }
 
+/// The row of the stored shank length (#8277).
+pub(super) const SHANK_OUT: &str = "Shank outside the holder";
+
 /// The shank's diameter and length.
 pub(super) fn shank_rows(ui: &mut Ui, state: &mut State) {
     let u = state.units();
     prop_row(ui, "Shank diameter", |ui| num_row(ui, u, &mut state.tool_ui.shank_d));
-    prop_row(ui, "Shank length", |ui| num_row(ui, u, &mut state.tool_ui.shank_len));
+    // #8277: the stored length is the visible part only.
+    prop_row_hint(ui, SHANK_OUT, "from the top of the flutes to the holder; not the part in the collet", |ui| num_row(ui, u, &mut state.tool_ui.shank_len));
 }
 
 /// The rows each tool kind reads, shown only where they feed a generator
@@ -242,7 +203,8 @@ pub(super) fn kind_rows(ui: &mut Ui, state: &mut State) {
             | tools::ToolKind::Wire
     ) {
         let mut left = state.tool_ui.cutter_hand == camcraft_app::tools::CutterHand::Left;
-        check_row(ui, "Left-hand cutter (spindle reverse, M4)", &mut left);
+        check_row(ui, "Left-hand cutter (M4)", &mut left);
+        hint(ui, "the spindle turns in reverse for this cutter");
         state.tool_ui.cutter_hand = if left {
             camcraft_app::tools::CutterHand::Left
         } else {
@@ -339,30 +301,13 @@ pub(super) fn holder(ui: &mut Ui, state: &mut State) {
             ui.label(from);
         });
     } else {
-        holder_cylinder(ui, u, &mut state.tool_ui);
+        prop_row_hint(ui, "Holder diameter", "holder cylinder diameter used when no library holder or custom profile is set", |ui| {
+            num_row(ui, u, &mut state.tool_ui.holder_d)
+        });
+        prop_row_hint(ui, "Holder length", "holder cylinder length used when no library holder or custom profile is set", |ui| {
+            num_row(ui, u, &mut state.tool_ui.holder_len)
+        });
     }
-}
-
-pub(super) fn holder_cylinder(ui: &mut Ui, u: camcraft_app::units::Unit, draft: &mut crate::state::ToolUi) {
-    prop_row_hint(ui, "Holder diameter", "holder cylinder diameter used when no library holder or custom profile is set", |ui| {
-        num_row(ui, u, &mut draft.holder_d)
-    });
-    prop_row_hint(ui, "Holder length", "holder cylinder length used when no library holder or custom profile is set", |ui| {
-        num_row(ui, u, &mut draft.holder_len)
-    });
-}
-
-/// Speeds, feeds and the per-material table.
-pub(super) fn cutting(ui: &mut Ui, state: &mut State) {
-    let u = state.units();
-    let kind = state.tool_ui.tool_kind();
-    let torch = matches!(kind, tools::ToolKind::Torch | tools::ToolKind::Waterjet);
-    let wire = kind == tools::ToolKind::Wire;
-    speeds(ui, state);
-    if !wire {
-        super::tool_cutting_rows::cutting_rows(ui, &mut state.tool_ui, u, torch);
-    }
-    super::tool_turning_row::turning_rows(ui, state);
 }
 
 /// The tool's own spindle rpm and feed (the rows' fallback).
@@ -389,13 +334,8 @@ pub(super) fn cutting_base(ui: &mut Ui, state: &mut State) {
 
 /// M11.3: the centre-cutting flag (#4336: also in the Tool tab's CUTTER group).
 pub(super) fn centre_cutting_row(ui: &mut Ui, state: &mut State) {
-    check_row(ui, "Centre cutting (may plunge into solid)", &mut state.tool_ui.center_cutting);
-}
-
-/// The catalog facts, the workpiece material and the tool-table number.
-pub(super) fn catalog(ui: &mut Ui, state: &mut State) {
-    catalog_facts(ui, state, true);
-    number_row(ui, state);
+    check_row(ui, "Centre cutting", &mut state.tool_ui.center_cutting);
+    hint(ui, "the tool may plunge into solid material");
 }
 
 /// The workpiece material and the catalog facts. #4336: the window's

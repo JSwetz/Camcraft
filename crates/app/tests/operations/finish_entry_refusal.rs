@@ -62,9 +62,10 @@ fn refused_requested_finish_ramp_cannot_become_a_cached_toolpath() {
         *plunge_feed = 600.0;
         *ramp = true;
         *entry_ramp = true;
-        // So flat that the shortest ring run exceeds the lap cap from the cut
-        // above it too: at 15 degrees this ridge generates (#8583).
-        *ramp_angle = 0.1;
+        // #8680 (#8583) moved ring ramps to cut_above so 15 deg generates and
+        // 0.1 deg only hits trimmed open runs, which #8641 skips. Use 0.004 deg
+        // so a closed ring on ridge_mesh() still hits the lap-cap refusal.
+        *ramp_angle = 0.004;
         *gap_link = camcraft_app::finishing3d::GapLink::Straight;
     }
     history.execute(

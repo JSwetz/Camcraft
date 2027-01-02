@@ -30,8 +30,9 @@ fn cut(corner: f64, copied: bool) -> (World, History) {
     run(&world, &mut h, CreateSetup::new(&world, None, None), "setup");
     let src = SrcRef::Selection(vec![GeoSel { entity: "plate".into(), feature: FeatureSel::SketchChain(plate_ids(&world).outer) }]);
     let mut params = stock_contour_params();
-    if let OpParams::Contour { picks, .. } = &mut params {
+    if let OpParams::Contour { picks, side, .. } = &mut params {
         picks.start = vec![PathPick::xy(START)];
+        *side = Side::Outside; // #9675: the drawing has an open line, so Auto asks.
     }
     run(&world, &mut h, CreateOperation::new(&world, "Cut", TOOL, src, params), "create");
     (world, h)

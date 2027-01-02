@@ -27,6 +27,10 @@ use super::tab_clear::fit_loops;
 
 /// Rounds of growth before a ring is named as not keeping off.
 const ROUNDS: usize = 64;
+/// How far (mm) a point may stand off a cut of another band and still be on
+/// it: two slices of one wall tessellate apart by the arc sag. It is the
+/// strip that `contour_whole_reach` reads as no new material.
+pub(super) const ON_CUT: f64 = 0.05;
 
 fn is_tabbed(p: &ContourParams, z: f64) -> bool {
     p.tab_count > 0 && z < p.bottom_z + p.tab_height
@@ -58,8 +62,9 @@ fn tab_levels(band: &PreparedBand, lad: &Ladder, p: &ContourParams) -> Vec<Vec<u
 }
 
 /// The tab windows of every ring of a band (`tab_clear::fit_loops`), each
-/// ring's cuts kept off the tab cores of the bands below (`band.below`),
-/// and the tabbed levels of each ring.
+/// ring's cuts kept off the tab cores of the bands below (`band.below`)
+/// and out of the tabs of the bands above (`tab_above`, #8995), and the
+/// tabbed levels of each ring.
 pub(super) fn band_fits(
     band: &PreparedBand,
     lad: &Ladder,
@@ -69,34 +74,89 @@ pub(super) fn band_fits(
 ) -> (Vec<Vec<u64>>, HashMap<usize, TabFit>) {
     let levels = tab_levels(band, lad, p);
     let mut fits = fit_loops(&band.loops, &levels, pick, p, legal);
-    if !band.below.is_empty() && !fits.is_empty() {
+    if !(band.below.is_empty() && band.above.is_empty() || fits.is_empty()) {
         let rings = seated(&band.loops, pick, p, legal);
         for (&li, fit) in fits.iter_mut() {
             let (Some(ring), Some(lv)) = (rings.get(li), levels.get(li)) else { continue };
             if !lv.is_empty() {
-                keep_off(ring, fit, &band.below, pick.is_some_and(|(pi, _)| pi == li), p, legal);
+                let picked = pick.is_some_and(|(pi, _)| pi == li);
+                // #8995: a ring that goes on below takes the windows it has there.
+                let (on, off): (Vec<&TabsBelow>, Vec<&TabsBelow>) = band.below.iter().partition(|t| t.goes_on(ring, p));
+                on.iter().for_each(|t| t.line_up(ring, fit, p));
+                let cores: Vec<Vec<Point2>> = off.iter().flat_map(|t| t.cores.iter().cloned()).collect();
+                if !cores.is_empty() {
+                    keep_off(ring, fit, &cores, picked, p, legal);
+                }
+                super::tab_above::fit_under(band, lad.ring(li), ring, fit, picked, p, |z| is_tabbed(p, z));
+                #[cfg(test)]
+                reach_tests::probe(ring, fit, &off, p, legal);
             }
         }
     }
     (levels, fits)
 }
 
-/// Gives each planned band the tab cores of the bands below it. The rooms
-/// must be set: the fit reads them, as the emit does.
+/// Gives each planned band the tab cores of the bands below it, then the
+/// tabs that the bands above it left. The rooms must be set: the fit reads
+/// them, as the emit does.
 pub(super) fn line_up(planned: &mut [Planned], p: &ContourParams) {
     if p.tab_count == 0 || planned.len() < 2 {
         return;
     }
-    let cores: Vec<Vec<Vec<Point2>>> = planned.iter().map(|pl| band_cores(pl, p)).collect();
+    let tabs: Vec<Vec<TabsBelow>> = planned.iter().map(|pl| band_tabs(pl, p)).collect();
     for (i, pl) in planned.iter_mut().enumerate() {
-        pl.band.below = cores.iter().skip(i + 1).flatten().cloned().collect();
+        pl.band.below = tabs.iter().skip(i + 1).flatten().cloned().collect();
+    }
+    super::tab_above::stand_over(planned, p); // #8995
+}
+
+/// The tabs of one ring of a band below, as first fitted, on its
+/// tool-centre line: the cuts, the windows between them, and the core of
+/// each tab (its window less a tool radius at each end: the cut's own disc
+/// reaches that far).
+#[derive(Clone)]
+pub(super) struct TabsBelow {
+    line: Vec<Point2>,
+    cuts: Vec<Vec<Point2>>,
+    stands: Vec<Vec<Point2>>,
+    cores: Vec<Vec<Point2>>,
+}
+
+impl TabsBelow {
+    /// True when `ring` runs on this ring's line all the way round: one wall
+    /// that two bands cut. Read at its vertices and at each half tool radius.
+    fn goes_on(&self, ring: &Ring, p: &ContourParams) -> bool {
+        let n = ((ring.len / (p.tool_diameter * 0.25)).ceil() as usize).clamp(8, 20_000);
+        let line = Lines::new(std::iter::once(&self.line), ON_CUT);
+        let on = |q: Point2| line.any(q, |g| g <= ON_CUT);
+        ring.pts.iter().all(|&q| on(q)) && (0..n).all(|k| on(ring.at(k as f64 * ring.len / n as f64)))
+    }
+
+    /// Takes the windows of this ring out of the keeps of `ring`, which runs
+    /// on the same line. The two bands then leave one tab of one width. A
+    /// ring with no cut left stands whole under the tab top, by name.
+    fn line_up(&self, ring: &Ring, fit: &mut TabFit, p: &ContourParams) {
+        if fit.keeps.is_empty() {
+            return;
+        }
+        let (stands, cuts) = (Lines::new(&self.stands, ON_CUT), Lines::new(&self.cuts, ON_CUT));
+        let on = |g: f64| g <= ON_CUT;
+        let forced = arcs_where(ring, ON_CUT, |q| stands.any(q, on) && !cuts.any(q, on));
+        if forced.is_empty() {
+            return;
+        }
+        let ws: Vec<(f64, f64)> = windows(ring, &fit.keeps).into_iter().chain(forced).collect();
+        let keeps = ring.keeps_from_windows(&ws);
+        if keeps.is_empty() {
+            *fit = held(p, "the tabs of this loop and of the band below on the same wall leave no cut between them".into());
+        } else {
+            fit.keeps = keeps;
+        }
     }
 }
 
-/// The tab cores of a band's rings, as first fitted: each window between
-/// two keeps less a tool radius at each end (the cut's own disc reaches
-/// that far), on the tool-centre ring.
-fn band_cores(pl: &Planned, p: &ContourParams) -> Vec<Vec<Point2>> {
+/// The tabs of each ring of a band that is cut under the tab top.
+fn band_tabs(pl: &Planned, p: &ContourParams) -> Vec<TabsBelow> {
     let legal = legal_of(&pl.band, p);
     let levels = tab_levels(&pl.band, &pl.lad, p);
     let fits = fit_loops(&pl.band.loops, &levels, pl.pick, p, &legal);
@@ -108,18 +168,26 @@ fn band_cores(pl: &Planned, p: &ContourParams) -> Vec<Vec<Point2>> {
     let mut out = Vec::new();
     for (li, ring) in rings.iter().enumerate() {
         let Some(fit) = fits.get(&li).filter(|_| levels.get(li).is_some_and(|v| !v.is_empty())) else { continue };
-        for (from, to) in windows(ring, &fit.keeps) {
-            if to - from > 2.0 * r {
-                out.push(ring.arc_between(from + r, to - r));
-            }
+        if fit.keeps.is_empty() {
+            // #9257: a ring held whole stands whole under the tab top, as BandAbove::of does.
+            // Its whole line is also a core, so a ring of the band above that lies near
+            // this one lines its keeps up away from the wall (#9944 review).
+            let line = ring.arc_between(0.0, ring.len);
+            out.push(TabsBelow { line: line.clone(), cuts: Vec::new(), stands: vec![line.clone()], cores: vec![line] });
+            continue;
         }
+        let ws = windows(ring, &fit.keeps);
+        let arcs = |ks: &[(f64, f64)], cut: f64| -> Vec<Vec<Point2>> {
+            ks.iter().filter(|&&(a, b)| b - a > 2.0 * cut).map(|&(a, b)| ring.arc_between(a + cut, b - cut)).collect()
+        };
+        out.push(TabsBelow { line: ring.arc_between(0.0, ring.len), cuts: arcs(&fit.keeps, 0.0), stands: arcs(&ws, 0.0), cores: arcs(&ws, r) });
     }
     out
 }
 
 /// The windows between `keeps` on `ring` (arc position from, to; `to`
 /// may pass the ring's length).
-fn windows(ring: &Ring, keeps: &[(f64, f64)]) -> Vec<(f64, f64)> {
+pub(super) fn windows(ring: &Ring, keeps: &[(f64, f64)]) -> Vec<(f64, f64)> {
     let l = ring.len;
     let mut ks: Vec<(f64, f64)> = keeps.to_vec();
     ks.sort_by(|x, y| x.0.rem_euclid(l).total_cmp(&y.0.rem_euclid(l)));
@@ -136,40 +204,61 @@ fn windows(ring: &Ring, keeps: &[(f64, f64)]) -> Vec<(f64, f64)> {
 /// The arc intervals of `ring` whose points come nearer than `reach` to a
 /// core, each widened by one sample step.
 fn near_cores(ring: &Ring, cores: &[Vec<Point2>], reach: f64) -> Vec<(f64, f64)> {
+    let cores = Lines::new(cores, reach);
+    // A NaN distance is not clear: it reads as near.
+    arcs_where(ring, 0.0, |q| cores.any(q, |g| g.is_nan() || g < reach))
+}
+
+/// The segments of one piece of [`Lines`].
+const PIECE: usize = 16;
+
+/// Lines in pieces of [`PIECE`] segments, each with its box grown by a
+/// reach: a point outside a box is not within the reach of its piece (a long
+/// ring stays cheap).
+pub(super) struct Lines<'a>(Vec<(&'a [Point2], [f64; 4])>);
+
+impl<'a> Lines<'a> {
+    pub(super) fn new(lines: impl IntoIterator<Item = &'a Vec<Point2>>, reach: f64) -> Self {
+        // Two pieces share the vertex between them: no segment is lost.
+        let pieces = |l: &'a Vec<Point2>| {
+            (0..l.len().saturating_sub(1).max(1)).step_by(PIECE).filter_map(move |i| l.get(i..(i + PIECE + 1).min(l.len())))
+        };
+        let grown = |l: &'a [Point2]| {
+            let b = l.iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, q| {
+                [b[0].min(q.x - reach), b[1].min(q.y - reach), b[2].max(q.x + reach), b[3].max(q.y + reach)]
+            });
+            (l, b)
+        };
+        Self(lines.into_iter().flat_map(pieces).map(grown).collect())
+    }
+
+    /// True when the distance from `q` to a piece whose box holds it is `ok`.
+    pub(super) fn any(&self, q: Point2, ok: impl Fn(f64) -> bool) -> bool {
+        self.0.iter().any(|(l, b)| !(q.x < b[0] || q.x > b[2] || q.y < b[1] || q.y > b[3]) && ok(poly_dist(&[q], l)))
+    }
+}
+
+/// The arc intervals of `ring` whose points `hit`, sampled at most 0.05 mm
+/// apart, each widened by one sample step and by `more` at both ends.
+pub(super) fn arcs_where(ring: &Ring, more: f64, hit: impl Fn(Point2) -> bool) -> Vec<(f64, f64)> {
     let l = ring.len;
     let steps = ((l / 0.05).ceil() as usize).clamp(64, 200_000);
     let h = l / steps as f64;
-    // Each core's box grown by `reach`: a ring point outside it is not near (a long ring stays cheap).
-    let boxes: Vec<(f64, f64, f64, f64)> = cores
-        .iter()
-        .map(|c| c.iter().fold((f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY), |b, q| {
-            (b.0.min(q.x - reach), b.1.min(q.y - reach), b.2.max(q.x + reach), b.3.max(q.y + reach))
-        }))
-        .collect();
-    let hit = |s: f64| {
-        let q = ring.at(s);
-        // A NaN distance is not clear: it reads as near.
-        let near = |c: &[Point2]| {
-            let g = poly_dist(&[q], c);
-            g.is_nan() || g < reach
-        };
-        cores.iter().zip(&boxes).any(|(c, b)| q.x >= b.0 && q.x <= b.2 && q.y >= b.1 && q.y <= b.3 && near(c))
-    };
     let mut out: Vec<(f64, f64)> = Vec::new();
     let mut open: Option<f64> = None;
     for k in 0..=steps {
         let s = k as f64 * h;
-        match (hit(s), open) {
-            (true, None) => open = Some(s - h),
+        match (hit(ring.at(s)), open) {
+            (true, None) => open = Some(s - h - more),
             (false, Some(a)) => {
-                out.push((a, s));
+                out.push((a, s + more));
                 open = None;
             }
             _ => {}
         }
     }
     if let Some(a) = open {
-        out.push((a, l + h));
+        out.push((a, l + h + more));
     }
     out
 }
@@ -244,3 +333,7 @@ fn nearest(ring: &Ring, keeps: &[(f64, f64)], cores: &[Vec<Point2>], p: &Contour
 #[cfg(test)]
 #[path = "tab_band_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tab_band_reach_tests.rs"]
+mod reach_tests;

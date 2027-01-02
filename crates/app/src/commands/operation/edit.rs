@@ -6,8 +6,7 @@
 use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
-use crate::model;
-use crate::operation::{self, OpParams, SrcRef};
+use crate::{model, open_feeds, operation::{self, OpParams, SrcRef}};
 use crate::schema::Operation;
 
 pub(super) use super::spindle_gate::validate_spindle_rpm;
@@ -20,10 +19,11 @@ use super::gates::{
 /// stamp is dropped, so the operation reads Stale immediately: the old
 /// path stays on screen, visibly marked as not matching its definition.
 pub struct EditOperationParams {
-    name: String,
-    prev: Operation,
-    next: Operation,
+    pub(super) name: String,
+    pub(super) prev: Operation,
+    pub(super) next: Operation,
     review: crate::commands::turn_places::Review,
+    pub(super) open: super::edit_open::OpenEdit,
 }
 
 impl EditOperationParams {
@@ -41,7 +41,7 @@ impl EditOperationParams {
         super::gates::valid_src(world, setup, &src, &cmd.next.params)?;
         heights_gate(world, setup, &src, &cmd.next.params)?;
         cmd.next.src = src;
-        cmd.review = crate::commands::turn_places::Review::edit(world, name, &cmd.prev, &cmd.next);
+        cmd.review = crate::commands::turn_places::Review::edit(world, name, &cmd.prev, &cmd.next, Default::default());
         Ok(cmd)
     }
 
@@ -86,7 +86,7 @@ impl EditOperationParams {
             validate_spindle_rpm(world, &prev.tool, &prev.params, rpm)?;
         }
         let next = Operation { spindle_rpm, ..prev.clone() };
-        Ok(EditOperationParams { name: name.to_string(), review: Default::default(), prev, next })
+        Ok(EditOperationParams { name: name.to_string(), review: Default::default(), open: None, prev, next })
     }
 
     /// Change only the coolant (#112): one undo unit, the parameters and
@@ -103,7 +103,7 @@ impl EditOperationParams {
             return Err(CommandError::Invalid(why.into()));
         }
         let next = Operation { coolant, ..prev.clone() };
-        Ok(EditOperationParams { name: name.to_string(), review: Default::default(), prev, next })
+        Ok(EditOperationParams { name: name.to_string(), review: Default::default(), open: None, prev, next })
     }
 
     /// Change only the after-operation action (#110): one undo unit,
@@ -119,7 +119,7 @@ impl EditOperationParams {
             return Err(CommandError::Invalid(why.into()));
         }
         let next = Operation { after, ..prev.clone() };
-        Ok(EditOperationParams { name: name.to_string(), review: Default::default(), prev, next })
+        Ok(EditOperationParams { name: name.to_string(), review: Default::default(), open: None, prev, next })
     }
 
     /// Suppress the operation, or bring it back (#110): one undo unit.
@@ -128,18 +128,18 @@ impl EditOperationParams {
     pub fn with_suppressed(world: &World, name: &str, suppressed: bool) -> Result<Self, CommandError> {
         let prev = Self::current(world, name)?;
         let next = Operation { suppressed, ..prev.clone() };
-        Ok(EditOperationParams { name: name.to_string(), review: Default::default(), prev, next })
+        Ok(EditOperationParams { name: name.to_string(), review: Default::default(), open: None, prev, next })
     }
 
     fn current(world: &World, name: &str) -> Result<Operation, CommandError> {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
-        model::operation_of(world, &entity)
+        model::stored_operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))
     }
 
-    fn edit(
+    pub(super) fn edit(
         world: &World,
         name: &str,
         params: OpParams,
@@ -150,7 +150,7 @@ impl EditOperationParams {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
-        let prev = model::operation_of(world, &entity)
+        let prev = model::stored_operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
         // The `OpParams` variant IS the operation's kind, so an edit that
         // carries a different variant would retype the operation in place -
@@ -248,7 +248,7 @@ impl EditOperationParams {
         }
         if !area.is_sane_for(&params) {
             return Err(CommandError::Invalid(match operation::area_unsupported(params.kind()) {
-                None => "the Boundary settings are not usable - distances must be finite, within 10 m, the extension not negative, and every boundary must name its picks".to_string(),
+                None => super::field_refusal::unusable_area(&area),
                 Some(why) => format!("{why}; its Boundary settings stay at their defaults"),
             }));
         }
@@ -278,15 +278,10 @@ impl EditOperationParams {
                 prev.spindle_rpm
             }
         };
-        let next = Operation {
-            params,
-            stamp: None,
-            area,
-            spindle_rpm,
-            ..prev.clone()
-        };
-        let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next);
-        Ok(EditOperationParams { name: name.to_string(), prev, next, review })
+        let was = open_feeds::of(world, &entity);
+        let next = Operation { params, stamp: None, area, spindle_rpm, ..prev.clone() };
+        let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next, Default::default());
+        Ok(EditOperationParams { name: name.to_string(), prev, next, review, open: Some((was, open_feeds::OpenFeeds::default())) })
     }
 }
 
@@ -302,6 +297,7 @@ impl Command for EditOperationParams {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.next.clone());
             self.review.write(world, &entity, true);
+            self.open.iter().for_each(|o| open_feeds::set(world, &entity, o.1));
         }
     }
 
@@ -309,6 +305,7 @@ impl Command for EditOperationParams {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.prev.clone());
             self.review.write(world, &entity, false);
+            self.open.iter().for_each(|o| open_feeds::set(world, &entity, o.0));
         }
     }
 }
@@ -326,6 +323,7 @@ pub struct ChangeOperationKind {
     name: String,
     prev: Operation,
     next: Operation,
+    open: open_feeds::OpenFeeds, // they go along where the new kind can have them (#9884)
 }
 
 impl ChangeOperationKind {
@@ -333,9 +331,20 @@ impl ChangeOperationKind {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
-        let prev = model::operation_of(world, &entity)
+        let prev = model::stored_operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
         let mut params = operation::retype_params(&prev.params, kind);
+        // #6481: a change of strategy must never relax a strict entry.
+        if prev.params.links().is_some_and(|l| l.approach.air_only) {
+            match &mut params {
+                OpParams::Pocket { links, .. } | OpParams::Adaptive2D { links, .. } | OpParams::Pocket3D { links, .. } => {
+                    links.approach.air_only = true;
+                }
+                _ => return Err(CommandError::Invalid(format!(
+                    "'{name}' requires Air only. Choose 2D Pocket, 2D Adaptive or 3D Pocket, or turn off Air only first."
+                ))),
+            }
+        }
         // #7910: a Face made by the retype finishes at the part top too.
         operation::seed_face_plane(world, prev.setup.as_deref(), &mut params);
         // #3475: a Slot made by the retype holds the op's own tool.
@@ -391,7 +400,7 @@ impl ChangeOperationKind {
         };
         super::spindle_gate::kept_override_gate(world, &prev, &params)?;
         let next = Operation { params, stamp: None, area, ..prev.clone() };
-        Ok(ChangeOperationKind { name: name.to_string(), prev, next })
+        Ok(ChangeOperationKind { name: name.to_string(), prev, next, open: open_feeds::of(world, &entity) })
     }
 }
 
@@ -403,12 +412,14 @@ impl Command for ChangeOperationKind {
     fn apply(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.next.clone());
+            open_feeds::set(world, &entity, self.open);
         }
     }
 
     fn invert(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.prev.clone());
+            open_feeds::set(world, &entity, self.open);
         }
     }
 }

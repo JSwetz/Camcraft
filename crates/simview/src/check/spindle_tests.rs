@@ -3,7 +3,7 @@
 
 use super::args::{self, Parsed};
 use super::judge;
-use super::stock::samples;
+use super::samples::samples;
 use crate::{EXIT_FAILED, EXIT_NOT_JUDGED};
 use camcraft_sim::cl::{Move, MoveKind};
 use camcraft_sim::geometry::Point3;

@@ -117,20 +117,20 @@ fn a_hidden_stock_is_said_under_the_transport() {
     h.state_mut().state.sim = Some(Sim { t: 0.0, playing: false, speed: 1.0 });
     h.run_steps(2);
     assert!(h.query_by_label(STOCK_HIDDEN_NOTE).is_none(), "a shown stock needs no note");
-    h.get_by_label("Hide Stock").click();
+    operation_context_menu::from_setup_menu(&mut h, "Stock and work zero", "Hide stock");
     h.run_steps(2);
     assert!(h.state().state.active_stock_hidden());
     assert!(h.query_by_label(STOCK_HIDDEN_NOTE).is_some(), "the transport says the stock is hidden");
-    // Plain English: it names the Browser row and no G-code word.
+    // Plain English: it names the menu item and no G-code word.
     for word in ["G0", "G1", "M3", "voxel"] {
         assert!(!STOCK_HIDDEN_NOTE.contains(word), "{word} in {STOCK_HIDDEN_NOTE:?}");
     }
-    assert!(STOCK_HIDDEN_NOTE.contains("Stock row") && STOCK_HIDDEN_NOTE.contains("Browser"));
-    h.get_by_label("Show Stock").click();
+    assert!(STOCK_HIDDEN_NOTE.contains("Show stock") && STOCK_HIDDEN_NOTE.contains("Browser"));
+    operation_context_menu::from_setup_menu(&mut h, "Stock and work zero", "Show stock");
     h.run_steps(2);
     assert!(h.query_by_label(STOCK_HIDDEN_NOTE).is_none(), "the note goes with the hidden stock");
     // No transport, no note: the line belongs to the simulation.
-    h.get_by_label("Hide Stock").click();
+    operation_context_menu::from_setup_menu(&mut h, "Stock and work zero", "Hide stock");
     h.state_mut().state.sim = None;
     h.run_steps(2);
     assert!(h.query_by_label(STOCK_HIDDEN_NOTE).is_none(), "no note outside the simulation");
@@ -202,4 +202,21 @@ fn the_shell_says_a_truncated_timeline_one_time_above_the_card() {
         // The card is there: the note is in the strip, not instead of it.
         assert!(h.query_by_label(crate::egui_app::playback_card::STOP).is_some(), "{case}: the card draws");
     }
+}
+
+/// The walk of 22 Dec: Simulate names what it plays and each operation of
+/// the setup that it leaves out, with that operation's state word; a run
+/// that plays every operation says nothing.
+#[test]
+fn the_run_names_the_operations_it_leaves_out() {
+    use crate::play_precalc::skipped_note;
+    let h = super::pane_fold::seeded();
+    let st = &h.state().state;
+    let names: Vec<String> = camcraft_app::setup::operation_order(&st.world).into_iter().map(|(n, _)| n).collect();
+    assert!(names.iter().any(|n| n == "Contour1"), "the seed has Contour1: {names:?}");
+    let none = camcraft_app::sim::Script::default();
+    let note = skipped_note(st, &none).expect("an empty run leaves the operations out");
+    assert!(note.starts_with("Simulating nothing; not in the run: Contour1 ("), "{note}");
+    let all = camcraft_app::sim::Script { ops: names, ..Default::default() };
+    assert_eq!(skipped_note(st, &all), None, "every operation plays: no line");
 }

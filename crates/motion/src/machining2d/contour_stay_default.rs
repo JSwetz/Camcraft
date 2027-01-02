@@ -72,7 +72,8 @@ pub(super) fn promote(p: &ContourParams, exit_picked: bool, rings: usize) -> Opt
         return None;
     }
 
-    let stock_top = a.stock_top.unwrap_or(p.top_z);
+    // #7370: the read over the whole box, where the level list took a lower one.
+    let stock_top = a.stay_down_top.or(a.stock_top).unwrap_or(p.top_z);
     let span = p.entry_top().max(stock_top) - p.bottom_z;
     // The keep-down proof covers the cutter, not the shank above its flutes.
     if !stock_top.is_finite()

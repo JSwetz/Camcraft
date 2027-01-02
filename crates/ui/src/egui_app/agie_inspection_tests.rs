@@ -248,7 +248,7 @@ fn plain_dxf_wire_cut_on_another_machine_shows_no_agie_export() {
     );
     let mut h = page(st);
     h.run();
-    assert!(h.query_by_label("Delete operation").is_some(), "the operation page shows");
+    assert!(h.query_by_label("Close").is_some(), "the operation page shows");
     assert!(h.query_by_label(BUTTON).is_none(), "no Agie export on a non-Agie job");
 }
 

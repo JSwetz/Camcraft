@@ -10,7 +10,7 @@ use super::*;
 /// `World`. Batch jobs run on worker threads, where a `&World` cannot
 /// exist. The reach preflight refuses unsupported depths before any
 /// generator builds a path.
-pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
+pub fn run_one(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // #3035: a job cancelled before it starts, or during its rest
     // simulation, builds no path (`camcraft_motion::cancel`).
     // #4444: the two cancel points below are the job's own two progress
@@ -26,7 +26,8 @@ pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // is not held for features the op honestly leaves standing.
     let note = job.spindle_note.take();
     let carried = job.carried_overhang.take();
-    let floor = job.floor_note.take();
+    let (floor, over) = (job.floor_note.take(), job.over_note.take());
+    let gap = job.copy_gap.take();
     // #3100: a user's own post taken at its declared order says so.
     let declared = job.post_order.custom.then(|| crate::operation::first_traverse_posed::DECLARED_NOTE.to_owned());
     let tool_r = job.tool.diameter * 0.5;
@@ -52,7 +53,7 @@ pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // #4055 / #7754: the one planner dispatch - the old planners unless
     // the job's effective engine is v2 and the kind is a phase-1 kind.
     // It also runs the 3D Pocket reach check (#5628).
-    let (mut path, warns) = v2::dispatch(job)
+    let (mut path, warns) = super::shadow::dispatch(job)
         .map_err(|e| match stock_band { Some(band) => band.name(e), None => e })
         .map_err(|e| name_outside_entry_refusal(e, outside_clearing))
         .map_err(|e| crate::operation::body_judged::name_enclosure(e, &judged_tool, body.as_ref()))
@@ -62,6 +63,8 @@ pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             Some(f) => e.map_ghost(|t| f.world_path(t, machining2d::ARC_FIT_TOL)),
             None => e,
         })
+        // #9212: the copy of a pattern folder that does not have what is cut ahead.
+        .map_err(|e| match &gap { Some(gap) => name_copy_gap(e, gap), None => e })
         .inspect_err(|e| {
             tracing::warn!(kind = %kind, ms = crate::logging::elapsed_ms(started), "generation refused: {e}");
         })?;
@@ -73,12 +76,30 @@ pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         "generated"
     );
     let carried = carried.map(|o| o.note(&path, tool_r));
-    for n in note.into_iter().chain(carried).chain(floor).chain(declared) {
+    // It is said where the path shows that the stock or a hole ahead was asked for.
+    let asked = warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })) || path.notes.iter().any(|n| STOCK_NOTES.iter().any(|s| n.starts_with(s)));
+    let gap = gap.filter(|g| g.dropped && asked).map(|g| format!("{}: {}", g.what, g.advice));
+    for n in note.into_iter().chain(carried).chain(over).chain(floor).chain(declared).chain(gap) {
         if !path.notes.contains(&n) {
             path.notes.push(n);
         }
     }
     Ok((path, warns))
+}
+
+/// The notes of a path that read the stock or the holes ahead begin with these words.
+const STOCK_NOTES: [&str; 4] = ["entry: ", "Carried stock", "Top below stock", "Stock at start"];
+
+/// The refusal with the copy that has no such hole or lowered stock before it.
+fn name_copy_gap(e: GenError, gap: &crate::rest::CopyGap) -> GenError {
+    let with = |msg: String| format!("{}: {msg} - {}", gap.what, gap.advice);
+    match e {
+        GenError::Invalid(msg) => GenError::Invalid(with(msg)),
+        GenError::At { msg, at } => GenError::At { msg: with(msg), at },
+        GenError::Ghosted { msg, at, ghost } => GenError::Ghosted { msg: with(msg), at, ghost },
+        GenError::Field { msg, field } => GenError::Field { msg: with(msg), field },
+        other => other,
+    }
 }
 
 /// #3791: document context for a refused stock-source clearing job.

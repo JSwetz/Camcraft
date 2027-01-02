@@ -6,13 +6,15 @@ use std::time::{Duration, Instant};
 
 use camcraft_app::document_copy::Staged;
 use camcraft_app::posting;
-use camcraft_app::posting::job::{check_with_inputs, Checked, Inputs, PostRequest, Watch};
+use camcraft_app::posting::job::{check_with_inputs, publish, Checked, Inputs, PostRequest, Watch, CANCELLED};
 
 use super::catalog::case_file;
 use super::support::{open, Folder};
 
 /// A whole post with and without a watch, then one that is stopped at each
-/// tenth of its time: how long the worker runs on after the stop.
+/// tenth of its time: how long the worker runs on after the stop. The time is
+/// measured one time, thus a later run can end before its stop (#9507). Such
+/// a post passed its check, and the stop must then refuse its files.
 #[test]
 #[ignore = "measurement probe (#7054 S5): run with --release -- --ignored --nocapture --test-threads=1"]
 fn probe_how_fast_a_stop_ends_a_long_post() {
@@ -34,17 +36,29 @@ fn probe_how_fast_a_stop_ends_a_long_post() {
             let pressed = Instant::now();
             watch.stop();
             let end = worker.join().expect("ends");
-            (from.elapsed(), pressed.elapsed(), at, matches!(end, Checked::Passed(_)))
+            let took = pressed.elapsed();
+            let early = match end {
+                Checked::Passed(post) => {
+                    let why = publish(post).expect_err("a stopped post never writes its files");
+                    assert_eq!(why, CANCELLED, "the stop is the reason");
+                    true
+                }
+                _ => false,
+            };
+            (from.elapsed(), took, at, early)
         };
         let from = Instant::now();
         let posted = posting::post_mounts(&live, &dir.0.join("window.nc")).is_ok();
         let window = from.elapsed();
         let (whole, _, _, passed) = run(None);
         println!("STOP|{case}|window {window:.1?} posted {posted}|job {whole:.1?} passed {passed}");
+        let mut stopped = 0;
         for tenth in 1..10 {
-            let (_, took, at, passed) = run(Some(whole * tenth / 10));
-            assert!(!passed, "a stopped post never passes");
-            println!("STOP|{case}|at {tenth}0 %|{:?} {}/{} meter {:.2}|ended after {took:.1?}", at.stage, at.record, at.records, at.fraction());
+            let (_, took, at, early) = run(Some(whole * tenth / 10));
+            stopped += usize::from(!early);
+            let end = if early { "ended before the stop, files refused" } else { "ended after" };
+            println!("STOP|{case}|at {tenth}0 %|{:?} {}/{} meter {:.2}|{end} {took:.1?}", at.stage, at.record, at.records, at.fraction());
         }
+        assert!(stopped > 0, "{case}: no stop came during a post, so nothing was measured");
     }
 }

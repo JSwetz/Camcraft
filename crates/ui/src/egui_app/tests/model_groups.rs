@@ -58,7 +58,7 @@ fn model_rows(state: &State) -> Vec<(String, usize, Leaf)> {
 fn tree_click(label: &str) -> Vec<Act> {
     let rows = vec![tree_rows::Row {
         label: "Assembly".into(),
-        suffix: String::new(),
+        suffix: String::new(), subtitle: String::new(),
         kind: tree_rows::Kind::ModelGroup(false),
         icon: None,
         state: None, live: None, mark: None,
@@ -104,8 +104,8 @@ fn model_rows_put_groups_then_stored_members_then_ungrouped_models() {
             ("Second".into(), 1, Leaf::ModelGroup(second)),
             ("A".into(), 2, Leaf::Model("A".into())),
             ("C".into(), 1, Leaf::Model("C".into())),
-            ("Fixture".into(), 1, Leaf::Model("Fixture".into())),
         ],
+        "D39 (owner, 22 Dec): a fixture is never among the Models",
     );
     let (rows, leaves) = browser_rows(&state);
     let fixture = leaves
@@ -126,10 +126,7 @@ fn group_row_click_targets_only_group_and_disclosure_has_its_own_hit() {
     state.drain_actions();
     super::super::browser_pane::click(&mut state, Leaf::ModelGroup(key.clone()));
     assert_eq!(state.pane_target(), UiTarget::ModelGroup(key.clone()));
-    assert!(
-        matches!(state.pending.back(), Some(CommandKind::Select(Some(selected))) if selected == &key),
-        "a group click selects only the group entity"
-    );
+    assert_eq!(state.selected_names(), [key.as_str()], "a group click selects only the group entity");
     state.drain_actions();
     assert_eq!(state.selected_names(), vec![key]);
 
@@ -326,6 +323,27 @@ fn paste_operation_names_skip_group_and_operation_labels() {
     shell.state.paste_operation();
     shell.state.drain_actions();
     assert!(model::find_by_name(&shell.state.world, "Contour1 Copy 3").is_some());
+}
+
+/// #8984: a pattern folder is a row of the operation list too.
+#[test]
+fn paste_operation_names_skip_a_folder_label() {
+    use camcraft_app::commands::{CreatePatternFolder, RenameOperation};
+    use camcraft_app::schema::{PatternKind, PatternOrder};
+    let mut shell = ShellUi::seeded();
+    let state = &mut shell.state;
+    let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 70.0 };
+    let folder = CreatePatternFolder::new(&state.world, &kind, PatternOrder::ByTool, &["Contour1".to_owned()]).expect("folder");
+    let key = folder.name().to_owned();
+    state.history.execute(&state.world, folder);
+    let rename = RenameOperation::new(&state.world, &key, "Contour1 Copy").expect("folder label");
+    state.history.execute(&state.world, rename);
+
+    state.copy_operation("Contour1");
+    state.paste_operation();
+    state.drain_actions();
+    assert!(model::find_by_name(&state.world, "Contour1 Copy").is_none());
+    assert!(model::find_by_name(&state.world, "Contour1 Copy 2").is_some());
 }
 
 #[test]

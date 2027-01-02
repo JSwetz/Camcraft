@@ -14,13 +14,13 @@ use crate::setup_align::AlignPreset;
 use crate::stock::StockShape;
 use crate::world::new_world;
 
-/// A plate 120 x 90 x 20 with a Face in Setup1, turned over in Setup2.
+/// A bar DIA 140 x 20 with a Face in Setup1, turned over in Setup2.
 fn faced() -> (World, Held) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-50.0, -40.0, 0.0), Point3::new(50.0, 40.0, 16.0))));
     let at = Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 120.0, dy: 90.0, dz: 20.0 }, at).expect("stock"));
+    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 140.0, height: 20.0 }, at).expect("stock"));
     let (name, tool) = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").expect("tool");
     h.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));

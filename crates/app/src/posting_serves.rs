@@ -42,7 +42,7 @@
 use flecs_ecs::prelude::World;
 
 use crate::machine::{Kind, Machine};
-use crate::post::dialect::{declared_serves, work_voice, WorkVoice};
+use crate::post::dialect::{declared_serves, voices_wire_edm, work_voice, WorkVoice};
 
 /// The registry name of a script text, when it is a shipped post's.
 pub(crate) fn registry_name(cps: &str) -> Option<&'static str> {
@@ -61,7 +61,7 @@ fn serves(cps: &str, kind: Kind) -> Result<bool, String> {
     if let Some(kinds) = declared_serves(cps).map_err(|e| format!("post engine: {}", e.shown()))? {
         return Ok(kinds.contains(&kind));
     }
-    if crate::post::js::Script::load(cps).map_err(|e| format!("post engine: {}", e.shown()))?.voices_wire_edm() {
+    if voices_wire_edm(cps).map_err(|e| format!("post engine: {}", e.shown()))? {
         return Ok(kind == Kind::WireEdm);
     }
     let turning = work_voice(cps).map_err(|e| format!("post engine: {}", e.shown()))? == WorkVoice::WorkSpindle;

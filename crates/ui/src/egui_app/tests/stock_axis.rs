@@ -1,12 +1,10 @@
 //! #2576: the Stock page's axis choice - Along Z / X / Y / Custom - lands
 //! the whole turn through one undoable `SetStock`, reads a turned stock
 //! back, and says before any simulation when the simulation cannot cut
-//! the drafted stock. #5271: Fit to Models queues that same `SetStockPose`
-//! before the fit, so a fit along a drafted-but-unapplied axis runs
-//! along that axis, the draft survives the round-trip, and undo walks
-//! both commands back. #5284 review: the page validates the whole draft
-//! before it queues, so a refused pose or a refused fit queues nothing
-//! and leaves the document unchanged.
+//! the stock. Flow slice 6: the choice lands at once, one undo step.
+//! #5271: "Around the model" with a turned stock wraps the model along that
+//! axis, in the same step. #5284 review: a refused edit queues nothing,
+//! leaves the document unchanged, and the fields read the document back.
 //! Provenance: our own page law over the real shell.
 
 use super::*;
@@ -19,11 +17,15 @@ type H = Harness<'static, ShellUi>;
 /// The seeded shell on the Stock page, with a 40 x 100 cylinder set
 /// upright through the page's command.
 fn stock_page_with_cylinder() -> H {
-    // A tall window, so Apply is on screen under the axis rows.
+    // A tall window, so the whole page is on screen.
     let mut h = Harness::builder().with_size(Vec2::new(1280.0, 1000.0)).build_ui_state(frame, ShellUi::seeded());
     h.state_mut().state.ui_target = UiTarget::Stock;
     let cyl = StockShape::Cylinder { diameter: 40.0, height: 100.0 };
     h.state_mut().state.pending.push_back(CommandKind::SetStockPose { shape: cyl, pos: [0.0; 3], rot: [0.0, 0.0, 0.0, 1.0] });
+    h.run_steps(3);
+    // The axis rows are folded, and the numbers of the block are its size.
+    h.pick_choice("Size", "Fixed size");
+    h.get_by_label("Position and rotation").click();
     h.run_steps(3);
     h
 }
@@ -66,18 +68,17 @@ fn the_stock_page_offers_the_stock_axis_and_custom_angles() {
     }
 }
 
-/// Apply sends the axis choice as the stock's turn; undo restores the
-/// previous turn, and the page reads each one back.
+/// The axis choice is the stock's turn at once; undo restores the previous
+/// turn, and the page reads each one back.
 #[test]
-fn apply_lays_the_stock_along_x_and_undo_stands_it_up_again() {
+fn the_axis_choice_lays_the_stock_along_x_and_undo_stands_it_up_again() {
     let mut h = stock_page_with_cylinder();
     assert!(same_turn(stock_rot(&h), [0.0, 0.0, 0.0, 1.0]));
+    let steps = h.state().state.history.done_len();
     h.get_by_label("Along X").click();
-    h.run_steps(2);
-    h.get_by_label("Apply").click();
-    h.run_steps(3);
-    let Some(x) = stock_axis_rot(StockAxis::X, [0.0; 3]) else { panic!("the X preset has a turn") };
-    assert!(same_turn(stock_rot(&h), x), "Apply stored the X turn: {:?}", stock_rot(&h));
+    h.run_steps(4);
+    assert!(same_turn(stock_rot(&h), x_turn()), "the click stored the X turn: {:?}", stock_rot(&h));
+    assert_eq!(h.state().state.history.done_len(), steps + 1);
     assert_eq!(h.state().state.stock_ui.axis, StockAxis::X, "the page reads the X turn back");
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run_steps(3);
@@ -127,168 +128,122 @@ fn stock_def(h: &H) -> Option<StockShape> {
     camcraft_app::model::find_by_name(world, &name).and_then(|e| camcraft_app::model::stock_def_of(world, &e))
 }
 
-/// #5271: with the axis drafted to X, one Fit to Models click queues the
-/// drafted `SetStockPose` before the fit; both run, the stock stands
-/// along X with the fit wrapped around the models, and the page reads the
-/// X axis back. Undo walks the fit and then the pose back.
+/// #5271: a cylinder along X that goes "Around the model" keeps its X turn
+/// and wraps the model on that axis, in one step. Undo gives the block back.
 #[test]
-fn fit_to_models_applies_the_drafted_axis_first() {
+fn around_the_model_wraps_the_model_along_the_axis_of_the_stock() {
     let mut h = stock_page_with_cylinder();
     h.get_by_label("Along X").click();
+    h.run_steps(4);
+    let steps = h.state().state.history.done_len();
+    h.pick_choice("Size", "Around the model");
     h.run_steps(2);
-    h.get_by_label("Fit to Models").click();
-    h.run_steps(1);
-    {
-        let q: Vec<_> = h.state().state.pending.iter().collect();
-        assert_eq!(q.len(), 2, "one click queues the pose and the fit: {q:?}");
-        let Some(CommandKind::SetStockPose { shape: StockShape::Cylinder { diameter: 40.0, height: 100.0 }, pos: [0.0, 0.0, 0.0], rot }) = q.first() else {
-            panic!("the drafted pose is queued first, got {:?}", q.first());
-        };
-        assert!(same_turn(*rot, x_turn()), "the pose carries the drafted X turn: {rot:?}");
-        assert!(matches!(q.get(1), Some(CommandKind::StockFit { shape: 1, .. })), "the fit is queued second: {:?}", q.get(1));
-    }
-    h.state_mut().state.drain_actions();
-    h.run_steps(3);
-    assert!(same_turn(stock_rot(&h), x_turn()), "the fit kept the drafted X turn: {:?}", stock_rot(&h));
-    assert_eq!(h.state().state.stock_ui.axis, StockAxis::X, "the page reads the applied X axis back after the fit");
+    assert_eq!(h.state().state.history.done_len(), steps + 1, "one step");
+    assert!(same_turn(stock_rot(&h), x_turn()), "the fit kept the X turn: {:?}", stock_rot(&h));
+    // The seeded model is a 60 x 60 x 30 block; the bar along X is 2 longer
+    // at each end.
     match stock_def(&h) {
-        Some(StockShape::Cylinder { diameter, height }) => {
-            // The seeded models are a 60 x 60 x 30 block: no fit wrapper of
-            // it is the applied 40 x 100 cylinder, so a different size is
-            // the fit's own mark.
-            assert!(
-                (diameter - 40.0).abs() > 1e-6 || (height - 100.0).abs() > 1e-6,
-                "the fit wrapped the models, got {diameter} x {height}"
-            );
-        }
+        Some(StockShape::Cylinder { height, .. }) => assert!((height - 64.0).abs() < 1e-6, "{height}"),
         other => panic!("the fitted stock is a cylinder, got {other:?}"),
     }
-    // Undo walks the fit back first: the applied 40 x 100 cylinder along X.
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run_steps(3);
-    assert!(same_turn(stock_rot(&h), x_turn()), "the fit's undo keeps the X turn: {:?}", stock_rot(&h));
-    match stock_def(&h) {
-        Some(StockShape::Cylinder { diameter: 40.0, height: 100.0 }) => {}
-        other => panic!("the fit's undo restores the applied cylinder, got {other:?}"),
-    }
-    // The pose's undo stands the stock upright again.
-    h.state_mut().state.pending.push_back(CommandKind::Undo);
-    h.run_steps(3);
-    assert!(same_turn(stock_rot(&h), [0.0, 0.0, 0.0, 1.0]), "the pose's undo restores the upright turn");
-    assert_eq!(h.state().state.stock_ui.axis, StockAxis::Z, "the page reads the upright turn back");
+    assert!(same_turn(stock_rot(&h), x_turn()));
+    assert_eq!(stock_def(&h), Some(StockShape::Cylinder { diameter: 40.0, height: 100.0 }));
 }
 
-/// The per-side fit queues the drafted pose first too, and undo walks
-/// both commands back to the stock the draft started from.
+/// The turn of a stock around the model fits it again on the new axis.
 #[test]
-fn the_per_side_fit_applies_the_drafted_axis_first() {
+fn a_new_axis_around_the_model_fits_the_stock_again() {
     let mut h = stock_page_with_cylinder();
-    {
-        let s = &mut h.state_mut().state.stock_ui;
-        s.shape = 0;
-        s.fit_per_side = true;
-        s.axis = StockAxis::Y;
-    }
+    h.pick_choice("Size", "Around the model");
     h.run_steps(2);
-    h.get_by_label("Fit to Models").click();
-    h.run_steps(1);
-    {
-        let q: Vec<_> = h.state().state.pending.iter().collect();
-        assert_eq!(q.len(), 2, "one click queues the pose and the per-side fit: {q:?}");
-        assert!(matches!(q.first(), Some(CommandKind::SetStockPose { .. })), "the drafted pose is queued first: {q:?}");
-        assert!(matches!(q.get(1), Some(CommandKind::StockFitSides { .. })), "the per-side fit is queued second: {:?}", q.get(1));
+    match stock_def(&h) {
+        Some(StockShape::Cylinder { height, .. }) => assert!((height - 34.0).abs() < 1e-6, "upright: {height}"),
+        other => panic!("a cylinder, got {other:?}"),
     }
-    h.state_mut().state.drain_actions();
-    h.run_steps(3);
-    let Some(y) = stock_axis_rot(StockAxis::Y, [0.0; 3]) else { panic!("the Y preset has a turn") };
-    assert!(same_turn(stock_rot(&h), y), "the per-side fit kept the drafted Y turn: {:?}", stock_rot(&h));
-    assert_eq!(h.state().state.stock_ui.axis, StockAxis::Y, "the page reads the applied Y axis back");
-    h.state_mut().state.pending.push_back(CommandKind::Undo);
-    h.run_steps(3);
-    h.state_mut().state.pending.push_back(CommandKind::Undo);
-    h.run_steps(3);
-    assert!(same_turn(stock_rot(&h), [0.0, 0.0, 0.0, 1.0]), "both undos restore the upright turn");
-    assert_eq!(h.state().state.stock_ui.axis, StockAxis::Z, "the page reads the upright turn back");
+    let steps = h.state().state.history.done_len();
+    h.get_by_label("Along Y").click();
+    h.run_steps(4);
+    assert_eq!(h.state().state.history.done_len(), steps + 1, "one step");
+    match stock_def(&h) {
+        Some(StockShape::Cylinder { height, .. }) => assert!((height - 64.0).abs() < 1e-6, "along Y: {height}"),
+        other => panic!("a cylinder, got {other:?}"),
+    }
 }
 
-/// A draft whose Custom angle is not a number refuses the fit - the fit
-/// is defined to apply the draft first, and a broken draft applies to
-/// nothing (the same refusal Apply shows).
+/// An angle that is not a number is refused, queues nothing, and the fields
+/// read the document back.
 #[test]
-fn a_fit_with_a_broken_custom_angle_refuses_and_queues_nothing() {
+fn a_broken_custom_angle_is_refused_and_queues_nothing() {
     let mut h = stock_page_with_cylinder();
     {
         let s = &mut h.state_mut().state.stock_ui;
         s.axis = StockAxis::Custom;
         s.angles_deg = [f64::NAN, 0.0, 0.0];
+        s.edit = Some(crate::state::StockEdit::Fit);
     }
-    h.run_steps(2);
-    h.get_by_label("Fit to Models").click();
     h.run_steps(1);
     assert!(h.state().state.pending.is_empty(), "a broken draft queues nothing: {:?}", h.state().state.pending);
-    assert_eq!(
-        h.state().state.status,
-        "stock not set: a turn angle is not a number",
-        "the fit refuses with Apply's own refusal"
-    );
+    assert_eq!(h.state().state.status, "stock not set: a turn angle is not a number");
+    h.run_steps(2);
+    assert_eq!(h.state().state.stock_ui.axis, StockAxis::Z, "the fields read the document back");
 }
 
-/// A draft whose shape the `SetStock` construction refuses blocks the
-/// fit: nothing queues, the pose's own refusal shows, and the document
-/// keeps the applied stock - the fit never runs on the old pose and the
-/// refusal is never cleared by a later command (#5284 review, blocker 1).
+/// A size that `SetStock` refuses changes nothing (#5284 review, blocker 1):
+/// the reason shows, and the field has the stock's number again.
 #[test]
-fn a_refused_pose_blocks_the_fit() {
+fn a_refused_size_leaves_the_stock_and_the_field_alone() {
     let mut h = stock_page_with_cylinder();
-    {
-        let s = &mut h.state_mut().state.stock_ui;
-        s.axis = StockAxis::X;
-        s.diameter = 0.0;
-    }
+    let steps = h.state().state.history.done_len();
+    let field = |h: &H, act: &dyn Fn(&egui_kittest::Node<'_>)| act(&h.get_by_role_and_label(egui::accesskit::Role::SpinButton, "Diameter"));
+    field(&h, &|n| n.focus());
+    h.run();
+    field(&h, &|n| n.type_text("0"));
     h.run_steps(2);
-    h.get_by_label("Fit to Models").click();
-    h.run_steps(1);
-    assert!(h.state().state.pending.is_empty(), "a refused pose queues nothing: {:?}", h.state().state.pending);
-    assert!(
-        h.state().state.status.starts_with("stock not set: invalid parameters: stock parameters must be finite and positive"),
-        "the pose's own refusal shows: {}",
-        h.state().state.status
-    );
-    h.state_mut().state.drain_actions();
-    h.run_steps(3);
-    assert!(
-        same_turn(stock_rot(&h), [0.0, 0.0, 0.0, 1.0]),
-        "the fit never ran on the old pose: {:?}",
-        stock_rot(&h)
-    );
-    match stock_def(&h) {
-        Some(StockShape::Cylinder { diameter: 40.0, height: 100.0 }) => {}
-        other => panic!("the fit left the applied stock alone, got {other:?}"),
-    }
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+    let why = h.state().state.status.to_string();
+    assert!(why.starts_with("stock not set: stock parameters must be finite and positive"), "{why}");
+    assert!(h.query_by_label(&why).is_some(), "the page says the reason");
+    assert_eq!(stock_def(&h), Some(StockShape::Cylinder { diameter: 40.0, height: 100.0 }));
+    assert_eq!((h.state().state.history.done_len(), h.state().state.stock_ui.diameter), (steps, 40.0));
 }
 
-/// A fit with nothing to wrap leaves the document unchanged: nothing
-/// queues, the fit's own refusal shows, no stock entity is created and
-/// no undo entry is left - the pose the fit would have applied first
-/// never lands either (#5284 review, blocker 2).
+/// With no model there is nothing to be around: the page has the numbers of a
+/// block, and a page that opens makes no stock.
 #[test]
-fn a_refused_fit_leaves_the_document_unchanged() {
-    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 1000.0)).build_ui_state(frame, ShellUi::blank());
+fn an_empty_document_gets_no_stock_from_an_open_page() {
+    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 1000.0)).build_ui_state(frame, ShellUi::fresh());
     h.state_mut().state.ui_target = UiTarget::Stock;
-    h.run_steps(2);
-    assert!(!h.state().state.history.can_undo(), "a fresh document has no history");
-    h.get_by_label("Fit to Models").click();
-    h.run_steps(1);
-    assert!(h.state().state.pending.is_empty(), "a refused fit queues nothing: {:?}", h.state().state.pending);
-    assert_eq!(
-        h.state().state.status,
-        "nothing to fit: no models in the document",
-        "the fit's own refusal shows"
-    );
-    h.state_mut().state.drain_actions();
     h.run_steps(3);
-    let world = &h.state().state.world;
-    let name = camcraft_app::setup::stock_entity_name(world, camcraft_app::setup::active(world).as_deref());
-    assert!(camcraft_app::model::find_by_name(world, &name).is_none(), "no stock entity was created");
-    assert!(!h.state().state.history.can_undo(), "no undo entry was left behind");
+    assert!(h.query_by_role_and_label(egui::accesskit::Role::ComboBox, "Size").is_none(), "no model, no size mode");
+    assert!(stock_def(&h).is_none() && !h.state().state.history.can_undo());
+    // The walk of 22 Dec: the numbers are not a stock yet, and the page says so.
+    let none = crate::egui_app::stock_page::NO_STOCK;
+    assert!(h.query_by_label(none).is_some(), "the page says there is no stock yet");
+    super::untouched_fields::type_digits(&mut h, "Length (X)", 0, "80");
+    assert_eq!(stock_def(&h), Some(StockShape::Box { dx: 80.0, dy: 60.0, dz: 30.0 }), "a typed size is a stock");
+    assert_eq!(h.state().state.history.done_len(), 1);
+    h.run_steps(2);
+    assert!(h.query_by_label(none).is_none(), "a stock is set: the line goes");
+}
+
+/// Custom starts from the turn that the stock has: choosing it turns nothing.
+#[test]
+fn custom_starts_from_the_turn_that_the_stock_has() {
+    let mut h = stock_page_with_cylinder();
+    h.get_by_label("Along X").click();
+    h.run_steps(3);
+    let laid = stock_rot(&h);
+    assert!(same_turn(laid, x_turn()));
+    h.get_by_label("Custom").click();
+    h.run_steps(3);
+    assert!(same_turn(stock_rot(&h), laid), "choosing Custom does not stand the stock up");
+    h.run_steps(3);
+    assert!(same_turn(stock_rot(&h), laid), "and the fields that open do not either");
+    // The document moves under the page: the angle fields stay open.
+    h.state_mut().state.doc_version += 1;
+    h.run_steps(3);
+    assert_eq!(h.state().state.stock_ui.axis, StockAxis::Custom, "Custom does not close under the hand");
 }

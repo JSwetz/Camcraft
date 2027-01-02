@@ -33,6 +33,9 @@ use super::vcarve_axis::Outline;
 use super::vcarve_reach;
 use super::vcarve_walk::{link_ok, same, walk_loop, Keep, Pt, ALLOW};
 
+mod land;
+pub use land::{RECESS_NOTE, goes_round_recess, has_recess};
+
 /// The tip rapids to this height over the top plane, then feeds.
 const PLUNGE_HEIGHT: f64 = crate::approach::DEFAULT_PLUNGE_HEIGHT;
 /// The floor rings stand this much farther from the wall than the cone

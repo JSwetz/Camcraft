@@ -63,3 +63,28 @@ fn a_finite_yaw_still_sets_the_stock_turned() {
         "turned 90 about Z, not left upright: {x:?}"
     );
 }
+
+/// Owner, 23 Dec: a lathe's proposed bar has 25 mm to clamp at the chuck side,
+/// as a value of the Stock group. A bar that somebody stated without it reads
+/// 0, so an edit of its other field adds nothing.
+#[test]
+fn a_lathes_bar_reads_its_margin_and_its_length_to_clamp() {
+    use camcraft_app::commands::{ImportModel, LoadMachine};
+    use camcraft_app::geometry::{Mesh, cube};
+    use camcraft_app::stock_fit::{FitKind, fit_command};
+    let mut state = State::new();
+    let part = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 40.0));
+    state.history.execute(&state.world, ImportModel::from_mesh("part", Mesh::from_facets(part.facets.to_vec())));
+    let lathe = camcraft_app::machine::Machine { model: "L".into(), kind: Some("lathe".into()), ..Default::default() };
+    state.history.execute(&state.world, LoadMachine::new(&state.world, "l.mch".into(), Some(lathe)).expect("lathe"));
+    state.history.execute(&state.world, camcraft_app::stock_proposal::propose(&state.world, 2.0).expect("a bar"));
+    let read = |state: &mut State| {
+        state.doc_version += 1;
+        state.sync_setup_ui();
+        (state.stock_ui.fit_margin, state.stock_ui.fit_clamp, state.stock_ui.fixed)
+    };
+    assert_eq!(read(&mut state), (2.0, 25.0, false), "the room around the model, no fixed size");
+    let (stated, _) = fit_command(&state.world, FitKind::Cylinder(3.0)).expect("fits");
+    state.history.execute(&state.world, stated);
+    assert_eq!(read(&mut state), (3.0, 0.0, false), "a stated bar stays as it is");
+}

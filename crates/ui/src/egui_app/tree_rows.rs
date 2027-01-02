@@ -12,6 +12,8 @@ pub struct Row {
     pub label: String,
     /// Dim text after the name: tool sizes, warnings, the fixture marker.
     pub suffix: String,
+    /// The second line of a setup node: its machine and its post.
+    pub subtitle: String,
     pub kind: Kind,
     /// The bundled glyph for this row; `None` for section headers and the
     /// placeholder rows.
@@ -45,14 +47,13 @@ pub enum Kind {
     /// A model wearing the fixture marker (M3.2 B): the vise row, not
     /// the part row - same hideability, different noun.
     Fixture,
-    Stock,
-    Wcs,
     Op,
-    /// A setup node (#343): its radio, filled when it is the active setup.
-    Setup(bool),
+    /// A setup node (#343): its radio, filled when it is the active setup
+    /// (`None`: the only setup, no choice), and whether its rows show.
+    Setup { radio: Option<bool>, open: bool },
 }
 
 /// Rows whose viewport visibility the user can toggle get the eye.
 pub(crate) fn has_eye(kind: Kind) -> bool {
-    matches!(kind, Kind::Model | Kind::ModelGroup(_) | Kind::Fixture | Kind::Stock | Kind::Wcs | Kind::Op | Kind::Setup(_))
+    matches!(kind, Kind::Model | Kind::ModelGroup(_) | Kind::Fixture | Kind::Op | Kind::Setup { .. })
 }

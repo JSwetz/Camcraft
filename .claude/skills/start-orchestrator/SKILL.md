@@ -63,7 +63,8 @@ and the queues. Do this before the team starts.
    session. Use one folder for each agent on a machine.
 2. If `coor` is absent or a check fails, tell the user one time, use the
    GitHub rules and go to step 3 of this skill. Never install or build
-   `coor` without the maintainer's word. For installation only, the exception
+   `coor` without the maintainer's word: `docs/process/roles.md`, "Tools of
+   a build host", has the address for the user. For installation only, the exception
    is the admin `UPDATE` procedure (`coor` skill, section 1; AGENTS.md
    **Orders over coor**, Update).
 3. Start one filtered background monitor and the filtered wait (coor skill,
@@ -79,8 +80,7 @@ leases from the `LEASE <key>` and `RELEASE <key>` lines of the coordinator,
 and answers each `LEASE` line with the result. It takes the lease
 `coordinator:main` for its coordinator from the line `LEASE
 coordinator:main`, and announces it on the channel with one line `LEASE
-coordinator:main`. It takes a build lease from a line `LEASE
-file:build/<host>/<n>`. The coordinator runs only
+coordinator:main`. A build needs no lease. The coordinator runs only
 `coor queue` commands and `coor lease renew`, and no monitor. Workers and
 scouts run no `coor` command.
 
@@ -123,9 +123,9 @@ has:
 
 - the handover file path, if it exists, and the line "check each fact at
   GitHub";
-- the limit on local builds of the setup record (without a record it is 1;
-  AGENTS.md **Scouts do not count as builds**), the builds of a second
-  session included, and the capacity that this host declared;
+- the limit on local builds of this host, or the word `queue` if it has a
+  shared build queue (**The host decides its builds**), the builds of a
+  second session included, and the capacity that this host declared;
 - the `coor` state of section 2 (in use or not, queue or no queue) and the
   settings folder for its `coor queue` commands;
 - [the ownership guard](../issue-claims/references/ownership.md): before

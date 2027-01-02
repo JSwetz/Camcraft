@@ -12,12 +12,14 @@
 //! ## The laws here
 //!
 //! - **Who is judged.** Each fixture whose underside lies under the plan of
-//!   the stock, or that has a face pointing down at or below the stock's
-//!   bottom under that plan, and each fixture that one of these stands on. A
-//!   clamp, a jaw bolted to its vise or plate and a lathe chuck do not stand
-//!   on what is under them ([`stands`]). A base with a recessed underside has
-//!   its lowest faces beside the stock box, yet its recess ceiling points
-//!   down under the stock, and the fixture is judged.
+//!   the stock (or, with no stock, the box of the parts of the setup, #8944),
+//!   or that has a face pointing down at or below that box's bottom under
+//!   that plan, and each fixture that one of these stands on. A clamp, a jaw
+//!   bolted to its vise or plate and a lathe chuck do not stand on what is
+//!   under them ([`stands`]). A base with a recessed underside has its lowest
+//!   faces beside the stock box, yet its recess ceiling points down under the
+//!   stock, and the fixture is judged. With no stock and no part, any fixture
+//!   on the setup is named as not judged and holds the post.
 //! - **Faces, not boxes.** Every face that points down is read against every
 //!   face of the lower one that points up, over the area that they share, and
 //!   the share must be at least 0.001 mm wide: a sliver of an STL's rounding
@@ -44,7 +46,7 @@ use serde::{Deserialize, Serialize};
 use crate::accessory::Accessory;
 use crate::geometry::{Aabb, Triangle};
 use crate::schema::FixtureDef;
-use crate::{fixture, model, setup};
+use crate::{fixture, model, setup, setup_align, setup_stock};
 
 mod chain;
 mod pair;
@@ -148,6 +150,25 @@ impl Gap {
     }
 }
 
+/// A setup whose fixtures could not be judged because it has no stock and no part (#8944).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unjudged {
+    pub setup: String,
+    pub fixtures: Vec<String>,
+}
+
+impl Unjudged {
+    #[must_use]
+    pub fn text(&self) -> String {
+        let setup = if self.setup.is_empty() { String::new() } else { format!("setup '{}': ", self.setup) };
+        let what = match self.fixtures.as_slice() {
+            [one] => format!("fixture '{one}'"),
+            many => format!("fixtures '{}'", many.join("', '")),
+        };
+        format!("{setup}{what} could not be judged for gaps: the setup has no stock and no part - define stock or import a part")
+    }
+}
+
 /// One fixture under judgement.
 struct Steel {
     name: String,
@@ -194,25 +215,45 @@ impl Steel {
         Some(Self { name, def, solid, under, up, down })
     }
 
-    /// Is a face that points down under the stock? Who is judged reads the
-    /// faces, not the box of the whole fixture (#8329 pre-check A): a base
-    /// with a recessed underside has its lowest faces beside the stock box,
-    /// yet its recess ceiling points down under the stock and the fixture
-    /// stands over it. `under` keeps the distance of the lowest faces.
-    fn under_stock(&self, stock: &Aabb) -> bool {
-        let plan = rect(stock);
+    /// Is a face that points down under the work (the stock, or the parts
+    /// when the setup has no stock)? Who is judged reads the faces, not the
+    /// box of the whole fixture (#8329 pre-check A): a base with a recessed
+    /// underside has its lowest faces beside the work box, yet its recess
+    /// ceiling points down under it and the fixture stands over it. `under`
+    /// keeps the distance of the lowest faces.
+    fn under_work(&self, work: &Aabb) -> bool {
+        let plan = rect(work);
         let covers = |u: &[P2; 3]| plan.iter().any(|s| area(&clip(u, s)) > MIN_AREA);
-        let low = |t: &&Triangle| [t.a, t.b, t.c].iter().all(|p| p.z <= stock.min.z + CONTACT_TOL);
-        self.solid.min.z < stock.max.z
+        let low = |t: &&Triangle| [t.a, t.b, t.c].iter().all(|p| p.z <= work.min.z + CONTACT_TOL);
+        self.solid.min.z < work.max.z
             && (self.under.iter().any(covers) || self.down.iter().filter(low).any(|t| covers(&ccw(t))))
+    }
+}
+
+/// The box over the fixtures of one setup: its effective stock (carried or
+/// own), or its parts when it has no stock (#8944).
+fn work_box(world: &World, declared: Option<&str>) -> Option<Aabb> {
+    setup_stock::effective_stock_aabb(world, declared).or_else(|| setup_align::part_aabb_in(world, declared))
+}
+
+/// Run `visit` once for each distinct setup that the program cuts in.
+fn for_each_setup(world: &World, mut visit: impl FnMut(&str, Option<&str>)) {
+    let mut seen = Vec::new();
+    for (_, e) in setup::operation_order(world) {
+        let Some(op) = model::operation_of(world, &e) else { continue };
+        let here = setup::effective(world, op.setup.as_deref());
+        if !seen.contains(&here) {
+            visit(here.as_deref().unwrap_or_default(), op.setup.as_deref());
+            seen.push(here);
+        }
     }
 }
 
 /// Each gap of one setup, from the part down.
 fn of_setup(world: &World, name: &str, declared: Option<&str>, pairs: &mut usize) -> Vec<Gap> {
-    let Some(stock) = model::stock_world_aabb_for(world, declared) else { return Vec::new() };
+    let Some(work) = work_box(world, declared) else { return Vec::new() };
     let all: Vec<Steel> = fixture::tagged(world, declared).into_iter().filter_map(|(n, e)| Steel::read(world, n, &e)).collect();
-    let first = (0..all.len()).filter(|&i| all[i].under_stock(&stock)).collect();
+    let first = (0..all.len()).filter(|&i| all[i].under_work(&work)).collect();
     let names = |of: &[usize]| of.iter().map(|&k| all[k].name.clone()).collect::<Vec<_>>();
     let word = |h: &Held| {
         let first = h.gaps.first();
@@ -230,20 +271,36 @@ fn of_setup(world: &World, name: &str, declared: Option<&str>, pairs: &mut usize
 /// Each gap in the setups that the program cuts in, the confirmed ones too.
 #[must_use]
 pub fn gaps(world: &World) -> Vec<Gap> {
-    let (mut out, mut seen, mut pairs) = (Vec::new(), Vec::new(), PAIR_BUDGET);
-    for (_, e) in setup::operation_order(world) {
-        let Some(op) = model::operation_of(world, &e) else { continue };
-        let here = setup::effective(world, op.setup.as_deref());
-        if !seen.contains(&here) {
-            out.extend(of_setup(world, here.as_deref().unwrap_or_default(), op.setup.as_deref(), &mut pairs));
-            seen.push(here);
-        }
-    }
+    let (mut out, mut pairs) = (Vec::new(), PAIR_BUDGET);
+    for_each_setup(world, |name, declared| {
+        out.extend(of_setup(world, name, declared, &mut pairs));
+    });
     out
 }
 
-/// The gate's clause: one problem for each gap that nobody confirmed.
+/// Each setup with fixtures that could not be judged because it has no stock
+/// and no part (#8944).
+#[must_use]
+pub fn unjudged(world: &World) -> Vec<Unjudged> {
+    let mut out = Vec::new();
+    for_each_setup(world, |name, declared| {
+        if work_box(world, declared).is_some() {
+            return;
+        }
+        let fixtures: Vec<String> =
+            fixture::tagged(world, declared).into_iter().filter_map(|(n, e)| Steel::read(world, n, &e).map(|s| s.name)).collect();
+        if !fixtures.is_empty() {
+            out.push(Unjudged { setup: name.to_owned(), fixtures });
+        }
+    });
+    out
+}
+
+/// The gate's clause: one problem for each gap that nobody confirmed, and
+/// each setup whose fixtures could not be judged.
 #[must_use]
 pub fn stack_problems(world: &World) -> Vec<String> {
-    gaps(world).iter().filter(|g| !g.confirmed).map(Gap::text).collect()
+    let mut out: Vec<String> = gaps(world).iter().filter(|g| !g.confirmed).map(Gap::text).collect();
+    out.extend(unjudged(world).iter().map(Unjudged::text));
+    out
 }

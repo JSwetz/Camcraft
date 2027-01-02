@@ -133,3 +133,98 @@ fn a_long_library_label_keeps_the_machine_page_rows_inside_the_pane() {
     assert_rows_in_pane(&h, "long library label");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #9427: a new session that reads the preferences file of the last one, as
+/// a restart does, with no user machines folder.
+fn session(dir: &Path) -> State {
+    let mut st = State::new();
+    st.machines_pane.user_dir = Some(None);
+    st.load_prefs_from(dir.join(camcraft_app::prefs::FILE_NAME));
+    st
+}
+
+fn load(st: &mut State, path: &Path) {
+    st.pending.push_back(CommandKind::LoadMachineFile(path.to_path_buf()));
+    st.drain_actions();
+}
+
+/// The catalogue's rows for the file `path`, read as the page reads it.
+fn rows_for(st: &mut State, path: &Path) -> Vec<MachineEntry> {
+    st.machines_pane.list = None;
+    crate::egui_app::machines_pane::refresh(st);
+    let id = path.display().to_string();
+    let list = st.machines_pane.list.as_ref().expect("the catalogue was read");
+    list.iter().filter(|e| e.source.mount_path() == id).cloned().collect()
+}
+
+#[test]
+fn a_loaded_machine_file_is_listed_after_a_restart() {
+    let dir = user_dir("remember", &[("shop.mch", &mill("SHOP M"))]);
+    let path = dir.join("shop.mch");
+    let mut st = session(&dir);
+    load(&mut st, &path);
+    assert!(st.status.starts_with("machine: "), "{}", st.status);
+    assert_eq!(rows_for(&mut st, &path).len(), 1, "mounted and remembered is one row");
+    let mut st = session(&dir);
+    assert_eq!(camcraft_app::machine::of(&st.world).0, "", "the new session mounts nothing");
+    let rows = rows_for(&mut st, &path);
+    assert_eq!(rows.len(), 1, "listed once after a restart");
+    assert!(rows[0].is_valid(), "{:?}", rows[0].refusals);
+    assert!(st.session_prefs.library.machine_is_favorite(&path.display().to_string()), "an added file is starred");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_loaded_machine_file_is_the_default_after_a_restart() {
+    let dir = user_dir("remember_default", &[("shop.mch", &mill("SHOP M"))]);
+    let path = dir.join("shop.mch");
+    let mut st = session(&dir);
+    load(&mut st, &path);
+    st.session_prefs.library.default_machine = Some(path.display().to_string());
+    st.persist_prefs();
+    let mut st = session(&dir);
+    st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    st.drain_actions();
+    assert_eq!(camcraft_app::machine::of(&st.world).0, path.display().to_string(), "status: {}", st.status);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_refused_or_missing_machine_file_is_not_listed_after_a_restart() {
+    let dir = user_dir("remember_gone", &[("bad.mch", "[]"), ("gone.mch", &mill("GONE M"))]);
+    let (bad, gone) = (dir.join("bad.mch"), dir.join("gone.mch"));
+    let mut st = session(&dir);
+    load(&mut st, &bad);
+    assert!(st.status.contains("machine not loaded"), "{}", st.status);
+    load(&mut st, &gone);
+    std::fs::remove_file(&gone).expect("delete the machine file");
+    let mut st = session(&dir);
+    assert!(rows_for(&mut st, &bad).is_empty(), "a refused load is not remembered");
+    assert!(rows_for(&mut st, &gone).is_empty(), "a deleted file has no row");
+    // Its path is kept: the file is listed again when its drive is back.
+    let kept: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join(camcraft_app::prefs::FILE_NAME)).expect("the preferences")).expect("json");
+    assert_eq!(kept["machineFiles"], serde_json::json!([gone.display().to_string()]));
+    std::fs::write(&gone, mill("GONE M")).expect("the file is back");
+    assert_eq!(rows_for(&mut st, &gone).len(), 1, "listed again");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn loading_a_known_machine_file_again_keeps_the_unstar() {
+    let dir = user_dir("remember_unstar", &[("shop.mch", &mill("SHOP M"))]);
+    let path = dir.join("shop.mch");
+    let id = path.display().to_string();
+    let mut st = session(&dir);
+    load(&mut st, &path);
+    assert_eq!(rows_for(&mut st, &path).len(), 1);
+    if st.session_prefs.library.machine_is_favorite(&id) {
+        st.session_prefs.library.toggle_machine(&id);
+    }
+    st.persist_prefs();
+    let mut st = session(&dir);
+    load(&mut st, &path);
+    assert_eq!(rows_for(&mut st, &path).len(), 1);
+    assert!(!st.session_prefs.library.machine_is_favorite(&id), "the unstar stays");
+    let _ = std::fs::remove_dir_all(&dir);
+}

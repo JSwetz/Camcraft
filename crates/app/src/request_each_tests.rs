@@ -184,8 +184,8 @@ fn face_to_size() -> Request {
         stepdown: 1.5,
         stepover: 6.0,
         climb: false,
-        feed: 500.0,
-        plunge_feed: 100.0,
+        feed: Some(500.0),
+        plunge_feed: Some(100.0),
     }
 }
 
@@ -218,7 +218,7 @@ fn a_number_that_is_not_finite_is_not_recorded() {
     for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         let mut face = face_to_size();
         if let Request::FaceToSize { plunge_feed, .. } = &mut face {
-            *plunge_feed = bad;
+            *plunge_feed = Some(bad);
         }
         let mut job = sample_sheet_job();
         job.clamp_clearance = bad;

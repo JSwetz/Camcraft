@@ -58,6 +58,11 @@ fn end(ctx: &Context, f: Find, why: &str) {
     ctx.data_mut(|d| d.remove::<Find>(key()));
 }
 
+/// The label of the open request, if any (the Advanced fold opens for it).
+pub fn pending(ctx: &Context) -> Option<&'static str> {
+    open(ctx).map(|f| f.label)
+}
+
 /// Ask the property page to focus the row labelled `label`.
 pub fn request(ctx: &Context, label: &'static str) {
     let frame = ctx.cumulative_frame_nr();

@@ -151,12 +151,12 @@ fn a_holder_disc_that_reaches_the_post_by_a_millimetre_keeps_the_hit() {
 
 #[test]
 fn a_word_law_c_does_not_give_keeps_it() {
-    // An engraving, a turned path and an undercut: law (c) does not judge them, so a stock word
+    // A mark (#9814: `Mode::Mark`; an engraving of the stock is judged now), a turned path and an undercut: law (c) does not judge them, so a stock word
     // on them is another law's. And a rapid, in a mode law (c) does judge: the rapid law's.
     let solid = stepped(POST, false);
     let (block, region) = (sq(0.0, 0.0, 100.0, 60.0), sq(55.0, 20.0, 85.0, 40.0));
     let tool = em12();
-    for (mode, at) in [(Mode::Engrave, 7), (Mode::Revolve, 7), (Mode::Undercut, 7), (Mode::Area, 0)] {
+    for (mode, at) in [(Mode::Mark, 7), (Mode::Revolve, 7), (Mode::Undercut, 7), (Mode::Area, 0)] {
         let cx = VerifyContext { region: &region, stock: Some(&block), tool: &tool, mode, stock_top_z: POST, clearance_z: 100.0, gouge_tol: 0.01, z_tol: 0.05, ..Default::default() };
         let given = vec![Warning::ShankHit { at, part: false, point: None, short_mm: 0.0 }];
         let mut w = given.clone();
@@ -219,4 +219,25 @@ fn a_rotary_turn_a_pose_change_or_a_cycles_first_move_keeps_law_cs_word() {
     // A cycle's first move: the cycle depth law's word.
     let hole = Cycle { kind: CycleKind::Drill, xy: Point2::new(79.0, 26.0), r_z: 25.0, bottom_z: 10.0, entry_z: 20.0, peck: 0.0, dwell: 0.0, first_move: 7, deep: None };
     assert_eq!(word_on_move_7(|p| p.cycles.push(hole)), kept, "cycle");
+}
+
+#[test]
+fn the_cycles_cut_keeps_its_word_past_an_inserted_opening_rapid() {
+    // #10162 point 1, the kerf row: the #9651 chain at R. The opening rapid
+    // stands inside the group (zero length at the anchor, `first_move` at
+    // it), in front of the cut: the cut steps past it to the feed at 8, and
+    // the stock word on that feed stays. Red with `first_move`: the mutation
+    // reads the cut at the rapid, the exemption misses the feed, and the
+    // solid's clear read drops the word exactly as the control above drops
+    // it on the plain feed.
+    let (block, region) = (sq(0.0, 0.0, 100.0, 60.0), sq(55.0, 20.0, 85.0, 40.0));
+    let tool = em12();
+    let cx = VerifyContext { region: &region, stock: Some(&block), tool: &tool, mode: Mode::Area, stock_top_z: POST, clearance_z: 100.0, gouge_tol: 0.01, z_tol: 0.05, ..Default::default() };
+    let mut p = pocket(55.0);
+    p.moves.insert(7, mv(MoveKind::Rapid, (79.0, 26.0, 25.0), (79.0, 26.0, 25.0)));
+    p.cycles.push(Cycle { kind: CycleKind::Drill, xy: Point2::new(79.0, 26.0), r_z: 25.0, bottom_z: 10.0, entry_z: 20.0, peck: 0.0, dwell: 0.0, first_move: 7, deep: None });
+    let kept = vec![Warning::ShankHit { at: 8, part: false, point: None, short_mm: 0.0 }];
+    let mut w = kept.clone();
+    acquit_kerf_by_stock_top(&p, &cx, &[], &[&stepped(POST, false)], 0.05, &mut w);
+    assert_eq!(w, kept, "the cut's word stands past the opening rapid");
 }

@@ -309,6 +309,7 @@ fn a_jaw_there_before_the_face_is_named_and_blocks_a_pattern_copy() {
             let folder = CreatePatternFolder::new(&world, &kind, PatternOrder::ByTool, &["F".to_owned()]).expect("folder");
             h.execute(&world, folder);
             jaw(&world, near, 9.5);
+            h.execute(&world, GenerateOperation::new(&world, "F").expect("again")); // #9281: judged at each copy.
             let said = refusal(&world);
             let struck = said.as_ref().is_some_and(|w| w.contains("F copy 2") && w.contains("strikes a fixture (jaw)"));
             assert_eq!((said.is_some(), struck), (hit, hit), "{d}, jaw at {near}: {said:?}");

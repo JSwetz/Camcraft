@@ -36,6 +36,29 @@ fn new_reuses_an_untouched_blank_document() {
     assert!(state.debug_v2_paths);
 }
 
+/// The page that a new document starts with holds its first setup and nothing
+/// that the user did: a project opens in it. A project that came from bytes
+/// has no path and a clean history too, and it stays (#8880).
+#[test]
+fn a_new_document_with_its_first_setup_is_a_blank_page() {
+    let mut state = State::new();
+    state.start_new_document();
+    assert_eq!(camcraft_app::setup::names(&state.world), ["Setup1"]);
+    let id = state.document_id();
+    let bytes = camcraft_app::project::save_text(&state.world).expect("project text").into_bytes();
+    for (name, tabs) in [("a.camproj", 1), ("b.camproj", 2)] {
+        state.open_picked(PickedFile { purpose: PickFor::Project, owner: None, name: name.into(), bytes: Ok(bytes.clone()) });
+        assert!(state.status.starts_with("opened"), "{}", *state.status);
+        assert_eq!(state.document_count(), tabs, "{name}");
+    }
+    assert!(state.activate_document(id), "the first project is still open");
+    state.new_document();
+    assert_eq!(state.document_count(), 3);
+    let blank = state.document_id();
+    state.new_document();
+    assert_eq!((state.document_count(), state.document_id()), (3, blank), "New on an untouched new document stays on it");
+}
+
 #[test]
 fn new_after_work_opens_a_tab_and_switching_keeps_the_world_and_history() {
     let mut state = State::new();

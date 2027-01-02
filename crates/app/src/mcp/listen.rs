@@ -30,7 +30,7 @@ mod limits;
 use limits::SessionLimits;
 #[path = "listen_session.rs"]
 mod session;
-use session::{serve_client, End, SessionArgs};
+use session::{serve_client, End, QueuedClient, SessionArgs};
 use super::wire::{Listener, Stream};
 
 /// How often a blocked wait looks at the stop flag: the bound on how
@@ -236,19 +236,23 @@ impl Drop for Inbox {
 }
 
 fn accept_loop(listener: &Listener, args: &SessionArgs<'_>) {
-    let mut waiting: Option<(Stream, String)> = None;
+    let mut waiting: Option<QueuedClient> = None;
     while !args.stop.load(Ordering::Relaxed) {
         let accepted = match waiting.take() {
             Some(next) => Ok(next),
-            None => listener.accept(),
+            None => listener.accept().map(|(stream, peer)| QueuedClient::new(stream, peer)),
         };
         match accepted {
-            Ok((stream, peer)) => match serve_client(stream, args, Some(listener), &mut waiting) {
-                Ok(End::Closed) => tracing::info!("mcp: client {peer} left"),
-                Ok(End::Idle(after)) => tracing::warn!("mcp: client {peer} dropped: idle ({:.1}s)", after.as_secs_f64()),
-                Ok(End::Expired(after)) => tracing::warn!("mcp: client {peer} dropped: max session ({:.1}s)", after.as_secs_f64()),
-                Ok(End::Refused) => tracing::warn!("mcp: client {peer} refused: no valid UI link token"),
-                Err(e) => tracing::warn!("mcp: client {peer} dropped: {e}"),
+            Ok(client) => match serve_client(client.stream, client.pre_read, args, Some(listener), &mut waiting) {
+                Ok(End::Closed) => tracing::info!("mcp: client {} left", client.peer),
+                Ok(End::Idle(after)) => {
+                    tracing::warn!("mcp: client {} dropped: idle ({:.1}s)", client.peer, after.as_secs_f64());
+                }
+                Ok(End::Expired(after)) => {
+                    tracing::warn!("mcp: client {} dropped: max session ({:.1}s)", client.peer, after.as_secs_f64());
+                }
+                Ok(End::Refused) => tracing::warn!("mcp: client {} refused: no valid UI link token", client.peer),
+                Err(e) => tracing::warn!("mcp: client {} dropped: {e}", client.peer),
             },
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(POLL),
             Err(e) => {

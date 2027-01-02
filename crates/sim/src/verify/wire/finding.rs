@@ -65,6 +65,14 @@ pub enum WireFinding {
     /// `scrap`: a punch's cut where no freed piece holds the product, so
     /// the punch is held and the main cut frees only loose scrap (#8347).
     TabsDoNotHold { z: f64, at: Point2, scrap: bool },
+    /// The main cut splits the clamped plate, and the piece that carries
+    /// the product does not hang on clearly more than half of it: nothing
+    /// states which part is clamped, so the post is refused (#8347).
+    HeldByCutOffSteel { z: f64, at: Point2 },
+    /// The piece that carries the product hangs only on steel that is
+    /// nowhere one kerf width deep between the kerf and the stock's edge
+    /// (#8347).
+    HeldByThinSteel { z: f64, at: Point2 },
     /// A burnout (#540) frees a piece: a core is left to drop.
     Core { z: f64, at: Point2, area: f64 },
 }
@@ -138,6 +146,14 @@ impl WireFinding {
             ),
             WireFinding::TabsDoNotHold { z, at, scrap: false } => format!(
                 "slug: the main cut already frees the piece near X{:.3} Y{:.3} at Z{z:.3} - the tabs do not hold it; place them on the cut that encloses it",
+                at.x, at.y
+            ),
+            WireFinding::HeldByCutOffSteel { z, at } => format!(
+                "slug: the main cut splits the stock, and the piece near X{:.3} Y{:.3} at Z{z:.3} does not hang on clearly the greater part of it - that part can be loose; use a stock that the cut does not split, or place the tabs on the part that is greater by more than the kerf takes",
+                at.x, at.y
+            ),
+            WireFinding::HeldByThinSteel { z, at } => format!(
+                "slug: the piece near X{:.3} Y{:.3} at Z{z:.3} hangs only on thin steel - the stock around the cut is nowhere more than one kerf width from both the kerf and the stock's edge; use a larger stock, so the steel around the cut is deeper than one kerf width",
                 at.x, at.y
             ),
             WireFinding::WrongSlug { z, side: CutSide::Open | CutSide::Centre, at, .. } => format!(
